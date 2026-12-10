@@ -190,6 +190,12 @@ composio upgrade --beta
 
 Both repositories must be publicly accessible with a `composio@composio` entry before releasing a CLI version that advertises automatic plugin setup. The CLI release must also contain `composio-skill.zip`; Claude setup installs that standalone skill, while the Codex plugin bundles its own copy.
 
+### Preview CLI-managed setup
+
+Run `composio setup --managed --yes --target claude` or use `--target codex`. Setup installs the manifest-delivered Composio skill, verifies the host's skill link, and registers the CLI hooks. With `--target auto` it uses the Claude Code and Codex configuration directories it finds. Explicit targets can be configured before first launch.
+
+Existing plugins stay installed. In Codex, trust the CLI hooks from `/hooks` before switching. Follow the [hook migration instructions](#cli-owned-agent-hooks) after verifying the new setup. Use `composio setup --managed --uninstall --yes` to remove the managed hooks and skill links for detected hosts. This preserves shared skill files and legacy plugin settings.
+
 ### CLI-owned agent hooks
 
 Run `composio setup hooks --yes` to register hooks for detected local hosts (`claude`, `codex`, or `all`). Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.

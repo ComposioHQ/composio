@@ -8,7 +8,7 @@ import { TerminalUI } from 'src/services/terminal-ui';
 
 type HookTarget = 'auto' | 'all' | HookHost;
 
-const resolveHosts = Match.type<HookTarget>().pipe(
+export const resolveHookSetupHosts = Match.type<HookTarget>().pipe(
   Match.when('auto', () => Effect.filter(HOOK_HOSTS, hasHostConfigDirectory)),
   Match.when('all', () => Effect.succeed(HOOK_HOSTS)),
   Match.orElse(host => Effect.succeed([host]))
@@ -25,7 +25,7 @@ const registrationMessage = (label: string, file: string, uninstall: boolean, ch
     Match.orElse(() => `The Composio hooks for ${label} are already registered.`)
   );
 
-const showInstallInstructions = (
+export const showHookInstallInstructions = (
   ui: typeof TerminalUI.Service,
   host: HookHost,
   legacy: boolean
@@ -56,7 +56,7 @@ const configureHost = (host: HookHost, uninstall: boolean) =>
     const legacy = yield* isLegacyPluginActive(host);
     const message = registrationMessage(HOOK_HOST_PROFILES[host].label, file, uninstall, changed);
     yield* changed ? ui.log.success(message) : ui.log.info(message);
-    if (!uninstall) yield* showInstallInstructions(ui, host, legacy);
+    if (!uninstall) yield* showHookInstallInstructions(ui, host, legacy);
     return { target: host, file, changed, registered, legacy_plugin_active: legacy };
   });
 
@@ -71,7 +71,7 @@ export const runSetupHooks = ({
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const hosts = yield* resolveHosts(target);
+    const hosts = yield* resolveHookSetupHosts(target);
     const operation = uninstall ? 'uninstall' : 'setup';
     const fail = (reasonCode: SetupFailureReasonCode, message: string) =>
       ui

@@ -1,5 +1,6 @@
 import { telemetry, withCommandTelemetry } from 'src/analytics/command-input';
 import { setupSkillCmd } from './setup-skill.cmd';
+import { runManagedSetup } from './setup/setup.managed.handler';
 import { setupHooksCmd } from './setup/hooks/setup.hooks.cmd';
 import { Command, Flag } from 'effect/cli';
 import { Effect, Predicate } from 'effect';
@@ -50,6 +51,11 @@ const uninstall = Flag.Boolean('uninstall').pipe(
   Flag.withDescription('Uninstall Composio plugins instead of installing them')
 );
 
+const managed = Flag.Boolean('managed').pipe(
+  Flag.withDefault(false),
+  Flag.withDescription('Preview setup with the CLI-managed skill and hooks')
+);
+
 const formatTargets = (targets: ReadonlyArray<AgentHost>): string =>
   targets.map(target => AGENT_HOST_LABELS[target]).join(' and ');
 
@@ -95,9 +101,10 @@ const unsupportedReasonCodeOf = (
 
 const setupBaseCmd = Command.make(
   'setup',
-  { target, yes, ifPresent, uninstall },
-  ({ target, yes, ifPresent, uninstall }) =>
+  { target, yes, ifPresent, uninstall, managed },
+  ({ target, yes, ifPresent, uninstall, managed }) =>
     Effect.gen(function* () {
+      if (managed) return yield* runManagedSetup({ target, yes, ifPresent, uninstall });
       const ui = yield* TerminalUI;
       const terminal = yield* ui.capabilities;
       const { invocationOrigin } = yield* cliInvocationContext;
@@ -349,6 +356,7 @@ export const setupCmd = withCommandTelemetry(setupBaseCmd, input =>
     target: telemetry.value(input.target),
     yes: telemetry.flag('--yes', input.yes),
     if_present: telemetry.flag('--if-present', input.ifPresent),
+    managed: telemetry.flag('--managed', input.managed),
   })
 ).pipe(
   Command.withDescription('Install or uninstall Composio plugins for supported agent hosts.'),

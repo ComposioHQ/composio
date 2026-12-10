@@ -18,15 +18,23 @@ export const rawHostEnvironment: Effect.Effect<AgentHostEnvironment> = Effect.or
   HOST_CONFIG.AGENT_HOST
 );
 
-export const hostConfigDirectory = (host: AgentHost) =>
+const hostConfigDirectoryAtHome = (host: AgentHost, home: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const os = yield* NodeOs;
     const env = yield* rawHostEnvironment;
     // Anchor relative overrides to the home directory so probe results
     // cannot depend on the process cwd; absolute overrides pass through.
-    if (host === 'claude') return path.resolve(os.homedir, env.claudeConfigDir ?? '.claude');
-    return path.resolve(os.homedir, env.codexHome ?? '.codex');
+    if (host === 'claude') return path.resolve(home, env.claudeConfigDir ?? '.claude');
+    return path.resolve(home, env.codexHome ?? '.codex');
+  });
+
+export const hostConfigDirectory = (host: AgentHost) =>
+  Effect.flatMap(NodeOs, ({ homedir }) => hostConfigDirectoryAtHome(host, homedir));
+
+export const hostSkillsDirectory = (host: AgentHost, home: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return path.join(yield* hostConfigDirectoryAtHome(host, home), 'skills');
   });
 
 export const hasHostConfigDirectory = (host: AgentHost) =>
