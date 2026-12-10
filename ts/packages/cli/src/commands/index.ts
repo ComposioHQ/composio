@@ -62,6 +62,7 @@ const hooks = (policies: NonNullable<CommandMetaShape['hooks']>) =>
 
 /** `composio version --check` resolves releases itself, like `composio upgrade`. */
 const isExplicitVersionCheck = Schema.is(Schema.Struct({ check: Schema.Literal(true) }));
+const usesCachedVersionNotice = (input: unknown) => !isExplicitVersionCheck(input);
 
 /** `composio help …` only prints help, like `--help`. */
 const NO_HOOKS = {
@@ -76,7 +77,12 @@ const ROOT_COMMANDS = [
   // Agent host hooks; the group turns off every invocation hook and lifecycle telemetry.
   tagged(internalCmd),
   tagged(
-    versionCmd.pipe(hooks({ backgroundUpdateCheck: input => !isExplicitVersionCheck(input) }))
+    versionCmd.pipe(
+      hooks({
+        updateNotice: usesCachedVersionNotice,
+        backgroundUpdateCheck: usesCachedVersionNotice,
+      })
+    )
   ),
   // `composio upgrade` resolves the latest release live and records it in the cache, so a cached
   // notice could only repeat or contradict it.

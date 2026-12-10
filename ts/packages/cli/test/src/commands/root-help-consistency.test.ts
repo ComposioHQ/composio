@@ -88,6 +88,7 @@ describe('framework command help', () => {
         const output = yield* capture(args);
         expect(output.exitCode).toBe(0);
         expect(output.stdout).toContain('Documentation:');
+        expect(output.stdout).toContain('Check for CLI updates with `composio version --check`.');
         expect(output.stderr).toBe('');
       })
     );
