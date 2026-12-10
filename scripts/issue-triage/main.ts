@@ -3,7 +3,6 @@ import { runScript, StepOutputs } from '../lib/actions.ts';
 import { GitHub } from '../lib/github.ts';
 import { Issues } from './issues.ts';
 import { Jev } from './jev.ts';
-import { Plain } from './plain.ts';
 import { apply, ApplyInput, authorize, classify, WorkflowRun } from './workflow.ts';
 
 const COMMANDS = {
@@ -31,6 +30,6 @@ const main = Effect.gen(function* () {
   const [name] = yield* (yield* Stdio.Stdio).args;
   const command = yield* Schema.decodeUnknownEffect(Command)(name).pipe(Effect.mapError(() => new UsageError()));
   yield* COMMANDS[command];
-}).pipe(Effect.provide(Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer, Plain.layer)));
+}).pipe(Effect.provide(Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer)));
 
 if (import.meta.main) runScript(main);

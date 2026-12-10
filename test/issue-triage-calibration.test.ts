@@ -33,7 +33,7 @@ describe('calibration metrics', () => {
       sdkTotal: 2,
       precisionVsSdkLabeledNegatives: 2 / 3,
       needsHuman: 1,
-      badSupportForwards: [2, 6],
+      badRedirects: [2, 6],
     });
     expect('precision' in result).toBe(false);
   });

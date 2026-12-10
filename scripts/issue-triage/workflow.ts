@@ -1,12 +1,9 @@
-import { Array as Arr, Config, Console, Context, Effect, FileSystem, Layer, Result, Schema } from 'effect';
+import { Array as Arr, Config, Context, Effect, FileSystem, Layer, Result, Schema } from 'effect';
 import { annotate, StepOutputs } from '../lib/actions.ts';
 import { PositiveInt, PositiveIntFromString } from '../lib/github.ts';
 import { Issues, type Issue } from './issues.ts';
 import { Jev, JevAnswers } from './jev.ts';
-import { Plain, type PlainIssue } from './plain.ts';
 import {
-  FORWARD_FAILED,
-  FORWARDED,
   LABEL_METADATA,
   REDIRECT_COMMENT,
   REDIRECT_MARKER,
@@ -14,7 +11,6 @@ import {
   REDIRECTED,
   SUPPORT_LABEL,
   TRIAGE_LABEL,
-  isSupportStateLabel,
   needsClassification,
   route,
   type TriageAction,
@@ -46,7 +42,6 @@ export class WorkflowRun extends Context.Service<
     readonly payload: EventPayload;
     readonly actor: string;
     readonly attempt: number;
-    readonly repository: string;
   }
 >()('issue-triage/WorkflowRun') {
   static readonly layer = Layer.effect(
@@ -57,7 +52,6 @@ export class WorkflowRun extends Context.Service<
         eventPath: Config.String('GITHUB_EVENT_PATH'),
         actor: Config.String('GITHUB_ACTOR'),
         attempt: Config.schema(PositiveIntFromString, 'GITHUB_RUN_ATTEMPT'),
-        repository: Config.String('GITHUB_REPOSITORY'),
       });
       const fs = yield* FileSystem.FileSystem;
       const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(EventPayload))(
@@ -78,7 +72,7 @@ export const triageEvent = (eventName: string, payload: EventPayload): TriageEve
 };
 
 /** Labels whose `labeled` event a maintainer can use to request triage. */
-export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL, FORWARDED];
+export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL];
 
 /**
  * Who may start triage without a permission check: anyone opening an issue, and a reporter
@@ -106,13 +100,12 @@ export const authorize = Effect.gen(function* () {
   yield* (yield* StepOutputs).set('allowed', String(allowed));
 });
 
-/** What `classify` hands to `apply`: fresh answers, a failure, nothing new, or a forwarding sweep. */
+/** What `classify` hands to `apply`: fresh answers, a failure, or nothing new. */
 const bare = <K extends string>(kind: K) => Schema.Struct({ kind: Schema.Literal(kind) });
 export const Classification = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('answers'), answers: JevAnswers }),
   bare('failed'),
   bare('none'),
-  bare('sweep'),
 ]);
 export type Classification = typeof Classification.Type;
 
@@ -130,10 +123,7 @@ export class NotAnIssue extends Schema.TaggedError<NotAnIssue>()('NotAnIssue', {
   }
 }
 
-/**
- * Apply jobs run one per group, and every run for an issue lands in the same group, so retries of
- * one issue are serialized while a sweep stays within GitHub's matrix limit.
- */
+/** Apply jobs run one per group, and every run for an issue lands in the same group, so retries of one issue are serialized. */
 export const APPLY_GROUPS = 64;
 export const batches = (numbers: ReadonlyArray<number>) =>
   Object.values(Arr.groupBy(numbers, number => String(number % APPLY_GROUPS))).map(group => ({
@@ -164,11 +154,6 @@ export const classify = Effect.gen(function* () {
     run.eventName === 'workflow_dispatch'
       ? (run.payload.inputs?.issue_number ?? '').trim()
       : String(run.payload.issue?.number ?? '');
-  // A blank dispatch retries forwarding for every open issue whose forward failed.
-  if (requested === '') {
-    const failed = yield* issues.listOpen(FORWARD_FAILED);
-    return failed.length === 0 ? undefined : yield* publish({ kind: 'sweep' }, failed);
-  }
   const number = yield* Schema.decodeUnknownEffect(PositiveIntFromString)(requested).pipe(
     Effect.mapError(() => new InvalidIssueNumber({ input: requested }))
   );
@@ -218,11 +203,6 @@ const issueWriter = (issues: Issues['Service'], number: number) => ({
   },
 });
 
-const plainIssue = (issue: Issue, repository: string): PlainIssue => {
-  const [owner = '', repo = ''] = repository.split('/');
-  return { owner, repo, number: issue.number, title: issue.title, body: issue.body, htmlUrl: issue.url, author: issue.author };
-};
-
 /**
  * A redirect saves its recovery labels before it comments, comments at most once, and clears the
  * pending marker last, so a rerun after any failure finishes the redirect.
@@ -245,36 +225,19 @@ const finishRedirect = Effect.fnUntraced(function* (issue: Issue, actions: Reado
 /** Labels kept until the end, so an interrupted run leaves the issue where a retry resumes it. */
 const DEFERRED_REMOVALS = [TRIAGE_LABEL, REDIRECT_PENDING];
 
-/**
- * Forwarding first marks the issue `support: forward failed`; any later failure leaves an issue the
- * sweep, a numbered dispatch, or the reporter's next reply resumes. Plain reuses the thread on retry.
- */
 const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: ReadonlyArray<TriageAction>) {
   const issues = yield* Issues;
-  const run = yield* WorkflowRun;
   const write = issueWriter(issues, issue.number);
-  const has = (type: TriageAction['type']) => actions.some(action => action.type === type);
-  const forwarding = has('forward');
-  if (forwarding) yield* write.add([SUPPORT_LABEL, FORWARD_FAILED].filter(label => !issue.labels.includes(label)));
-  if (has('reopen')) yield* issues.setState(issue.number, 'open');
-  const forwarded = forwarding
-    ? yield* Effect.result(Effect.flatMap(Plain, plain => plain.forward(plainIssue(issue, run.repository))))
-    : Result.succeed(undefined);
-  const failure = Result.isFailure(forwarded) ? forwarded.failure : undefined;
-
-  const adds = labelsOf(actions, 'add-label').filter(label => failure === undefined || label !== FORWARDED);
-  const removes = [
-    ...(failure === undefined
-      ? labelsOf(actions, 'remove-label')
-      : issue.labels.filter(label => isSupportStateLabel(label) && label !== FORWARD_FAILED)),
-    ...(forwarding && issue.labels.includes(REDIRECT_PENDING) ? [REDIRECT_PENDING] : []),
-  ];
-  yield* write.add(adds);
-  yield* write.remove(removes.filter(label => label !== FORWARD_FAILED && !DEFERRED_REMOVALS.includes(label)));
+  const removes = labelsOf(actions, 'remove-label');
+  // The pending marker is saved before the reopen, so a reply after any later failure resumes the handoff.
+  if (actions.some(action => action.type === 'reopen')) {
+    yield* write.add([REDIRECT_PENDING]);
+    yield* issues.setState(issue.number, 'open');
+  }
+  yield* write.add(labelsOf(actions, 'add-label'));
+  yield* write.remove(removes.filter(label => !DEFERRED_REMOVALS.includes(label)));
   yield* Effect.forEach(actions, write.perform, { discard: true });
   yield* write.remove(DEFERRED_REMOVALS.filter(label => removes.includes(label)));
-  if (forwarding && failure === undefined) yield* issues.removeLabel(issue.number, FORWARD_FAILED);
-  if (failure !== undefined) return yield* failure;
 });
 
 export const applyIssue = Effect.fnUntraced(function* (number: number, classification: Classification) {
@@ -283,12 +246,10 @@ export const applyIssue = Effect.fnUntraced(function* (number: number, classific
   // Re-fetched under the per-issue lock; everything below decides from this fresh state.
   const issue = yield* issues.get(number);
   if (issue.isPullRequest) return;
-  if (classification.kind === 'sweep' && !(issue.state === 'open' && issue.labels.includes(FORWARD_FAILED)))
-    return yield* Console.log(`Skipping #${number}: no longer an open issue awaiting a Plain retry.`);
   const actions = route(
     triageEvent(run.eventName, run.payload),
     { labels: issue.labels, state: issue.state, closedByWorkflow: issue.closedByWorkflow, rerun: run.attempt > 1 },
-    classification.kind === 'sweep' ? { kind: 'none' } : classification
+    classification
   );
   yield* actions.some(action => action.type === 'comment' && action.body === REDIRECT_COMMENT)
     ? finishRedirect(issue, actions)
