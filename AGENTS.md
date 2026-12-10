@@ -85,7 +85,7 @@ pnpm test:e2e
 pnpm test:e2e:cli
 bun run validate:agent-skills
 bun run validate:skill-routing
-bun run typecheck:agent-workflow
+bun run typecheck:scripts
 bun run test:agent-workflow
 ```
 

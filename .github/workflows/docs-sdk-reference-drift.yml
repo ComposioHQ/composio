@@ -80,20 +80,20 @@ jobs:
             exit 1
           fi
 
+      - name: Install docs checker dependencies
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
       - name: Test the TypeScript reference checker
         if: steps.scope.outputs.affected == 'true'
         run: |
-          pnpm run typecheck:docs-reference-check
+          pnpm run typecheck:scripts
           pnpm run test:docs-reference-check
 
       - name: Type-check the TypeScript reference code blocks
         if: steps.scope.outputs.affected == 'true'
         run: pnpm run check:docs-reference
-
-      - name: Install docs checker dependencies
-        if: steps.scope.outputs.affected == 'true'
-        working-directory: docs
-        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Check the Python reference code blocks
         if: steps.scope.outputs.affected == 'true'
