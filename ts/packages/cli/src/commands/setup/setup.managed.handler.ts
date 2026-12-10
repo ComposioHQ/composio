@@ -6,7 +6,6 @@ import {
   inspectManagedSkill,
   installSkill,
   managedSkillLinksElsewhere,
-  recordManagedSkillLink,
   unlinkManagedSkill,
 } from 'src/effects/install-skill';
 import { AGENT_HOST_LABELS, HOOK_HOST_PROFILES, type HookHost } from 'src/services/agent-host';
@@ -32,7 +31,6 @@ const installManaged = (target: HookHost) =>
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
     const skill = inspected.value;
-    yield* recordManagedSkillLink(target);
     yield* trackCliEventEffect(
       getManagedSetupStageEvent({ target, stage: 'skill', changed: skillChanged, skill })
     );

@@ -636,7 +636,7 @@ interface SkillInstallOptions {
  *
  * Returns whether the install changed the skill.
  */
-export const installSkill = ({
+const installSkillBundle = ({
   releaseTag,
   channel,
   target = 'claude',
@@ -812,7 +812,6 @@ export const installSkill = ({
                 targetSkillPath
               );
         }
-        yield* recordSkillLink(fs, path, home, target, targetSkillPath);
 
         if (bundle.kind === 'manifest' && skillName === MANAGED_SKILL_NAME) {
           yield* removeLegacyManagedSkillForTarget({ fs, home, path, target });
@@ -827,6 +826,29 @@ export const installSkill = ({
     }
     return true;
   });
+
+/** Records each CLI-managed link the host has, including one an earlier run created. */
+const recordLinkedSkills = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    yield* Effect.forEach([MANAGED_SKILL_NAME, SKILL_NAME], skillName =>
+      Effect.gen(function* () {
+        const link = yield* resolveHostSkillPath(homedir, target, skillName);
+        const canonical = path.join(homedir, '.agents', 'skills', skillName);
+        if (yield* isSymlinkTo(fs, path, link, canonical)) {
+          yield* recordSkillLink(fs, path, homedir, target, link);
+        }
+      })
+    );
+  });
+
+/** Installs, then records the host link on every run, so a skipped or failed record is retried. */
+export const installSkill = (options: SkillInstallOptions = {}) =>
+  installSkillBundle(options).pipe(
+    Effect.tap(() => recordLinkedSkills(options.target ?? 'claude'))
+  );
 
 /**
  * Wrapped version that catches all errors and logs a warning instead of failing.
@@ -891,16 +913,6 @@ export const inspectManagedSkill = (target: SkillInstallTarget) =>
     const doc = yield* fs.lstat(path.join(skill.value.canonical, 'SKILL.md'));
     return doc.type === 'File' ? Option.some(skill.value.metadata) : Option.none();
   }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
-
-/** Remembers a verified link, so uninstall can name every configuration still using it. */
-export const recordManagedSkillLink = (target: SkillInstallTarget) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const { homedir } = yield* NodeOs;
-    const link = yield* resolveHostSkillPath(homedir, target, MANAGED_SKILL_NAME);
-    yield* recordSkillLink(fs, path, homedir, target, link);
-  });
 
 /**
  * Removes this host's links to the CLI's shared skills, even when a shared skill is damaged or
