@@ -20,6 +20,7 @@ import { completeAgentLogin } from 'src/effects/complete-agent-login';
 import { handleAgentAuthError } from 'src/effects/handle-agent-auth-error';
 import { inferSkillReleaseChannel, installSkillSafe } from 'src/effects/install-skill';
 import { linkAnalyticsIdentityForOrg } from 'src/effects/link-analytics-identity';
+import { detectPluginHost, rawHostEnvironment } from 'src/services/agent-host-env';
 import {
   ensureAgentSignupAllowed,
   getOrSignupReadyAgent,
@@ -117,8 +118,10 @@ const offerSkillInstall = (skip: boolean) =>
     if (skip) return;
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
+    const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
     yield* installSkillSafe({
       channel: inferSkillReleaseChannel(APP_VERSION),
+      target,
       silent: !canPrompt,
     });
   });

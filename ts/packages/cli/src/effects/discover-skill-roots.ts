@@ -11,7 +11,10 @@ const SKILL_NAME = 'composio-cli';
  * We resolve symlinks so we don't rebuild the same physical directory twice,
  * but we also rebuild any real (non-symlink) copies so everything stays in sync.
  */
-export const discoverSkillRoots = (home: string) =>
+export const discoverSkillRoots = (
+  home: string,
+  options?: { readonly canonicalFallback: boolean }
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -41,9 +44,9 @@ export const discoverSkillRoots = (home: string) =>
       }
     }
 
-    // Always include ~/.agents/skills as a fallback so there's at least one target
+    // The fallback creates a legacy skill, so callers with a manifest skill disable it.
     const agentSkillsRoot = path.join(home, '.agents', 'skills');
-    if (!seen.has(agentSkillsRoot)) {
+    if (options?.canonicalFallback !== false && !seen.has(agentSkillsRoot)) {
       roots.push(agentSkillsRoot);
     }
 

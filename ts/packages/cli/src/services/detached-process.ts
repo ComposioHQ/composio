@@ -69,7 +69,7 @@ export const spawnDetached = (
  * Resolve the executable/argument shape for a detached worker in both compiled
  * binaries and source-driven development.
  */
-export const getDetachedWorkerSpawnArgs = (workerFlag: string, encodedPayload: string) =>
+export const getDetachedWorkerSpawnArgs = (workerFlag: string, encodedPayload?: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const maybeScriptPath = process.argv[1];
@@ -80,13 +80,9 @@ export const getDetachedWorkerSpawnArgs = (workerFlag: string, encodedPayload: s
     const scriptPathLooksReal =
       scriptPathExists && /\.(?:[cm]?[jt]s|mjs|mts|cts)$/u.test(maybeScriptPath ?? '');
 
-    return scriptPathLooksReal
-      ? {
-          command: process.execPath,
-          args: [maybeScriptPath as string, workerFlag, encodedPayload],
-        }
-      : {
-          command: process.execPath,
-          args: [workerFlag, encodedPayload],
-        };
+    const workerArgs = encodedPayload === undefined ? [workerFlag] : [workerFlag, encodedPayload];
+    return {
+      command: process.execPath,
+      args: scriptPathLooksReal ? [maybeScriptPath as string, ...workerArgs] : workerArgs,
+    };
   });

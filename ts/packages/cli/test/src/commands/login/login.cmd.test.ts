@@ -1,7 +1,7 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { afterEach } from 'bun:test';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
-import { Console, DateTime, Effect, Exit, Fiber, Option } from 'effect';
+import { ConfigProvider, Console, DateTime, Effect, Exit, Fiber, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import path from 'node:path';
 import * as FileSystem from 'effect/FileSystem';
@@ -134,7 +134,48 @@ describe('CLI: composio login', () => {
           expect(output).toContain('--yes');
           expect(output).toContain('-y');
           expect(output).toContain('--timeout');
+          expect(output.replace(/\s+/gu, ' ')).toContain(
+            'Skip installing the Composio skill for Claude Code or Codex'
+          );
           expect(output).not.toMatch(/(^|\s)--api-key(?:\s|$)/);
+        })
+      );
+    });
+  });
+
+  describe('skill install target', () => {
+    layer(
+      TestLive({
+        accountData: { sessionInfo: makeSessionInfo() },
+        baseConfigProvider: ConfigProvider.fromEnv({
+          env: { CLAUDECODE: '', CODEX_THREAD_ID: 'codex-login-test', CODEX_SANDBOX: '' },
+        }),
+      })
+    )(it => {
+      it.effect('attempts the Codex skill install after login in a Codex session', () =>
+        Effect.gen(function* () {
+          const requests = spyOnFetch().mockResolvedValue(
+            mockFetchResponse({ message: 'Not found' }, 404)
+          );
+
+          yield* cli(['login', '--user-api-key', 'uak_codex_login']);
+
+          const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+          expect(requests).toHaveBeenCalled();
+          expect(output).toContain('Could not install Codex skill (non-fatal)');
+          expect(output).not.toContain('Could not install Claude Code skill');
+        })
+      );
+
+      it.effect('skips the skill install in a Codex session when explicitly disabled', () =>
+        Effect.gen(function* () {
+          const requests = spyOnFetch().mockResolvedValue(
+            mockFetchResponse({ message: 'Not found' }, 404)
+          );
+
+          yield* cli(['login', '--user-api-key', 'uak_codex_login', '--no-skill-install']);
+
+          expect(requests).not.toHaveBeenCalled();
         })
       );
     });

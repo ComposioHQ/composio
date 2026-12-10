@@ -4,6 +4,7 @@ import { Argument, Command } from 'effect/cli';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
+import { readInstalledSkillMetadata } from 'src/services/skill-manifest';
 import { CLI_EXPERIMENTAL_FEATURES } from 'src/constants';
 import { discoverSkillRoots } from 'src/effects/discover-skill-roots';
 import { buildComposioCliSkill } from '../../../skills-src/composio-cli/index';
@@ -29,7 +30,8 @@ const rebuildSkill = Effect.gen(function* () {
   const ui = yield* TerminalUI;
   const os = yield* NodeOs;
   const cliConfig = yield* ComposioCliUserConfig;
-  const home = os.homedir;
+  const hasManifestSkill = Option.isSome(yield* readInstalledSkillMetadata);
+  const roots = yield* discoverSkillRoots(os.homedir, { canonicalFallback: !hasManifestSkill });
 
   // Build the feature overrides from the current config
   const featureOverrides: Partial<Record<SkillFeatureFlag, boolean>> = {};
@@ -37,7 +39,6 @@ const rebuildSkill = Effect.gen(function* () {
     featureOverrides[name] = cliConfig.isExperimentalFeatureEnabled(name);
   }
 
-  const roots = yield* discoverSkillRoots(home);
   for (const root of roots) {
     yield* Effect.try(() =>
       buildComposioCliSkill({
@@ -48,11 +49,16 @@ const rebuildSkill = Effect.gen(function* () {
     );
   }
 
-  yield* ui.log.step(
-    roots.length === 1
-      ? `Rebuilt skill in ${roots[0]}`
-      : `Rebuilt skill in ${roots.length} locations`
-  );
+  if (roots.length > 0) {
+    yield* ui.log.step(
+      roots.length === 1
+        ? `Rebuilt skill in ${roots[0]}`
+        : `Rebuilt skill in ${roots.length} locations`
+    );
+  }
+  if (hasManifestSkill) {
+    yield* ui.log.info('The Composio skill refreshes from the published manifest.');
+  }
 });
 
 export const configExperimentalCmd = Command.make(
@@ -117,7 +123,7 @@ export const configExperimentalCmd = Command.make(
 
       yield* ui.log.success(`${featureName}: ${stateValue}`);
 
-      // Rebuild the skill so Claude Code picks up the new feature flags
+      // Legacy skills incorporate the local feature flags.
       yield* rebuildSkill.pipe(
         Effect.tapError(error =>
           Effect.all([

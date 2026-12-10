@@ -52,7 +52,7 @@ const yesOpt = Flag.Boolean('yes').pipe(
 
 const noSkillInstall = Flag.Boolean('no-skill-install').pipe(
   Flag.withDefault(false),
-  Flag.withDescription('Skip installing the composio-cli skill for Claude Code')
+  Flag.withDescription('Skip installing the Composio skill for Claude Code or Codex')
 );
 
 const agentOpt = Flag.Boolean('agent').pipe(

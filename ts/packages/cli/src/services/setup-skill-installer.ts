@@ -198,13 +198,11 @@ const makeSetupSkillInstaller = Effect.gen(function* () {
     hasManagedClaudeSkill: hasManagedClaudeSkill(os.homedir),
     ensureClaudeSkill: Effect.gen(function* () {
       const targetReleaseTag = yield* releaseTag;
-      if (yield* isCurrent(targetReleaseTag)) return false;
-
-      yield* installSkill({
+      return yield* installSkill({
         target: 'claude',
         silent: true,
+        manifestOnly: yield* isCurrent(targetReleaseTag),
       });
-      return true;
     }),
     removeClaudeSkill: removeManagedClaudeSkill(os.homedir),
   };
