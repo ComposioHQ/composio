@@ -1,0 +1,32 @@
+---
+title: 'EU region'
+description: 'Composio now has an EU region in AWS Frankfurt, with its own API, dashboard, organizations, and API keys.'
+date: '2026-12-10'
+---
+
+Composio now runs a separate EU region in AWS Frankfurt (`eu-central-1`). It keeps your organization's credentials, tool call logs, and files in the EU. It shares no database, credential store, or log pipeline with the US region.
+
+### What's new
+
+- **EU hosts.** Use `https://backend-eu.composio.dev` as the API base URL and `dashboard-eu.composio.dev` for the dashboard. Connect links for your users open on `dashboard-eu.composio.dev/link`.
+- **Separate organizations and keys.** You choose the region when you create your organization. The EU dashboard has its own sign-in, and an API key works only with the API host of its own region.
+- **Same SDK calls.** Set the EU base URL and an EU API key when you initialize the client. Both SDKs also read the `COMPOSIO_BASE_URL` environment variable.
+- **EU OAuth redirect URI.** Register `https://backend-eu.composio.dev/api/v3/toolkits/auth/callback` with the provider for your own OAuth apps. Composio-managed OAuth apps also work in the EU region.
+- **EU outbound IP addresses.** Requests from the EU region to apps come from three IP addresses in AWS Frankfurt. See [outbound IP addresses](/docs/security/outbound-ips#eu-region).
+
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio({
+  apiKey: 'your-eu-project-api-key',
+  baseURL: 'https://backend-eu.composio.dev',
+});
+```
+
+### Limits
+
+- Composio stores and processes your data in the EU region. Each app or vendor behind a tool decides where it keeps its own data, so a tool call leaves the EU if that app hosts its API elsewhere.
+- [Instant tools](/docs/instant-tools) and [Firewall](/docs/firewall) are available only in the US region.
+- Nothing is copied between regions. To serve existing US users from the EU region, create an organization and API key there and have those users connect their accounts again.
+
+See [EU region](/docs/deployment/eu-region) for the data location table, what leaves the region, and the migration steps.
