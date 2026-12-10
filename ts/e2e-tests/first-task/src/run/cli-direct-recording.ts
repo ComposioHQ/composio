@@ -145,7 +145,7 @@ export const recordCliDirectRow = (
       artifacts: {
         ...live.artifacts,
         recording,
-        ...(location === null ? {} : { recordingLocation: location }),
+        ...(location !== null && { recordingLocation: location }),
       },
     });
 
@@ -361,7 +361,7 @@ export const replayCliDirectRow = (
     return {
       ...row,
       status,
-      ...(statusDetail === undefined ? {} : { statusDetail }),
+      ...(statusDetail !== undefined && { statusDetail }),
       dependencies,
       artifacts: {
         ...row.artifacts,

@@ -51,7 +51,7 @@ const throughProxy = (options: {
       upstream: 'https://staging.example.test',
       placeholder: PLACEHOLDER,
       credentialHeaders: { 'x-api-key': REAL_KEY },
-      ...(options.rewrite === undefined ? {} : { rewrite: options.rewrite }),
+      ...(options.rewrite !== undefined && { rewrite: options.rewrite }),
     }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
     const reply = yield* send(`${proxy.baseUrl}${EXECUTE}?trace=1`, {
       method: 'POST',

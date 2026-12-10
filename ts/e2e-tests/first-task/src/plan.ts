@@ -430,10 +430,10 @@ export const describeCases = (
         needsModel: rule.models !== 'none',
         surfaces,
         userTurns: found.userTurns.length,
-        ...(rule.models === 'cheapest'
-          ? { sdkModels: cheapest === undefined ? [] : [cheapest.label] }
-          : {}),
-        ...(hostModels === undefined ? {} : { hostModels }),
+        ...(rule.models === 'cheapest' && {
+          sdkModels: cheapest === undefined ? [] : [cheapest.label],
+        }),
+        ...(hostModels !== undefined && { hostModels }),
         composioLogin: rule.composioLogin,
       });
     }

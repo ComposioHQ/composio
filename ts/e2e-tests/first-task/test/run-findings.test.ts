@@ -29,7 +29,7 @@ const check = (id: string, passed: boolean, diagnostic = false): Check => ({
   id,
   passed,
   evidence: id + (passed ? ' held' : ' did not hold'),
-  ...(diagnostic ? { diagnostic: true } : {}),
+  ...(diagnostic && { diagnostic: true }),
 });
 
 interface RowSpec {
@@ -49,7 +49,7 @@ const row = (spec: RowSpec): Row => {
     filters: {
       case: [spec.caseId],
       entryPoint: [spec.entryPoint ?? 'typescript'],
-      ...(model === null ? {} : { model: [model] }),
+      ...(model !== null && { model: [model] }),
     },
   }).variants.find(candidate => (candidate.model?.label ?? null) === model);
 

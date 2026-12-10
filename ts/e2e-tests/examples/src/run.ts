@@ -291,12 +291,10 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         upstream: endpoints.composioBaseUrl,
         placeholder,
         credentialHeaders: { 'x-api-key': params.projectKey },
-        ...(user === null
-          ? {}
-          : {
-              rewrite: (_path: string, body: unknown) => substituteValue(body, user.from, user.to),
-              rewriteUrl: (url: string) => substituteInUrl(url, user.from, user.to),
-            }),
+        ...(user !== null && {
+          rewrite: (_path: string, body: unknown) => substituteValue(body, user.from, user.to),
+          rewriteUrl: (url: string) => substituteInUrl(url, user.from, user.to),
+        }),
       }).pipe(Effect.mapError(exampleRunError(plan.id, 'cannot start the backend proxy')));
       const env: Record<string, string> = {
         [options.target.projectKeyEnv]: placeholder,
@@ -659,14 +657,12 @@ const runPlan = (
           : plan.userId.kind === 'hard-coded-stateless'
             ? `hard-coded "${plan.userId.value}" (stateless direct execution of a no-auth tool)`
             : `hard-coded "${plan.userId.value}", sent as "${user?.to ?? ''}"`,
-      ...(variant === null
-        ? {}
-        : {
-            modelOverride:
-              variant.override === null
-                ? 'none'
-                : `${variant.override} (config label ${variant.label}), applied in the proxy; the code is unchanged`,
-          }),
+      ...(variant !== null && {
+        modelOverride:
+          variant.override === null
+            ? 'none'
+            : `${variant.override} (config label ${variant.label}), applied in the proxy; the code is unchanged`,
+      }),
     };
 
     const finish = (
@@ -967,7 +963,7 @@ const runPlan = (
       toolCalls: backend.filter(item => item.path.includes('/execute')).length,
       inputTokens: transcript?.inputTokens ?? 0,
       outputTokens: transcript?.outputTokens ?? 0,
-      ...(transcript?.reportedCost == null ? {} : { reportedCost: transcript.reportedCost }),
+      ...(transcript?.reportedCost != null && { reportedCost: transcript.reportedCost }),
       toolOutputBytes: backend
         .filter(item => item.path.includes('/execute'))
         .reduce((total, item) => total + item.responseText.length, 0),
@@ -1140,9 +1136,9 @@ const runCliEntry = (
         source: location === undefined ? entry.id : `${location.path}:${location.line}`,
         binary: options.target.cliReleaseTag,
         contentSha256: entry.sha256,
-        ...(mutating.length > 0
-          ? { notExecuted: mutating.map(item => `${item.command} (changes the host)`).join('; ') }
-          : {}),
+        ...(mutating.length > 0 && {
+          notExecuted: mutating.map(item => `${item.command} (changes the host)`).join('; '),
+        }),
       },
       model: null,
       dependencies: { model: 'none', backend: 'none', judge: 'none' },

@@ -779,7 +779,7 @@ export const recordBackend = (
               .filter(([name]) => !REQUEST_HEADERS_DROPPED.has(name.toLowerCase()))
               .map(([name, value]) => [name, restore === undefined ? value : restore(value)])
           ),
-          ...(credentials === undefined ? {} : { 'x-api-key': credentials.upstreamKey }),
+          ...(credentials !== undefined && { 'x-api-key': credentials.upstreamKey }),
         };
 
         if (!HttpMethod.isHttpMethod(request.method)) {
@@ -792,9 +792,9 @@ export const recordBackend = (
           `${origin}${upstreamPath(url.pathname, restore)}${upstreamSearch(url, restore)}`,
           {
             headers,
-            ...(forwarded.byteLength === 0
-              ? {}
-              : { body: HttpBody.uint8Array(forwarded, request.headers['content-type']) }),
+            ...(forwarded.byteLength !== 0 && {
+              body: HttpBody.uint8Array(forwarded, request.headers['content-type']),
+            }),
           }
         );
 

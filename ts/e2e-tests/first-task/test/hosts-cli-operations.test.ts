@@ -417,7 +417,7 @@ describe('the control as rows beside the hosts', () => {
         kase,
         context: context(),
         caseSourceHash: sourceHashOf(kase),
-        ...(drive === undefined ? {} : { drive }),
+        ...(drive !== undefined && { drive }),
       }).pipe(
         Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, endpoints(userKey)))
       )

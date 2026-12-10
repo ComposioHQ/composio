@@ -61,7 +61,7 @@ export const journeyDataFindings = (
   scanFindings(text, {
     credentials: [...credentialsFromEnv(process.env), ...(options.credentials ?? [])],
     allow: PERSISTENCE_ALLOW,
-    ...(options.source === undefined ? {} : { source: options.source }),
+    ...(options.source !== undefined && { source: options.source }),
   });
 
 /** Reject rather than rewrite an unexpected value; the error names rules and locations only. */
@@ -152,7 +152,7 @@ export const prepareEvalOutput = (
   const cleanCheck = (check: RunRecord['checks'][number]) => ({
     ...check,
     name: clean(check.name),
-    ...(check.seen === undefined ? {} : { seen: clean(check.seen).slice(0, 500) }),
+    ...(check.seen !== undefined && { seen: clean(check.seen).slice(0, 500) }),
   });
 
   const record = {
@@ -161,7 +161,7 @@ export const prepareEvalOutput = (
     detours: run.detours.map(cleanCheck),
     commands: run.commands.map(command => ({ ...command, command: clean(command.command) })),
     stop: clean(run.stop),
-    ...(run.error === undefined ? {} : { error: clean(run.error).slice(0, 1000) }),
+    ...(run.error !== undefined && { error: clean(run.error).slice(0, 1000) }),
   };
 
   return { record, log };

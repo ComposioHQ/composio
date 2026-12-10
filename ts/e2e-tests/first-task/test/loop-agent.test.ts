@@ -143,7 +143,7 @@ const run = (params: {
     runJourney({
       conversation: model.conversation,
       session: sdk.session,
-      ...(params.tools === undefined ? {} : { tools: params.tools }),
+      ...(params.tools !== undefined && { tools: params.tools }),
       userTurns: params.userTurns ?? ['first request'],
       guard: params.guard ?? readOnlyGuard,
       costOf: params.costOf ?? (() => 0),

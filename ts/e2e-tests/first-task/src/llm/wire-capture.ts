@@ -346,9 +346,9 @@ export const startCaptureProxy = (options: {
                 ([name]) => !REQUEST_HEADERS_DROPPED.has(name.toLowerCase())
               )
             ),
-            ...(bytes.byteLength === 0
-              ? {}
-              : { body: HttpBody.uint8Array(bytes, request.headers['content-type']) }),
+            ...(bytes.byteLength !== 0 && {
+              body: HttpBody.uint8Array(bytes, request.headers['content-type']),
+            }),
           }
         );
         const response = yield* client.execute(upstream);

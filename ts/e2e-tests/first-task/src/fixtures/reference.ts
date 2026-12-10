@@ -65,13 +65,11 @@ export const referenceArtifacts = (
   return {
     referenceFetchedAt: reference.independent?.fetchedAt ?? reference.fetchedAt,
     referenceIndependent: referenceStateOf(reference),
-    ...(reference.independent === undefined
-      ? {}
-      : {
-          referenceIndependentPassages: reference.independent.passages
-            .map(passage => passage.id + '=' + (passage.found ? 'found' : 'not-found'))
-            .join(','),
-        }),
+    ...(reference.independent !== undefined && {
+      referenceIndependentPassages: reference.independent.passages
+        .map(passage => passage.id + '=' + (passage.found ? 'found' : 'not-found'))
+        .join(','),
+    }),
     referenceViaTools:
       reference.passages.length === 0
         ? 'not-asked'

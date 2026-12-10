@@ -258,14 +258,9 @@ export const startCaptureProxy = (
           `${upstream.origin}${prefix}${target.pathname}${target.search}`,
           {
             headers,
-            ...(outgoing === ''
-              ? {}
-              : {
-                  body: HttpBody.text(
-                    outgoing,
-                    request.headers['content-type'] ?? 'application/json'
-                  ),
-                }),
+            ...(outgoing !== '' && {
+              body: HttpBody.text(outgoing, request.headers['content-type'] ?? 'application/json'),
+            }),
           }
         );
         const response = yield* client.execute(forwarded);

@@ -101,7 +101,7 @@ export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string
     // The Composio plugins cache toolkits under TMPDIR; a shared one would leak between variants.
     TMPDIR: layout.tmp,
     LANG: 'en_US.UTF-8',
-    ...(variable === null ? {} : { [variable]: hostConfigDirectory(layout, host) }),
+    ...(variable !== null && { [variable]: hostConfigDirectory(layout, host) }),
     ...HOST_FIXED[host],
   };
 };
@@ -110,7 +110,7 @@ export const composioEnvironment = (target: ComposioTarget): Record<string, stri
   COMPOSIO_BASE_URL: target.baseUrl,
   COMPOSIO_WEB_URL: target.webUrl,
   COMPOSIO_CLI_TELEMETRY_DISABLED: '1',
-  ...(target.userKey === null ? {} : { [target.userKey.name]: target.userKey.value }),
+  ...(target.userKey !== null && { [target.userKey.name]: target.userKey.value }),
 });
 
 /** The full environment of a host session. `extra` carries host-specific non-secret settings. */
@@ -123,7 +123,7 @@ export const hostEnvironment = (params: {
 }): Record<string, string> => ({
   ...baseEnvironment(params.layout, params.host),
   ...composioEnvironment(params.composio),
-  ...(params.credential === null ? {} : { [params.credential.name]: params.credential.value }),
+  ...(params.credential !== null && { [params.credential.name]: params.credential.value }),
   ...params.extra,
 });
 

@@ -27,9 +27,7 @@ test.skipIf(!runPublished)(
     const maxCost = process.env.EXAMPLES_MAX_COST;
     const code = await Effect.runPromise(
       examplesRun(undefined, {
-        ...(maxCost
-          ? { maxCostUsd: Schema.decodeUnknownSync(Schema.FiniteFromString)(maxCost) }
-          : {}),
+        ...(maxCost && { maxCostUsd: Schema.decodeUnknownSync(Schema.FiniteFromString)(maxCost) }),
         staticReportOnly: true,
       }).pipe(Effect.provide(ExamplesLive), Effect.provide(BunServices.layer))
     );

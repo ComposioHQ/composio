@@ -54,7 +54,7 @@ const send = (
     const response = yield* HttpClient.execute(
       HttpClientRequest.make(method)(url, {
         headers: options.headers ?? {},
-        ...(options.json === undefined ? {} : { body: HttpBody.jsonUnsafe(options.json) }),
+        ...(options.json !== undefined && { body: HttpBody.jsonUnsafe(options.json) }),
       })
     );
     const text = yield* response.text;

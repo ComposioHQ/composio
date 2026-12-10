@@ -1048,9 +1048,7 @@ export const startRecording = (
           // As in replay: without it Codex's custom tool calls are neither keyed nor recorded.
           responsesTools: 'extended',
           requestTransform: observe,
-          ...(options.clientApiKey === undefined
-            ? {}
-            : { auth: { apiKeys: [options.clientApiKey] } }),
+          ...(options.clientApiKey !== undefined && { auth: { apiKeys: [options.clientApiKey] } }),
           record: {
             // The request path already carries a provider's prefix, so upstream is an origin.
             providers: Object.fromEntries(
@@ -1187,9 +1185,9 @@ export const startRecording = (
           ...Object.fromEntries(
             Object.entries(entry.match).filter(([key]) => key !== 'userMessage')
           ),
-          ...(request.key.previousToolCallId === null
-            ? {}
-            : { toolCallId: request.key.previousToolCallId }),
+          ...(request.key.previousToolCallId !== null && {
+            toolCallId: request.key.previousToolCallId,
+          }),
         },
         response: withCallIds(
           entry.response,
@@ -1198,7 +1196,7 @@ export const startRecording = (
               later.key.model === request.key.model && later.precededBy === request.conversation
           )?.answeredCalls ?? []
         ),
-        ...(entry.recordedTimings === undefined ? {} : { recordedTimings: entry.recordedTimings }),
+        ...(entry.recordedTimings !== undefined && { recordedTimings: entry.recordedTimings }),
         firstTask: {
           id: `${String(ordinal).padStart(3, '0')}-${sha256(JSON.stringify(request.key)).slice(0, 12)}`,
           key: request.key,
@@ -1216,7 +1214,7 @@ export const startRecording = (
             $comment:
               'Recorded through AIMock by first-task. Load with startReplay to enforce the firstTask keys.',
             format: firstTaskConfig.recording.format,
-            ...(normalizer === undefined ? {} : { normalization: normalizer.id }),
+            ...(normalizer !== undefined && { normalization: normalizer.id }),
             fixtures: portable(fixtures),
           })
         ) + '\n';

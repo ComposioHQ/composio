@@ -76,7 +76,7 @@ export const toolEvent = (params: {
   name: params.name,
   arguments: params.arguments,
   outcome: params.outcome,
-  ...(params.exitCode === undefined ? {} : { exitCode: params.exitCode }),
+  ...(params.exitCode !== undefined && { exitCode: params.exitCode }),
   result: params.result,
   resultBytes: new TextEncoder().encode(params.result).length,
   ms: Math.max(0, Math.round(params.ms)),
@@ -99,7 +99,7 @@ export const finalEvent = (
   turn,
   text,
   ended,
-  ...(detail === undefined ? {} : { detail }),
+  ...(detail !== undefined && { detail }),
 });
 
 /** The stream ended with no result event: the host crashed or was cut off. */

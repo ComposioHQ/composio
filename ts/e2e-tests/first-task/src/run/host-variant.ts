@@ -261,19 +261,14 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
             : JSON.stringify(run.turnTimings.map(timing => timing.endedAtMs - timing.startedAtMs)),
         largestToolResultBytes: String(usage.largestToolResultBytes),
         // The row's token counts cannot be null; this says when a zero in them is not a count.
-        ...(unmetered === 0
-          ? {}
-          : {
-              tokenUsage: `${NOT_REPORTED} for ${unmetered} of ${modelEvents.length} model event(s)`,
-            }),
+        ...(unmetered !== 0 && {
+          tokenUsage: `${NOT_REPORTED} for ${unmetered} of ${modelEvents.length} model event(s)`,
+        }),
         judgeModel: judgeUsages.length === 0 ? 'not consulted' : (judgeModel?.catalogId ?? ''),
         judgeCalls: String(judgeUsages.length),
-        ...(judgeCost.amount === null
-          ? {}
-          : { [JUDGE_COST_ARTIFACT]: judgeCost.amount.toFixed(6) }),
-        ...(Result.isFailure(traceRef) && input.writeTrace !== false
-          ? { traceNote: traceRef.failure }
-          : {}),
+        ...(judgeCost.amount !== null && { [JUDGE_COST_ARTIFACT]: judgeCost.amount.toFixed(6) }),
+        ...(Result.isFailure(traceRef) &&
+          input.writeTrace !== false && { traceNote: traceRef.failure }),
       },
       dependencies: {
         model: 'real',

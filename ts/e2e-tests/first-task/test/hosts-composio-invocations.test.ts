@@ -27,7 +27,7 @@ const shell = (
   name: 'shell',
   arguments: { command },
   outcome: exitCode === undefined ? 'blocked' : exitCode === 0 ? 'executed' : 'error',
-  ...(exitCode === undefined ? {} : { exitCode }),
+  ...(exitCode !== undefined && { exitCode }),
   result: '',
   resultBytes: 0,
   ms: 0,

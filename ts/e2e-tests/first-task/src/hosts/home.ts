@@ -688,7 +688,7 @@ export const installCli = (params: {
       env: {
         ...baseEnvironment(layout, host.id),
         ...composioEnvironment({ ...params.composio, userKey: null }),
-        ...(optOut ? { [pluginOptOutEnv]: '0' } : {}),
+        ...(optOut && { [pluginOptOutEnv]: '0' }),
       },
       cwd: layout.work,
       timeoutSeconds: 600,

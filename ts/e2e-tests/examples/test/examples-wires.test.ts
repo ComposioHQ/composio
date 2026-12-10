@@ -99,8 +99,8 @@ describe('capture proxy rewrites', () => {
         upstream: 'https://upstream.example.test',
         placeholder: PLACEHOLDER,
         credentialHeaders: { 'x-api-key': 'ak_fixture_0123456789abcdef' },
-        ...(options.rewrite === undefined ? {} : { rewrite: options.rewrite }),
-        ...(options.rewriteUrl === undefined ? {} : { rewriteUrl: options.rewriteUrl }),
+        ...(options.rewrite !== undefined && { rewrite: options.rewrite }),
+        ...(options.rewriteUrl !== undefined && { rewriteUrl: options.rewriteUrl }),
       }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
       const rejected = yield* Effect.tryPromise(() =>
         fetch(`${proxy.baseUrl}${options.path}`, {

@@ -246,7 +246,7 @@ export const probeToolCalling = (
   Effect.gen(function* () {
     const transport = makeTransport(yield* HttpClient.HttpClient, {
       ...policyFromConfig(),
-      ...(options.timeout === undefined ? {} : { requestTimeout: options.timeout }),
+      ...(options.timeout !== undefined && { requestTimeout: options.timeout }),
     });
     const modelId = options.modelId ?? model.catalogId;
     const conversation = yield* openConversation(

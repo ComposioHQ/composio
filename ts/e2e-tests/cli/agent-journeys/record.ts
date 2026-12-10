@@ -102,7 +102,7 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         fixturesDir,
         clientApiKey,
         providerKeys: options.apiKey === undefined ? {} : { [provider]: options.apiKey },
-        ...(options.upstream === undefined ? {} : { upstreams: { [provider]: options.upstream } }),
+        ...(options.upstream !== undefined && { upstreams: { [provider]: options.upstream } }),
         validateResponse: json =>
           Effect.try({
             try: () => assertJourneyDataClean(json, { credentials, source: 'fixture' }),
@@ -273,8 +273,8 @@ const main = async (): Promise<number> => {
     provider: provider.data,
     model,
     set: set.data,
-    ...(apiKey === undefined ? {} : { apiKey }),
-    ...(values.upstream === undefined ? {} : { upstream: values.upstream }),
+    ...(apiKey !== undefined && { apiKey }),
+    ...(values.upstream !== undefined && { upstream: values.upstream }),
   });
 
   return result.reachedGoal ? 0 : 1;

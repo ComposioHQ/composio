@@ -57,7 +57,7 @@ export const traceOfCliOperation = (result: OperationResult): Trace => ({
     name: SHELL,
     arguments: { command: attempt.command },
     outcome: attempt.exitCode === null ? ('error' as const) : ('executed' as const),
-    ...(attempt.exitCode === null ? {} : { exitCode: attempt.exitCode }),
+    ...(attempt.exitCode !== null && { exitCode: attempt.exitCode }),
     result: attempt.evidence,
     resultBytes: attempt.outputBytes,
     ms: attempt.ms,
@@ -86,7 +86,7 @@ export const rowOfCliOperation = (params: {
   return {
     ...notRunRow(variant, params.rowContext),
     status: passed ? 'passed' : 'failed',
-    ...(result.detail === '' ? {} : { statusDetail: result.detail }),
+    ...(result.detail !== '' && { statusDetail: result.detail }),
     turns: [
       {
         turn: 1,
@@ -331,9 +331,7 @@ export const runCliDirectOperation = (
       result,
       artifacts: {
         ...ran.success.artifacts,
-        ...(Result.isFailure(traceRef) && options.writeTrace
-          ? { traceNote: traceRef.failure }
-          : {}),
+        ...(Result.isFailure(traceRef) && options.writeTrace && { traceNote: traceRef.failure }),
       },
       traceRef: Result.isSuccess(traceRef) ? traceRef.success : null,
     });

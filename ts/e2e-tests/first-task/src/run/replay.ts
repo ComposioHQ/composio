@@ -336,7 +336,7 @@ export const replayVariant = (
       recordedAtRepoSha: manifest.provenance.repoSha,
       recordingFormat: String(manifest.format),
       lastLiveVerdict: manifest.lastLiveVerdict.status,
-      ...(restsOnReference(kase) ? referenceArtifacts(manifest.reference) : {}),
+      ...(restsOnReference(kase) && referenceArtifacts(manifest.reference)),
     };
 
     if (Result.isFailure(replayed)) {
@@ -444,7 +444,7 @@ export const replayVariant = (
 
     return rowOfExecuted(sdkInput, executed, {
       status,
-      ...(statusDetail === undefined ? {} : { statusDetail }),
+      ...(statusDetail !== undefined && { statusDetail }),
       blocked: status === 'blocked' ? outcome.blocked : null,
       dependencies: {
         model: variant.model === null ? 'none' : 'replayed',
@@ -458,7 +458,7 @@ export const replayVariant = (
         [REPRODUCED_ARTIFACT]: String(equalsLive),
         replayIssues: String(issues.length),
         ...wireCaptureArtifact(executed.captured),
-        ...(Result.isFailure(traceRef) && input.writeTrace ? { traceNote: traceRef.failure } : {}),
+        ...(Result.isFailure(traceRef) && input.writeTrace && { traceNote: traceRef.failure }),
       },
     });
   });

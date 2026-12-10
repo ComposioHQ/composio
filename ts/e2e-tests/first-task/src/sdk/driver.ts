@@ -192,7 +192,7 @@ export interface SdkArtifactLabel {
 const ManifestVersion = Schema.fromJsonString(Schema.Struct({ version: Schema.String }));
 
 const sdkError = (entryPoint: string, operation: string, message: string, cause?: unknown) =>
-  new SdkDriverError({ entryPoint, operation, message, ...(cause === undefined ? {} : { cause }) });
+  new SdkDriverError({ entryPoint, operation, message, ...(cause !== undefined && { cause }) });
 
 const locations = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -399,7 +399,7 @@ const make = Effect.gen(function* () {
         COMPOSIO_BASE_URL: baseUrl,
         TELEMETRY_DISABLED: 'true',
         // The TypeScript SDK refuses a plain-http base URL unless told the loopback is intended.
-        ...(baseUrl.startsWith('http://') ? { COMPOSIO_ALLOW_INSECURE_HTTP: '1' } : {}),
+        ...(baseUrl.startsWith('http://') && { COMPOSIO_ALLOW_INSECURE_HTTP: '1' }),
       };
 
       if (entryPoint.id === 'typescript') {

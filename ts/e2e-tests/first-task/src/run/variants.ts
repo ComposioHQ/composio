@@ -215,8 +215,8 @@ const runSdkRecord = (
       extraArtifacts: {
         aimockVersion: context.aimockVersion,
         recording: settled.recording,
-        ...(settled.location === null ? {} : { recordingLocation: settled.location }),
-        ...(Result.isFailure(traceRef) ? { traceNote: traceRef.failure } : {}),
+        ...(settled.location !== null && { recordingLocation: settled.location }),
+        ...(Result.isFailure(traceRef) && { traceNote: traceRef.failure }),
       },
     });
   }).pipe(

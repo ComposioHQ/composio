@@ -298,12 +298,12 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       case: clean.meta.case,
       model: clean.meta.model,
       surface: clean.meta.surface,
-      ...(clean.meta.userId === undefined ? {} : { userId: clean.meta.userId }),
-      ...(clean.meta.reference === undefined ? {} : { reference: clean.meta.reference }),
+      ...(clean.meta.userId !== undefined && { userId: clean.meta.userId }),
+      ...(clean.meta.reference !== undefined && { reference: clean.meta.reference }),
       versions: clean.meta.versions,
       toolSchemaDigest: clean.meta.toolSchemaDigest,
       promptRevisionDigest: clean.meta.promptRevisionDigest,
-      ...(clean.meta.hostPlatform === undefined ? {} : { hostPlatform: clean.meta.hostPlatform }),
+      ...(clean.meta.hostPlatform !== undefined && { hostPlatform: clean.meta.hostPlatform }),
       recordedAt: clean.meta.recordedAt,
       provenance: {
         batchId: clean.meta.provenance.batchId,
@@ -315,9 +315,9 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         llm: aimockTurnIds('llm', clean.llm),
         backend: clean.backend.interactions.map(interaction => interaction.id),
         judge: aimockTurnIds('judge', clean.judge),
-        ...(clean.dashboard === null
-          ? {}
-          : { dashboard: clean.dashboard.interactions.map(interaction => interaction.id) }),
+        ...(clean.dashboard !== null && {
+          dashboard: clean.dashboard.interactions.map(interaction => interaction.id),
+        }),
       },
       files: body.map(file => ({
         path: file.path,
@@ -702,9 +702,9 @@ const readRecording = (
         llm: aimockTurnIds('llm', llm),
         backend: backend.interactions.map(interaction => interaction.id),
         judge: aimockTurnIds('judge', judge),
-        ...(dashboard === null
-          ? {}
-          : { dashboard: dashboard.interactions.map(interaction => interaction.id) }),
+        ...(dashboard !== null && {
+          dashboard: dashboard.interactions.map(interaction => interaction.id),
+        }),
       },
     };
   });

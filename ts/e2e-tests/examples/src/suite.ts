@@ -200,7 +200,7 @@ export const runSuiteExamples = (
       outDir: path.join(files.results, batchId, 'examples'),
       cacheDir,
       cliBinary: (yield* fs.exists(binary)) ? binary : null,
-      ...(only === undefined ? {} : { only }),
+      ...(only !== undefined && { only }),
       // Without a tighter limit from the caller, the batch budget of the config bounds the run.
       maxCostUsd: limits.maxCostUsd ?? firstTaskConfig.budget.maxBatchCost,
     });

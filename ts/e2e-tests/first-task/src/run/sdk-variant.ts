@@ -348,9 +348,7 @@ export const rowOfExecuted = (input: SdkVariantInput, executed: Executed, parts:
                     {
                       inputTokens: event.inputTokens,
                       outputTokens: event.outputTokens,
-                      ...(event.reportedCost === undefined
-                        ? {}
-                        : { reportedCost: event.reportedCost }),
+                      ...(event.reportedCost !== undefined && { reportedCost: event.reportedCost }),
                     },
                     model
                   ),
@@ -381,7 +379,7 @@ export const rowOfExecuted = (input: SdkVariantInput, executed: Executed, parts:
           },
     trial: variant.trial,
     status: parts.status,
-    ...(parts.statusDetail === undefined ? {} : { statusDetail: parts.statusDetail }),
+    ...(parts.statusDetail !== undefined && { statusDetail: parts.statusDetail }),
     blocked: parts.blocked,
     ...gradedFieldsOf(subject.trace, verdict, { attempts: executed.attempts }),
     artifacts: {
@@ -401,12 +399,11 @@ export const rowOfExecuted = (input: SdkVariantInput, executed: Executed, parts:
       sessionTools: subject.tools.map(tool => tool.name).join(','),
       largestToolResultBytes: String(usage.largestToolResultBytes),
       attempts: String(executed.attempts),
-      ...(model === null ? {} : { wire: providerOf(model).wire }),
+      ...(model !== null && { wire: providerOf(model).wire }),
       judgeModel: judge.usages.length === 0 ? 'not consulted' : (judge.model?.catalogId ?? ''),
       judgeCalls: String(judge.usages.length),
-      ...(parts.spent && judgeCost.amount !== null
-        ? { [JUDGE_COST_ARTIFACT]: judgeCost.amount.toFixed(6) }
-        : {}),
+      ...(parts.spent &&
+        judgeCost.amount !== null && { [JUDGE_COST_ARTIFACT]: judgeCost.amount.toFixed(6) }),
       ...parts.extraArtifacts,
     },
     dependencies: parts.dependencies,

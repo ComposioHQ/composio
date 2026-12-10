@@ -19,7 +19,7 @@ export const check = (
   id,
   passed,
   evidence: clip(evidence, 240),
-  ...(options.diagnostic === true ? { diagnostic: true } : {}),
+  ...(options.diagnostic === true && { diagnostic: true }),
 });
 
 /**

@@ -464,7 +464,7 @@ describe('which recordings are promoted', () => {
             case: bundle.manifest.case,
             model: bundle.manifest.model,
             surface: bundle.manifest.surface,
-            ...(bundle.manifest.userId === undefined ? {} : { userId: bundle.manifest.userId }),
+            ...(bundle.manifest.userId !== undefined && { userId: bundle.manifest.userId }),
             versions: bundle.manifest.versions,
             toolSchemaDigest: bundle.manifest.toolSchemaDigest,
             promptRevisionDigest: bundle.manifest.promptRevisionDigest,

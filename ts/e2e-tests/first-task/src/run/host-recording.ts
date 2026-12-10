@@ -227,7 +227,7 @@ export const recordHostRow = (
         clientApiKey,
         fileName: RECORDING_FILE,
         normalizer,
-        ...(input.modelUpstreams === undefined ? {} : { upstreams: input.modelUpstreams }),
+        ...(input.modelUpstreams !== undefined && { upstreams: input.modelUpstreams }),
       });
 
     const started = yield* Effect.result(
@@ -284,7 +284,7 @@ export const recordHostRow = (
         ...live.artifacts,
         aimockVersion: context.aimockVersion,
         recording,
-        ...(location === null ? {} : { recordingLocation: location }),
+        ...(location !== null && { recordingLocation: location }),
       },
     });
 
@@ -576,7 +576,7 @@ export const replayHostRow = (
 
       return {
         ...row,
-        ...(statusDetail === undefined ? {} : { statusDetail }),
+        ...(statusDetail !== undefined && { statusDetail }),
         cost: NO_COST,
         artifacts: {
           ...ranArtifacts,
@@ -625,7 +625,7 @@ export const replayHostRow = (
       ...row,
       status,
       blocked: null,
-      ...(statusDetail === undefined ? {} : { statusDetail }),
+      ...(statusDetail !== undefined && { statusDetail }),
       // A replay spends nothing: what the recorded answers report was spent when recording.
       cost: NO_COST,
       dependencies,
@@ -635,7 +635,7 @@ export const replayHostRow = (
         [REPRODUCED_ARTIFACT]: String(equalsLive),
         replayIssues: String(issues.length),
         [UNKEYED_TOOL_RESULTS_ARTIFACT]: unkeyedToolResultsNote(normalizer.unkeyedToolResults()),
-        ...(toolDrift.length === 0 ? {} : { hostToolDrift: toolDrift.join(', ') }),
+        ...(toolDrift.length !== 0 && { hostToolDrift: toolDrift.join(', ') }),
         ...wireCaptureArtifact(models),
       },
     };

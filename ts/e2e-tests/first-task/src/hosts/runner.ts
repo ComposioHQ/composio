@@ -450,11 +450,9 @@ export const runHostVariant = (
         permissionMode: descriptor.permissions.description,
         sandboxMode: descriptor.permissions.sandbox,
         costBound: descriptor.costBound,
-        ...(unmetered > 0
-          ? {
-              unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole variant ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
-            }
-          : {}),
+        ...(unmetered > 0 && {
+          unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole variant ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
+        }),
         modelCallGranularity: descriptor.modelCallGranularity,
         modelArgument: prepared.modelId,
         credentialNames: JSON.stringify(

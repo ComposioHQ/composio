@@ -407,7 +407,7 @@ const runOne = async (plan: Planned): Promise<void> => {
       checks: checks.map(check => ({
         name: check.name,
         ok: check.ok,
-        ...(check.ok ? {} : { seen: JSON.stringify(check.seen ?? null) }),
+        ...(!check.ok && { seen: JSON.stringify(check.seen ?? null) }),
       })),
       detours: detours.map(detour => ({
         name: detour.name,
@@ -422,7 +422,7 @@ const runOne = async (plan: Planned): Promise<void> => {
       })),
       costUsd,
       durationMs: Date.now() - started,
-      ...(infra ? { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` } : {}),
+      ...(infra && { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` }),
     };
   } catch (error) {
     result = {

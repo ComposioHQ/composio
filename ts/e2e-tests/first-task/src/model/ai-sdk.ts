@@ -90,7 +90,7 @@ const effectFetch = (
       (HttpMethod.isHttpMethod(method) ? method : 'POST') as HttpMethod.HttpMethod
     )(url, {
       headers,
-      ...(body === undefined ? {} : { body }),
+      ...(body !== undefined && { body }),
     });
     const signal = init?.signal;
 
@@ -292,18 +292,18 @@ export const openAiSdkConversation = (
             lastRawBody = undefined;
             return generateText({
               model,
-              ...(params.system === null ? {} : { system: params.system }),
+              ...(params.system !== null && { system: params.system }),
               messages: nextMessages,
-              ...(tools === undefined ? {} : { tools }),
-              ...(params.forcedTool === null
-                ? {}
-                : { toolChoice: { type: 'tool', toolName: params.forcedTool } as const }),
+              ...(tools !== undefined && { tools }),
+              ...(params.forcedTool !== null && {
+                toolChoice: { type: 'tool', toolName: params.forcedTool } as const,
+              }),
               maxOutputTokens: params.maxOutputTokens,
               maxRetries: 0,
               abortSignal: signal,
-              ...(params.wire === 'openai-responses'
-                ? { providerOptions: { openai: { store: false } } }
-                : {}),
+              ...(params.wire === 'openai-responses' && {
+                providerOptions: { openai: { store: false } },
+              }),
             });
           },
           catch: cause => mapAiSdkError(params.modelId, cause),
@@ -346,7 +346,7 @@ export const openAiSdkConversation = (
           usage: {
             inputTokens: result.usage.inputTokens ?? 0,
             outputTokens: result.usage.outputTokens ?? 0,
-            ...(reportedCost === undefined ? {} : { reportedCost }),
+            ...(reportedCost !== undefined && { reportedCost }),
           },
         } satisfies ModelTurn;
       });

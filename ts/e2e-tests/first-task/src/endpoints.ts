@@ -325,7 +325,7 @@ export const endpointsRecord = (
         cassettePath: path.join(options.directory, CASSETTE_FILE),
         projectCredentials: { clientKey: clientProjectKey, upstreamKey: projectKey },
         sanitize: cassetteSanitizer,
-        ...(options.meta === undefined ? {} : { meta: options.meta }),
+        ...(options.meta !== undefined && { meta: options.meta }),
       }).pipe(Effect.mapError(starting));
 
       // The placeholder is handed out only for a provider whose real key the recorder holds,

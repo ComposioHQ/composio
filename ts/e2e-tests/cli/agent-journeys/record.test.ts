@@ -133,7 +133,7 @@ describe('journey recording', () => {
             method: 'POST',
             headers: {
               'content-type': 'application/json',
-              ...(key === undefined ? {} : { authorization: `Bearer ${key}` }),
+              ...(key !== undefined && { authorization: `Bearer ${key}` }),
             },
             body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: 'Hello' }] }),
           });

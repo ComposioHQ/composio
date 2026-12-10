@@ -160,21 +160,21 @@ type FilterInput = {
 
 const planOf = (flags: FilterInput) => {
   const filters: PlanFilters = {
-    ...(listOf(flags.case) === undefined ? {} : { case: listOf(flags.case) }),
-    ...(listOf(flags.model) === undefined ? {} : { model: listOf(flags.model) }),
-    ...(listOf(flags.surface) === undefined ? {} : { surface: listOf(flags.surface) }),
-    ...(listOf(flags.entryPoint) === undefined ? {} : { entryPoint: listOf(flags.entryPoint) }),
-    ...(listOf(flags.host) === undefined ? {} : { host: listOf(flags.host) }),
-    ...(listOf(flags.condition) === undefined ? {} : { condition: listOf(flags.condition) }),
-    ...(listOf(flags.trial) === undefined
-      ? {}
-      : { trial: (listOf(flags.trial) ?? []).map(Number).filter(Number.isInteger) }),
-    ...(Option.isSome(flags.row) ? { row: flags.row.value } : {}),
+    ...(listOf(flags.case) !== undefined && { case: listOf(flags.case) }),
+    ...(listOf(flags.model) !== undefined && { model: listOf(flags.model) }),
+    ...(listOf(flags.surface) !== undefined && { surface: listOf(flags.surface) }),
+    ...(listOf(flags.entryPoint) !== undefined && { entryPoint: listOf(flags.entryPoint) }),
+    ...(listOf(flags.host) !== undefined && { host: listOf(flags.host) }),
+    ...(listOf(flags.condition) !== undefined && { condition: listOf(flags.condition) }),
+    ...(listOf(flags.trial) !== undefined && {
+      trial: (listOf(flags.trial) ?? []).map(Number).filter(Number.isInteger),
+    }),
+    ...(Option.isSome(flags.row) && { row: flags.row.value }),
   };
   const described = describeCases(RUN_CASES);
   const plan = planMatrix(described.descriptors, {
     filters,
-    ...(Option.isSome(flags.trials) ? { trials: flags.trials.value } : {}),
+    ...(Option.isSome(flags.trials) && { trials: flags.trials.value }),
   });
 
   return { plan, diagnostics: [...described.diagnostics, ...plan.diagnostics] };
@@ -527,7 +527,7 @@ const runPlan = (
       fixturesRoot: yield* fixturesRoot(packageRoot),
       gate: report === null ? () => null : gateFor(report, gateCaseOf),
       aimockVersion: yield* aimockVersion,
-      ...(report?.reference.data == null ? {} : { reference: report.reference.data }),
+      ...(report?.reference.data != null && { reference: report.reference.data }),
       progress: line => console.error(line),
     };
     const outcome = yield* runBatch({
@@ -563,7 +563,7 @@ const runPlan = (
     const reportFile = path.join(batchDir, REPORT_FILE);
     const reported = yield* writeReport(reportFile, {
       rows: written,
-      ...(onlyThisPlan ? { plannedRowIds: plannedIds } : {}),
+      ...(onlyThisPlan && { plannedRowIds: plannedIds }),
       title: `First-task ${mode} batch ${batchId}`,
     }).pipe(Effect.result);
 
@@ -617,27 +617,26 @@ const runPlan = (
         rowId: row.rowId,
         status: row.status,
         blocked: row.blocked?.reason ?? null,
-        ...(row.statusDetail === undefined ? {} : { statusDetail: row.statusDetail }),
+        ...(row.statusDetail !== undefined && { statusDetail: row.statusDetail }),
         turns: row.turns.map(turn => ({ turn: turn.turn, passed: turn.passed })),
         wallMs: row.timing.wallMs,
         cost: row.cost.amount,
         judgeCost: Number(row.artifacts.judgeCostUsd ?? '0'),
         recording: row.artifacts.recording ?? null,
-        ...(row.status === 'failed' ? { failure: failureOf(row) } : {}),
-        ...(row.status === 'passed' ? {} : { next: nextStepOf(row) }),
-        ...(!evaluation && (row.status === 'stale' || row.blocked?.reason === 'no-recording')
-          ? { refresh: refreshCommandOf(row) }
-          : {}),
-        ...(row.artifacts.recording?.startsWith(PROMOTED) === true
-          ? {
-              recordingLocation: row.artifacts.recordingLocation ?? null,
-              verify: rerunCommand(
-                row.rowId,
-                'replay',
-                row.surface.kind === 'cli-direct' ? '--allow-cli-replay' : hostOption(row).trim()
-              ),
-            }
-          : {}),
+        ...(row.status === 'failed' && { failure: failureOf(row) }),
+        ...(row.status !== 'passed' && { next: nextStepOf(row) }),
+        ...(!evaluation &&
+          (row.status === 'stale' || row.blocked?.reason === 'no-recording') && {
+            refresh: refreshCommandOf(row),
+          }),
+        ...(row.artifacts.recording?.startsWith(PROMOTED) === true && {
+          recordingLocation: row.artifacts.recordingLocation ?? null,
+          verify: rerunCommand(
+            row.rowId,
+            'replay',
+            row.surface.kind === 'cli-direct' ? '--allow-cli-replay' : hostOption(row).trim()
+          ),
+        }),
         traceRef: row.traceRef,
       })),
     };
@@ -1356,7 +1355,7 @@ const fixturesFetch = Command.make(
       packageRoot,
       fixturesDir,
       lockPath: path.join(packageRoot, FIXTURES_LOCK_FILE),
-      ...(Option.isSome(flags.archive) ? { archiveOverride: flags.archive.value } : {}),
+      ...(Option.isSome(flags.archive) && { archiveOverride: flags.archive.value }),
       force: flags.force,
     }).pipe(Effect.result);
 

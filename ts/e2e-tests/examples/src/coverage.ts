@@ -93,7 +93,7 @@ export const mergeSummaries = (previous: RunSummary | null, next: RunSummary): R
     results: [...kept, ...next.results].sort((a, b) =>
       executionKey(a).localeCompare(executionKey(b))
     ),
-    ...(checked === undefined ? {} : { static: checked }),
+    ...(checked !== undefined && { static: checked }),
   };
 };
 

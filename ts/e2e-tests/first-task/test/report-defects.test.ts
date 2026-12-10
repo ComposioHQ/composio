@@ -37,7 +37,7 @@ const row = (spec: {
     filters: {
       case: [spec.caseId],
       entryPoint: [spec.entryPoint ?? 'typescript'],
-      ...(spec.model === null ? {} : { model: [spec.model] }),
+      ...(spec.model !== null && { model: [spec.model] }),
     },
   }).variants.find(candidate => (candidate.model?.label ?? null) === spec.model);
 

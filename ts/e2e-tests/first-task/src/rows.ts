@@ -270,7 +270,7 @@ const unexecuted = (
         },
   trial: variant.trial,
   status,
-  ...(statusDetail === undefined ? {} : { statusDetail }),
+  ...(statusDetail !== undefined && { statusDetail }),
   blocked,
   turns: [],
   firstAttempt: false,

@@ -154,9 +154,8 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
         observedModelId: '',
         inputTokens,
         outputTokens,
-        ...(typeof part.cost === 'number' && Number.isFinite(part.cost)
-          ? { reportedCost: part.cost }
-          : {}),
+        ...(typeof part.cost === 'number' &&
+          Number.isFinite(part.cost) && { reportedCost: part.cost }),
         ms: 0,
       });
 

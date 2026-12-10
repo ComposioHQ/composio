@@ -167,7 +167,7 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
         (message.usage?.cacheRead ?? 0) +
         (message.usage?.cacheWrite ?? 0),
       outputTokens: message.usage?.output ?? 0,
-      ...(total === undefined ? {} : { reportedCost: total }),
+      ...(total !== undefined && { reportedCost: total }),
       ms: message.durationMs ?? 0,
     });
 

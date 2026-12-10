@@ -29,7 +29,7 @@ type ToolEvent = Extract<Event, { readonly type: 'tool' }>;
 type FinalEvent = Extract<Event, { readonly type: 'final' }>;
 
 const final = (ended: FinalEvent['ended'], detail?: string, text = ''): Event =>
-  ({ type: 'final', turn: 1, text, ended, ...(detail === undefined ? {} : { detail }) }) as Event;
+  ({ type: 'final', turn: 1, text, ended, ...(detail !== undefined && { detail }) }) as Event;
 
 const modelEvent = (observedModelId: string): Event =>
   ({

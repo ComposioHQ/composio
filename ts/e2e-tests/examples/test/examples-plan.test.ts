@@ -333,7 +333,7 @@ const run = (only: ReadonlyArray<string>, maxCostUsd?: number): Promise<Readonly
       cacheDir: join(directory, 'cache'),
       cliBinary: null,
       only,
-      ...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+      ...(maxCostUsd !== undefined && { maxCostUsd }),
     }).pipe(
       Effect.provide(Keyless),
       Effect.provide(FetchHttpClient.layer),

@@ -119,7 +119,7 @@ const ran = async (
   cliExitStatus: 1,
   observedModelId: null,
   costReported: null,
-  ...(turnTimings === undefined ? {} : { turnTimings }),
+  ...(turnTimings !== undefined && { turnTimings }),
 });
 
 describe('a published setup that failed', () => {

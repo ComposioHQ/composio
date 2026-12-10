@@ -329,7 +329,7 @@ describe('a fixture file and the normalization it was keyed with', () => {
     writeFileSync(
       join(dir, 'recording.json'),
       JSON.stringify({
-        ...(normalization === undefined ? {} : { normalization }),
+        ...(normalization !== undefined && { normalization }),
         fixtures: [{ match: { model: 'm', turnIndex: 0 }, response: { content: 'hi' } }],
       })
     );
@@ -338,7 +338,7 @@ describe('a fixture file and the normalization it was keyed with', () => {
 
   const load = (dir: string, normalizer?: HostNormalizer) =>
     Effect.runPromise(
-      startReplay({ fixturesDir: dir, ...(normalizer === undefined ? {} : { normalizer }) }).pipe(
+      startReplay({ fixturesDir: dir, ...(normalizer !== undefined && { normalizer }) }).pipe(
         Effect.as('loaded'),
         Effect.catch(error => Effect.succeed(error.message)),
         Effect.scoped,

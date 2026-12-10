@@ -134,7 +134,7 @@ const recording = (wireCapture: Recording['wireCapture']): Promise<Recording> =>
           interactions: [],
         },
         judge: {},
-        ...(wireCapture === undefined ? {} : { wireCapture }),
+        ...(wireCapture !== undefined && { wireCapture }),
         trace: {
           events: [
             { type: 'user', turn: 1, text: 'What is the top story?' },

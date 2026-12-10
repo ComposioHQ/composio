@@ -472,8 +472,8 @@ const pi = {
         const models = yield* Schema.encodeEffect(PiModels)({
           providers: {
             [provider]: {
-              ...(override ? { baseUrl: `${context.providerBaseUrl}/v1` } : {}),
-              ...(builtIn ? {} : { models: [{ id: context.catalogId }] }),
+              ...(override && { baseUrl: `${context.providerBaseUrl}/v1` }),
+              ...(!builtIn && { models: [{ id: context.catalogId }] }),
             },
           },
         }).pipe(Effect.mapError(cause => setupFailed('pi', 'models.json', String(cause))));

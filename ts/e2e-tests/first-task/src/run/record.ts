@@ -75,7 +75,7 @@ export const recordingOf = (
               },
         surface: variant.surface,
         userId: input.userId,
-        ...(context.reference === undefined ? {} : { reference: context.reference }),
+        ...(context.reference !== undefined && { reference: context.reference }),
         versions: { sdk: yield* sdkVersionOf(variant), cli: null, host: null, plugin: null },
         toolSchemaDigest: toolSchemaDigest(tools),
         promptRevisionDigest: promptRevisionDigestOf(kase),

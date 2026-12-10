@@ -218,9 +218,9 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             observedModelId: response.observedModelId,
             inputTokens: response.usage.inputTokens,
             outputTokens: response.usage.outputTokens,
-            ...(response.usage.reportedCost === undefined
-              ? {}
-              : { reportedCost: response.usage.reportedCost }),
+            ...(response.usage.reportedCost !== undefined && {
+              reportedCost: response.usage.reportedCost,
+            }),
             ms: step.ms,
           });
           const spent = input.spent + (params.costOf(response.usage) ?? 0);
@@ -417,7 +417,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
         turn,
         text,
         ended,
-        ...(detail === undefined ? {} : { detail }),
+        ...(detail !== undefined && { detail }),
       });
       return events;
     };

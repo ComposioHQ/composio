@@ -442,7 +442,7 @@ describe('a batch that is cut short', () => {
         },
         sink: row => Effect.sync(() => void sunk.push(row)),
         report: summary => Effect.sync(() => void summaries.push(summary)),
-        ...(options.signals === undefined ? {} : { signals: options.signals }),
+        ...(options.signals !== undefined && { signals: options.signals }),
       })
     ).then(result => ({ result, sunk, started, summaries }));
   };
