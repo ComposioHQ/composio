@@ -98,6 +98,165 @@
         "mise.lock",
         "turbo.jsonc"
       ]
+    },
+    "ts-test": {
+      "workflow": "ts.test.yml",
+      "paths": [
+        "test/fixtures/json-schema/**",
+        ".changeset/**",
+        "ts/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/ts.test.yml",
+        "mise.toml",
+        "mise.lock",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "test/release-workflow.test.ts",
+        "test/provider-compatibility.test.ts",
+        "test/json-schema-*.ts",
+        "tsconfig.json-schema.json",
+        "test/fixtures/mime/**",
+        "python/tests/fixtures/session-execution/**",
+        "turbo.jsonc"
+      ]
+    },
+    "ts-typecheck": {
+      "workflow": "ts.typecheck.yml",
+      "paths": [
+        "ts/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/ts.typecheck.yml",
+        "mise.toml",
+        "mise.lock",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "turbo.jsonc"
+      ]
+    },
+    "ts-build": {
+      "workflow": "ts.build.yml",
+      "paths": [
+        "ts/**",
+        ".oxlintrc.json",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/ts.build.yml",
+        "mise.toml",
+        "mise.lock",
+        "turbo.jsonc",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tsdown.config.base.ts"
+      ]
+    },
+    "ts-examples": {
+      "workflow": "ts.examples.yml",
+      "paths": [
+        "ts/examples/**",
+        "ts/packages/core/**",
+        "ts/packages/providers/**",
+        ".oxlintrc.json",
+        "package.json",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/ts.examples.yml",
+        "mise.toml",
+        "mise.lock",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "turbo.jsonc"
+      ]
+    },
+    "py-test": {
+      "workflow": "py.test.yml",
+      "paths": [
+        "test/fixtures/json-schema/**",
+        "python/**/*.py",
+        "python/**/*.json",
+        ".github/workflows/py.test.yml",
+        ".github/actions/setup-python-uv/action.yml",
+        "mise.toml",
+        "mise.lock",
+        "toolchain-versions.json",
+        "python/pyproject.toml",
+        "python/config/coverage-json-schema.toml",
+        "python/config/ruff.toml",
+        "uv.lock",
+        "python/requirements*.txt",
+        "test/fixtures/mime/**"
+      ]
+    },
+    "py-check": {
+      "workflow": "py.check.yaml",
+      "paths": [
+        "python/**/*.py",
+        "python/config/ruff.toml",
+        "python/pyproject.toml",
+        "python/ty.toml",
+        "uv.lock",
+        ".github/actions/setup-python-uv/action.yml",
+        ".github/workflows/py.check.yaml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
+    "docs-tests": {
+      "workflow": "docs-tests.yml",
+      "paths": [
+        "docs/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/docs-update-data.yml",
+        ".github/workflows/docs-tests.yml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
+    "docs-typescript-check": {
+      "workflow": "docs-typescript-check.yml",
+      "paths": [
+        "docs/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/docs-typescript-check.yml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
+    "docs-python-snippets": {
+      "workflow": "docs-python-snippets.yml",
+      "comment": "docs/** includes rendered/component-backed sources, package manifests/lockfiles, parser, checker, fixtures, and Python-free static tests. python/** includes SDK/provider source, setup.py, and dependency-group metadata.",
+      "paths": [
+        "docs/**",
+        "python/**",
+        "pyproject.toml",
+        "uv.lock",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/actions/setup-python-uv/action.yml",
+        ".github/workflows/docs-python-snippets.yml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
+    "sdk-release-check": {
+      "workflow": "sdk.release.check.yml",
+      "paths": [
+        ".changeset/**",
+        "python/**",
+        "ts/packages/**",
+        "ts/scripts/validate-changesets.*",
+        "ts/scripts/check-provider-compatibility.ts",
+        "scripts/sdk-release/**",
+        "scripts/lib/**",
+        "test/sdk-release-*",
+        "tsconfig.sdk-release.json",
+        "docs/scripts/generate-sdk-release-notes.ts",
+        ".github/workflows/sdk.release*.yml",
+        ".github/workflows/docs-sdk-reference-drift.yml",
+        ".github/ISSUE_TEMPLATE/sdk-release.yml",
+        ".github/actions/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".github/workflows/sdk.release.check.yml"
+      ]
     }
   }
 }

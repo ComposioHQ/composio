@@ -1,0 +1,127 @@
+name: CI
+
+# One always-reporting check on every pull request, which next's ruleset requires.
+# Path-scoped suites run as reusable workflows; a suite outside the PR's scope is
+# skipped, which the gate counts as a pass.
+# A required check that a path filter skips never reports, so the suites themselves
+# cannot be required directly. End-to-end suites stay outside this gate on purpose.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Decide which suites the change touches
+    runs-on: ubuntu-latest
+    outputs:
+      ts_test: ${{ steps.scope.outputs.ts_test }}
+      ts_typecheck: ${{ steps.scope.outputs.ts_typecheck }}
+      ts_build: ${{ steps.scope.outputs.ts_build }}
+      ts_examples: ${{ steps.scope.outputs.ts_examples }}
+      py_test: ${{ steps.scope.outputs.py_test }}
+      py_check: ${{ steps.scope.outputs.py_check }}
+      docs_tests: ${{ steps.scope.outputs.docs_tests }}
+      docs_typescript_check: ${{ steps.scope.outputs.docs_typescript_check }}
+      docs_python_snippets: ${{ steps.scope.outputs.docs_python_snippets }}
+      sdk_release_check: ${{ steps.scope.outputs.sdk_release_check }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scope
+        # Explicit `shell: bash` runs with `-eo pipefail`; the default shell has no pipefail,
+        # so an exit 2 from affected.sh would be hidden by tee.
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bash .github/scripts/ci/affected.sh "$BASE_SHA" \
+            ts-test ts-typecheck ts-build ts-examples py-test py-check \
+            docs-tests docs-typescript-check docs-python-snippets sdk-release-check \
+            | tee -a "$GITHUB_OUTPUT"
+
+  ts-test:
+    needs: scope
+    if: needs.scope.outputs.ts_test == 'true'
+    uses: ./.github/workflows/ts.test.yml
+
+  ts-typecheck:
+    needs: scope
+    if: needs.scope.outputs.ts_typecheck == 'true'
+    uses: ./.github/workflows/ts.typecheck.yml
+
+  ts-build:
+    needs: scope
+    if: needs.scope.outputs.ts_build == 'true'
+    uses: ./.github/workflows/ts.build.yml
+
+  ts-examples:
+    needs: scope
+    if: needs.scope.outputs.ts_examples == 'true'
+    uses: ./.github/workflows/ts.examples.yml
+
+  py-test:
+    needs: scope
+    if: needs.scope.outputs.py_test == 'true'
+    uses: ./.github/workflows/py.test.yml
+    secrets:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      COMPOSIO_BASE_URL_STAGING: ${{ secrets.COMPOSIO_BASE_URL_STAGING }}
+
+  py-check:
+    needs: scope
+    if: needs.scope.outputs.py_check == 'true'
+    uses: ./.github/workflows/py.check.yaml
+    secrets:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+
+  docs-tests:
+    needs: scope
+    if: needs.scope.outputs.docs_tests == 'true'
+    uses: ./.github/workflows/docs-tests.yml
+
+  docs-typescript-check:
+    needs: scope
+    if: needs.scope.outputs.docs_typescript_check == 'true'
+    uses: ./.github/workflows/docs-typescript-check.yml
+
+  docs-python-snippets:
+    needs: scope
+    if: needs.scope.outputs.docs_python_snippets == 'true'
+    uses: ./.github/workflows/docs-python-snippets.yml
+
+  sdk-release-check:
+    needs: scope
+    if: needs.scope.outputs.sdk_release_check == 'true'
+    uses: ./.github/workflows/sdk.release.check.yml
+
+  gate:
+    name: CI gate
+    if: always()
+    needs:
+      - scope
+      - ts-test
+      - ts-typecheck
+      - ts-build
+      - ts-examples
+      - py-test
+      - py-check
+      - docs-tests
+      - docs-typescript-check
+      - docs-python-snippets
+      - sdk-release-check
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Pass only when every suite passed or was out of scope
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '.scope.result == "success" and (to_entries | all(.value.result == "success" or .value.result == "skipped"))' > /dev/null

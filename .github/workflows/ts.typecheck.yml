@@ -1,18 +1,8 @@
 name: Typecheck Typescript SDK
 
 on:
+  workflow_call:
   push:
-    branches: [master, next, main]
-    paths:
-      - 'ts/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.typecheck.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'turbo.jsonc'
-  pull_request:
     branches: [master, next, main]
     paths:
       - 'ts/**'
@@ -25,7 +15,7 @@ on:
       - 'turbo.jsonc'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-typecheck-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

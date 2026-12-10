@@ -296,6 +296,21 @@ Docs changes follow the [third-party links policy](#third-party-links-in-docs).
 
 7. Open a pull request against `next`. Fill in the template, link the issue for external contributions (or when one exists for team contributions), and describe how you tested the change. Request review from [@jkomyno](mailto:alberto@composio.dev).
 
+### Merge checks
+
+A pull request into `next` merges only after one approval and these checks pass:
+
+- **CI gate**: runs the unit tests, typechecks, builds, lint, examples, docs checks, and Python tests and checks that your change touches, and passes when each of them passed or was out of scope. Each suite's own result appears next to it.
+- **SDK release note**, **SDK reference drift**, **Stable SDK reference**
+- **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
+- **Detect Secrets (GitHub Advanced Security)**
+
+End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
+
+Merging to `next` publishes an SDK canary and a CLI beta right away, so treat a green gate as the minimum, not the review.
+
+In an emergency, a repository admin can merge without waiting for the checks ("bypass rules"). Nobody else can. Say in the pull request why you bypassed. The one approval still applies to everyone, admins included.
+
 ## Creating New Providers
 
 For external contributions, open an issue before you build a new provider. Get maintainer agreement before implementing large changes. We may decline providers we can't maintain.

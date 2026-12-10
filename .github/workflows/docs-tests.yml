@@ -1,17 +1,10 @@
 name: Docs - Tests
 
 on:
-  pull_request:
-    paths:
-      - 'docs/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/docs-update-data.yml'
-      - '.github/workflows/docs-tests.yml'
-      - 'mise.toml'
-      - 'mise.lock'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: docs-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
