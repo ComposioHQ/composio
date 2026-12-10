@@ -70,6 +70,22 @@ jobs:
           && pnpm run test:schema:coverage
           && pnpm run test:examples
 
+  provider-compatibility:
+    name: Packed provider compatibility
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Build packages for consumer compatibility
         run: pnpm run build:packages
 

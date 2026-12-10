@@ -16,11 +16,11 @@ inputs:
     default: 'false'
   cache-save:
     description: >-
-      Persist pnpm/turbo caches in the post-job phase. Set to 'false' on runs
-      whose caches other branches cannot restore (e.g. pull_request runs) to
-      skip the post-job save and avoid evicting default-branch caches.
+      Persist pnpm/turbo caches in the post-job phase: 'true' or 'false'. Empty
+      (the default) saves only from pushes and dispatches on next or main, whose
+      caches every branch can restore; pull request runs restore without saving.
     required: false
-    default: 'true'
+    default: ''
 
 outputs:
   node-version:
@@ -81,8 +81,25 @@ runs:
         echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
         echo "NODE_VERSION=$(node --version | sed 's/^v//')" >> "$GITHUB_OUTPUT"
 
+    - name: Decide whether to save caches
+      id: cache-policy
+      shell: bash
+      env:
+        CACHE_SAVE: ${{ inputs.cache-save }}
+        EVENT_NAME: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+      run: |
+        if [[ -n "$CACHE_SAVE" ]]; then
+          save="$CACHE_SAVE"
+        elif [[ "$EVENT_NAME" != pull_request* && ( "$REF" == refs/heads/next || "$REF" == refs/heads/main ) ]]; then
+          save=true
+        else
+          save=false
+        fi
+        echo "save=$save" >> "$GITHUB_OUTPUT"
+
     - name: Cache pnpm store
-      if: inputs.enable-caching == 'true' && inputs.cache-save == 'true'
+      if: inputs.enable-caching == 'true' && steps.cache-policy.outputs.save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
@@ -91,7 +108,7 @@ runs:
           ${{ runner.os }}-node${{ steps.pnpm-store.outputs.NODE_VERSION }}-pnpm-store-
 
     - name: Restore pnpm store (read-only)
-      if: inputs.enable-caching == 'true' && inputs.cache-save != 'true'
+      if: inputs.enable-caching == 'true' && steps.cache-policy.outputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
@@ -100,7 +117,7 @@ runs:
           ${{ runner.os }}-node${{ steps.pnpm-store.outputs.NODE_VERSION }}-pnpm-store-
 
     - name: Cache turbo build outputs
-      if: inputs.enable-caching == 'true' && inputs.enable-turbo-cache == 'true' && inputs.cache-save == 'true'
+      if: inputs.enable-caching == 'true' && inputs.enable-turbo-cache == 'true' && steps.cache-policy.outputs.save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
@@ -114,7 +131,7 @@ runs:
           ${{ runner.os }}-turbo-${{ github.job }}-
 
     - name: Restore turbo build outputs (read-only)
-      if: inputs.enable-caching == 'true' && inputs.enable-turbo-cache == 'true' && inputs.cache-save != 'true'
+      if: inputs.enable-caching == 'true' && inputs.enable-turbo-cache == 'true' && steps.cache-policy.outputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
