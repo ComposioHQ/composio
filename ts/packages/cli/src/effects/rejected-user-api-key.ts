@@ -73,32 +73,49 @@ const loggedInAsAgent = Effect.gen(function* () {
 });
 
 /**
+ * Where a rejected user API key came from, which decides how to replace it. `composio login`
+ * replaces only a stored human login: a key in COMPOSIO_USER_API_KEY keeps overriding whatever
+ * `login` stores, and the saved agent identity's key is replaced through `agent login`.
+ */
+type RejectedKeySource = 'env' | 'agent' | 'login';
+
+const rejectedKeySource: Effect.Effect<RejectedKeySource> = Effect.gen(function* () {
+  if (yield* keyFromEnv) {
+    return 'env';
+  }
+  return (yield* loggedInAsAgent) ? 'agent' : 'login';
+});
+
+/**
  * The login command that replaces the stored login, on the backend that rejected its key. An
  * agent identity's login uses the saved key through `agent login`, which never signs up a new
  * agent. `composio logout` would delete that key; `login --agent` can replace the identity.
  */
-const loginAgainCommand = Effect.gen(function* () {
-  const ctx = yield* Effect.serviceOption(ComposioUserContext);
-  const prefix = Option.match(ctx, {
-    onNone: () => '',
-    onSome: c => loginTargetPrefix(c.data.baseURL, c.data.webURL),
+const loginAgainCommand = (source: Exclude<RejectedKeySource, 'env'>) =>
+  Effect.gen(function* () {
+    const ctx = yield* Effect.serviceOption(ComposioUserContext);
+    const prefix = Option.match(ctx, {
+      onNone: () => '',
+      onSome: c => loginTargetPrefix(c.data.baseURL, c.data.webURL),
+    });
+    return source === 'agent'
+      ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
+      : `composio logout && ${prefix}composio login`;
   });
-  return (yield* loggedInAsAgent)
-    ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
-    : `composio logout && ${prefix}composio login`;
-});
 
 /**
- * How to recover from a rejected user API key. `composio logout` forgets the stored login's
- * backend, so the login command names the backend that rejected the key, and its Dashboard,
- * when they are not production's. Reads the user context when the caller has one, without requiring it.
+ * How to recover from a user API key from `source` that the backend rejected. `composio logout`
+ * forgets the stored login's backend, so the login command names the backend that rejected the
+ * key, and its Dashboard, when they are not production's. Reads the user context when the caller
+ * has one, without requiring it.
  */
-export const rejectedUserApiKeyHint = Effect.gen(function* () {
-  if (yield* keyFromEnv) {
-    return 'Replace the key in COMPOSIO_USER_API_KEY, then retry.';
-  }
-  return `Log in again, then retry:\n> ${yield* loginAgainCommand}`;
-});
+const rejectedUserApiKeyHintFor = (source: RejectedKeySource): Effect.Effect<string> =>
+  source === 'env'
+    ? Effect.succeed('Replace the key in COMPOSIO_USER_API_KEY, then retry.')
+    : Effect.map(loginAgainCommand(source), command => `Log in again, then retry:\n> ${command}`);
+
+/** {@link rejectedUserApiKeyHintFor} the key in use. */
+export const rejectedUserApiKeyHint = Effect.flatMap(rejectedKeySource, rejectedUserApiKeyHintFor);
 
 /**
  * How to recover from the 401 in `value`: {@link rejectedUserApiKeyHint} when the backend said
@@ -110,7 +127,8 @@ export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<st
     if (isRejectedUserApiKey(value)) {
       return Option.some(yield* rejectedUserApiKeyHint);
     }
-    if (yield* keyFromEnv) {
+    const source = yield* rejectedKeySource;
+    if (source === 'env') {
       return Option.some(
         'If the key in COMPOSIO_USER_API_KEY is no longer valid, replace it, then retry.'
       );
@@ -119,7 +137,7 @@ export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<st
     const loggedIn = Option.exists(ctx, c => Option.isSome(c.data.apiKey));
     return loggedIn
       ? Option.some(
-          `If your login expired, log in again, then retry:\n> ${yield* loginAgainCommand}`
+          `If your login expired, log in again, then retry:\n> ${yield* loginAgainCommand(source)}`
         )
       : Option.none();
   });
