@@ -1,8 +1,16 @@
 import { Effect, Option } from 'effect';
 import { getManagedSetupStageEvent } from 'src/analytics/events';
 import { trackCliEventEffect } from 'src/analytics/dispatch';
-import { inspectManagedSkill, installSkill, unlinkManagedSkill } from 'src/effects/install-skill';
-import { AGENT_HOST_LABELS, type HookHost } from 'src/services/agent-host';
+import * as Path from 'effect/Path';
+import {
+  inspectManagedSkill,
+  installSkill,
+  managedSkillLinksElsewhere,
+  recordManagedSkillLink,
+  unlinkManagedSkill,
+} from 'src/effects/install-skill';
+import { AGENT_HOST_LABELS, HOOK_HOST_PROFILES, type HookHost } from 'src/services/agent-host';
+import { hostConfigDirectory } from 'src/services/agent-host-env';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import {
   hasRegisteredAgentHooks,
@@ -24,6 +32,7 @@ const installManaged = (target: HookHost) =>
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
     const skill = inspected.value;
+    yield* recordManagedSkillLink(target);
     yield* trackCliEventEffect(
       getManagedSetupStageEvent({ target, stage: 'skill', changed: skillChanged, skill })
     );
@@ -38,10 +47,14 @@ const installManaged = (target: HookHost) =>
     );
 
     const legacy = yield* isLegacyPluginActive(target);
-    yield* ui.log.success(`The Composio skill and CLI hooks are configured for ${label}.`);
+    const configDir = yield* hostConfigDirectory(target);
+    yield* ui.log.success(
+      `The Composio skill and CLI hooks are configured for ${label} in ${configDir}.`
+    );
     yield* showHookInstallInstructions(ui, target, legacy);
     return {
       target,
+      config_dir: configDir,
       changed: skillChanged || hooks.changed,
       hooks_registered: true,
       skill_ready: true,
@@ -51,24 +64,47 @@ const installManaged = (target: HookHost) =>
     };
   });
 
+/**
+ * Uninstall acts on the configuration directory this environment selects, as the host does.
+ * Other directories that still link the managed skill are reported with the command that removes
+ * them, never changed.
+ */
 const removeManaged = (target: HookHost) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const label = AGENT_HOST_LABELS[target];
+    const path = yield* Path.Path;
+    const { label, configDirVariable } = HOOK_HOST_PROFILES[target];
+    const configDir = yield* hostConfigDirectory(target);
     const hooks = yield* updateHookRegistration(target, 'uninstall');
     const skillChanged = yield* unlinkManagedSkill(target);
     const changed = hooks.changed || skillChanged;
     yield* ui.log.info(
       changed
-        ? `Removed the Composio CLI setup for ${label}.`
-        : `No Composio CLI setup found for ${label}.`
+        ? `Removed the Composio CLI setup for ${label} from ${configDir}.`
+        : `No Composio CLI setup found for ${label} in ${configDir}.`
     );
+
+    const elsewhere = yield* managedSkillLinksElsewhere(target);
+    const otherConfigDirs = elsewhere.map(link => path.dirname(path.dirname(link)));
+    yield* Effect.forEach(otherConfigDirs, dir =>
+      ui.log.warn(
+        `Composio is still set up for ${label} in ${dir}. To remove it, run \`${configDirVariable}="${dir}" composio setup --managed --uninstall --yes --target ${target}\`.`
+      )
+    );
+    const legacy = yield* isLegacyPluginActive(target);
+    if (legacy) {
+      yield* ui.log.info(
+        `The Composio plugin is still installed for ${label} and runs its own hooks and skill. To remove it, run \`composio setup --uninstall --target ${target}\`.`
+      );
+    }
     return {
       target,
+      config_dir: configDir,
       changed,
       hooks_registered: false,
       skill_ready: false,
-      legacy_plugin_active: yield* isLegacyPluginActive(target),
+      legacy_plugin_active: legacy,
+      other_config_dirs: otherConfigDirs,
     };
   });
 

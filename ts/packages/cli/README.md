@@ -194,7 +194,9 @@ Both repositories must be publicly accessible with a `composio@composio` entry b
 
 Run `composio setup --managed --yes --target claude` or use `--target codex`. Setup installs the manifest-delivered Composio skill, verifies the host's skill link, and registers the CLI hooks. With `--target auto` it uses the Claude Code and Codex configuration directories it finds. Explicit targets can be configured before first launch.
 
-Existing plugins stay installed. In Codex, trust the CLI hooks from `/hooks` before switching. Follow the [hook migration instructions](#cli-owned-agent-hooks) after verifying the new setup. Use `composio setup --managed --uninstall --yes` to remove the managed hooks and skill links for detected hosts. This preserves shared skill files and legacy plugin settings.
+Existing plugins stay installed. In Codex, trust the CLI hooks from `/hooks` before switching. Follow the [hook migration instructions](#cli-owned-agent-hooks) after verifying the new setup.
+
+Setup and uninstall act on the configuration directory the host itself uses: `CLAUDE_CONFIG_DIR`, else `~/.claude`, for Claude Code, and `CODEX_HOME`, else `~/.codex`, for Codex. Both name it on screen and report it as `config_dir`. `composio setup --managed --uninstall --yes` removes the CLI hooks and skill link from that directory only. It keeps the shared skill files and any installed plugin, and says when the plugin is still installed. If another configuration directory of the same host still links the managed skill, uninstall lists it in `other_config_dirs` and prints the command that removes it. `composio setup --uninstall` removes the plugins.
 
 ### CLI-owned agent hooks
 

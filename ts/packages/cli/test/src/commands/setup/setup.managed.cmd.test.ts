@@ -37,6 +37,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     expect(JSON.parse(installed.stdout)).toEqual([
       {
         target: 'codex',
+        config_dir: codex,
         changed: true,
         hooks_registered: true,
         skill_ready: true,
@@ -50,10 +51,30 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     expect(readFileSync(join(codex, 'config.toml'), 'utf8')).toBe(legacy);
     expect(JSON.parse(run('--target', 'codex').stdout)).toMatchObject([{ changed: false }]);
 
+    const elsewhere = runHook(home, [
+      'setup',
+      '--managed',
+      '--yes',
+      '--target',
+      'codex',
+      '--uninstall',
+    ]);
+    expect(JSON.parse(elsewhere.stdout)).toMatchObject([
+      { config_dir: join(home, '.codex'), changed: false, other_config_dirs: [codex] },
+    ]);
+    expect(realpathSync(link)).toBe(realpathSync(canonical));
+
     const removed = run('--target', 'codex', '--uninstall');
     expect(removed.status).toBe(0);
     expect(JSON.parse(removed.stdout)).toMatchObject([
-      { changed: true, hooks_registered: false, skill_ready: false, legacy_plugin_active: true },
+      {
+        config_dir: codex,
+        changed: true,
+        hooks_registered: false,
+        skill_ready: false,
+        legacy_plugin_active: true,
+        other_config_dirs: [],
+      },
     ]);
     expect(existsSync(link)).toBe(false);
     expect(existsSync(join(canonical, 'SKILL.md'))).toBe(true);
