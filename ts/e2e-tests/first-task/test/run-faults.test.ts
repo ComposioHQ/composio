@@ -620,7 +620,10 @@ const replayCli = (
   args: ReadonlyArray<string>
 ): { exitCode: number; stdout: string; stderr: string; summary: Summary } => {
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !credentialNames.includes(name))
+    Object.entries(process.env).filter(
+      // The copy sits outside the repository, where a checkout SDK has no source to run.
+      ([name]) => !credentialNames.includes(name) && name !== 'FIRST_TASK_SDK_SOURCE'
+    )
   );
   const done = Bun.spawnSync(
     [process.execPath, 'run', 'src/bin.ts', 'run', '--mode', 'replay', ...args],
