@@ -59,7 +59,7 @@ Replay covers only the variants that someone recorded. A variant with no recordi
 - [Commands](#commands)
   - [Plan a run and see its cost](#plan-a-run-and-see-its-cost)
   - [Run variants](#run-variants)
-    - [Replay committed bundles](#replay-committed-bundles)
+    - [Replay recorded bundles](#replay-recorded-bundles)
     - [When a run exits 1](#when-a-run-exits-1)
   - [Check the environment](#check-the-environment)
   - [Render a report again](#render-a-report-again)
@@ -191,29 +191,28 @@ evidence into one bug, with the command that reproduces it. To follow a row to i
 
 ## Layout
 
-| Path                                  | Contents                                                                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `first-task.config.ts`                | The single configuration file. See [Configuration](#configuration).                                                               |
-| `src/bin.ts`                          | The command-line entry point for every command on this page.                                                                      |
-| `src/core/`                           | Case and adapter contracts, the controlled loop, and single-trace recording and grading.                                          |
-| `src/cases/`                          | Case definitions, the read-only guard, and the map from product findings to cases.                                                |
-| `src/graders/`                        | Evidence extraction and the checks that decide a verdict.                                                                         |
-| `src/judge/`                          | Rubrics, the model judge, and the mapping from judge labels to checks.                                                            |
-| `src/plan.ts`                         | The planner: matrix rules to variants, filters, and the cost estimate.                                                            |
-| `src/preflight.ts`                    | Checks of staging, the tool catalog, credentials, models, SDK versions, and hosts.                                                |
-| `src/run/`                            | Batch execution, SDK, host, and CLI variants, recording, replay, regrade, findings, and defects.                                  |
-| `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                               |
-| `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                |
-| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                |
-| `src/backend/`, `src/fixtures/`       | The backend recorder and the replay bundle format.                                                                                |
-| `src/scan/`                           | The secret and personal-data scanner for rows, traces, reports, and bundles.                                                      |
-| `src/report/`                         | The matrix renderer.                                                                                                              |
-| `fixtures/`                           | Committed replay bundles and their index.                                                                                         |
-| `test/`                               | Keyless tests, and live tests named `*.live.test.ts` that skip without keys.                                                      |
-| `docs/`                               | The [runbook](docs/RUNBOOK.md) and the [authoring guide](docs/AUTHORING.md).                                                      |
-| `reports/`                            | The committed reports of published batches, one directory per run, each with a README and its matrix, rows, findings and defects. |
-| `results/`                            | Batch output. Git ignores it.                                                                                                     |
-| `composio-first-task-<uid>/`          | Private caches for installed SDK releases, host CLIs, and CLI releases under the OS temporary directory.                          |
+| Path                                  | Contents                                                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `first-task.config.ts`                | The single configuration file. See [Configuration](#configuration).                                                                |
+| `src/bin.ts`                          | The command-line entry point for every command on this page.                                                                       |
+| `src/core/`                           | Case and adapter contracts, the controlled loop, and single-trace recording and grading.                                           |
+| `src/cases/`                          | Case definitions, the read-only guard, and the map from product findings to cases.                                                 |
+| `src/graders/`                        | Evidence extraction and the checks that decide a verdict.                                                                          |
+| `src/judge/`                          | Rubrics, the model judge, and the mapping from judge labels to checks.                                                             |
+| `src/plan.ts`                         | The planner: matrix rules to variants, filters, and the cost estimate.                                                             |
+| `src/preflight.ts`                    | Checks of staging, the tool catalog, credentials, models, SDK versions, and hosts.                                                 |
+| `src/run/`                            | Batch execution, SDK, host, and CLI variants, recording, replay, regrade, findings, and defects.                                   |
+| `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                                |
+| `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                 |
+| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                 |
+| `src/backend/`, `src/fixtures/`       | The backend recorder and the replay bundle format.                                                                                 |
+| `src/scan/`                           | The secret and personal-data scanner for rows, traces, reports, and bundles.                                                       |
+| `src/report/`                         | The matrix renderer.                                                                                                               |
+| `fixtures/`                           | Replay bundles and their index. Git ignores it. `bun run fixtures:fetch` fills it from the release that `fixtures.lock.json` pins. |
+| `test/`                               | Keyless tests, and live tests named `*.live.test.ts` that skip without keys.                                                       |
+| `docs/`                               | The [runbook](docs/RUNBOOK.md) and the [authoring guide](docs/AUTHORING.md).                                                       |
+| `results/`                            | Batch output. Git ignores it.                                                                                                      |
+| `composio-first-task-<uid>/`          | Private caches for installed SDK releases, host CLIs, and CLI releases under the OS temporary directory.                           |
 
 ## Configuration
 
@@ -358,7 +357,7 @@ every reason the batch is not green.
 Pass `--allow-host-variants` to opt into real host execution in any mode. Selected hosts show
 `host-variants-not-enabled` by default. See [Run a coding-agent host](docs/RUNBOOK.md#run-a-coding-agent-host).
 
-#### Replay committed bundles
+#### Replay recorded bundles
 
 `run --mode replay` is the mode every pull-request check uses, and it is the default. It reads
 only the bundles `fixtures/index.json` lists, serves the recorded traffic on the loopback

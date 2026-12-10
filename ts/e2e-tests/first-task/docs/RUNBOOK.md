@@ -322,7 +322,7 @@ HOME, USER, or LOGNAME; generic accounts such as `runner` are skipped). The writ
 anything is left. `preflight.json` goes through the same scanner, and so do the example rows and
 the files the published-examples package commits and writes.
 
-A committed bundle or report that predates a scanner rule keeps the value it was written with:
+A published bundle or report that predates a scanner rule keeps the value it was written with:
 see [Recording identity](#recording-identity).
 
 ## Replay bundles
@@ -330,6 +330,13 @@ see [Recording identity](#recording-identity).
 A replay bundle is the recorded traffic of one graded live row, passed or failed. Bundles live
 in `fixtures/<rowId>/`, and `fixtures/index.json` lists them with a checksum of each manifest.
 A replay reads only bundles that the index lists.
+
+Git ignores `fixtures/`. The bundles ship as one archive attached to a GitHub release, and
+`fixtures.lock.json` pins that release by tag, URL, and SHA-256. `bun run fixtures:fetch`
+downloads the pinned archive, checks its digest, and extracts it into `fixtures/`. It skips the
+work when its stamp in `.cache/` shows that `fixtures/` already holds the pinned archive, so it
+does not notice a bundle you edited or deleted. Pass `--force` to extract the archive again. A changed `fixtures.lock.json` in a
+pull request is how a new set of recordings reaches CI.
 
 | File                      | Contents                                                                                                                                                                                                                                                                                              |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -359,7 +366,7 @@ removes it when the recorder closes. The compact model fixtures keep request dig
 place of repeated prompt text. Credentials and staging account identifiers get stable
 placeholders where replay can use them. A recording whose redaction changes its replay
 verdict is kept as failed evidence. The keyless
-`test/scan-committed.test.ts` checks every committed bundle and cassette. Recording jobs also
+`test/scan-committed.test.ts` checks every bundle and cassette in `fixtures/`. Recording jobs also
 scan changed bundles against the actual credentials in their environment before upload.
 
 ### When a bundle goes stale
@@ -385,14 +392,14 @@ lists. Never edit a bundle by hand. Record it again, or run `regrade` when only 
 
 A stale row fails `run`, so it fails the replay workflow on every pull request. The age limit
 means that bundles need a refresh even when nothing changed. The weekly live workflow records
-and opens a pull request with the refreshed bundles. Merge that pull request to keep the
-replay check green.
+the stale rows, publishes a new fixture release, and opens a pull request that updates
+`fixtures.lock.json`. Merge that pull request to keep the replay check green.
 
 ### Refresh a bundle
 
-Use `refresh` for the exact row from the replay summary. Restore missing or edited files from
-Git when the recording still matches the suite. Use [regrade](#after-a-grader-change) for
-scorer-only changes.
+Use `refresh` for the exact row from the replay summary. If files are missing or edited but
+the recording still matches the suite, run `bun run fixtures:fetch --force` instead. Use
+[regrade](#after-a-grader-change) for scorer-only changes.
 
 1. Preview the estimate. The dry run needs no keys.
 
@@ -413,7 +420,19 @@ scorer-only changes.
 3. Read `recording` in the summary. `promoted` or `promoted (last live verdict: failed)`
    means the exact bytes passed strict replay and replaced the bundle and its index entry.
    The summary includes a `verify` command for that row if you want to replay it again.
-   Commit the changed bundle and `fixtures/index.json`.
+
+4. Publish the new bundle set. `fixtures pack` archives `fixtures/` and rewrites
+   `fixtures.lock.json` to point at the release tag you name. Creating the release publishes
+   the archive, so run it only after the scan and the replay pass.
+
+   ```bash
+   tag="first-task-fixtures-$(date -u +%Y-%m-%d)-<topic>"
+   bun run src/bin.ts fixtures pack --tag "$tag" --out "${TMPDIR:-/tmp}/$tag.tar.gz"
+   gh release create "$tag" "${TMPDIR:-/tmp}/$tag.tar.gz" --repo ComposioHQ/composio --prerelease \
+     --title "First-task fixtures ($tag)"
+   ```
+
+5. Commit `fixtures.lock.json`. CI fetches the new archive from the lock.
 
 `refresh` exits successfully when promotion succeeds. The row still reports its live verdict.
 If replay disagrees or promotion fails, the previous recording remains indexed and the new
@@ -425,8 +444,8 @@ A row that failed live therefore replaces its bundle with one that records the f
 replay then reproduces the failed verdict, the matrix shows the row as `failed`, and the replay
 check stays green. Use `defects` to see what to fix.
 
-To retire a bundle, delete its directory and its entry in `fixtures/index.json`. The row then
-replays as `blocked` with the reason `no-recording`.
+To retire a bundle, delete its directory and its entry in `fixtures/index.json`, then publish
+the set as in step 4. The row then replays as `blocked` with the reason `no-recording`.
 
 ### After a grader change
 

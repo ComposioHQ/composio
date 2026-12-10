@@ -77,7 +77,7 @@ release report counts it, and CI replays its bundles.
    ```
 
 5. Run a narrow live selection. Read the trace before you trust the verdict.
-6. Record the required replay rows and commit their bundles. See
+6. Record the required replay rows and publish their bundles in a new fixture release. See
    [Refresh a bundle](RUNBOOK.md#refresh-a-bundle).
 
 Raise `scorerRevision` when the grader changes. Offline `regrade` can update the verdict
