@@ -42,15 +42,18 @@ export const runDebugApiInfo = () =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const confirmed = yield* ui.confirm(CONFIRM_PRINT_CREDENTIALS_MESSAGE, { defaultValue: false });
+
     if (!confirmed) {
       return yield* debugError(ABORTED_MESSAGE);
     }
+
     const ctx = yield* ComposioUserContext;
     const apiKey = yield* Effect.fromOption(
       Option.filter(ctx.data.apiKey, key => key.length > 0),
       () => debugError(NO_API_KEY_MESSAGE)
     );
     const consumerProject = yield* resolveConsumerProject;
+
     yield* ui.output(
       formatDebugApiInfo({
         apiKey,

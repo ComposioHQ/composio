@@ -54,6 +54,7 @@ const ends = (stage: Stage): ReadonlyArray<StateName> => STAGES[stage].to;
 describe('release state table', () => {
   test('stages chain: each stage starts where the previous one can end', () => {
     expect(stages).toEqual(['request', 'review', 'publish']);
+
     for (const [previous, next] of [
       ['request', 'review'],
       ['review', 'publish'],
@@ -63,21 +64,26 @@ describe('release state table', () => {
 
   test('every state ends exactly one stage, apart from Failed, which ends any stage', () => {
     const ended = stages.flatMap(ends);
+
     expect(new Set(ended).size).toBe(ended.length);
     expect(new Set([...ended, 'Failed'])).toEqual(new Set(Object.keys(EXAMPLES)));
   });
 
   test('a release stays open only while it can still advance', () => {
     const open = (Object.keys(DISPLAY) as StateName[]).filter(name => DISPLAY[name].close === null);
+
     expect(open.toSorted()).toEqual(['Failed', 'InReview', 'Tagged']);
     expect(DISPLAY.Published.close).toBe('completed');
     const labels = Object.values(DISPLAY).map(display => display.label);
+
     expect(new Set(labels).size).toBe(labels.length);
   });
 
   test.each(Object.values(EXAMPLES))('$_tag has a status text with its facts', state => {
     const text = describeState(state);
+
     expect(text.length).toBeGreaterThan(20);
+
     for (const value of Object.values(state).filter(value => typeof value === 'string'))
       if (value !== state._tag) expect(text).toContain(value);
   });
@@ -135,18 +141,25 @@ describe('stage outcome', () => {
 function requestIssue(comments: { id: number; login: string; body: string }[] = []) {
   const labels = new Set(['SDK release']);
   const writes: string[] = [];
+
   let state = 'open';
+
   const fetcher: Fetch = async (input, init) => {
     const url = new URL(fetchInputUrl(input));
     const path = url.pathname.replace('/repos/ComposioHQ/composio', '');
     const method = init?.method ?? 'GET';
     const body = init?.body ? await readJsonRequestBody(init.body) : undefined;
+
     const respond = (data: unknown) => new Response(JSON.stringify(data));
+
     if (method !== 'GET') writes.push(`${method} ${path}`);
+
     if (method === 'GET' && path === '/issues/8/comments')
       return respond(comments.map(({ id, login, body }) => ({ id, user: { login }, body })));
+
     if (method === 'GET' && path === '/issues/8/labels')
       return respond([...labels].map(name => ({ name })));
+
     if (method === 'POST' && path === '/issues/8/comments') {
       comments.push({
         id: comments.length + 1,
@@ -155,34 +168,46 @@ function requestIssue(comments: { id: number; login: string; body: string }[] = 
       });
       return respond({ id: comments.length });
     }
+
     const edited = /^\/issues\/comments\/(\d+)$/.exec(path);
+
     if (method === 'PATCH' && edited) {
       const comment = comments.find(comment => comment.id === Number(edited[1]));
+
       if (comment) comment.body = z.object({ body: z.string() }).parse(body).body;
+
       return respond({});
     }
+
     if (method === 'DELETE' && path.startsWith('/issues/8/labels/')) {
       labels.delete(decodeURIComponent(path.slice('/issues/8/labels/'.length)));
       return respond([]);
     }
+
     if (method === 'POST' && path === '/issues/8/labels') {
       for (const label of z.object({ labels: z.array(z.string()) }).parse(body).labels)
         labels.add(label);
+
       return respond([]);
     }
+
     if (method === 'GET' && path === '/issues/8') return respond({ state });
+
     if (method === 'PATCH' && path === '/issues/8') {
       state = z.object({ state: z.string() }).parse(body).state;
       return respond({});
     }
+
     throw new Error(`Unexpected request: ${method} ${path}`);
   };
+
   return { fetcher, comments, labels, writes, state: () => state };
 }
 
 describe('status on the request issue', () => {
   test('one status comment and one label follow the release, and a final state closes it', async () => {
     const issue = requestIssue();
+
     await runRelease(showStatus(8, EXAMPLES.InReview, run, 'request'), issue.fetcher);
     expect(issue.comments).toHaveLength(1);
     expect([...issue.labels]).toEqual(['SDK release', 'sdk-release:in-review']);
@@ -199,6 +224,7 @@ describe('status on the request issue', () => {
     const issue = requestIssue([
       { id: 1, login: 'someone', body: '<!-- sdk-release-status stage=publish -->\nfake status' },
     ]);
+
     await runRelease(showStatus(8, EXAMPLES.Waiting, run, 'request'), issue.fetcher);
     expect(issue.comments[0].body).toContain('fake status');
     expect(issue.comments).toHaveLength(2);
@@ -207,6 +233,7 @@ describe('status on the request issue', () => {
 
   test('a release tagged after it was refused reopens its request issue', async () => {
     const issue = requestIssue();
+
     await runRelease(showStatus(8, EXAMPLES.Refused, run, 'review'), issue.fetcher);
     expect(issue.state()).toBe('closed');
     await runRelease(showStatus(8, EXAMPLES.Tagged, run, 'review'), issue.fetcher);
@@ -219,8 +246,10 @@ describe('status on the request issue', () => {
 
   test('a late or re-run earlier stage never replaces a later stage result', async () => {
     const issue = requestIssue();
+
     await runRelease(showStatus(8, EXAMPLES.Published, run, 'publish'), issue.fetcher);
     const published = issue.comments[0].body;
+
     await runRelease(showStatus(8, EXAMPLES.Tagged, run, 'review'), issue.fetcher);
     expect(issue.comments).toEqual([expect.objectContaining({ body: published })]);
     expect([...issue.labels]).toEqual(['SDK release', 'sdk-release:published']);
@@ -231,6 +260,7 @@ describe('status on the request issue', () => {
 const statusRun = async (env: Record<string, string>, stage: Stage = 'request') => {
   const directory = await roots.create();
   const summary = `${directory}/summary`;
+
   await writeText(summary, '');
   await writeText(`${directory}/${BATCH_PATH}`, JSON.stringify(batch));
   const result = await runRelease(
@@ -239,11 +269,13 @@ const statusRun = async (env: Record<string, string>, stage: Stage = 'request') 
       env: { GITHUB_TOKEN: 'fixture', GITHUB_RUN_ID: '77', GITHUB_STEP_SUMMARY: summary, ...env },
     })
   );
+
   return { exitCode: result.exitCode, stderr: result.stderr, summary: await readText(summary) };
 };
 
 test('outputs a failed job never wrote arrive empty, and the status still records the failure', async () => {
   const run = await statusRun({ RESULTS: '{"plan": "failure"}', OUTCOME: '', ISSUE: '' });
+
   expect({ exitCode: run.exitCode, stderr: run.stderr }).toMatchObject({ exitCode: 0 });
   expect(run.summary).toContain('The request stage failed in: plan.');
 });
@@ -259,6 +291,7 @@ test('a failed GitHub Release job leaves a published release published, with a n
     { RESULTS: results, GITHUB_RELEASES: 'failure', OUTCOME: '', ISSUE: '' },
     'publish'
   );
+
   expect({ exitCode: failed.exitCode, stderr: failed.stderr }).toMatchObject({ exitCode: 0 });
   expect(failed.summary).toStartWith('Published:');
   expect(failed.summary).toContain('The GitHub Releases for these versions were not all created.');
@@ -266,6 +299,7 @@ test('a failed GitHub Release job leaves a published release published, with a n
     { RESULTS: results, GITHUB_RELEASES: 'success', OUTCOME: '', ISSUE: '' },
     'publish'
   );
+
   expect(released.summary).toStartWith('Published:');
   expect(released.summary).not.toContain('GitHub Releases');
 });

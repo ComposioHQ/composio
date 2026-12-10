@@ -17,6 +17,7 @@ type Validator = { safeParse: (value: unknown) => { success: boolean } };
 // tests can run it: LlamaIndex itself only logs a failed validation.
 vi.mock('llamaindex', async importOriginal => {
   const actual = await importOriginal<typeof import('llamaindex')>();
+
   class InspectableFunctionTool extends actual.FunctionTool<unknown, string> {
     readonly validator: unknown;
     constructor(...args: ConstructorParameters<typeof actual.FunctionTool<unknown, string>>) {

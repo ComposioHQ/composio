@@ -25,6 +25,7 @@ describe('question corpus', () => {
           ? provider.wrapTool(corpus.tools.find(entry => entry.tool.slug === tool)!.tool)
           : tool
       );
+
       expect(routingQuestion(tools)).toEqual(set.expected);
     }
   );
@@ -50,6 +51,7 @@ describe('wrapTools', () => {
           [keyword]: value,
         },
       });
+
       expect(() => provider.wrapTools([tool])).toThrow(TypesafeInvalidOptionsError);
       expect(() => provider.wrapTools([tool])).toThrow(
         `Tool "COMPOSED" uses unsupported root schema keyword "${keyword}".`
@@ -69,6 +71,7 @@ describe('wrapTools', () => {
       },
     } satisfies JSONSchemaProperty;
     const tool = makeTool('REFERENCED', {}, [], { inputParameters });
+
     expect(() => provider.wrapTool(tool)).toThrow(TypesafeInvalidOptionsError);
   });
 
@@ -86,11 +89,13 @@ describe('option keys', () => {
       fc.property(fc.uniqueArray(fc.string(), { minLength: 1, maxLength: 40 }), labels => {
         const options = buildOptions(labels);
         const keys = options.map(option => option.key);
+
         expect(new Set(keys).size).toBe(labels.length);
         expect(keys.some(key => key.startsWith('__'))).toBe(false);
         // Object key order is the declared order: no key looks numeric.
         expect(Object.keys(Object.fromEntries(keys.map(key => [key, ''])))).toEqual(keys);
         const restored = optionValues(options);
+
         expect(keys.map(key => restored.get(key))).toEqual(labels);
       })
     );

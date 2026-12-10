@@ -54,6 +54,7 @@ const set = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]*$/)
   .safeParse(values.set);
+
 if (
   !set.success ||
   !values.journey ||
@@ -64,10 +65,12 @@ if (
   console.error(usage());
   process.exit(2);
 }
+
 const journey = journeyById(values.journey);
 const model = values.model;
 const upstream = UPSTREAMS[provider.data];
 const apiKey = process.env[upstream.keyVariable];
+
 if (!apiKey && !values.upstream) {
   console.error(`${upstream.keyVariable} is not set; nothing was sent.`);
   process.exit(2);
@@ -118,14 +121,15 @@ const mock = new LLMock({
 
 const baseURL = await mock.start();
 let exitCode = 0;
+
 try {
   const run = await runJourney(journey, adapterFor(provider.data, model, baseURL));
+
   try {
     const checks = journey.checks(run);
     const reachedGoal = checks.every(check => check.ok);
     // Reported, never a failure: what the model tried on the way.
     const detours = journey.detours?.(run) ?? [];
-
     const recorded = readdirSync(rawDirectory, { recursive: true, encoding: 'utf8' })
       .filter(name => name.endsWith('.json'))
       .flatMap(
@@ -141,9 +145,11 @@ try {
     const fixtures = recorded.map((fixture, index) => {
       const previous = index === 0 ? undefined : recorded[index - 1];
       const previousCalls = previous?.response.toolCalls ?? [];
+
       commandsSeen += previousCalls.length;
       const answered = run.transcript.commands[commandsSeen - 1];
       const lastCallId = previousCalls.at(-1)?.id;
+
       return previous && lastCallId && answered
         ? {
             ...fixture,
@@ -155,7 +161,6 @@ try {
           }
         : fixture;
     });
-
     const fixtureFile = JSON.stringify(
       {
         $comment: `Recorded from ${provider.data} ${model} by record.ts. Do not edit by hand; record again.`,
@@ -188,7 +193,6 @@ try {
       null,
       2
     );
-
     // Nothing that could carry a credential is kept, whatever the recorder did.
     const leaks = [fixtureFile, transcriptFile].flatMap(text => [
       ...(apiKey && text.includes(apiKey) ? ['the API key'] : []),
@@ -197,6 +201,7 @@ try {
         ? ['a credential marker']
         : []),
     ]);
+
     if (leaks.length > 0) {
       throw new Error(
         `Refusing to write: the recording contains ${[...new Set(leaks)].join(' and ')}.`
@@ -205,6 +210,7 @@ try {
 
     const stem = `${journey.id}.${provider.data}.${model}`;
     const transcriptPath = join(outDirectory, `${stem}.json`);
+
     writeFileSync(transcriptPath, `${transcriptFile}\n`);
 
     console.log(`journey   ${journey.id}`);
@@ -212,21 +218,26 @@ try {
     console.log(
       `stop      ${JSON.stringify(run.transcript.stop)} after ${run.transcript.modelTurns} model turn(s)`
     );
+
     for (const command of run.transcript.commands) {
       console.log(`  [${command.exitCode}] ${command.command}`);
     }
+
     for (const check of checks) {
       console.log(
         `  ${check.ok ? 'ok  ' : 'FAIL'} ${check.name}${check.ok ? '' : ` (saw ${check.seen ?? 'nothing'})`}`
       );
     }
+
     for (const detour of detours.filter(taken => !taken.ok)) {
       console.log(`  detour ${detour.name} (saw ${detour.seen ?? 'it'})`);
     }
+
     console.log(`transcript ${transcriptPath}`);
 
     if (reachedGoal) {
       const target = fixturePath(journey.id, provider.data, model);
+
       writeFileSync(target, `${fixtureFile}\n`);
       console.log(`fixture    ${target} (${fixtures.length} turn(s))`);
     } else {
@@ -240,4 +251,5 @@ try {
   await mock.stop();
   rmSync(rawDirectory, { recursive: true, force: true });
 }
+
 process.exit(exitCode);

@@ -4,6 +4,7 @@ type HintParams = Readonly<Record<string, string | undefined>>;
 
 const getParam = (params: HintParams | undefined, key: string, fallback: string) => {
   const value = params?.[key];
+
   return value?.trim() ? value : fallback;
 };
 
@@ -37,6 +38,7 @@ export const COMMAND_HINTS: Record<CommandHintId, CommandHintNode> = {
     example: params => {
       const toolkits = params?.toolkits?.trim();
       const search = `composio search "${getParam(params, 'query', '<query>')}"`;
+
       return toolkits ? `${search} --toolkits ${toolkits}` : search;
     },
     links: ['root.execute', 'root.link', 'root.tools.list'],

@@ -50,15 +50,18 @@ export type CorpusLanguage = 'zod' | 'effect' | 'python';
  */
 export const assertCorpusInvariants = (cases: ReadonlyArray<CorpusCase>): void => {
   const seen = new Set<string>();
+
   for (const testCase of cases) {
     if (seen.has(testCase.id)) {
       throw new Error(`Duplicate corpus case id: ${testCase.id}`);
     }
+
     seen.add(testCase.id);
 
     for (const [index, instance] of testCase.instances.entries()) {
       for (const language of ['zod', 'effect', 'python', 'ajv'] as const) {
         const override = instance[language]?.accepted;
+
         if (override !== undefined && override !== instance.accepted && !instance.divergence) {
           throw new Error(
             `Corpus case ${testCase.id} instance ${index} overrides ${language} acceptance without a divergence reason`
@@ -75,9 +78,11 @@ let cached: ReadonlyArray<CorpusCase> | undefined;
 export const loadObjectCases = (): ReadonlyArray<CorpusCase> => {
   if (!cached) {
     const { cases } = Corpus.parse(corpusDocument);
+
     assertCorpusInvariants(cases);
     cached = cases;
   }
+
   return cached;
 };
 
@@ -123,12 +128,16 @@ export const loadStrictCases = (): ReadonlyArray<StrictCase> => {
   if (!cachedStrict) {
     const { cases } = StrictCorpus.parse(strictDocument);
     const seen = new Set<string>();
+
     for (const testCase of cases) {
       if (seen.has(testCase.id)) throw new Error(`Duplicate strict case id: ${testCase.id}`);
+
       seen.add(testCase.id);
     }
+
     cachedStrict = cases;
   }
+
   return cachedStrict;
 };
 

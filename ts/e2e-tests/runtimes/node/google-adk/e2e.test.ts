@@ -35,7 +35,9 @@ type Run = {
 
 const line = <T>(stdout: string, label: string): T => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
+
   if (!found) throw new Error(`${label} missing from fixture output`);
+
   return JSON.parse(found.slice(label.length + 1)) as T;
 };
 
@@ -88,6 +90,7 @@ e2e(import.meta.url, {
       describe(run.title, () => {
         it(`calls ${run.calls}`, () => {
           const { calls } = line<Run>(result.stdout, run.label);
+
           expect(calls.length).toBeGreaterThan(0);
           expect(calls.map(call => call.name).filter(name => !run.isExpectedCall(name))).toEqual(
             []
@@ -98,7 +101,9 @@ e2e(import.meta.url, {
         // round trip is checked here; the data check below uses a fixed call.
         it('gets a Composio response for every tool call the model makes', () => {
           const { calls, responses } = line<Run>(result.stdout, run.label);
+
           expect(responses).toHaveLength(calls.length);
+
           for (const response of responses) {
             expect(typeof response.successful).toBe('boolean');
           }
@@ -106,6 +111,7 @@ e2e(import.meta.url, {
 
         it('gets Hacker News data from a fixed HACKERNEWS_GET_USER call', () => {
           const { fixed } = line<Run>(result.stdout, run.label);
+
           expect(fixed).toMatchObject({
             successful: true,
             results: [{ slug: 'HACKERNEWS_GET_USER', successful: true }],

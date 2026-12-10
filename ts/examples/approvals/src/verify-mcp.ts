@@ -7,6 +7,7 @@ import { approvalTools, createComposio, multiArguments } from './session';
 import { assertBatch, assertDenied } from './verification';
 
 const composio = createComposio();
+
 for (const elicitation of [true, false]) {
   const session = await composio.create(`approvals-mcp-ci-${crypto.randomUUID()}`, {
     mcp: true,
@@ -15,6 +16,7 @@ for (const elicitation of [true, false]) {
     sandbox: { enable: false },
     experimental: { noElicitationSupportFallback: 'deny' },
   });
+
   let prompts = 0;
   const client = createApprovalClient(
     elicitation
@@ -24,6 +26,7 @@ for (const elicitation of [true, false]) {
         }
       : undefined
   );
+
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(session.mcp.url), {
@@ -33,11 +36,13 @@ for (const elicitation of [true, false]) {
     const result = CallToolResultSchema.parse(
       await client.callTool({ name: 'COMPOSIO_MULTI_EXECUTE_TOOL', arguments: multiArguments })
     );
+
     assert.equal(prompts, elicitation ? 2 : 0);
     const text = result.content
       .filter(block => block.type === 'text')
       .map(block => block.text)
       .join('\n');
+
     if (!elicitation && result.isError) {
       assertDenied(text);
     } else {
@@ -47,6 +52,7 @@ for (const elicitation of [true, false]) {
         elicitation ? 0 : 2
       );
     }
+
     console.log(`PASS MCP ${elicitation ? 'elicitation' : 'deny fallback'}`);
   } finally {
     try {

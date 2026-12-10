@@ -22,6 +22,7 @@ const boundarySiteKey = (site: BoundarySite): string =>
 const compareBoundarySites = (left: BoundarySite, right: BoundarySite): number => {
   const leftKey = boundarySiteKey(left);
   const rightKey = boundarySiteKey(right);
+
   return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 };
 
@@ -31,7 +32,9 @@ const formatBoundarySite = (site: BoundarySite): string =>
 export const listSourceFiles = (dir: string): string[] =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(dir, entry.name);
+
     if (entry.isDirectory()) return listSourceFiles(full);
+
     return entry.isFile() && /\.tsx?$/.test(entry.name) ? [full] : [];
   });
 
@@ -51,6 +54,7 @@ export const parseBoundarySites = (
 
     const location = `${relativePath}:${index + 1}`;
     const match = NEXT_LINE_FORM.exec(line);
+
     if (!match?.groups) {
       errors.push(
         `${location}: only "// eslint-disable-next-line <rules> -- <reason>" is allowed ` +
@@ -61,12 +65,14 @@ export const parseBoundarySites = (
     }
 
     const target = lines[index + 1]?.trim();
+
     if (!target) {
       errors.push(`${location}: eslint-disable-next-line must govern a non-empty next line.`);
       return;
     }
 
     const reason = match.groups.reason.trim();
+
     for (const rule of match.groups.rules.split(',').map(rule => rule.trim())) {
       sites.push({ rule, reason, target });
     }
@@ -85,6 +91,7 @@ export const collectBoundaryManifest = (
   for (const file of listSourceFiles(srcRoot).sort()) {
     const relative = path.relative(packageRoot, file).split(path.sep).join('/');
     const parsed = parseBoundarySites(relative, fs.readFileSync(file, 'utf8'));
+
     errors.push(...parsed.errors);
 
     if (parsed.sites.length > 0) {
@@ -97,10 +104,13 @@ export const collectBoundaryManifest = (
 
 const countSites = (sites: readonly BoundarySite[]): Map<string, number> => {
   const counts = new Map<string, number>();
+
   for (const site of sites) {
     const key = boundarySiteKey(site);
+
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
+
   return counts;
 };
 

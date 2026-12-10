@@ -81,6 +81,7 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
     const ui = yield* TerminalUI;
     const terminal = yield* ui.capabilities;
     const version = yield* getVersion;
+
     configureCliAnalyticsReleaseVersion(version);
     const invocationContext = yield* cliInvocationContext;
     const telemetry = yield* CommandLifecycleTelemetry;
@@ -97,20 +98,25 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
           input,
           startedAt,
         });
+
         if (context.family !== 'execute' || context.argument === undefined) {
           return context;
         }
+
         const services = yield* Effect.context<never>();
         const toolkitLookup = Option.all([
           Context.getOption(services, ComposioToolkitsRepository),
           Context.getOption(services, ToolkitSlugCatalog),
         ] as const);
+
         if (Option.isNone(toolkitLookup)) return context;
+
         const [repository, catalog] = toolkitLookup.value;
         const toolkitSlug = yield* toolkitFromToolSlug(context.argument).pipe(
           Effect.provideService(ComposioToolkitsRepository, repository),
           Effect.provideService(ToolkitSlugCatalog, catalog)
         );
+
         return { ...context, toolkitSlug };
       });
 
@@ -118,6 +124,7 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
     // None is unstarted. Some(None) means a quiet command already began.
     const started = yield* Ref.make(Option.none<Option.Option<CliCommandTelemetryContext>>());
     const entered = yield* Ref.make(ROOT_IDENTITY);
+
     const start = (identity: CommandIdentity, input: Option.Option<unknown>) =>
       (identity.meta.lifecycleTelemetry
         ? Effect.asSome(contextFor(identity, input))
@@ -126,6 +133,7 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
         Effect.tap(context => Ref.set(started, Option.some(context))),
         Effect.tap(Option.match({ onNone: () => Effect.void, onSome: telemetry.invoked }))
       );
+
     const invocation: CommandInvocationShape = {
       // Only the first command to begin counts: the bare group whose help ended in `ShowHelp`.
       // A selected command (one with parsed input) runs its hooks first, so the backend mismatch
@@ -156,6 +164,7 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
         onNone: () => Effect.flatMap(Ref.get(entered), identity => start(identity, Option.none())),
       })
     );
+
     const report = (track: (context: CliCommandTelemetryContext) => Effect.Effect<void>) =>
       Effect.flatMap(outcomeContext, Option.match({ onNone: () => Effect.void, onSome: track }));
 
@@ -191,6 +200,7 @@ const invocationHooks = Effect.gen(function* () {
     pluginHint: yield* PluginHint,
     backgroundUpdateCheck: yield* BackgroundUpdateCheck,
   };
+
   return (identity: CommandIdentity, input: unknown): Effect.Effect<void> =>
     Effect.forEach(
       INVOCATION_HOOKS.filter(hook => runsHook(identity.meta, hook, input)),
@@ -213,6 +223,7 @@ const report = (cause: Cause.Cause<unknown>) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const error = Cause.findErrorOption(cause);
+
     // A usage mistake, a missing setup or login, or a failure a remote service reported clearly
     // (see `ExpectedFailure`) is not a broken invariant: its message alone, no defect report.
     // A 401 behind the failure, from whichever command it escaped, adds the way to log in
@@ -224,6 +235,7 @@ const report = (cause: Cause.Cause<unknown>) =>
             Option.match({ onNone: () => Effect.void, onSome: ui.error })
           )
         : Effect.void;
+
     // A failed request that is safe to run again as it is says so after its message; the runner
     // exits 75 for it (see `runnerCause`).
     const printRetryHint = Option.exists(error, isSafeToRetry)
@@ -232,14 +244,17 @@ const report = (cause: Cause.Cause<unknown>) =>
     // Both messages can quote a remote service, so their controls are escaped for display. An
     // expected failure's message can have its own line breaks; a backend message is one line.
     const expected = Option.filter(error, isExpectedFailure);
+
     if (Option.isSome(expected)) {
       yield* ui.error(escapeTerminalLines(expected.value.message));
       yield* printUnauthorizedHint(expected.value);
       yield* printRetryHint;
       return;
     }
+
     // Any other 401 gets the backend's message in place of a defect report.
     const rejected = Option.filter(error, isUnauthorized);
+
     if (Option.isSome(rejected)) {
       yield* ui.error(
         escapeTerminalText(
@@ -249,21 +264,25 @@ const report = (cause: Cause.Cause<unknown>) =>
       yield* printUnauthorizedHint(rejected.value);
       return;
     }
+
     // A failure already on screen — `ShowHelp` (`Command.runWith` printed help and any
     // parse/validation errors before failing with it), or a command's own report — must not be
     // printed again, or output doubles. An interruption is no failure to report.
     const unreported = Cause.fromReasons(
       cause.reasons.filter(reason => !hasNothingToPrint(reason))
     );
+
     if (unreported.reasons.length === 0) {
       return;
     }
+
     const captured = yield* captureErrors(unreported, { stripCwd: true });
     const message = prettyPrintFromCapturedErrors(captured, {
       hideStackTrace: true,
       stripCwd: true,
       enabled: true,
     }).trim();
+
     if (message.length > 0) {
       yield* ui.error(message);
       yield* printRetryHint;
@@ -291,6 +310,7 @@ export const runInvocation = (
     const stateLayer = yield* SelectedCommandState;
     const stateContext = yield* Ref.make(Context.empty());
     const trackedState = Layer.tap(stateLayer, context => Ref.set(stateContext, context));
+
     return yield* runWithTelemetry(argv).pipe(
       Effect.provideService(SelectedCommandState, trackedState),
       Effect.catchCause(cause =>

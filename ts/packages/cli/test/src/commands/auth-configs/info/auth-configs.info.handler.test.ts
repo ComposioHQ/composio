@@ -14,11 +14,13 @@ describe('runAuthConfigsInfo', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       authConfigsData: { items: [gmail] },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsInfo({ id: Option.some('ac_gmail_default') });
 
       expect(outputs).toEqual([JSON.stringify(gmail, null, 2)]);
       const decoration = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(decoration).toContain('[Auth Config: Gmail Default]');
       expect(decoration).toContain('Tool Router: Enabled');
     }).pipe(Effect.provide(layer));
@@ -29,6 +31,7 @@ describe('runAuthConfigsInfo', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       repository: { getAuthConfig: () => Effect.die('getAuthConfig must not be called') },
     });
+
     return Effect.gen(function* () {
       const failure = yield* runAuthConfigsInfo({ id: Option.none() }).pipe(Effect.flip);
 
@@ -55,12 +58,13 @@ describe('runAuthConfigsInfo', () => {
       const { layer, outputs } = AuthConfigsHandlerTest({
         authConfigsData: { items: [gmail] },
       });
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(runAuthConfigsInfo({ id: Option.some('ac_missing') }));
-
         const stderr = (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join(
           '\n'
         );
+
         expect(stderr).toContain('Auth config "ac_missing" not found.');
         expect(stderr).toContain(
           'Browse available auth configs:\n> composio dev auth-configs list'

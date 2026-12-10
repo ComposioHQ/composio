@@ -85,6 +85,7 @@ const renderSetupFailure = (error: SetupCommandError, managed: boolean) =>
         : managed
           ? 'Removing the Composio CLI setup was unsuccessful.'
           : 'Composio plugin uninstall was unsuccessful.';
+
     if ((yield* ui.capabilities).canDecorate) {
       yield* ui.log.error(error.message);
       yield* ui.outro(summary);
@@ -98,6 +99,7 @@ const unsupportedReasonCodeOf = (
   detection: SetupTargetDetection
 ): SetupUnsupportedReasonCode | undefined => {
   if (!detection.available || detection.supported) return undefined;
+
   return detection.unsupportedReasonCode ?? 'unknown';
 };
 
@@ -107,13 +109,16 @@ const setupBaseCmd = Command.make(
   ({ target, yes, ifPresent, uninstall, managed }) =>
     Effect.gen(function* () {
       if (managed) return yield* runManagedSetup({ target, yes, ifPresent, uninstall });
+
       const ui = yield* TerminalUI;
       const terminal = yield* ui.capabilities;
       const { invocationOrigin } = yield* cliInvocationContext;
       const operation = uninstall ? 'uninstall' : 'setup';
+
       yield* ui.intro(uninstall ? 'composio setup --uninstall' : 'composio setup');
 
       const detections = yield* detectSetupTargets(target);
+
       yield* Effect.forEach(detections, detection =>
         trackCliEventEffect(
           getSetupHostDetectedEvent({
@@ -141,9 +146,11 @@ const setupBaseCmd = Command.make(
       if (detected.length > 0) {
         yield* ui.log.success(`${formatTargets(detected)} detected.`);
       }
+
       if (notDetected.length > 0) {
         yield* ui.log.info(`${formatTargets(notDetected)} not detected.`);
       }
+
       if (target === 'all' && notDetected.length > 0) {
         return yield* setupCommandError(
           `\`--target all\` requires Claude Code and Codex. Missing: ${formatTargets(notDetected)}. Install the missing agent host, or use \`--target auto\` to operate on detected hosts only.`,
@@ -151,17 +158,21 @@ const setupBaseCmd = Command.make(
           'all_requires_both_hosts'
         );
       }
+
       if (unsupported.length > 0) {
         const reason = unsupported
           .map(result => result.unsupportedReason)
           .filter((message): message is string => Boolean(message))
           .join(' ');
+
         if (target !== 'auto') {
           return yield* setupCommandError(reason, operation, 'unsupported_host');
         }
+
         yield* ui.log.warn(
           `${formatTargets(unsupported.map(result => result.target))} plugin setup skipped. ${reason}`
         );
+
         if (supported.length === 0) {
           if (ifPresent) {
             yield* trackCliEventEffect(
@@ -177,9 +188,11 @@ const setupBaseCmd = Command.make(
             );
             return;
           }
+
           return yield* setupCommandError(reason, operation, 'unsupported_host');
         }
       }
+
       if (detected.length === 0) {
         if (target === 'claude' || target === 'codex') {
           return yield* setupCommandError(
@@ -188,6 +201,7 @@ const setupBaseCmd = Command.make(
             'target_not_installed'
           );
         }
+
         if (!ifPresent || target !== 'auto') {
           return yield* setupCommandError(
             `No supported agent host was detected. Install Claude Code or Codex, then rerun \`composio setup${uninstall ? ' --uninstall' : ''} --yes\`.`,
@@ -195,6 +209,7 @@ const setupBaseCmd = Command.make(
             'no_host_detected'
           );
         }
+
         yield* trackCliEventEffect(
           getSetupSkippedEvent({
             operation,
@@ -213,6 +228,7 @@ const setupBaseCmd = Command.make(
         allowMarketplaceConflict: uninstall,
         operation: uninstall ? 'uninstall' : 'setup',
       });
+
       if (uninstall) {
         const installed = inspected.filter(status => status.plugin_installed);
         const notInstalled = inspected.filter(status => !status.plugin_installed);
@@ -229,6 +245,7 @@ const setupBaseCmd = Command.make(
             `The Composio plugin for ${AGENT_HOST_LABELS[status.target]} is installed.`
           );
         }
+
         for (const status of notInstalled) {
           yield* ui.log.info(
             `The Composio plugin for ${AGENT_HOST_LABELS[status.target]} is not installed.`
@@ -243,10 +260,12 @@ const setupBaseCmd = Command.make(
               'non_interactive_requires_yes'
             );
           }
+
           const confirmed = yield* ui.confirm(
             `Remove Composio from ${formatTargets(removable.map(status => status.target))}?`,
             { defaultValue: false }
           );
+
           if (!confirmed) {
             yield* trackCliEventEffect(
               getSetupCancelledEvent({
@@ -262,12 +281,15 @@ const setupBaseCmd = Command.make(
         }
 
         const results = yield* uninstallSetupTargets(inspected);
+
         for (const result of results) {
           if (!result.plugin_changed) continue;
+
           yield* ui.log.success(
             `Successfully uninstalled the Composio plugin for ${AGENT_HOST_LABELS[result.target]}.`
           );
         }
+
         yield* ui.outro('Composio plugin uninstall complete.');
         return;
       }
@@ -281,12 +303,14 @@ const setupBaseCmd = Command.make(
       const pending = inspected.filter(
         status => !isSetupReady(status) || (yes && status.target === 'claude')
       );
+
       if (pending.length === 0) {
         yield* ui.outro('Composio setup complete.');
         return;
       }
 
       const pendingPlugins = pending.filter(status => !isSetupPluginReady(status));
+
       if (!yes) {
         if (!terminal.canPrompt) {
           return yield* setupCommandError(
@@ -301,6 +325,7 @@ const setupBaseCmd = Command.make(
             ? `Install the Composio plugin for ${formatTargets(pendingPlugins.map(status => status.target))}?`
             : `Finish Composio setup for ${formatTargets(pending.map(status => status.target))}?`;
         const confirmed = yield* ui.confirm(prompt, { defaultValue: true });
+
         if (!confirmed) {
           yield* trackCliEventEffect(
             getSetupCancelledEvent({
@@ -316,19 +341,24 @@ const setupBaseCmd = Command.make(
       }
 
       const results = yield* installSetupTargets(pending);
+
       for (const result of results) {
         if (!result.plugin_changed) continue;
 
         const initial = pending.find(status => status.target === result.target);
+
         if (!initial) {
           // v4 dropped `Effect.dieMessage`; `Effect.die` takes the defect directly.
           return yield* Effect.die(
             new Error(`Setup invariant violated: missing initial state for ${result.target}`)
           );
         }
+
         let action = 'configured and enabled';
+
         if (!initial.plugin_installed) action = 'installed and enabled';
         else if (!initial.plugin_enabled) action = 'enabled';
+
         yield* ui.log.success(
           `Successfully ${action} the Composio plugin for ${AGENT_HOST_LABELS[result.target]}.`
         );
@@ -338,6 +368,7 @@ const setupBaseCmd = Command.make(
     }).pipe(
       Effect.mapError(error => {
         if (error instanceof SetupCommandError) return error;
+
         return setupCommandError(
           errorMessage(error),
           uninstall ? 'uninstall' : 'setup',

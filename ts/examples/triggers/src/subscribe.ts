@@ -7,6 +7,7 @@ const composio = new Composio({
 
 const connectedAccountId = process.env.COMPOSIO_EXAMPLES_GMAIL_CONNECTED_ACCOUNT_ID; // your Gmail connected account ID
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user that owns the connected account
+
 if (!connectedAccountId || !userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_GMAIL_CONNECTED_ACCOUNT_ID and COMPOSIO_EXAMPLES_USER_ID');
 }

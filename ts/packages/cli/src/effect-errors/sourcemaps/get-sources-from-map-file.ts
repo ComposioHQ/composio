@@ -88,6 +88,7 @@ const enrichFromMapFile = (
     const fs = yield* FileSystem;
     const path = yield* Path;
     const fileExists = yield* fs.exists(`${location.filePath}.map`);
+
     if (!fileExists) {
       return rawErrorLocation(name, location, workingDirectory);
     }
@@ -97,16 +98,19 @@ const enrichFromMapFile = (
       Effect.map(Option.flatMap(decodeSourceMap)),
       Effect.catchTag('JsonParsingError', () => Effect.succeed(Option.none()))
     );
+
     if (Option.isNone(sourceMap)) {
       return rawErrorLocation(name, location, workingDirectory);
     }
 
     const maybeSources = yield* resolveOriginalPosition(sourceMap.value, location);
+
     if (Option.isNone(maybeSources)) {
       return rawErrorLocation(name, location, workingDirectory);
     }
 
     const sources = maybeSources.value;
+
     if (sources.source === null || sources.line === null || sources.column === null) {
       return;
     }
@@ -115,9 +119,11 @@ const enrichFromMapFile = (
     const isNodeModules = absolutePath.startsWith(
       `${path.join(workingDirectory, 'node_modules')}${path.sep}`
     );
+
     if (isNodeModules) {
       return;
     }
+
     const source = yield* getSourceCode(
       {
         filePath: absolutePath,

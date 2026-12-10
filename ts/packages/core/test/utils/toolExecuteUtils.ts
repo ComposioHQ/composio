@@ -15,6 +15,7 @@ export interface TestContext {
 export const createTestContext = (): TestContext => {
   const mockProvider = new MockProvider();
   const tools = new Tools(mockClient, { provider: mockProvider });
+
   return { tools, mockProvider };
 };
 
@@ -38,6 +39,7 @@ export const mockToolExecution = async (tools: TestTools) => {
 
   // Mock composio tool retrieval
   const getRawComposioToolBySlugSpy = vi.spyOn(tools, 'getRawComposioToolBySlug');
+
   getRawComposioToolBySlugSpy.mockResolvedValueOnce(toolMocks.transformedTool as unknown as Tool);
 
   // Mock tool execution
@@ -55,6 +57,7 @@ export type SchemaModification =
 export const createSchemaModifier = (modifications: SchemaModification) => {
   return vi.fn((context: { schema: Tool; toolSlug: string; toolkitSlug: string }) => {
     const mods = typeof modifications === 'function' ? modifications(context) : modifications;
+
     return {
       ...context.schema,
       ...mods,

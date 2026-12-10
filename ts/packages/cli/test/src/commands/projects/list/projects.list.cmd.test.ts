@@ -17,6 +17,7 @@ describe('CLI: composio dev projects list', () => {
     it.effect('[Then] fails with NotLoggedInError', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'projects', 'list']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -48,6 +49,7 @@ describe('CLI: composio dev projects list', () => {
 
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output).toContain('Loaded 2 projects');
         expect(output).toContain('Project One (project_1)');
         expect(output).toContain('Project Two (project_2)');
@@ -90,6 +92,7 @@ describe('CLI: composio dev projects list', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([
             JSON.stringify([
               { id: 'project_1', name: 'Project One', is_selected_global_project: false },
@@ -129,6 +132,7 @@ describe('CLI: composio dev projects list', () => {
           });
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(noOrgRequests).toEqual([]);
           expect(stdout).toEqual([]);
           expect(stderr).toEqual([
@@ -148,6 +152,7 @@ describe('CLI: composio dev projects list', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           // Piped callers get the parseable empty result, not silence.
           expect(stdout).toEqual(['[]']);
           expect(stderr).toEqual([

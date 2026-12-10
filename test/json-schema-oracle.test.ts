@@ -34,6 +34,7 @@ describe('oracle dialect table', () => {
     for (const dialect of contract.dialects.supported)
       for (const uri of dialect.uris)
         expect(oracleProfile({ $schema: uri }).dialect).toBe(dialect.id as never);
+
     expect(oracleProfile({ type: 'object' })).toEqual({
       dialect: 'draft-07',
       referenceSiblings: 'conjunctive',
@@ -47,15 +48,19 @@ describe('oracle dialect table', () => {
       'http://json-schema.org/draft-07/schema#/',
       7,
     ];
+
     for (const declared of rejected) {
       let error: unknown;
+
       try {
         oracleProfile({ $schema: declared, type: 'object' });
       } catch (caught) {
         error = caught;
       }
+
       expect(error, String(declared)).toBeInstanceOf(UnsupportedDialectError);
       expect((error as UnsupportedDialectError).code).toBe('unsupported-dialect');
+
       for (const fragment of contract.dialects.rejectionMessageIncludes)
         expect((error as Error).message).toContain(fragment);
     }
@@ -63,6 +68,7 @@ describe('oracle dialect table', () => {
 
   it('rejects an unsupported dialect in an embedded resource but not in literal data', () => {
     const legacy = { $schema: 'http://json-schema.org/draft-04/schema#', type: 'integer' };
+
     expect(() => oracleProfile({ $defs: { Legacy: legacy } })).toThrow(UnsupportedDialectError);
     expect(oracleProfile({ properties: { value: { const: legacy } } }).dialect).toBe('draft-07');
     expect(oracleProfile({ properties: { value: { default: legacy } } }).dialect).toBe('draft-07');
@@ -77,11 +83,13 @@ describe('oracle dialect table', () => {
           ...extra,
         }
       );
+
     // Unversioned and 2020-12 documents apply `maximum` beside `$ref`.
     expect(accepts(document(), 7)).toBe(false);
     expect(accepts(document({ $schema: DRAFT_2020_12 }), 7)).toBe(false);
     // A declared draft-07 document ignores it.
     expect(accepts(document({ $schema: DRAFT_07 }), 7)).toBe(true);
+
     for (const extra of [{}, { $schema: DRAFT_07 }, { $schema: DRAFT_2020_12 }])
       expect(accepts(document(extra), -1)).toBe(false);
   });
@@ -94,6 +102,7 @@ describe('oracle dialect table', () => {
       properties: { ignored: legacy },
     };
     const grade = createOracle({ ...source, $schema: DRAFT_07 });
+
     expect(grade('text').accepted).toBe(true);
     expect(grade(10).accepted).toBe(false);
     expect(() => createOracle(source)).toThrow(UnsupportedDialectError);
@@ -112,6 +121,7 @@ describe('oracle dialect table', () => {
   it('treats keywords from the other dialect as inactive', () => {
     const tuple = (extra: Json) =>
       property({ type: 'array', prefixItems: [{ type: 'string' }] }, extra);
+
     expect(accepts(tuple({}), [1])).toBe(true);
     expect(accepts(tuple({ $schema: DRAFT_07 }), [1])).toBe(true);
     expect(accepts(tuple({ $schema: DRAFT_2020_12 }), [1])).toBe(false);
@@ -121,8 +131,10 @@ describe('oracle dialect table', () => {
 describe('oracle grading', () => {
   it('grades known-good and known-bad instances and reports error locations', () => {
     const grade = createOracle(property({ type: 'integer', minimum: 1 }));
+
     expect(grade({ value: 2 })).toEqual({ accepted: true, errors: [] });
     const rejected = grade({ value: 0 });
+
     expect(rejected.accepted).toBe(false);
     expect(rejected.errors).toContainEqual({
       instancePath: '/value',
@@ -135,6 +147,7 @@ describe('oracle grading', () => {
   it('grades Unicode case folding in the shared leading flag case', () => {
     const row = cases('object').find(item => item.id === 'pattern-leading-unicode-case-folding')!;
     const grade = validatorForDeclaration(row.schema);
+
     for (const instance of row.instances)
       expect(grade(instance.input), JSON.stringify(instance.input)).toBe(instance.accepted);
   });
@@ -147,6 +160,7 @@ describe('oracle grading', () => {
     expect(
       accepts(property({ type: 'object', patternProperties: { '(?i)^x$': false } }), { X: 1 })
     ).toBe(false);
+
     for (const pattern of ['(?m)^a', '^(?i)a', '(?i)(?s)a', '(?ii)a'])
       expect(() => validatorForDeclaration(property({ pattern })), pattern).toThrow(SyntaxError);
   });
@@ -163,8 +177,10 @@ describe('oracle grading', () => {
         name: { $ref: '#/properties/disabled/allOf/0' },
       },
     };
+
     for (const $schema of [DRAFT_07, DRAFT_2020_12]) {
       const grade = createOracle({ ...original, $schema });
+
       expect(grade({ name: 'text' }).accepted).toBe(true);
       expect(grade({ name: 5 }).accepted).toBe(false);
       expect(grade({ name: 'text', disabled: 'text' }).accepted).toBe(false);
@@ -177,6 +193,7 @@ describe('oracle grading', () => {
         { $ref: '#/definitions/S', enum: [] },
         { definitions: { S: { type: 'string' } }, ...extra }
       );
+
     // Siblings of `$ref` are ignored, so the reference alone decides.
     expect(accepts(document({ $schema: DRAFT_07 }), 'text')).toBe(true);
     expect(accepts(document({ $schema: DRAFT_07 }), 7)).toBe(false);
@@ -217,6 +234,7 @@ describe('oracle grading', () => {
       dependencies: { 'a/b~': { format: 'email' }, requires: ['other'] },
       prefixItems: [{ format: 'uuid' }],
     };
+
     expect(formatAnnotations(schema)).toEqual({
       '/dependencies/a~1b~0': { format: 'email' },
     });
@@ -224,6 +242,7 @@ describe('oracle grading', () => {
 
   it('asserts the ip format without zone identifiers', () => {
     const ip = property({ type: 'string', format: 'ip' });
+
     expect(accepts(ip, '192.0.2.1')).toBe(true);
     expect(accepts(ip, '2001:db8::1')).toBe(true);
     expect(accepts(ip, 'fe80::1%eth0')).toBe(false);
@@ -245,6 +264,7 @@ describe('oracle grading', () => {
       ['date-time', '2024-01-01T10:30:00', false],
       ['date-time', '2023-02-29T10:30:00Z', false],
     ];
+
     for (const [format, value, expected] of rows)
       expect(accepts(property({ type: 'string', format }), value), `${format} ${value}`).toBe(
         expected
@@ -255,8 +275,10 @@ describe('oracle grading', () => {
 describe('oracle against the shared corpus', () => {
   it('agrees with every pinned official-suite instance', () => {
     let graded = 0;
+
     for (const testCase of cases('official')) {
       const grade = validatorForDeclaration(testCase.schema);
+
       for (const instance of testCase.instances) {
         expect(grade(instance.input), `${testCase.id} ${JSON.stringify(instance.input)}`).toBe(
           instance.accepted
@@ -264,6 +286,7 @@ describe('oracle against the shared corpus', () => {
         graded += 1;
       }
     }
+
     expect(graded).toBe(65);
   });
 
@@ -271,6 +294,7 @@ describe('oracle against the shared corpus', () => {
     const recorded = cases('semantic').filter(testCase =>
       testCase.instances.some(instance => instance.ajv !== undefined)
     );
+
     expect(recorded.map(testCase => testCase.id).sort()).toEqual([
       'format-assertions-type-scoped',
       'format-date-time-assertions',
@@ -278,8 +302,10 @@ describe('oracle against the shared corpus', () => {
       'format-email-assertions',
       'format-email-boundaries',
     ]);
+
     for (const testCase of recorded) {
       const grade = validatorForDeclaration(testCase.schema);
+
       for (const instance of testCase.instances)
         expect(grade(instance.input), `${testCase.id} ${JSON.stringify(instance.input)}`).toBe(
           instance.ajv?.accepted ?? instance.accepted
@@ -291,7 +317,9 @@ describe('oracle against the shared corpus', () => {
     const rows = (cases('rejection') as Array<Case & { error: string }>).filter(
       row => row.error === contract.dialects.rejectionError
     );
+
     expect(rows.length).toBeGreaterThan(0);
+
     for (const row of rows)
       expect(() => validatorForDeclaration(row.schema), row.id).toThrow(UnsupportedDialectError);
   });

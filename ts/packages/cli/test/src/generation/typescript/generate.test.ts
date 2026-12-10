@@ -20,6 +20,7 @@ it.effect('calls fallback compiler-host methods with their original receiver', (
     const filename = 'fallback.ts';
     const target = ts.ScriptTarget.ES2022;
     const source = ts.createSourceFile(filename, 'export {};', target);
+
     host.fileExists = function (this: ts.CompilerHost, name) {
       return this === host && name === filename;
     };
@@ -56,7 +57,6 @@ describe('generateTypeScriptSources', () => {
             typeableTools: { withTypes: false, tools: [] },
             triggerTypes: [],
           });
-
           const sources = yield* generateTypeScriptSources(params)(index);
 
           expect(sources).toHaveLength(1);
@@ -103,14 +103,13 @@ describe('generateTypeScriptSources', () => {
               slug: 'slack',
             },
           ]);
-
           const index = createToolkitIndex({
             toolkits,
             typeableTools: { withTypes: false, tools: [] },
             triggerTypes: [],
           });
-
           const sources = yield* generateTypeScriptSources(params)(index);
+
           expect(sources).toHaveLength(2);
           expect(sources[0]).toHaveLength(2);
           expect(sources[0][0]).toBe(path.join(params.outputDir, 'slack.ts'));
@@ -192,7 +191,6 @@ describe('generateTypeScriptSources', () => {
               slug: 'slack',
             },
           ]);
-
           const index = createToolkitIndex({
             toolkits,
             typeableTools: {
@@ -201,8 +199,8 @@ describe('generateTypeScriptSources', () => {
             },
             triggerTypes: [...TRIGGER_TYPES_GMAIL, ...TRIGGER_TYPES_GITHUB],
           });
-
           const sources = yield* generateTypeScriptSources(params)(index);
+
           expect(sources).toHaveLength(2);
           expect(sources[0]).toHaveLength(2);
           expect(sources[0][0]).toBe(path.join(params.outputDir, './slack.ts'));

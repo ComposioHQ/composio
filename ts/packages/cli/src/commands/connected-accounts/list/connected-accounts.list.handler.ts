@@ -40,13 +40,11 @@ export const runConnectedAccountsList = ({
     const { userId } = yield* CommandSurface;
     const ui = yield* TerminalUI;
     const clientSingleton = yield* ComposioClientSingleton;
-
     const resolvedProject = yield* resolveSurfaceProject('developer');
     const client = yield* clientSingleton.getFor({
       orgId: resolvedProject.orgId,
       projectId: resolvedProject.projectId,
     });
-
     const rawResult = yield* ui.withSpinner(
       FETCHING_CONNECTED_ACCOUNTS_MESSAGE,
       client.connectedAccounts
@@ -73,9 +71,11 @@ export const runConnectedAccountsList = ({
         Effect.gen(function* () {
           yield* ui.log.info(listingMessage(nonEmptyItems, result.total_items));
           const firstId = Arr.headNonEmpty(nonEmptyItems).id;
+
           if (firstId) {
             yield* ui.log.step(viewDetailsHint(firstId));
           }
+
           yield* ui.output(formatConnectedAccountsJson(nonEmptyItems));
         }),
     });

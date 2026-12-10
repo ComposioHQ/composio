@@ -13,13 +13,14 @@ export const getErrorRelatedSources = (
 ): Effect.Effect<ErrorRelatedSources | RawErrorLocation | undefined, never, FileSystem | Path> =>
   Effect.gen(function* () {
     const location = getErrorLocationFrom(sourceFile);
+
     if (location === undefined) {
       return;
     }
 
     const { filePath, line, column } = location;
-
     const isTypescriptFile = filePath.endsWith('.ts') || filePath.endsWith('.tsx');
+
     if (isTypescriptFile) {
       const path = yield* Path;
       const workingDirectory = path.resolve('.');

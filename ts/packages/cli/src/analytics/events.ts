@@ -175,6 +175,7 @@ const TOOL_VALIDATION_CODES: ReadonlySet<number> = new Set([
 
 const argumentShape = (args: Record<string, unknown>) => {
   const keys = Object.keys(args).sort();
+
   return {
     argument_key_count: keys.length,
     argument_keys: keys.slice(0, 50),
@@ -208,10 +209,13 @@ const failureReasonProperties = (error: unknown) => {
   if (error instanceof CliError.ShowHelp && error.errors.length > 0) {
     return { failure_reason_code: 'parse_error' };
   }
+
   if (error instanceof SetupCommandError) return { failure_reason_code: error.reasonCode };
+
   if (error instanceof ChildProcessExited || error instanceof ChildProcessSignaled) {
     return { failure_reason_code: 'child_exit' };
   }
+
   return {};
 };
 
@@ -232,6 +236,7 @@ const parentProperties = (context: CliCommandTelemetryContext) => ({
 
 const getExecuteCommandProperties = (context: CliCommandTelemetryContext) => {
   const slug = context.argument;
+
   return {
     ...parentProperties(context),
     surface: context.commandPath === 'execute' ? 'root' : 'dev',
@@ -276,6 +281,7 @@ export const createCliCommandTelemetryContext = (params: {
 }): CliCommandTelemetryContext => {
   const { argv, invocation, terminal, identity } = params;
   const family = identity.meta.telemetryFamily;
+
   return {
     argv,
     cliVersion: params.cliVersion,
@@ -409,9 +415,11 @@ export const getPrimaryLifecycleInvokedEvent = (
   context: CliCommandTelemetryContext
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandInvokedEvent(context);
   }
+
   return buildEvent(family.invokedEventName, family.getProperties(context));
 };
 
@@ -419,9 +427,11 @@ export const getPrimaryLifecycleSucceededEvent = (
   context: CliCommandTelemetryContext
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandSucceededEvent(context);
   }
+
   return buildEvent(family.succeededEventName, family.getProperties(context));
 };
 
@@ -430,9 +440,11 @@ export const getPrimaryLifecycleFailedEvent = (
   error: unknown
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandFailedEvent(context, error);
   }
+
   return buildEvent(family.failedEventName, {
     ...family.getProperties(context),
     error_name: errorNameOf(error),
@@ -610,9 +622,13 @@ export const isMaybeToolNotFoundError = (params: {
   readonly apiCode?: number;
 }): boolean => {
   if (typeof params.apiCode === 'number' && TOOL_NOT_FOUND_CODES.has(params.apiCode)) return true;
+
   if (params.status === 404) return true;
+
   const errorSlug = params.errorSlug?.toLowerCase() ?? '';
+
   if (errorSlug.includes('notfound')) return true;
+
   return TOOL_NOT_FOUND_PATTERN.test(params.message ?? '');
 };
 
@@ -622,8 +638,11 @@ export const isMaybeToolValidationError = (params: {
   readonly apiCode?: number;
 }): boolean => {
   if (typeof params.apiCode === 'number' && TOOL_VALIDATION_CODES.has(params.apiCode)) return true;
+
   const errorSlug = params.errorSlug?.toLowerCase() ?? '';
+
   if (errorSlug.includes('validation') || errorSlug.includes('invalidparameter')) return true;
+
   return TOOL_VALIDATION_PATTERN.test(params.message ?? '');
 };
 

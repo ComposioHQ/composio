@@ -55,7 +55,15 @@ export class MissingAuthorId extends Schema.TaggedError<MissingAuthorId>()('Miss
 
 export class PlainError extends Schema.TaggedError<PlainError>()('PlainError', {
   operation: Schema.Literals(['supportThread', 'upsertCustomer', 'createThread']),
-  reason: Schema.Union([MissingApiKey, TimedOut, Unreachable, InvalidResponse, Rejected, NotCreated, MissingAuthorId]),
+  reason: Schema.Union([
+    MissingApiKey,
+    TimedOut,
+    Unreachable,
+    InvalidResponse,
+    Rejected,
+    NotCreated,
+    MissingAuthorId,
+  ]),
 }) {
   override get message() {
     return `Plain API request failed during ${this.operation} (${this.reason.message}).`;
@@ -76,9 +84,14 @@ export const PlainIssue = Schema.Struct({
 });
 export type PlainIssue = typeof PlainIssue.Type;
 
-const Thread = Schema.Struct({ id: Schema.NonEmptyString, ref: Schema.optionalKey(Schema.NullOr(Schema.String)) });
+const Thread = Schema.Struct({
+  id: Schema.NonEmptyString,
+  ref: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
 export type PlainThread = typeof Thread.Type;
-const MutationError = Schema.optionalKey(Schema.NullOr(Schema.Struct({ type: Schema.optionalKey(Schema.String) })));
+const MutationError = Schema.optionalKey(
+  Schema.NullOr(Schema.Struct({ type: Schema.optionalKey(Schema.String) }))
+);
 
 const ThreadLookup = Schema.Struct({
   threadsByExternalId: Schema.Struct({ edges: Schema.Array(Schema.Struct({ node: Thread })) }),
@@ -90,20 +103,30 @@ const CustomerUpsert = Schema.Struct({
   }),
 });
 const ThreadCreation = Schema.Struct({
-  createThread: Schema.Struct({ thread: Schema.optionalKey(Schema.NullOr(Thread)), error: MutationError }),
+  createThread: Schema.Struct({
+    thread: Schema.optionalKey(Schema.NullOr(Thread)),
+    error: MutationError,
+  }),
 });
 
 // Read loosely: a GraphQL error response can null out any field, and its codes must survive that.
-const Envelope = Schema.Struct({ data: Schema.optionalKey(Schema.Unknown), errors: Schema.optionalKey(Schema.Unknown) });
+const Envelope = Schema.Struct({
+  data: Schema.optionalKey(Schema.Unknown),
+  errors: Schema.optionalKey(Schema.Unknown),
+});
 const ErrorCodes = Schema.Array(
   Schema.Struct({
-    extensions: Schema.optionalKey(Schema.NullOr(Schema.Struct({ code: Schema.optionalKey(Schema.Unknown) }))),
+    extensions: Schema.optionalKey(
+      Schema.NullOr(Schema.Struct({ code: Schema.optionalKey(Schema.Unknown) }))
+    ),
   })
 );
 const reportableCodes = (errors: unknown) =>
   Option.match(Schema.decodeUnknownOption(ErrorCodes)(errors), {
     onNone: () => [],
-    onSome: list => [...new Set(list.flatMap(error => error.extensions?.code ?? []).filter(isReportable))],
+    onSome: list => [
+      ...new Set(list.flatMap(error => error.extensions?.code ?? []).filter(isReportable)),
+    ],
   });
 
 const QUERIES: Record<PlainOperation, string> = {
@@ -117,6 +140,7 @@ const QUERIES: Record<PlainOperation, string> = {
 
 const threadText = (issue: PlainIssue) => {
   const body = issue.body || '_No issue body provided._';
+
   return [
     `GitHub issue routed as support: ${issue.htmlUrl}`,
     `Reporter: @${issue.author.login || 'unknown'}`,
@@ -130,10 +154,18 @@ export class Plain extends Context.Service<
   Plain,
   { readonly forward: (issue: PlainIssue) => Effect.Effect<PlainThread, PlainError> }
 >()('issue-triage/Plain') {
-  static readonly make = (key: Option.Option<Redacted.Redacted>, timeout: Duration.Input = '30 seconds') =>
+  static readonly make = (
+    key: Option.Option<Redacted.Redacted>,
+    timeout: Duration.Input = '30 seconds'
+  ) =>
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      const graphql = <S extends Schema.Top>(operation: PlainOperation, variables: unknown, data: S) =>
+
+      const graphql = <S extends Schema.Top>(
+        operation: PlainOperation,
+        variables: unknown,
+        data: S
+      ) =>
         Effect.gen(function* () {
           const answer = yield* postJson(
             PLAIN_URL,
@@ -142,8 +174,13 @@ export class Plain extends Context.Service<
             timeout
           );
           const envelope = yield* decodeJson(Envelope, answer);
+
           if (answer.status < 200 || answer.status >= 300 || envelope.errors !== undefined)
-            return yield* new Rejected({ status: answer.status, codes: reportableCodes(envelope.errors) });
+            return yield* new Rejected({
+              status: answer.status,
+              codes: reportableCodes(envelope.errors),
+            });
+
           return (yield* Schema.decodeUnknownEffect(data)(envelope.data).pipe(
             Effect.mapError(() => new InvalidResponse({ status: answer.status }))
           )) as S['Type'];
@@ -156,11 +193,14 @@ export class Plain extends Context.Service<
         const externalId = `github:${issue.owner}/${issue.repo}:issues/${issue.number}`;
         const existing = yield* graphql('supportThread', { externalId }, ThreadLookup);
         const [reused] = existing.threadsByExternalId.edges;
+
         if (reused) return reused.node;
 
         // Checked after the lookup so an existing thread is still reused when identity data is missing.
         const userId = yield* Schema.decodeUnknownEffect(PositiveInt)(issue.author.id).pipe(
-          Effect.mapError(() => new PlainError({ operation: 'upsertCustomer', reason: new MissingAuthorId() }))
+          Effect.mapError(
+            () => new PlainError({ operation: 'upsertCustomer', reason: new MissingAuthorId() })
+          )
         );
         const login = issue.author.login || 'unknown';
         const customerExternalId = `github:user-id:${userId}`;
@@ -181,6 +221,7 @@ export class Plain extends Context.Service<
           },
           CustomerUpsert
         );
+
         if (!upsertCustomer.customer)
           return yield* notCreated('upsertCustomer', 'customer', upsertCustomer.error?.type);
 
@@ -196,9 +237,13 @@ export class Plain extends Context.Service<
           },
           ThreadCreation
         );
-        if (!createThread.thread) return yield* notCreated('createThread', 'thread', createThread.error?.type);
+
+        if (!createThread.thread)
+          return yield* notCreated('createThread', 'thread', createThread.error?.type);
+
         return createThread.thread;
       });
+
       return Plain.of({ forward });
     });
 
@@ -208,7 +253,14 @@ export class Plain extends Context.Service<
   ).pipe(Layer.provide(FetchHttpClient.layer));
 }
 
-const notCreated = (operation: PlainOperation, entity: NotCreated['entity'], errorType: string | undefined) =>
+const notCreated = (
+  operation: PlainOperation,
+  entity: NotCreated['entity'],
+  errorType: string | undefined
+) =>
   Effect.fail(
-    new PlainError({ operation, reason: new NotCreated(errorType === undefined ? { entity } : { entity, errorType }) })
+    new PlainError({
+      operation,
+      reason: new NotCreated(errorType === undefined ? { entity } : { entity, errorType }),
+    })
   );

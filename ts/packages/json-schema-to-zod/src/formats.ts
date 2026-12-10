@@ -8,9 +8,13 @@ const ipv6 = (value: string): boolean =>
   original.ipv6(value) && (!value.includes('.') || ipv4(value.slice(value.lastIndexOf(':') + 1)));
 const email = (value: string): boolean => {
   if (!original.email(value)) return false;
+
   const host = value.slice(value.lastIndexOf('@') + 1);
+
   if (!host.startsWith('[')) return true;
+
   const address = host.slice(1, -1);
+
   return /^ipv6:/i.test(address) ? ipv6(address.slice(5)) : ipv4(address);
 };
 
@@ -31,7 +35,9 @@ export const jsonSchemaFormats: Readonly<Record<StringFormat, (value: string) =>
 /** Installs deterministic assertions only for one synchronous interpreter call. */
 export const withJsonSchemaFormats = <T>(run: () => T): T => {
   const saved = ASSERTED_STRING_FORMATS.map(name => [name, format[name]] as const);
+
   for (const name of ASSERTED_STRING_FORMATS) format[name] = jsonSchemaFormats[name];
+
   try {
     return run();
   } finally {

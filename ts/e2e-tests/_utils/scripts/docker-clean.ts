@@ -8,12 +8,14 @@ import { $ } from 'bun';
 
 async function cleanImages(runtime: 'node' | 'cli'): Promise<number> {
   const runtimeLabel = runtime === 'node' ? 'Node.js' : 'CLI';
+
   console.log(`Finding e2e ${runtimeLabel} Docker images...`);
 
   // Find all images with the e2e labels
-  const result = await $`docker images --filter label=composio.e2e=true --filter label=composio.runtime=${runtime} --format {{.Repository}}:{{.Tag}}`
-    .nothrow()
-    .quiet();
+  const result =
+    await $`docker images --filter label=composio.e2e=true --filter label=composio.runtime=${runtime} --format {{.Repository}}:{{.Tag}}`
+      .nothrow()
+      .quiet();
 
   if (result.exitCode !== 0) {
     console.error(`Failed to list Docker images:`, result.stderr.toString());
@@ -24,7 +26,7 @@ async function cleanImages(runtime: 'node' | 'cli'): Promise<number> {
     .toString()
     .trim()
     .split('\n')
-    .filter((img) => img.length > 0 && !img.includes('<none>'));
+    .filter(img => img.length > 0 && !img.includes('<none>'));
 
   if (images.length === 0) {
     console.log(`No e2e ${runtimeLabel} Docker images found.`);
@@ -32,6 +34,7 @@ async function cleanImages(runtime: 'node' | 'cli'): Promise<number> {
   }
 
   console.log(`Found ${images.length} image(s) to remove:`);
+
   for (const img of images) {
     console.log(`  - ${img}`);
   }
@@ -40,8 +43,10 @@ async function cleanImages(runtime: 'node' | 'cli'): Promise<number> {
 
   // Remove images one by one to safely handle each image name
   let removeFailures = 0;
+
   for (const img of images) {
     const removeResult = await $`docker rmi ${img}`.nothrow().quiet();
+
     if (removeResult.exitCode !== 0) {
       console.error(`  Failed to remove ${img}:`, removeResult.stderr.toString());
       removeFailures++;
@@ -68,7 +73,7 @@ async function main() {
   console.log('\nDone.');
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error('Error:', err);
   process.exit(1);
 });

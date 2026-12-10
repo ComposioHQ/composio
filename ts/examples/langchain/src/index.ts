@@ -4,6 +4,7 @@ import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { StateGraph, MessagesAnnotation } from '@langchain/langgraph';
 import { Composio } from '@composio/core';
 import { LangchainProvider } from '@composio/langchain';
+
 // initiate composio
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
@@ -31,6 +32,7 @@ function shouldContinue({ messages }: typeof MessagesAnnotation.State) {
   if (lastMessage.tool_calls?.length) {
     return 'tools';
   }
+
   // Otherwise, we stop (reply to the user) using the special "__end__" node
   return '__end__';
 }

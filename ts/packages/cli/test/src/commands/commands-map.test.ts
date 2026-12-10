@@ -12,8 +12,8 @@ describe('src/commands/COMMANDS.md', () => {
     const command = Command.make('example').pipe(
       Command.withDescription(String.raw`Allow \| in <value>.`)
     );
-
     const escaped = String.raw`Allow \\\| in &lt;value&gt;.`;
+
     expect(helpSummary(command)).toBe(`“${escaped}”`);
   });
 });

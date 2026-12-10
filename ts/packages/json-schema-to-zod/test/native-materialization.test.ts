@@ -140,8 +140,10 @@ const cases: ReadonlyArray<{
 describe.each(builders)('native materialization contracts ($name)', builder => {
   it.each(cases)('$name', ({ schema, accepted, rejected }) => {
     const model = builder.convert(schema);
+
     for (const value of accepted)
       expect(model.safeParse(value).success, JSON.stringify(value)).toBe(true);
+
     for (const value of rejected)
       expect(model.safeParse(value).success, JSON.stringify(value)).toBe(false);
   });
@@ -156,6 +158,7 @@ describe.each(builders)('native materialization contracts ($name)', builder => {
       expect(() => builder.convert({ type: 'number', multipleOf } as JsonSchema)).toThrow(
         'Invalid JSON Schema multipleOf: expected a positive number'
       );
+
     for (const value of [Infinity, -Infinity, NaN])
       expect(() => builder.convert({ type: 'number', default: value })).toThrow(
         'JSON Schema must contain finite JSON numbers'
@@ -163,6 +166,7 @@ describe.each(builders)('native materialization contracts ($name)', builder => {
   });
   it('reuses an aliased schema while materializing each optional default', () => {
     const field = { type: 'integer' as const, default: 2 };
+
     expect(
       builder.convert({ type: 'object', properties: { a: field, b: field } }).parse({})
     ).toEqual({ a: 2, b: 2 });
@@ -178,6 +182,7 @@ describe.each(builders)('native materialization contracts ($name)', builder => {
 describe('custom parser fallback', () => {
   it('uses the ordinary parser when an override declines a node', () => {
     const model = jsonSchemaToZod({ type: 'integer' }, { parserOverride: () => undefined });
+
     expect(model.safeParse(1).success).toBe(true);
     expect(model.safeParse(0.5).success).toBe(false);
   });

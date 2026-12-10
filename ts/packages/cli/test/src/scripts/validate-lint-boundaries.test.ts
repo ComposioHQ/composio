@@ -22,6 +22,7 @@ describe('lint boundary manifest', () => {
   it('includes both TypeScript and TSX source files', () => {
     const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-lint-boundaries-'));
     const sourceRoot = path.join(packageRoot, 'src');
+
     temporaryDirectories.push(packageRoot);
     fs.mkdirSync(sourceRoot);
     fs.writeFileSync(path.join(sourceRoot, 'plain.ts'), 'export const plain = true;\n');
@@ -94,7 +95,6 @@ describe('lint boundary manifest', () => {
         'const debug = process.env.DEBUG;',
       ].join('\n')
     );
-
     const errors = compareBoundaryManifests(
       { 'src/example.ts': [...relocated.sites] },
       { 'src/example.ts': [...registered.sites] }

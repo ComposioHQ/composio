@@ -29,6 +29,7 @@ export const withApiErrorMessage = (
 ): string => {
   const reason = details?.message ?? fallback;
   const safeReason = reason ? sanitizeApiErrorText(reason) : '';
+
   return safeReason ? `${message}: ${safeReason}` : message;
 };
 
@@ -36,5 +37,6 @@ export const withApiErrorMessage = (
 export const apiErrorSuggestedFixes = (details: APIError['details']): string[] | undefined => {
   const fix = details?.suggested_fix;
   const safeFix = fix ? sanitizeApiErrorText(fix) : '';
+
   return safeFix ? [safeFix] : undefined;
 };

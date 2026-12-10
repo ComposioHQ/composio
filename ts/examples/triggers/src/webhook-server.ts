@@ -50,7 +50,6 @@ const server = Bun.serve({
         const webhookId = request.headers.get('webhook-id') || '';
         const webhookTimestamp = request.headers.get('webhook-timestamp') || '';
         const webhookSignature = request.headers.get('webhook-signature') || '';
-
         // Get raw payload
         const payload = await request.text();
 

@@ -28,9 +28,13 @@ export const isGroupEntry = (command: string, commands: readonly string[]): bool
   const segments = command.split('/');
   const dir = segments.at(-2);
   const base = segments.at(-1);
+
   if (dir === undefined || base === undefined) return false;
+
   if (base !== `${dir}${COMMAND_SUFFIX}` && base !== `root-${dir}${COMMAND_SUFFIX}`) return false;
+
   const prefix = `${segments.slice(0, -1).join('/')}/`;
+
   return commands.some(other => other !== command && other.startsWith(prefix));
 };
 
@@ -51,10 +55,13 @@ export const resolveTestCommand = (
   const base = path.posix.basename(test, TEST_SUFFIX);
   const byBasename = new Map(commands.map(command => [path.posix.basename(command), command]));
   const parts = base.split('.');
+
   for (let length = parts.length; length > 0; length--) {
     const match = byBasename.get(`${parts.slice(0, length).join('.')}${COMMAND_SUFFIX}`);
+
     if (match !== undefined) return match;
   }
+
   return undefined;
 };
 
@@ -82,8 +89,10 @@ export const checkCommandTests = ({
 
   for (const command of [...commands].sort()) {
     if (isGroupEntry(command, commands)) continue;
+
     const expected = mirroredTestPath(command);
     const hasTest = testSet.has(expected);
+
     if (exempted.has(command)) {
       if (hasTest) {
         errors.push(

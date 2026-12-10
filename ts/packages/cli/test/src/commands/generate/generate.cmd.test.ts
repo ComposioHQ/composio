@@ -35,11 +35,12 @@ describe('CLI: composio generate', () => {
       Effect.gen(function* () {
         const process = yield* NodeProcess;
         const cwd = process.cwd;
-
         const args = ['generate', '--output-dir', cwd];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('Project type detected: Python');
       })
     );
@@ -54,11 +55,12 @@ describe('CLI: composio generate', () => {
       Effect.gen(function* () {
         const process = yield* NodeProcess;
         const cwd = process.cwd;
-
         const args = ['generate', '--output-dir', cwd];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('Project type detected: TypeScript');
       })
     );
@@ -73,11 +75,12 @@ describe('CLI: composio generate', () => {
       Effect.gen(function* () {
         const process = yield* NodeProcess;
         const cwd = process.cwd;
-
         const args = ['generate', '--output-dir', cwd];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('Project type detected: TypeScript');
       })
     );
@@ -92,11 +95,12 @@ describe('CLI: composio generate', () => {
       Effect.gen(function* () {
         const process = yield* NodeProcess;
         const cwd = process.cwd;
-
         const args = ['generate', '--output-dir', cwd];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('Project type detected: TypeScript');
       })
     );
@@ -111,11 +115,12 @@ describe('CLI: composio generate', () => {
       Effect.gen(function* () {
         const process = yield* NodeProcess;
         const cwd = process.cwd;
-
         const args = ['generate', '--output-dir', cwd];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('Project type detected: Python');
       })
     );
@@ -135,12 +140,13 @@ describe('CLI: composio generate', () => {
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
           const outputDir = path.join(cwd, '.generated', 'composio-filtered');
-
           const args = ['generate', '--toolkits', 'gmail', '--output-dir', outputDir];
+
           yield* cli(args);
 
           const lines = yield* MockConsole.getLines();
           const output = lines.join('\n');
+
           expect(output).toContain('Project type detected: TypeScript');
 
           // Check generated files - only gmail.ts should exist
@@ -176,6 +182,7 @@ describe('CLI: composio generate', () => {
           const gmailWithoutComments = yield* fs.readFileString(
             path.join(withoutComments, 'gmail.ts')
           );
+
           expect(gmail).toContain('@description');
           expect(gmailWithoutComments).not.toContain('@description');
         })
@@ -196,12 +203,13 @@ describe('CLI: composio generate', () => {
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
           const outputDir = path.join(cwd, '.generated', 'composio-filtered');
-
           const args = ['generate', '--toolkits', 'gmail', '--output-dir', outputDir];
+
           yield* cli(args);
 
           const lines = yield* MockConsole.getLines();
           const output = lines.join('\n');
+
           expect(output).toContain('Project type detected: Python');
 
           // Check generated files - only gmail.py should exist

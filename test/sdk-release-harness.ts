@@ -24,6 +24,7 @@ export const runRelease = <A, E>(
   const withFetch = fetch
     ? effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch as typeof globalThis.fetch))
     : effect;
+
   return Effect.runPromise(withFetch.pipe(Effect.provide(TestServices)));
 };
 
@@ -43,21 +44,26 @@ export const runOnTestClock = <A, E>(
   runRelease(
     Effect.gen(function* () {
       const clock = yield* TestClock.testClockWith(Effect.succeed);
+
       const now = () => clock.currentTimeMillisUnsafe();
+
       const fiber = yield* Effect.forkChild(
         effect.pipe(
           Effect.provideService(FetchHttpClient.Fetch, fetch(now) as typeof globalThis.fetch)
         )
       );
       const limit = Duration.toMillis(options.limit ?? '1 hour');
+
       while (fiber.pollUnsafe() === undefined && now() < limit) {
         yield* TestClock.adjust(options.step ?? '5 seconds');
         yield* settle;
       }
+
       if (fiber.pollUnsafe() === undefined) {
         yield* Fiber.interrupt(fiber);
         return yield* Effect.die(new Error(`Still running after ${limit / 60_000} test minutes`));
       }
+
       return yield* Fiber.join(fiber);
     }).pipe(Effect.provide(TestClock.layer()))
   );
@@ -71,12 +77,14 @@ export const json = (value: unknown, status = 200) =>
 /** Temporary directories created by a suite; call `cleanup` from `afterEach`. */
 export const temporaryDirectories = (prefix: string) => {
   const created: string[] = [];
+
   return {
     create: () =>
       runRelease(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const directory = yield* fs.makeTempDirectory({ prefix });
+
           created.push(directory);
           return directory;
         })
@@ -85,6 +93,7 @@ export const temporaryDirectories = (prefix: string) => {
       runRelease(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* Effect.forEach(created.splice(0), directory =>
             fs.remove(directory, { recursive: true, force: true })
           );
@@ -98,6 +107,7 @@ export const writeText = (file: string, contents: string) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.makeDirectory(path.dirname(file), { recursive: true });
       yield* fs.writeFileString(file, contents);
     })

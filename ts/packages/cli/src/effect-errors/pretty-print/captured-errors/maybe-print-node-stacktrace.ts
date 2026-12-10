@@ -13,6 +13,7 @@ export const maybePrintNodeStacktrace = (
   }
 
   const stackHasNodes = stack !== undefined && stack.length > 0;
+
   if (stackHasNodes) {
     const nodes = stack.map(el => `│ ${stripCwd ? stripCwdPath(el) : el}`).join('\r\n');
 

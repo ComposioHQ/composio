@@ -12,6 +12,7 @@ import {
 
 describe('Tools Modifiers', () => {
   const context = createTestContext();
+
   setupTest(context);
 
   describe('Schema Modifiers', () => {
@@ -76,7 +77,6 @@ describe('Tools Modifiers', () => {
         arguments: { limit: 5 },
         dangerouslySkipVersionCheck: true,
       };
-
       const { beforeExecute } = createExecutionModifiers({
         beforeModifications: {
           arguments: { limit: 10 },
@@ -106,7 +106,6 @@ describe('Tools Modifiers', () => {
     it('should apply afterExecute modifier after executing a tool', async () => {
       const slug = 'COMPOSIO_TOOL';
       const body = { userId: 'test-user', arguments: {}, dangerouslySkipVersionCheck: true };
-
       const { afterExecute } = createExecutionModifiers({
         afterModifications: {
           data: { enhanced: true },
@@ -135,11 +134,9 @@ describe('Tools Modifiers', () => {
     it('should apply both schema and execution modifiers together', async () => {
       const userId = 'test-user';
       const slug = 'GITHUB_GET_REPOS';
-
       // Mock analytics and logging functions
       const trackToolUsage = vi.fn();
       const logToolError = vi.fn();
-
       const schemaModifier = createSchemaModifier(({ schema, toolSlug }) => ({
         ...schema,
         description: `Enhanced ${toolSlug} for better context`,
@@ -160,7 +157,6 @@ describe('Tools Modifiers', () => {
           },
         },
       }));
-
       const executionModifiers = {
         beforeExecute: vi.fn(({ params, toolSlug }) => {
           // Add analytics tracking
@@ -181,6 +177,7 @@ describe('Tools Modifiers', () => {
           if (!result.successful) {
             logToolError(toolSlug, result.error);
           }
+
           return {
             ...result,
             data: {
@@ -191,7 +188,6 @@ describe('Tools Modifiers', () => {
           };
         }),
       };
-
       const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
       const mockTool = {
         ...(toolMocks.transformedTool as unknown as Tool),
@@ -212,9 +208,11 @@ describe('Tools Modifiers', () => {
           },
         },
       };
+
       getRawComposioToolBySlugSpy.mockResolvedValueOnce(mockTool);
 
       const createExecuteToolFnSpy = vi.spyOn(context.tools as unknown, 'createExecuteToolFn');
+
       const executeWithModifiers = async (params: unknown) => {
         // Apply beforeExecute modifier
         const modifiedParams = await executionModifiers.beforeExecute({
@@ -222,7 +220,6 @@ describe('Tools Modifiers', () => {
           toolkitSlug: 'default',
           params,
         });
-
         // Execute the tool
         const response = await mockClient.tools.execute(slug, modifiedParams);
 
@@ -233,6 +230,7 @@ describe('Tools Modifiers', () => {
           result: response,
         });
       };
+
       createExecuteToolFnSpy.mockReturnValueOnce(executeWithModifiers);
 
       const tool = await context.tools.get(userId, slug, {

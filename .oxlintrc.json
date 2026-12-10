@@ -22,6 +22,7 @@
     // The docs site has its own Bun dependency tree and nested oxlint config.
     "docs/**",
     "ts/vendor/**",
+    "tools/oxlint/vendor/**",
     "ts/packages/core/generated/**",
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
@@ -72,7 +73,7 @@
     "typescript/no-require-imports": "warn",
     "typescript/no-unsafe-function-type": "off",
     "no-prototype-builtins": "off",
-    "max-lines-per-function": ["error", 250],
+    "max-lines-per-function": ["error", { "max": 250, "skipBlankLines": true }],
     "typescript/ban-ts-comment": "warn",
     "no-constant-condition": "off",
     "no-ex-assign": "off",
@@ -635,6 +636,23 @@
       "files": ["ts/packages/experimental/src/pi/session-tools.ts"],
       "rules": {
         "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["scripts/check-typescript-readability.ts", "test/typescript-readability.test.ts"],
+      "rules": {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "Use Bun and Effect platform services in the readability checker."
+              }
+            ]
+          }
+        ]
       }
     },
     {

@@ -13,6 +13,7 @@ export const maybeAddErrorToSpansStack = (
   if (stack && spanAttributesStack !== undefined) {
     effectStack.push(...removeNodeModulesEntriesFromStack(stack));
   }
+
   if (spanAttributesStack !== undefined) {
     effectStack.push(...spanAttributesStack);
   }

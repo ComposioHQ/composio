@@ -26,6 +26,7 @@ describe('CLI: composio agent claim', () => {
           })
         );
         const stdout = yield* MockConsole.getLines({ stream: 'stdout', stripAnsi: true });
+
         expect(stdout.at(-1)).toBe(
           JSON.stringify({
             status: 'invited',
@@ -42,7 +43,6 @@ describe('CLI: composio agent claim', () => {
     it.effect('[Given] the CLI is signed in as a human user [Then] shows a soft auth warning', () =>
       Effect.gen(function* () {
         const fetchSpy = spyOnFetch();
-
         const exit = yield* Effect.exit(cli(['agent', 'claim', 'boss@example.com']));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
 

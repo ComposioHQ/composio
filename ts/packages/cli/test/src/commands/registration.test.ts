@@ -24,8 +24,11 @@ class GuardFailed extends CliError.UserError {}
 const traced = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const trace = yield* Ref.make<ReadonlyArray<string>>([]);
+
     const note = (entry: string) => Ref.update(trace, entries => [...entries, entry]);
+
     const handler = (name: string) => () => note(`handler ${name}`);
+
     const provider =
       (name: string) =>
       <const Name extends string, Input, ContextInput, E, R>(
@@ -63,7 +66,6 @@ const traced = (args: ReadonlyArray<string>) =>
       ]),
       provider('app')
     );
-
     const exit = yield* Command.runWith(app, { version: '1.0.0' })(args).pipe(
       Effect.provideService(CommandInvocation, {
         begin: (identity, input) =>
@@ -76,6 +78,7 @@ const traced = (args: ReadonlyArray<string>) =>
       Effect.provide(CommandSurface.root),
       Effect.exit
     );
+
     return { exit, trace: yield* Ref.get(trace) };
   });
 
@@ -149,6 +152,7 @@ describe('effect/cli handler composition', () => {
     ])('$name', ({ args, trace }) =>
       Effect.gen(function* () {
         const result = yield* traced(args);
+
         expect(Exit.isSuccess(result.exit)).toBe(true);
         expect(result.trace).toEqual(trace);
       })
@@ -157,6 +161,7 @@ describe('effect/cli handler composition', () => {
     it.effect('a bare group without a handler begins as help, then shows its help', () =>
       Effect.gen(function* () {
         const { exit, trace } = yield* traced(['outer', 'inner']);
+
         expect(trace).toEqual([
           'provider app',
           'enter outer',
@@ -176,6 +181,7 @@ describe('effect/cli handler composition', () => {
     it.effect('a login a group requires is checked after the selected command began', () =>
       Effect.gen(function* () {
         const { exit, trace } = yield* traced(['gated', 'leaf']);
+
         expect(trace).toEqual([
           'provider app',
           'enter gated',
@@ -192,6 +198,7 @@ describe('effect/cli handler composition', () => {
     it.effect('a group-level guard runs before the selected command begins', () =>
       Effect.gen(function* () {
         const { exit, trace } = yield* traced(['guarded', 'leaf']);
+
         expect(trace).toEqual(['provider app', 'enter guarded', 'guard guarded']);
         expect(failureOf(exit)).toBeInstanceOf(GuardFailed);
       })
@@ -200,6 +207,7 @@ describe('effect/cli handler composition', () => {
     it.effect('a parse failure runs no provider, and names the canonical path reached', () =>
       Effect.gen(function* () {
         const { exit, trace } = yield* traced(['outer', 'in', 'shw']);
+
         expect(trace).toEqual([]);
         expect(failureOf(exit)).toMatchObject({
           _tag: 'ShowHelp',
@@ -219,6 +227,7 @@ describe('effect/cli handler composition', () => {
     ])('$flag begins the command it answers for, and runs no handler', ({ args, begun }) =>
       Effect.gen(function* () {
         const { exit, trace } = yield* traced(args);
+
         expect(Exit.isSuccess(exit)).toBe(true);
         expect(trace).toEqual([begun]);
       })

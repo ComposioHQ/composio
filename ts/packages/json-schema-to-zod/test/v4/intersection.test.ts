@@ -24,6 +24,7 @@ describe('v4 intersections', () => {
   it('suppresses conflicting annotations while preserving source-valid arguments', () => {
     for (const convert of [jsonSchemaToZod]) {
       const model = convert(conflicting, { withoutDefaults: true }).describe('conflict');
+
       expect(model.parse({})).toEqual({});
       expect(model.parse({ a: 'same' })).toEqual({ a: 'same' });
       expect(model.safeParse({ a: 1 }).success).toBe(false);

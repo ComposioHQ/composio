@@ -41,8 +41,8 @@ export function patchCompilerHostWithVirtualFiles(
   const canonicalizePath = tsHost.getCanonicalFileName.bind(tsHost);
   const ogGetSourceFile = tsHost.getSourceFile.bind(tsHost);
   const ogFileExists = tsHost.fileExists.bind(tsHost);
-
   const virtualFileLookupMap = new Map<string, ts.SourceFile>();
+
   for (const [filename, sourceFile] of virtualFileMap) {
     for (const lookupKey of getVirtualFileLookupKeys(path, filename, currentDirectory)) {
       virtualFileLookupMap.set(canonicalizePath(lookupKey), sourceFile);
@@ -54,6 +54,7 @@ export function patchCompilerHostWithVirtualFiles(
 
   tsHost.fileExists = filename => {
     const hasVirtualFile = resolveVirtualFile(filename) !== undefined;
+
     if (fallback === 'throw') {
       return hasVirtualFile;
     }
@@ -63,6 +64,7 @@ export function patchCompilerHostWithVirtualFiles(
 
   tsHost.getSourceFile = (filename, languageVersion, onError, shouldCreateNewSourceFile) => {
     const virtualFile = resolveVirtualFile(filename);
+
     if (virtualFile) {
       return virtualFile;
     }
@@ -77,6 +79,7 @@ export function patchCompilerHostWithVirtualFiles(
       onError,
       shouldCreateNewSourceFile
     );
+
     if (sourceFile) {
       return sourceFile;
     }
@@ -94,10 +97,12 @@ function getVirtualFileLookupKeys(
 
   if (path.isAbsolute(normalizedFilename)) {
     const relativeFilename = normalizeSlashes(path.relative(currentDirectory, normalizedFilename));
+
     return uniqueLookupKeys(normalizedFilename, relativeFilename, `./${relativeFilename}`);
   }
 
   const relativeFilename = normalizedFilename.replace(/^\.\//, '');
+
   return uniqueLookupKeys(
     normalizedFilename,
     relativeFilename,
@@ -121,7 +126,9 @@ export function formatDiagnostic(diagnostic: ts.Diagnostic): string {
   if (diagnostic.file && diagnostic.start !== undefined) {
     const { line, character } = ts.getLineAndCharacterOfPosition(diagnostic.file, diagnostic.start);
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+
     return `${diagnostic.file.fileName} (${line + 1},${character + 1}): ${message}`;
   }
+
   return ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
 }

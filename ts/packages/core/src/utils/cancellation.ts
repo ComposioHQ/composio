@@ -17,10 +17,12 @@ export async function withCancellation<T>(
       const message = underlyingMessage
         ? `Request was cancelled by the caller: ${underlyingMessage}`
         : 'Request was cancelled by the caller';
+
       throw new ComposioRequestCancelledError(message, {
         cause: error instanceof Error ? error : undefined,
       });
     }
+
     throw error;
   }
 }

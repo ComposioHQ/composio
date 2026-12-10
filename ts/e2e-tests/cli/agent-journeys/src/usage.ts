@@ -43,6 +43,7 @@ export const addTokens = (
   const price = PRICES[model] ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const cacheRead = tokens.cacheRead ?? 0;
   const cacheWrite = tokens.cacheWrite ?? 0;
+
   return {
     costUsd:
       usage.costUsd +

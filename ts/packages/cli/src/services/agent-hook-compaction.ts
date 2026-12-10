@@ -14,16 +14,22 @@ const pruneCompactions = (root: string, cutoff: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const expired = (entry: FileSystem.File.Info) =>
       entry.type === 'File' && Option.exists(entry.mtime, time => time.getTime() < cutoff);
+
     for (const name of yield* fs.readDirectory(root)) {
       const directory = path.join(root, name);
       const info = yield* Effect.option(fs.lstat(directory));
+
       if (!Option.exists(info, entry => entry.type === 'Directory')) continue;
+
       const files = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+
       for (const file of files) {
         const target = path.join(directory, file);
         const entry = yield* Effect.option(fs.lstat(target));
+
         if (Option.exists(entry, expired)) yield* Effect.ignore(fs.remove(target));
       }
     }
@@ -40,6 +46,7 @@ export const recordAgentCompaction = (params: {
     const inherited = env.hookHost !== undefined && env.hookSessionId !== undefined;
     const host = HOOK_HOSTS.find(known => known === (inherited ? env.hookHost : params.host));
     const hostSessionId = inherited ? env.hookSessionId : params.input.sessionId;
+
     if (
       host === undefined ||
       hostSessionId === undefined ||
@@ -54,14 +61,18 @@ export const recordAgentCompaction = (params: {
     const root = path.join(homedir, USER_COMPOSIO_DIR, AGENT_COMPACTIONS_DIR);
     const directory = path.join(root, host);
     const file = path.join(directory, hostSessionId);
+
     yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
     const existing = yield* Effect.option(fs.lstat(file));
+
     if (Option.exists(existing, entry => entry.type !== 'File')) return;
 
     const append = (contents: string) =>
       fs.writeFileString(file, contents, { flag: 'a', mode: 0o600 });
+
     const touch = append('').pipe(Effect.andThen(fs.utimes(file, params.now, params.now)));
     const prune = pruneCompactions(root, params.now.getTime() - COMPACTION_RETENTION);
+
     yield* Match.value(params.input.source).pipe(
       Match.when('compact', () =>
         append(`${params.now.toISOString().replace(/\.\d{3}Z$/u, 'Z')}\n`)
@@ -72,7 +83,9 @@ export const recordAgentCompaction = (params: {
 
     const envFile =
       params.host === 'claude' ? yield* Effect.orDie(HOST_CONFIG.CLAUDE_ENV_FILE) : undefined;
+
     if (envFile === undefined) return;
+
     yield* fs.writeFileString(
       envFile,
       `export COMPOSIO_AGENT_HOST=${host}\nexport COMPOSIO_AGENT_SESSION_ID=${hostSessionId}\n`,

@@ -30,6 +30,7 @@ describe('ComposioCliUserConfig', () => {
 
     return Effect.gen(function* () {
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.channel, 'stable');
       assertEquals(config.data.developerModeEnabled, true);
       assertEquals(config.data.developerDangerousCommandsEnabled, false);
@@ -38,6 +39,7 @@ describe('ComposioCliUserConfig', () => {
       assertEquals(config.data.artifactDirectory, undefined);
 
       const fs = yield* FileSystem.FileSystem;
+
       assertEquals(yield* fs.exists(path.join(cwd, '.composio', 'config.json')), true);
     }).pipe(Effect.provide(CliUserConfigTest));
   });
@@ -46,6 +48,7 @@ describe('ComposioCliUserConfig', () => {
     const cwd = tempy.temporaryDirectory();
     const installDir = tempy.temporaryDirectory();
     const fakeExecPath = path.join(installDir, 'composio');
+
     fs.writeFileSync(fakeExecPath, 'fake binary');
     fs.writeFileSync(path.join(installDir, 'release-tag.txt'), '@composio/cli@1.2.4-beta.5\n');
     stubValue(process, 'execPath', fakeExecPath);
@@ -58,6 +61,7 @@ describe('ComposioCliUserConfig', () => {
 
     return Effect.gen(function* () {
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.channel, 'beta');
       assertEquals(config.isExperimentalFeatureEnabled('listen'), true);
     }).pipe(Effect.provide(CliUserConfigTest));
@@ -74,6 +78,7 @@ describe('ComposioCliUserConfig', () => {
 
     return Effect.gen(function* () {
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.channel, 'beta');
       assertEquals(config.data.developerModeEnabled, true);
       assertEquals(config.data.developerDangerousCommandsEnabled, false);
@@ -85,6 +90,7 @@ describe('ComposioCliUserConfig', () => {
   it.effect('respects explicit persisted cli settings from config.json', () => {
     const cwd = tempy.temporaryDirectory();
     const map = new Map([['DEBUG_OVERRIDE_VERSION', '1.2.3-beta.4']]) satisfies Map<string, string>;
+
     fs.mkdirSync(path.join(cwd, '.composio'), { recursive: true });
     fs.writeFileSync(
       path.join(cwd, '.composio', 'config.json'),
@@ -110,6 +116,7 @@ describe('ComposioCliUserConfig', () => {
     return Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.data.developerModeEnabled, false);
       assertEquals(config.data.developerDangerousCommandsEnabled, true);
       assertEquals(config.data.experimentalFeatures.listen, false);
@@ -142,6 +149,7 @@ describe('ComposioCliUserConfig', () => {
   it.effect('loads legacy flat developer keys and persists nested developer config', () => {
     const cwd = tempy.temporaryDirectory();
     const map = new Map([['DEBUG_OVERRIDE_VERSION', '1.2.3-beta.4']]) satisfies Map<string, string>;
+
     fs.mkdirSync(path.join(cwd, '.composio'), { recursive: true });
     fs.writeFileSync(
       path.join(cwd, '.composio', 'config.json'),
@@ -160,6 +168,7 @@ describe('ComposioCliUserConfig', () => {
     return Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.data.developerModeEnabled, false);
       assertEquals(config.data.developerDangerousCommandsEnabled, true);
 
@@ -193,6 +202,7 @@ describe('ComposioCliUserConfig', () => {
   it.effect('preserves unknown settings across read-modify-write updates', () => {
     const cwd = tempy.temporaryDirectory();
     const map = new Map([['DEBUG_OVERRIDE_VERSION', '1.2.3']]) satisfies Map<string, string>;
+
     fs.mkdirSync(path.join(cwd, '.composio'), { recursive: true });
     fs.writeFileSync(
       path.join(cwd, '.composio', 'config.json'),
@@ -238,6 +248,7 @@ describe('ComposioCliUserConfig', () => {
     ({ storedSubagent }) => {
       const cwd = tempy.temporaryDirectory();
       const map = new Map([['DEBUG_OVERRIDE_VERSION', '1.2.3']]) satisfies Map<string, string>;
+
       fs.mkdirSync(path.join(cwd, '.composio'), { recursive: true });
       fs.writeFileSync(
         path.join(cwd, '.composio', 'config.json'),
@@ -257,6 +268,7 @@ describe('ComposioCliUserConfig', () => {
       return Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const config = yield* ComposioCliUserConfig;
+
         assertEquals(config.data.developerModeEnabled, false);
         assertEquals(config.data.developerDangerousCommandsEnabled, true);
         assertEquals(config.data.security, 'json');
@@ -281,6 +293,7 @@ describe('ComposioCliUserConfig', () => {
   it.effect('replaces malformed persisted config with safe defaults', () => {
     const cwd = tempy.temporaryDirectory();
     const map = new Map([['DEBUG_OVERRIDE_VERSION', '1.2.3']]) satisfies Map<string, string>;
+
     fs.mkdirSync(path.join(cwd, '.composio'), { recursive: true });
     fs.writeFileSync(path.join(cwd, '.composio', 'config.json'), JSON.stringify(['not-an-object']));
 
@@ -292,11 +305,13 @@ describe('ComposioCliUserConfig', () => {
 
     return Effect.gen(function* () {
       const config = yield* ComposioCliUserConfig;
+
       assertEquals(config.data.developerModeEnabled, true);
       assertEquals(config.data.developerDangerousCommandsEnabled, false);
       assertEquals(config.data.security, 'auto');
 
       const persisted = fs.readFileSync(path.join(cwd, '.composio', 'config.json'), 'utf8');
+
       assertEquals(Array.isArray(JSON.parse(persisted)), false);
     }).pipe(Effect.provide(CliUserConfigTest));
   });

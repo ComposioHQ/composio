@@ -28,6 +28,7 @@ const approvedArchive = async (
 ) => {
   const directory = await directories.create();
   const listedBytes = new TextEncoder().encode(listed);
+
   await writeText(`${directory}/${wheel}`, wheelText);
   await writeText(
     `${directory}/candidate.json`,
@@ -41,10 +42,12 @@ const approvedArchive = async (
     })
   );
   const zip = `${directory}/candidate.zip`;
+
   await runRelease(
     run('zip', ['-j', '-q', zip, `${directory}/${wheel}`, `${directory}/candidate.json`])
   );
   const bytes = new Uint8Array(await Bun.file(zip).arrayBuffer());
+
   return { bytes, digest: `sha256:${await runRelease(sha256Hex(bytes))}` };
 };
 
@@ -76,10 +79,14 @@ const fakeGitHub =
   ): Fetch =>
   async input => {
     const url = new URL(fetchInputUrl(input));
+
     if (url.hostname === 'artifacts.test') return new Response(archive.bytes);
+
     const path = url.pathname.replace('/repos/ComposioHQ/composio', '');
+
     if (path === '/actions/workflows/sdk.release.candidates.yml/runs')
       return json({ workflow_runs: runs });
+
     if (path === '/actions/runs/41/jobs') {
       const buildJob = {
         name: 'SDK candidate (python)',
@@ -96,6 +103,7 @@ const fakeGitHub =
           },
         ],
       };
+
       const smoke = (conclusion: string, startedAt: string, completedAt: string) => ({
         name: 'SDK candidate smoke (python)',
         status: 'completed',
@@ -103,12 +111,15 @@ const fakeGitHub =
         started_at: startedAt,
         completed_at: completedAt,
       });
+
       if (!build.smokeOnlyRerun)
         return json({
           jobs: [buildJob, smoke('success', '2026-11-03T00:11:00Z', '2026-11-03T00:20:00Z')],
         });
+
       // "Re-run failed jobs" on the smoke job: the latest attempt holds only the smoke job.
       const latest = [smoke('success', '2026-11-03T01:00:00Z', '2026-11-03T01:10:00Z')];
+
       return json({
         jobs:
           url.searchParams.get('filter') === 'latest'
@@ -120,6 +131,7 @@ const fakeGitHub =
               ],
       });
     }
+
     if (path === '/actions/runs/41/artifacts')
       return json({
         artifacts: [
@@ -134,11 +146,13 @@ const fakeGitHub =
           },
         ],
       });
+
     if (path === '/actions/artifacts/77/zip')
       return new Response(null, {
         status: 302,
         headers: { location: 'https://artifacts.test/77.zip' },
       });
+
     throw new Error(`Unexpected read ${path}`);
   };
 
@@ -149,6 +163,7 @@ test('a source-tag run copies the newest approved release-PR candidate byte for 
     adoptApprovedCandidate(head, 'python', target),
     fakeGitHub(archive, [releaseRun(40), releaseRun(41), releaseRun(42, 'failure')])
   );
+
   expect(approved).toEqual({ run: 41, artifactId: 77, digest: archive.digest });
   expect(await readText(`${target}/${wheel}`)).toBe(wheelText);
   expect(await Bun.file(`${target}/candidate.json`).exists()).toBe(false);
@@ -157,6 +172,7 @@ test('a source-tag run copies the newest approved release-PR candidate byte for 
 test('approved files that differ from their recorded checksums are not adopted', async () => {
   const archive = await approvedArchive('different wheel bytes');
   const target = `${await directories.create()}/python`;
+
   await expect(
     runRelease(
       adoptApprovedCandidate(head, 'python', target),
@@ -200,6 +216,7 @@ test.each<
 ])('refuses to adopt the candidate of %s', async (_name, runs, expired, build, message) => {
   const archive = await approvedArchive();
   const target = `${await directories.create()}/python`;
+
   await expect(
     runRelease(
       adoptApprovedCandidate(head, 'python', target),
@@ -219,6 +236,7 @@ test.each(['2026-11-03T00:03:59Z', '2026-11-03T00:06:00Z', '2026-11-03T00:06:01Z
       adoptApprovedCandidate(head, 'python', target),
       fakeGitHub(archive, [releaseRun(41)], false, { createdAt })
     );
+
     expect(approved).toEqual({ run: 41, artifactId: 77, digest: archive.digest });
   }
 );
@@ -230,6 +248,7 @@ test('a smoke-only re-run attempt still adopts the candidate its first attempt b
     adoptApprovedCandidate(head, 'python', target),
     fakeGitHub(archive, [{ ...releaseRun(41), run_attempt: 2 }], false, { smokeOnlyRerun: true })
   );
+
   expect(approved).toEqual({ run: 41, artifactId: 77, digest: archive.digest });
   expect(await readText(`${target}/${wheel}`)).toBe(wheelText);
 });
@@ -252,6 +271,7 @@ test('the candidate report waits for the uploaded artifact ID to become visible'
       return seen.length < 3 ? json({ message: 'Not Found' }, 404) : json(artifact);
     }
   );
+
   expect(result).toEqual(artifact);
   expect(seen).toEqual(Array(3).fill('/repos/ComposioHQ/composio/actions/artifacts/77'));
 });

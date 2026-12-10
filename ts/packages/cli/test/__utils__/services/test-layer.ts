@@ -313,10 +313,8 @@ export const TestLayer = (input?: TestLiveInput) =>
   Effect.gen(function* () {
     const fixture = input?.fixture;
     const toolkitsData = resolveToolkitsTestData(input?.toolkitsData);
-
     const authConfigsData = resolveAuthConfigsTestData(input?.authConfigsData);
     const connectedAccountsData = resolveConnectedAccountsTestData(input?.connectedAccountsData);
-
     const defaultRealtimeData = {
       events: [] as ReadonlyArray<Record<string, unknown>>,
     } satisfies TestLiveInput['realtimeData'];
@@ -324,7 +322,6 @@ export const TestLayer = (input?: TestLiveInput) =>
       ...defaultRealtimeData,
       ...(input?.realtimeData ?? {}),
     };
-
     const defaultTriggersData = {
       items: [] as TriggerInstanceItem[],
     } satisfies TestLiveInput['triggersData'];
@@ -332,10 +329,8 @@ export const TestLayer = (input?: TestLiveInput) =>
       ...defaultTriggersData,
       ...(input?.triggersData ?? {}),
     };
-
     const tempDir = tempy.temporaryDirectory({ prefix: 'test' });
     const cwd = (yield* setupFixtureFolder({ fixture, tempDir })) ?? tempDir;
-
     const ComposioToolkitsRepositoryTest = Layer.succeed(
       ComposioToolkitsRepository,
       ComposioToolkitsRepository.of({
@@ -345,42 +340,54 @@ export const TestLayer = (input?: TestLiveInput) =>
           let results = [...triggersData.items];
 
           const userIds = params.user_ids;
+
           if (userIds && userIds.length > 0) {
             const set = new Set(userIds);
+
             results = results.filter(item => set.has(item.user_id));
           }
 
           const connectedAccountIds = params.connected_account_ids;
+
           if (connectedAccountIds && connectedAccountIds.length > 0) {
             const set = new Set(connectedAccountIds);
+
             results = results.filter(item => set.has(item.connected_account_id));
           }
 
           const authConfigIds = params.auth_config_ids;
+
           if (authConfigIds && authConfigIds.length > 0) {
             const set = new Set(authConfigIds);
+
             results = results.filter(item => set.has(item.auth_config_id));
           }
 
           const triggerIds = params.trigger_ids;
+
           if (triggerIds && triggerIds.length > 0) {
             const set = new Set(triggerIds);
+
             results = results.filter(item => set.has(item.id));
           }
 
           const triggerNames = params.trigger_names;
+
           if (triggerNames && triggerNames.length > 0) {
             const set = new Set(triggerNames.map(name => name.toUpperCase()));
+
             results = results.filter(item => set.has(item.trigger_name.toUpperCase()));
           }
 
           const includeDisabled = params.show_disabled ?? false;
+
           if (!includeDisabled) {
             results = results.filter(item => item.disabled_at === null);
           }
 
           const limit = params.limit ?? DEFAULT_PAGE_LIMIT;
           const items = results.slice(0, limit);
+
           return Effect.succeed({
             items,
             total_items: results.length,
@@ -418,7 +425,6 @@ export const TestLayer = (input?: TestLiveInput) =>
           }).pipe(Effect.scoped),
       })
     );
-
     // Mock operating-system details
     const NodeOsTest = Layer.succeed(
       NodeOs,
@@ -429,7 +435,6 @@ export const TestLayer = (input?: TestLiveInput) =>
         platform: 'darwin',
       })
     );
-
     // Mock `node:process`
     const NodeProcessTest = Layer.succeed(
       NodeProcess,
@@ -440,7 +445,6 @@ export const TestLayer = (input?: TestLiveInput) =>
         arch: 'arm64',
       })
     );
-
     const ComposioUserContextTest = Layer.provideMerge(
       ComposioUserContextLive,
       Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOsTest)
@@ -486,12 +490,10 @@ export const TestLayer = (input?: TestLiveInput) =>
           }),
       })
     );
-
     const UpgradeBinaryTest = Layer.provide(
       UpgradeBinary.Default,
       Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOsTest)
     );
-
     const StdinTest = Layer.succeed(
       Stdin,
       input?.stdin?.stream === undefined
@@ -502,12 +504,10 @@ export const TestLayer = (input?: TestLiveInput) =>
           })
         : makeStreamStdin(input.stdin.stream, () => input.stdin?.isTTY ?? true)
     );
-
     // --- Tool Router mock (ComposioClientSingleton) ---
     // Provides a fake `@composio/client` Composio instance with configurable
     // `toolRouter.session.*` methods. Each method has a sensible default that
     // can be overridden per-test via `input.toolRouter.<method>`.
-
     const toolRouterOverrides = input?.toolRouter;
 
     const defaultToolkitsHandler = (
@@ -527,6 +527,7 @@ export const TestLayer = (input?: TestLiveInput) =>
 
         if (params?.search) {
           const q = params.search.toLowerCase();
+
           results = results.filter(
             t =>
               t.name.toLowerCase().includes(q) ||
@@ -537,11 +538,13 @@ export const TestLayer = (input?: TestLiveInput) =>
 
         if (params?.toolkits) {
           const slugSet = new Set(params.toolkits.map(s => s.toLowerCase()));
+
           results = results.filter(t => slugSet.has(t.slug.toLowerCase()));
         }
 
         const limit = params?.limit ?? 1000;
         const items = results.slice(0, limit);
+
         return {
           items,
           current_page: 1,
@@ -581,7 +584,6 @@ export const TestLayer = (input?: TestLiveInput) =>
             matchedTools,
           };
         });
-
         const allMatchedTools = results.flatMap(result => result.matchedTools);
         const toolSchemas = Object.fromEntries(
           allMatchedTools.map(tool => [
@@ -637,6 +639,7 @@ export const TestLayer = (input?: TestLiveInput) =>
           const found = toolkitsData.triggerTypes.find(
             trigger => trigger.slug.toUpperCase() === slug.toUpperCase()
           );
+
           return found
             ? Effect.succeed(found)
             : Effect.fail(notFoundError(`Trigger type "${slug}" not found`));
@@ -658,6 +661,7 @@ export const TestLayer = (input?: TestLiveInput) =>
           ) {
             return Effect.fail(notFoundError(`Trigger type "${triggerSlug}" not found`));
           }
+
           return Effect.succeed({
             trigger_id: `trg_${triggerSlug.toLowerCase()}_${params?.connected_account_id ?? 'new'}`,
             type: 'webhook' as const,
@@ -678,6 +682,7 @@ export const TestLayer = (input?: TestLiveInput) =>
           const detailed = toolkitsData.detailedToolkits.find(
             t => t.slug.toLowerCase() === slug.toLowerCase()
           );
+
           if (detailed) {
             return Effect.succeed({
               name: detailed.name,
@@ -692,9 +697,11 @@ export const TestLayer = (input?: TestLiveInput) =>
           const found = toolkitsData.toolkits.find(
             t => t.slug.toLowerCase() === slug.toLowerCase()
           );
+
           if (!found) {
             return Effect.fail(notFoundError(`Toolkit "${slug}" not found`));
           }
+
           return Effect.succeed({
             name: found.name,
             slug: found.slug,
@@ -775,7 +782,6 @@ export const TestLayer = (input?: TestLiveInput) =>
         },
       },
     };
-
     // A resource the shadows do not cover reaches the transport, which dies
     // with the URL instead of sending a live request.
     const dieOnNetworkCall = HttpClient.make(request =>
@@ -790,6 +796,7 @@ export const TestLayer = (input?: TestLiveInput) =>
     // the real `make` over a recording transport.
     const withShadows = <Resources extends object>(base: Resources, shadows: object): Resources => {
       const shadowed = { ...base } as Record<string, unknown>;
+
       for (const [key, shadow] of Object.entries(shadows) as Array<[string, unknown]>) {
         shadowed[key] =
           typeof shadow === 'function' && key === 'listStream'
@@ -800,6 +807,7 @@ export const TestLayer = (input?: TestLiveInput) =>
                   Effect.suspend(() => shadow(...args) as Effect.Effect<unknown, unknown>)
               : withShadows((shadowed[key] ?? {}) as object, shadow as object);
       }
+
       return shadowed as Resources;
     };
 
@@ -813,17 +821,19 @@ export const TestLayer = (input?: TestLiveInput) =>
       ),
       resourceShadows
     );
-
     // --- Account, session-info, and consumer endpoints ---
     // Served per client scope; see `mockAccountResources`.
     const accountData = input?.accountData ?? {};
-
     const scopedClients = new Map<string, typeof mockComposioClient>();
+
     const mockClientFor = (scope: MockRequestScope) => {
       const key = JSON.stringify([scope.userApiKey, scope.apiKey, scope.orgId, scope.projectId]);
       const cached = scopedClients.get(key);
+
       if (cached) return cached;
+
       const scoped = withShadows(mockComposioClient, mockAccountResources(accountData, scope));
+
       scopedClients.set(key, scoped);
       return scoped;
     };
@@ -845,14 +855,12 @@ export const TestLayer = (input?: TestLiveInput) =>
         getMetrics: () => Effect.succeed({ byteSize: 0, requests: 0 }),
       })
     );
-
     // Built per test layer, so each test resolves toolkit slugs against its own
     // cache directory rather than inheriting a memo from an earlier test.
     const ToolkitSlugCatalogTest = Layer.provide(
       ToolkitSlugCatalog.Default,
       ComposioToolkitsRepositoryTest
     );
-
     // --- ToolsExecutor ---
     // When `input.toolsExecutor` is set, use a canned mock (bypasses Tool Router).
     // Otherwise, use the real ToolsExecutorLive which flows through the mock ComposioClientSingleton.
@@ -863,12 +871,15 @@ export const TestLayer = (input?: TestLiveInput) =>
             execute: (slug, params) =>
               Effect.suspend(() => {
                 input.toolsExecutor!.onExecute?.(slug);
+
                 if (input.toolsExecutor!.failWith) {
                   return Effect.fail(input.toolsExecutor!.failWith);
                 }
+
                 if (input.toolsExecutor!.respondWith) {
                   return Effect.succeed(input.toolsExecutor!.respondWith);
                 }
+
                 return Effect.succeed({
                   data: { slug, params },
                   error: null,
@@ -892,16 +903,12 @@ export const TestLayer = (input?: TestLiveInput) =>
             )
           )
         );
-
     const CliConfigLive = CliConfig.layer(ComposioCliConfig);
-
     // TerminalUI — use provided override or default TerminalUITest
     const TerminalUILayer = input?.terminalUI
       ? Layer.succeed(TerminalUI, input.terminalUI)
       : TerminalUITest;
-
     const _console = yield* MockConsole.make;
-
     const layers = Layer.mergeAll(
       Layer.succeed(Console.Console, _console),
       CliConfigLive,
@@ -977,7 +984,6 @@ function setupFixtureFolder({ fixture, tempDir }: { fixture?: string; tempDir: s
 
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     const fixtureRoot = yield* path.fromFileUrl(new URL('.', import.meta.url));
     const realFixturePath = path.resolve(fixtureRoot, '..', '..', '__fixtures__', fixture);
     const tmpFixturesPath = path.join(tempDir, 'test', '__fixtures__', fixture);
@@ -986,7 +992,6 @@ function setupFixtureFolder({ fixture, tempDir }: { fixture?: string; tempDir: s
 
     // Retry the task with a delay between retries and a maximum of 3 retries
     const policy = Schedule.addDelay(Schedule.recurs(3), () => Effect.succeed('100 millis'));
-
     // If all retries fail, run the fallback effect.
     // Use tar to skip heavy directories (.venv) that the global setup may have created.
     // tar --exclude is POSIX and available on any Linux/macOS without extra packages.
@@ -1002,9 +1007,9 @@ function setupFixtureFolder({ fixture, tempDir }: { fixture?: string; tempDir: s
         realFixturePath,
         '.',
       ]).pipe(ChildProcess.pipeTo(ChildProcess.make('tar', ['-xf', '-', '-C', tmpFixturesPath])));
+
       yield* spawner.exitCode(tarCmd);
     });
-
     const repeated = Effect.retryOrElse(policy, () =>
       Effect.die(`Failed to copy fixture to: ${tmpFixturesPath}`)
     );
@@ -1015,6 +1020,7 @@ function setupFixtureFolder({ fixture, tempDir }: { fixture?: string; tempDir: s
 
     // Break symlinks in node_modules to isolate test from real packages
     const nodeModulesPath = path.join(tmpFixturesPath, 'node_modules');
+
     yield* breakSymlinksInNodeModules(fs, path, nodeModulesPath);
 
     return tmpFixturesPath;
@@ -1035,6 +1041,7 @@ function breakSymlinksInNodeModules(
   const breakSymlink = (symlinkPath: string) =>
     Effect.gen(function* () {
       const realPath = yield* fs.realPath(symlinkPath);
+
       yield* Effect.logDebug(`Breaking symlink: ${symlinkPath} -> ${realPath}`);
       yield* fs.remove(symlinkPath, { recursive: true });
       yield* fs.copy(realPath, symlinkPath);
@@ -1063,7 +1070,6 @@ function breakSymlinksInNodeModules(
     yield* Effect.logDebug(`Found ${symlinks.length} symlinks to break`);
     yield* Effect.all(symlinks.map(breakSymlink), { concurrency: 'unbounded' });
   }).pipe(Effect.provide(BunServices.layer));
-
   // Windows: Use readLink to detect symlinks (O(n) but compatible)
   const breakSymlinksWindows = Effect.gen(function* () {
     const isSymlink = (p: string) =>
@@ -1081,6 +1087,7 @@ function breakSymlinksInNodeModules(
         }
 
         const entryPath = path.join(nodeModulesPath, entry);
+
         return Effect.gen(function* () {
           const isLink = yield* isSymlink(entryPath);
 
@@ -1088,11 +1095,14 @@ function breakSymlinksInNodeModules(
             yield* breakSymlink(entryPath);
           } else if (entry.startsWith('@')) {
             const scopedEntries = yield* fs.readDirectory(entryPath);
+
             yield* Effect.all(
               scopedEntries.map(scopedEntry => {
                 const scopedPath = path.join(entryPath, scopedEntry);
+
                 return Effect.gen(function* () {
                   const isScopedLink = yield* isSymlink(scopedPath);
+
                   if (isScopedLink) {
                     yield* breakSymlink(scopedPath);
                   }
@@ -1109,6 +1119,7 @@ function breakSymlinksInNodeModules(
 
   return Effect.gen(function* () {
     const exists = yield* fs.exists(nodeModulesPath);
+
     if (!exists) {
       return;
     }
@@ -1143,17 +1154,14 @@ function setupComposioSessionRepository() {
     const sessionId = 'te00st11-d0c4-4efa-8117-c638886063e0';
     const sessionCode = '001122';
     const expiresAt = DateTime.add(now, { minutes: 10 });
-
     const accountName = 'test-name';
     const accountId = 'test-id';
     const accountEmail = 'test.name@gmail.com';
-
     const account = {
       name: accountName,
       id: accountId,
       email: accountEmail,
     };
-
     const composioSessionRepositoryTest = ComposioSessionRepository.of({
       createSession: () =>
         Effect.succeed({

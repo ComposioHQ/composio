@@ -283,6 +283,7 @@ describe('CLI: composio dev connected-accounts link', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['link', 'gmail']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -350,6 +351,7 @@ describe('CLI: composio dev connected-accounts link', () => {
 
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output).not.toContain('must-not-leak');
         expect(output).not.toContain('access_token');
         expect(output).not.toContain('refresh_token');
@@ -383,6 +385,7 @@ describe('CLI: composio dev connected-accounts link', () => {
   });
 
   const sessionInfoScopes: MockRequestScope[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -420,12 +423,14 @@ describe('CLI: composio dev connected-accounts link', () => {
     it.effect('passes the active org to session info before linking analytics identity', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_selected', 'consumer-user-org_selected');
 
         yield* cli(['link', 'gmail', '--no-browser']);
 
         expect(sessionInfoScopes.map(scope => scope.orgId)).toEqual(['org_selected']);
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain('/Selected%20Org/~/connect/apps/gmail?open=true');
       })
     );
@@ -610,6 +615,7 @@ describe('CLI: link --help on each tree', () => {
     Effect.gen(function* () {
       const exitCode = exitCodeOf(yield* Effect.exit(cli([...args, '--help'])));
       const stdout = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' });
+
       return { exitCode, stdout: stdout.join('\n') };
     }).pipe(Effect.provide(TestLive()));
 
@@ -622,6 +628,7 @@ describe('CLI: link --help on each tree', () => {
   it.effect('[Given] composio link --help [Then] its examples are root `composio link`', () =>
     Effect.gen(function* () {
       const { exitCode, stdout } = yield* help(['link']);
+
       expect(exitCode).toBe(0);
       expect(examples(stdout)).toEqual([
         'composio link github',
@@ -636,6 +643,7 @@ describe('CLI: link --help on each tree', () => {
     () =>
       Effect.gen(function* () {
         const { exitCode, stdout } = yield* help(['dev', 'connected-accounts', 'link']);
+
         expect(exitCode).toBe(0);
         expect(examples(stdout)).toEqual([
           'composio dev connected-accounts link github',

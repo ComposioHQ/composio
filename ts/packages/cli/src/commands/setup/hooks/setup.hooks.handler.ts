@@ -32,17 +32,20 @@ export const showHookInstallInstructions = (
 ) => {
   if (host === 'codex') {
     const trust = 'In Codex, open `/hooks` and trust the two Composio CLI hooks';
+
     return ui.error(
       legacy
         ? `${trust}. Then run \`codex plugin remove composio@composio\` to switch from the plugin hooks to the CLI hooks.`
         : `${trust} before using them.`
     );
   }
+
   if (legacy) {
     return ui.log.warn(
       'The Composio plugin is still enabled for Claude Code, so its own hooks keep running and the CLI hooks stay silent. Run `claude plugin uninstall composio@composio --scope user` to hand over to the CLI hooks.'
     );
   }
+
   return Effect.void;
 };
 
@@ -55,8 +58,11 @@ const configureHost = (host: HookHost, uninstall: boolean) =>
     );
     const legacy = yield* isLegacyPluginActive(host);
     const message = registrationMessage(HOOK_HOST_PROFILES[host].label, file, uninstall, changed);
+
     yield* changed ? ui.log.success(message) : ui.log.info(message);
+
     if (!uninstall) yield* showHookInstallInstructions(ui, host, legacy);
+
     return { target: host, file, changed, registered, legacy_plugin_active: legacy };
   });
 
@@ -73,6 +79,7 @@ export const runSetupHooks = ({
     const ui = yield* TerminalUI;
     const hosts = yield* resolveHookSetupHosts(target);
     const operation = uninstall ? 'uninstall' : 'setup';
+
     const fail = (reasonCode: SetupFailureReasonCode, message: string) =>
       ui
         .error(message)
@@ -86,18 +93,22 @@ export const runSetupHooks = ({
         'No supported agent host was detected. Pass `--target` with a host name to configure it explicitly.'
       );
     }
+
     if (!yes && !(yield* ui.capabilities).canPrompt) {
       return yield* fail(
         'non_interactive_requires_yes',
         `Non-interactive ${uninstall ? 'removal' : 'setup'} of Composio hooks requires \`--yes\` to approve local changes.`
       );
     }
+
     const labels = hosts.map(host => HOOK_HOST_PROFILES[host].label).join(', ');
     const action = uninstall ? 'Remove the Composio hooks from' : 'Register the Composio hooks for';
     const confirmed =
       yes || (yield* ui.confirm(`${action} ${labels}?`, { defaultValue: !uninstall }));
+
     if (!confirmed) return yield* ui.log.info('No changes made.');
 
     const results = yield* Effect.forEach(hosts, host => configureHost(host, uninstall));
+
     yield* ui.output(JSON.stringify(results));
   });

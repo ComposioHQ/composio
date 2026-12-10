@@ -37,10 +37,12 @@ export function installBinary() {
     for (const relativePath of companionRelativePaths) {
       const sourcePath = path.join(sourceDirectory, relativePath);
       const targetPath = path.join(installDir, relativePath);
+
       yield* Effect.tryPromise(async () => {
         if (!(await Bun.file(sourcePath).exists())) {
           throw new Error(`Missing companion module: ${sourcePath}`);
         }
+
         await $`mkdir -p ${path.dirname(targetPath)}`.quiet();
         await $`cp ${sourcePath} ${targetPath}`.quiet();
       });

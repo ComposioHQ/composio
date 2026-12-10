@@ -38,6 +38,7 @@ const pusher = (() => {
     },
     emit: (event: string, data?: unknown) => state.handlers.get(event)?.(data),
   };
+
   state.reset();
   return state;
 })();
@@ -121,10 +122,12 @@ describe('TriggersRealtime.listenInProject', () => {
             onSubscribed: Deferred.succeed(onSubscribed, undefined),
           })
         );
+
         yield* Effect.promise(() => pusher.constructed);
         yield* Effect.yieldNow;
 
         const beforeConfirmation = yield* Deferred.isDone(onSubscribed);
+
         pusher.emit('pusher:subscription_succeeded');
         yield* Deferred.await(onSubscribed);
         yield* Fiber.interrupt(listening);
@@ -155,6 +158,7 @@ describe('TriggersRealtime.listenInProject', () => {
             { onSubscribed: Deferred.succeed(onSubscribed, undefined) }
           )
         );
+
         yield* Effect.promise(() => pusher.constructed);
         yield* Effect.yieldNow;
 
@@ -167,6 +171,7 @@ describe('TriggersRealtime.listenInProject', () => {
         pusher.emit('trigger_to_client', { id: 'evt_after_reconnect' });
         yield* Effect.yieldNow;
         const stillListening = listening.pollUnsafe() === undefined;
+
         yield* Fiber.interrupt(listening);
 
         expect(stillListening).toBe(true);
@@ -187,6 +192,7 @@ describe('TriggersRealtime.listenInProject', () => {
           onSubscribed: Effect.die(new Error('onSubscribed ran for a rejected subscription')),
         })
       );
+
       yield* Effect.promise(() => pusher.constructed);
       yield* Effect.yieldNow;
 
@@ -220,6 +226,7 @@ describe('TriggersRealtime.listenInProject', () => {
           { onSubscribed: Deferred.succeed(onSubscribed, undefined) }
         )
       );
+
       yield* Effect.promise(() => pusher.constructed);
       yield* Effect.yieldNow;
       pusher.emit('pusher:subscription_succeeded');
@@ -227,6 +234,7 @@ describe('TriggersRealtime.listenInProject', () => {
 
       const chunk = (id: string, index: number, value: string, final = false) =>
         pusher.emit('chunked-trigger_to_client', { id, index, chunk: value, final });
+
       chunk('expires-first', 0, '{"id":');
       yield* TestClock.adjust('30 seconds');
       Array.from({ length: 99 }, (_, index) => chunk(`live-${index}`, 0, '{"id":'));
@@ -253,10 +261,12 @@ describe('TriggersRealtime.listenInProject', () => {
       // `channel_data` only belongs to presence channels.
       '/api/v3.1/cli/realtime/auth': { auth: 'pk_test:signature', channel_data: '{"user_id":"1"}' },
     };
+
     spyOnFetch().mockImplementation(async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
       const text = await request.text();
+
       requests.push({
         method: request.method,
         path,
@@ -270,7 +280,6 @@ describe('TriggersRealtime.listenInProject', () => {
       const listening = yield* Effect.forkChild(
         realtime.listenInProject({ orgId: 'org_test', projectId: 'pr_test' }, () => undefined)
       );
-
       const constructed = yield* Effect.promise(() => pusher.constructed);
       const authorized = yield* Effect.callback<unknown>(resume => {
         constructed.authorize(
@@ -278,6 +287,7 @@ describe('TriggersRealtime.listenInProject', () => {
           (error, data) => resume(Effect.succeed({ error, data }))
         );
       });
+
       yield* Fiber.interrupt(listening);
 
       expect(constructed).toMatchObject({ key: 'pk_test', cluster: 'mt1' });

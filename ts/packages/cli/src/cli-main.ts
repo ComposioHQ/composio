@@ -30,6 +30,7 @@ export const runCli = (options: CliBootstrapOptions): void => {
   const debug = readTelemetryDebugOverride(normalizeRunScriptArgs(options.argv));
   // One per invocation: the runner reports the process's signals to the command through it.
   const shutdown = makeShutdownController();
+
   runInvocation(options.argv).pipe(
     forRunner,
     Effect.provide(InvocationLive),

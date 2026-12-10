@@ -37,6 +37,7 @@ const createFailingClient = () => {
     baseURL: 'https://backend.invalid',
     transport: createFetchTransport({ fetch }),
   });
+
   return { client, fetch };
 };
 
@@ -63,6 +64,7 @@ const executionPaths: Array<{
     name: 'tools.execute',
     run: client => {
       const tools = createTools(client);
+
       // Keep the (read) tool-schema lookup off the transport.
       vi.spyOn(tools, 'getRawComposioToolBySlug').mockResolvedValue(
         toolMocks.transformedTool as unknown as Tool

@@ -61,13 +61,18 @@ export const scriptedAdapter = (
     model: 'scripted',
     next: async () => {
       const scripted = turns[turn];
+
       turn += 1;
+
       if (!scripted) return { text: '', calls: [], stopped: 'script-ended' };
+
       const calls = scripted.calls.flatMap(call => {
         const index = command;
+
         command += 1;
         return index === options.drop ? [] : [call];
       });
+
       return { text: scripted.text, calls };
     },
     // The path is fixed, so what the commands printed and what the person said
@@ -86,5 +91,6 @@ export const scriptedAdapter = (
  */
 export const scriptedDriver = (path: string, options: { drop?: number } = {}): Driver => {
   const turns = readScriptedPath(path);
+
   return loopDriver(() => scriptedAdapter(turns, options));
 };

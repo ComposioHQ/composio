@@ -47,6 +47,7 @@ export const lookupSession = internalQuery({
       .withIndex('by_user_config', q => q.eq('userId', args.userId).eq('configKey', args.configKey))
       .order('desc')
       .first();
+
     return row?.sessionId ?? null;
   },
 });
@@ -61,12 +62,15 @@ export const saveSession = internalMutation({
       .withIndex('by_user_config', q => q.eq('userId', args.userId).eq('configKey', args.configKey))
       .collect();
     const [first, ...duplicates] = existing;
+
     for (const duplicate of duplicates) await ctx.db.delete(duplicate._id);
+
     if (first) {
       await ctx.db.patch(first._id, { sessionId: args.sessionId, updatedAt: now });
     } else {
       await ctx.db.insert('sessions', { ...args, createdAt: now, updatedAt: now });
     }
+
     return null;
   },
 });
@@ -79,6 +83,7 @@ export const lookupSessionById = internalQuery({
       .query('sessions')
       .withIndex('by_session_id', q => q.eq('sessionId', args.sessionId))
       .first();
+
     return row ? { userId: row.userId } : null;
   },
 });
@@ -95,6 +100,7 @@ export const assertOwnedSession = async (
   sessionId: string
 ): Promise<void> => {
   const local = await ctx.runQuery(internal.sessions.lookupSessionById, { sessionId });
+
   if (local) {
     if (local.userId !== userId) {
       throw new ConvexError({
@@ -102,11 +108,14 @@ export const assertOwnedSession = async (
         message: 'Session belongs to a different user',
       });
     }
+
     return;
   }
+
   const remote = await composioCall('toolRouter.session.retrieve', () =>
     client.toolRouter.session.retrieve(sessionId)
   );
+
   if (remote.config.user_id !== userId) {
     throw new ConvexError({
       code: 'FORBIDDEN',
@@ -125,16 +134,20 @@ export const ensureSession = async (
   args: { userId: string; config?: SessionConfig; forceNew?: boolean }
 ): Promise<{ sessionId: string; configKey: string; created: boolean }> => {
   const configKey = sessionConfigKey(args.config);
+
   if (!args.forceNew) {
     const sessionId = await ctx.runQuery(internal.sessions.lookupSession, {
       userId: args.userId,
       configKey,
     });
+
     if (sessionId !== null) return { sessionId, configKey, created: false };
   }
+
   const session = await composioCall('toolRouter.session.create', () =>
     client.toolRouter.session.create(sessionCreateBody(args.userId, args.config))
   );
+
   await ctx.runMutation(internal.sessions.saveSession, {
     userId: args.userId,
     configKey,
@@ -176,7 +189,9 @@ export const getSession = query({
       .withIndex('by_user_config', q => q.eq('userId', args.userId).eq('configKey', configKey))
       .order('desc')
       .first();
+
     if (!row) return null;
+
     return {
       userId: row.userId,
       configKey: row.configKey,
@@ -209,7 +224,9 @@ export const invalidateSession = mutation({
           : q.eq('userId', args.userId).eq('configKey', configKey)
       )
       .collect();
+
     for (const row of rows) await ctx.db.delete(row._id);
+
     return { deletedCount: rows.length };
   },
 });
@@ -220,14 +237,17 @@ export const listSessionTools = action({
   returns: v.array(toolInfo),
   handler: async (ctx, args) => {
     const client = createComposioClient(args);
+
     if (args.userId !== undefined) {
       await assertOwnedSession(ctx, client, args.userId, args.sessionId);
     }
+
     const { items: tools } = await collectPages(cursor =>
       composioCall('toolRouter.session.tools', () =>
         client.toolRouter.session.tools(args.sessionId, cursor === undefined ? {} : { cursor })
       )
     );
+
     return tools.map(tool => ({
       slug: tool.slug,
       name: tool.name,
@@ -270,6 +290,7 @@ export const executeSessionTool = action({
   returns: sessionToolResult,
   handler: async (ctx, args): Promise<SessionToolResult> => {
     const client = createComposioClient(args);
+
     await assertOwnedSession(ctx, client, args.userId, args.sessionId);
     const maxChars = clampChars(args.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS);
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
@@ -279,12 +300,14 @@ export const executeSessionTool = action({
         : sessionToolInputResponses.safeParse(
             parseJsonObject(args.inputResponsesJson, 'inputResponsesJson')
           );
+
     if (inputResponses?.success === false) {
       throw new ConvexError({
         code: 'INVALID_ARGUMENT',
         message: 'inputResponsesJson must contain answers keyed by input request id',
       });
     }
+
     const result = await composioCall('toolRouter.session.execute', () =>
       client.toolRouter.session.execute(
         args.sessionId,
@@ -299,10 +322,12 @@ export const executeSessionTool = action({
         { maxRetries: 0 }
       )
     );
+
     switch (result.result_type) {
       case 'completed':
       case 'failed': {
         const data = capJson(result.data, maxChars);
+
         return {
           resultType: result.result_type,
           successful: result.result_type === 'completed' && result.error === null,
@@ -322,6 +347,7 @@ export const executeSessionTool = action({
         };
       case 'input_required': {
         const requests = capJson(result.input_requests, maxChars);
+
         return {
           resultType: 'input_required',
           inputRequestsJson: requests.json,
@@ -331,6 +357,7 @@ export const executeSessionTool = action({
       }
       default: {
         const unexpected: never = result;
+
         throw new Error(`Unexpected Tool Router result: ${JSON.stringify(unexpected)}`);
       }
     }

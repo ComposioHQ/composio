@@ -85,18 +85,25 @@ const API_VERSIONS = new Set(['v3', 'v3.1']);
 export const matchPath = (template: string, path: string): Record<string, string> | undefined => {
   const wanted = template.split('/');
   const actual = path.split('/');
+
   if (wanted.length !== actual.length) return undefined;
+
   const params: Record<string, string> = {};
+
   for (const [index, segment] of wanted.entries()) {
     const value = actual[index] ?? '';
+
     if (segment.startsWith(':')) {
       if (value === '') return undefined;
+
       if (segment === ':v' && !API_VERSIONS.has(value)) return undefined;
+
       params[segment.slice(1)] = decodeURIComponent(value);
     } else if (segment !== value) {
       return undefined;
     }
   }
+
   return params;
 };
 

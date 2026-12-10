@@ -45,10 +45,15 @@ const isExecutable = (path: Path.Path, file: string) =>
 const ownsHook = (path: Path.Path, args: string) => (value: unknown) =>
   Option.exists(decodeCommand(value), ({ command }) => {
     if (!command.endsWith(args)) return false;
+
     const executable = command.slice(0, -args.length);
+
     if (executable === 'composio') return true;
+
     if (/^"[^"]+"$/u.test(executable)) return isExecutable(path, executable.slice(1, -1));
+
     const literalPath = path.sep === '\\' ? /^[\w./:\\-]+$/u : /^[\w./-]+$/u;
+
     return literalPath.test(executable) && isExecutable(path, executable);
   });
 
@@ -59,6 +64,7 @@ const sourceAt = (file: string) =>
     const info = yield* fs
       .lstat(file)
       .pipe(Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(undefined)));
+
     if (info === undefined) return { target: file, raw: undefined, symlink: false };
 
     const symlink = info.type === 'SymbolicLink';
@@ -69,7 +75,9 @@ const sourceAt = (file: string) =>
       .realPath(file)
       .pipe(Effect.mapError(cause => configError(file, message, cause)));
     const resolved = symlink ? yield* fs.stat(target) : info;
+
     if (resolved.type !== 'File') return yield* configError(file, 'it is not a regular file');
+
     return { target, raw: yield* fs.readFileString(target), symlink };
   }).pipe(
     Effect.catchTag('PlatformError', cause =>
@@ -88,8 +96,10 @@ const writeConfig = (file: string, source: ConfigSource, contents: string) =>
   Effect.gen(function* () {
     if (!Equal.equals(yield* sourceAt(file), source))
       return yield* configError(file, 'it changed during setup');
+
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* fs.makeDirectory(path.dirname(source.target), { recursive: true });
     yield* atomicWriteFileString({ fs, target: source.target, contents, preserveMode: true });
   }).pipe(
@@ -107,6 +117,7 @@ type RegistrationMode = 'install' | 'uninstall';
 const hookConfigFile = (host: HookHost) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     return path.join(yield* hostConfigDirectory(host), HOOK_HOST_PROFILES[host].hookFile);
   });
 
@@ -131,6 +142,7 @@ const loadHostHooks = (host: HookHost) =>
         }))
       )
     );
+
     return { path, file, source, settings, hooks, events };
   });
 
@@ -152,24 +164,36 @@ export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =
       const managed = groups.filter(group =>
         Option.exists(decodeGroup(group), group => group.hooks.some(owns))
       );
+
       if (managed.length === 0 && !registered) continue;
+
       if (registered && managed.length === 1 && Equal.equals(managed[0], desired)) continue;
+
       const next = groups.flatMap(group => {
         const decoded = Option.getOrUndefined(decodeGroup(group));
+
         if (decoded === undefined) return [group];
+
         const remaining = decoded.hooks.filter(hook => !owns(hook));
+
         if (remaining.length === decoded.hooks.length) return [group];
+
         return remaining.length ? [{ ...decoded, hooks: remaining }] : [];
       });
+
       if (registered) next.push(desired);
+
       if (next.length) hooks[key] = next;
       else delete hooks[key];
     }
 
     const changed = !Equal.equals(hooks, before);
+
     if (!changed) return { host, file, changed, registered };
+
     const { hooks: _previousHooks, ...otherSettings } = settings;
     const next = Object.keys(hooks).length ? { ...settings, hooks } : otherSettings;
+
     yield* writeConfig(file, source, `${JSON.stringify(next, null, 2)}\n`);
     return { host, file, changed, registered };
   });
@@ -179,6 +203,7 @@ export const hasRegisteredAgentHooks = (host: HookHost) =>
     Effect.map(({ path, events }) =>
       events.every(({ groups, args }) => {
         const owns = ownsHook(path, args);
+
         return groups.some(group =>
           Option.exists(decodeGroup(group), ({ hooks }) => hooks.some(owns))
         );

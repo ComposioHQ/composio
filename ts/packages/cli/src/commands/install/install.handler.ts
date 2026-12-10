@@ -144,31 +144,40 @@ const planPathBlockWrites = (params: {
   const appendPathFiles: string[] = [];
   const replacementsByTarget = new Map<string, ManagedBlockReplacement>();
   const queuedPathTargets = new Set<string>();
+
   let loginOverrideWritten = false;
+
   for (const filePath of params.pathFiles) {
     const existing = params.existingByFile.get(filePath) ?? '';
     const target = params.pathFileTargets.get(filePath)!;
     const reconciliation = reconcileManagedPathBlock(existing, params.pathBlock);
+
     if (reconciliation.state === 'stale') {
       if (!replacementsByTarget.has(target)) {
         replacementsByTarget.set(target, {
           contents: reconciliation.reconciled,
           displayPath: filePath,
         });
+
         if (filePath === params.bashLoginOverride) loginOverrideWritten = true;
       }
+
       continue;
     }
+
     // Only a byte-exact current block is a no-op. A `$PATH` that already
     // resolves in the invoking process is deliberately not a reason to skip:
     // it is transient evidence that says nothing about future shells.
     if (reconciliation.state === 'current' || queuedPathTargets.has(target)) {
       continue;
     }
+
     appendPathFiles.push(filePath);
     queuedPathTargets.add(target);
+
     if (filePath === params.bashLoginOverride) loginOverrideWritten = true;
   }
+
   return { appendPathFiles, replacementsByTarget, loginOverrideWritten };
 };
 
@@ -180,7 +189,9 @@ const planCompletionWrite = (params: {
   readonly existingCompletionFile: string;
 }): CompletionPlan => {
   if (params.shell === 'zsh') return CompletionPlan.SkippedForZsh();
+
   if (!params.completionsRequested) return CompletionPlan.NotRequested();
+
   return Option.match(params.completionBlock, {
     onNone: () => CompletionPlan.Unavailable(),
     onSome: block =>
@@ -279,6 +290,7 @@ const generateCompletionScript = (shell: Shell) =>
       }),
       shell
     );
+
     return Arr.match(lines, {
       onEmpty: () => Option.none<string>(),
       onNonEmpty: nonEmpty => Option.some(Arr.join(nonEmpty, '\n')),
@@ -289,6 +301,7 @@ const generateCompletionScript = (shell: Shell) =>
 const abortShellSetup = (report: InstallReporter, message: string) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* report.failure(message);
     yield* ui.outro(ABORTED_OUTRO);
     return yield* new ShellSetupAbortError({ message });
@@ -303,11 +316,13 @@ const reportUndetectedShell = (params: {
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const os = yield* NodeOs;
+
     if (params.binDirOnPath) {
       yield* params.report.success(alreadyOnPathMessage(params.binDir, os.homedir));
       yield* ui.outro(DONE_OUTRO);
       return;
     }
+
     yield* params.report.warn(SHELL_NOT_DETECTED_MESSAGE);
     yield* params.report.note(
       manualPathSetupLine(renderWithHome(params.binDir, os.homedir)),
@@ -338,7 +353,6 @@ const configureShell = (params: {
       Effect.when(Effect.succeed(params.completions && shell !== 'zsh')),
       Effect.map(Option.flatten)
     );
-
     const bashLoginFile = yield* Effect.when(
       resolveBashLoginFile(path, homedir, fs),
       Effect.succeed(shell === 'bash')
@@ -346,12 +360,10 @@ const configureShell = (params: {
     const bashLoginOverride = Option.getOrUndefined(Option.map(bashLoginFile, f => f.file));
     const pathFiles = pathFilesForShell(path, shell, homedir, bashLoginOverride);
     const config = buildShellConfig(path, shell, pathFiles, binDir, completionScript, homedir);
-
     const existingByFile = yield* mapFiles(
       Arr.dedupe([...config.pathFiles, config.completionFile]),
       filePath => readMaybeMissingFile(filePath, fs)
     );
-
     // Resolve each configured PATH file's real write target up front so two
     // logical paths that alias the same physical file (a dotfiles setup
     // symlinking .bash_profile -> .bashrc) get the PATH block appended once,
@@ -359,7 +371,6 @@ const configureShell = (params: {
     const pathFileTargets = yield* mapFiles(config.pathFiles, filePath =>
       resolveWriteTarget(filePath, fs)
     );
-
     const writePlan = planPathBlockWrites({
       pathFiles: config.pathFiles,
       existingByFile,
@@ -373,7 +384,6 @@ const configureShell = (params: {
       completionBlock: config.completionBlock,
       existingCompletionFile: existingByFile.get(config.completionFile) ?? '',
     });
-
     const blocksByFile = groupBlocksByFile([
       // A `.bash_profile` created here takes over from an existing `~/.profile`,
       // so it leads with the passthrough that keeps sourcing it.
@@ -425,6 +435,7 @@ const configureShell = (params: {
     yield* appendQueuedBlocks({ blocksByFile, pathFileTargets, fs, path, report: reportUpdated });
 
     const changesWritten = blocksByFile.size > 0 || writePlan.replacementsByTarget.size > 0;
+
     yield* Effect.when(report.success(ALREADY_CONFIGURED_MESSAGE), Effect.succeed(!changesWritten));
     yield* Effect.when(
       report.note(
@@ -459,7 +470,6 @@ export const installShellIntegration = (params: {
     const nodeProcess = yield* NodeProcess;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     const { canDecorate } = yield* ui.capabilities;
     const report = makeInstallReporter(ui, canDecorate);
 
@@ -504,7 +514,6 @@ export const installShellIntegration = (params: {
     // competing instruction.
     const invocationOrigin = yield* APP_CONFIG.CLI_INVOCATION_ORIGIN.pipe(Effect.orDie);
     const installerOwnsFinalMessaging = invocationOrigin === 'installer';
-
     const host = yield* Effect.orDie(
       Config.all({ shell: HOST_CONFIG.SHELL, path: HOST_CONFIG.PATH })
     );

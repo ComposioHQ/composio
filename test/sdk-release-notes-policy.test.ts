@@ -26,6 +26,7 @@ describe('SDK fragment policy', () => {
     },
     { name: 'private-example', directory: 'ts/examples/private', private: true },
   ];
+
   test('the workflow runs the merge checkout with both event SHAs', () => {
     const workflow = z
       .object({
@@ -52,6 +53,7 @@ describe('SDK fragment policy', () => {
       );
     const { steps } = workflow.jobs['release-note'];
     const checkout = steps.find(step => step.uses?.startsWith('actions/checkout@'));
+
     expect(checkout).toBeDefined();
     expect(checkout?.with?.ref).toBeUndefined();
     expect(steps.find(step => step.run === 'pnpm validate:changesets')?.env).toMatchObject({
@@ -65,6 +67,7 @@ describe('SDK fragment policy', () => {
     { file: 'python/composio/tools.py', missingNote: true },
   ])('checks $file from an older PR using the merged validator', ({ file, missingNote }) => {
     const directory = mkdtempSync(join(tmpdir(), 'sdk-release-note-policy-'));
+
     const git = (...args: string[]) =>
       execFileSync(
         'git',
@@ -79,11 +82,14 @@ describe('SDK fragment policy', () => {
         ],
         { cwd: directory, encoding: 'utf8' }
       ).trim();
+
     const write = (path: string, body: string) => {
       mkdirSync(join(directory, dirname(path)), { recursive: true });
       writeFileSync(join(directory, path), body);
     };
+
     const script = 'ts/scripts/validate-changesets.mjs';
+
     try {
       git('init', '--quiet', '--initial-branch=next');
       write('package.json', JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
@@ -121,6 +127,7 @@ describe('SDK fragment policy', () => {
           SDK_RELEASE_PR_BODY: '',
         },
       });
+
       if (missingNote) {
         expect(result.stderr).toContain(
           'Published behavior changes require release notes for: @composio/python-sdk.'
@@ -246,6 +253,7 @@ describe('SDK fragment policy', () => {
 
 test('Python packaging needs a note, while Python test files do not', () => {
   const packages = [{ name: '@composio/core', directory: 'ts/packages/core', private: false }];
+
   expect(missingReleaseNotes(['python/setup.py'], [], packages)).toEqual(['@composio/python-sdk']);
   expect(
     missingReleaseNotes(

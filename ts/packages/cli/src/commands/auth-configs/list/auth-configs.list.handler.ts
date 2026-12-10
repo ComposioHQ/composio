@@ -22,7 +22,6 @@ export const runAuthConfigsList = ({ toolkits, query, limit }: AuthConfigsListPa
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
     const project = yield* resolveDeveloperResourceProject;
-
     const result = yield* ui.withSpinner(
       'Fetching auth configs...',
       repo.listAuthConfigs(project, {
@@ -38,6 +37,7 @@ export const runAuthConfigsList = ({ toolkits, query, limit }: AuthConfigsListPa
         onSome: toolkit =>
           `No auth configs found for toolkit "${toolkit}". Verify the toolkit slug with:\n> composio dev toolkits list`,
       });
+
       yield* ui.log.warn(hint);
       return;
     }
@@ -53,6 +53,7 @@ export const runAuthConfigsList = ({ toolkits, query, limit }: AuthConfigsListPa
       Option.map(item => item.id),
       Option.filter(String.isNonEmpty)
     );
+
     yield* Option.match(firstId, {
       onNone: () => Effect.void,
       onSome: id =>

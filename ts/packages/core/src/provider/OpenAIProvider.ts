@@ -104,6 +104,7 @@ export class OpenAIProvider extends BaseNonAgenticProvider<
         prepareJsonSchemaObjectPolicy(tool.inputParameters)
       ),
     };
+
     return {
       type: 'function',
       function: formattedSchema,
@@ -210,6 +211,7 @@ export class OpenAIProvider extends BaseNonAgenticProvider<
       options,
       modifiers
     );
+
     return JSON.stringify(result);
   }
 
@@ -278,6 +280,7 @@ export class OpenAIProvider extends BaseNonAgenticProvider<
     // tool call once per choice and orphan the tool_call_ids belonging to the
     // alternative completions.
     const [choice] = chatCompletion.choices;
+
     // A single assistant message can carry several tool calls (parallel tool
     // calls, on by default). Each one needs its own tool result, otherwise the
     // next request fails since some tool_call_ids go unanswered.
@@ -285,16 +288,19 @@ export class OpenAIProvider extends BaseNonAgenticProvider<
       if (toolCall.type !== 'function') {
         continue;
       }
+
       const toolResult =
         typeof executionTarget === 'string'
           ? await this.executeToolCall(executionTarget, toolCall, options, modifiers)
           : await this.executeToolCall(executionTarget, toolCall);
+
       outputs.push({
         role: 'tool',
         tool_call_id: toolCall.id,
         content: toolResult,
       });
     }
+
     return outputs;
   }
 }

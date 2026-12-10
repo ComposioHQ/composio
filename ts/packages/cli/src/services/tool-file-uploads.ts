@@ -97,8 +97,10 @@ export const readRunStagedFiles = (
 ): Effect.Effect<StagedFiles, ToolFileUploadError> =>
   Effect.gen(function* () {
     if (!manifestPath) return new Map();
+
     const content = yield* fs.readFileString(manifestPath).pipe(Effect.mapError(asSourceReadError));
     const labels = yield* decodeRunStagedFiles(content).pipe(Effect.mapError(asSourceReadError));
+
     return new Map(Object.entries(labels));
   });
 
@@ -117,6 +119,7 @@ const getSchemaVariant = (value: unknown): ReadonlyArray<JsonSchema> =>
 // `items` is either one schema for every element or a tuple of per-index schemas.
 const itemSchemaAt = (items: unknown, index: number): JsonSchema | undefined => {
   const itemSchema = Array.isArray(items) ? items[index] : items;
+
   return isSchemaRecord(itemSchema) ? itemSchema : undefined;
 };
 
@@ -172,6 +175,7 @@ export const normalizeFileUploadSchema = (schema: JsonSchema): JsonSchema =>
 
 export const schemaHasFileUploadable = (schema: JsonSchema | undefined): boolean => {
   if (!schema) return false;
+
   if (schema.file_uploadable === true) return true;
 
   if (isSchemaRecord(schema.properties)) {
@@ -207,10 +211,14 @@ export type ArgumentPath = ReadonlyArray<string | number>;
 // required one the caller left out; an omitted optional one rules nothing out.
 const matchesDiscriminants = (schema: JsonSchema, value: unknown): boolean => {
   if (!isSchemaRecord(schema.properties) || !isSchemaRecord(value)) return true;
+
   const required = Array.isArray(schema.required) ? schema.required : [];
+
   return Object.entries(schema.properties).every(([key, property]) => {
     if (!isSchemaRecord(property) || !Object.hasOwn(property, 'const')) return true;
+
     if (!Object.hasOwn(value, key)) return !required.includes(key);
+
     return value[key] === property.const;
   });
 };
@@ -239,21 +247,21 @@ export const findFileUploadablePaths = (
           : []
       )
     : [];
-
   const variantPaths = getSchemaVariants(schema)
     .filter(variant => matchesDiscriminants(variant, value))
     .flatMap(variant => findFileUploadablePaths(variant, basePath, value));
-
   const itemPaths = Array.isArray(value)
     ? value.flatMap((item, index) =>
         findFileUploadablePaths(itemSchemaAt(schema.items, index), [...basePath, index], item)
       )
     : [];
-
   const seen = new Set<string>();
+
   return [...directPropertyPaths, ...variantPaths, ...itemPaths].filter(pathParts => {
     const key = JSON.stringify(pathParts);
+
     if (seen.has(key)) return false;
+
     seen.add(key);
     return true;
   });
@@ -306,11 +314,13 @@ const collectUploadSites = (
   }
 
   const uploadableVariants = getSchemaVariants(schema).filter(schemaHasFileUploadable);
+
   if (uploadableVariants.length > 0) {
     return uploadableVariants.flatMap(variant => collectUploadSites(value, variant, argumentPath));
   }
 
   const properties = schema?.properties;
+
   if (isSchemaRecord(properties) && Predicate.isObject(value)) {
     return Object.entries(value).flatMap(([key, entry]) =>
       collectUploadSites(entry, isSchemaRecord(properties[key]) ? properties[key] : undefined, [
@@ -336,9 +346,12 @@ const collectUploadSites = (
  */
 const findUploadSites = (value: unknown, schema: JsonSchema): ReadonlyArray<UploadSite> => {
   const seen = new Set<string>();
+
   return collectUploadSites(value, schema, []).filter(site => {
     const key = JSON.stringify(site.argumentPath);
+
     if (seen.has(key)) return false;
+
     seen.add(key);
     return true;
   });
@@ -355,18 +368,26 @@ export const setArgumentAt = (
 ): Record<string, unknown> => {
   const set = (current: unknown, remaining: ArgumentPath): unknown => {
     const [key, ...rest] = remaining;
+
     if (key === undefined) return value;
+
     if (typeof key === 'number') {
       if (!Array.isArray(current)) return current;
+
       const copy = [...current];
+
       copy[key] = set(copy[key], rest);
       return copy;
     }
+
     const copy = isPlainRecord(current) ? { ...current } : {};
+
     copy[key] = set(copy[key], rest);
     return copy;
   };
+
   const updated = set(record, argumentPath);
+
   return isPlainRecord(updated) ? updated : record;
 };
 
@@ -387,6 +408,7 @@ const collectLocalPathCandidates = (
         item,
         nodes.flatMap(node => {
           const itemSchema = itemSchemaAt(node.items, index);
+
           return itemSchema ? [itemSchema] : [];
         }),
         [...argumentPath, index]
@@ -400,6 +422,7 @@ const collectLocalPathCandidates = (
         entry,
         nodes.flatMap(node => {
           const property = isSchemaRecord(node.properties) ? node.properties[key] : undefined;
+
           return isSchemaRecord(property) ? [property] : [];
         }),
         [...argumentPath, key]
@@ -422,9 +445,11 @@ export const findLocalPathArguments = (
   schema: JsonSchema | undefined
 ): ReadonlyArray<LocalPathArgument> => {
   if (!schema) return [];
+
   const uploaded = new Set(
     findUploadSites(value, schema).map(site => JSON.stringify(site.argumentPath))
   );
+
   return collectLocalPathCandidates(value, [schema], []).filter(
     candidate => !uploaded.has(JSON.stringify(candidate.argumentPath))
   );
@@ -454,11 +479,13 @@ export const rejectLocalFilesWithoutUpload = (params: {
         Effect.orElseSucceed(() => false)
       )
     );
+
     if (localFiles.length === 0) return;
 
     const named = localFiles
       .map(({ argumentPath, value }) => `"${argumentPath.join('.')}" (${value})`)
       .join(', ');
+
     return yield* new ToolFileUploadError({
       reason: 'not-uploadable',
       message:
@@ -476,6 +503,7 @@ const readFileFromUrl = (path: Path.Path, url: string) =>
       try: signal => ssrfSafeFetch(url, { signal }),
       catch: asSourceReadError,
     });
+
     if (!response.ok) {
       yield* discardBody(response);
       return yield* new ToolFileUploadError({
@@ -508,6 +536,7 @@ const readFileFromUrl = (path: Path.Path, url: string) =>
 // (so `/work/project-evil` is not inside `/work/project`). Both are canonical.
 const isWithinDirectory = (path: Path.Path, root: string, candidate: string): boolean => {
   const relative = path.relative(root, candidate);
+
   return (
     relative !== '' &&
     relative !== '..' &&
@@ -521,15 +550,21 @@ const isWithinDirectory = (path: Path.Path, root: string, candidate: string): bo
 const canonicalStagingRoot = (fs: FileSystem.FileSystem, path: Path.Path, scope: LocalFileScope) =>
   Effect.gen(function* () {
     if (!scope.stagingDirectory) return Option.none<string>();
+
     const directory = path.resolve(scope.stagingDirectory);
     const name = path.basename(directory);
+
     if (!name.startsWith(RUN_STAGED_FILES_PREFIX)) return Option.none<string>();
+
     const roots = yield* Effect.all([
       fs.realPath(scope.tmpdir),
       fs.realPath(path.dirname(directory)),
     ]).pipe(Effect.option);
+
     if (Option.isNone(roots)) return Option.none<string>();
+
     const [tmpdir, parent] = roots.value;
+
     return path.relative(tmpdir, parent) === ''
       ? Option.some(path.join(tmpdir, name))
       : Option.none<string>();
@@ -564,18 +599,23 @@ const resolveFilesystemPath = (
     // The platform realPath implementation normalizes parent segments first.
     const absolutePath = path.isAbsolute(filePath) ? filePath : `${cwd}/${filePath}`;
     const [first = '', ...suffixes] = absolutePath.split(/\/\.\.(?=\/|$)/u);
+
     let prefix = first;
+
     for (const suffix of suffixes) {
       const directory = yield* fs.realPath(prefix || '/');
       const info = yield* fs.stat(directory);
+
       if (info.type !== 'Directory') {
         return yield* new ToolFileUploadError({
           reason: 'source-read',
           message: `Cannot resolve "${filePath}": a parent segment follows a non-directory path.`,
         });
       }
+
       prefix = `${path.dirname(directory)}${suffix}`;
     }
+
     return yield* fs.realPath(prefix || '/');
   });
 
@@ -590,6 +630,7 @@ export const resolveScopedLocalFile = (params: {
   Effect.gen(function* () {
     const { fs, path, filePath, scope, operation, allowStaging } = params;
     const { assertSafeFileUploadPath } = yield* loadCoreFileUploadHelpers;
+
     const assertNotSensitive = (candidate: string) =>
       Effect.try({
         try: () =>
@@ -615,6 +656,7 @@ export const resolveScopedLocalFile = (params: {
       (operation === 'read'
         ? path.relative(staging.value, canonicalPath) === RUN_STAGED_ARGUMENTS_FILE
         : isWithinDirectory(path, staging.value, canonicalPath));
+
     if (
       !allowedStaging &&
       !Option.exists(cwd, root => isWithinDirectory(path, root, canonicalPath))
@@ -625,6 +667,7 @@ export const resolveScopedLocalFile = (params: {
         operation,
       });
     }
+
     yield* assertNotSensitive(canonicalPath);
     return canonicalPath;
   });
@@ -653,6 +696,7 @@ const readFileFromDisk = (
     // labelled `application/octet-stream`, #4984).
     const stagedName = path.basename(staged?.name ?? '');
     const fileName = stagedName.length > 0 ? stagedName : path.basename(filePath);
+
     return {
       // Copy into a fresh ArrayBuffer-backed view: `fetch` bodies reject the
       // wider ArrayBufferLike-backed Uint8Array that FileSystem returns.
@@ -727,7 +771,6 @@ const uploadFile = (params: {
       },
       idempotent
     );
-
     const { ssrfSafeFetch } = yield* loadSsrfSafeFetch;
     const uploadResponse = yield* Effect.tryPromise({
       try: signal =>
@@ -744,6 +787,7 @@ const uploadFile = (params: {
     });
 
     yield* discardBody(uploadResponse);
+
     if (!uploadResponse.ok) {
       return yield* new ToolFileUploadError({
         message: `Failed to upload file to S3: ${uploadResponse.statusText}`,

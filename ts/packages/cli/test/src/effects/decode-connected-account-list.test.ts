@@ -57,13 +57,13 @@ describe('decodeConnectedAccountItems', () => {
           state: { access_token: 'must-not-leak' },
           data: { refresh_token: 'must-not-leak' },
         });
-
         const items = yield* decodeConnectedAccountItems(serverItems([raw]));
 
         expect(items).toStrictEqual([makeItem({ status: 'QUANTUM_LINKED' })]);
         expect(JSON.stringify(items)).not.toContain('must-not-leak');
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('QUANTUM_LINKED');
         expect(output).toContain('composio upgrade');
         expect(output).not.toContain('must-not-leak');
@@ -85,7 +85,6 @@ describe('decodeConnectedAccountItems', () => {
           },
           data: { access_token: 'must-not-leak' },
         });
-
         const items = yield* decodeConnectedAccountItems(serverItems([raw]));
 
         expect(items).toStrictEqual([makeItem({ display_name: 'ada@example.com' })]);
@@ -96,7 +95,6 @@ describe('decodeConnectedAccountItems', () => {
     it.effect('keeps a display name of exactly 200 characters', () =>
       Effect.gen(function* () {
         const displayName = 'a'.repeat(200);
-
         const items = yield* decodeConnectedAccountItems(
           serverItems([makeItem({ state: { val: { displayName } } })])
         );
@@ -155,6 +153,7 @@ describe('decodeConnectedAccountList', () => {
         expect(result.items).toStrictEqual([makeItem({ status: 'QUANTUM_LINKED' })]);
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('QUANTUM_LINKED');
         expect(output).toContain('composio upgrade');
       })

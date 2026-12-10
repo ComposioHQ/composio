@@ -14,8 +14,11 @@ const TRIE_LOOKUP_THRESHOLD = 2_048;
  */
 export const guessToolkitFromToolSlug = (toolSlug: string): string | undefined => {
   const idx = toolSlug.indexOf('_');
+
   if (idx <= 0) return toolSlug.toLowerCase();
+
   const prefix = toolSlug.slice(0, idx).toLowerCase();
+
   return prefix === 'composio' ? undefined : prefix;
 };
 
@@ -40,22 +43,28 @@ export const makeLongestPrefixMatcher = (
   knownToolkitSlugs: ReadonlyArray<string>
 ): ((toolSlug: string) => string | undefined) => {
   const known = new Set(knownToolkitSlugs.map(slug => slug.toLowerCase()));
+
   let lookups = 0;
   let match = (toolSlug: string): string | undefined => {
     if (++lookups === TRIE_LOOKUP_THRESHOLD) {
       const trie = uncompressedSegmentedTrie(
         Array.from(known, value => ({ segments: value.split('_'), value }))
       );
+
       known.clear();
       // The last segment names the action, so only consider proper prefixes.
       match = slug => trie.longestPrefix(slug.toLowerCase().split('_').slice(0, -1))?.value;
       return match(toolSlug);
     }
+
     const segments = toolSlug.toLowerCase().split('_');
+
     for (let end = segments.length - 1; end >= 1; end -= 1) {
       const candidate = segments.slice(0, end).join('_');
+
       if (known.has(candidate)) return candidate;
     }
+
     return undefined;
   };
   return toolSlug => match(toolSlug);
@@ -80,8 +89,10 @@ export const matchToolkitFromToolSlug = (
   knownToolkitSlugs: ReadonlyArray<string>
 ): string | undefined => {
   const match = longestPrefix(toolSlug, knownToolkitSlugs);
+
   if (match !== undefined) {
     return toolkitFromMatchedPrefix(match);
   }
+
   return guessToolkitFromToolSlug(toolSlug);
 };

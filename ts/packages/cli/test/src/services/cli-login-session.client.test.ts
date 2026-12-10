@@ -59,9 +59,11 @@ const pendingSession = {
  */
 const stubApi = () => {
   const sent: Array<SentRequest> = [];
+
   let polls = 0;
   spyOnFetch().mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
+
     sent.push({
       method: init?.method ?? 'GET',
       pathAndQuery: `${url.pathname}${url.search}`,
@@ -69,9 +71,11 @@ const stubApi = () => {
       rendered: JSON.stringify(init?.headers),
       body: typeof init?.body === 'string' ? init.body : '',
     });
+
     if (url.pathname === '/api/v3.1/cli/create-session') {
       return json({ ...pendingSession, code_challenge_method: 'S256' }, 201);
     }
+
     if (url.pathname === '/api/v3.1/cli/get-session') {
       polls += 1;
       return polls < 3
@@ -88,6 +92,7 @@ const stubApi = () => {
             401
           );
     }
+
     return json(
       { error: { message: 'unexpected', code: 404, slug: 'Not_Found', status: 404 } },
       404
@@ -160,6 +165,7 @@ const wireTest = (env: Record<string, string> = {}) => {
       })
     )
   );
+
   return { layer, pending };
 };
 
@@ -174,6 +180,7 @@ describe('CLI login session on the wire', () => {
     '[Given] a headless login completed with --poll [Then] the verifier travels only in the x-cli-session-secret header of every get-session call',
     () => {
       const { layer, pending } = wireTest();
+
       return Effect.gen(function* () {
         const sent = stubApi();
 
@@ -181,9 +188,11 @@ describe('CLI login session on the wire', () => {
 
         const cached = Option.getOrThrow(pending.current());
         const verifier = cached.verifier ?? '';
+
         expect(verifier).toMatch(BASE64URL_43);
 
         const [create] = sent;
+
         expect(create).toMatchObject({
           method: 'POST',
           pathAndQuery: '/api/v3.1/cli/create-session',
@@ -198,6 +207,7 @@ describe('CLI login session on the wire', () => {
             })
           )
         )(create.body);
+
         expect(createBody).toMatchObject({
           scope: 'user',
           code_challenge: yield* s256(verifier),
@@ -209,6 +219,7 @@ describe('CLI login session on the wire', () => {
         const poll = yield* Effect.forkChild(
           Effect.flip(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }))
         );
+
         yield* Effect.yieldNow.pipe(
           Effect.andThen(TestClock.adjust('5 seconds')),
           Effect.repeat({ until: () => poll.pollUnsafe() !== undefined, times: 100 })
@@ -222,6 +233,7 @@ describe('CLI login session on the wire', () => {
         const polls = sent.filter(request =>
           request.pathAndQuery.startsWith('/api/v3.1/cli/get-session')
         );
+
         // Two pending answers, then the rejection ends the wait without another call.
         expect(polls.map(request => request.pathAndQuery)).toEqual([
           `/api/v3.1/cli/get-session?id=${SESSION_ID}`,
@@ -236,6 +248,7 @@ describe('CLI login session on the wire', () => {
         expect(polls.filter(request => request.rendered.includes(verifier))).toEqual([]);
         expect(sent.filter(request => request.pathAndQuery.includes(verifier))).toEqual([]);
         const lines = yield* MockConsole.getLines();
+
         expect(lines.join('\n')).not.toContain(verifier);
         expect(Option.isNone(pending.current())).toBe(true);
       }).pipe(Effect.provide(layer));
@@ -246,6 +259,7 @@ describe('CLI login session on the wire', () => {
     '[Given] a stored user API key [Then] get-session sends the proof and no API key',
     () => {
       const { layer } = wireTest({ COMPOSIO_USER_API_KEY: 'uak_stale' });
+
       return Effect.gen(function* () {
         const sent = stubApi();
         const repository = yield* ComposioSessionRepository;
@@ -253,6 +267,7 @@ describe('CLI login session on the wire', () => {
         yield* repository.getSession({ id: SESSION_ID, verifier: 'the-verifier' });
 
         const [poll] = sent;
+
         expect(poll.pathAndQuery).toBe(`/api/v3.1/cli/get-session?id=${SESSION_ID}`);
         expect(poll.headers.get('x-cli-session-secret')).toBe('the-verifier');
         expect(poll.headers.has('x-user-api-key')).toBe(false);

@@ -43,6 +43,7 @@ const PollLogin = z.looseObject({
 
 describe('login session: browser login completed by polling', () => {
   let rig: CliRig;
+
   const home = () => `${rig.journey.home}/.composio`;
 
   beforeAll(async () => {
@@ -58,6 +59,7 @@ describe('login session: browser login completed by polling', () => {
     'first run: `whoami` reports no login without calling the backend',
     async () => {
       const result = await rig.run('composio whoami');
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(NOT_LOGGED_IN);
@@ -70,18 +72,22 @@ describe('login session: browser login completed by polling', () => {
     'headless `login` creates a pending session and prints how to finish it',
     async () => {
       const result = await rig.run('composio login');
+
       expect(result.exitCode).toBe(0);
       expect(routesOf(result)).toEqual(['_internal.cli.createSession']);
 
       const session = rig.fake.world.loginSessions.at(-1);
+
       expect(session?.status).toBe('pending');
       const stdout = clean(result.stdout);
+
       expect(stdout).toContain(`${rig.fake.docker.https}?cliKey=${session?.id}`);
       expect(stdout).toContain('composio login --poll');
 
       const pending = PendingLogin.parse(
         JSON.parse(await rig.journey.readFile(`${home()}/pending-login-session.json`))
       );
+
       expect(pending.key).toBe(session?.id ?? '');
       expect((await readStoredLogin(rig)).api_key).toBeNull();
     },
@@ -94,10 +100,12 @@ describe('login session: browser login completed by polling', () => {
       const result = await rig.run('composio login --poll --no-skill-install', {
         timeoutSeconds: 8,
       });
+
       // 124: still waiting when the test's own time limit ended it.
       expect(result.exitCode).toBe(124);
       expect(result.stdout).toBe('');
       const polls = result.requests.filter(entry => entry.route === '_internal.cli.getSession');
+
       expect(polls.length).toBeGreaterThanOrEqual(2);
       expect((await readStoredLogin(rig)).api_key).toBeNull();
     },
@@ -109,9 +117,11 @@ describe('login session: browser login completed by polling', () => {
     async () => {
       rig.fake.world.linkLoginSession();
       const result = await rig.run('composio login --poll --no-skill-install');
+
       expect(result.exitCode).toBe(0);
 
       const summary = stdoutJson(result, PollLogin);
+
       expect(summary.email).toBe(MEMBER.email);
       expect(summary.current_org).toEqual({ id: ORG.id, name: ORG.name });
       expect(summary.organizations.filter(org => org.selected).map(org => org.id)).toEqual([
@@ -126,6 +136,7 @@ describe('login session: browser login completed by polling', () => {
         test_user_id: GLOBAL_TEST_USER_ID,
       });
       const leftovers = await rig.run(`ls ${home()}`);
+
       expect(leftovers.stdout).not.toContain('pending-login-session.json');
     },
     TEST_TIMEOUT_MS
@@ -135,6 +146,7 @@ describe('login session: browser login completed by polling', () => {
     '`whoami` prints the account as JSON on stdout and nothing on stderr',
     async () => {
       const result = await rig.run('composio whoami');
+
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe('');
       expect(stdoutJson(result, Whoami)).toMatchObject({
@@ -152,6 +164,7 @@ describe('login session: browser login completed by polling', () => {
     async () => {
       const before = await readStoredLogin(rig);
       const result = await rig.run('composio login');
+
       expect(result.exitCode).toBe(0);
       expect(commandRequests(result)).toEqual([]);
       expect(await readStoredLogin(rig)).toEqual(before);
@@ -163,11 +176,13 @@ describe('login session: browser login completed by polling', () => {
     '`logout` forgets the key, and `whoami` then reports no login',
     async () => {
       const logout = await rig.run('composio logout');
+
       expect(logout.exitCode).toBe(0);
       expect(logout.stdout).toBe('');
       expect((await readStoredLogin(rig)).api_key).toBeNull();
 
       const whoami = await rig.run('composio whoami');
+
       expect(whoami.exitCode).toBe(1);
       expect(clean(whoami.stderr)).toBe(NOT_LOGGED_IN);
       expect(commandRequests(whoami)).toEqual([]);
@@ -194,6 +209,7 @@ describe('login session: completed with an explicit session key', () => {
       await rig.run('composio login --no-wait');
       const session = rig.fake.world.loginSessions.at(-1);
       const result = await rig.run(`composio login --key ${session?.id} --no-wait`);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toContain('Session not yet linked');
@@ -209,6 +225,7 @@ describe('login session: completed with an explicit session key', () => {
       const result = await rig.run(
         `composio login --key ${session.id} --no-wait --no-skill-install`
       );
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, z.looseObject({ email: z.string(), org_id: z.string() }))).toEqual(
         expect.objectContaining({ email: MEMBER.email, org_id: ORG.id })
@@ -223,6 +240,7 @@ describe('login session: completed with an explicit session key', () => {
     async () => {
       await rig.run('composio logout');
       const result = await rig.run('composio login --key no-such-session --no-wait');
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(
@@ -252,10 +270,12 @@ describe('login session: a user API key given directly', () => {
       const result = await rig.run(
         `composio login --user-api-key ${FOREIGN_USER_API_KEY} --no-skill-install`
       );
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toContain('Invalid API key');
       const stored = await rig.run('cat ~/.composio/user_data.json');
+
       expect(stored.stdout).not.toContain(FOREIGN_USER_API_KEY);
     },
     TEST_TIMEOUT_MS
@@ -267,6 +287,7 @@ describe('login session: a user API key given directly', () => {
       const result = await rig.run(
         `composio login --user-api-key ${FOREIGN_USER_API_KEY} --no-skill-install`
       );
+
       expect(clean(result.stderr)).not.toContain('💥');
     },
     TEST_TIMEOUT_MS
@@ -276,6 +297,7 @@ describe('login session: a user API key given directly', () => {
     'an accepted key is stored with the org and the global test user',
     async () => {
       const result = await rig.login();
+
       expect(result.exitCode).toBe(0);
       expect(await readStoredLogin(rig)).toMatchObject({
         api_key: USER_API_KEY,
@@ -303,6 +325,7 @@ describe('session artifacts', () => {
     '`artifacts cwd` prints one absolute directory, without a login or a request',
     async () => {
       const result = await rig.run('composio artifacts cwd');
+
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe('');
       expect(result.stdout.trim()).toMatch(/^\/\S+$/);
@@ -316,11 +339,13 @@ describe('session artifacts', () => {
     async () => {
       const first = await rig.run('composio artifacts cwd');
       const second = await rig.run('composio artifacts cwd');
+
       expect(second.stdout).toBe(first.stdout);
 
       const overridden = await rig.run(
         'COMPOSIO_SESSION_DIR=/tmp/e2e-sessions composio artifacts cwd'
       );
+
       expect(overridden.exitCode).toBe(0);
       expect(overridden.stdout.trim().startsWith('/tmp/e2e-sessions')).toBe(true);
     },

@@ -6,10 +6,12 @@ const args = process.argv.slice(2);
 
 const readArg = (name: string) => {
   const index = args.indexOf(name);
+
   return index >= 0 ? args[index + 1] : undefined;
 };
 
 const channelArg = readArg('--channel') ?? 'stable';
+
 if (channelArg !== 'stable' && channelArg !== 'beta') {
   throw new Error(`Invalid --channel value "${channelArg}". Expected "stable" or "beta".`);
 }

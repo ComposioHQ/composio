@@ -27,7 +27,6 @@ describe('makeClientMetricsCollector fetch', () => {
   ])('never follows a redirect with the login verifier, %s', async (_, agentHeaders) => {
     elsewhere.length = 0;
     const { fetch } = makeClientMetricsCollector();
-
     const request = fetch(`${backend.url.origin}/api/v3/cli/get-session?id=1`, {
       headers: { ...agentHeaders, 'x-cli-session-secret': 'verifier' },
     });
@@ -40,7 +39,6 @@ describe('makeClientMetricsCollector fetch', () => {
   it('still follows a redirect without the login verifier', async () => {
     elsewhere.length = 0;
     const { fetch } = makeClientMetricsCollector();
-
     const response = await fetch(`${backend.url.origin}/api/v3/cli/get-session?id=1`);
 
     expect(response.status).toBe(200);

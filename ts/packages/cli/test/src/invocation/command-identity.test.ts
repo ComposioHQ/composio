@@ -24,6 +24,7 @@ const commandPaths = (
     .flatMap(group => group.commands)
     .flatMap(child => {
       const path = [...prefix, child.name];
+
       return [path, ...commandPaths(child, path)];
     });
 
@@ -87,6 +88,7 @@ const identityOf = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const begun = yield* Ref.make(Option.none<CommandIdentity>());
     const run = yield* runWithConfig;
+
     yield* run(['node', '<CMD>', ...args]).pipe(
       Effect.provideService(CommandInvocation, {
         begin: identity =>
@@ -104,6 +106,7 @@ describe('command identity', () => {
     it.effect.each(PATHS)('`$name` is recorded as itself, with its family', ({ args, name }) =>
       Effect.gen(function* () {
         const identity = yield* identityOf(args);
+
         expect(Option.map(identity, commandPathOf)).toEqual(Option.some(name));
         expect(Option.map(identity, ({ meta }) => meta.telemetryFamily)).toEqual(
           Option.some(FAMILIES[name] ?? 'command')
@@ -115,10 +118,12 @@ describe('command identity', () => {
   it('changes the recorded path or family only of the paths the argv extractor got wrong', () => {
     const changed = PATHS.filter(({ name }) => {
       const before = RECORDED_BEFORE_IDENTITY[name];
+
       return before === undefined
         ? false
         : before.path !== name || before.family !== (FAMILIES[name] ?? 'command');
     }).map(({ name }) => name);
+
     expect(changed.toSorted()).toEqual(CORRECTED_PATHS);
     expect(
       PATHS.map(({ name }) => name)
@@ -133,6 +138,7 @@ const lifecycleOf = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     yield* cliExit(args);
     const calls = yield* recordedInvocationCalls;
+
     return calls.flatMap(call =>
       call.service === 'CommandLifecycleTelemetry' && call.event !== 'pluginHintShown'
         ? [{ event: call.event, path: call.context.commandPath, family: call.context.family, call }]
@@ -188,6 +194,7 @@ describe('lifecycle telemetry from the command identity', () => {
     ({ args, path, family, outcome }) =>
       Effect.gen(function* () {
         const events = yield* lifecycleOf(args);
+
         expect<unknown>(events.map(({ event, path, family }) => ({ event, path, family }))).toEqual(
           [
             { event: 'invoked', path, family },
@@ -210,16 +217,19 @@ describe('lifecycle telemetry from the command identity', () => {
   it.effect('records a typo against the path the parser reached, never the typed token', () =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(['dve', 'list']);
+
       expect(events.map(({ event, path }) => ({ event, path }))).toEqual([
         { event: 'invoked', path: 'composio' },
         { event: 'failed', path: 'composio' },
       ]);
       const failed = events[1]!.call;
+
       expect(failed.event).toBe('failed');
       const properties =
         failed.event === 'failed'
           ? getPrimaryLifecycleFailedEvent(failed.context, Cause.squash(failed.cause))?.properties
           : undefined;
+
       expect(properties).toMatchObject({
         command_path: 'composio',
         failure_reason_code: 'parse_error',
@@ -231,6 +241,7 @@ describe('lifecycle telemetry from the command identity', () => {
   it.effect('uses the displayed command identity for redundant help', () =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(['help', 'execute', '--help']);
+
       expect(events.map(({ event, path, family }) => ({ event, path, family }))).toEqual([
         { event: 'invoked', path: 'execute', family: 'execute' },
         { event: 'succeeded', path: 'execute', family: 'execute' },
@@ -241,6 +252,7 @@ describe('lifecycle telemetry from the command identity', () => {
   it.effect('does not collect a rejected flag name', () =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(['--customer-secret']);
+
       expect(events.map(({ call }) => call.context.flagNames)).toEqual([[], []]);
     })
   );
@@ -256,6 +268,7 @@ describe('lifecycle telemetry from the command identity', () => {
         '--dry-run',
       ]);
       const invoked = events[0]!;
+
       expect(invoked.path).toBe('run');
       expect(getPrimaryLifecycleInvokedEvent(invoked.call.context)?.properties).toMatchObject({
         dry_run: false,
@@ -281,6 +294,7 @@ describe('lifecycle telemetry from the command identity', () => {
   ])('uses effective parser values for `$args`', ({ args, properties }) =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(args);
+
       expect(events).toHaveLength(2);
       events.forEach(({ call }) => {
         expect(getPrimaryLifecycleInvokedEvent(call.context)?.properties).toMatchObject(properties);
@@ -359,6 +373,7 @@ describe('lifecycle telemetry from the command identity', () => {
   )('omits unparsed input for `$args` ($outcome)', ({ command, fields, args, outcome }) =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(args);
+
       expect<unknown>(events.map(({ event }) => event)).toEqual(['invoked', outcome]);
       events.forEach(({ call }) => {
         const event =
@@ -367,10 +382,12 @@ describe('lifecycle telemetry from the command identity', () => {
             : call.event === 'succeeded'
               ? getPrimaryLifecycleSucceededEvent(call.context)
               : getPrimaryLifecycleInvokedEvent(call.context);
+
         expect(event?.properties).toMatchObject({ source: 'cli', command_path: command });
         fields.forEach(field => expect(event?.properties).not.toHaveProperty(field));
         expect(call.context.options).toEqual({});
         expect(call.context.flagNames).toEqual([]);
+
         if (call.event === 'failed') {
           expect(event?.properties).toHaveProperty('failure_reason_code', 'parse_error');
         }
@@ -387,6 +404,7 @@ describe('lifecycle telemetry from the command identity', () => {
         'gmail',
         '--no-browser',
       ]);
+
       expect(events).toHaveLength(2);
       events.forEach(({ call }) => {
         expect(call.context.family).toBe('command');
@@ -413,6 +431,7 @@ describe('lifecycle telemetry from the command identity', () => {
         'private-body',
       ]);
       const context = events[0]!.call.context;
+
       expect(context.options).toEqual({
         toolkit: 'gmail',
         method: 'GET',
@@ -430,6 +449,7 @@ describe('lifecycle telemetry from the command identity', () => {
   it.effect('reads the execute tool slug from the parsed input, and none for --help', () =>
     Effect.gen(function* () {
       const [executed] = yield* lifecycleOf(['execute', 'GMAIL_SEND_EMAIL']);
+
       expect(executed?.call.context).toMatchObject({
         commandPath: 'execute',
         family: 'execute',
@@ -437,6 +457,7 @@ describe('lifecycle telemetry from the command identity', () => {
         toolkitSlug: 'gmail',
       });
       const [help] = yield* lifecycleOf(['execute', 'GMAIL_SEND_EMAIL', '--help']);
+
       expect(help?.call.context).toMatchObject({ commandPath: 'execute', family: 'execute' });
       expect(help?.call.context.argument).toBeUndefined();
     })

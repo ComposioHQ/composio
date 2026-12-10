@@ -42,6 +42,7 @@ const subcommandPaths = (
     .filter(child => child.name !== 'help' && !child.unlisted)
     .flatMap(child => {
       const path = [...prefix, child.name];
+
       return [path, ...subcommandPaths(child, path)];
     });
 
@@ -57,6 +58,7 @@ describe('CommandSurface: the dev group shares --user-id and --project-name', ()
     Effect.gen(function* () {
       const page = yield* helpPage(path);
       const rows = page.split('\n').filter(line => line.trimStart().startsWith('--'));
+
       expect(
         rows.filter(row => row.includes('--project-name string')),
         name
@@ -66,6 +68,7 @@ describe('CommandSurface: the dev group shares --user-id and --project-name', ()
         name
       ).toHaveLength(1);
       expect(page, name).toContain(SHARED_PROJECT_DESCRIPTION);
+
       if (!OWN_USER_ID_PAGES.includes(name)) {
         expect(page, name).toContain(SHARED_USER_DESCRIPTION);
       }
@@ -75,6 +78,7 @@ describe('CommandSurface: the dev group shares --user-id and --project-name', ()
   it.effect.each(rootPages)('keeps the shared flags off the root page `$name`', ({ path }) =>
     Effect.gen(function* () {
       const page = yield* helpPage(path);
+
       expect(page).not.toContain('--user-id');
       expect(page).not.toContain('--project-name');
     })
@@ -84,10 +88,12 @@ describe('CommandSurface: the dev group shares --user-id and --project-name', ()
     it.effect('rejects --user-id on a root command, which has no such flag', () =>
       Effect.gen(function* () {
         const result = yield* Effect.result(cli(['search', 'send an email', '--user-id', 'alice']));
+
         expect(result._tag).toBe('Failure');
         const stderr = (yield* MockConsole.getLines({ stripAnsi: true, stream: 'stderr' })).join(
           '\n'
         );
+
         expect(stderr).toContain('--user-id');
       })
     );
@@ -135,9 +141,11 @@ describe('CommandSurface: the dev group shares --user-id and --project-name', ()
     ])('reaches the handler when passed $name', ({ args }) =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(args);
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain('con_alice');
         expect(output).not.toContain('con_bob');
       })
@@ -176,8 +184,10 @@ describe('CommandSurface: --project-name reaches the project resolver', () => {
     )('looks the named project up when passed $name', ({ args }) =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const error = yield* Effect.flip(cli(args));
+
         expect(error).toBeInstanceOf(ProjectResolutionError);
         expect((error as ProjectResolutionError).message).toContain(
           'Developer project "nope" was not found in org "org_test"'
@@ -200,11 +210,13 @@ describe('CommandSurface: toolkits list reports the named project it cannot find
     it.effect('looks the named project up', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const exit = yield* Effect.exit(cli(['dev', 'toolkits', 'list', '--project-name', 'nope']));
         const stderr = (yield* MockConsole.getLines({ stripAnsi: true, stream: 'stderr' })).join(
           '\n'
         );
+
         expect(stderr).toContain('Developer project "nope" was not found in org "org_test"');
         expect(exitCodeOf(exit)).toBe(1);
       })
@@ -235,8 +247,10 @@ describe('CommandSurface: playground-execute --parallel keeps the shared flags',
     ])('looks the named project up when --project-name is passed $name', ({ args, shared }) =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const error = yield* Effect.flip(cli([...args, ...shared, '--skip-checks']));
+
         expect(error).toBeInstanceOf(ProjectResolutionError);
         expect((error as ProjectResolutionError).message).toContain(
           'Developer project "nope" was not found in org "org_test"'
@@ -246,6 +260,7 @@ describe('CommandSurface: playground-execute --parallel keeps the shared flags',
   });
 
   const sessionUserIds: Array<string> = [];
+
   layer(
     TestLive({
       baseConfigProvider: ConfigProvider.fromEnv({
@@ -281,6 +296,7 @@ describe('CommandSurface: playground-execute --parallel keeps the shared flags',
     it.effect('runs as the --user-id passed before the subcommand', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         sessionUserIds.length = 0;
         yield* cli([
@@ -306,6 +322,7 @@ describe('CommandSurface: playground-execute --parallel keeps the shared flags',
 
 describe('CommandSurface: playground-execute --parallel finds its command name', () => {
   const executedSlugs: Array<string> = [];
+
   layer(
     TestLive({
       baseConfigProvider: ConfigProvider.fromEnv({
@@ -376,6 +393,7 @@ const rejectingCommands = [
   flags.flatMap(flag =>
     (['before', 'after'] as const).map(position => {
       const path = ['dev', ...command].join(' ');
+
       return {
         argv:
           position === 'before'
@@ -405,11 +423,14 @@ describe('CommandSurface: dev commands that cannot honor a shared flag reject it
     it.effect.each(rejectingCommands)('rejects `$name`', ({ argv, flag, path }) =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* resetInvocationCalls;
         const { exit, exitCode } = yield* cliExit(argv);
+
         expect(exitCode).toBe(1);
         const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+
         expect(error).toBeInstanceOf(CommandInputError);
         expect(error).toMatchObject({
           command: path,
@@ -421,6 +442,7 @@ describe('CommandSurface: dev commands that cannot honor a shared flag reject it
             ? [`${call.event} ${call.context.commandPath}`]
             : []
         );
+
         expect(lifecycle).toEqual([`invoked ${path}`, `failed ${path}`]);
       })
     );
@@ -436,6 +458,7 @@ describe('CommandSurface: the developer-mode toggle rejects the shared flags', (
   ])('rejects `$args` and keeps developer mode on', ({ args, flag }) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(cli(args));
+
       expect(error).toBeInstanceOf(CommandInputError);
       expect(error).toMatchObject({ command: 'dev', option: flag });
       expect((yield* ComposioCliUserConfig).isDevModeEnabled()).toBe(true);
@@ -457,6 +480,7 @@ describe('CommandSurface: a named project does not borrow the directory test use
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { cwd } = yield* NodeProcess;
+
     yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
     yield* fs.writeFileString(
       path.join(cwd, '.composio', 'project.json'),
@@ -504,6 +528,7 @@ describe('CommandSurface: a named project does not borrow the directory test use
         ),
         Effect.scoped
       );
+
       return {
         users: [...new Set(userIds)],
         notices: lines.filter(line => /^Using (global )?test user id/u.test(line)),
@@ -625,6 +650,7 @@ describe('CommandSurface: a named project does not borrow the directory test use
       yield* (yield* ComposioUserContext).login('test_api_key', 'org_test', 'global_user');
       yield* cli(['dev', 'connected-accounts', 'link', 'gmail', '--list', ...project]);
       const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(output).toContain(expected);
       expect(output).not.toContain(other);
     }).pipe(
@@ -665,6 +691,7 @@ describe('CommandSurface: a named project does not borrow the directory test use
           ])
         );
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain(expected);
       }).pipe(
         Effect.provide(
@@ -697,6 +724,7 @@ describe('CommandSurface: a named project does not borrow the directory test use
       yield* writeDirectoryProject;
       yield* (yield* ComposioUserContext).login('test_api_key', 'org_test');
       const error = yield* Effect.flip(cli([...args, '--project-name', 'other-project']));
+
       expect(error).toMatchObject({
         message:
           'Missing user id. Provide --user-id, or run `composio login` to store a global test user id.',

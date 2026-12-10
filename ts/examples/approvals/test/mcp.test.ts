@@ -17,6 +17,7 @@ test.each(answers)('MCP forwards the elicitation answer %j', async answer => {
     { name: 'approval-test', version: '1.0.0' },
     { capabilities: { tools: {} } }
   );
+
   server.setRequestHandler(CallToolRequestSchema, async () => {
     const response = await server.elicitInput({
       mode: 'form',
@@ -27,6 +28,7 @@ test.each(answers)('MCP forwards the elicitation answer %j', async answer => {
         required: ['decision'],
       },
     });
+
     return { content: [{ type: 'text', text: JSON.stringify(response) }] };
   });
   let prompts = 0;
@@ -37,10 +39,12 @@ test.each(answers)('MCP forwards the elicitation answer %j', async answer => {
     return answer;
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
   try {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     const result = await client.callTool({ name: 'read', arguments: {} });
+
     expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(answer) }]);
     expect(prompts).toBe(1);
   } finally {
@@ -53,6 +57,7 @@ test('a client without a handler does not advertise elicitation support', async 
   const server = new Server({ name: 'approval-test', version: '1.0.0' }, { capabilities: {} });
   const client = createApprovalClient();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
   try {
     await server.connect(serverTransport);
     await client.connect(clientTransport);

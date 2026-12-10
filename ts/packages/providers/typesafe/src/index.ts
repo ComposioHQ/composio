@@ -143,8 +143,11 @@ export class TypesafeProvider extends BaseNonAgenticProvider<
     modifiers?: ExecuteToolModifiers
   ): Promise<ToolExecuteResponse> {
     const parsed = TypesafeDecisionSchema.safeParse(decision);
+
     if (!parsed.success) throw new TypesafeMalformedDecisionError();
+
     if (parsed.data.kind === 'abstain') throw new TypesafeAbstainedDecisionError();
+
     this.assertToolCallExecutionOptions(executionTarget, options, modifiers);
 
     // Caller arguments win over Jev-bound values. Absent or undefined values are missing.
@@ -156,12 +159,14 @@ export class TypesafeProvider extends BaseNonAgenticProvider<
     const missing = (parsed.data.kind === 'partial' ? parsed.data.missing : []).filter(
       path => !Object.hasOwn(callArguments, path[0]) || callArguments[path[0]] === undefined
     );
+
     if (missing.length > 0) throw new TypesafeIncompleteDecisionError(missing);
 
     // Either field demands confirmation, so clearing `requiresConfirmation` in storage does
     // not skip it. A stored `risk` is as editable: storage integrity is the caller's to keep.
     const needsConfirmation =
       parsed.data.risk === 'destructive' || parsed.data.requiresConfirmation;
+
     if (needsConfirmation && input?.confirm !== true) {
       throw new TypesafeConfirmationRequiredError();
     }
@@ -191,6 +196,7 @@ export class TypesafeProvider extends BaseNonAgenticProvider<
    */
   confidenceGate(options: TypesafeGateOptions): beforeExecuteModifier {
     const { model, timeout } = options;
+
     return confidenceGate(
       options,
       this.ask(timeout === undefined ? { model } : { model, timeout })
@@ -219,12 +225,16 @@ export class TypesafeProvider extends BaseNonAgenticProvider<
 
   private async buildClient(): Promise<TypesafeClientLike> {
     if (this.options.client !== undefined) return this.options.client;
+
     const environment = EnvironmentSchema.safeParse(globalThis);
     const apiKey =
       this.options.apiKey ??
       (environment.success ? environment.data.process.env.TYPESAFE_API_KEY : undefined);
+
     if (apiKey === undefined || apiKey.length === 0) throw new TypesafeMissingApiKeyError();
+
     const { TypeSafeClient } = await import('@typesafe-ai/sdk');
+
     // The SDK's `debug` level prints request bodies, so `TYPESAFE_LOG_LEVEL` must not
     // enable it. Inject a `client` to log at another level.
     return new TypeSafeClient({ apiKey, logLevel: 'warn' });

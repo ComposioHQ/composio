@@ -164,7 +164,7 @@
   {
     "ruleId": "ts-double-assertion",
     "file": "ts/packages/cli/src/commands/registration.ts",
-    "source": "  return Command.provideEffect(\n    begun,\n    CommandRegistration,\n    Effect.gen(function* () {\n      const identity = childIdentity(yield* CommandRegistration, command);\n      const invocation = yield* CommandInvocation;\n      yield* invocation.enter(identity);\n      return identity;\n    })\n  ) as unknown as Registered<C>;",
+    "source": "  return Command.provideEffect(\n    begun,\n    CommandRegistration,\n    Effect.gen(function* () {\n      const identity = childIdentity(yield* CommandRegistration, command);\n      const invocation = yield* CommandInvocation;\n\n      yield* invocation.enter(identity);\n      return identity;\n    })\n  ) as unknown as Registered<C>;",
     "count": 1
   },
   {

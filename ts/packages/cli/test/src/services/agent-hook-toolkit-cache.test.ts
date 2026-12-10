@@ -20,6 +20,7 @@ it.effect.each([false, true])(
       const file = join(home, 'agent-hook-toolkits.cache');
       const day = 86_400_000;
       const start = Date.UTC(2026, 0, 1);
+
       yield* fs.writeFileString(file, 'slack\n');
       yield* fs.utimes(file, new Date(start - day - 1), new Date(start - day - 1));
 
@@ -28,7 +29,9 @@ it.effect.each([false, true])(
         searchToolkits: () =>
           Effect.suspend(() => {
             const items = ++calls === 1 ? [] : [makeToolkitFixture('gmail')];
+
             if (error && calls === 1) return Effect.fail(new HttpDecodingError({}));
+
             return Effect.succeed({
               items,
               next_cursor: null,
@@ -37,6 +40,7 @@ it.effect.each([false, true])(
             });
           }),
       });
+
       const refresh = (now: number) =>
         refreshToolkitCache({ loggedIn: true, now: new Date(now) }).pipe(
           Effect.provideService(ComposioToolkitsRepository, repository),

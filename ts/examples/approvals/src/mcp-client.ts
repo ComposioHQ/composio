@@ -7,10 +7,12 @@ export function createApprovalClient(askUser?: AskUser) {
     { name: 'composio-approvals-example', version: '1.0.0' },
     { capabilities: askUser ? { elicitation: { form: {} } } : {} }
   );
+
   if (askUser) {
     client.setRequestHandler(ElicitRequestSchema, async request => {
       if (request.params.mode === 'url')
         throw new Error('This example supports form elicitation only');
+
       return askUser({
         type: 'elicitation',
         mode: 'form',
@@ -19,5 +21,6 @@ export function createApprovalClient(askUser?: AskUser) {
       });
     });
   }
+
   return client;
 }

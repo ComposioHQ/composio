@@ -44,6 +44,7 @@ function validateSpecifier(service: string, user: string): void {
       reason: 'service must not contain NUL bytes',
     });
   }
+
   if (user.includes('\0')) {
     throw new KeyringError({
       kind: 'Invalid',
@@ -131,6 +132,7 @@ export class LinuxSecretToolStore implements CredentialStore {
     modifiers: EntryModifiers
   ): Promise<void> {
     validateSpecifier(service, user);
+
     if (missingDBus()) {
       throw new KeyringError({
         kind: 'NoStorageAccess',
@@ -148,6 +150,7 @@ export class LinuxSecretToolStore implements CredentialStore {
     // terminated by LF). encodeSecret returns ASCII base64 with our
     // `b64:` prefix, so it's always a single printable line.
     let result: SpawnResult;
+
     try {
       result = await runCommand({
         command: SECRET_TOOL_BIN,
@@ -159,11 +162,13 @@ export class LinuxSecretToolStore implements CredentialStore {
     }
 
     if (result.code === 0) return;
+
     throw classifyFailure(result, 'secret-tool store');
   }
 
   async getSecret(service: string, user: string, modifiers: EntryModifiers): Promise<Uint8Array> {
     validateSpecifier(service, user);
+
     if (missingDBus()) {
       throw new KeyringError({
         kind: 'NoStorageAccess',
@@ -176,6 +181,7 @@ export class LinuxSecretToolStore implements CredentialStore {
     const args = ['lookup', ...attributeArgs(service, user, modifiers)];
 
     let result: SpawnResult;
+
     try {
       result = await runCommand({ command: SECRET_TOOL_BIN, args });
     } catch (err) {
@@ -184,11 +190,13 @@ export class LinuxSecretToolStore implements CredentialStore {
 
     if (result.code === 0) {
       const stdout = bytesToUtf8(result.stdout);
+
       // `secret-tool lookup` prints the password without a trailing
       // newline when found, and prints nothing (exit 0) when not found.
       if (stdout.length === 0) {
         throw new KeyringError({ kind: 'NoEntry' });
       }
+
       try {
         return decodeSecret(stdout);
       } catch (err) {
@@ -206,6 +214,7 @@ export class LinuxSecretToolStore implements CredentialStore {
 
   async deleteCredential(service: string, user: string, modifiers: EntryModifiers): Promise<void> {
     validateSpecifier(service, user);
+
     if (missingDBus()) {
       throw new KeyringError({
         kind: 'NoStorageAccess',
@@ -221,13 +230,17 @@ export class LinuxSecretToolStore implements CredentialStore {
     await this.getSecret(service, user, modifiers); // throws NoEntry if missing
 
     const args = ['clear', ...attributeArgs(service, user, modifiers)];
+
     let result: SpawnResult;
+
     try {
       result = await runCommand({ command: SECRET_TOOL_BIN, args });
     } catch (err) {
       throw this.spawnErrorToKeyringError(err);
     }
+
     if (result.code === 0) return;
+
     throw classifyFailure(result, 'secret-tool clear');
   }
 
@@ -250,6 +263,7 @@ export class LinuxSecretToolStore implements CredentialStore {
         ),
       });
     }
+
     return new KeyringError({ kind: 'NoStorageAccess', cause: err });
   }
 }

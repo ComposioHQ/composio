@@ -35,11 +35,13 @@ describe('Session configs over HTTP', () => {
     listQueries = [];
     conflict = false;
     const app = new Hono();
+
     app.get('/api/v3.1/session_configs', c => {
       listQueries.push(c.req.query());
       return c.json({ items: [], next_cursor: null });
     });
     const sessionPath = '/api/v3.1/tool_router/session/trs_test';
+
     app.get(sessionPath, c =>
       c.json({
         session_id: 'trs_test',
@@ -51,14 +53,17 @@ describe('Session configs over HTTP', () => {
     );
     app.patch(sessionPath, async c => {
       const payload: unknown = await c.req.json();
+
       patchRequests.push(payload);
       const parsed = patchSchema.safeParse(payload);
+
       if (!parsed.success || conflict) {
         return c.json(
           { error: { message: conflict ? 'Config changed' : 'Unrecognized PATCH field' } },
           conflict ? 409 : 400
         );
       }
+
       return c.json({
         session_id: 'trs_test',
         config_version: 8,
@@ -77,6 +82,7 @@ describe('Session configs over HTTP', () => {
         resolve(`http://127.0.0.1:${address.port}`)
       );
     });
+
     composio = new Composio({
       apiKey: 'test-key',
       baseURL,
@@ -147,6 +153,7 @@ describe('Session configs over HTTP', () => {
   it('surfaces an apply-time conflict without retrying or refreshing local state', async () => {
     const session = await composio.sessions.use('trs_test');
     const before = session.config;
+
     conflict = true;
 
     await expect(

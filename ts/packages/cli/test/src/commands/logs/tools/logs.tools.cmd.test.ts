@@ -28,6 +28,7 @@ describe('CLI: composio dev logs tools', () => {
           const stub = stubClientResources(['logs'], () =>
             Response.json({ logs: [], next_cursor: null })
           );
+
           yield* cli([
             'dev',
             'logs',
@@ -89,6 +90,7 @@ describe('CLI: composio dev logs tools', () => {
       Effect.gen(function* () {
         yield* TestClock.setTime(1000);
         const stub = stubClientResources(['logs'], () => Response.json({ logs: [] }));
+
         yield* cli(['dev', 'logs', 'tools', ...args]).pipe(Effect.provide(stub.layer));
         expect(stub.requests[0]?.body).toMatchObject(expected);
       })
@@ -102,6 +104,7 @@ describe('CLI: composio dev logs tools', () => {
       ({ args }) =>
         Effect.gen(function* () {
           const stub = stubClientResources(['logs'], () => Response.json({ logs: [] }));
+
           yield* cli(args).pipe(Effect.provide(stub.layer));
           expect(stub.requests[0]?.body).toMatchObject({
             filters: [{ field: 'user_id', operator: '==', value: 'user_1' }],
@@ -126,6 +129,7 @@ describe('CLI: composio dev logs tools', () => {
             Effect.provide(stub.layer),
             Effect.flip
           );
+
           expect(failure).toMatchObject({ _tag: 'commands/CommandInputError', option });
           expect(stub.requests).toEqual([]);
         })
@@ -138,6 +142,7 @@ describe('CLI: composio dev logs tools', () => {
           const stdoutBefore = (yield* MockConsole.getLines({ stream: 'stdout' })).length;
           const page = { logs: [], next_cursor: null };
           const stub = stubClientResources(['logs'], () => Response.json(page));
+
           yield* cli(['dev', 'logs', 'tools']).pipe(Effect.provide(stub.layer));
           expect(
             (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join('\n')
@@ -160,8 +165,10 @@ describe('CLI: composio dev logs tools', () => {
         const stdoutBefore = (yield* MockConsole.getLines({ stream: 'stdout' })).length;
         const page = { logs: [log], next_cursor: '1767225600000' };
         const stub = stubClientResources(['logs'], () => Response.json(page));
+
         yield* cli(['dev', 'logs', 'tools']).pipe(Effect.provide(stub.layer));
         const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
         expect(stderr).toContain('Next cursor: 1767225600000');
         expect(stderr).toContain(
           'To view full details for a log:\n> composio dev logs tools "log_send_1"'
@@ -203,7 +210,10 @@ describe('CLI: composio dev logs tools acts on the developer project', () => {
       },
     ])('[Given] $given [Then] reads the logs of that project', ({ args, scope }) =>
       Effect.gen(function* () {
-        const stub = stubClientResources(['logs'], () => Response.json({ logs: [], next_cursor: null }));
+        const stub = stubClientResources(['logs'], () =>
+          Response.json({ logs: [], next_cursor: null })
+        );
+
         yield* cli([...['dev', 'logs', 'tools'], ...args]).pipe(Effect.provide(stub.layer));
 
         expect(stub.scopes).toEqual([scope]);
@@ -211,16 +221,24 @@ describe('CLI: composio dev logs tools acts on the developer project', () => {
     );
   });
 
-  layer(TestLive({ baseConfigProvider: config, accountData: defaultDeveloperProjectAccountData() }))(it => {
-    it.effect('[Given] a directory set up for no project [Then] reads the logs of the default developer project', () =>
-      Effect.gen(function* () {
-        yield* loginWithoutDeveloperProject;
-        const stub = stubClientResources(['logs'], () => Response.json({ logs: [], next_cursor: null }));
-        const { exitCode } = yield* cliExit(['dev', 'logs', 'tools']).pipe(Effect.provide(stub.layer));
+  layer(
+    TestLive({ baseConfigProvider: config, accountData: defaultDeveloperProjectAccountData() })
+  )(it => {
+    it.effect(
+      '[Given] a directory set up for no project [Then] reads the logs of the default developer project',
+      () =>
+        Effect.gen(function* () {
+          yield* loginWithoutDeveloperProject;
+          const stub = stubClientResources(['logs'], () =>
+            Response.json({ logs: [], next_cursor: null })
+          );
+          const { exitCode } = yield* cliExit(['dev', 'logs', 'tools']).pipe(
+            Effect.provide(stub.layer)
+          );
 
-        expect(exitCode).toBe(0);
-        expect(stub.scopes).toEqual([DEFAULT_PROJECT_SCOPE]);
-      })
+          expect(exitCode).toBe(0);
+          expect(stub.scopes).toEqual([DEFAULT_PROJECT_SCOPE]);
+        })
     );
   });
 });

@@ -43,11 +43,13 @@ const legacyCases: ReadonlyArray<{ pattern: string; matches: string[]; rejects: 
 describe('toUnicodePattern', () => {
   it.each(legacyCases)('gives $pattern its legacy meaning', ({ pattern, matches, rejects }) => {
     const unicode = toUnicodePattern(pattern);
+
     expect(unicode).toBeDefined();
 
     for (const value of [...matches, ...rejects]) {
       expect(new RegExp(unicode!, 'u').test(value), value).toBe(new RegExp(pattern).test(value));
     }
+
     expect(matches.every(value => new RegExp(pattern).test(value))).toBe(true);
     expect(rejects.some(value => new RegExp(pattern).test(value))).toBe(false);
   });
@@ -86,9 +88,11 @@ describe('toUnicodePattern', () => {
     fc.assert(
       fc.property(pattern, fc.array(input, { maxLength: 8 }), (candidate, values) => {
         const unicode = toUnicodePattern(candidate);
+
         if (unicode === undefined) {
           return;
         }
+
         for (const value of values) {
           expect(new RegExp(unicode, 'u').test(value)).toBe(new RegExp(candidate).test(value));
         }

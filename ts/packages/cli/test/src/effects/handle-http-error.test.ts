@@ -61,15 +61,18 @@ const options = {
 // writes together with the channel it went to.
 const recordingUI = () => {
   const lines: Array<string> = [];
+
   const record = (channel: string) => (message: string) =>
     Effect.sync(() => {
       lines.push(`${channel}: ${message}`);
     });
+
   const ui = TerminalUI.of({
     ...terminalUITestImpl,
     error: record('stderr'),
     log: { ...terminalUITestImpl.log, error: record('log.error'), step: record('log.step') },
   });
+
   return { ui, lines };
 };
 
@@ -77,7 +80,6 @@ describe('handleClientApiError', () => {
   it.effect('prints the envelope message and the suggested fix, and fails the process', () =>
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
-
       const exit = yield* Effect.exit(handleClientApiError(ui, options)(clientStatusError));
 
       expect(lines).toStrictEqual([
@@ -100,7 +102,6 @@ describe('handleClientApiError', () => {
   ])('prints the fallback message for $_tag of a request that may have taken effect', error =>
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
-
       const exit = yield* Effect.exit(handleClientApiError(ui, options)(error));
 
       expect(lines).toStrictEqual([
@@ -132,7 +133,6 @@ describe('handleClientApiError', () => {
   ])('says a $_tag of a GET is safe to run again and exits 75', error =>
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
-
       const exit = yield* Effect.exit(handleClientApiError(ui, options)(error));
 
       expect(lines).toStrictEqual([
@@ -155,7 +155,6 @@ describe('handleClientApiError', () => {
         details: { message: 'Too many requests', code: 429, slug: 'RateLimited', status: 429 },
         body: undefined,
       });
-
       const exit = yield* Effect.exit(handleClientApiError(ui, options)(rateLimited));
 
       expect(lines).toStrictEqual(['stderr: Too many requests', `stderr: ${retryHint('safe')}`]);
@@ -166,7 +165,6 @@ describe('handleClientApiError', () => {
   it.effect('names the operation and request id of a decode failure and suggests an upgrade', () =>
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
-
       const exit = yield* Effect.exit(
         handleClientApiError(ui, {
           ...options,
@@ -195,7 +193,6 @@ describe('handleClientApiError', () => {
         details: { message: 'Invalid API key', code: 401, slug: 'Auth_InvalidApiKey', status: 401 },
         body: undefined,
       });
-
       const exit = yield* Effect.exit(handleClientApiError(ui, options)(unauthorized)).pipe(
         Effect.provideService(
           ConfigProvider.ConfigProvider,
@@ -245,7 +242,6 @@ describe('Effect.catchTag(CLIENT_API_ERROR_TAGS, handleClientApiError(...))', ()
   ])('reports $_tag and fails already reported', error =>
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
-
       // The tag list catches the client's whole error union.
       const exit = yield* Effect.exit(
         Effect.fail<ComposioError>(error).pipe(
@@ -264,7 +260,6 @@ describe('Effect.catchTag(CLIENT_API_ERROR_TAGS, handleClientApiError(...))', ()
     Effect.gen(function* () {
       const { ui, lines } = recordingUI();
       const error = new ClientConfigurationError({ message: 'No credential.' });
-
       const failure = yield* Effect.fail<ComposioError>(error).pipe(
         Effect.catchTag(CLIENT_API_ERROR_TAGS, handleClientApiError(ui, options)),
         Effect.flip

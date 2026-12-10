@@ -36,8 +36,8 @@ const sampleToolkits = (count: number) =>
  */
 export function makeTestToolkits(inputs: Array<Pick<Toolkit, 'name' | 'slug'>>) {
   const samples = sampleToolkits(inputs.length);
-
   const testToolkits = samples.map((sample, i) => ({ ...sample, ...inputs[i] }));
+
   return testToolkits;
 }
 
@@ -47,7 +47,7 @@ export function makeTestToolkits(inputs: Array<Pick<Toolkit, 'name' | 'slug'>>) 
  */
 export function makeTestToolkit(input: Pick<Toolkit, 'name' | 'slug'>) {
   const samples = sampleToolkits(1);
-
   const testToolkits = samples.map((sample, i) => ({ ...sample, ...input }));
+
   return testToolkits[0];
 }

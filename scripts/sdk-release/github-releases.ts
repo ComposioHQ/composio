@@ -20,9 +20,12 @@ export const packageTag = (name: string, version: string) =>
 export const changelogSection = (changelog: string, version: string) => {
   const heading = `\n## ${version}\n`;
   const start = `\n${changelog}`.indexOf(heading);
+
   if (start < 0) return undefined;
+
   const rest = `\n${changelog}`.slice(start + heading.length);
   const end = rest.search(/^## /m);
+
   return (end < 0 ? rest : rest.slice(0, end)).trim();
 };
 
@@ -37,15 +40,18 @@ export const plannedReleases = <E, R>(
 ) =>
   Effect.gen(function* () {
     if (channelOf(batch).prerelease) return [];
+
     return yield* Effect.forEach(
       batch.plan.releases.filter(release => languages.has(release.language)),
       release =>
         Effect.gen(function* () {
           const body = changelogSection(yield* changelogOf(release.name), release.newVersion);
+
           if (body === undefined)
             return yield* fail(
               `${release.name} has no changelog section for ${release.newVersion}`
             );
+
           return {
             tag: packageTag(release.name, release.newVersion),
             body,
@@ -61,12 +67,15 @@ const CreatedRelease = Schema.Struct({ html_url: Schema.String });
 const taggedCommit = (tag: string) =>
   Effect.gen(function* () {
     const ref = yield* requestOptional(`${REPOSITORY_PATH}/git/ref/tags/${tag}`, TagRef);
+
     if (ref._tag === 'None') return Option.none<string>();
+
     const target =
       ref.value.object.type === 'tag'
         ? (yield* request('GET', `${REPOSITORY_PATH}/git/tags/${ref.value.object.sha}`, TagRef))
             .object
         : ref.value.object;
+
     yield* ensure(target.type === 'commit', `${tag} does not point to a commit`);
     return Option.some(target.sha);
   });
@@ -85,10 +94,14 @@ export const createReleases = (releases: ReadonlyArray<PackageRelease>, sha: str
         `${REPOSITORY_PATH}/releases/tags/${encodeURIComponent(tag)}`,
         ExistingRelease
       );
+
       if (existing._tag === 'Some') return yield* Console.log(`${tag} already has a release`);
+
       const tagged = yield* taggedCommit(tag);
+
       if (tagged._tag === 'Some' && tagged.value !== sha)
         return yield* fail(`${tag} already points to ${tagged.value}, not the released ${sha}`);
+
       const created = yield* request('POST', `${REPOSITORY_PATH}/releases`, CreatedRelease, {
         tag_name: tag,
         target_commitish: sha,
@@ -98,6 +111,7 @@ export const createReleases = (releases: ReadonlyArray<PackageRelease>, sha: str
         prerelease: false,
         make_latest: 'false',
       });
+
       yield* Console.log(`Released ${tag}: ${created.html_url}`);
     })
   );
@@ -113,6 +127,7 @@ const Environment = Config.all({
 /** Releases the packages of this tag's batch that their registry job verified. */
 const main = Effect.gen(function* () {
   const env = yield* Environment;
+
   yield* ensure(
     env.ref.startsWith('refs/tags/sdk-release/'),
     `GitHub Releases follow an SDK release tag, not ${env.ref}`
@@ -133,10 +148,13 @@ const main = Effect.gen(function* () {
   const releases = yield* plannedReleases(batch, languages, name =>
     Effect.gen(function* () {
       const directory = directories.get(name);
+
       if (!directory) return yield* fail(`${name} is not a workspace package`);
+
       return yield* readFile(path.join(directory, 'CHANGELOG.md'));
     })
   );
+
   yield* createReleases(releases, env.sha).pipe(Effect.provide(GitHub.layer(env.token)));
 });
 

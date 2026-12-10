@@ -40,42 +40,56 @@ const readEscape = (
   if (PASSTHROUGH_CLASS_ESCAPES.has(escaped) || CONTROL_ESCAPES.has(escaped)) {
     return [`\\${escaped}`, index + 2];
   }
+
   if (escaped === 's') {
     return [inClass ? WHITESPACE : `[${WHITESPACE}]`, index + 2];
   }
+
   if (escaped === 'S') {
     return [inClass ? NON_WHITESPACE : `[^${WHITESPACE}]`, index + 2];
   }
+
   if (escaped === 'b' || escaped === 'B') {
     // Inside a class `\b` is a backspace; `\B` is not allowed there.
     return [inClass ? codePoint(8) : `\\${escaped}`, index + 2];
   }
+
   if (escaped === '0') {
     return [codePoint(0), index + 2];
   }
+
   if (escaped === 'c') {
     return [codePoint(pattern.charCodeAt(index + 2) % 32), index + 3];
   }
+
   if (escaped === 'x') {
     return [codePoint(parseInt(pattern.slice(index + 2, index + 4), 16)), index + 4];
   }
+
   if (escaped === 'u') {
     if (pattern[index + 2] === '{') {
       const end = pattern.indexOf('}', index + 3);
+
       return [codePoint(parseInt(pattern.slice(index + 3, end), 16)), end + 1];
     }
+
     const unit = parseInt(pattern.slice(index + 2, index + 6), 16);
     const low = /^\\u([Dd][C-Fc-f][0-9A-Fa-f]{2})/.exec(pattern.slice(index + 6));
+
     if (unit >= 0xd800 && unit <= 0xdbff && low) {
       // The Unicode grammar reads an escaped surrogate pair as one code point.
       const combined = (unit - 0xd800) * 0x400 + (parseInt(low[1], 16) - 0xdc00) + 0x10000;
+
       return [codePoint(combined), index + 12];
     }
+
     return [codePoint(unit), index + 6];
   }
+
   if (SYNTAX_CHARACTERS.has(escaped)) {
     return [`\\${escaped}`, index + 2];
   }
+
   // Backreferences have no linear-time implementation, and RE2 names Unicode
   // properties differently.
   return undefined;
@@ -85,9 +99,11 @@ const readEscape = (
 const readClass = (pattern: string, index: number): [string, number] | undefined => {
   let cursor = index + 1;
   const negated = pattern[cursor] === '^';
+
   if (negated) {
     cursor++;
   }
+
   if (pattern[cursor] === ']') {
     // `[]` matches nothing and `[^]` matches everything; RE2 reads a leading
     // `]` as a literal instead.
@@ -95,12 +111,17 @@ const readClass = (pattern: string, index: number): [string, number] | undefined
   }
 
   let body = '';
+
   while (pattern[cursor] !== ']') {
     const char = pattern[cursor];
+
     if (char === '\\') {
       const escape = readEscape(pattern, cursor, true);
+
       if (!escape) return undefined;
+
       const [spelled, next] = escape;
+
       body += spelled;
       cursor = next;
     } else {
@@ -110,6 +131,7 @@ const readClass = (pattern: string, index: number): [string, number] | undefined
       cursor += char.length;
     }
   }
+
   return [`[${negated ? '^' : ''}${body}]`, cursor + 1];
 };
 
@@ -122,6 +144,7 @@ const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
  */
 export const splitFlagGroup = (pattern: string): { flags: string; body: string } => {
   const group = LEADING_FLAG_GROUP.exec(pattern);
+
   return group
     ? { flags: group[1], body: pattern.slice(group[0].length) }
     : { flags: '', body: pattern };
@@ -137,18 +160,26 @@ export const splitFlagGroup = (pattern: string): { flags: string; body: string }
 export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | undefined => {
   let result = '';
   let index = 0;
+
   while (index < pattern.length) {
     const char = pattern[index];
+
     if (char === '\\') {
       const escape = readEscape(pattern, index, false);
+
       if (!escape) return undefined;
+
       const [spelled, next] = escape;
+
       result += spelled;
       index = next;
     } else if (char === '[') {
       const characterClass = readClass(pattern, index);
+
       if (!characterClass) return undefined;
+
       const [spelled, next] = characterClass;
+
       result += spelled;
       index = next;
     } else if (char === '.') {
@@ -170,6 +201,7 @@ export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | u
       index++;
     }
   }
+
   return result;
 };
 
@@ -181,9 +213,11 @@ export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | u
 export const compileLinearPattern = (unicodePattern: string, flags = ''): RE2JS | undefined => {
   const dotAll = flags.includes('s');
   const re2 = unicodePatternToRe2(unicodePattern, dotAll);
+
   if (re2 === undefined) {
     return undefined;
   }
+
   try {
     return RE2JS.compile(
       re2,
@@ -232,13 +266,16 @@ type Group = {
  */
 export const isSafeForBacktracking = (pattern: string): boolean => {
   const hasNamedGroup = /\(\?<(?![=!])/.test(pattern);
+
   const newGroup = (lookaround: boolean): Group => ({
     lookaround,
     quantified: false,
     alternation: false,
     branches: 1,
   });
+
   const stack: Group[] = [newGroup(false)];
+
   let topLevelLarge = 0;
   let lookaroundLarge = 0;
   let maxLookaroundLarge = 0;
@@ -247,6 +284,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
   let index = 0;
 
   const insideLookaround = () => stack.some(group => group.lookaround);
+
   const multiply = (factor: number): boolean => {
     smallProduct *= factor;
     return smallProduct <= MAX_SMALL_QUANTIFIER_PRODUCT;
@@ -258,6 +296,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
 
     let quantifierLength = 0;
     let range = 0;
+
     if (char === '*' || char === '+') {
       quantifierLength = 1;
       range = Infinity;
@@ -266,16 +305,19 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
       range = 1;
     } else if (char === '{') {
       const brace = BRACE_QUANTIFIER.exec(pattern.slice(index));
+
       if (brace) {
         quantifierLength = brace[0].length;
         const minimum = Number(brace[1]);
         const maximum = brace[2] === undefined ? minimum : Number(brace[3]);
+
         if (
           minimum > MAX_FALLBACK_REPEAT_COUNT ||
           (brace[3] !== '' && maximum > MAX_FALLBACK_REPEAT_COUNT)
         ) {
           return false;
         }
+
         if (brace[2] !== undefined) {
           range = brace[3] === '' ? Infinity : Number(brace[3]) - Number(brace[1]);
         }
@@ -286,6 +328,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
       if (lastAtomGroup && (lastAtomGroup.quantified || lastAtomGroup.alternation)) {
         return false;
       }
+
       if (range > LARGE_QUANTIFIER_RANGE) {
         if (insideLookaround()) {
           maxLookaroundLarge = Math.max(maxLookaroundLarge, ++lookaroundLarge);
@@ -295,51 +338,66 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
       } else if (range > 0 && !multiply(range + 1)) {
         return false;
       }
+
       current.quantified = true;
       index += quantifierLength;
+
       if (pattern[index] === '?') {
         index++;
       }
+
       lastAtomGroup = undefined;
       continue;
     }
 
     lastAtomGroup = undefined;
+
     if (char === '\\') {
       const escaped = pattern[index + 1];
+
       if (/^[1-9]$/.test(escaped) || (escaped === 'k' && hasNamedGroup)) {
         return false;
       }
+
       index += 2;
     } else if (char === '[') {
       index++;
+
       while (index < pattern.length && pattern[index] !== ']') {
         index += pattern[index] === '\\' ? 2 : 1;
       }
+
       index++;
     } else if (char === '(') {
       const lookaround =
         pattern[index + 1] === '?' &&
         ('=!'.includes(pattern[index + 2]) ||
           (pattern[index + 2] === '<' && '=!'.includes(pattern[index + 3])));
+
       if (lookaround) {
         if (insideLookaround()) {
           return false;
         }
+
         lookaroundLarge = 0;
       }
+
       stack.push(newGroup(lookaround));
       index++;
+
       if (pattern[index] === '?') {
         // Skip the group prefix so its `?` is not read as a quantifier.
         index += lookaround && pattern[index + 1] === '<' ? 3 : 2;
       }
     } else if (char === ')') {
       const closed = stack.pop()!;
+
       if (!multiply(closed.branches)) {
         return false;
       }
+
       const parent = stack[stack.length - 1];
+
       parent.quantified ||= closed.quantified;
       parent.alternation ||= closed.alternation;
       lastAtomGroup = closed;
@@ -349,14 +407,17 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
         current.alternation = true;
         current.branches++;
       }
+
       index++;
     }
   }
+
   if (!multiply(stack[0].branches)) {
     return false;
   }
 
   const unanchored = pattern.startsWith('^') && stack[0].branches === 1 ? 0 : 1;
+
   return unanchored + topLevelLarge + maxLookaroundLarge <= MAX_BACKTRACKING_DEGREE;
 };
 
@@ -388,14 +449,18 @@ export const createPatternMatcher = (pattern: string): PatternMatcher | undefine
   const unicodePattern = toUnicodePattern(body);
   const linear =
     unicodePattern === undefined ? undefined : compileLinearPattern(unicodePattern, flags);
+
   if (linear !== undefined) {
     return { kind: 'linear', regex: linear };
   }
+
   // RE2 folds case in Unicode. Keep the bounded matcher on the same profile
   // after spelling legacy escapes in the Unicode grammar.
   const ignoreCase = flags.includes('i');
   const fallback = ignoreCase ? unicodePattern : body;
+
   if (fallback === undefined || !isSafeForBacktracking(fallback)) return undefined;
+
   return { kind: 'backtracking', regex: new RegExp(fallback, ignoreCase ? flags + 'u' : flags) };
 };
 
@@ -406,9 +471,11 @@ export const patternMatches = (matcher: PatternMatcher, input: string): boolean 
       return matcher.regex.test(input);
     case 'backtracking':
       let length = 0;
+
       for (const _character of input) {
         if (++length > MAX_BACKTRACKING_INPUT_LENGTH) return false;
       }
+
       matcher.regex.lastIndex = 0;
       return matcher.regex.test(input);
   }

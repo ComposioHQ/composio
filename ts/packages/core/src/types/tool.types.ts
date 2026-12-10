@@ -91,6 +91,7 @@ class JsonSchemaValueMap extends z.ZodType<Record<string, JSONSchemaValue>> {
       context.parsedType === z.ZodParsedType.object
         ? Object.getPrototypeOf(context.data)
         : undefined;
+
     if (
       context.parsedType !== z.ZodParsedType.object ||
       (prototype !== Object.prototype && prototype !== null)
@@ -103,19 +104,24 @@ class JsonSchemaValueMap extends z.ZodType<Record<string, JSONSchemaValue>> {
       });
       return z.INVALID;
     }
+
     const entries: [string, JSONSchemaValue][] = [];
+
     let failed = false;
+
     for (const [key, value] of Object.entries(context.data)) {
       const child = JSONSchemaValueSchema.safeParse(value, {
         path: [...context.path, key],
         errorMap: context.common.contextualErrorMap,
       });
+
       if (child.success) entries.push([key, child.data]);
       else {
         context.common.issues.push(...child.error.issues);
         failed = true;
       }
     }
+
     return failed ? z.INVALID : z.OK(Object.fromEntries(entries));
   }
 }
@@ -134,9 +140,12 @@ class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, '
           value: input.data.__proto__,
         });
       }
+
       return result;
     };
+
     const parsed = super._parse(input);
+
     return z.isAsync(parsed) ? parsed.then(preserve) : preserve(parsed);
   }
 }

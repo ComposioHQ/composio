@@ -38,6 +38,7 @@ const releaseFile = (cwd: string, inputBase: string, file: string) =>
       cwd,
       env: withoutReleaseTokens,
     });
+
     return {
       path: file,
       before: original.exitCode === 0 ? original.stdout : null,
@@ -65,6 +66,7 @@ const applyStableRelease = (cwd: string, batch: ReleaseBatch) =>
 export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     yield* ensure(
       (yield* git(cwd, 'rev-parse', 'HEAD')).trim() === batch.inputBase,
       'Preparation checkout does not match the planned source'
@@ -73,8 +75,10 @@ export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
       (yield* git(cwd, 'status', '--porcelain')).trim() === '',
       'Preparation requires a clean source checkout'
     );
+
     // A beta commits only its plan; its candidate build applies the versions.
     if (channelOf(batch).commitsVersions) yield* applyStableRelease(cwd, batch);
+
     yield* writeFile(path.resolve(cwd, BATCH_PATH), formatJson(batch));
     const changed = new Set([
       ...nulSeparated(yield* git(cwd, 'diff', '--name-only', '-z', batch.inputBase)),
@@ -85,6 +89,7 @@ export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
       file => releaseFile(cwd, batch.inputBase, file),
       { concurrency: 8 }
     );
+
     yield* validateBatchDiff(files, batch, yield* releaseOutputs(cwd, batch));
     return yield* Schema.decodeUnknownEffect(ReleasePatch)({ files });
   });
@@ -92,14 +97,18 @@ export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
 /** `prepare.ts <patch-path>` with the planned batch in `SDK_RELEASE_BATCH`. */
 const main = Effect.gen(function* () {
   const [output] = yield* (yield* Stdio.Stdio).args;
+
   if (!output) return yield* fail('Expected the patch output path');
+
   const token = yield* Config.option(Config.String('SDK_RELEASE_TOKEN'));
+
   yield* ensure(
     Option.isNone(token) || token.value === '',
     'Preparation must not receive a controller credential'
   );
   const batch = yield* Config.schema(Schema.fromJsonString(ReleaseBatch), 'SDK_RELEASE_BATCH');
   const patch = yield* prepareRelease((yield* Path.Path).resolve('.'), batch);
+
   yield* writeFile(output, `${JSON.stringify(patch)}\n`);
 });
 

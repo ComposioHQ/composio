@@ -82,6 +82,7 @@ describe('unicodePatternToRe2', () => {
   it.each(TRANSLATED_PATTERNS)('matches %s exactly like the native Unicode engine', pattern => {
     const unicodePattern = toUnicodePattern(pattern) ?? pattern;
     const linear = compileLinearPattern(unicodePattern);
+
     expect(linear).toBeDefined();
     const native = new RegExp(unicodePattern, 'u');
 
@@ -136,6 +137,7 @@ describe('isSafeForBacktracking', () => {
 
 const finishesQuickly = (run: () => void): void => {
   const start = performance.now();
+
   run();
   expect(performance.now() - start).toBeLessThan(1000);
 };
@@ -147,6 +149,7 @@ describe('pattern matcher selection', () => {
     // Assembled at runtime so static analysis does not flag the test input
     // itself as an inefficient regular expression.
     const pattern = ['^(?=(a+)+', '$)a'].join('');
+
     finishesQuickly(() =>
       expect(() => compilePattern('pattern', pattern, { path: [] })).toThrow(InvalidPatternError)
     );
@@ -172,6 +175,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
     'protects regexes referenced through %s',
     location => {
       const pattern = '^(a+)+$';
+
       let nativeExecutions = 0;
       // oxlint-disable-next-line typescript/unbound-method -- the spy calls the saved method with its RegExp receiver
       const originalExec = RegExp.prototype.exec;
@@ -183,8 +187,10 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
           nativeExecutions++;
           throw new Error('schema regex reached native matching');
         }
+
         return originalExec.call(this, input);
       });
+
       try {
         for (const keyword of ['pattern', 'patternProperties']) {
           const target =
@@ -214,16 +220,19 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
             properties: { value: { $ref: ref } },
             ...extension,
           } as JsonSchema);
+
           expect(
             parsed.safeParse({ value: keyword === 'pattern' ? 'aaa' : { aaa: 1 } }).success
           ).toBe(true);
           expect(
             parsed.safeParse({ value: keyword === 'pattern' ? 'a!' : { 'a!': 1 } }).success
           ).toBe(false);
+
           if (keyword === 'patternProperties') {
             expect(parsed.safeParse({ value: { aaa: 'bad' } }).success).toBe(false);
           }
         }
+
         expect(nativeExecutions).toBe(0);
       } finally {
         nativeExec.mockRestore();
@@ -261,6 +270,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
       },
       x: { type: 'object', patternProperties: { '^k': { type: 'integer' } } },
     } as JsonSchema);
+
     expect(parsed.safeParse({ keys: { k1: 1 }, value: 2 }).success).toBe(true);
     expect(parsed.safeParse({ keys: { k1: 1 }, value: 'bad' }).success).toBe(false);
   });
@@ -276,13 +286,16 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
         examples: [{ patternProperties: { '^(?=a)': {} } }],
       },
     } as JsonSchema;
+
     expect(() => builder.convert(source)).toThrow('Invalid JSON Schema default');
     const parsed = builder.convert(source, { withoutDefaults: true });
+
     expect(parsed.safeParse({ value: { next: {} } }).success).toBe(true);
   });
 
   it('runs a nested-quantifier pattern in linear time', () => {
     const parsed = builder.convert({ type: 'string', pattern: '^(a+)+$' });
+
     finishesQuickly(() => expect(parsed.safeParse(ATTACK).success).toBe(false));
     expect(parsed.safeParse('aaa').success).toBe(true);
   });
@@ -293,6 +306,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
       patternProperties: { '^(a|a)*$': { type: 'integer' } },
       additionalProperties: false,
     });
+
     finishesQuickly(() => expect(parsed.safeParse({ [ATTACK]: 1 }).success).toBe(false));
     expect(parsed.safeParse({ aaa: 1 }).success).toBe(true);
     expect(parsed.safeParse({ aaa: 'x' }).success).toBe(false);
@@ -326,6 +340,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
       type: 'object',
       propertyNames: { pattern: '^(a+)+$' },
     });
+
     finishesQuickly(() => expect(parsed.safeParse({ [ATTACK]: 1 }).success).toBe(false));
     expect(parsed.safeParse({ aa: 1 }).success).toBe(true);
   });
@@ -337,6 +352,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
       $defs: { tags: { type: 'object', patternProperties: { '^t_': { type: 'integer' } } } },
     });
     const result = parsed.safeParse({ tags: { t_1: 'x' } });
+
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.success ? [] : result.error.issues)).not.toContain('t_1$');
   });
@@ -347,6 +363,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
       pattern: '^(?=.*[a-z])(?=.*\\d)[a-z\\d]{8,}$',
       maxLength: MAX_BACKTRACKING_INPUT_LENGTH,
     });
+
     expect(parsed.safeParse('abcd1234').success).toBe(true);
     expect(parsed.safeParse('abcdefgh').success).toBe(false);
     expect(parsed.safeParse('a'.repeat(MAX_BACKTRACKING_INPUT_LENGTH + 1)).success).toBe(false);
@@ -363,6 +380,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
     ] as JsonSchema[]) {
       expect(() => builder.convert(schema)).toThrow(InvalidPatternError);
     }
+
     try {
       compilePattern('patternProperties', '^(?!x)', { path: [] });
     } catch (error) {

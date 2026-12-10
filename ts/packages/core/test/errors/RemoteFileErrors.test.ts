@@ -5,6 +5,7 @@ import { RemoteFileDownloadError, RemoteFileErrorCodes } from '../../src/errors/
 describe('RemoteFileDownloadError', () => {
   it('should create error with default message', () => {
     const err = new RemoteFileDownloadError();
+
     expect(err.message).toBe('Failed to download remote file');
     expect(err.name).toBe('RemoteFileDownloadError');
     expect(err.code).toContain(RemoteFileErrorCodes.DOWNLOAD_FAILED);
@@ -36,6 +37,7 @@ describe('RemoteFileDownloadError', () => {
 
   it('should extend ComposioError', () => {
     const err = new RemoteFileDownloadError();
+
     expect(err).toBeInstanceOf(Error);
     expect(err).toBeInstanceOf(ComposioError);
     expect(err).toBeInstanceOf(RemoteFileDownloadError);

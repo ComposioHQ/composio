@@ -74,7 +74,6 @@ describe('OpenAIProvider', () => {
           required: ['query', 'query'],
         },
       } as Tool;
-
       const wrapped = provider.wrapTool(tool);
 
       expect(wrapped.function.parameters).toMatchObject({
@@ -92,7 +91,6 @@ describe('OpenAIProvider', () => {
     it('should wrap multiple tools', () => {
       const anotherTool = { ...mockTool, slug: 'another-tool' };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       expect(wrapped).toHaveLength(2);
@@ -114,7 +112,6 @@ describe('OpenAIProvider', () => {
           arguments: JSON.stringify({ input: 'test-value' }),
         },
       } as OpenAI.ChatCompletionMessageFunctionToolCall;
-
       const result = await provider.executeToolCall(userId, toolCall);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -156,14 +153,12 @@ describe('OpenAIProvider', () => {
           arguments: JSON.stringify({ input: 'test-value' }),
         },
       } as OpenAI.ChatCompletionMessageFunctionToolCall;
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       // Create a valid ExecuteToolModifiers object with beforeExecute and afterExecute functions
       const modifiers: ExecuteToolModifiers = {
         beforeExecute: vi.fn(({ toolSlug, toolkitSlug, params }) => {
@@ -220,7 +215,6 @@ describe('OpenAIProvider', () => {
           },
         ],
       } as OpenAI.ChatCompletion;
-
       const results = await provider.handleToolCalls(session, chatCompletion);
 
       expect(session.execute).toHaveBeenCalledWith('COMPOSIO_SEARCH_TOOLS', {
@@ -297,8 +291,8 @@ describe('OpenAIProvider', () => {
           total_tokens: 30,
         },
       } as OpenAI.ChatCompletion;
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy.mockResolvedValue(JSON.stringify({ result: 'success' }));
 
       const results = await provider.handleToolCalls(userId, chatCompletion);
@@ -356,8 +350,8 @@ describe('OpenAIProvider', () => {
           total_tokens: 30,
         },
       } as OpenAI.ChatCompletion;
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy.mockResolvedValue(JSON.stringify({ result: 'success' }));
 
       const results = await provider.handleToolCalls(userId, chatCompletion);
@@ -373,6 +367,7 @@ describe('OpenAIProvider', () => {
 
     it('should only handle tool calls from the first choice when n > 1', async () => {
       const userId = 'test-user';
+
       const makeChoice = (index: number, callId: string) => ({
         message: {
           role: 'assistant',
@@ -392,6 +387,7 @@ describe('OpenAIProvider', () => {
         index,
         finish_reason: 'tool_calls',
       });
+
       const chatCompletion = {
         id: 'chat-123',
         model: 'gpt-4',
@@ -406,8 +402,8 @@ describe('OpenAIProvider', () => {
           total_tokens: 30,
         },
       } as OpenAI.ChatCompletion;
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy.mockResolvedValue(JSON.stringify({ result: 'success' }));
 
       const results = await provider.handleToolCalls(userId, chatCompletion);

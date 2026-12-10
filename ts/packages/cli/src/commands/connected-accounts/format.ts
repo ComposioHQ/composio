@@ -8,7 +8,6 @@ import { truncate } from 'src/ui/truncate';
  */
 export function formatConnectedAccountsTable(items: ReadonlyArray<ConnectedAccountItem>): string {
   const header = `${bold('Id'.padEnd(18))} ${bold('Alias'.padEnd(14))} ${bold('Word'.padEnd(12))} ${bold('User Id'.padEnd(20))} ${bold('Toolkit'.padEnd(14))} ${bold('Auth Config'.padEnd(18))} ${bold('Auth Scheme'.padEnd(14))} ${bold('Status')}`;
-
   const rows = items.map(item => {
     const id = truncate(redact({ value: item.id, prefix: 'con_' }), 18).padEnd(18);
     const alias = truncate(item.alias || '-', 14).padEnd(14);
@@ -20,6 +19,7 @@ export function formatConnectedAccountsTable(items: ReadonlyArray<ConnectedAccou
     );
     const authScheme = truncate(item.auth_config.auth_scheme || '-', 14).padEnd(14);
     const status = formatStatus(item.status);
+
     return `${id} ${alias} ${wordId} ${userId} ${toolkit} ${authConfig} ${authScheme} ${status}`;
   });
 

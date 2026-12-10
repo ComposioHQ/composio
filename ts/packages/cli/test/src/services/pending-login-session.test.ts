@@ -34,6 +34,7 @@ const pendingLoginTest = () => {
     BunFileSystem.layer,
     ConfigProvider.layer(hostOnlyEnvConfigProvider)
   );
+
   return { file, layer };
 };
 
@@ -42,6 +43,7 @@ describe('PendingLoginSession', () => {
     '[Given] a written login [Then] reads it back from a file only the user can read',
     () => {
       const { file, layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const fs = yield* FileSystem.FileSystem;
@@ -58,10 +60,12 @@ describe('PendingLoginSession', () => {
     '[Given] a file an older CLI wrote without a verifier [Then] still reads it, without a verifier',
     () => {
       const { file, layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const fs = yield* FileSystem.FileSystem;
         const { verifier: _verifier, ...olderLogin } = STARTED;
+
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
         yield* fs.writeFileString(
           file,
@@ -79,9 +83,9 @@ describe('PendingLoginSession', () => {
 
   it.effect('[Given] no cached login [Then] fails as missing', () => {
     const { layer } = pendingLoginTest();
+
     return Effect.gen(function* () {
       const pending = yield* PendingLoginSession;
-
       const error = yield* Effect.flip(pending.read);
 
       expect(error).toMatchObject({
@@ -94,9 +98,11 @@ describe('PendingLoginSession', () => {
 
   it.effect('[Given] a file that is not a cached login [Then] fails as invalid', () => {
     const { file, layer } = pendingLoginTest();
+
     return Effect.gen(function* () {
       const pending = yield* PendingLoginSession;
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.makeDirectory(path.dirname(file), { recursive: true });
       yield* fs.writeFileString(file, '{"key":"only-a-key"}');
 
@@ -110,9 +116,11 @@ describe('PendingLoginSession', () => {
     '[Given] a login cached over ten minutes ago [Then] deletes it and fails as expired',
     () => {
       const { file, layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const fs = yield* FileSystem.FileSystem;
+
         yield* pending.write(STARTED);
 
         yield* TestClock.adjust('10 minutes');
@@ -134,9 +142,11 @@ describe('PendingLoginSession', () => {
     '[Given] a cached login [When] cleared twice for its session [Then] the file is gone and both succeed',
     () => {
       const { file, layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const fs = yield* FileSystem.FileSystem;
+
         yield* pending.write(STARTED);
 
         yield* pending.clear(STARTED.key);
@@ -151,9 +161,11 @@ describe('PendingLoginSession', () => {
     '[Given] a login another command cached since [When] cleared for an earlier session [Then] keeps it',
     () => {
       const { layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const later = { ...STARTED, key: 'later-session-key' };
+
         yield* pending.write(later);
 
         yield* pending.clear(STARTED.key);
@@ -167,9 +179,11 @@ describe('PendingLoginSession', () => {
     '[Given] a file that is not a cached login [When] cleared [Then] leaves it and succeeds',
     () => {
       const { file, layer } = pendingLoginTest();
+
       return Effect.gen(function* () {
         const pending = yield* PendingLoginSession;
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
         yield* fs.writeFileString(file, '{"key":"only-a-key"}');
 

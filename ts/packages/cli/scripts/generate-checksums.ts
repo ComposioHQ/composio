@@ -46,11 +46,13 @@ export function generateChecksums() {
       const hash = Array.from(new Uint8Array(hashBuffer))
         .map(b => b.toString(16).padStart(2, '0'))
         .join('');
+
       lines.push(`${hash}  ${archive}`);
       yield* Console.log(`  ${hash}  ${archive}`);
     }
 
     const checksumsPath = path.join(BINARIES_DIR, 'checksums.txt');
+
     yield* Effect.tryPromise(() => writeFile(checksumsPath, lines.join('\n') + '\n'));
 
     yield* Console.log(`\nWritten: ${checksumsPath}`);

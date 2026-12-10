@@ -57,7 +57,6 @@ const triggersStatusTest = (fixture: TriggersStatusFixture = {}) => {
   const outputs: Array<string> = [];
   const requests: Array<TriggerInstanceListActiveParams> = [];
   const items = [...(fixture.items ?? [GMAIL, SLACK])];
-
   const layer = Layer.mergeAll(
     Layer.effect(Console.Console, MockConsole.make),
     DirectoryProjectTest,
@@ -90,6 +89,7 @@ const triggersStatusTest = (fixture: TriggersStatusFixture = {}) => {
       })
     )
   );
+
   return { layer, outputs, requests };
 };
 
@@ -99,6 +99,7 @@ const allLines = MockConsole.getLines({ stripAnsi: true });
 describe('runTriggersStatus', () => {
   it.effect('[Given] no filters [Then] requests active triggers only, with no id filters', () => {
     const { layer, requests } = triggersStatusTest();
+
     return Effect.gen(function* () {
       yield* runTriggersStatus(noFilters);
 
@@ -119,6 +120,7 @@ describe('runTriggersStatus', () => {
     '[Given] every id filter [Then] splits each on commas and uppercases trigger names',
     () => {
       const { layer, requests } = triggersStatusTest();
+
       return Effect.gen(function* () {
         yield* runTriggersStatus({
           ...noFilters,
@@ -148,6 +150,7 @@ describe('runTriggersStatus', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] limit $limit [Then] requests $expected triggers', ({ limit, expected }) => {
     const { layer, requests } = triggersStatusTest();
+
     return Effect.gen(function* () {
       yield* runTriggersStatus({ ...noFilters, limit });
 
@@ -157,6 +160,7 @@ describe('runTriggersStatus', () => {
 
   it.effect('[Given] no toolkit filter [Then] reports the API total and prints the page', () => {
     const { layer, outputs } = triggersStatusTest({ totalItems: 42 });
+
     return Effect.gen(function* () {
       yield* runTriggersStatus(noFilters);
 
@@ -193,6 +197,7 @@ describe('runTriggersStatus', () => {
     '[Given] a toolkit filter [Then] keeps matching triggers and reports the page size as total',
     () => {
       const { layer, outputs, requests } = triggersStatusTest({ totalItems: 42 });
+
       return Effect.gen(function* () {
         yield* runTriggersStatus({ ...noFilters, toolkits: Option.some('SLACK') });
 
@@ -205,6 +210,7 @@ describe('runTriggersStatus', () => {
 
   it.effect('[Given] an empty toolkit filter [Then] applies no toolkit filter', () => {
     const { layer } = triggersStatusTest({ totalItems: 42 });
+
     return Effect.gen(function* () {
       yield* runTriggersStatus({ ...noFilters, toolkits: Option.some(' , ') });
 
@@ -219,6 +225,7 @@ describe('runTriggersStatus', () => {
     '[Given] nothing matches and showDisabled $showDisabled [Then] warns and outputs nothing',
     ({ showDisabled, message }) => {
       const { layer, outputs } = triggersStatusTest({ items: [] });
+
       return Effect.gen(function* () {
         yield* runTriggersStatus({ ...noFilters, showDisabled });
 
@@ -230,6 +237,7 @@ describe('runTriggersStatus', () => {
 
   it.effect('[Given] a toolkit filter no trigger matches [Then] warns and outputs nothing', () => {
     const { layer, outputs } = triggersStatusTest();
+
     return Effect.gen(function* () {
       yield* runTriggersStatus({ ...noFilters, toolkits: Option.some('github') });
 
@@ -242,6 +250,7 @@ describe('runTriggersStatus', () => {
     '[Given] the API fails [Then] reports the fallback message, outputs nothing and exits 1',
     () => {
       const { layer, outputs } = triggersStatusTest({ fails: true });
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(runTriggersStatus(noFilters));
 

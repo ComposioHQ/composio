@@ -55,7 +55,9 @@ function normalizePath(filePath: string): {
   writtenSegments: string[];
 } {
   const absolute = platform.resolvePath(filePath);
+
   let resolved = absolute;
+
   try {
     if (platform.existsSync(absolute)) {
       resolved = platform.realpathSync(absolute);
@@ -63,6 +65,7 @@ function normalizePath(filePath: string): {
   } catch {
     // If realpath fails (e.g. race), use resolved path
   }
+
   return {
     resolvedPath: resolved,
     segments: splitSegments(resolved),
@@ -87,7 +90,9 @@ function getSensitiveFileUploadPathBlockReason(
 ): string | null {
   const { resolvedPath, segments, writtenSegments } = normalizePath(filePath);
   const isCaseSensitive = platform.isFileSystemCaseSensitive?.(resolvedPath) ?? true;
+
   const normalizeSegment = (segment: string) => (isCaseSensitive ? segment : segment.toLowerCase());
+
   const deny = new Set(
     [
       ...BUILTIN_FILE_UPLOAD_PATH_DENY_SEGMENTS,
@@ -97,6 +102,7 @@ function getSensitiveFileUploadPathBlockReason(
 
   for (const candidate of [segments, writtenSegments]) {
     const segmentsForMatch = isCaseSensitive ? candidate : candidate.map(normalizeSegment);
+
     for (let i = 0; i < candidate.length; i++) {
       if (deny.has(segmentsForMatch[i]!)) {
         return `path segment "${candidate[i]}" is in the sensitive file upload denylist`;
@@ -110,14 +116,17 @@ function getSensitiveFileUploadPathBlockReason(
   const basenames = [segments.at(-1), writtenSegments.at(-1)].filter(
     (name): name is string => !!name
   );
+
   for (const basename of basenames) {
     if (SECRET_LIKE_BASENAME.test(basename) || DEFAULT_PRIVATE_KEY_BASENAME.test(basename)) {
       return `file name "${basename}" looks like a credential, env, or private key file`;
     }
+
     if (basename.toLowerCase() === 'credentials') {
       return 'file name "credentials" is often used for cloud/API credential stores';
     }
   }
+
   return null;
 }
 
@@ -139,8 +148,10 @@ export function assertSafeFileUploadPath(
   options?: { additionalDenySegments?: string[]; remediation?: string }
 ): void {
   const reason = getSensitiveFileUploadPathBlockReason(filePath, options?.additionalDenySegments);
+
   if (reason) {
     const remediation = options?.remediation ?? DEFAULT_REMEDIATION;
+
     throw new ComposioSensitiveFilePathBlockedError(
       `Refusing to upload: ${reason}. ${remediation}`,
       {

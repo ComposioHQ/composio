@@ -48,8 +48,8 @@ export const toolkitFromToolSlug = (
 
     const catalog = yield* ToolkitSlugCatalog;
     const local = yield* catalog.local;
-
     const match = local.longestPrefix(toolSlug);
+
     if (match !== undefined && !isRemoteCustomToolkitSlug(match)) {
       return toolkitFromMatchedPrefix(match);
     }
@@ -63,6 +63,7 @@ export const toolkitFromToolSlug = (
       { concurrency: 'unbounded' }
     );
     const fetched = Arr.getSomes(catalogs);
+
     if (!Arr.isReadonlyArrayNonEmpty(fetched)) {
       return matchToolkitFromToolSlug(toolSlug, local.slugs);
     }

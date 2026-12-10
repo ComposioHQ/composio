@@ -38,6 +38,7 @@ const composeGuards = (
 /** Runs the schema; the failure carries zod's own error with its issues. */
 const run = (schema: S, value: unknown): RunResult => {
   const result = schema.safeParse(value);
+
   return result.success
     ? { success: true, data: result.data }
     : { success: false, failure: result.error as RunFailure };
@@ -95,6 +96,7 @@ const baseClasses = new WeakMap<SchemaConstructor, SchemaConstructor>();
  */
 const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
   const cached = instrumentedClasses.get(Base);
+
   if (cached) {
     return cached;
   }
@@ -102,33 +104,44 @@ const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
   function Instrumented(def: SchemaDef): S {
     const inst = new Base(def);
     const zod = internals(inst);
+
     zod.toJSONSchema = () => {
       const source = getJsonSchemaSource(inst);
+
       // Current Zod exporters skip visiting annotation parents when a source
       // hook supplies the document, but finalize still follows that parent.
       // Materialize inherited metadata before detaching this redundant link.
       if (source !== undefined && zod.parent) {
         const metadata = z.globalRegistry.get(inst);
+
         if (metadata) z.globalRegistry.add(inst, metadata);
+
         delete zod.parent;
       }
+
       return source === undefined ? undefined : schemaObjectOf(source);
     };
     zod.constr = Instrumented as unknown as SchemaConstructor;
     const runAsBase = zod.run;
+
     zod.run = (payload, ctx) => {
       const fail = (message: string): Payload => {
         payload.issues.push({ code: 'custom', message, input: payload.value, inst, path: [] });
         return payload;
       };
+
       const guard = zod.def.wholeSchemaGuard;
+
       if (guard !== undefined && ctx.direction !== 'backward') {
         const failure = guard(payload.value);
+
         if (failure !== undefined) {
           return fail(failure);
         }
       }
+
       const original = payload.value;
+
       const preserveValidInput = (parsed: Payload): Payload => {
         if (
           zod.def.defaultPlan &&
@@ -138,29 +151,36 @@ const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
           parsed.value = parsed.issues.length ? original : zod.def.defaultPlan(original);
           parsed.issues = [];
         }
+
         if (
           parsed.issues.length === 0 &&
           ctx.direction !== 'backward' &&
           zod.def.materializedGuard?.(parsed.value) !== undefined
         )
           parsed.value = original;
+
         return parsed;
       };
+
       const materialize = (): Payload | Promise<Payload> => {
         const result = runAsBase(payload, ctx);
+
         return result instanceof Promise
           ? result.then(preserveValidInput)
           : preserveValidInput(result);
       };
+
       if (zod.def.type !== 'intersection') {
         return materialize();
       }
+
       try {
         return materialize();
       } catch (error) {
         if (!isUnmergeable(error)) {
           throw error;
         }
+
         return fail(error.message);
       }
     };
@@ -168,6 +188,7 @@ const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
   }
 
   const constructor = Instrumented as unknown as SchemaConstructor;
+
   instrumentedClasses.set(Base, constructor);
   instrumentedClasses.set(constructor, constructor);
   baseClasses.set(constructor, Base);
@@ -180,15 +201,18 @@ const rebuild = (schema: S, def: InstrumentedDef): S => {
   const Base = baseClasses.get(zod.constr) ?? zod.constr;
   const rebuilt = new (instrumentedClass(Base))(def);
   const meta = z.globalRegistry.get(schema);
+
   if (meta) {
     z.globalRegistry.add(rebuilt, meta);
   }
+
   return rebuilt;
 };
 
 const attachGuard = (schema: S, guard: WholeSchemaGuard): S => {
   const zod = internals(schema);
   const wholeSchemaGuard = composeGuards(guard, zod.def.wholeSchemaGuard);
+
   return rebuild(
     schema,
     z.core.util.mergeDefs(zod.def, {
@@ -199,15 +223,18 @@ const attachGuard = (schema: S, guard: WholeSchemaGuard): S => {
 
 const intersection = (left: S, right: S): S => {
   const schema = z.intersection(left, right);
+
   return rebuild(schema, internals(schema).def);
 };
 
 /** Wrappers carry the inner description, so `.optional()` keeps a property's description. */
 const carryDescription = (inner: S, wrapper: S): S => {
   const description = z.globalRegistry.get(inner)?.description;
+
   if (description !== undefined) {
     z.globalRegistry.add(wrapper, { description });
   }
+
   return wrapper;
 };
 
@@ -231,30 +258,39 @@ const isWrapper = (type: unknown): type is Wrapper =>
  */
 const annotateInnermost = (schema: S, annotations: Decorations['annotations'] & object): S => {
   const def = internals(schema).def;
+
   if (!isWrapper(def.type)) {
     return schema.meta(annotations);
   }
+
   const inner = annotateInnermost(def.innerType as S, annotations);
   const wrapper = rewrap[def.type](inner, def);
   const ownMeta = z.globalRegistry.get(schema);
+
   if (ownMeta) {
     z.globalRegistry.add(wrapper, ownMeta);
   }
+
   return wrapper;
 };
 
 const decorate = (schema: S, decorations: Decorations): S => {
   const { description, annotations } = decorations;
+
   if (annotations === undefined) {
     return description === undefined ? schema : schema.describe(description);
   }
+
   if (!isWrapper(internals(schema).def.type)) {
     return schema.meta(description === undefined ? annotations : { description, ...annotations });
   }
+
   const annotated = annotateInnermost(schema, annotations);
+
   if (description !== undefined) {
     z.globalRegistry.add(annotated, { ...z.globalRegistry.get(annotated), description });
   }
+
   return annotated;
 };
 
@@ -291,6 +327,7 @@ const sinkFor = (push: (issue: RawIssue) => void): IssueSink => ({
 const stringFormat = (schema: S, format: StringFormat, message?: string): S => {
   const string = schema as z.ZodString;
   const refined = string.refine(jsonSchemaFormats[format], message);
+
   z.globalRegistry.add(refined, { ...z.globalRegistry.get(refined), format });
   return refined;
 };
@@ -325,6 +362,7 @@ export const backend = {
   // JSON Schema integers and Ajv accept any integral number.
   integer: (schema: S, message?: string): S => {
     const integer = schema.refine(value => Number.isInteger(value), message);
+
     z.globalRegistry.add(integer, { ...z.globalRegistry.get(integer), type: 'integer' });
     return integer;
   },
@@ -338,6 +376,7 @@ export const backend = {
     (schema as z.ZodArray<S>).max(count, message),
   tuple: (items: readonly S[], rest: S | undefined): S => {
     const tuple = z.tuple(items as unknown as [S]);
+
     return rest === undefined ? tuple : tuple.rest(rest);
   },
 
@@ -383,6 +422,7 @@ export const backend = {
           ...issue,
         } as unknown as z.core.$ZodRawIssue)
       );
+
       payload.value = fn(payload.value as T, sink);
     }),
 

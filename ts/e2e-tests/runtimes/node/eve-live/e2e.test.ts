@@ -27,7 +27,9 @@ type Call = {
 
 const line = <T>(stdout: string, label: string): T => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
+
   if (!found) throw new Error(`${label} missing from fixture output`);
+
   return JSON.parse(found.slice(label.length + 1)) as T;
 };
 
@@ -56,6 +58,7 @@ e2e(import.meta.url, {
 
       it('searches through COMPOSIO_SEARCH_TOOLS', () => {
         const calls = line<Call[]>(result.stdout, 'CALLS');
+
         expect(calls).toContainEqual(
           expect.objectContaining({ slug: 'COMPOSIO_SEARCH_TOOLS', successful: true })
         );
@@ -65,6 +68,7 @@ e2e(import.meta.url, {
         const ran = line<Call[]>(result.stdout, 'CALLS')
           .filter(call => call.slug === 'COMPOSIO_MULTI_EXECUTE_TOOL')
           .flatMap(call => call.results);
+
         // An empty batch, an unrelated tool, or an empty response would also report success.
         expect(
           ran.some(

@@ -16,12 +16,17 @@ export function publishedReferenceVersions(
   published: Readonly<Record<Language, boolean>>
 ): Partial<Record<Language, string>> {
   if (!channelOf(batch).pinsDocs) return {};
+
   const versions: Partial<Record<Language, string>> = {};
+
   for (const language of LANGUAGES) {
     if (!published[language]) continue;
+
     const release = batch.plan.releases.find(item => item.name === CORE_PACKAGES[language]);
+
     if (release) versions[language] = REGISTRY_VERSION[language](release.newVersion);
   }
+
   return versions;
 }
 
@@ -36,21 +41,24 @@ const main = Effect.gen(function* () {
     python: Config.Boolean('PYPI_VERIFIED'),
   });
   const versions = publishedReferenceVersions(batch, published);
+
   for (const language of LANGUAGES) {
     const version = versions[language];
+
     if (version === undefined) continue;
+
     const outcome = yield* Effect.try(() =>
       promoteSnapshot(
         snapshotDirectory(join('next', 'docs'), language),
-        renderSnapshotPages(
-          join('docs/content/reference/sdk-reference', language),
-          language,
-          { version, sourceCommit }
-        ),
+        renderSnapshotPages(join('docs/content/reference/sdk-reference', language), language, {
+          version,
+          sourceCommit,
+        }),
         version,
         sourceCommit
       )
     );
+
     yield* Console.log(`${language} SDK reference ${outcome}`);
   }
 });

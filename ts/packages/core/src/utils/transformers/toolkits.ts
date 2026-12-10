@@ -172,6 +172,7 @@ export const transformToolkitRetrieveResponse = (
             ToolkitAuthConfigDetailsSchema.shape.isConnectionRevokeSupported.safeParse(
               authConfig.is_connection_revoke_supported
             );
+
           return {
             name: authConfig.name,
             mode: authConfig.mode,

@@ -62,6 +62,7 @@ export const claudeSkillDirectory = (home: string): string => `${home}/.claude/s
 
 const placeSkill = async (rig: CliRig, directory: string, skill: BuiltSkill): Promise<void> => {
   await rig.journey.writeFile(`${directory}/SKILL.md`, skill.skillMarkdown);
+
   for (const [name, markdown] of Object.entries(skill.references)) {
     await rig.journey.writeFile(`${directory}/references/${name}`, markdown);
   }
@@ -69,12 +70,16 @@ const placeSkill = async (rig: CliRig, directory: string, skill: BuiltSkill): Pr
 
 export const runJourneyWith = async (journey: Journey, driver: Driver): Promise<JourneyRun> => {
   const rig = await startCliRig({ label: journey.id, readOnlyMounts: driver.readOnlyMounts });
+
   try {
     const skill = driver.skill === 'none' ? undefined : buildSkill();
+
     if (skill && driver.skill === 'system-prompt') await placeSkill(rig, SKILL_DIRECTORY, skill);
+
     if (skill && driver.skill === 'claude-code-skills') {
       await placeSkill(rig, claudeSkillDirectory(rig.journey.home), skill);
     }
+
     await rig.journey.writeFile(BROWSER_PATH, BROWSER_SCRIPT);
     await rig.run(`chmod +x ${BROWSER_PATH}`);
     // Nothing is approved by waiting: only the person approves, see `person.ts`.
@@ -89,7 +94,6 @@ export const runJourneyWith = async (journey: Journey, driver: Driver): Promise<
     );
     const startingConnections = rig.fake.world.connections.map(connection => connection.id);
     const startingWorldHash = worldHash(rig.fake.world);
-
     const mark = rig.fake.journal.mark();
     const { transcript, commandRequests, usage } = await driver.drive({
       rig,
@@ -99,6 +103,7 @@ export const runJourneyWith = async (journey: Journey, driver: Driver): Promise<
     });
     const requests = rig.fake.journal.since(mark);
     const whoami = await rig.run('composio whoami', { timeoutSeconds: COMMAND_TIMEOUT_SECONDS });
+
     return {
       transcript,
       rig,
@@ -141,8 +146,11 @@ export const loopDriver = (
           cwd: journey.cwd,
           timeoutSeconds: COMMAND_TIMEOUT_SECONDS,
         });
+
         commandRequests.push(result.requests);
+
         const shown = (text: string) => (options.scrubbed === false ? text : scrub(text, rig.fake));
+
         return {
           exitCode: result.exitCode,
           stdout: shown(result.stdout),
@@ -150,6 +158,7 @@ export const loopDriver = (
         };
       },
     });
+
     return { transcript, commandRequests, usage: adapter.usage?.() };
   },
 });

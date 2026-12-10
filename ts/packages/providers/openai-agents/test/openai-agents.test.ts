@@ -104,7 +104,6 @@ describe('OpenAIAgentsProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutParams,
         mockExecuteToolFn
@@ -166,6 +165,7 @@ describe('OpenAIAgentsProvider', () => {
   describe('strict mode', () => {
     it('registers a strict schema with optional parameters kept as required-nullable', () => {
       const strictProvider = new OpenAIAgentsProvider({ strict: true });
+
       strictProvider._setExecuteToolFn(mockExecuteToolFn);
       const wrapped = strictProvider.wrapTool(
         {
@@ -261,7 +261,6 @@ describe('OpenAIAgentsProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       expect(Array.isArray(wrapped)).toBe(true);
@@ -299,6 +298,7 @@ describe('OpenAIAgentsProvider', () => {
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([], mockExecuteToolFn);
+
       expect(wrapped).toEqual([]);
       expect(createOpenAIAgentTool).not.toHaveBeenCalled();
     });
@@ -312,7 +312,6 @@ describe('OpenAIAgentsProvider', () => {
           { name: 'server-2', url: 'https://mcp2.example.com' },
           { name: 'server-3', url: 'https://mcp3.example.com' },
         ];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(Array.isArray(result)).toBe(true);
@@ -333,7 +332,6 @@ describe('OpenAIAgentsProvider', () => {
 
       it('should handle empty array', () => {
         const mcpResponse: Array<{ name: string; url: string }> = [];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(Array.isArray(result)).toBe(true);

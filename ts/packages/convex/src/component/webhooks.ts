@@ -53,11 +53,14 @@ export const recordWebhookEvent = mutation({
       .query('triggerEvents')
       .withIndex('by_webhook_id', q => q.eq('webhookId', args.webhookId))
       .first();
+
     if (existing) {
       if (existing.completedAt !== undefined) return { status: 'completed' as const };
+
       if (existing.claimedAt !== undefined && now - existing.claimedAt < WEBHOOK_LEASE_MS) {
         return { status: 'inFlight' as const };
       }
+
       await ctx.db.patch(existing._id, { claimedAt: now });
       return { status: 'claimed' as const, eventId: existing._id, claimedAt: now };
     }
@@ -81,7 +84,6 @@ export const recordWebhookEvent = mutation({
       receivedAt: now,
       claimedAt: now,
     });
-
     const { connectedAccountId, userId, toolkitSlug, eventTimestampMs } = args;
     const status =
       args.eventType === 'composio.connected_account.activated'
@@ -89,6 +91,7 @@ export const recordWebhookEvent = mutation({
         : args.eventType === 'composio.connected_account.expired'
           ? 'EXPIRED'
           : undefined;
+
     if (status !== undefined && connectedAccountId !== undefined) {
       const row = await findByAccountId(ctx, connectedAccountId);
       const foreignOwner = row && userId !== undefined && row.userId !== userId;
@@ -96,6 +99,7 @@ export const recordWebhookEvent = mutation({
         row?.lastWebhookEventAt !== undefined &&
         eventTimestampMs !== undefined &&
         eventTimestampMs < row.lastWebhookEventAt;
+
       if (foreignOwner || olderThanLastEvent) {
         await ctx.db.patch(eventId, { completedAt: now });
         return { status: 'stale' as const };
@@ -103,6 +107,7 @@ export const recordWebhookEvent = mutation({
 
       const owner = userId ?? row?.userId;
       const toolkit = toolkitSlug ?? row?.toolkitSlug;
+
       if (owner !== undefined && toolkit !== undefined) {
         await upsertConnectionRow(ctx, {
           userId: owner,
@@ -114,6 +119,7 @@ export const recordWebhookEvent = mutation({
         });
       }
     }
+
     return { status: 'claimed' as const, eventId, claimedAt: now };
   },
 });
@@ -125,10 +131,13 @@ export const completeWebhookEvent = mutation({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.eventId);
+
     if (existing?.claimedAt !== args.claimedAt) return false;
+
     if (existing.completedAt === undefined) {
       await ctx.db.patch(args.eventId, { completedAt: Date.now() });
     }
+
     return true;
   },
 });
@@ -143,9 +152,11 @@ export const releaseWebhookEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.eventId);
+
     if (existing?.claimedAt === args.claimedAt && existing.completedAt === undefined) {
       await ctx.db.patch(args.eventId, { claimedAt: undefined });
     }
+
     return null;
   },
 });
@@ -160,18 +171,24 @@ export const listTriggerEvents = query({
       Math.min(MAX_EVENT_LIMIT, Math.floor(args.limit ?? DEFAULT_EVENT_LIMIT))
     );
     const results = [];
+
     let charsRead = 0;
     const stream = ctx.db
       .query('triggerEvents')
       .withIndex('by_user_received_at', q => q.eq('userId', args.userId))
       .order('desc');
+
     for await (const doc of stream) {
       if (results.length >= limit) break;
+
       if (results.length > 0 && charsRead + doc.payloadJson.length > MAX_READ_CHARS) break;
+
       charsRead += doc.payloadJson.length;
       const { _id, _creationTime, claimedAt: _claimedAt, completedAt: _completedAt, ...row } = doc;
+
       results.push({ eventId: _id, ...row });
     }
+
     return results;
   },
 });
@@ -191,12 +208,14 @@ export const pruneTriggerEvents = mutation({
       1,
       Math.min(MAX_PRUNE_BATCH_SIZE, Math.floor(args.batchSize ?? DEFAULT_PRUNE_BATCH_SIZE))
     );
+
     let deletedCount = 0;
     let charsRead = 0;
     let hasMore = false;
     const stream = ctx.db
       .query('triggerEvents')
       .withIndex('by_received_at', q => q.lt('receivedAt', cutoff));
+
     for await (const row of stream) {
       if (
         deletedCount >= batchSize ||
@@ -205,10 +224,12 @@ export const pruneTriggerEvents = mutation({
         hasMore = true;
         break;
       }
+
       charsRead += row.payloadJson.length;
       await ctx.db.delete(row._id);
       deletedCount++;
     }
+
     return { deletedCount, hasMore };
   },
 });
