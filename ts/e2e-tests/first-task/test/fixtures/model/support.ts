@@ -192,10 +192,11 @@ export interface SseEvent {
   readonly data: any;
 }
 
+/** An SSE body as its JSON events. `done` is the Chat Completions terminator. */
+export type ParsedSse = { readonly events: ReadonlyArray<SseEvent>; readonly done: boolean };
+
 /** Splits an SSE body into its JSON events. `done` is the Chat Completions terminator. */
-export const parseSse = (
-  text: string
-): { readonly events: ReadonlyArray<SseEvent>; readonly done: boolean } => {
+export const parseSse = (text: string): ParsedSse => {
   const frames = text
     .split(/\r?\n\r?\n/)
     .map(frame => frame.split(/\r?\n/).filter(line => line !== '' && !line.startsWith(':')))

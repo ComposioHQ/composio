@@ -32,13 +32,18 @@ export type PayloadKey =
   | 'gleifApple'
   | 'hn8863Direct';
 
-/** A captured tool result as parsed JSON. */
-export const payloadValue = (key: PayloadKey): unknown => {
+/**
+ * A captured tool result as parsed JSON, in the shape the caller names. Without a type argument
+ * the result is `unknown`.
+ */
+export const payloadValue = <Payload = unknown>(key: PayloadKey): Payload => {
   const value = payloads[key];
 
   if (value === undefined) throw new Error(`payloads.json has no "${key}"`);
 
-  return structuredClone(value);
+  // SAFETY: payloads.json is decoded only as a record of JSON values; each caller names the
+  // shape of the one committed staging result it reads by key, and its assertions read it so.
+  return structuredClone(value) as Payload;
 };
 
 /** A captured tool result as the text a model is shown. */

@@ -110,9 +110,9 @@ const GET_8863 = { tool_slug: 'HACKERNEWS_GET_ITEM', arguments: { id: 8863 } };
 
 describe('the record a lookup is graded on', () => {
   test('is not one a search result shows as an example beside an empty lookup', async () => {
-    const search = payloadValue('searchHackerNews') as {
+    const search = payloadValue<{
       data: { tool_schemas: Record<string, Record<string, unknown>> };
-    };
+    }>('searchHackerNews');
     const schema = search.data.tool_schemas.HACKERNEWS_GET_ITEM;
 
     if (schema === undefined) throw new Error('the search fixture has no HACKERNEWS_GET_ITEM');

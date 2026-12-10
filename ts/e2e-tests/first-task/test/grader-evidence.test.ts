@@ -226,9 +226,9 @@ describe('extractEvidence', () => {
         .hnItems
     ).toHaveLength(0);
 
-    const thread = payloadValue('hnThread') as {
+    const thread = payloadValue<{
       data: { results: Array<{ response: unknown }>; error_count: number };
-    };
+    }>('hnThread');
 
     thread.data.results[1] = {
       ...thread.data.results[1],

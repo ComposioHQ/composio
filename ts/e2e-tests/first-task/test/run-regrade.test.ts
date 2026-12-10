@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, FileSystem, Layer, PlatformError } from 'effect';
+import { Effect, FileSystem, Layer, PlatformError, Schema } from 'effect';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { sourceHashOf } from '../src/cases/index';
 import { firstTaskConfig } from '../src/config';
-import type { Row, Trace, TurnVerdict } from '../src/domain';
+import { Row, type Trace, type TurnVerdict } from '../src/domain';
 import {
   checkIndex,
   EVIDENCE_FILE,
@@ -166,7 +166,7 @@ const batchOf = (rowIds: ReadonlyArray<string>, before?: (dir: string) => void):
 /** Every file under a directory with the digest of its bytes. */
 const snapshot = (root: string): Readonly<Record<string, string>> =>
   Object.fromEntries(
-    (readdirSync(root, { recursive: true }) as Array<string>)
+    readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter(entry => statSync(join(root, entry)).isFile())
       .sort()
       .map(entry => [
@@ -258,11 +258,13 @@ const underAnOlderHash = (dir: string): void => {
   reseal(dir);
 };
 
+const decodeRowLine = Schema.decodeUnknownSync(Schema.fromJsonString(Row));
+
 const rowsOf = (batch: Batch): ReadonlyArray<Row> =>
   readFileSync(batch.rowsFile, 'utf8')
     .split('\n')
     .filter(line => line !== '')
-    .map(line => JSON.parse(line) as Row);
+    .map(line => decodeRowLine(line));
 
 const failedIds = (turn: TurnVerdict): ReadonlyArray<string> =>
   turn.checks.filter(check => !check.passed).map(check => check.id);
@@ -515,6 +517,8 @@ describe('regrade', () => {
     );
 
     expect(ran.exitCode).toBe(1);
+    // SAFETY: the regrade command prints the same summary object this test got from
+    // regradeBatch above, as JSON; the test then reads only its needsLiveRerun row IDs.
     const printed = JSON.parse(ran.stdout.toString()) as typeof summary;
 
     expect(printed.needsLiveRerun.map(row => row.rowId)).toEqual([rowId]);

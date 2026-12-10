@@ -432,9 +432,13 @@ describe('the configured matrix', () => {
     expect(configProblems(firstTaskConfig)).toEqual([]);
     expect(plan.diagnostics.filter(line => line.includes('planned twice'))).toEqual([]);
     // Two rules that would plan the same rows are still a problem.
+    const [firstRule] = firstTaskConfig.matrix;
+
+    if (firstRule === undefined) throw new Error('the config has no matrix rule');
+
     const doubled = {
       ...firstTaskConfig,
-      matrix: [...firstTaskConfig.matrix, { ...firstTaskConfig.matrix[0]!, name: 'again' }],
+      matrix: [...firstTaskConfig.matrix, { ...firstRule, name: 'again' }],
     };
 
     expect(configProblems(doubled)).toContain(

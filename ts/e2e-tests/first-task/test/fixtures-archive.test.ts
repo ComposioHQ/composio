@@ -122,10 +122,19 @@ describe('fixture archive pack and fetch', () => {
   });
 });
 
+/** The configured SDK entry point with this ID, failing the test when there is none. */
+const sdkEntryPoint = (id: string) => {
+  const entry = firstTaskConfig.sdkEntryPoints.find(each => each.id === id);
+
+  if (entry === undefined) throw new Error(`the config has no ${id} SDK entry point`);
+
+  return entry;
+};
+
 describe('checkout SDK override and PR replay freshness', () => {
   test('effectiveSdkEntryPoint switches published SDKs to checkout only when requested', () => {
-    const ts = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === 'typescript')!;
-    const pySync = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === 'python-sync')!;
+    const ts = sdkEntryPoint('typescript');
+    const pySync = sdkEntryPoint('python-sync');
 
     expect(effectiveSdkEntryPoint(ts, '').artifact.kind).toBe('published');
     expect(effectiveSdkEntryPoint(ts, 'checkout').artifact).toEqual({

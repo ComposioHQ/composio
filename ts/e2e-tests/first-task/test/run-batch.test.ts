@@ -84,6 +84,24 @@ const expectOneRowPerVariant = (rows: ReadonlyArray<Row>) => {
   expect(new Set(rows.map(row => row.rowId)).size).toBe(variants.length);
 };
 
+/** The row with this ID, failing the test when there is none. */
+const rowFor = (rows: ReadonlyArray<Row>, rowId: string | undefined): Row => {
+  const row = rows.find(each => each.rowId === rowId);
+
+  if (row === undefined) throw new Error(`no row for ${String(rowId)}`);
+
+  return row;
+};
+
+/** The one summary a batch reported, failing the test when there is none. */
+const onlySummary = (summaries: ReadonlyArray<BatchSummary>): BatchSummary => {
+  const [summary] = summaries;
+
+  if (summary === undefined) throw new Error('the batch reported no summary');
+
+  return summary;
+};
+
 describe('runBatch', () => {
   test('the plan under test has runnable variants and variants the config blocks', () => {
     expect(variants.filter(variant => variant.blocked === null).length).toBeGreaterThanOrEqual(4);
@@ -105,7 +123,7 @@ describe('runBatch', () => {
 
       expect(row?.status).toBe('blocked');
       expect(row?.blocked?.reason).toBe(variant.blocked?.reason);
-      expect(spendOf(row as Row)).toBe(0);
+      expect(spendOf(rowFor(sunk, variant.rowId))).toBe(0);
     }
 
     expect(started.length).toBe(variants.length - preassigned.length);
@@ -124,17 +142,18 @@ describe('runBatch', () => {
   test('a variant that fails, dies or never returns still gets its row', async () => {
     const runnable = variants.filter(variant => variant.blocked === null);
     const [failing, dying, hanging] = runnable;
-    const { result, sunk } = await run(
-      variant =>
-        variant === failing
-          ? Effect.fail('scripted failure')
-          : variant === dying
-            ? Effect.die(new Error('scripted defect'))
-            : variant === hanging
-              ? Effect.never
-              : Effect.succeed(passed(variant, 0)),
-      { concurrency: 4, variantWallTimeMs: 200 }
-    );
+
+    const scripted = (variant: PlannedVariant): Effect.Effect<Row, unknown> => {
+      if (variant === failing) return Effect.fail('scripted failure');
+
+      if (variant === dying) return Effect.die(new Error('scripted defect'));
+
+      if (variant === hanging) return Effect.never;
+
+      return Effect.succeed(passed(variant, 0));
+    };
+
+    const { result, sunk } = await run(scripted, { concurrency: 4, variantWallTimeMs: 200 });
 
     expectOneRowPerVariant(result.rows);
     expectOneRowPerVariant(sunk);
@@ -224,7 +243,7 @@ describe('runBatch', () => {
     // The row invents no amount; the batch charge is what keeps the money in the ledger.
     expect(row?.cost).toMatchObject({ amount: null, basis: 'none' });
     expect(row?.statusDetail).toContain('unknown');
-    expect(spendOfRow(row as Row)).toEqual({ kind: 'unknown', judgeCost: 0 });
+    expect(spendOfRow(rowFor(sunk, hanging?.rowId))).toEqual({ kind: 'unknown', judgeCost: 0 });
     expect(result.spent).toBeCloseTo(0.05, 6);
   });
 
@@ -247,7 +266,7 @@ describe('runBatch', () => {
     expect(result.spent).toBe(0);
 
     for (const variant of runnable) {
-      expect(spendOfRow(result.rows.find(row => row.rowId === variant.rowId) as Row)).toEqual({
+      expect(spendOfRow(rowFor(result.rows, variant.rowId))).toEqual({
         kind: 'known',
         amount: 0,
       });
@@ -267,7 +286,7 @@ describe('runBatch', () => {
         ),
       { concurrency: 4, maxBatchCost: 100, maxVariantCost: 0.05 }
     );
-    const row = sunk.find(each => each.rowId === unmetered?.rowId) as Row;
+    const row = rowFor(sunk, unmetered?.rowId);
 
     expect(spendOf(row)).toBe(0);
     expect(spendOfRow(row)).toEqual({ kind: 'unknown', judgeCost: 0 });
@@ -472,7 +491,7 @@ describe('a batch that is cut short', () => {
     expectOneRowPerVariant(sunk);
 
     for (const variant of rest) {
-      const row = sunk.find(each => each.rowId === variant.rowId) as Row;
+      const row = rowFor(sunk, variant.rowId);
 
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
@@ -489,7 +508,7 @@ describe('a batch that is cut short', () => {
 
     // The summary says the batch was cut short, and its spend is the ledger's own.
     expect(summaries).toHaveLength(1);
-    const summary = summaries[0] as BatchSummary;
+    const summary = onlySummary(summaries);
 
     expect(summary.batchId).toBe(context.batchId);
     expect(summary.cutShort?.reason).toBe('batch-deadline');
@@ -528,7 +547,7 @@ describe('a batch that is cut short', () => {
     expectOneRowPerVariant(sunk);
 
     for (const variant of rest) {
-      const row = sunk.find(each => each.rowId === variant.rowId) as Row;
+      const row = rowFor(sunk, variant.rowId);
 
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
@@ -537,7 +556,7 @@ describe('a batch that is cut short', () => {
 
     // The batch wrote its rows and its summary, and only then asked the process to end.
     expect(summaries).toHaveLength(1);
-    expect(renderBatchSummary(summaries[0] as BatchSummary).join('\n')).toContain('SIGTERM');
+    expect(renderBatchSummary(onlySummary(summaries)).join('\n')).toContain('SIGTERM');
     expect(watched.exits).toEqual([143]);
     // The handlers belong to the batch: they are gone when its scope closes, so a later signal
     // is the process's own again and is not swallowed.

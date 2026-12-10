@@ -26,7 +26,7 @@ type Item = Readonly<Record<string, unknown>>;
 const frame = (event: Event): string =>
   `event: ${String(event.type)}\ndata: ${JSON.stringify(event)}\n\n`;
 
-const completed = (id: string, output: ReadonlyArray<Item>): Event => ({
+const completed = (id: string, output: ReadonlyArray<Item>) => ({
   type: 'response.completed',
   response: {
     id,
@@ -183,10 +183,12 @@ const post = async (
     }
   }
 
+  // SAFETY: a response.output_item.done event carries its output item as a JSON object, as
+  // codexTurn builds the upstream's events and the recorder and replay relay them.
   return text
     .split('\n')
     .filter(line => line.startsWith('data:'))
-    .map(line => JSON.parse(line.slice('data:'.length)) as Event)
+    .map((line): Event => JSON.parse(line.slice('data:'.length)))
     .filter(event => event.type === 'response.output_item.done')
     .map(event => event.item as Item);
 };

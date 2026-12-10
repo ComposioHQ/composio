@@ -57,7 +57,7 @@ const run = <A>(
   );
 };
 
-const CATALOGS: Readonly<Record<string, unknown>> = {
+const CATALOGS = {
   anthropic: { data: [{ id: 'claude-haiku-5-5' }, { id: 'claude-sonnet-5-5' }], has_more: false },
   openai: {
     data: [

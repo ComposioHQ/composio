@@ -444,10 +444,13 @@ describe('opencode stream', () => {
       }),
     ];
     const parsed = parseOpenCodeStream(lines, 1);
+    const stepFinish = lines[3];
+
+    if (stepFinish === undefined) throw new Error('the stream has no step_finish line');
 
     expect(parsed.sessionId).toBe('ses_test123');
     expect(parsed.cost).toEqual({ amount: 0.0028, scope: 'turn' });
-    expect(opencodeCostOnLine(lines[3]!)).toBe(0.0028);
+    expect(opencodeCostOnLine(stepFinish)).toBe(0.0028);
     expect(parsed.events.some(event => event.type === 'tool' && event.name === 'shell')).toBe(true);
     expect(parsed.events.find(event => event.type === 'final')).toMatchObject({
       ended: 'answered',

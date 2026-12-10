@@ -11,6 +11,7 @@ import { CLI_OPERATION_CASES } from '../src/cases/cli-operations';
 import type { Trace, TraceEvent } from '../src/domain';
 import type { CliOperationId } from '../src/hosts/cli-direct';
 import { finalEvent, SHELL, shellOutcome, toolEvent } from '../src/hosts/trace';
+import { ScriptedJudge } from '../src/judge/scripted';
 
 const TITLE = 'My YC app: Dropbox - Throw away your USB drive';
 const ITEM_JSON = JSON.stringify(
@@ -51,6 +52,9 @@ const traceOf = (calls: ReadonlyArray<ReturnType<typeof shell>>, answer: string)
   ],
 });
 
+/** A CLI operation grader never asks the judge; a judge with no labels fails any request that reaches it. */
+const NO_JUDGE = ScriptedJudge([]);
+
 const grade = async (
   operation: CliOperationId,
   calls: ReadonlyArray<ReturnType<typeof shell>>,
@@ -61,7 +65,7 @@ const grade = async (
   if (kase === undefined) throw new Error(`no case for ${operation}`);
 
   const verdict = await Effect.runPromise(
-    kase.grade(traceOf(calls, answer)) as Effect.Effect<CaseVerdict>
+    kase.grade(traceOf(calls, answer)).pipe(Effect.provide(NO_JUDGE))
   );
   const turn = verdict.turns[0];
 

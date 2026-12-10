@@ -140,12 +140,12 @@ const serveStaging = (request: Request): Response => {
   return Response.json({ error: 'not found' }, { status: 404 });
 };
 
-const ChatRequest = (body: unknown) =>
-  body as {
-    model: string;
-    stream?: boolean;
-    messages: ReadonlyArray<{ role: string; content: unknown }>;
-  };
+/** A Chat Completions request as Pi sends it to the stand-in provider. */
+type ChatRequest = {
+  model: string;
+  stream?: boolean;
+  messages: ReadonlyArray<{ role: string; content: unknown }>;
+};
 
 /**
  * The stand-in provider, on the Chat Completions wire Pi speaks to OpenRouter: a shell command
@@ -160,7 +160,7 @@ const serveProvider = async (request: Request): Promise<Response> => {
     path: url.pathname,
     key: request.headers.get('authorization'),
   });
-  const body = ChatRequest(await request.json());
+  const body: ChatRequest = await request.json();
   const answered = body.messages.at(-1)?.role === 'tool';
   const system = body.messages.find(message => message.role === 'system')?.content;
   const cwd = /<cwd>\s*([^\s<]+)\s*<\/cwd>/.exec(String(system))?.[1] ?? '.';
@@ -585,7 +585,9 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
           checks: turn.checks.map(check => [check.id, check.passed]),
         }));
 
-      expect(verdictOf(row)).toEqual(verdictOf(recorded as Row));
+      if (recorded === null) throw new Error('the recording test left no row');
+
+      expect(verdictOf(row)).toEqual(verdictOf(recorded));
       // The replayed CLI held the placeholder key only.
       expect(new Set(keysSince(before))).toEqual(new Set([PLACEHOLDER_USER_KEY]));
     },

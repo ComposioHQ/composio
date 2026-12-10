@@ -26,6 +26,7 @@ import {
   type OperationOutcome,
   type OperationResult,
 } from '../src/hosts/cli-direct';
+import { ScriptedJudge } from '../src/judge/scripted';
 import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
 import { RUN_CASES, runCaseById } from '../src/run/variants';
 import { rowOfCliOperation, runCliDirectRow } from '../src/run/cli-direct-variant';
@@ -52,8 +53,11 @@ const outcomes = (trace: Trace): Partial<Record<CliOperationId, OperationOutcome
       .map(operation => [operation.id, operation.outcome])
   );
 
+/** A CLI operation grader never asks the judge; a judge with no labels fails any request that reaches it. */
+const NO_JUDGE = ScriptedJudge([]);
+
 const grade = (operation: CliOperationId, trace: Trace): Promise<CaseVerdict> =>
-  Effect.runPromise(caseOf(operation).grade(trace) as Effect.Effect<CaseVerdict>);
+  Effect.runPromise(caseOf(operation).grade(trace).pipe(Effect.provide(NO_JUDGE)));
 
 const graded = async (operation: CliOperationId, host: FixtureHost, stream: string) => {
   const trace = await traceOfStream(host, stream);

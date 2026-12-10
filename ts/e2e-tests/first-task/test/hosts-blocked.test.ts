@@ -17,7 +17,16 @@ import { type HostRunOptions, hostRunnerLayer, runHostVariant } from '../src/hos
 import { Endpoints, type HostVariant, HostError, HostRunner, ModelError } from '../src/services';
 import { UNLISTED_TERRA } from './unresolved-models';
 
-const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
+/** The configured host with this ID, failing the test file when the config has none. */
+const configuredHost = (id: HostConfig['id']): HostConfig => {
+  const host = firstTaskConfig.hosts.find(each => each.id === id);
+
+  if (host === undefined) throw new Error(`the config has no ${id} host`);
+
+  return host;
+};
+
+const claude = configuredHost('claude');
 const USER_KEY = firstTaskConfig.environment.userKeyEnv;
 
 /**
@@ -28,10 +37,13 @@ const USER_KEY = firstTaskConfig.environment.userKeyEnv;
 const absentClaude: HostConfig = { ...claude, version: '0.0.0-never-installed' };
 
 /** A real configured model under a label of its own, so a test never touches a real variant's cache. */
-const testModel = (label: string): ModelConfig => ({
-  ...(modelByLabel(claude.models[0] ?? '') as ModelConfig),
-  label,
-});
+const testModel = (label: string): ModelConfig => {
+  const model = modelByLabel(claude.models[0] ?? '');
+
+  if (model === undefined) throw new Error('the claude host has no configured model');
+
+  return { ...model, label };
+};
 
 const variantOf = (
   label: string,

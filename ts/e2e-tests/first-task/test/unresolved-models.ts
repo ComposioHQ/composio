@@ -39,16 +39,18 @@ export const AMBIGUOUS_KIMI = unresolved(KIMI, 'kimi-3.1', {
   note: 'No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed.',
 });
 
+/** Each configured label replaced here, and the unresolved model that replaces it. */
+const REPLACEMENTS = new Map<string, ModelConfig>([
+  [TERRA, UNLISTED_TERRA],
+  [KIMI, AMBIGUOUS_KIMI],
+]);
+
 /** The live config with those two models unresolved and unpriced: 9 variants of the shared task. */
 export const UNRESOLVED_CONFIG: FirstTaskConfig = {
   ...firstTaskConfig,
-  models: firstTaskConfig.models.map(model =>
-    model.label === TERRA ? UNLISTED_TERRA : model.label === KIMI ? AMBIGUOUS_KIMI : model
-  ),
+  models: firstTaskConfig.models.map(model => REPLACEMENTS.get(model.label) ?? model),
   hosts: firstTaskConfig.hosts.map(host => ({
     ...host,
-    models: host.models.map(label =>
-      label === TERRA ? UNLISTED_TERRA.label : label === KIMI ? AMBIGUOUS_KIMI.label : label
-    ),
+    models: host.models.map(label => REPLACEMENTS.get(label)?.label ?? label),
   })),
 };

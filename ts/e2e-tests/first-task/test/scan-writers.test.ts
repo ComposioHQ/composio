@@ -110,7 +110,7 @@ describe('writePreflight', () => {
 
     expect(text).not.toContain(CANARY);
     expect(scanFindings(text, BARE)).toEqual([]);
-    const written = JSON.parse(text) as PreflightReport;
+    const written: PreflightReport = JSON.parse(text);
 
     expect(written.environment.status).toBe('failed');
     expect(written.environment.detail).toContain('<redacted:header>');

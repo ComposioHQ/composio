@@ -19,46 +19,49 @@ import {
   silentFallbackOf,
 } from '../src/run/classify';
 import { findingsReport } from '../src/run/findings';
+import { ScriptedJudge } from '../src/judge/scripted';
 import { rowOfExecuted, type Executed } from '../src/run/sdk-variant';
 import { ModelError } from '../src/services';
 import { variantOf, replayContext } from './run-support';
 
 type Event = Trace['events'][number];
 type ModelEvent = Extract<Event, { readonly type: 'model' }>;
-type ToolEvent = Extract<Event, { readonly type: 'tool' }>;
 type FinalEvent = Extract<Event, { readonly type: 'final' }>;
 
-const final = (ended: FinalEvent['ended'], detail?: string, text = ''): Event =>
-  ({ type: 'final', turn: 1, text, ended, ...(detail !== undefined && { detail }) }) as Event;
+const final = (ended: FinalEvent['ended'], detail?: string, text = ''): Event => ({
+  type: 'final',
+  turn: 1,
+  text,
+  ended,
+  ...(detail !== undefined && { detail }),
+});
 
-const modelEvent = (observedModelId: string): Event =>
-  ({
-    type: 'model',
-    turn: 1,
-    index: 0,
-    text: '',
-    toolCalls: [],
-    stop: 'end',
-    inputTokens: 10,
-    outputTokens: 5,
-    ms: 1,
-    observedModelId,
-  }) as unknown as ModelEvent;
+const modelEvent = (observedModelId: string): ModelEvent => ({
+  type: 'model',
+  turn: 1,
+  index: 0,
+  text: '',
+  toolCalls: [],
+  stop: 'end',
+  inputTokens: 10,
+  outputTokens: 5,
+  ms: 1,
+  observedModelId,
+});
 
-const shell = (command: string, result: string, callId = 'c1'): Event =>
-  ({
-    type: 'tool',
-    turn: 1,
-    callId,
-    name: 'shell',
-    arguments: { command },
-    outcome: 'executed',
-    result,
-    resultBytes: result.length,
-    ms: 1,
-  }) as ToolEvent;
+const shell = (command: string, result: string, callId = 'c1'): Event => ({
+  type: 'tool',
+  turn: 1,
+  callId,
+  name: 'shell',
+  arguments: { command },
+  outcome: 'executed',
+  result,
+  resultBytes: result.length,
+  ms: 1,
+});
 
-const trace = (...events: ReadonlyArray<Event>): Trace => ({ events: [...events] }) as Trace;
+const trace = (...events: ReadonlyArray<Event>): Trace => ({ events: [...events] });
 
 const failure = (kind: ModelError['kind'], status: number | null) =>
   new ModelError({ kind, status, model: 'claude-haiku-5-5', message: 'detail' });
@@ -169,8 +172,12 @@ describe('block reasons', () => {
 });
 
 describe('first-run-without-login', () => {
+  // The first-run grader never asks the judge; a judge with no labels fails any request that
+  // reaches it.
+  const noJudge = ScriptedJudge([]);
+
   const grade = (events: ReadonlyArray<Event>) =>
-    Effect.runPromise(firstRunWithoutLogin.grade(trace(...events)) as Effect.Effect<CaseVerdict>);
+    Effect.runPromise(firstRunWithoutLogin.grade(trace(...events)).pipe(Effect.provide(noJudge)));
 
   const byId = (verdict: CaseVerdict, id: string) =>
     verdict.turns[0]?.checks.find(check => check.id === id);
@@ -201,7 +208,7 @@ describe('first-run-without-login', () => {
         result: '…',
         resultBytes: 1,
         ms: 1,
-      } as ToolEvent,
+      },
       {
         type: 'tool',
         turn: 1,
@@ -212,7 +219,7 @@ describe('first-run-without-login', () => {
         result: '…',
         resultBytes: 1,
         ms: 1,
-      } as ToolEvent,
+      },
       final('answered', undefined, 'No-go, per the Cloudflare docs.'),
     ]);
 

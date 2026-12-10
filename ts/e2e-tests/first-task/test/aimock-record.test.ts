@@ -461,6 +461,8 @@ describe('record, key, replay', () => {
     // On replay the client is sent that body, so it echoes the model's content part for
     // part, signature included, and reports the recorded usage and model.
     const echoed = played.replaySent[1]?.body.contents[1].parts;
+    // SAFETY: the Gemini stand-in above answered the first turn with a JSON body holding
+    // candidates[].content.parts, and the wire capture stores that body as it was received.
     const capturedBody = capture.turns[0]?.body as {
       readonly candidates: ReadonlyArray<{ readonly content: { readonly parts: unknown } }>;
     };
@@ -563,7 +565,7 @@ describe('a Gemini recording and its wire capture', () => {
     expect(played.report.wireCapture).toBeNull();
   });
 
-  const refused = (tamper: (capture: WireCapture) => unknown) =>
+  const refused = <Tampered>(tamper: (capture: WireCapture) => Tampered) =>
     withGeminiRecording((directory, summary) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

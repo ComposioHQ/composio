@@ -12,6 +12,7 @@ import type { CaseVerdict } from '../src/case';
 import { CLI_OPERATION_CASES } from '../src/cases/cli-operations';
 import type { Trace, TraceEvent } from '../src/domain';
 import { finalEvent, SHELL, shellOutcome, toolEvent } from '../src/hosts/trace';
+import { ScriptedJudge } from '../src/judge/scripted';
 
 const SCHEMA_PATH = '<cell:root><home>/tool_definitions/HACKERNEWS_GET_ITEM.json';
 
@@ -90,12 +91,17 @@ const traceOf = (calls: ReadonlyArray<Call>): Trace => ({
   ],
 });
 
+/** A CLI operation grader never asks the judge; a judge with no labels fails any request that reaches it. */
+const NO_JUDGE = ScriptedJudge([]);
+
 const grade = async (calls: ReadonlyArray<Call>) => {
   const kase = CLI_OPERATION_CASES.find(each => each.operation === 'schema-lookup');
 
   if (kase === undefined) throw new Error('no schema-lookup case');
 
-  const verdict = await Effect.runPromise(kase.grade(traceOf(calls)) as Effect.Effect<CaseVerdict>);
+  const verdict = await Effect.runPromise(
+    kase.grade(traceOf(calls)).pipe(Effect.provide(NO_JUDGE))
+  );
   const turn = verdict.turns[0];
 
   if (turn === undefined) throw new Error('the grader returned no turn');

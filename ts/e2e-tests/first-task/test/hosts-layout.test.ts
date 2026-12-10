@@ -36,6 +36,7 @@ const inside = (path: string): boolean =>
   );
 
 test('every path of a variant, and every shim it gets, is outside the repository', async () => {
+  // SAFETY: HOST_CONFIG_DIRECTORY is a Record<HostId, ...> literal, so its keys are host IDs.
   const hosts = Object.keys(HOST_CONFIG_DIRECTORY) as Array<HostId>;
   const seen = await Effect.runPromise(
     Effect.gen(function* () {
@@ -86,7 +87,7 @@ test('every path of a variant, and every shim it gets, is outside the repository
     'https://connect.example/link/abc\n'
   );
   // The CLI finds its update check fresh and naming the pinned release: no request, no notice.
-  const state = JSON.parse(seen.updateCheck) as { lastChecked: string; latestVersion: string };
+  const state: { lastChecked: string; latestVersion: string } = JSON.parse(seen.updateCheck);
 
   expect(`@composio/cli@${state.latestVersion}`).toBe(firstTaskConfig.cli.releaseTag);
   expect(Date.now() - Date.parse(state.lastChecked)).toBeLessThan(60_000);

@@ -75,17 +75,17 @@ const COMMENT_URL = 'https://news.ycombinator.com/item?id=44854848';
 const GUIDE_URL =
   'https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/';
 
-const thread = payloadValue('hnThread') as {
+const thread = payloadValue<{
   data: { results: Array<{ response: { data: Record<string, unknown> } }> };
-};
+}>('hnThread');
 const merek = thread.data.results[1]?.response.data ?? {};
-const docs = payloadValue('cloudflareCustomDomains') as {
+const docs = payloadValue<{
   data: {
     results: Array<{
       response: { data: { results: Array<{ text: string; url: string; title: string }> } };
     }>;
   };
-};
+}>('cloudflareCustomDomains');
 const docPassage = docs.data.results[0]?.response.data.results[0] ?? {
   text: '',
   url: '',
@@ -898,7 +898,7 @@ describe('citations', () => {
   });
 
   test('typographic punctuation around the comment link does not break it', async () => {
-    const wraps: Readonly<Record<string, (url: string) => string>> = {
+    const wraps = {
       curly: url => `\u201c${url}\u201d`,
       pipe: url => `| ${url}|`,
       emdash: url => `${url}\u2014merek`,
@@ -908,7 +908,7 @@ describe('citations', () => {
       angle: url => `<${url}>`,
       bold: url => `**${url}**`,
       ellipsis: url => `${url}\u2026`,
-    };
+    } satisfies Readonly<Record<string, (url: string) => string>>;
 
     for (const [name, wrap] of Object.entries(wraps)) {
       const answer1 = GOOD_ANSWER_1.replace(COMMENT_URL, wrap(COMMENT_URL));
@@ -1032,9 +1032,9 @@ describe('the funnel', () => {
 
 describe('first attempt, recovery and the first failed operation', () => {
   test('a batch that ran with a failed inner call is trouble', async () => {
-    const failing = payloadValue('hnThread') as {
+    const failing = payloadValue<{
       data: { results: Array<Record<string, unknown>>; error_count: number; success_count: number };
-    };
+    }>('hnThread');
 
     failing.data.results = [
       {

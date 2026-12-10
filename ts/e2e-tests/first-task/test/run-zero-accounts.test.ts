@@ -51,13 +51,14 @@ describe('zero connected accounts', () => {
     ];
 
     expect(sdkCases.length).toBeGreaterThan(0);
+    const requiredToolkits: ReadonlyArray<string> = REQUIRED_TOOLKITS;
 
     for (const id of sdkCases) {
       const toolkits = runCaseById(id)?.session.toolkits;
 
       // An unrestricted session is allowed: the read-only guard refuses every connection tool.
       for (const toolkit of toolkits ?? []) {
-        expect(REQUIRED_TOOLKITS as ReadonlyArray<string>).toContain(toolkit);
+        expect(requiredToolkits).toContain(toolkit);
       }
     }
 

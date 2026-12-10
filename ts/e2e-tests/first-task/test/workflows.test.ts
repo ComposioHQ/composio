@@ -56,6 +56,8 @@ interface Workflow {
 const repoRoot = join(packageRoot, '..', '..', '..');
 const batchRunner = 'scripts/run-workflow-batch.sh';
 const workflow = (name: string): Workflow =>
+  // SAFETY: these are the repository's own workflow files; every field the tests read is in
+  // Workflow, and each one GitHub lets a workflow leave out is optional there.
   Bun.YAML.parse(readFileSync(join(repoRoot, '.github', 'workflows', name), 'utf8')) as Workflow;
 
 const live = workflow('e2e.first-task.live.yml');
@@ -105,12 +107,20 @@ const [bashMajor, bashMinor] = bashVersion();
 /** GitHub's runners have bash 5. Before 4.4 an empty array under "set -u" is an error. */
 const modernBash = bashMajor > 4 || (bashMajor === 4 && bashMinor >= 4);
 
+/** What a step's script left: its exit status, its output, the outputs it set and its summary. */
+type StepRun = {
+  exitCode: number;
+  output: string;
+  outputs: Record<string, string>;
+  summary: string;
+};
+
 /** A step's script run by bash from the package, with only the environment given here. */
 const runStep = (
   script: string,
   env: Readonly<Record<string, string>>,
   cwd = packageRoot
-): { exitCode: number; output: string; outputs: Record<string, string>; summary: string } => {
+): StepRun => {
   const dir = scratch();
   const files = {
     GITHUB_OUTPUT: join(dir, 'output'),
@@ -149,6 +159,9 @@ const runStep = (
   };
 };
 
+/** What jq made of a batch: its exit status and the faults it printed. */
+type BatchFaults = { exitCode: number; faults: ReadonlyArray<string> };
+
 describe('the gate on a finished live batch', () => {
   const planned = ['a__t1', 'b__t1', 'c__t1'];
 
@@ -170,7 +183,7 @@ describe('the gate on a finished live batch', () => {
     readonly summary: string;
     readonly rows: string;
     readonly allowMissingUserKey?: boolean;
-  }): { exitCode: number; faults: ReadonlyArray<string> } => {
+  }): BatchFaults => {
     const dir = scratch();
 
     writeFileSync(join(dir, 'run.json'), batch.summary);
@@ -274,7 +287,11 @@ describe('the gate on a finished live batch', () => {
     const encode = () => rows.map(row => JSON.stringify(row)).join('\n') + '\n';
 
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([]);
-    rows[0]!.blocked = { reason: 'missing-credential', detail: 'OPENAI_API_KEY is not set.' };
+    const [firstRow] = rows;
+
+    if (firstRow === undefined) throw new Error('the plan has no rows');
+
+    firstRow.blocked = { reason: 'missing-credential', detail: 'OPENAI_API_KEY is not set.' };
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([
       'no row ran to a verdict: every variant is blocked, excluded or not run',
     ]);
@@ -913,9 +930,9 @@ describe('the consolidated provider and manifest coverage', () => {
   });
 
   test('the examples package exposes the root harness without moving it', () => {
-    const manifest = JSON.parse(
+    const manifest: { readonly scripts: Readonly<Record<string, string>> } = JSON.parse(
       readFileSync(join(repoRoot, 'ts/e2e-tests/examples/package.json'), 'utf8')
-    ) as { readonly scripts: Readonly<Record<string, string>> };
+    );
 
     expect(manifest.scripts['sweep']).toBe('node ../../../harness/run.mjs sweep');
     expect(manifest.scripts['provision']).toBe('node ../../../scripts/examples-provision.mjs');
@@ -1079,11 +1096,9 @@ describe('the upper bound a batch reports instead of its total', () => {
       ],
       { stdout: 'pipe', stderr: 'pipe' }
     );
+    const bound: { upper: number; unknown: number } = JSON.parse(ran.stdout.toString() || 'null');
 
-    return {
-      exitCode: ran.exitCode,
-      bound: JSON.parse(ran.stdout.toString() || 'null') as { upper: number; unknown: number },
-    };
+    return { exitCode: ran.exitCode, bound };
   };
 
   test.skipIf(jq === null)(

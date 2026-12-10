@@ -281,8 +281,12 @@ describe('defect groups', () => {
     ]);
 
     expect(unknown[0]).toMatchObject({ likelyOwner: 'SDK Python', severity: 'no-correct-answer' });
+    const [first] = rows;
+
+    if (first === undefined) throw new Error('the fixture has rows');
+
     expect(
-      firstFailureOf({ ...rows[0]!, turns: [], statusDetail: 'the judge could not label' })
+      firstFailureOf({ ...first, turns: [], statusDetail: 'the judge could not label' })
     ).toEqual({
       operation: 'no-graded-turn',
       turn: null,

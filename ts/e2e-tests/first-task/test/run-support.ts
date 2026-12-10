@@ -95,11 +95,14 @@ export const reindex = (root: string): void => {
   writeJson(join(root, INDEX_FILE), { format: firstTaskConfig.recording.format, bundles });
 };
 
+/** A fixtures directory and the one bundle it holds. */
+export type BundleCopy = { readonly root: string; readonly dir: string };
+
 /**
  * A private copy of a recorded bundle: `root` is a fixtures directory holding only it,
  * with an index that lists it.
  */
-export const copyBundle = (rowId: string): { readonly root: string; readonly dir: string } => {
+export const copyBundle = (rowId: string): BundleCopy => {
   const root = mkdtempSync(join(tmpdir(), 'first-task-fixtures-'));
   const dir = join(root, rowId);
 
@@ -108,7 +111,10 @@ export const copyBundle = (rowId: string): { readonly root: string; readonly dir
   return { root, dir };
 };
 
+/** A JSON file the suite wrote or recorded, in the shape the caller names. */
 export const readJson = <T = unknown>(file: string): T =>
+  // SAFETY: nothing here checks the shape; each caller names the shape of a bundle file the
+  // recorder or writeJson wrote, and a test fails on its own assertions when that shape is wrong.
   JSON.parse(readFileSync(file, 'utf8')) as T;
 
 export const writeJson = (file: string, value: unknown): void =>

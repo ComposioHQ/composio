@@ -254,7 +254,10 @@ const replay = (fixturesRoot: string) =>
   );
 
 /** A copy of the recorded fixtures directory, for one test to tamper with. */
-const copyFixtures = (): { readonly root: string; readonly dir: string } => {
+/** A private fixtures directory and the variant's bundle inside it. */
+type FixturesCopy = { readonly root: string; readonly dir: string };
+
+const copyFixtures = (): FixturesCopy => {
   const root = mkdtempSync(join(tmpdir(), 'first-task-cli-fixtures-'));
 
   cpSync(fixtures, root, { recursive: true });

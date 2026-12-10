@@ -64,10 +64,14 @@ const says = (text: string, stop: ModelTurn['stop'] = 'end'): ModelTurn => ({
   usage: { inputTokens: 100, outputTokens: 20 },
 });
 
+/** A scripted conversation and every input it was sent, in order. */
+type ScriptedConversation = {
+  readonly conversation: ModelConversation;
+  readonly inputs: Array<Input>;
+};
+
 /** A conversation that plays its script in order and records everything it is sent. */
-const scriptedConversation = (
-  script: ReadonlyArray<Scripted>
-): { readonly conversation: ModelConversation; readonly inputs: Array<Input> } => {
+const scriptedConversation = (script: ReadonlyArray<Scripted>): ScriptedConversation => {
   const inputs: Array<Input> = [];
 
   const next = (input: Input): Effect.Effect<ModelTurn, ModelError> =>
@@ -101,15 +105,18 @@ const scriptedConversation = (
   };
 };
 
+/** A stand-in SDK session and every tool call it executed, in order. */
+type RecordingSession = {
+  readonly session: JourneySession;
+  readonly executed: Array<readonly [string, JsonObject]>;
+};
+
 const session = (
   respond: (name: string, args: JsonObject) => SdkToolOutcome | SdkDriverError = () => ({
     content: '{"data":{"ok":true},"error":null}',
     successful: true,
   })
-): {
-  readonly session: JourneySession;
-  readonly executed: Array<readonly [string, JsonObject]>;
-} => {
+): RecordingSession => {
   const executed: Array<readonly [string, JsonObject]> = [];
 
   return {

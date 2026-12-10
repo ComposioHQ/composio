@@ -49,13 +49,13 @@ const failed = (turn: TurnVerdict): ReadonlyArray<string> =>
 const evidenceOf = (turn: TurnVerdict, id: string): string =>
   turn.checks.find(each => each.id === id)?.evidence ?? '';
 
-const thread = payloadValue('hnThread') as {
+const thread = payloadValue<{
   data: { results: Array<{ response: { data: Record<string, unknown> } }> };
-};
+}>('hnThread');
 const merek = thread.data.results[1]?.response.data ?? {};
-const docs = payloadValue('cloudflareCustomDomains') as {
+const docs = payloadValue<{
   data: { results: Array<{ response: { data: unknown } }> };
-};
+}>('cloudflareCustomDomains');
 
 type HostCall = readonly [name: string, args: Record<string, unknown>, result: string];
 

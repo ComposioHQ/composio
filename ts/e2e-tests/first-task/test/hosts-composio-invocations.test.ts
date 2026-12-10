@@ -15,18 +15,27 @@ import {
   simpleCommands,
 } from '../src/hosts/trace';
 
+type ToolEvent = Extract<TraceEvent, { type: 'tool' }>;
+
+/** How the suite records a shell call: blocked when it has no exit code, else by that code. */
+const outcomeOf = (exitCode: number | undefined): ToolEvent['outcome'] => {
+  if (exitCode === undefined) return 'blocked';
+
+  return exitCode === 0 ? 'executed' : 'error';
+};
+
 const shell = (
   turn: number,
   callId: string,
   command: string,
   exitCode: number | undefined
-): Extract<TraceEvent, { type: 'tool' }> => ({
+): ToolEvent => ({
   type: 'tool',
   turn,
   callId,
   name: 'shell',
   arguments: { command },
-  outcome: exitCode === undefined ? 'blocked' : exitCode === 0 ? 'executed' : 'error',
+  outcome: outcomeOf(exitCode),
   ...(exitCode !== undefined && { exitCode }),
   result: '',
   resultBytes: 0,

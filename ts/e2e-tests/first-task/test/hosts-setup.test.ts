@@ -25,7 +25,16 @@ import { type HostInventory, pluginSetupFault } from '../src/hosts/inventory';
 import { blockFromHostError } from '../src/run/classify';
 import type { HostError } from '../src/services';
 
-const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
+/** The configured host with this ID, failing the test file when the config has none. */
+const configuredHost = (id: HostConfig['id']): HostConfig => {
+  const host = firstTaskConfig.hosts.find(each => each.id === id);
+
+  if (host === undefined) throw new Error(`the config has no ${id} host`);
+
+  return host;
+};
+
+const claude = configuredHost('claude');
 const { installer, releaseTag } = firstTaskConfig.cli;
 const VERSION = releaseTag.replace(/^.*@/, '');
 const VARIANTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm'].map(

@@ -227,10 +227,11 @@ describe('a replay serves only what the manifest lists', () => {
       const cassette = readJson<{ interactions: Array<Interaction> }>(file);
       const first = cassette.interactions[0];
 
-      expect(first).toBeDefined();
+      if (first === undefined) throw new Error('the cassette has no interactions');
+
       const extra = `backend#${String(cassette.interactions.length).padStart(3, '0')}`;
 
-      cassette.interactions.push({ ...(first as Interaction), id: extra, path: '/api/v3.1/never' });
+      cassette.interactions.push({ ...first, id: extra, path: '/api/v3.1/never' });
       writeJson(file, cassette);
       reseal(dir);
 
@@ -676,10 +677,15 @@ interface Summary {
   rows: Array<{ rowId: string; status: string; blocked: string | null; statusDetail?: string }>;
 }
 
-const replayCli = (
-  copy: string,
-  args: ReadonlyArray<string>
-): { exitCode: number; stdout: string; stderr: string; summary: Summary } => {
+/** What the replay command did: its exit status, its output and the summary it printed. */
+interface CliRun {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  summary: Summary;
+}
+
+const replayCli = (copy: string, args: ReadonlyArray<string>): CliRun => {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       // The copy sits outside the repository, where a checkout SDK has no source to run.
@@ -691,13 +697,9 @@ const replayCli = (
     { cwd: copy, env, stdout: 'pipe', stderr: 'pipe' }
   );
   const stdout = done.stdout.toString();
+  const summary: Summary = JSON.parse(stdout);
 
-  return {
-    exitCode: done.exitCode,
-    stdout,
-    stderr: done.stderr.toString(),
-    summary: JSON.parse(stdout) as Summary,
-  };
+  return { exitCode: done.exitCode, stdout, stderr: done.stderr.toString(), summary };
 };
 
 describe('the command line in replay mode', () => {
@@ -780,9 +782,9 @@ describe('the command line in replay mode', () => {
       // A copy with no host bundle, so every host row is one with nothing recorded.
       const copy = packageCopy();
       const fixtures = join(copy, firstTaskConfig.recording.fixturesDir);
-      const index = JSON.parse(readFileSync(join(fixtures, INDEX_FILE), 'utf8')) as {
-        bundles: Array<unknown>;
-      };
+      const index: { bundles: Array<unknown> } = JSON.parse(
+        readFileSync(join(fixtures, INDEX_FILE), 'utf8')
+      );
 
       index.bundles = index.bundles.filter(entry => !JSON.stringify(entry).includes('__host-'));
 

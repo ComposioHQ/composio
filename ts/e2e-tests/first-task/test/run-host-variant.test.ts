@@ -94,7 +94,7 @@ const rowOf = (host: FixtureHost, outcome: Effect.Effect<HostRun, HostError>): P
   );
 
 /** What the runner reports about the condition of a Claude Code plugin variant. */
-const pluginArtifacts = (loaded: string): Record<string, string> => ({
+const pluginArtifacts = (loaded: string) => ({
   host: 'claude',
   condition: 'plugin',
   [CONDITION_ARTIFACTS.pluginId]: 'composio@composio',

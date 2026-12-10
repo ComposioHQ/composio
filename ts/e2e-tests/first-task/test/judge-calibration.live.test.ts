@@ -141,7 +141,7 @@ if (!loaded.ok) {
       console.log(report);
       expect(ungraded).toEqual([]);
       expect(
-        authored.filter(row => !agrees(row)).map(row => [row.id, row.decisiveDisagreements])
+        authored.flatMap(row => (agrees(row) ? [] : [[row.id, row.decisiveDisagreements]]))
       ).toEqual([]);
     },
     600_000

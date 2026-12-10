@@ -567,6 +567,8 @@ describe('record through the suite scanner', () => {
           sanitize: cassetteSanitizer,
         }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
         const list = yield* send('GET', `${recorder.baseUrl}/api/v3.1/org/list`);
+        // SAFETY: the upstream stand-in above answers /org/list with a JSON object that holds
+        // user_id, and the recorder relays that body unchanged.
         const echoed = String((list.json as { user_id: string }).user_id);
         const query = `?user_ids=${encodeURIComponent(echoed)}`;
         const session = yield* send('POST', `${recorder.baseUrl}${SESSION}${query}`, {
@@ -630,11 +632,18 @@ describe('record through the suite scanner', () => {
           const unknownOrg =
             (orgHeader !== null && !realIds.has(orgHeader)) ||
             (pathOrg !== undefined && !realIds.has(pathOrg));
-          const [status, body] = path.endsWith('/org/list')
-            ? [200, { organizations: orgs }]
-            : unknownOrg
-              ? [401, { error: { code: 902, message: 'Invalid user API key' } }]
-              : [200, { ok: true }];
+
+          const reply = () => {
+            if (path.endsWith('/org/list')) return [200, { organizations: orgs }] as const;
+
+            if (unknownOrg) {
+              return [401, { error: { code: 902, message: 'Invalid user API key' } }] as const;
+            }
+
+            return [200, { ok: true }] as const;
+          };
+
+          const [status, body] = reply();
 
           return Effect.succeed(
             HttpClientResponse.fromWeb(
@@ -652,6 +661,8 @@ describe('record through the suite scanner', () => {
           sanitize: cassetteSanitizer,
         }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
         const list = yield* send('GET', `${recorder.baseUrl}/api/v3.1/org/list`);
+        // SAFETY: the upstream stand-in above answers /org/list with `{ organizations: orgs }`,
+        // and the recorder relays that body unchanged.
         const [first, second] = (list.json as { organizations: Array<{ id: string }> })
           .organizations;
         const info = yield* send('GET', `${recorder.baseUrl}/api/v3.1/auth/session/info`, {

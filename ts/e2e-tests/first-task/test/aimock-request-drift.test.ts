@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Effect, FileSystem, type Path } from 'effect';
 import type { Provider } from '../src/config';
+import type { JsonObject } from '../src/domain';
 import { replayProblems, type ReplayReport, startRecording, startReplay } from '../src/llm/aimock';
 import { ModelClient } from '../src/services';
 import {
@@ -150,7 +151,7 @@ const toolRound = (provider: Provider) =>
  * The second request as a loop that lost the opening user message would send it: the same
  * system prompt, the same assistant message and the same last user message.
  */
-const withoutFirstUserMessage = (provider: Provider, body: any): unknown => {
+const withoutFirstUserMessage = (provider: Provider, body: any): JsonObject => {
   if (provider === 'anthropic') return { ...body, messages: body.messages.slice(1) };
 
   if (provider === 'openai') {
@@ -171,7 +172,7 @@ const withoutFirstUserMessage = (provider: Provider, body: any): unknown => {
 };
 
 /** The second request with the first answer echoed as other text than the model gave. */
-const withOtherAnswerText = (provider: Provider, body: any): unknown => {
+const withOtherAnswerText = (provider: Provider, body: any): JsonObject => {
   const text = 'three';
 
   if (provider === 'anthropic') {
@@ -206,7 +207,7 @@ const withOtherAnswerText = (provider: Provider, body: any): unknown => {
 };
 
 /** The tool round with the echoed call asking for another rank than the model did. */
-const withOtherCallArguments = (body: any): unknown => ({
+const withOtherCallArguments = (body: any): JsonObject => ({
   ...body,
   messages: body.messages.map((message: any) =>
     message.role === 'assistant'
@@ -259,7 +260,7 @@ const play = (
   provider: Provider,
   respond: (request: StubRequest, index: number) => Response,
   conversation: (provider: Provider) => Effect.Effect<ReadonlyArray<string>, unknown, ModelClient>,
-  change: (body: unknown) => unknown
+  change: (body: unknown) => JsonObject
 ): Promise<Outcome> => {
   const started = startStub(respond);
 

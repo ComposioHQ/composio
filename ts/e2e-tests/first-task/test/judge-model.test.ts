@@ -54,9 +54,10 @@ const turn = (toolCalls: ModelTurn['toolCalls'], text = ''): ModelTurn => ({
   usage: { inputTokens: 900, outputTokens: 60 },
 });
 
-const clientReturning = (
-  response: ModelTurn | ModelError
-): { readonly client: ModelClientShape; readonly opened: Array<Opened> } => {
+/** A model client for the judge, and every conversation the judge opened with it. */
+type RecordingClient = { readonly client: ModelClientShape; readonly opened: Array<Opened> };
+
+const clientReturning = (response: ModelTurn | ModelError): RecordingClient => {
   const opened: Array<Opened> = [];
 
   return {

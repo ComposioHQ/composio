@@ -64,7 +64,7 @@ const normalizerOf = (run: Run): HostNormalizer => {
 type Message = { readonly role: string; readonly content: unknown; readonly tool_call_id?: string };
 
 /** Each host's request at its first tool round, as AIMock reduces it to Chat Completions form. */
-const shapes: Readonly<Record<string, (run: Run) => ReadonlyArray<Message>>> = {
+const shapes = {
   claude: run => [
     {
       role: 'system',
@@ -128,14 +128,10 @@ const shapes: Readonly<Record<string, (run: Run) => ReadonlyArray<Message>>> = {
     { role: 'assistant', content: null },
     { role: 'tool', tool_call_id: 'call_01', content: `wrote ${run.outside}/tmp/out.json` },
   ],
-};
+} satisfies Readonly<Record<string, (run: Run) => ReadonlyArray<Message>>>;
 
 describe('the host normalization of a turn key', () => {
-  test.each(Object.keys(shapes))('two runs of a %s variant reach the same key', host => {
-    const shape = shapes[host];
-
-    if (shape === undefined) throw new Error(host);
-
+  test.each(Object.entries(shapes))('two runs of a %s variant reach the same key', (_, shape) => {
     const [first, second] = runs.map(run => ({
       run,
       request: { model: 'm', messages: shape(run) },
@@ -186,15 +182,13 @@ describe('the host normalization of a turn key', () => {
     const base = pi(run);
 
     const changed = (index: number, patch: Partial<Message>) =>
-      base.map((message, at) => (at === index ? ({ ...message, ...patch } as Message) : message));
+      base.map((message, at): Message => (at === index ? { ...message, ...patch } : message));
 
     expect(base[3]?.role).toBe('tool');
     expect(key(changed(3, { content: 'drwxr-xr-x  17 user  staff  544 Dec  4 19:22 .' }))).toEqual(
       key(base)
     );
-    expect(key(changed(3, { tool_call_id: 'another-call' } as Partial<Message>))).not.toEqual(
-      key(base)
-    );
+    expect(key(changed(3, { tool_call_id: 'another-call' }))).not.toEqual(key(base));
     expect(
       key(changed(1, { content: 'Use Composio to fetch Hacker News item 8864.' }))
     ).not.toEqual(key(base));
