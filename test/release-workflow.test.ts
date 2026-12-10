@@ -335,7 +335,7 @@ if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-c
 
 if (
   packageJson.scripts?.['check:provider-compatibility'] !==
-  'tsx ts/scripts/check-provider-compatibility.ts'
+  'bun ts/scripts/check-provider-compatibility.ts'
 ) {
   throw new Error('check:provider-compatibility must use the packed consumer harness');
 }

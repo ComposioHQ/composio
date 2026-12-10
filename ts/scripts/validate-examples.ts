@@ -1,12 +1,11 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { Console, Effect, FileSystem, Option, Path } from 'effect';
 // TS7 (tsgo) ships no JS compiler API yet
 // (see: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#the-road-forward).
 // Use the TS6 alias for transpileModule for now.
 import ts from 'typescript6';
+import { exitWithFailure } from '../../scripts/lib/errors';
+import { runScript } from '../../scripts/lib/runtime';
 
-const repoRoot = process.cwd();
-const examplesRoot = path.join(repoRoot, 'ts', 'examples');
 const allowedSourceExtensions = new Set(['.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx', '.json']);
 
 type ValidationIssue = {
@@ -15,36 +14,30 @@ type ValidationIssue = {
   message: string;
 };
 
-const issues: ValidationIssue[] = [];
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const addIssue = (example: string, file: string, message: string) => {
-  issues.push({ example, file, message });
-};
+const collectFiles = (
+  dir: string
+): Effect.Effect<string[], unknown, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const entries = yield* fs.readDirectoryEntries(dir);
+    const files: string[] = [];
 
-const collectFiles = (dir: string): string[] => {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
 
-  return entries.flatMap(entry => {
-    const fullPath = path.join(dir, entry.name);
-
-    if (entry.isDirectory()) {
-      return collectFiles(fullPath);
+      files.push(...(entry.type === 'Directory' ? yield* collectFiles(fullPath) : [fullPath]));
     }
 
-    return [fullPath];
+    return files;
   });
-};
 
-const validatePackageJson = (exampleName: string, exampleDir: string) => {
-  const packageJsonPath = path.join(exampleDir, 'package.json');
-
-  if (!fs.existsSync(packageJsonPath)) {
-    addIssue(exampleName, packageJsonPath, 'Missing package.json');
-    return;
-  }
+const packageJsonIssues = (raw: string) => {
+  const messages: string[] = [];
 
   try {
-    const raw = fs.readFileSync(packageJsonPath, 'utf8');
     const pkg = JSON.parse(raw) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
@@ -54,15 +47,15 @@ const validatePackageJson = (exampleName: string, exampleDir: string) => {
     };
 
     if (!pkg.name?.endsWith('-example')) {
-      addIssue(exampleName, packageJsonPath, 'Package name should end with "-example"');
+      messages.push('Package name should end with "-example"');
     }
 
     if (pkg.private !== true) {
-      addIssue(exampleName, packageJsonPath, 'Examples must be marked private');
+      messages.push('Examples must be marked private');
     }
 
     if (!pkg.scripts || (!pkg.scripts.start && !pkg.scripts.dev)) {
-      addIssue(exampleName, packageJsonPath, 'Examples must expose a start or dev script');
+      messages.push('Examples must expose a start or dev script');
     }
 
     const allDeps = {
@@ -71,73 +64,54 @@ const validatePackageJson = (exampleName: string, exampleDir: string) => {
     };
 
     if (!Object.keys(allDeps).some(dep => dep.startsWith('@composio/'))) {
-      addIssue(
-        exampleName,
-        packageJsonPath,
-        'Examples must depend on at least one @composio package'
-      );
+      messages.push('Examples must depend on at least one @composio package');
     }
   } catch (error) {
-    addIssue(
-      exampleName,
-      packageJsonPath,
-      `Invalid package.json: ${error instanceof Error ? error.message : String(error)}`
-    );
+    messages.push(`Invalid package.json: ${errorMessage(error)}`);
   }
+
+  return messages;
 };
 
-const validateTsconfig = (exampleName: string, exampleDir: string) => {
-  const tsconfigPath = path.join(exampleDir, 'tsconfig.json');
-
-  if (!fs.existsSync(tsconfigPath)) {
-    addIssue(exampleName, tsconfigPath, 'Missing tsconfig.json');
-    return;
-  }
-
+const tsconfigIssues = (tsconfigPath: string, raw: string) => {
   try {
-    const raw = fs.readFileSync(tsconfigPath, 'utf8');
     const parsed = ts.parseConfigFileTextToJson(tsconfigPath, raw);
 
     if (parsed.error) {
       const message = ts.flattenDiagnosticMessageText(parsed.error.messageText, '\n');
 
-      addIssue(exampleName, tsconfigPath, `Invalid tsconfig.json: ${message}`);
-      return;
+      return [`Invalid tsconfig.json: ${message}`];
     }
 
     const config = parsed.config as { include?: string[] } | undefined;
 
     if (!Array.isArray(config?.include) || config.include.length === 0) {
-      addIssue(exampleName, tsconfigPath, 'tsconfig.json should define a non-empty include array');
+      return ['tsconfig.json should define a non-empty include array'];
     }
   } catch (error) {
-    addIssue(
-      exampleName,
-      tsconfigPath,
-      `Invalid tsconfig.json: ${error instanceof Error ? error.message : String(error)}`
-    );
+    return [`Invalid tsconfig.json: ${errorMessage(error)}`];
   }
+
+  return [];
 };
 
-const validateSourceFile = (exampleName: string, filePath: string) => {
-  const extension = path.extname(filePath);
-  const relativePath = path.relative(repoRoot, filePath);
-
+const sourceFileIssues = (
+  filePath: string,
+  relativePath: string,
+  extension: string,
+  sourceText: string
+): Array<{ file: string; message: string }> => {
   if (extension === '.json') {
     try {
-      JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      JSON.parse(sourceText);
     } catch (error) {
-      addIssue(
-        exampleName,
-        relativePath,
-        `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`
-      );
+      return [{ file: relativePath, message: `Invalid JSON: ${errorMessage(error)}` }];
     }
 
-    return;
+    return [];
   }
 
-  const sourceText = fs.readFileSync(filePath, 'utf8');
+  const issues: Array<{ file: string; message: string }> = [];
   const isTsFile = ['.ts', '.tsx', '.mts'].includes(extension);
   const scriptKind =
     extension === '.tsx'
@@ -174,57 +148,105 @@ const validateSourceFile = (exampleName: string, filePath: string) => {
         : undefined;
     const formattedLocation = location ? `:${location.line + 1}:${location.character + 1}` : '';
 
-    addIssue(exampleName, `${relativePath}${formattedLocation}`, `Syntax error: ${message}`);
+    issues.push({
+      file: `${relativePath}${formattedLocation}`,
+      message: `Syntax error: ${message}`,
+    });
   }
 
   if (isTsFile && sourceText.trim().length === 0) {
-    addIssue(exampleName, relativePath, 'Source file must not be empty');
+    issues.push({ file: relativePath, message: 'Source file must not be empty' });
   }
+
+  return issues;
 };
 
-const validateExample = (exampleDirName: string) => {
-  const exampleDir = path.join(examplesRoot, exampleDirName);
-  const srcDir = path.join(exampleDir, 'src');
+const main = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const repoRoot = path.resolve('.');
+  const examplesRoot = path.join(repoRoot, 'ts', 'examples');
+  const issues: ValidationIssue[] = [];
 
-  validatePackageJson(exampleDirName, exampleDir);
-  validateTsconfig(exampleDirName, exampleDir);
+  const addIssue = (example: string, file: string, message: string) => {
+    issues.push({ example, file, message });
+  };
 
-  if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
-    addIssue(exampleDirName, path.relative(repoRoot, srcDir), 'Missing src directory');
-    return;
+  const validateExample = (exampleDirName: string) =>
+    Effect.gen(function* () {
+      const exampleDir = path.join(examplesRoot, exampleDirName);
+      const srcDir = path.join(exampleDir, 'src');
+      const packageJsonPath = path.join(exampleDir, 'package.json');
+      const tsconfigPath = path.join(exampleDir, 'tsconfig.json');
+
+      if (!(yield* fs.exists(packageJsonPath))) {
+        addIssue(exampleDirName, packageJsonPath, 'Missing package.json');
+      } else {
+        for (const message of packageJsonIssues(yield* fs.readFileString(packageJsonPath))) {
+          addIssue(exampleDirName, packageJsonPath, message);
+        }
+      }
+
+      if (!(yield* fs.exists(tsconfigPath))) {
+        addIssue(exampleDirName, tsconfigPath, 'Missing tsconfig.json');
+      } else {
+        for (const message of tsconfigIssues(
+          tsconfigPath,
+          yield* fs.readFileString(tsconfigPath)
+        )) {
+          addIssue(exampleDirName, tsconfigPath, message);
+        }
+      }
+
+      const srcInfo = yield* fs.stat(srcDir).pipe(Effect.option);
+
+      if (Option.isNone(srcInfo) || srcInfo.value.type !== 'Directory') {
+        addIssue(exampleDirName, path.relative(repoRoot, srcDir), 'Missing src directory');
+        return;
+      }
+
+      const sourceFiles = (yield* collectFiles(srcDir)).filter(file =>
+        allowedSourceExtensions.has(path.extname(file))
+      );
+
+      if (sourceFiles.length === 0) {
+        addIssue(exampleDirName, path.relative(repoRoot, srcDir), 'No source files found');
+        return;
+      }
+
+      for (const filePath of sourceFiles) {
+        const relativePath = path.relative(repoRoot, filePath);
+
+        for (const issue of sourceFileIssues(
+          filePath,
+          relativePath,
+          path.extname(filePath),
+          yield* fs.readFileString(filePath)
+        )) {
+          addIssue(exampleDirName, issue.file, issue.message);
+        }
+      }
+    });
+
+  const exampleDirs = (yield* fs.readDirectoryEntries(examplesRoot))
+    .filter(entry => entry.type === 'Directory')
+    .map(entry => entry.name)
+    .sort();
+
+  for (const exampleDirName of exampleDirs) {
+    yield* validateExample(exampleDirName);
   }
 
-  const sourceFiles = collectFiles(srcDir).filter(file =>
-    allowedSourceExtensions.has(path.extname(file))
-  );
+  if (issues.length > 0) {
+    for (const issue of issues) {
+      yield* Console.error(`[${issue.example}] ${issue.file}: ${issue.message}`);
+    }
 
-  if (sourceFiles.length === 0) {
-    addIssue(exampleDirName, path.relative(repoRoot, srcDir), 'No source files found');
-    return;
+    yield* Console.error(`\nExample validation failed with ${issues.length} issue(s).`);
+    return yield* exitWithFailure;
   }
 
-  for (const filePath of sourceFiles) {
-    validateSourceFile(exampleDirName, filePath);
-  }
-};
+  yield* Console.log(`Validated ${exampleDirs.length} example packages.`);
+});
 
-const exampleDirs = fs
-  .readdirSync(examplesRoot, { withFileTypes: true })
-  .filter(entry => entry.isDirectory())
-  .map(entry => entry.name)
-  .sort();
-
-for (const exampleDirName of exampleDirs) {
-  validateExample(exampleDirName);
-}
-
-if (issues.length > 0) {
-  for (const issue of issues) {
-    console.error(`[${issue.example}] ${issue.file}: ${issue.message}`);
-  }
-
-  console.error(`\nExample validation failed with ${issues.length} issue(s).`);
-  process.exit(1);
-}
-
-console.log(`Validated ${exampleDirs.length} example packages.`);
+if (import.meta.main) runScript(main, { annotate: false, print: 'message' });

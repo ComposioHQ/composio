@@ -12,24 +12,23 @@
 // Run: bun run validate:skill-routing  (enforced in CI by
 // .github/workflows/agent-substrate.yml).
 
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
+import { Console, Effect, FileSystem, Path } from 'effect';
+import { exitWithFailure, fail } from '../../scripts/lib/errors';
+import { runScript } from '../../scripts/lib/runtime';
 
-const repoRoot = process.cwd();
-const skillsRoot = path.join(repoRoot, '.agents/skills');
+const readDescription = (skillsRoot: string, skillName: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const content = yield* fs.readFileString(path.join(skillsRoot, skillName, 'SKILL.md'));
+    const match = content.match(/^description:\s*(.*)$/m);
 
-const readDescription = (skillName: string) => {
-  const file = path.join(skillsRoot, skillName, 'SKILL.md');
-  const content = fs.readFileSync(file, 'utf8');
-  const match = content.match(/^description:\s*(.*)$/m);
+    if (!match) {
+      return yield* fail(`${skillName}: SKILL.md has no description`);
+    }
 
-  if (!match) {
-    throw new Error(`${skillName}: SKILL.md has no description`);
-  }
-
-  return match[1].replace(/^"(.*)"$/, '$1').trim();
-};
+    return match[1].replace(/^"(.*)"$/, '$1').trim();
+  });
 
 // Each probe: a representative task and the distinctive trigger phrases that
 // should make `expect` the obvious match. Phrases are matched case-insensitively
@@ -177,67 +176,75 @@ const probes = [
   },
 ];
 
-const skillNames = fs
-  .readdirSync(skillsRoot, { withFileTypes: true })
-  .filter(entry => entry.isDirectory())
-  .map(entry => entry.name)
-  .sort();
+const main = Effect.gen(function* () {
+  const skillsRoot = (yield* Path.Path).resolve('.agents/skills');
+  const skillNames = (yield* (yield* FileSystem.FileSystem).readDirectoryEntries(skillsRoot))
+    .filter(entry => entry.type === 'Directory')
+    .map(entry => entry.name)
+    .sort();
 
-const descriptions = new Map(skillNames.map(name => [name, readDescription(name).toLowerCase()]));
+  const descriptions = new Map<string, string>();
 
-const failures: string[] = [];
-
-// Coverage: every skill must have at least one probe so routing tracks the taxonomy.
-const covered = new Set(probes.map(probe => probe.expect));
-
-for (const name of skillNames) {
-  if (!covered.has(name)) {
-    failures.push(`skill "${name}" has no routing probe; add one to test-skill-routing.ts`);
-  }
-}
-
-for (const probe of probes) {
-  if (!descriptions.has(probe.expect)) {
-    failures.push(`probe "${probe.task}": expected skill "${probe.expect}" does not exist`);
-    continue;
+  for (const name of skillNames) {
+    descriptions.set(name, (yield* readDescription(skillsRoot, name)).toLowerCase());
   }
 
-  const scores = [...descriptions].map(([name, description]) => {
-    const score = probe.terms.reduce(
-      (total, term) => total + (description.includes(term.toLowerCase()) ? 1 : 0),
-      0
-    );
+  const failures: string[] = [];
 
-    return { name, score };
-  });
-  const maxScore = Math.max(...scores.map(entry => entry.score));
-  const winners = scores.filter(entry => entry.score === maxScore).map(entry => entry.name);
-  const expectScore = scores.find(entry => entry.name === probe.expect)?.score ?? 0;
+  // Coverage: every skill must have at least one probe so routing tracks the taxonomy.
+  const covered = new Set(probes.map(probe => probe.expect));
 
-  if (expectScore === 0) {
-    failures.push(
-      `probe "${probe.task}": expected "${probe.expect}" matched none of its trigger phrases (description drifted?)`
-    );
-  } else if (winners.length !== 1 || winners[0] !== probe.expect) {
-    const top = scores
-      .filter(entry => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 4)
-      .map(entry => `${entry.name}=${entry.score}`)
-      .join(', ');
-
-    failures.push(
-      `probe "${probe.task}": expected unique winner "${probe.expect}" (score ${expectScore}) but top was [${top}]`
-    );
+  for (const name of skillNames) {
+    if (!covered.has(name)) {
+      failures.push(`skill "${name}" has no routing probe; add one to test-skill-routing.ts`);
+    }
   }
-}
 
-if (failures.length > 0) {
-  console.error('Skill-routing smoke test failed:');
-  console.error(failures.map(failure => `- ${failure}`).join('\n'));
-  process.exit(1);
-}
+  for (const probe of probes) {
+    if (!descriptions.has(probe.expect)) {
+      failures.push(`probe "${probe.task}": expected skill "${probe.expect}" does not exist`);
+      continue;
+    }
 
-console.log(
-  `Skill-routing smoke test passed (${probes.length} probes over ${skillNames.length} skills).`
-);
+    const scores = [...descriptions].map(([name, description]) => {
+      const score = probe.terms.reduce(
+        (total, term) => total + (description.includes(term.toLowerCase()) ? 1 : 0),
+        0
+      );
+
+      return { name, score };
+    });
+    const maxScore = Math.max(...scores.map(entry => entry.score));
+    const winners = scores.filter(entry => entry.score === maxScore).map(entry => entry.name);
+    const expectScore = scores.find(entry => entry.name === probe.expect)?.score ?? 0;
+
+    if (expectScore === 0) {
+      failures.push(
+        `probe "${probe.task}": expected "${probe.expect}" matched none of its trigger phrases (description drifted?)`
+      );
+    } else if (winners.length !== 1 || winners[0] !== probe.expect) {
+      const top = scores
+        .filter(entry => entry.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4)
+        .map(entry => `${entry.name}=${entry.score}`)
+        .join(', ');
+
+      failures.push(
+        `probe "${probe.task}": expected unique winner "${probe.expect}" (score ${expectScore}) but top was [${top}]`
+      );
+    }
+  }
+
+  if (failures.length > 0) {
+    yield* Console.error('Skill-routing smoke test failed:');
+    yield* Console.error(failures.map(failure => `- ${failure}`).join('\n'));
+    return yield* exitWithFailure;
+  }
+
+  yield* Console.log(
+    `Skill-routing smoke test passed (${probes.length} probes over ${skillNames.length} skills).`
+  );
+});
+
+if (import.meta.main) runScript(main, { annotate: false, print: 'message' });

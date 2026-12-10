@@ -3,36 +3,57 @@
  * It reads the core package version from the core package's package.json file.
  */
 
-import fs from 'fs';
-import path from 'path';
+import { Console, Effect, FileSystem, Path, Schema } from 'effect';
+import { readJson } from '../../scripts/lib/files';
+import { runScript } from '../../scripts/lib/runtime';
 
-const corePkgPackageJson = path.resolve(__dirname, '../ts/packages/core', 'package.json');
-const corePkg = JSON.parse(fs.readFileSync(corePkgPackageJson, 'utf-8'));
-const coreVersion = corePkg.version;
+const Manifest = Schema.Record(Schema.String, Schema.Unknown);
+const PeerDependencies = Schema.Record(Schema.String, Schema.String);
+const CoreManifest = Schema.Struct({ version: Schema.String });
 
-// skip if the core package is rc, alpha or beta
-if (coreVersion.includes('rc') || coreVersion.includes('alpha') || coreVersion.includes('beta')) {
-  console.log(`✅ Current core version is ${coreVersion}`);
-  console.log(
-    '⚠️ Skipping update of peer dependencies for rc, alpha or beta versions of the core package'
+const main = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const corePkgPackageJson = path.resolve(
+    import.meta.dirname,
+    '../ts/packages/core',
+    'package.json'
   );
-  process.exit(0);
-}
+  const coreVersion = (yield* readJson(CoreManifest, corePkgPackageJson)).version;
 
-const providersDir = path.resolve(__dirname, '../packages/providers');
-const providerDirs = fs.readdirSync(providersDir).filter(name => {
-  const fullPath = path.resolve(providersDir, name);
+  // skip if the core package is rc, alpha or beta
+  if (coreVersion.includes('rc') || coreVersion.includes('alpha') || coreVersion.includes('beta')) {
+    yield* Console.log(`✅ Current core version is ${coreVersion}`);
+    yield* Console.log(
+      '⚠️ Skipping update of peer dependencies for rc, alpha or beta versions of the core package'
+    );
+    return;
+  }
 
-  return fs.existsSync(path.join(fullPath, 'package.json'));
+  const providersDir = path.resolve(import.meta.dirname, '../packages/providers');
+  const providerDirs: string[] = [];
+
+  for (const name of yield* fs.readDirectory(providersDir)) {
+    if (yield* fs.exists(path.join(path.resolve(providersDir, name), 'package.json')))
+      providerDirs.push(name);
+  }
+
+  for (const provider of providerDirs) {
+    const providerPackageJson = path.resolve(providersDir, provider, 'package.json');
+    const providerPkg = yield* readJson(Manifest, providerPackageJson);
+    const peerDependencies = {
+      ...(yield* Schema.decodeUnknownEffect(PeerDependencies)(providerPkg.peerDependencies)),
+      '@composio/core': `^${coreVersion}`,
+    };
+
+    yield* fs.writeFileString(
+      providerPackageJson,
+      JSON.stringify({ ...providerPkg, peerDependencies }, null, 2)
+    );
+    yield* Console.log(
+      `✅ Updated peer dependency for ${provider} from ${peerDependencies['@composio/core']} -> ^${coreVersion}`
+    );
+  }
 });
 
-for (const provider of providerDirs) {
-  const providerPackageJson = path.resolve(providersDir, provider, 'package.json');
-  const providerPkg = JSON.parse(fs.readFileSync(providerPackageJson, 'utf-8'));
-
-  providerPkg.peerDependencies['@composio/core'] = `^${coreVersion}`;
-  fs.writeFileSync(providerPackageJson, JSON.stringify(providerPkg, null, 2));
-  console.log(
-    `✅ Updated peer dependency for ${provider} from ${providerPkg.peerDependencies['@composio/core']} -> ^${coreVersion}`
-  );
-}
+if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
