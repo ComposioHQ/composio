@@ -54,7 +54,7 @@ export const runTarget: RunTarget = {
   })),
   userIdPrefix: firstTaskConfig.userIdPrefix,
   pythonVersion: firstTaskConfig.sdkRuntime.pythonVersion,
-  timeoutSeconds: firstTaskConfig.budget.cellWallTimeSeconds,
+  timeoutSeconds: firstTaskConfig.budget.variantWallTimeSeconds,
 };
 
 const fromEnv = (name: string): string | null => {
