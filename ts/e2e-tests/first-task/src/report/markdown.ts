@@ -972,6 +972,9 @@ const appendixEntry = (
     ...(row.status === 'stale' || row.status === 'excluded' || row.status === 'not-run'
       ? ['- Why: ' + tableText(whyNotExecuted(row))]
       : []),
+    ...(row.status === 'failed' && row.statusDetail !== undefined
+      ? ['- Detail: ' + tableText(row.statusDetail)]
+      : []),
     '- Funnel: ' +
       FUNNEL_STEPS.map(step => step.title.toLowerCase() + ' ' + yesNo(row.funnel[step.key])).join(
         ', '

@@ -392,7 +392,7 @@ describe('a bundle recorded from a failed live run', () => {
       expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('false');
       expect(row.turns.every(turn => turn.passed)).toBe(true);
       expect(failureOf(row)).toEqual({ step: null, turn: null, check: null });
-      expect(nextStepOf(row)).toContain('replay that disagrees with its recording');
+      expect(nextStepOf(row)).toContain('The replay disagrees with its recording');
       expect(reproducesLiveFailure(row)).toBe(false);
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: [] })).toHaveLength(1);
 

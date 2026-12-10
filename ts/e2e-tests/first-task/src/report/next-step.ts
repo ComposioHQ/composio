@@ -41,16 +41,26 @@ const NEXT_BY_STEP: Readonly<Record<string, string>> = {
   groundedAnswer: "Check the model or the prompt. Read the failed check's evidence and the trace.",
 };
 
+/** The replay runner's own reasons for failing a row whose recording it could not reproduce. */
+const REPLAY_DISAGREEMENT =
+  /the replay did not match its recording|the replayed verdict differs from the last live verdict/;
+
+const replayDisagrees = (row: Row): boolean =>
+  row.mode === 'replay' && REPLAY_DISAGREEMENT.test(row.statusDetail ?? '');
+
 /** The first thing to look at for a row that did not pass, or null for a pass. */
 export const nextStepOf = (row: Row): string | null => {
   switch (row.status) {
     case 'passed':
       return null;
     case 'failed': {
+      if (replayDisagrees(row)) {
+        return "The replay disagrees with its recording. Read the row's detail, and refresh the bundle if the recording is out of date.";
+      }
       const { step, check } = failureOf(row);
       if (step !== null) return NEXT_BY_STEP[step] ?? null;
       return check === null
-        ? "No graded check failed, so read the row's detail. A replay that disagrees with its recording fails this way, and its bundle needs a refresh."
+        ? "No graded check failed. Read the row's detail."
         : 'Read the case-specific check that failed and its evidence.';
     }
     case 'blocked':
