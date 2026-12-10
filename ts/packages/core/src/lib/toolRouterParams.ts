@@ -51,8 +51,10 @@ export const transformToolRouterToolsParams = (
           acc[key] = { enable: params[key] };
         } else if (typeof params[key] === 'object') {
           const parsedResult = ToolRouterConfigToolsSchema.safeParse(params[key]);
+
           if (parsedResult.success) {
             const data = parsedResult.data;
+
             if (Array.isArray(data)) {
               acc[key] = { enable: data };
             } else if ('enable' in data) {
@@ -61,6 +63,7 @@ export const transformToolRouterToolsParams = (
               acc[key] = { disable: data.disable, ...requireApprovalParam(data.requireApproval) };
             } else if ('tags' in data) {
               const tags = transformToolRouterTagsParams(data.tags);
+
               if (tags) {
                 acc[key] = { tags, ...requireApprovalParam(data.requireApproval) };
               }
@@ -73,10 +76,12 @@ export const transformToolRouterToolsParams = (
         } else {
           acc[key] = { enable: params[key] };
         }
+
         return acc;
       },
       {} as Record<string, SessionToolsEntry>
     );
+
     return result;
   }
 };
@@ -89,6 +94,7 @@ export const transformToolRouterTagsParams = (
   if (!params) {
     return undefined;
   }
+
   if (Array.isArray(params)) {
     return { enable: params };
   } else if (typeof params === 'object') {
@@ -118,6 +124,7 @@ export const transformToolRouterManageConnectionsParams = (
 
   // Parse the params using the zod schema for type safety
   const parsedResult = ToolRouterConfigManageConnectionsSchema.safeParse(params);
+
   if (!parsedResult.success) {
     throw new ValidationError('Failed to parse manage connections config', {
       cause: parsedResult.error,
@@ -125,6 +132,7 @@ export const transformToolRouterManageConnectionsParams = (
   }
 
   const config = parsedResult.data;
+
   return {
     enable: config.enable ?? true,
     callback_url: config.callbackUrl,
@@ -140,6 +148,7 @@ export const resolveToolRouterSandboxConfig = (
       'Pass either sandbox or workbench, not both. workbench is a backwards-compatible alias for sandbox.'
     );
   }
+
   return config.sandbox ?? config.workbench;
 };
 
@@ -169,6 +178,7 @@ export const resolveLocalToolsOptions = (
         : 'Pass either localTools or customTools, not both. customTools is a deprecated alias for localTools.'
     );
   }
+
   if (options?.localToolkits !== undefined && options.customToolkits !== undefined) {
     throw new ValidationError(
       source === 'create'
@@ -176,6 +186,7 @@ export const resolveLocalToolsOptions = (
         : 'Pass either localToolkits or customToolkits, not both. customToolkits is a deprecated alias for localToolkits.'
     );
   }
+
   return {
     tools: options?.localTools ?? options?.customTools,
     toolkits: options?.localToolkits ?? options?.customToolkits,
@@ -297,6 +308,7 @@ export const transformToolRouterInstantParams = (
   config: ToolRouterInstant
 ): NonNullable<SessionCreateParams['instant']> => {
   if (config === false) return false;
+
   return {
     ...(config.toolkits !== undefined && { toolkits: config.toolkits }),
     ...(config.tools !== undefined && { tools: config.tools }),
@@ -317,6 +329,7 @@ export const transformToolRouterUpdateManageConnectionsParams = (
   }
 
   const parsedResult = ToolRouterUpdateManageConnectionsSchema.safeParse(params);
+
   if (!parsedResult.success) {
     throw new ValidationError('Failed to parse manage connections config', {
       cause: parsedResult.error,
@@ -325,18 +338,23 @@ export const transformToolRouterUpdateManageConnectionsParams = (
 
   const config = parsedResult.data;
   const result: SessionPatchManageConnectionsBody = {};
+
   if (config.enable !== undefined) {
     result.enable = config.enable;
   }
+
   if (config.callbackUrl !== undefined) {
     result.callback_url = config.callbackUrl;
   }
+
   if (config.waitForConnections !== undefined) {
     result.enable_wait_for_connections = config.waitForConnections;
   }
+
   if (config.enableConnectionRemoval !== undefined) {
     result.enable_connection_removal = config.enableConnectionRemoval;
   }
+
   return result;
 };
 
@@ -344,24 +362,31 @@ const transformToolRouterUpdateExperimentalParams = (
   config: ToolRouterUpdateExperimentalConfig
 ): SessionPatchExperimentalBody => {
   const result: SessionPatchExperimentalBody = {};
+
   if (config.permissions !== undefined) {
     result.permissions = config.permissions;
   }
+
   if (config.linkUrlOverwrite !== undefined) {
     result.link_url_overwrite = config.linkUrlOverwrite;
   }
+
   if (config.fastMode !== undefined) {
     result.fast_mode = config.fastMode;
   }
+
   if (config.submitFeedback !== undefined) {
     result.submit_feedback = config.submitFeedback;
   }
+
   if (config.sessionConfigId !== undefined) {
     result.session_config_id = config.sessionConfigId;
   }
+
   if (config.noElicitationSupportFallback !== undefined) {
     result.no_elicitation_support_fallback = config.noElicitationSupportFallback;
   }
+
   return result;
 };
 
@@ -373,18 +398,23 @@ export const transformToolRouterUpdateSandboxParams = (
   params: Partial<ToolRouterSandboxConfig>
 ): NonNullable<SessionPatchParams['workbench']> => {
   const result: Record<string, unknown> = {};
+
   if (params.enable !== undefined) {
     result.enable = params.enable;
   }
+
   if (params.enableProxyExecution !== undefined) {
     result.enable_proxy_execution = params.enableProxyExecution;
   }
+
   if (params.autoOffloadThreshold !== undefined) {
     result.auto_offload_threshold = params.autoOffloadThreshold;
   }
+
   if (params.sandboxSize !== undefined) {
     result.sandbox_size = params.sandboxSize;
   }
+
   return result as NonNullable<SessionPatchParams['workbench']>;
 };
 
@@ -431,9 +461,11 @@ export const transformToolRouterToolkitsParams = (
   if ('enable' in params) {
     return { enable: params.enable, ...requireApprovalParam(params.requireApproval) };
   }
+
   if ('disable' in params) {
     return { disable: params.disable, ...requireApprovalParam(params.requireApproval) };
   }
+
   return { require_approval: params.requireApproval };
 };
 
@@ -453,60 +485,78 @@ export const transformToolRouterUpdateParams = (
     params.toolkits =
       config.toolkits === null ? null : transformToolRouterToolkitsParams(config.toolkits);
   }
+
   if (config.instant !== undefined) {
     params.instant = transformToolRouterInstantParams(config.instant);
   }
+
   if (config.tools !== undefined) {
     params.tools = config.tools === null ? null : transformToolRouterToolsParams(config.tools);
   }
+
   if (config.tags !== undefined) {
     params.tags = config.tags === null ? null : transformToolRouterTagsParams(config.tags);
   }
+
   if (config.authConfigs !== undefined) {
     params.auth_configs = config.authConfigs;
   }
+
   if (config.connectedAccounts !== undefined) {
     params.connected_accounts = config.connectedAccounts;
   }
+
   if (config.manageConnections !== undefined) {
     params.manage_connections =
       config.manageConnections === null
         ? null
         : transformToolRouterUpdateManageConnectionsParams(config.manageConnections);
   }
+
   const sandboxConfig = config.sandbox !== undefined ? config.sandbox : config.workbench;
+
   if (sandboxConfig !== undefined) {
     params.workbench =
       sandboxConfig === null ? null : transformToolRouterUpdateSandboxParams(sandboxConfig);
   }
+
   if (config.multiAccount !== undefined) {
     if (config.multiAccount === null) {
       params.multi_account = null;
     } else {
       const ma: SessionPatchMultiAccountBody = {};
+
       if (config.multiAccount.enable !== undefined) ma.enable = config.multiAccount.enable;
+
       if (config.multiAccount.maxAccountsPerToolkit !== undefined)
         ma.max_accounts_per_toolkit = config.multiAccount.maxAccountsPerToolkit;
+
       if (config.multiAccount.requireExplicitSelection !== undefined)
         ma.require_explicit_selection = config.multiAccount.requireExplicitSelection;
+
       params.multi_account = ma;
     }
   }
+
   if (config.proxyExecute !== undefined) {
     params.proxy_execute =
       config.proxyExecute === null
         ? null
         : transformToolRouterProxyExecuteParams(config.proxyExecute);
   }
+
   if (config.hooks !== undefined) {
     params.hooks = config.hooks === null ? null : transformToolRouterHooksParams(config.hooks);
   }
+
   if (config.preload !== undefined) {
     params.preload = config.preload;
   }
+
   if (config.search !== undefined) {
     params.search = config.search;
   }
+
   if (config.execute !== undefined) {
     params.execute =
       config.execute === null
@@ -515,6 +565,7 @@ export const transformToolRouterUpdateParams = (
           ? {}
           : { enable_multi_execute: config.execute.enableMultiExecute };
   }
+
   if (config.experimental !== undefined) {
     params.experimental =
       config.experimental === null

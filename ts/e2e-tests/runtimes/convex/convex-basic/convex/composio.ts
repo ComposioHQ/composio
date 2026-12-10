@@ -11,6 +11,7 @@ export const composio = new Composio(components.composio, {
   webhookSecret: process.env.COMPOSIO_WEBHOOK_SECRET,
   identify: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
+
     return identity ? { userId: identity.subject } : null;
   },
 });
@@ -43,6 +44,7 @@ export const createConnectLinkFor = internalAction({
         return composio.createConnectLink(ctx, { userId, toolkit: target.toolkit });
       default: {
         const unexpected: never = target;
+
         throw new Error(`Unexpected connect target: ${JSON.stringify(unexpected)}`);
       }
     }
@@ -79,8 +81,11 @@ export const runAgentTool = internalAction({
       ...(args.maxOutputChars !== undefined && { maxOutputChars: args.maxOutputChars }),
     });
     const tool = tools[args.toolSlug];
+
     if (!tool) throw new Error(`Missing tool ${args.toolSlug}`);
+
     const output = await tool.execute(args.input);
+
     return { toolNames: Object.keys(tools).sort(), outputJson: JSON.stringify(output) };
   },
 });

@@ -150,6 +150,7 @@ describe('CLI: composio dev connected-accounts whoami', () => {
         const error = yield* cli(['dev', 'connected-accounts', 'whoami', 'con_gmail_active']).pipe(
           Effect.flip
         );
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

@@ -13,6 +13,7 @@ test('basic', () => {
 
 test('with doc comment', () => {
   const decl = constDeclaration('B', A).setDocComment(docComment('Some important value'));
+
   expect(stringify(decl)).toMatchInlineSnapshot(`
     "/**
      * Some important value

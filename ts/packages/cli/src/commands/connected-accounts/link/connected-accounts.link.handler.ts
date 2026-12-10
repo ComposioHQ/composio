@@ -102,6 +102,7 @@ const consumerScope = (project: ResolvedCommandProject) =>
 /** The directory's project keys, or none when the directory is not initialized or unreadable. */
 const directoryProject = Effect.gen(function* () {
   const projectContext = yield* ProjectContext;
+
   return yield* projectContext.resolve.pipe(Effect.option, Effect.map(Option.flatten));
 });
 
@@ -189,6 +190,7 @@ const ensureAliasForAdditionalAccount = (params: {
     Option.isNone(params.alias) &&
     params.existingAccounts.length > 0 &&
     !params.existingAccounts.some(item => item.id === params.connectedAccountId);
+
   return blocked
     ? showExistingAccounts(params.ui, params.scopeDescription, params.existingAccounts)
     : Effect.void;
@@ -240,9 +242,11 @@ const pollUntilActive = (client: ComposioClientShape, connectedAccountId: string
             `Failed to fetch connected account "${connectedAccountId}".`
           )
         );
+
       if (account.status === 'ACTIVE') {
         return account;
       }
+
       return yield* new ConnectionPollingError({
         message: `Connection status is still '${account.status}', waiting for 'ACTIVE'`,
         connectedAccountId,
@@ -266,6 +270,7 @@ const waitForActiveConnection = (
       Option.liftThrowable((value: string) => new URL(value))(target.redirectUrl),
       parsed => parsed.protocol === 'https:' || parsed.protocol === 'http:'
     );
+
     if (!urlSchemeValid) {
       yield* ui.log.warn(`Redirect URL has an unexpected scheme: ${target.redirectUrl}`);
       yield* ui.log.info('Open the URL manually if you trust the source.');
@@ -339,6 +344,7 @@ const handleNoManagedAuth = (ui: TerminalUI, toolkitSlug: string, noBrowser: boo
             userApiKey,
             orgId: Option.getOrUndefined(userContext.data.orgId),
           }).pipe(Effect.option);
+
           yield* Effect.transposeOption(
             Option.map(sessionInfo, info =>
               linkApolloIdentityForAnalytics(info.org_member.id, userApiKey)
@@ -376,22 +382,23 @@ export const handleListConnectedAccounts = (params: ConnectedAccountsLinkParams)
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { tree } = yield* CommandSurface;
+
     if (Option.isNone(params.toolkit)) {
       return yield* Effect.fail(
         invalidOptionValueFor(tree)(LIST_REQUIRES_TOOLKIT_MESSAGE, '--list')
       );
     }
+
     if (Option.isSome(params.authConfig)) {
       return yield* Effect.fail(
         invalidOptionValueFor(tree)(LIST_WITH_AUTH_CONFIG_MESSAGE, '--list')
       );
     }
-    const toolkitSlug = params.toolkit.value;
 
+    const toolkitSlug = params.toolkit.value;
     const clientSingleton = yield* ComposioClientSingleton;
     const { userId: resolvedUserId, project: resolvedProject } = yield* actingUser();
     const client = yield* clientSingleton.getFor(projectScope(resolvedProject));
-
     const accounts = yield* ui.withSpinner(
       `Listing connected accounts for "${toolkitSlug}"...`,
       listAllConnectedAccounts(client, {
@@ -444,23 +451,25 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { tree, projectName } = yield* CommandSurface;
+
     // The dispatcher never gets here without --auth-config. This narrows it for direct callers.
     if (Option.isNone(params.authConfig)) {
       return yield* Effect.fail(
         invalidOptionValueFor(tree)(missingArgumentMessage(tree), '--auth-config')
       );
     }
-    const authConfigId = params.authConfig.value;
 
+    const authConfigId = params.authConfig.value;
     const clientSingleton = yield* ComposioClientSingleton;
+
     if (Option.isNone(projectName) && Option.isNone(yield* directoryProject)) {
       return yield* Effect.fail(
         invalidOptionValueFor(tree)(AUTH_CONFIG_SCOPE_MESSAGE, '--auth-config')
       );
     }
+
     const acting = yield* actingUser();
     const { userId: resolvedUserId, project: resolvedProject } = acting;
-
     const client = yield* clientSingleton.getFor(projectScope(resolvedProject));
     const normalizedAlias = yield* resolveNormalizedAliasOption(params.alias, tree);
     const existingAccounts = yield* existingAccountsForHints({
@@ -468,6 +477,7 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
       userId: resolvedUserId,
       authConfigId,
     });
+
     yield* ensureAliasIsAvailable({
       ui,
       alias: normalizedAlias,
@@ -494,7 +504,6 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
           )
         )
       );
-
     const target = yield* validateLinkResponse(ui, link);
 
     yield* ensureAliasForAdditionalAccount({
@@ -524,14 +533,15 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { tree } = yield* CommandSurface;
+
     // The dispatcher never gets here without a toolkit. This narrows it for direct callers.
     if (Option.isNone(params.toolkit)) {
       return yield* Effect.fail(
         invalidOptionValueFor(tree)(missingArgumentMessage(tree), '<toolkit>')
       );
     }
-    const toolkitSlug = params.toolkit.value;
 
+    const toolkitSlug = params.toolkit.value;
     const normalizedAlias = yield* resolveNormalizedAliasOption(params.alias, tree);
     const clientSingleton = yield* ComposioClientSingleton;
     const { userId: resolvedUserId, project: resolvedProject } = yield* actingUser();
@@ -541,6 +551,7 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
       userId: resolvedUserId,
       toolkitSlug,
     });
+
     yield* ensureAliasIsAvailable({
       ui,
       alias: normalizedAlias,
@@ -567,6 +578,7 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
             excludeConnectedAccountsForToolkits: [toolkitSlug],
             multiAccount: Option.isSome(normalizedAlias) ? { enable: true } : undefined,
           });
+
           return yield* client.toolRouter.session
             .link(sessionId, {
               toolkit: toolkitSlug,
@@ -588,6 +600,7 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
               yield* handleNoManagedAuth(ui, toolkitSlug, params.noBrowser);
               return Option.none();
             }
+
             yield* Effect.logDebug('Link error:', error);
             return yield* reportFailure(
               ui,
@@ -599,6 +612,7 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
         // On every outcome, a reported failure included.
         Effect.ensuring(invalidateConsumerConnectedToolkitsCache().pipe(Effect.ignore))
       );
+
     if (Option.isNone(linkOpt)) return;
 
     const target = yield* validateLinkResponse(ui, linkOpt.value);
@@ -642,7 +656,9 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
 const selectLinkFlow = (params: ConnectedAccountsLinkParams, tree: CommandTree) =>
   Effect.gen(function* () {
     yield* resolveNormalizedAliasOption(params.alias, tree);
+
     const select = (flow: LinkFlow) => Effect.succeed(flow);
+
     return yield* Match.value({
       tree,
       toolkit: Option.isSome(params.toolkit),
@@ -669,6 +685,7 @@ export const runConnectedAccountsLink = (params: ConnectedAccountsLinkParams) =>
   Effect.gen(function* () {
     const { tree } = yield* CommandSurface;
     const flow = yield* selectLinkFlow(params, tree);
+
     yield* Match.value(flow).pipe(
       Match.when('list', () => handleListConnectedAccounts(params)),
       Match.when('legacy', () => handleLegacyAuthConfigLink(params)),

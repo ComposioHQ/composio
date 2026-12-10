@@ -16,10 +16,7 @@ const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 
 // Coordinated workspace peers are tested with the candidate core artifact.
-const PROVIDER_CONTRACTS: Record<
-  string,
-  { agentic: boolean; exportName: string }
-> = {
+const PROVIDER_CONTRACTS: Record<string, { agentic: boolean; exportName: string }> = {
   '@composio/anthropic': {
     agentic: false,
     exportName: 'AnthropicProvider',
@@ -118,11 +115,13 @@ export type CliOptions = {
 async function readJsonFile<T>(filePath: string, schema: z.ZodType<T>): Promise<T> {
   const raw: unknown = JSON.parse(await readFile(filePath, 'utf8'));
   const result = schema.safeParse(raw);
+
   if (!result.success) {
     throw new Error(
       `Invalid JSON in ${path.relative(repoRoot, filePath)}: ${result.error.message}`
     );
   }
+
   return result.data;
 }
 
@@ -135,8 +134,10 @@ async function readInstalledPeerVersion(
   peerName: string
 ): Promise<string> {
   const manifestPath = installedPeerManifestPath(providerDirectory, peerName);
+
   try {
     const manifest = await readJsonFile(manifestPath, InstalledPackageManifestSchema);
+
     return manifest.version;
   } catch (error) {
     throw new Error(
@@ -156,6 +157,7 @@ export async function discoverProviderCases(): Promise<ProviderCompatibilityCase
 
     const directory = path.join(providersDir, entry.name);
     const manifestPath = path.join(directory, 'package.json');
+
     try {
       await access(manifestPath);
     } catch {
@@ -164,22 +166,28 @@ export async function discoverProviderCases(): Promise<ProviderCompatibilityCase
 
     const manifest = await readJsonFile(manifestPath, PackageManifestSchema);
     const coreRange = manifest.peerDependencies['@composio/core'];
+
     if (!coreRange) {
       throw new Error(`${manifest.name} must declare @composio/core as a peer dependency`);
     }
 
     const minimumCore = semver.minVersion(resolveCorePeerRange(coreRange, core.version));
+
     if (!minimumCore) {
       throw new Error(`${manifest.name} has an invalid @composio/core peer range: ${coreRange}`);
     }
+
     const contract = PROVIDER_CONTRACTS[manifest.name];
+
     if (!contract) {
       throw new Error(`${manifest.name} must define a packed consumer contract`);
     }
 
     const externalPeers: Record<string, string> = {};
+
     for (const peerName of Object.keys(manifest.peerDependencies).sort()) {
       if (peerName === '@composio/core') continue;
+
       externalPeers[peerName] = await readInstalledPeerVersion(directory, peerName);
     }
 
@@ -240,26 +248,33 @@ export function buildCompatibilityPlan(
 
 export function parseCliOptions(args: string[]): CliOptions {
   const lanes = new Set<'current' | 'minimum' | 'beta'>();
+
   let planOnly = false;
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
+
     if (argument === '--') {
       continue;
     }
+
     if (argument === '--plan') {
       planOnly = true;
       continue;
     }
+
     if (argument === '--lane') {
       const lane = args[index + 1];
+
       if (lane !== 'current' && lane !== 'minimum' && lane !== 'beta') {
         throw new Error('--lane must be current, minimum, or beta');
       }
+
       lanes.add(lane);
       index += 1;
       continue;
     }
+
     throw new Error(`Unknown argument: ${argument}`);
   }
 
@@ -274,7 +289,9 @@ export function parseCliOptions(args: string[]): CliOptions {
 
 function laneCategory(lane: CompatibilityLane): 'current' | 'minimum' | 'beta' {
   if (lane.id === 'workspace-current') return 'current';
+
   if (lane.id === 'workspace-major-prerelease') return 'beta';
+
   return 'minimum';
 }
 
@@ -301,6 +318,7 @@ function run(command: string, args: string[], cwd = repoRoot): string {
             ...lines.slice(-80),
           ].join('\n')
         : output;
+
     throw new Error(
       [`Command failed: ${command} ${args.join(' ')}`, relevantOutput].filter(Boolean).join('\n')
     );
@@ -328,9 +346,11 @@ async function packPackage(
     '--silent',
   ]);
   const tarballPath = path.join(artifactDirectory, packageTarballName(packageName, version));
+
   await access(tarballPath);
 
   const contents = run('tar', ['-tzf', tarballPath]);
+
   for (const requiredPath of [
     'package/package.json',
     'package/dist/index.mjs',
@@ -358,7 +378,6 @@ async function packWorkspaceArtifacts(
     PackageManifestSchema
   );
   const tarballs = new Map<string, string>();
-
   const jsonSchemaTarball = await packPackage(
     jsonSchemaToZodDir,
     jsonSchemaManifest.name,
@@ -371,6 +390,7 @@ async function packWorkspaceArtifacts(
     coreManifest.version,
     artifactDirectory
   );
+
   tarballs.set(
     coreManifest.name,
     await repackCoreTarball(packedCore, coreManifest.name, {
@@ -399,6 +419,7 @@ async function packWorkspaceArtifacts(
       path.join(provider.directory, 'package.json'),
       PackageManifestSchema
     );
+
     // A provider that imports the helper directly needs the workspace build too: the
     // registry copy of the same version may predate the entry point it imports.
     tarballs.set(
@@ -414,13 +435,20 @@ async function packWorkspaceArtifacts(
           })
         : packedProvider
     );
+
     if (provider.coordinatedCore) {
-      tarballs.set(`${provider.name}@prerelease`, await repackCoreTarball(packedProvider, provider.name, {
-        version: provider.version,
-        jsonSchemaTarball,
-        corePeerRange: `^${prereleaseVersion}`,
-        artifactDirectory: path.join(artifactDirectory, `provider-prerelease-${path.basename(provider.directory)}`),
-      }));
+      tarballs.set(
+        `${provider.name}@prerelease`,
+        await repackCoreTarball(packedProvider, provider.name, {
+          version: provider.version,
+          jsonSchemaTarball,
+          corePeerRange: `^${prereleaseVersion}`,
+          artifactDirectory: path.join(
+            artifactDirectory,
+            `provider-prerelease-${path.basename(provider.directory)}`
+          ),
+        })
+      );
     }
   }
 
@@ -430,49 +458,65 @@ async function packWorkspaceArtifacts(
 export async function repackCoreTarball(
   tarballPath: string,
   packageName: string,
-  options: { version: string; jsonSchemaTarball: string; artifactDirectory: string; corePeerRange?: string }
+  options: {
+    version: string;
+    jsonSchemaTarball: string;
+    artifactDirectory: string;
+    corePeerRange?: string;
+  }
 ): Promise<string> {
   // Consumers install core and providers only, so the unpublished workspace helper must reach
   // them through core's own dependency declaration. A release gate also cannot depend on a
   // prerelease that has not been published yet, so the same repack re-versions the exact
   // workspace tarball for the prerelease peer lane.
   const stagingDirectory = path.join(options.artifactDirectory, 'staging');
+
   await mkdir(stagingDirectory, { recursive: true });
   run('tar', ['-xzf', tarballPath, '-C', stagingDirectory]);
 
   const manifestPath = path.join(stagingDirectory, 'package/package.json');
   const manifest = await readJsonFile(manifestPath, PackageManifestSchema);
+
   if (!manifest.dependencies[JSON_SCHEMA_TO_ZOD]) {
     throw new Error(
       `${packageName} packed manifest must declare ${JSON_SCHEMA_TO_ZOD} as a dependency`
     );
   }
+
   manifest.version = options.version;
   manifest.dependencies[JSON_SCHEMA_TO_ZOD] = `file:${options.jsonSchemaTarball}`;
-  if (options.corePeerRange !== undefined) manifest.peerDependencies['@composio/core'] = options.corePeerRange;
+
+  if (options.corePeerRange !== undefined)
+    manifest.peerDependencies['@composio/core'] = options.corePeerRange;
+
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   const repackedTarball = path.join(
     options.artifactDirectory,
     packageTarballName(packageName, options.version)
   );
+
   run('tar', ['-czf', repackedTarball, '-C', stagingDirectory, 'package']);
   return repackedTarball;
 }
 
 function mergeExternalPeers(providers: ProviderCompatibilityCase[]): Record<string, string> {
   const peers: Record<string, string> = {};
+
   for (const provider of providers) {
     for (const [peerName, version] of Object.entries(provider.externalPeers)) {
       const existingVersion = peers[peerName];
+
       if (existingVersion && existingVersion !== version) {
         throw new Error(
           `${peerName} resolves to both ${existingVersion} and ${version} across provider fixtures`
         );
       }
+
       peers[peerName] = version;
     }
   }
+
   return peers;
 }
 
@@ -493,8 +537,14 @@ async function writeConsumerFixture(
   };
 
   for (const provider of providers) {
-    const tarball = tarballs.get(lane.core.kind === 'workspace-prerelease' && provider.coordinatedCore ? `${provider.name}@prerelease` : provider.name);
+    const tarball = tarballs.get(
+      lane.core.kind === 'workspace-prerelease' && provider.coordinatedCore
+        ? `${provider.name}@prerelease`
+        : provider.name
+    );
+
     if (!tarball) throw new Error(`Missing packed artifact for ${provider.name}`);
+
     dependencies[provider.name] = `file:${tarball}`;
   }
 
@@ -502,9 +552,11 @@ async function writeConsumerFixture(
     const coreTarball = tarballs.get(
       lane.core.kind === 'workspace' ? '@composio/core' : '@composio/core@prerelease'
     );
+
     if (!coreTarball) {
       throw new Error('Missing packed core workspace artifact');
     }
+
     dependencies['@composio/core'] = `file:${coreTarball}`;
   } else {
     dependencies['@composio/core'] = lane.core.specifier;
@@ -569,10 +621,13 @@ async function runLane(
 ): Promise<void> {
   const providers = lane.providerNames.map(name => {
     const provider = allProviders.find(candidate => candidate.name === name);
+
     if (!provider) throw new Error(`Unknown provider in compatibility plan: ${name}`);
+
     return provider;
   });
   const fixtureDirectory = path.join(runDirectory, lane.id);
+
   await mkdir(fixtureDirectory, { recursive: true });
   await writeConsumerFixture(fixtureDirectory, lane, providers, tarballs);
 
@@ -583,12 +638,14 @@ async function runLane(
     '--no-audit',
     '--no-fund',
   ];
+
   console.log(
     `${lane.id}: installing ${providers.length} packed provider package(s), lifecycle scripts: ${lane.lifecycleScripts}`
   );
   run(npmBin, installArgs, fixtureDirectory);
   run(path.join(fixtureDirectory, 'node_modules/.bin/tsc'), ['--noEmit'], fixtureDirectory);
   const result = run(process.execPath, ['index.mjs'], fixtureDirectory);
+
   console.log(result);
 }
 
@@ -612,6 +669,7 @@ async function main(): Promise<void> {
   const deferredFloorCorrections = providers.filter(
     provider => provider.advertisedMinimumCoreVersion !== provider.verifiedMinimumCoreVersion
   );
+
   if (deferredFloorCorrections.length > 0) {
     console.log(
       `Using verified core floors without changing published 0.x ranges: ${deferredFloorCorrections
@@ -624,8 +682,10 @@ async function main(): Promise<void> {
   }
 
   const runDirectory = await mkdtemp(path.join(tmpdir(), 'composio-provider-compatibility-'));
+
   try {
     const artifactDirectory = path.join(runDirectory, 'artifacts');
+
     await mkdir(artifactDirectory, { recursive: true });
     const tarballs = await packWorkspaceArtifacts(providers, artifactDirectory, prereleaseVersion);
 
@@ -633,20 +693,24 @@ async function main(): Promise<void> {
       `Checking ${providers.length} providers across ${plan.length} compatibility lanes...`
     );
     const failures: string[] = [];
+
     for (const lane of plan) {
       try {
         await runLane(lane, providers, tarballs, runDirectory);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+
         console.error(`${lane.id}: failed\n${message}`);
         failures.push(lane.id);
       }
     }
+
     if (failures.length > 0) {
       throw new Error(
         `Provider compatibility failed in ${failures.length} lane(s): ${failures.join(', ')}`
       );
     }
+
     console.log('Packed provider compatibility checks passed.');
   } finally {
     await rm(runDirectory, { recursive: true, force: true });
@@ -654,6 +718,7 @@ async function main(): Promise<void> {
 }
 
 const entrypoint = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : '';
+
 if (import.meta.url === entrypoint) {
   main().catch(error => {
     console.error(error instanceof Error ? error.message : String(error));

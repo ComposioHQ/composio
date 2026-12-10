@@ -28,8 +28,8 @@ catalogs:
       specifier: ^5.20261202.1
       version: 5.20261202.1
     '@composio/client':
-      specifier: 2.5.0
-      version: 2.5.0
+      specifier: 2.6.1
+      version: 2.6.1
     '@copilotkit/aimock':
       specifier: 1.49.1
       version: 1.49.1
@@ -45,6 +45,9 @@ catalogs:
     '@modelcontextprotocol/sdk':
       specifier: ^1.32.2
       version: 1.32.2
+    '@oxlint/plugins':
+      specifier: 1.96.0
+      version: 1.96.0
     '@types/bun':
       specifier: ^1.4.5
       version: 1.4.5
@@ -116,6 +119,7 @@ catalogs:
       version: 4.1.12
 
 overrides:
+  oxlint-plugin-anti-slop>@oxlint/plugins: 1.96.0
   cross-spawn@>=7.0.0 <7.1.2: '>=7.1.2 <8'
   ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
   uuid@>=9.0.0 <11.1.1: '>=11.1.1 <12'
@@ -147,6 +151,8 @@ overrides:
   hono@<4.13.18: '>=4.13.18 <5'
   undici@>=8.0.0 <8.12.4: '>=8.12.4 <9'
   typedoc>minimatch: 11.0.3
+
+packageExtensionsChecksum: sha256-9rkE1Ul61Rp7LEds5mOQQATdpLMu/ahWKZhurlli620=
 
 pnpmfileChecksum: sha256-X6eCJXmBNe7VV40iD0uZlsr4IMg+ZL/Qodvx5bNk4wI=
 
@@ -207,8 +213,11 @@ importers:
         specifier: ^3.1.1
         version: 3.1.1
       '@oxlint/plugins':
-        specifier: 1.96.0
+        specifier: 'catalog:'
         version: 1.96.0
+      '@stylistic/eslint-plugin':
+        specifier: 6.0.1
+        version: 6.0.1(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -227,6 +236,9 @@ importers:
       '@vitest/ui':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)
+      '@voila.dev/effect-bun-test':
+        specifier: 4.0.4
+        version: 4.0.4(@types/bun@1.4.5)(effect@4.2.0)
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -245,6 +257,9 @@ importers:
       oxlint:
         specifier: 1.96.0
         version: 1.96.0(oxlint-tsgolint@7.0.2009)
+      oxlint-plugin-anti-slop:
+        specifier: github:dmmulroy/anti-slop#63dbb09f73438e550a6991dc6d778f979ffbf183
+        version: https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183
       oxlint-plugin-eslint:
         specifier: 1.96.0
         version: 1.96.0
@@ -333,7 +348,7 @@ importers:
     devDependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
@@ -855,7 +870,7 @@ importers:
         version: link:../../packages/core
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
@@ -993,7 +1008,7 @@ importers:
         version: 3.7.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
@@ -1167,7 +1182,7 @@ importers:
         version: link:../../packages/providers/vercel
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.1.0(zod@4.6.7)
@@ -1220,10 +1235,10 @@ importers:
         version: link:../../packages/providers/openai-agents
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       '@openai/agents':
         specifier: ^0.21.0
-        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
@@ -1254,7 +1269,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1303,7 +1318,7 @@ importers:
         version: 1.8.6(@aws-sdk/credential-provider-node@3.972.87)(@langchain/core@1.5.2(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.10.0))(openai@7.69.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)
       '@openai/agents':
         specifier: ^0.21.0
-        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.1.0(zod@4.6.7)
@@ -1446,7 +1461,7 @@ importers:
         version: link:../../packages/providers/vercel
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.1.0(zod@4.6.7)
@@ -1499,7 +1514,7 @@ importers:
         version: link:../cli-keyring
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/core':
         specifier: workspace:*
         version: link:../core
@@ -1611,7 +1626,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1645,7 +1660,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -1852,7 +1867,7 @@ importers:
         version: link:../../core
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
-        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
@@ -2062,7 +2077,7 @@ importers:
         version: link:../../core
       '@openai/agents':
         specifier: ^0.21.0
-        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+        version: 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
@@ -2139,7 +2154,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.5.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -2789,8 +2804,8 @@ packages:
     resolution: {integrity: sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw==}
     engines: {node: '>=0.1.90'}
 
-  '@composio/client@2.5.0':
-    resolution: {integrity: sha512-gE0qQJU18Hd3UdS385epLxrdLz0p83c2K3rx0jhbf1/ftLWzJIk/Yo1Cr2TkLolaEClTKusru3OBcf5KQGuYvA==}
+  '@composio/client@2.6.1':
+    resolution: {integrity: sha512-Sy1qNY180bwoar0oq8ZENupM+lsBtJvIWt4of5zBl2vHWIEhEQKhlr1CLkW9D5+evlZl8i9maqX+VecsUGjzRg==}
     engines: {node: '>=22'}
     peerDependencies:
       effect: '*'
@@ -3407,6 +3422,15 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@eslint-community/eslint-utils@4.10.1':
+    resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+    peerDependencies:
+      eslint: ^6.0.0 || ^7.0.0 || >=8.0.0
+    peerDependenciesMeta:
+      eslint:
+        optional: true
 
   '@finom/zod-to-json-schema@3.24.11':
     resolution: {integrity: sha512-fL656yBPiWebtfGItvtXLWrFNGlF1NcDFS0WdMQXMs9LluVg0CfT5E2oXYp0pidl0vVG53XkW55ysijNkU5/hA==}
@@ -4900,6 +4924,18 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@stylistic/eslint-plugin@6.0.1':
+    resolution: {integrity: sha512-7nyi2RmGIuzBYGq5C8cFaoQsh+COfo6oHMWCygzg2iaqJJ4RDThaKCMYRkkOUAQWv80R7sbBbpuKZfulH7bFcw==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+    peerDependencies:
+      eslint: ^9.0.0 || ^10.0.0
+      oxlint: ^1.55.0
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+      oxlint:
+        optional: true
+
   '@turbo/darwin-64@2.11.13':
     resolution: {integrity: sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w==}
     cpu: [x64]
@@ -5026,6 +5062,14 @@ packages:
   '@typesafe-ai/sdk@0.7.0':
     resolution: {integrity: sha512-Yg3OZArCQMJx98ut8QVkhx3rFo9ON7pz8Hjzv8c3FGz69Sk8jYftLOlz+Wf6kq6jol/1m08aBnjRAzJr2x3GoQ==}
     engines: {node: '>=22'}
+
+  '@typescript-eslint/types@8.74.0':
+    resolution: {integrity: sha512-MpnMrJCVNpP1iVL8NiHkQZgQqIMBH5ewDGUPBh1pqQXwFtMFjsl1M03QcYPXmv6stCKEiF0PN7CGbU1ZbXFzEA==}
+    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@typescript-eslint/visitor-keys@8.74.0':
+    resolution: {integrity: sha512-XSZmOtMUbWCBIM+2BK134FyMFxmll1mW2mPLk/PSwYQYzGIPMgJAqL929U4qXVizLv7Xq5b7r41/o7Ombuwk0g==}
+    engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -5899,6 +5943,18 @@ packages:
   escape-string-regexp@5.0.0:
     resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
     engines: {node: '>=12'}
+
+  eslint-visitor-keys@3.4.3:
+    resolution: {integrity: sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
+  eslint-visitor-keys@5.0.1:
+    resolution: {integrity: sha512-tD40eHxA35h0PEIZNeIjkHoDR4YjjJp34biM0mDvplBe//mB+IHCqHDGV7pxF+7MklTvighcCPPZC7ynWyjdTA==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  espree@11.2.0:
+    resolution: {integrity: sha512-7p3DrVEIopW1B1avAGLuCSh1jubc01H2JHc8B4qqGblmg5gI9yumBgACjWo4JlIc04ufug4xJ3SQI8HkS/Rgzw==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
   esprima@4.0.1:
     resolution: {integrity: sha512-eGuFFw7Upda+g4p+QHvnW0RyTX/SVeJBDM/gCtMARO0cLuT2HcEKnTPvhjV6aGeqrCB/sbNop0Kszm0jsaWU4A==}
@@ -7084,6 +7140,10 @@ packages:
   ora@10.0.0:
     resolution: {integrity: sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==}
     engines: {node: '>=22'}
+
+  oxlint-plugin-anti-slop@https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183:
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183}
+    version: 0.1.2
 
   oxlint-plugin-eslint@1.96.0:
     resolution: {integrity: sha512-jonf/kI04NlzJdcV01WZmXlJG0kx4TkBDqOZbonv8hdf4J+ZrY9J19f4VcCqjnkvlbteuvZzNwwBL/Lx/3OOIg==}
@@ -8404,7 +8464,7 @@ snapshots:
   '@anthropic-ai/claude-agent-sdk@0.3.336(@anthropic-ai/sdk@1.17.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@anthropic-ai/sdk': 1.17.0(zod@4.6.7)
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
       '@anthropic-ai/claude-agent-sdk-darwin-arm64': 0.3.336
@@ -8950,7 +9010,7 @@ snapshots:
 
   '@colors/colors@1.6.1': {}
 
-  '@composio/client@2.5.0(effect@4.2.0)':
+  '@composio/client@2.6.1(effect@4.2.0)':
     optionalDependencies:
       effect: 4.2.0
 
@@ -9388,6 +9448,10 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@eslint-community/eslint-utils@4.10.1':
+    dependencies:
+      eslint-visitor-keys: 3.4.3
+
   '@finom/zod-to-json-schema@3.24.11(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
@@ -9438,7 +9502,7 @@ snapshots:
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       dockerode: 5.0.1(supports-color@10.2.2)
       express: 5.3.0
     transitivePeerDependencies:
@@ -9457,7 +9521,7 @@ snapshots:
       protobufjs: 7.6.5
       ws: 8.23.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -9470,7 +9534,7 @@ snapshots:
       protobufjs: 7.6.5
       ws: 8.23.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -9483,7 +9547,7 @@ snapshots:
       protobufjs: 7.6.5
       ws: 8.23.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -9496,7 +9560,7 @@ snapshots:
       protobufjs: 7.6.5
       ws: 8.23.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -9802,7 +9866,7 @@ snapshots:
 
   '@llamaindex/workflow-core@1.3.4(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(hono@4.13.23)(zod@4.6.7)':
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)
       hono: 4.13.23
       zod: 4.6.7
 
@@ -10043,7 +10107,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       ajv: 8.20.0
@@ -10054,7 +10118,7 @@ snapshots:
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0
-      express-rate-limit: 8.7.5(express@5.3.0)
+      express-rate-limit: 8.7.5(express@5.3.0)(supports-color@10.2.2)
       hono: 4.13.23
       jose: 6.2.18
       json-schema-typed: 8.0.2
@@ -10102,7 +10166,7 @@ snapshots:
 
   '@noble/hashes@2.4.0': {}
 
-  '@openai/agents-core@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)':
+  '@openai/agents-core@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       debug: 4.4.3(supports-color@10.2.2)
@@ -10121,7 +10185,7 @@ snapshots:
 
   '@openai/agents-openai@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       openai: 7.69.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
@@ -10135,7 +10199,7 @@ snapshots:
 
   '@openai/agents-realtime@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(zod@4.6.7)':
     dependencies:
-      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       '@types/ws': 8.18.2
       ws: 8.23.1
       zod: 4.6.7
@@ -10149,9 +10213,9 @@ snapshots:
       - undici
       - utf-8-validate
 
-  '@openai/agents@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)':
+  '@openai/agents@0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+      '@openai/agents-core': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       '@openai/agents-openai': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
       '@openai/agents-realtime': 0.21.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(zod@4.6.7)
       openai: 7.69.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
@@ -10790,6 +10854,16 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@stylistic/eslint-plugin@6.0.1(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))':
+    dependencies:
+      '@eslint-community/eslint-utils': 4.10.1
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/visitor-keys': 8.74.0
+      espree: 11.2.0
+      picomatch: 4.0.7
+    optionalDependencies:
+      oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)
+
   '@turbo/darwin-64@2.11.13':
     optional: true
 
@@ -10912,6 +10986,13 @@ snapshots:
     optional: true
 
   '@typesafe-ai/sdk@0.7.0': {}
+
+  '@typescript-eslint/types@8.74.0': {}
+
+  '@typescript-eslint/visitor-keys@8.74.0':
+    dependencies:
+      '@typescript-eslint/types': 8.74.0
+      eslint-visitor-keys: 5.0.1
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -11724,6 +11805,16 @@ snapshots:
 
   escape-string-regexp@5.0.0: {}
 
+  eslint-visitor-keys@3.4.3: {}
+
+  eslint-visitor-keys@5.0.1: {}
+
+  espree@11.2.0:
+    dependencies:
+      acorn: 8.19.0
+      acorn-jsx: 5.3.2(acorn@8.19.0)
+      eslint-visitor-keys: 5.0.1
+
   esprima@4.0.1: {}
 
   estree-util-attach-comments@3.0.0:
@@ -11810,7 +11901,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  express-rate-limit@8.7.5(express@5.3.0):
+  express-rate-limit@8.7.5(express@5.3.0)(supports-color@10.2.2):
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
       express: 5.3.0
@@ -13166,6 +13257,10 @@ snapshots:
       log-symbols: 7.0.1
       stdin-discarder: 0.3.2
       string-width: 8.3.0
+
+  oxlint-plugin-anti-slop@https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183:
+    dependencies:
+      '@oxlint/plugins': 1.96.0
 
   oxlint-plugin-eslint@1.96.0: {}
 

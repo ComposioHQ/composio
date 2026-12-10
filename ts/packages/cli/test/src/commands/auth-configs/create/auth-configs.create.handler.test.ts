@@ -112,11 +112,13 @@ describe('runAuthConfigsCreate', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       authConfigsData: { createResponse },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsCreate(params);
 
       expect(outputs).toEqual([JSON.stringify(createResponse, null, 2)]);
       const decoration = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(decoration).toContain('Auth config created.');
       expect(decoration).toContain('[New Auth Config]');
     }).pipe(Effect.provide(layer));
@@ -131,6 +133,7 @@ describe('runAuthConfigsCreate', () => {
       const { layer, outputs } = AuthConfigsHandlerTest({
         repository: { createAuthConfig: () => Effect.die('createAuthConfig must not be called') },
       });
+
       return Effect.gen(function* () {
         const failure = yield* runAuthConfigsCreate({
           ...params,
@@ -162,12 +165,13 @@ describe('runAuthConfigsCreate', () => {
         createAuthConfig: () => Effect.fail(notFoundError('Toolkit not found')),
       },
     });
+
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(runAuthConfigsCreate({ ...params, toolkit: 'nope' }));
-
       const stderr = (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join(
         '\n'
       );
+
       expect(stderr).toContain('Failed to create auth config.');
       expect(stderr).toContain(
         'Check available auth schemes for "nope":\n> composio dev toolkits info "nope"'

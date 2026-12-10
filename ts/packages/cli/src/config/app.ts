@@ -83,6 +83,10 @@ export const APP_CONFIG = {
   // Override the Composio agents service URL
   AGENTS_BASE_URL: optionalString('COMPOSIO_AGENTS_BASE_URL'),
 
+  // Override the decoupled skill manifest URL and A/B variant for skill installs
+  SKILL_MANIFEST_URL: optionalString('COMPOSIO_SKILL_MANIFEST_URL'),
+  SKILL_VARIANT: optionalString('COMPOSIO_SKILL_VARIANT'),
+
   // Sign forwarded trigger payloads with this secret
   WEBHOOK_SECRET: optionalString('COMPOSIO_WEBHOOK_SECRET'),
 

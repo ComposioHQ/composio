@@ -20,6 +20,7 @@ export const transformRawError =
         const { sources, location } = yield* getSourcesFromStack(maybeStack);
 
         let stack: string | undefined;
+
         if (maybeStack !== undefined) {
           stack = stripCwd === true ? stripCwdPath(maybeStack) : maybeStack;
         }

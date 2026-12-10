@@ -229,11 +229,13 @@ const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme
 
 export const clampSpinnerMessage = (columns: number, message: string): string => {
   const singleLine = message.replace(/\s*\r?\n\s*/g, ' ');
+
   if (singleLine.includes('\u001b')) {
     return singleLine; // truncating could split an ANSI escape sequence
   }
 
   const budget = Math.max(columns - SPINNER_RENDER_OVERHEAD, 1);
+
   if (stringWidth(singleLine) <= budget) {
     return singleLine;
   }
@@ -244,14 +246,18 @@ export const clampSpinnerMessage = (columns: number, message: string): string =>
   // reserved for the ellipsis.
   let clamped = '';
   let width = 0;
+
   for (const { segment } of graphemeSegmenter.segment(singleLine)) {
     const segmentWidth = stringWidth(segment);
+
     if (width + segmentWidth > budget - 1) {
       break;
     }
+
     clamped += segment;
     width += segmentWidth;
   }
+
   return `${clamped}…`;
 };
 
@@ -312,11 +318,13 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
     if (!canDecorate) {
       return Effect.void;
     }
+
     return Effect.sync(render);
   };
 
   // Done once the reader of stdout went away: nothing written after can reach it.
   const stdoutClosed = Deferred.makeUnsafe<void>();
+
   // A failed write reaches its callback and is also emitted as an `error` event, which crashes
   // the process when nothing listens. `writeStdout` reports every failure from the callback, and
   // listens only once it writes, so a process that never writes data keeps the default.
@@ -332,10 +340,12 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
       if (Deferred.isDoneUnsafe(stdoutClosed)) {
         return Effect.void;
       }
+
       if (!ignoringStdoutErrorEvents) {
         ignoringStdoutErrorEvents = true;
         streams.stdout.on('error', () => {});
       }
+
       return Effect.callback<void>(resume => {
         streams.stdout.write(chunk, error => {
           if (error === null || error === undefined) {
@@ -357,6 +367,7 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
     // grow beyond Clack's fixed width.
     const initialColumns = getColumns(stderr);
     const raw = p.spinner({ output: stderr });
+
     raw.start(clampSpinnerMessage(initialColumns, message));
     return {
       raw,
@@ -408,8 +419,10 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
             options: [...options],
             output: stderr,
           });
+
           // p.select returns Value | symbol (symbol on cancel)
           if (typeof result === 'symbol') return options[0].value;
+
           return result;
         },
         catch: cause => new TerminalPromptError({ message: 'Select prompt failed.', cause }),
@@ -428,7 +441,9 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
             initialValue: options?.defaultValue ?? true,
             output: stderr,
           });
+
           if (p.isCancel(result)) return false;
+
           return result;
         },
         catch: cause => new TerminalPromptError({ message: 'Confirm prompt failed.', cause }),
@@ -448,11 +463,13 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
             if (Exit.isSuccess(exit)) {
               let successMessage = message;
               const configuredSuccessMessage = options?.successMessage;
+
               if (typeof configuredSuccessMessage === 'function') {
                 successMessage = configuredSuccessMessage(exit.value);
               } else if (configuredSuccessMessage !== undefined) {
                 successMessage = configuredSuccessMessage;
               }
+
               spinner.raw.stop(successMessage);
             } else {
               spinner.raw.error(options?.errorMessage ?? message);
@@ -470,6 +487,7 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
         Effect.sync(() => {
           const spinner = startSpinner(message);
           const { handle, isStopped } = createClackSpinnerHandle(spinner, message);
+
           return { raw: spinner.raw, handle, isStopped };
         }),
         ({ handle }) => use(handle),

@@ -41,10 +41,10 @@ export async function startMockAgentsServer(options?: {
   const host = options?.host ?? '0.0.0.0';
   const port = options?.port ?? 0;
   const requests: string[] = [];
-
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
     const method = req.method ?? 'GET';
+
     requests.push(`${method} ${url.pathname}`);
 
     // agents.composio.dev surface
@@ -56,6 +56,7 @@ export async function startMockAgentsServer(options?: {
     if (method === 'GET' && url.pathname === '/api/whoami') {
       const authorized =
         req.headers.authorization === `Bearer ${AGENT_IDENTITY.composio_agent_key}`;
+
       sendJson(
         res,
         authorized ? 200 : 401,
@@ -64,13 +65,26 @@ export async function startMockAgentsServer(options?: {
       return;
     }
 
-    // Apollo surface used by the default login path
+    // Apollo surface used by the default login path. Like Apollo, it acknowledges the
+    // session's proof by echoing `code_challenge_method` when the request carried one.
     if (method === 'POST' && url.pathname === '/api/v3.1/cli/create-session') {
-      sendJson(res, 200, {
-        id: 'e2e00000-0000-4000-8000-000000000001',
-        code: 'E2E123',
-        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        status: 'pending',
+      let raw = '';
+      req.setEncoding('utf8');
+      req.on('data', (chunk: string) => {
+        raw += chunk;
+      });
+      req.on('end', () => {
+        const body = (raw === '' ? {} : JSON.parse(raw)) as { code_challenge_method?: unknown };
+
+        sendJson(res, 200, {
+          id: 'e2e00000-0000-4000-8000-000000000001',
+          code: 'E2E123',
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          status: 'pending',
+          ...(body.code_challenge_method === undefined
+            ? {}
+            : { code_challenge_method: body.code_challenge_method }),
+        });
       });
       return;
     }
@@ -108,6 +122,7 @@ export async function startMockAgentsServer(options?: {
   });
 
   const address = server.address();
+
   if (address === null || typeof address === 'string') {
     throw new Error('Failed to bind mock agents server to a TCP port');
   }
@@ -119,6 +134,7 @@ export async function startMockAgentsServer(options?: {
           reject(error);
           return;
         }
+
         resolve();
       });
     });

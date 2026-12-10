@@ -877,6 +877,300 @@
           "deprecated"
         ]
       },
+      "ProjectAPIKeySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The API key id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the key.",
+            "example": "epic_avatar"
+          },
+          "key_preview": {
+            "type": "string",
+            "description": "The masked key, for example `ak_**xyz1`. Composio stores only a hash of the key, so the full key cannot be retrieved: it is shown once, when the key is created. Regenerate the project API key if it is lost.",
+            "example": "ak_**xyz1"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the key was created, ISO 8601."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The email of the organization member who created the key."
+          },
+          "policy_mode": {
+            "type": "string",
+            "enum": [
+              "full",
+              "scoped",
+              "legacy_proxy_execute"
+            ],
+            "description": "What the key may do: `full`, `scoped` or `legacy_proxy_execute`. Get the key for its permissions."
+          },
+          "allowed_ip_count": {
+            "type": "integer",
+            "description": "How many addresses the key may be used from; 0 means any address. Get the key for the list."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_preview",
+          "created_at",
+          "created_by",
+          "policy_mode",
+          "allowed_ip_count"
+        ]
+      },
+      "ProjectAPIKeyList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectAPIKeySummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to read the next page; null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "ProjectAPIKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The API key id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the key.",
+            "example": "epic_avatar"
+          },
+          "key_preview": {
+            "type": "string",
+            "description": "The masked key, for example `ak_**xyz1`. Composio stores only a hash of the key, so the full key cannot be retrieved: it is shown once, when the key is created. Regenerate the project API key if it is lost.",
+            "example": "ak_**xyz1"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the key was created, ISO 8601."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The email of the organization member who created the key."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "scoped"
+                    ]
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "tools",
+                            "tool_execution",
+                            "proxy_execute",
+                            "session_management",
+                            "session_tool_execution",
+                            "legacy_mcp",
+                            "connected_accounts",
+                            "auth_configs",
+                            "toolkits",
+                            "triggers",
+                            "webhooks",
+                            "observability",
+                            "sessions"
+                          ]
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "read",
+                            "write",
+                            "read_write"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "preset",
+                        "access"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "permissions"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "legacy_proxy_execute"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            ],
+            "description": "What the key may do. `full` reaches every route a project API key may call. `scoped` grants an access level per permission preset, listing every preset. `legacy_proxy_execute` allows proxy execute only and can no longer be set."
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses the key may be used from; empty means any address."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_preview",
+          "created_at",
+          "created_by",
+          "policy",
+          "allowed_ips"
+        ]
+      },
+      "ProjectAPIKeyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A new name for the key."
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ip"
+            },
+            "description": "The IPv4 and IPv6 addresses the key may be used from, at most 1024. Replaces the whole list; an empty list lets the key be used from any address."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "scoped"
+                    ]
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "tools",
+                            "tool_execution",
+                            "proxy_execute",
+                            "session_management",
+                            "session_tool_execution",
+                            "legacy_mcp",
+                            "connected_accounts",
+                            "auth_configs",
+                            "toolkits",
+                            "triggers",
+                            "webhooks",
+                            "observability",
+                            "sessions"
+                          ]
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "read",
+                            "write",
+                            "read_write"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "preset",
+                        "access"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "permissions"
+                ]
+              }
+            ],
+            "description": "What the key may do: `{ \"mode\": \"full\" }`, or `{ \"mode\": \"scoped\", \"permissions\": [...] }`. Presets left out of `permissions` are set to `none`. The change applies to the next request the key makes."
+          }
+        },
+        "additionalProperties": false
+      },
       "ToolRouterSessionV31ConfigHistoryListResponse": {
         "type": "object",
         "properties": {
@@ -6489,6 +6783,957 @@
         "x-api-version": "3.1"
       }
     },
+    "/api/v3.1/org/owner/project/{nano_id}": {
+      "get": {
+        "summary": "Get project details by ID With Org Api key",
+        "description": "Returns a project of the organization with its masked API keys and its configuration: the branding of the hosted Connect Link page (display name, logo and theme), Instant Toolkits, file URL expiry, Zero Data Retention and two-factor setting. Use PATCH on this path to change the configuration.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getOrgOwnerProjectByNanoId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "Unique identifier (Nano ID) of the project",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "Unique identifier (Nano ID) of the project",
+            "name": "nano_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project, its API keys and its configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "projectId",
+                      "description": "Unique identifier for the project",
+                      "example": "pr_1a2b3c4d5e6f"
+                    },
+                    "org_id": {
+                      "type": "string",
+                      "format": "orgId",
+                      "description": "Identifier of the organization that owns this project",
+                      "example": "ok_1a2b3c4d5e6f"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Name of the project",
+                      "example": "My Awesome Project"
+                    },
+                    "email": {
+                      "type": "string",
+                      "description": "Email address associated with the project",
+                      "example": "project-123@composio.dev"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO timestamp when the project was created",
+                      "example": "2023-05-16T14:30:00.000Z"
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "description": "ISO timestamp when the project was last updated",
+                      "example": "2023-05-18T09:15:30.000Z"
+                    },
+                    "webhook_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uri",
+                      "description": "DEPRECATED: Use GET /api/v3/webhook_subscriptions instead. Legacy project-level webhook URL.",
+                      "example": "https://example.com/webhook",
+                      "deprecated": true
+                    },
+                    "event_webhook_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uri",
+                      "description": "DEPRECATED: No longer used.",
+                      "example": "https://example.com/events",
+                      "deprecated": true
+                    },
+                    "webhook_secret": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "DEPRECATED: Use GET /api/v3/webhook_subscriptions instead. Legacy project-level webhook secret.",
+                      "example": "whsec_abcdef123456789",
+                      "deprecated": true
+                    },
+                    "triggers_enabled": {
+                      "type": "boolean",
+                      "description": "Whether triggers are enabled for this project",
+                      "example": true
+                    },
+                    "last_subscribed_at": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "ISO timestamp when the project last subscribed to updates",
+                      "example": "2023-05-17T10:00:00.000Z"
+                    },
+                    "is_new_webhook": {
+                      "type": "boolean",
+                      "description": "Deprecated: Please refer to webhook_version instead. True indicates if the webhook configuration is using the previous new format (V2). False indicates the oldest format (V1)",
+                      "example": true,
+                      "deprecated": true
+                    },
+                    "webhook_version": {
+                      "type": "string",
+                      "enum": [
+                        "V1",
+                        "V2",
+                        "V3"
+                      ],
+                      "description": "Payload format version for Pusher real-time events only. For webhook configuration, use GET /api/v3/webhook_subscriptions.",
+                      "example": "V2"
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "description": "Whether this project has been deleted",
+                      "example": false
+                    },
+                    "api_keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Unique identifier for the API key",
+                            "example": "01H4DKRF5SMP7NQCA3BWT0JYB6"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "User-defined name for the API key",
+                            "example": "Production Server Key"
+                          },
+                          "key": {
+                            "type": "string",
+                            "description": "Masked API key value",
+                            "example": "ak_**6j0z"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601 timestamp when the API key was created",
+                            "example": "2023-07-15T14:30:00.000Z"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "key",
+                          "created_at"
+                        ]
+                      },
+                      "description": "Array of API keys for the project, including their properties"
+                    },
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "display_name": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "App name shown to end users on the hosted Connect Link page, or null when Composio is shown."
+                        },
+                        "logo_url": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Logo shown to end users on the hosted Connect Link page, or null when the Composio logo is shown."
+                        },
+                        "theme": {
+                          "type": "object",
+                          "nullable": true,
+                          "additionalProperties": {},
+                          "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan. Null when none is set."
+                        },
+                        "enable_instant": {
+                          "type": "boolean",
+                          "description": "Whether Instant Toolkits are enabled for this project."
+                        },
+                        "signed_url_file_expiry_in_seconds": {
+                          "type": "number",
+                          "description": "How long presigned download URLs for tool-execution files stay valid, in seconds."
+                        },
+                        "zdr_enabled": {
+                          "type": "boolean",
+                          "description": "Whether Zero Data Retention is enabled for this project."
+                        },
+                        "is_2FA_enabled": {
+                          "type": "boolean",
+                          "description": "Whether connecting an account asks the user for a second factor."
+                        }
+                      },
+                      "required": [
+                        "display_name",
+                        "logo_url",
+                        "theme",
+                        "enable_instant",
+                        "signed_url_file_expiry_in_seconds",
+                        "zdr_enabled",
+                        "is_2FA_enabled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "org_id",
+                    "name",
+                    "email",
+                    "created_at",
+                    "updated_at",
+                    "webhook_url",
+                    "event_webhook_url",
+                    "webhook_secret",
+                    "webhook_version",
+                    "deleted",
+                    "api_keys",
+                    "config"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request. This may occur if the project ID format is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      },
+      "patch": {
+        "summary": "Update project configuration",
+        "description": "Updates a project's configuration and returns it as saved. Omitted fields stay as they are; null clears `display_name`, `logo_url` or `theme`. The body must set at least one field. Only an org admin's key may update a project.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "patchOrgOwnerProjectByNanoId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "Unique identifier (Nano ID) of the project",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "Unique identifier (Nano ID) of the project",
+            "name": "nano_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "display_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 75,
+                        "description": "App name shown to end users on the hosted Connect Link page, up to 75 characters. Null clears it, so the page shows Composio."
+                      },
+                      "logo_url": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              ""
+                            ]
+                          },
+                          {
+                            "nullable": true,
+                            "type": "object"
+                          }
+                        ],
+                        "description": "Publicly reachable https URL of the logo shown to end users on the hosted Connect Link page. Null or an empty string clears it, so the page shows the Composio logo."
+                      },
+                      "enable_instant": {
+                        "type": "boolean",
+                        "description": "Whether tools may use Composio instant accounts when the user has no connection of their own."
+                      },
+                      "signed_url_file_expiry_in_seconds": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 86400,
+                        "description": "How long presigned download URLs for tool-execution files stay valid, in seconds."
+                      },
+                      "theme": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {},
+                        "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan. Replaces the whole stored theme; null clears it."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "config"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The project configuration as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "display_name": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "App name shown to end users on the hosted Connect Link page, or null when Composio is shown."
+                        },
+                        "logo_url": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "Logo shown to end users on the hosted Connect Link page, or null when the Composio logo is shown."
+                        },
+                        "theme": {
+                          "type": "object",
+                          "nullable": true,
+                          "additionalProperties": {},
+                          "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan. Null when none is set."
+                        },
+                        "enable_instant": {
+                          "type": "boolean",
+                          "description": "Whether Instant Toolkits are enabled for this project."
+                        },
+                        "signed_url_file_expiry_in_seconds": {
+                          "type": "number",
+                          "description": "How long presigned download URLs for tool-execution files stay valid, in seconds."
+                        },
+                        "zdr_enabled": {
+                          "type": "boolean",
+                          "description": "Whether Zero Data Retention is enabled for this project."
+                        },
+                        "is_2FA_enabled": {
+                          "type": "boolean",
+                          "description": "Whether connecting an account asks the user for a second factor."
+                        }
+                      },
+                      "required": [
+                        "display_name",
+                        "logo_url",
+                        "theme",
+                        "enable_instant",
+                        "signed_url_file_expiry_in_seconds",
+                        "zdr_enabled",
+                        "is_2FA_enabled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "config"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body sets no field, has an unknown field, or a value is invalid, such as a theme over 16384 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The org API key's owner is not an org admin, or the request sets a theme and the organization's plan does not include it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      },
+      "delete": {
+        "summary": "Delete a project",
+        "description": "Deletes a project within the organization by its unique identifier. This affects every resource belonging to the project, including its API keys, webhook configurations, and connected services. The action cannot be undone. Pass `?revoke_on_delete=true` to also revoke the upstream credentials of every connection in the project.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "deleteOrgOwnerProjectByNanoId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "Unique identifier (Nano ID) of the project",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "Unique identifier (Nano ID) of the project",
+            "name": "nano_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "boolean",
+              "nullable": true,
+              "default": false,
+              "description": "When `true`, the delete also starts a background job that revokes the upstream credentials of every connected account in scope, and the response carries a `revoke_job_id`. Defaults to `false`. Revocation is irreversible — recovering a deleted entity does not restore working credentials."
+            },
+            "required": false,
+            "description": "When `true`, the delete also starts a background job that revokes the upstream credentials of every connected account in scope, and the response carries a `revoke_job_id`. Defaults to `false`. Revocation is irreversible — recovering a deleted entity does not restore working credentials.",
+            "name": "revoke_on_delete",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project successfully deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ],
+                      "description": "Status indicating successful deletion",
+                      "example": "success"
+                    },
+                    "revoke_job_id": {
+                      "type": "string",
+                      "description": "Identifier of the background revoke job started for this delete. Present only when `revoke_on_delete=true`. Track the job and its per-connection results from the Composio dashboard — a programmatic endpoint to poll this job is not yet generally available.",
+                      "example": "oj_1a2b3c4d5e6f"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "description": "Response indicating successful project deletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request. The project ID may be invalid, or it is the last project of the organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. You do not have permission to delete this project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found. The specified project does not exist or has already been deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
+    "/api/v3.1/org/owner/project/{id}/api_keys": {
+      "get": {
+        "summary": "List a project's API keys",
+        "description": "Lists one page of the project's API keys, newest first. An org admin's key sees every key of the project; a developer's or viewer's key sees only the keys its owner created. Each key carries its policy mode and how many addresses its IP allowlist holds; get the key for its permissions and the full allowlist. The full key value is never returned: it is shown once, when the key is created. Pass `next_cursor` back as `cursor` for the next page.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getOrgOwnerProjectByIdApiKeys",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The `next_cursor` of the previous page; omit it for the first page."
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Keys per page."
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of API keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKeyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `cursor` or `limit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
+    "/api/v3.1/org/owner/project/{id}/api_keys/{api_key_id}": {
+      "get": {
+        "summary": "Get a project API key",
+        "description": "Returns one of the project's API keys with its policy and full IP allowlist. An org admin's key may read any key of the project; a developer's or viewer's key only the keys its owner created. The full key value cannot be retrieved: Composio stores only a hash and the masked `key_preview`, and shows the full key once, when it is created. Regenerate the project API key if it is lost.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getOrgOwnerProjectByIdApiKeysByApiKeyId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The API key id, as the list returns it."
+            },
+            "required": true,
+            "description": "The API key id, as the list returns it.",
+            "name": "api_key_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization, or it has no live API key with this id that the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      },
+      "patch": {
+        "summary": "Update a project API key",
+        "description": "Updates a project API key's name, IP allowlist or policy, and returns the key as updated. Every field is optional, but the body must contain at least one. `allowed_ips` replaces the whole list. The fields apply together or not at all, and take effect on the next request the key makes. An org admin's key may update any key of the project; a developer's key only the keys its owner created; a viewer's key none.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "patchOrgOwnerProjectByIdApiKeysByApiKeyId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The API key id, as the list returns it."
+            },
+            "required": true,
+            "description": "The API key id, as the list returns it.",
+            "name": "api_key_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectAPIKeyUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The API key as updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is empty or has an unknown field, an address is invalid, there are too many addresses, the name is reserved, or the policy cannot be set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The org API key's owner is a viewer, or the request sets a policy on a key of a consumer project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization, or it has no live API key with this id that the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
     "/api/v3.1/connected_accounts/{nanoid}/revoke": {
       "post": {
         "summary": "Revoke a connected account at the provider",
@@ -8468,6 +9713,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -23323,7 +24569,7 @@
                       "type": "string",
                       "format": "ip"
                     },
-                    "description": "IPv4 or IPv6 addresses allowed to use the project API key. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
+                    "description": "IPv4 or IPv6 addresses allowed to use the project API key, at most 1024. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
                     "example": [
                       "203.0.113.10"
                     ]
@@ -23416,7 +24662,7 @@
                       "theme": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Link-auth theme for the hosted connect page. Opaque to the API; the dashboard owns the token vocabulary and all value validation."
+                        "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan."
                       },
                       "enable_instant": {
                         "type": "boolean",
@@ -23728,349 +24974,6 @@
           },
           "401": {
             "description": "Unauthorized. Authentication is required or the provided credentials are invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error. An unexpected error occurred while processing the request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-api-version": "3.1"
-      }
-    },
-    "/api/v3.1/org/owner/project/{nano_id}": {
-      "get": {
-        "summary": "Get project details by ID With Org Api key",
-        "description": "Retrieves detailed information about a specific project using its unique identifier. This endpoint provides complete project configuration including webhook URLs, creation and update timestamps, and webhook secrets. Use this endpoint to inspect project settings or verify project configuration.",
-        "tags": [
-          "Projects"
-        ],
-        "operationId": "getOrgOwnerProjectByNanoId",
-        "security": [
-          {
-            "OrgApiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "projectId",
-              "description": "Unique identifier (Nano ID) of the project to retrieve",
-              "example": "pr_1a2b3c4d5e6f"
-            },
-            "required": true,
-            "description": "Unique identifier (Nano ID) of the project to retrieve",
-            "name": "nano_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Project retrieved successfully. Returns a complete project object with all configuration details and associated API keys.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "projectId",
-                      "description": "Unique identifier for the project",
-                      "example": "pr_1a2b3c4d5e6f"
-                    },
-                    "org_id": {
-                      "type": "string",
-                      "format": "orgId",
-                      "description": "Identifier of the organization that owns this project",
-                      "example": "ok_1a2b3c4d5e6f"
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "Name of the project",
-                      "example": "My Awesome Project"
-                    },
-                    "email": {
-                      "type": "string",
-                      "description": "Email address associated with the project",
-                      "example": "project-123@composio.dev"
-                    },
-                    "created_at": {
-                      "type": "string",
-                      "description": "ISO timestamp when the project was created",
-                      "example": "2023-05-16T14:30:00.000Z"
-                    },
-                    "updated_at": {
-                      "type": "string",
-                      "description": "ISO timestamp when the project was last updated",
-                      "example": "2023-05-18T09:15:30.000Z"
-                    },
-                    "webhook_url": {
-                      "type": "string",
-                      "nullable": true,
-                      "format": "uri",
-                      "description": "DEPRECATED: Use GET /api/v3/webhook_subscriptions instead. Legacy project-level webhook URL.",
-                      "example": "https://example.com/webhook",
-                      "deprecated": true
-                    },
-                    "event_webhook_url": {
-                      "type": "string",
-                      "nullable": true,
-                      "format": "uri",
-                      "description": "DEPRECATED: No longer used.",
-                      "example": "https://example.com/events",
-                      "deprecated": true
-                    },
-                    "webhook_secret": {
-                      "type": "string",
-                      "nullable": true,
-                      "description": "DEPRECATED: Use GET /api/v3/webhook_subscriptions instead. Legacy project-level webhook secret.",
-                      "example": "whsec_abcdef123456789",
-                      "deprecated": true
-                    },
-                    "triggers_enabled": {
-                      "type": "boolean",
-                      "description": "Whether triggers are enabled for this project",
-                      "example": true
-                    },
-                    "last_subscribed_at": {
-                      "type": "string",
-                      "nullable": true,
-                      "format": "date-time",
-                      "description": "ISO timestamp when the project last subscribed to updates",
-                      "example": "2023-05-17T10:00:00.000Z"
-                    },
-                    "is_new_webhook": {
-                      "type": "boolean",
-                      "description": "Deprecated: Please refer to webhook_version instead. True indicates if the webhook configuration is using the previous new format (V2). False indicates the oldest format (V1)",
-                      "example": true,
-                      "deprecated": true
-                    },
-                    "webhook_version": {
-                      "type": "string",
-                      "enum": [
-                        "V1",
-                        "V2",
-                        "V3"
-                      ],
-                      "description": "Payload format version for Pusher real-time events only. For webhook configuration, use GET /api/v3/webhook_subscriptions.",
-                      "example": "V2"
-                    },
-                    "deleted": {
-                      "type": "boolean",
-                      "description": "Whether this project has been deleted",
-                      "example": false
-                    },
-                    "api_keys": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "Unique identifier for the API key",
-                            "example": "01H4DKRF5SMP7NQCA3BWT0JYB6"
-                          },
-                          "name": {
-                            "type": "string",
-                            "description": "User-defined name for the API key",
-                            "example": "Production Server Key"
-                          },
-                          "key": {
-                            "type": "string",
-                            "description": "Masked API key value",
-                            "example": "ak_**6j0z"
-                          },
-                          "created_at": {
-                            "type": "string",
-                            "format": "date-time",
-                            "description": "ISO 8601 timestamp when the API key was created",
-                            "example": "2023-07-15T14:30:00.000Z"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "key",
-                          "created_at"
-                        ]
-                      },
-                      "description": "Array of API keys for the project, including their properties"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "org_id",
-                    "name",
-                    "email",
-                    "created_at",
-                    "updated_at",
-                    "webhook_url",
-                    "event_webhook_url",
-                    "webhook_secret",
-                    "webhook_version",
-                    "deleted",
-                    "api_keys"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request. This may occur if the project ID format is invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized. Authentication is required or the provided credentials are invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found. The specified project does not exist or you do not have access to it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error. An unexpected error occurred while processing the request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-api-version": "3.1"
-      },
-      "delete": {
-        "summary": "Delete a project",
-        "description": "Deletes a project within the organization by its unique identifier. This affects every resource belonging to the project, including its API keys, webhook configurations, and connected services. The action cannot be undone. Pass `?revoke_on_delete=true` to also revoke the upstream credentials of every connection in the project.",
-        "tags": [
-          "Projects"
-        ],
-        "operationId": "deleteOrgOwnerProjectByNanoId",
-        "security": [
-          {
-            "OrgApiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "projectId",
-              "description": "Unique identifier (Nano ID) of the project to delete",
-              "example": "pr_1a2b3c4d5e6f"
-            },
-            "required": true,
-            "description": "Unique identifier (Nano ID) of the project to delete",
-            "name": "nano_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "boolean",
-              "nullable": true,
-              "default": false,
-              "description": "When `true`, the delete also starts a background job that revokes the upstream credentials of every connected account in scope, and the response carries a `revoke_job_id`. Defaults to `false`. Revocation is irreversible — recovering a deleted entity does not restore working credentials."
-            },
-            "required": false,
-            "description": "When `true`, the delete also starts a background job that revokes the upstream credentials of every connected account in scope, and the response carries a `revoke_job_id`. Defaults to `false`. Revocation is irreversible — recovering a deleted entity does not restore working credentials.",
-            "name": "revoke_on_delete",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Project successfully deleted.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "success"
-                      ],
-                      "description": "Status indicating successful deletion",
-                      "example": "success"
-                    },
-                    "revoke_job_id": {
-                      "type": "string",
-                      "description": "Identifier of the background revoke job started for this delete. Present only when `revoke_on_delete=true`. Track the job and its per-connection results from the Composio dashboard — a programmatic endpoint to poll this job is not yet generally available.",
-                      "example": "oj_1a2b3c4d5e6f"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ],
-                  "description": "Response indicating successful project deletion"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request. The project ID may be invalid or in an incorrect format.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized. Authentication is required or the provided credentials are invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden. You do not have permission to delete this project.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found. The specified project does not exist or has already been deleted.",
             "content": {
               "application/json": {
                 "schema": {

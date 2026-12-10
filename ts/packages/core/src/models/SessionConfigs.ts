@@ -77,21 +77,26 @@ export class SessionConfigs {
     requestOptions?: ComposioRequestOptions
   ): Promise<SessionConfigListResponse> {
     const parsedParams = SessionConfigListParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse session config list params', {
         cause: parsedParams.error,
       });
     }
+
     const { search, ...query } = parsedParams.data;
+
     if (search !== undefined) {
       logger.warn(
         'sessionConfigs.list(): the Composio API no longer accepts `search`; the option is ignored.'
       );
     }
+
     const result = await withCancellation(
       () => this.client.sessionConfigs.list(query, requestOptions),
       requestOptions?.signal
     );
+
     return transformSessionConfigListResponse(result);
   }
 
@@ -116,10 +121,12 @@ export class SessionConfigs {
     if (id.trim() === '') {
       throw new ValidationError('Session config id must be a non-empty string');
     }
+
     const result = await withCancellation(
       () => this.client.sessionConfigs.retrieve(id, requestOptions),
       requestOptions?.signal
     );
+
     return transformSessionConfig(result);
   }
 }

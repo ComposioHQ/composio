@@ -14,11 +14,13 @@ const ORGANIZATIONS = [
 /** The `limit` of every `org.list` request the mock client served. */
 const recordLimits = () => {
   const limits: Array<unknown> = [];
+
   const onRequest = (request: MockAccountRequest) => {
     if (request.operation === 'org.list') {
       limits.push((request.params as { readonly limit?: number } | undefined)?.limit);
     }
   };
+
   return { limits, onRequest };
 };
 
@@ -27,12 +29,14 @@ describe('CLI: composio orgs list', () => {
     it.effect('[Then] fails with NotLoggedInError', () =>
       Effect.gen(function* () {
         const error = yield* cli(['orgs', 'list']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
   });
 
   const defaultLimit = recordLimits();
+
   layer(
     TestLive({
       fixture: LOGGED_IN_FIXTURE,
@@ -45,6 +49,7 @@ describe('CLI: composio orgs list', () => {
 
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
         const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
         expect(stdout).toEqual([
           JSON.stringify([
             { id: 'org_0', name: 'Other Org', is_selected_global_org: false },
@@ -63,6 +68,7 @@ describe('CLI: composio orgs list', () => {
   });
 
   const clamped = recordLimits();
+
   layer(
     TestLive({
       fixture: LOGGED_IN_FIXTURE,
@@ -88,6 +94,7 @@ describe('CLI: composio orgs list', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([]);
           expect(stderr).toContain('No organizations found.');
           expect(stderr).not.toContain(

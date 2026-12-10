@@ -100,27 +100,37 @@ const [command, ...rest] = process.argv.slice(2);
 
 if (command === 'report') {
   const [batch] = rest;
+
   if (!batch) fail('Usage: bun run eval.ts report <batch>');
+
   const { info, runs } = readBatch(batchDirectory(batch!));
+
   process.stdout.write(renderSummary(info, runs));
   process.exit(0);
 }
 
 if (command === 'keep') {
   const [batch, decision] = rest;
+
   if (!batch || !decision || !/^[a-z0-9][a-z0-9-]*$/.test(decision)) {
     fail('Usage: bun run eval.ts keep <batch> <decision-name>');
   }
+
   const source = batchDirectory(batch!);
   const { info } = readBatch(source);
   const target = join(HERE, 'evals', decision!, info.id);
+
   mkdirSync(target, { recursive: true });
+
   // The records and the summary, not the logs: they are large and hold every command's output.
   for (const name of ['batch.json', 'runs.jsonl', 'summary.md']) {
     const text = readFileSync(join(source, name), 'utf8');
+
     if (/sk-ant-|sk-journey-/.test(text)) fail(`${name} holds a key or a proxy token; not kept.`);
+
     writeFileSync(join(target, name), text);
   }
+
   console.log(`kept      ${relative(process.cwd(), target)}`);
   process.exit(0);
 }
@@ -136,11 +146,13 @@ if (command === 'compare') {
   });
   const [baseline, candidate] = positionals;
   const arm = z.enum(ARMS).safeParse(values.arm);
+
   if (!baseline || !candidate || !arm.success) {
     fail(
       'Usage: bun run eval.ts compare <baseline batch> <candidate batch> [--arm skill|no-skill]'
     );
   }
+
   process.stdout.write(
     renderComparison(readBatch(batchDirectory(baseline!)), readBatch(batchDirectory(candidate!)), {
       arm: arm.data!,
@@ -198,23 +210,30 @@ const parsed = Options.safeParse({
   concurrency: values.concurrency,
   label: values.label,
 });
+
 if (!parsed.success) {
   fail(`${z.prettifyError(parsed.error)}\n\nModels: ${ALLOWED_MODELS.join(', ')}`);
 }
+
 const options = parsed.data!;
 
 const named = values.journeys?.split(',').map(id => id.trim());
 const unknown = named?.filter(id => !JOURNEYS.some(journey => journey.id === id)) ?? [];
+
 if (unknown.length > 0) fail(`Unknown journeys: ${unknown.join(', ')}`);
+
 let journeys: ReadonlyArray<Journey> = JOURNEYS.filter(
   journey =>
     (named === undefined || named.includes(journey.id)) &&
     (options.split === 'all' || journey.split === options.split)
 );
+
 if (values.smoke) journeys = journeys.slice(0, 1);
+
 if (journeys.length === 0) fail('No journey matches.');
 
 const apiKey = process.env.ANTHROPIC_API_KEY;
+
 if (!apiKey && !values.dry) fail('ANTHROPIC_API_KEY is not set; nothing was started.');
 
 // What the batch measures. The CLI is the binary a journey container would
@@ -225,7 +244,9 @@ const binaries = await probe.exec('cd /usr/local/bin && sha256sum composio *.mjs
   cwd: '/',
 });
 await probe.stop();
+
 if (binaries.exitCode !== 0) fail(`Could not hash the CLI binary: ${binaries.stderr}`);
+
 const cliSha256 = binaries.stdout.split(' ')[0]!.trim();
 
 const agentVersion = options.agent === 'claude-code' ? CLAUDE_CODE_VERSION : 'loop';
@@ -260,6 +281,7 @@ interface Planned {
 const earlier = values.force ? new Map<string, RunRecord[]>() : previousRuns(RESULTS);
 const reused: RunRecord[] = [];
 const planned: Planned[] = [];
+
 for (const journey of journeys) {
   for (const arm of options.arms) {
     const print = fingerprint({
@@ -273,7 +295,9 @@ for (const journey of journeys) {
       cliSha256,
     });
     const available = (earlier.get(print) ?? []).slice(-options.runs);
+
     reused.push(...available.map((run, index) => ({ ...run, attempt: index + 1 })));
+
     for (let attempt = available.length + 1; attempt <= options.runs; attempt += 1) {
       planned.push({ journey, arm, attempt, fingerprint: print });
     }
@@ -287,9 +311,11 @@ console.log(`arms      ${options.arms.join(', ')}; ${options.runs} run(s) each`)
 console.log(
   `runs      ${planned.length} new, ${reused.length} reused; budget $${options.maxCostUsd}`
 );
+
 if (values.dry) {
   for (const run of planned)
     console.log(`  would run ${run.journey.id} ${run.arm} #${run.attempt}`);
+
   process.exit(0);
 }
 
@@ -298,6 +324,7 @@ mkdirSync(join(directory, 'logs'), { recursive: true });
 writeFileSync(join(directory, 'batch.json'), `${JSON.stringify(info, null, 2)}\n`);
 const record = (run: RunRecord) =>
   appendFileSync(join(directory, 'runs.jsonl'), `${JSON.stringify(run)}\n`);
+
 for (const run of reused) record(run);
 
 const proxy: ModelProxy = await startModelProxy({ apiKey: apiKey! });
@@ -312,9 +339,11 @@ process.on('SIGINT', () => {
 /** Nothing that could carry a credential is written. */
 const redact = (text: string): string => {
   const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
+
   if (cleaned.includes(apiKey!) || /sk-ant-/.test(cleaned)) {
     throw new Error('Refusing to write a log that contains an API key.');
   }
+
   return cleaned;
 };
 
@@ -345,14 +374,18 @@ const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => voi
 const runOne = async (plan: Planned): Promise<void> => {
   const name = `${plan.journey.id}.${plan.arm}.${plan.attempt}`;
   const remaining = options.maxCostUsd - spent;
+
   if (interrupted || remaining <= 0) {
     console.log(`  skipped ${name}: ${interrupted ? 'interrupted' : 'budget spent'}`);
     return;
   }
+
   const events: unknown[] = [];
   const started = Date.now();
   const refusedBefore = proxy.refused().length;
+
   let run: JourneyRun | undefined;
+
   try {
     run = await runJourneyWith(
       plan.journey,
@@ -366,6 +399,7 @@ const runOne = async (plan: Planned): Promise<void> => {
     const refused = proxy.refused().slice(refusedBefore);
     const infra = stop.startsWith('exited ') || refused.length > 0;
     const costUsd = run.usage?.costUsd ?? 0;
+
     spent += costUsd;
     const result: RunRecord = {
       journey: plan.journey.id,
@@ -394,6 +428,7 @@ const runOne = async (plan: Planned): Promise<void> => {
       durationMs: Date.now() - started,
       ...(infra ? { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` } : {}),
     };
+
     writeFileSync(
       join(directory, 'logs', `${name}.json`),
       redact(
@@ -410,6 +445,7 @@ const runOne = async (plan: Planned): Promise<void> => {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+
     record({
       journey: plan.journey.id,
       split: plan.journey.split,
@@ -434,6 +470,7 @@ const runOne = async (plan: Planned): Promise<void> => {
 
 try {
   const queue = [...planned];
+
   await Promise.all(
     Array.from({ length: Math.min(options.concurrency, queue.length) }, async () => {
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) await runOne(next);

@@ -43,11 +43,14 @@ const data: MetricRow[] = [
 
 function percentChange(before: number, after: number): string {
   let change = ((after - before) / before) * 100;
+
   // Cap at -99.9% unless it's truly 0
   if (after > 0 && change < -99.9) {
     change = -99.9;
   }
+
   const sign = change > 0 ? '+' : '';
+
   return `${sign}${change.toFixed(1)}%`;
 }
 
@@ -55,6 +58,7 @@ function formatMB(mb: number): string {
   if (mb < 1) {
     return `${(mb * 1024).toFixed(2)} KB`;
   }
+
   return `${mb.toFixed(2)} MB`;
 }
 

@@ -22,9 +22,11 @@ describe('schema reference scopes and strict argument restoration', () => {
     const oracle = new Ajv2020({ strict: false });
     const original = oracle.compile(source);
     const expanded = oracle.compile(resolved);
+
     for (const value of [{}, { value: 'accepted only by an incorrect flat merge' }]) {
       expect(expanded(value)).toBe(original(value));
     }
+
     expect(expanded({ value: 'invalid' })).toBe(false);
     expect(source).toEqual(before);
   });
@@ -40,6 +42,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       $ref: 'https://example.com/target',
       maximum: 5,
     };
+
     expect(dereferenceJsonSchema(source)).toEqual({
       $schema: modern,
       $id: source.$id,
@@ -59,6 +62,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       prefixItems: inactive,
       default: inactive,
     };
+
     expect(dereferenceJsonSchema(source)).toEqual(source);
   });
 
@@ -73,6 +77,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       },
       definitions: { Null: { type: 'null' }, Text: { type: 'string' } },
     };
+
     expect(
       omitNullToolArguments({ nullable: null, nonnullable: null, missing: null }, source)
     ).toEqual({ nullable: null });
@@ -94,6 +99,7 @@ describe('schema reference scopes and strict argument restoration', () => {
         dereferenced.properties.value,
         null
       );
+
       expect(acceptsNull).toBe($schema === legacy);
       expect(omitNullToolArguments({ value: null }, source)).toEqual(
         acceptsNull ? { value: null } : {}
@@ -109,6 +115,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       definitions: { Text: { type: 'string' } },
     };
     const result = toStrictJsonSchema(source);
+
     expect(result.unsupported).toEqual([]);
     expect(result.schema).toMatchObject({
       properties: { value: { anyOf: [{ $ref: '#/definitions/Text' }, { type: 'null' }] } },
@@ -130,6 +137,7 @@ describe('schema reference scopes and strict argument restoration', () => {
         },
       },
     };
+
     expect(omitNullToolArguments({ payload: { inherited: null, nullable: null } }, source)).toEqual(
       { payload: { nullable: null } }
     );
@@ -149,6 +157,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       },
     };
     const input = { payload: { value: null } };
+
     expect(omitNullToolArguments(input, source)).toEqual(input);
     expect(input).toEqual({ payload: { value: null } });
   });
@@ -161,6 +170,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       },
       $defs: { Base: { properties: { inherited: { type: 'string' } } } },
     };
+
     expect(omitNullToolArguments({ payload: { inherited: null, adjacent: null } }, source)).toEqual(
       { payload: {} }
     );
@@ -179,6 +189,7 @@ describe('schema reference scopes and strict argument restoration', () => {
         properties: { payload: { $ref: '#/$defs/Base', ...adjacent } },
         $defs: { Base: { type: 'object', properties: { value: { type: 'string' } } } },
       };
+
       expect(
         toStrictJsonSchema(source).unsupported.some(
           issue => issue.path === 'properties.payload' && issue.keyword === '$ref'
@@ -193,6 +204,7 @@ describe('schema reference scopes and strict argument restoration', () => {
       properties: { value: { $ref: '#/$defs/Text', type: ['string', 'null'] } },
       $defs: { Text: { type: 'string' } },
     };
+
     expect(toStrictJsonSchema(source).unsupported).toEqual([]);
   });
 });

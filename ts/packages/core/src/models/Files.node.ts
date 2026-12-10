@@ -67,6 +67,7 @@ export class Files {
     requestOptions?: ComposioRequestOptions
   ): Promise<FileUploadData> {
     const signal = requestOptions?.signal;
+
     // Note: manual `composio.files.upload()` intentionally skips the
     // `fileUploadDirs` allowlist. The allowlist only gates *automatic* upload
     // during tool execution (see FileToolModifier).
@@ -109,6 +110,7 @@ export class Files {
     requestOptions?: ComposioRequestOptions
   ): Promise<FileDownloadData> {
     const signal = requestOptions?.signal;
+
     return withCancellation(
       () =>
         downloadFileFromS3({

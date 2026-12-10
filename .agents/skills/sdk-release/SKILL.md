@@ -13,6 +13,6 @@ Read `references/operations.md` for the commands an agent runs and where it stop
 
 - Three channels: `latest` (stable), `beta` and `canary`. Stable and beta go through one release PR that a repository writer approves and a person merges. Canary publishes on every merge to `next` that changes SDK code, with no request.
 - Agents stop at "release PR ready for approval". Never approve, merge, push to an `sdk-release/batch-*` branch, or create an `sdk-release/*` tag.
-- Release notes are changesets. Python uses the private `@composio/python-sdk` marker. `@composio/cli` is never in a changeset.
+- Release notes are changesets. Python uses the private `@composio/python-sdk` marker. CLI changesets (`.changeset/cli-*.md`, targeting only `@composio/cli`) are not SDK notes: SDK plans skip them and leave them pending.
 - Never publish from a laptop, and never ask for an npm or PyPI token. Every publish runs through trusted publishing in the workflows.
 - Beta and canary publish core, slim and every TypeScript provider together. Tell users to install providers from the same channel as core.

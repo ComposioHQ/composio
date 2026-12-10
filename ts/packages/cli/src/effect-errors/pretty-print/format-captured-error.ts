@@ -16,7 +16,6 @@ export const formatCapturedError =
     const plainStringWarning = maybeWarnAboutPlainStrings(isPlainString);
     const spansTimeline = maybePrintSpansTimeline(spans, isPlainString, options);
     const spansUsageAdvice = maybeAdviseSpansUsage(spans);
-
     const effectStacktrace = printEffectStacktrace(sources, spans, options);
     const nodeStacktrace = maybePrintNodeStacktrace(stack, isPlainString, options);
 

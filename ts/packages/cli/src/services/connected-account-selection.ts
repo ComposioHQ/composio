@@ -24,11 +24,24 @@ export const CachedConnectedAccountSummarySchema = Schema.Struct({
 });
 export type CachedConnectedAccountSummary = typeof CachedConnectedAccountSummarySchema.Type;
 
+/**
+ * The `--account` value that names the Composio instant account for the toolkit
+ * instead of one of the user's connected accounts. Sent to the backend as is,
+ * which runs the tool on it or fails; it never falls back to the user's own account.
+ */
+export const INSTANT_ACCOUNT_SELECTOR = 'instant_account';
+
+/** Whether an `--account` value names the Composio instant account. */
+export const isInstantAccountSelector = (selector: Option.Option<string>): boolean =>
+  Option.isSome(selector) && selector.value.trim() === INSTANT_ACCOUNT_SELECTOR;
+
 const normalizeSelector = (value: string): string => value.trim().toLowerCase();
 
 const parseTimestamp = (value: string | null | undefined): number => {
   if (!value) return 0;
+
   const parsed = Date.parse(value);
+
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
@@ -67,10 +80,13 @@ export const groupCachedConnectedAccountsByToolkit = (
 
   for (const item of items) {
     if (!isUsableConnectedAccount(item)) continue;
+
     const toolkit = item.toolkit.slug.trim().toLowerCase();
+
     if (!toolkit) continue;
 
     const next = grouped.get(toolkit) ?? [];
+
     next.push(toCachedConnectedAccountSummary(item));
     grouped.set(toolkit, next);
   }
@@ -90,10 +106,13 @@ export const resolveDefaultConnectedAccountsByToolkit = (
 
   for (const item of items) {
     if (!isUsableConnectedAccount(item)) continue;
+
     const toolkit = item.toolkit.slug.trim().toLowerCase();
+
     if (!toolkit) continue;
 
     const next = grouped.get(toolkit) ?? [];
+
     next.push(item);
     grouped.set(toolkit, next);
   }
@@ -102,6 +121,7 @@ export const resolveDefaultConnectedAccountsByToolkit = (
     [...grouped.entries()]
       .map(([toolkit, toolkitItems]) => {
         const selected = resolveConnectedAccountSelection(toolkitItems);
+
         return selected ? ([toolkit, selected.id] as const) : null;
       })
       .filter((entry): entry is readonly [string, string] => entry !== null)
@@ -113,6 +133,7 @@ export const resolveConnectedAccountSelection = (
   selector?: string
 ): SelectableConnectedAccount | undefined => {
   const usable = items.filter(isUsableConnectedAccount).sort(compareNewestFirst);
+
   if (usable.length === 0) return undefined;
 
   if (!selector || selector.trim().length === 0) {
@@ -120,6 +141,7 @@ export const resolveConnectedAccountSelection = (
   }
 
   const normalized = normalizeSelector(selector);
+
   return (
     usable.find(item => normalizeSelector(item.id) === normalized) ??
     usable.find(item => normalizeSelector(item.alias ?? '') === normalized) ??
@@ -133,6 +155,7 @@ export const formatConnectedAccountChoice = (
   const labels = [item.alias, item.word_id].filter(
     (value): value is string => typeof value === 'string' && value.trim().length > 0
   );
+
   return labels.length > 0 ? `${labels.join(' / ')} (${item.id})` : item.id;
 };
 
@@ -186,6 +209,7 @@ export const listConnectedAccountsForToolkit = (params: {
       userId: params.userId,
     });
     const wantedToolkit = normalizeSelector(params.toolkitSlug);
+
     return items.filter(item => normalizeSelector(item.toolkit.slug) === wantedToolkit);
   });
 
@@ -209,8 +233,8 @@ export const resolveConnectedAccountForToolkit = (params: {
 }): Effect.Effect<string | undefined, ConnectedAccountResolutionError, TerminalUI> =>
   Effect.gen(function* () {
     if (!params.toolkitSlug) return undefined;
-    const toolkitSlug = params.toolkitSlug;
 
+    const toolkitSlug = params.toolkitSlug;
     const toolkitItems = yield* listConnectedAccountsForToolkit({
       client: params.client,
       userId: params.userId,
@@ -236,13 +260,11 @@ export const resolveConnectedAccountForToolkit = (params: {
           })
       )
     );
-
     // A selector that is empty or all-whitespace (e.g. `--account=`) is
     // treated as "no selector" by resolveConnectedAccountSelection below; the
     // ambiguity guard below it must agree, or an empty --account value would
     // silently reach the "exactly one choice" fallback instead of failing.
     const effectiveSelector = Option.filter(params.selector, value => value.trim().length > 0);
-
     const selected = resolveConnectedAccountSelection(
       selectableAccounts,
       Option.getOrUndefined(effectiveSelector)
@@ -258,16 +280,20 @@ export const resolveConnectedAccountForToolkit = (params: {
         const hasExplicitDefault = usable.some(
           item => normalizeSelector(item.alias ?? '') === 'default'
         );
+
         if (!hasExplicitDefault && usable.length > 1) {
           const choices = formatConnectedAccountChoices(selectableAccounts);
+
           return yield* new ConnectedAccountResolutionError({
             message: `Multiple connected accounts exist for toolkit "${toolkitSlug}" and no --account was given. Available accounts: ${choices.join(', ')}. Pass --account <alias or id> to choose one.`,
             toolkitSlug,
           });
         }
       }
+
       return selected.id;
     }
+
     if (Option.isNone(effectiveSelector)) return undefined;
 
     const choices = formatConnectedAccountChoices(selectableAccounts);
@@ -275,6 +301,7 @@ export const resolveConnectedAccountForToolkit = (params: {
       choices.length > 0
         ? ` Available accounts: ${choices.join(', ')}.`
         : ' No active connected accounts were found for that toolkit.';
+
     return yield* new ConnectedAccountResolutionError({
       message: `No connected account matched "${effectiveSelector.value}" for toolkit "${toolkitSlug}".${hint}`,
       toolkitSlug,

@@ -33,11 +33,14 @@ import {
 // These equivalent object forms preserve boolean assertions on the wire.
 const mcpSchemaDocument = (value: unknown, position: SchemaPosition = 'schema'): unknown => {
   if (position === 'schema' && typeof value === 'boolean') return value ? {} : { not: {} };
+
   if (typeof value !== 'object' || value === null) return value;
+
   if (Array.isArray(value))
     return value.map(entry =>
       mcpSchemaDocument(entry, position === 'schema-array' ? 'schema' : 'value')
     );
+
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [
       key,
@@ -68,6 +71,7 @@ const toInputSchema = (schema: Record<string, unknown>): { model: ZodType; valid
       .catchall(z.unknown())
       .superRefine((value, context) => {
         const result = validator.safeParse(value);
+
         if (!result.success) {
           for (const issue of result.error.issues)
             context.addIssue({ code: 'custom', message: issue.message, path: issue.path });
@@ -76,9 +80,11 @@ const toInputSchema = (schema: Record<string, unknown>): { model: ZodType; valid
       // The catchall preserves arguments at runtime. Its emitted empty schema
       // must not mark every key evaluated when the source omits this keyword.
       .meta({ additionalProperties: undefined, ...document });
+
     return { model, validator };
   } catch (error) {
     const detail = error instanceof Error ? `: ${error.message}` : '';
+
     throw new JsonSchemaToZodError(`Failed to convert JSON Schema to Zod Schema${detail}`, {
       cause: error,
     });
@@ -182,7 +188,6 @@ export class ClaudeAgentSDKProvider extends BaseAgenticProvider<
         }
       )
     );
-
     // The SDK runtime accepts a complete schema, but `tool()` only exposes the raw-shape type, and
     // that generic signature also makes the handler argument instantiate excessively deep (TS2589).
     // Narrow it to a concrete, monomorphic signature once, instead of scattering casts at the call.
@@ -209,6 +214,7 @@ export class ClaudeAgentSDKProvider extends BaseAgenticProvider<
               unknown
             >
           );
+
           return {
             content: [
               {

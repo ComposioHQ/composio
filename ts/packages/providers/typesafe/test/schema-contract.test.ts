@@ -15,6 +15,7 @@ describe('typescript/typesafe shared question projection contract', () => {
     it(`rejects ${testCase.id}`, () => {
       const invalid = document.parse(testCase.schema);
       const source = invalid;
+
       expect(() => provider.wrapTool(toolForSchema(source))).toThrow(
         /unsupported|unresolved|ambiguous|pattern|reference|nonempty array|expected an object/i
       );
@@ -25,6 +26,7 @@ describe('typescript/typesafe shared question projection contract', () => {
     it(testCase.id, () => {
       const source = document.parse(testCase.schema);
       const tool = toolForSchema(source);
+
       if (
         'unsupportedProviders' in testCase &&
         testCase.unsupportedProviders?.includes('typescript/typesafe')
@@ -32,9 +34,11 @@ describe('typescript/typesafe shared question projection contract', () => {
         expect(() => provider.wrapTool(tool)).toThrow(/unsupported|cycle|cyclic|reference/i);
         return;
       }
+
       const compiled = provider.wrapTool(tool);
       const properties = source.properties === undefined ? {} : document.parse(source.properties);
       const names = Object.keys(properties).sort();
+
       // Every authored top-level property receives a question or is explicitly
       // left open-ended. Exact question wording/options use question-cases.json.
       expect(

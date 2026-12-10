@@ -105,6 +105,7 @@ function* interpreterSchemaNodes(
   if (!isObject(value) || seen.has(value)) {
     return;
   }
+
   seen.add(value);
   yield { value, path };
 
@@ -113,6 +114,7 @@ function* interpreterSchemaNodes(
     if ((ignoredKeyword as Record<string, boolean>)[key]) {
       continue;
     }
+
     if (Array.isArray(child)) {
       if ((schemaArrayKeyword as Record<string, boolean>)[key]) {
         for (const [index, nested] of child.entries()) {
@@ -136,17 +138,23 @@ const interpretedSchemaObjects = (document: unknown): Set<object> => {
   const selected = new Set<object>();
   const draft = jsonSchemaDraft(document);
   const resolver = createJsonSchemaReferenceResolver(document);
+
   const visit = (value: unknown, position: SchemaPosition): void => {
     if (position === 'value' || typeof value !== 'object' || value === null) return;
+
     if (position === 'schema') {
       if (selected.has(value)) return;
+
       selected.add(value);
       const ref = (value as Record<string, unknown>).$ref;
+
       if (typeof ref === 'string') visit(resolver.resolve(value, ref), 'schema');
     }
+
     for (const [key, child] of Object.entries(value))
       visit(child, schemaChildPosition(position, key, child, draft));
   };
+
   visit(document, 'schema');
   return selected;
 };
@@ -156,22 +164,29 @@ const annotationAliases = new WeakMap<object, ReadonlyMap<unknown, string>>();
 /** Register flat annotation targets privately; their literal payload stays untouched. */
 const bridgeAnnotationReferences = (document: JsonSchema): JsonSchema => {
   if (!isObject(document)) return document;
+
   const nodes = [...interpreterSchemaNodes(document)];
   const registered = new Set(nodes.map(({ value }) => value));
   const selected = interpretedSchemaObjects(document);
   const resolver = createJsonSchemaReferenceResolver(document);
   const targets = new Map<unknown, string>();
+
   for (const node of selected) {
     const reference = (node as Record<string, unknown>).$ref;
+
     if (typeof reference !== 'string') continue;
+
     const target = resolver.resolve(node, reference);
+
     if (
       (typeof target === 'boolean' || isObject(target)) &&
       !registered.has(target as Record<string, unknown>)
     )
       targets.set(target, '');
   }
+
   if (targets.size === 0) return document;
+
   const bridged = structuredClone(document);
   const base = new URL(
     typeof document.$id === 'string'
@@ -181,30 +196,41 @@ const bridgeAnnotationReferences = (document: JsonSchema): JsonSchema => {
         : '',
     'https://schemas.composio.invalid/tool'
   ).href;
+
   if (new URL(base).hash)
     throw new Error(
       'Unsupported JSON Schema reference into annotation data: fragment resource identifiers.'
     );
+
   bridged.$id = base;
   const definitions = isObject(bridged.$defs) ? bridged.$defs : {};
+
   bridged.$defs = definitions;
   let name = '__composio_annotation_target';
+
   for (const target of targets.keys()) {
     while (Object.hasOwn(definitions, name)) name += '_';
+
     definitions[name] =
       typeof target === 'boolean' ? schemaObjectOf(target) : structuredClone(target);
     targets.set(target, `${base}#/$defs/${encodePointer(name)}`);
   }
+
   for (const { value, path } of nodes) {
     if (typeof value.$ref !== 'string') continue;
+
     const alias = targets.get(resolver.resolve(value, value.$ref));
+
     if (alias === undefined) continue;
+
     const clone = path.reduce<unknown>(
       (node, key) => (node as Record<string | number, unknown>)[key],
       bridged
     ) as Record<string, unknown>;
+
     clone.$ref = alias;
   }
+
   annotationAliases.set(bridged, targets);
   return bridged as JsonSchema;
 };
@@ -216,6 +242,7 @@ const hasRequiredDefault = (schema: JsonSchemaObject): boolean => {
 
   return schema.required.some(name => {
     const property = schema.properties?.[name];
+
     return isObject(property) && property.default !== undefined;
   });
 };
@@ -224,7 +251,9 @@ const hasUnparsedRequiredProperty = (schema: JsonSchemaObject): boolean => {
   if (!Array.isArray(schema.required)) {
     return false;
   }
+
   const declared = new Set(Object.keys(schema.properties ?? {}));
+
   return schema.required.some(name => !declared.has(name));
 };
 
@@ -240,6 +269,7 @@ export const requiresWholeSchemaValidation = (
   if (!isObject(schema) || seen.has(schema)) {
     return false;
   }
+
   seen.add(schema);
 
   if (
@@ -261,6 +291,7 @@ export const requiresWholeSchemaValidation = (
       }
     } else if (SCHEMA_VALUE_KEYWORDS.has(key)) {
       const values = Array.isArray(child) ? child : [child];
+
       if (values.some(value => requiresWholeSchemaValidation(value as JsonSchema, seen))) {
         return true;
       }
@@ -297,6 +328,7 @@ export const guardSchemaAt = (
   refs: { root?: JsonSchema; path: ReadonlyArray<string | number> }
 ): JsonSchema => {
   if (!isObject(refs.root) || refs.path.length === 0) return node;
+
   const id = new URL(
     typeof refs.root.$id === 'string'
       ? refs.root.$id
@@ -307,6 +339,7 @@ export const guardSchemaAt = (
   ).href;
   const pointer = `#/${refs.path.map(part => encodePointer(String(part))).join('/')}`;
   const carrier = { $ref: `${id}${pointer}` };
+
   nestedGuards.set(carrier, { root: refs.root, id, pointer });
   return carrier;
 };
@@ -328,25 +361,32 @@ const patternKeyRenamer = (
   renamed: Map<string, string> = new Map()
 ): PatternKeyRenamer => {
   const cache = new WeakMap<object, ReadonlyMap<string, string>>();
+
   return patternProperties => {
     const cached = cache.get(patternProperties);
+
     if (cached) {
       return cached;
     }
 
     const renames = new Map<string, string>();
     const used = new Set<string>();
+
     for (const key of Object.keys(patternProperties)) {
       let spelling = spell(key);
+
       while (used.has(spelling)) {
         spelling = `(?:${spelling})`;
       }
+
       used.add(spelling);
       renames.set(key, spelling);
+
       if (spelling !== key) {
         renamed.set(spelling, key);
       }
     }
+
     cache.set(patternProperties, renames);
     return renames;
   };
@@ -364,15 +404,19 @@ const patternKeyRenamer = (
  */
 const collectPatternKeyMatchers = (nodes: readonly SchemaNode[]): Map<string, PatternMatcher> => {
   const matchers = new Map<string, PatternMatcher>();
+
   for (const { value, path } of nodes) {
     if (!isObject(value.patternProperties)) {
       continue;
     }
+
     for (const key of Object.keys(value.patternProperties)) {
       if (matchers.has(key)) {
         continue;
       }
+
       const matcher = compilePattern('patternProperties', key, { path: [...path] }).matcher;
+
       matchers.set(key, matcher);
     }
   }
@@ -392,7 +436,9 @@ const collectInstanceKeys = (
   if (typeof value !== 'object' || value === null || seen.has(value)) {
     return keys;
   }
+
   seen.add(value);
+
   if (Array.isArray(value)) {
     value.forEach(item => collectInstanceKeys(item, keys, seen));
   } else {
@@ -401,6 +447,7 @@ const collectInstanceKeys = (
       collectInstanceKeys(child, keys, seen);
     }
   }
+
   return keys;
 };
 
@@ -413,20 +460,26 @@ const spellKeyTrie = (node: KeyTrie): string => {
   const branches = [...node.children].map(([char, child]) => {
     let spelling = char.replace(UNICODE_SYNTAX_CHARACTER, '\\$&');
     let next = child;
+
     // Collapse single-path runs so nesting grows only at branch points.
     while (!next.end && next.children.size === 1) {
       const [[nextChar, grandchild]] = next.children;
+
       spelling += nextChar.replace(UNICODE_SYNTAX_CHARACTER, '\\$&');
       next = grandchild;
     }
+
     return spelling + spellKeyTrie(next);
   });
+
   if (branches.length === 0) {
     return '';
   }
+
   if (branches.length === 1 && !node.end) {
     return branches[0];
   }
+
   return `(?:${branches.join('|')}${node.end ? '|' : ''})`;
 };
 
@@ -439,19 +492,26 @@ const literalKeysPattern = (keys: readonly string[]): string => {
   if (keys.length === 0) {
     return '[]';
   }
+
   const root: KeyTrie = { end: false, children: new Map() };
+
   for (const key of keys) {
     let node = root;
+
     for (const char of key) {
       let child = node.children.get(char);
+
       if (!child) {
         child = { end: false, children: new Map() };
         node.children.set(char, child);
       }
+
       node = child;
     }
+
     node.end = true;
   }
+
   return `^${spellKeyTrie(root)}$`;
 };
 
@@ -466,15 +526,19 @@ const positionAfter = (position: PointerPosition, key: string, child: unknown): 
   if (position !== 'keyword') {
     return position === 'other' ? 'other' : 'keyword';
   }
+
   if (key === 'patternProperties') {
     return 'patternKey';
   }
+
   if (SCHEMA_MAP_KEYWORDS.has(key)) {
     return 'name';
   }
+
   if (SCHEMA_ARRAY_KEYWORDS.has(key) || (SCHEMA_VALUE_KEYWORDS.has(key) && Array.isArray(child))) {
     return 'index';
   }
+
   return SCHEMA_VALUE_KEYWORDS.has(key) ? 'keyword' : 'other';
 };
 
@@ -496,6 +560,7 @@ const renameRefThroughPatternKeys = (
 ): string => {
   // Reference preflight has already decoded every evaluated pointer.
   const tokens = ref.startsWith('#/') ? decodeJsonPointer(ref.slice(1)) : undefined;
+
   if (tokens === undefined) {
     return ref;
   }
@@ -506,10 +571,12 @@ const renameRefThroughPatternKeys = (
     if (position === 'other' && isObject(node) && schemaObjects.has(node)) {
       position = 'keyword';
     }
+
     const renamedKey =
       position === 'patternKey' && isObject(node) ? renamePatternKeys(node).get(key) : undefined;
     // A pointer into an embedded `$id` resource may leave the root document.
     const child = isObject(node) || Array.isArray(node) ? Reflect.get(node, key) : undefined;
+
     position = positionAfter(position, key, child);
     node = child;
     return encodePointer(renamedKey ?? key);
@@ -538,15 +605,20 @@ const patternFormat = (
 ): string | undefined => {
   const name = `${PATTERN_FORMAT_PREFIX}${pattern}`;
   const checked = compilePattern('pattern', pattern, { path: [], maxLength }).matcher;
+
   if (!formats.has(name)) {
     let matcher = matchers.get(pattern);
+
     if (matcher === undefined) {
       matcher = checked;
       matchers.set(pattern, matcher);
     }
+
     const compiled = matcher;
+
     formats.set(name, value => patternMatches(compiled, value));
   }
+
   return name;
 };
 
@@ -576,12 +648,14 @@ const prepareInterpreterSchema = (
 ): void => {
   for (const key of Object.keys(value))
     if (!isJsonSchemaKeywordActive(key, draft)) delete value[key];
+
   if (value.exclusiveMinimum === true && typeof value.minimum === 'number') {
     value.exclusiveMinimum = value.minimum;
     delete value.minimum;
   } else if (typeof value.exclusiveMinimum === 'boolean') {
     delete value.exclusiveMinimum;
   }
+
   if (value.exclusiveMaximum === true && typeof value.maximum === 'number') {
     value.exclusiveMaximum = value.maximum;
     delete value.maximum;
@@ -592,21 +666,27 @@ const prepareInterpreterSchema = (
   if (typeof value.$ref === 'string') {
     value.$ref = renameRefThroughPatternKeys(value.$ref, root, renamePatternKeys, schemaObjects);
   }
+
   const patternFormatName =
     typeof value.pattern === 'string'
       ? patternFormat(value.pattern, formats, patternMatchers, value.maxLength)
       : undefined;
+
   if (patternFormatName !== undefined) {
     delete value.pattern;
+
     if (value.format === undefined) {
       value.format = patternFormatName;
     } else {
       const allOf = Array.isArray(value.allOf) ? value.allOf : [];
+
       value.allOf = [...allOf, { format: patternFormatName }];
     }
   }
+
   if (isObject(value.patternProperties)) {
     const renames = renamePatternKeys(value.patternProperties);
+
     value.patternProperties = Object.fromEntries(
       Object.entries(value.patternProperties).map(([pattern, schema]) => [
         renames.get(pattern)!,
@@ -653,6 +733,7 @@ const prepareDocument = (
     const nodes = [...interpreterSchemaNodes(interpreterSchema)].filter(({ path }) =>
       selectedPaths.has(JSON.stringify(path))
     );
+
     for (const { value } of nodes) {
       prepareInterpreterSchema(
         value,
@@ -664,12 +745,15 @@ const prepareDocument = (
         schemaObjects
       );
     }
+
     const schema = interpreterSchema as InterpreterSchema | boolean;
     const lookup = dereference(
       scopeId === undefined ? schema : { ...(schema as InterpreterSchema), $id: scopeId }
     );
+
     const schemaAt = (pointer?: string): InterpreterSchema | boolean => {
       if (pointer === undefined) return schema;
+
       const alias = resolveAnnotation && aliases.get(resolveAnnotation.resolve(original, pointer));
       const target = renameRefThroughPatternKeys(
         pointer,
@@ -678,10 +762,12 @@ const prepareDocument = (
         schemaObjects
       );
       const carrier = { $ref: alias ?? `${scopeId}${target}` };
+
       // Resolve the carrier URI without walking the enclosing document again.
       dereference(carrier);
       return carrier;
     };
+
     return { schemaAt, lookup, formats, renamed };
   };
 
@@ -690,19 +776,25 @@ const prepareDocument = (
   // keys it matches.
   const initial = prepare(fallbackKeySpelling);
   const shared = keyMatchers.size === 0 ? initial : undefined;
+
   const prepareFor = (value: unknown): PreparedInterpreter => {
     if (shared) {
       return shared;
     }
+
     const instanceKeys = [...collectInstanceKeys(value)];
     const spellings = new Map<string, string>();
+
     return prepare(pattern => {
       const cached = spellings.get(pattern);
+
       if (cached !== undefined) {
         return cached;
       }
+
       const matcher = keyMatchers.get(pattern)!;
       const spelling = literalKeysPattern(instanceKeys.filter(key => patternMatches(matcher, key)));
+
       spellings.set(pattern, spelling);
       return spelling;
     });
@@ -710,11 +802,13 @@ const prepareDocument = (
 
   return pointer => {
     const initialSchema = initial.schemaAt(pointer);
+
     return value => {
       // The interpreter only reads formats from its process-wide table. Install
       // this document's patterns only for the duration of the synchronous call.
       const prepared = prepareFor(value);
       const schema = prepared === shared ? initialSchema : prepared.schemaAt(pointer);
+
       try {
         prepared.formats.forEach((test, name) => {
           format[name] = test;
@@ -722,6 +816,7 @@ const prepareDocument = (
         const result = withJsonSchemaFormats(() =>
           validate(value, schema, draft, prepared.lookup, false)
         );
+
         for (const issue of result.errors) {
           prepared.renamed.forEach((key, spelling) => {
             issue.error = issue.error.split(`"${spelling}"`).join(`"${key}"`);
@@ -730,6 +825,7 @@ const prepareDocument = (
               .join(`/patternProperties/${encodePointer(key)}`);
           });
         }
+
         return result;
       } finally {
         prepared.formats.forEach((_, name) => {
@@ -755,34 +851,43 @@ export const createJsonSchemaValidator = (
   const nested = isObject(jsonSchema) ? nestedGuards.get(jsonSchema) : undefined;
   const original = (nested?.root ?? jsonSchema) as JsonSchema;
   const draft = schemaDraftOverride ?? schemaDraft(original);
+
   if (!nested) return prepareDocument(original, draft)();
 
   let validators = scopedValidators.get(nested.root);
+
   if (!validators) {
     validators = new Map();
     scopedValidators.set(nested.root, validators);
   }
+
   let validatorAt = validators.get(draft);
+
   if (!validatorAt) {
     validatorAt = prepareDocument(original, draft, nested.id);
     validators.set(draft, validatorAt);
   }
+
   return validatorAt(nested.pointer);
 };
 
 /** Validates before the native model materializes defaults and annotations. */
 export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
   const validate = createJsonSchemaValidator(jsonSchema);
+
   return value => {
     let result: ValidationResult;
+
     try {
       result = validate(value);
     } catch (cause) {
       return `JSON Schema validation failed: ${String(cause)}`;
     }
+
     if (!result.valid) {
       return result.errors[0]!.error;
     }
+
     return undefined;
   };
 };

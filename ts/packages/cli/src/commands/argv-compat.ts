@@ -6,6 +6,7 @@ export const normalizeListenStreamFlag = (argv: ReadonlyArray<string>): Readonly
   const head = Arr.take(argv, 2);
   const args = Arr.drop(argv, 2);
   const isListen = args[rootCommandIndex(args)] === 'listen';
+
   if (!isListen) {
     return argv;
   }
@@ -15,6 +16,7 @@ export const normalizeListenStreamFlag = (argv: ReadonlyArray<string>): Readonly
     head,
     Arr.flatMap(args, (token, index) => {
       const next = args[index + 1];
+
       return token === '--stream' && (next === undefined || next.startsWith('-'))
         ? ['--stream', '']
         : [token];
@@ -33,14 +35,17 @@ const FLAG_SHAPED_TOKEN = /^--?[A-Za-z][A-Za-z0-9_-]*(=|$)/;
 // Source that really starts that way needs an explicit `--`.
 export const normalizeRunScriptArgs = (argv: ReadonlyArray<string>): ReadonlyArray<string> => {
   const commandIndex = 2 + rootCommandIndex(argv.slice(2));
+
   if (argv[commandIndex] !== 'run') return argv;
 
   let index = commandIndex + 1;
   let hasFile = false;
+
   while (index < argv.length) {
     const token = argv[index];
     const equalsIndex = token.indexOf('=');
     const flagName = equalsIndex === -1 ? token : token.slice(0, equalsIndex);
+
     if (RUN_KNOWN_VALUE_FLAGS.has(flagName)) {
       hasFile ||= RUN_FILE_FLAGS.has(flagName);
       index += equalsIndex === -1 ? 2 : 1;
@@ -50,13 +55,17 @@ export const normalizeRunScriptArgs = (argv: ReadonlyArray<string>): ReadonlyArr
       break;
     }
   }
+
   if (index >= argv.length) return argv;
+
   if (!hasFile && FLAG_SHAPED_TOKEN.test(argv[index])) return argv;
 
   const tail = argv.slice(index);
   // The first user delimiter marks the script boundary; subsequent delimiters
   // are script arguments. Move that boundary ahead of all script operands.
   const separator = tail.indexOf('--');
+
   if (separator !== -1) tail.splice(separator, 1);
+
   return [...argv.slice(0, index), '--', ...tail];
 };

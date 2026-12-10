@@ -4,6 +4,7 @@ description: How toolkits group app tools, and how your agent discovers, authent
 keywords: [toolkits, tools, toolkit slug, tool slug, sessions, connected accounts]
 ---
 
+
 When an agent works across apps, you choose which apps it can access and let it
 find the actions it needs for each task. A **toolkit** groups related tools for
 an app or service, such as GitHub, Gmail, or Slack. A **tool** is one action,
@@ -17,6 +18,27 @@ Enabling a toolkit makes its tools available to the session. It doesn't connect 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits=["github", "gmail"],
+        )
+
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -28,6 +50,8 @@ session = composio.sessions.create(
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

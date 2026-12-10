@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import typing as t
 import weakref
 
@@ -10,7 +9,12 @@ from composio_client.types import TriggersTypeRetrieveResponse
 
 from composio import exceptions
 from composio.client._async import AsyncHttpClient
-from composio.client.types import trigger_instance_upsert_response
+from composio.client.types import (
+    manage_delete_response,
+    manage_update_response,
+    trigger_instance_upsert_response,
+    triggers_type_retrieve_enum_response,
+)
 from composio.core.models.base import AsyncResource
 from composio.core.models.triggers import VerifyWebhookResult, _WebhookParser
 from composio.core.models.webhooks import (
@@ -39,13 +43,52 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
             weakref.WeakSet()
         )
         self._toolkit_versions = toolkit_versions
-        self.list_enum = self._client.triggers_types.retrieve_enum
-        self.delete = self._client.trigger_instances.manage.delete
-        self.enable = functools.partial(
-            self._client.trigger_instances.manage.update, status="enable"
+
+    async def list_enum(
+        self,
+    ) -> triggers_type_retrieve_enum_response.TriggersTypeRetrieveEnumResponse:
+        """
+        List the slug of every available trigger type.
+
+        :return: The trigger type slugs.
+        """
+        return await self._client.triggers_types.retrieve_enum()
+
+    async def delete(
+        self, trigger_id: str
+    ) -> manage_delete_response.ManageDeleteResponse:
+        """
+        Delete a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The deletion result.
+        """
+        return await self._client.trigger_instances.manage.delete(trigger_id=trigger_id)
+
+    async def enable(
+        self, trigger_id: str
+    ) -> manage_update_response.ManageUpdateResponse:
+        """
+        Enable a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The update result.
+        """
+        return await self._client.trigger_instances.manage.update(
+            trigger_id=trigger_id, status="enable"
         )
-        self.disable = functools.partial(
-            self._client.trigger_instances.manage.update, status="disable"
+
+    async def disable(
+        self, trigger_id: str
+    ) -> manage_update_response.ManageUpdateResponse:
+        """
+        Disable a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The update result.
+        """
+        return await self._client.trigger_instances.manage.update(
+            trigger_id=trigger_id, status="disable"
         )
 
     async def set_webhook_subscription(
@@ -230,7 +273,33 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
         verify_secret: t.Union[str, None, Omit] = omit,
         tolerance: int = 300,
     ) -> VerifyWebhookResult:
-        """Parse an incoming webhook request into a typed, normalized trigger payload."""
+        """
+        Parse an incoming webhook request into a typed, normalized trigger payload.
+
+        Pass a framework request object, or pass ``body=`` and ``headers=``
+        explicitly. When ``verify_secret`` is provided, the SDK verifies the
+        webhook signature before returning the normalized trigger payload. When
+        it is omitted, the SDK parses the body without verifying the signature,
+        so treat the result as untrusted.
+
+        ``request`` may be any object exposing the request body and headers. The
+        body is read synchronously from ``.body`` (or ``.data`` / ``.get_data()``),
+        so with an async framework such as FastAPI pass the already-read raw
+        body, for example ``body=await request.body()``.
+
+        :param request: The incoming webhook request object
+        :param body: The raw request body (str/bytes/parsed mapping); overrides ``request``
+        :param headers: The request headers as a mapping; overrides ``request``
+        :param verify_secret: Webhook secret; when set, the signature is verified.
+            Omit it entirely to parse without verification. Passing a present-but-empty
+            value (e.g. an unset ``COMPOSIO_WEBHOOK_SECRET``) raises rather than
+            silently skipping verification.
+        :param tolerance: Max webhook age in seconds (only used when verifying)
+        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
+        :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
+        :raises WebhookSignatureVerificationError: If signature verification fails
+        :raises WebhookPayloadError: If the payload cannot be parsed
+        """
         return super().parse(
             request=request,
             body=body,

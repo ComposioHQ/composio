@@ -35,19 +35,25 @@ const pypi =
   (publisher: Record<string, string> | undefined, before: ReadonlyArray<number> = []) =>
   (): Fetch => {
     const pending = [...before];
+
     return async input => {
       const url = fetchInputUrl(input);
+
       if (url === `https://pypi.org/integrity/composio/0.31.1b8/${wheel.file}/provenance`) {
         const status = pending.shift();
+
         if (status !== undefined) return new Response('{}', { status });
+
         return publisher
           ? Response.json({ version: 1, attestation_bundles: [{ publisher, attestations: [] }] })
           : new Response('{}', { status: 404 });
       }
+
       if (url === 'https://pypi.org/pypi/composio/0.31.1b8/json')
         return Response.json({
           urls: [{ filename: wheel.file, url: fileUrl, digests: { sha256: '' } }],
         });
+
       throw new Error(`Unexpected PyPI request: ${url}`);
     };
   };
@@ -66,16 +72,20 @@ describe('PyPI attestations', () => {
 
   test('a provenance lookup that stalls is retried, then accepted', async () => {
     let stalled = false;
+
     const stallOnce = (): Fetch => {
       const served = pypi(releasePublisher)();
+
       return async (input, init) => {
         if (!stalled && fetchInputUrl(input).endsWith('/provenance')) {
           stalled = true;
           return new Promise<Response>(() => {});
         }
+
         return served(input, init);
       };
     };
+
     await runOnTestClock(verifyPypiProvenance(wheel, release), stallOnce);
     expect(stalled).toBe(true);
   });

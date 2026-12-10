@@ -42,11 +42,14 @@ export function isSafeLabel(label: string): boolean {
 export function indexPrefixedKey(label: string, index: number): string {
   let slug = '';
   let count = 0;
+
   for (const codePoint of label) {
     if (count === 32) break;
+
     slug += /^[A-Za-z0-9]$/.test(codePoint) ? codePoint : '_';
     count += 1;
   }
+
   return `o${index}_${slug}`;
 }
 

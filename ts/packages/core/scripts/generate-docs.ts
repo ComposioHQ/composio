@@ -72,12 +72,14 @@ const MODEL_FILE_NAME = /^[A-Za-z0-9_.-]+\.ts$/;
 // Discover model files automatically
 export async function discoverModelFiles(modelsDir: string = MODELS_DIR): Promise<string[]> {
   const files = await readdir(modelsDir);
+
   return files
     .filter(f => f.endsWith('.ts') && !f.includes('.test.') && !f.includes('.spec.'))
     .filter(f => {
       if (MODEL_FILE_NAME.test(f)) {
         return true;
       }
+
       console.warn(`  Skipping model file with an unexpected name: ${JSON.stringify(f)}`);
       return false;
     })
@@ -188,11 +190,13 @@ type TypeDocGraphNode = z.infer<typeof typeDocGraphNodeSchema>;
 
 export function parseTypeDocGraph(json: unknown): TypeDocGraphNode {
   const result = typeDocGraphNodeSchema.safeParse(json);
+
   if (!result.success) {
     throw new Error(
       `TypeDoc output does not have the shape the Usage walk reads:\n${z.prettifyError(result.error)}`
     );
   }
+
   return result.data;
 }
 
@@ -209,11 +213,14 @@ interface RankedAccessPath extends AccessPath {
 function compareDeclaration(left: TypeDocGraphNode, right: TypeDocGraphNode): number {
   const a = left.sources?.[0];
   const b = right.sources?.[0];
+
   if (a && b) {
     const position =
       a.fileName.localeCompare(b.fileName) || a.line - b.line || a.character - b.character;
+
     if (position !== 0) return position;
   }
+
   // TypeDoc allocates reflection IDs before sorting its children for presentation.
   return left.id - right.id;
 }
@@ -242,15 +249,19 @@ export class TypeDocClassCatalog<N extends TypeDocCatalogNode<N>> {
 
   constructor(project: { children?: N[] }) {
     const classes: N[] = [];
+
     for (const child of project.children ?? []) {
       if (child.kind === TYPEDOC_KIND.Class) classes.push(child);
+
       if (child.kind === TYPEDOC_KIND.Module) {
         for (const nested of child.children ?? []) {
           if (nested.kind === TYPEDOC_KIND.Class) classes.push(nested);
         }
       }
     }
+
     this.classes = classes;
+
     for (const node of classes) this.ids.set(node.id, node);
   }
 
@@ -269,9 +280,11 @@ export class TypeDocClassCatalog<N extends TypeDocCatalogNode<N>> {
    */
   documentedNames(): string[] {
     const names = ['Composio'];
+
     for (const node of this.classes) {
       if (!INTERNAL_CLASSES.has(node.name) && !names.includes(node.name)) names.push(node.name);
     }
+
     return names;
   }
 
@@ -282,6 +295,7 @@ export class TypeDocClassCatalog<N extends TypeDocCatalogNode<N>> {
    */
   accessPaths(this: TypeDocClassCatalog<TypeDocGraphNode>): Map<string, AccessPath> {
     const root = this.byName('Composio');
+
     if (!root) throw new Error('TypeDoc output has no Composio class');
 
     const best = new Map<string, RankedAccessPath>();
@@ -290,6 +304,7 @@ export class TypeDocClassCatalog<N extends TypeDocCatalogNode<N>> {
       for (const member of node.children ?? []) {
         const targetId = referencedClassId(member);
         const target = targetId === undefined ? undefined : this.byId(targetId);
+
         if (!target || INTERNAL_CLASSES.has(target.name) || onPath.has(target.id)) continue;
 
         const memberDeprecated =
@@ -300,6 +315,7 @@ export class TypeDocClassCatalog<N extends TypeDocCatalogNode<N>> {
           sourceMembers: [...from.sourceMembers, member],
         };
         const current = best.get(target.name);
+
         if (!current || isBetterPath(candidate, current)) best.set(target.name, candidate);
 
         visit(target, candidate, new Set([...onPath, target.id]));
@@ -320,13 +336,16 @@ function referencedClassId(member: TypeDocGraphNode): number | undefined {
   if (member.flags?.isPrivate || member.flags?.isProtected || member.flags?.isStatic) {
     return undefined;
   }
+
   const type =
     member.kind === TYPEDOC_KIND.Property
       ? member.type
       : member.kind === TYPEDOC_KIND.Accessor
         ? member.getSignature?.type
         : undefined;
+
   if (type?.type !== 'reference' || type.refersToTypeParameter) return undefined;
+
   return typeof type.target === 'number' ? type.target : undefined;
 }
 
@@ -334,13 +353,17 @@ function referencedClassId(member: TypeDocGraphNode): number | undefined {
 // earliest member at the first position where the paths differ.
 function isBetterPath(candidate: RankedAccessPath, current: RankedAccessPath): boolean {
   if (candidate.deprecated !== current.deprecated) return !candidate.deprecated;
+
   if (candidate.path.length !== current.path.length) {
     return candidate.path.length < current.path.length;
   }
+
   for (let i = 0; i < candidate.sourceMembers.length; i++) {
     const order = compareDeclaration(candidate.sourceMembers[i], current.sourceMembers[i]);
+
     if (order !== 0) return order < 0;
   }
+
   return false;
 }
 
@@ -476,6 +499,7 @@ const sourceFileCache = new Map<string, string>();
 
 function extractText(content?: Array<{ kind: string; text: string }>): string {
   if (!content) return '';
+
   return content
     .map(c => c.text)
     .join('')
@@ -484,6 +508,7 @@ function extractText(content?: Array<{ kind: string; text: string }>): string {
 
 function extractDescription(comment?: TypeDocReflection['comment']): string {
   if (!comment) return '';
+
   let desc = extractText(comment.summary);
 
   // Clean up bare API paths that shouldn't be in user-facing docs, while
@@ -507,6 +532,7 @@ function extractDescription(comment?: TypeDocReflection['comment']): string {
 
 function extractTag(comment: TypeDocReflection['comment'] | undefined, tagName: string): string[] {
   if (!comment?.blockTags) return [];
+
   return comment.blockTags.filter(t => t.tag === tagName).map(t => extractText(t.content));
 }
 
@@ -517,20 +543,26 @@ function extractTag(comment: TypeDocReflection['comment'] | undefined, tagName: 
 export function getSourceFileText(fileName: string, packageDir: string = PACKAGE_DIR): string {
   const filePath = resolve(packageDir, fileName);
   const cached = sourceFileCache.get(filePath);
+
   if (cached !== undefined) return cached;
 
   const text = readFileSync(filePath, 'utf-8');
+
   sourceFileCache.set(filePath, text);
   return text;
 }
 
 function getLineOffset(text: string, line: number): number {
   let offset = 0;
+
   for (let currentLine = 1; currentLine < line; currentLine++) {
     const nextLine = text.indexOf('\n', offset);
+
     if (nextLine === -1) return text.length;
+
     offset = nextLine + 1;
   }
+
   return offset;
 }
 
@@ -569,6 +601,7 @@ function updateTypeDepth(
 function splitTopLevel(input: string, delimiter: string): string[] {
   const parts: string[] = [];
   const depth = { angle: 0, brace: 0, bracket: 0, paren: 0 };
+
   let quote: string | null = null;
   let start = 0;
 
@@ -580,6 +613,7 @@ function splitTopLevel(input: string, delimiter: string): string[] {
       if (char === quote && prev !== '\\') {
         quote = null;
       }
+
       continue;
     }
 
@@ -603,14 +637,17 @@ function splitTopLevel(input: string, delimiter: string): string[] {
   }
 
   const finalPart = input.slice(start).trim();
+
   if (finalPart) {
     parts.push(finalPart);
   }
+
   return parts;
 }
 
 function findMatchingParen(text: string, openIndex: number): number {
   const depth = { angle: 0, brace: 0, bracket: 0, paren: 0 };
+
   let quote: string | null = null;
 
   for (let i = openIndex; i < text.length; i++) {
@@ -621,6 +658,7 @@ function findMatchingParen(text: string, openIndex: number): number {
       if (char === quote && prev !== '\\') {
         quote = null;
       }
+
       continue;
     }
 
@@ -633,6 +671,7 @@ function findMatchingParen(text: string, openIndex: number): number {
       depth.paren++;
     } else if (char === ')') {
       depth.paren--;
+
       if (depth.paren === 0) return i;
     } else {
       updateTypeDepth(char, depth);
@@ -644,6 +683,7 @@ function findMatchingParen(text: string, openIndex: number): number {
 
 function findTopLevelChar(input: string, target: string): number {
   const depth = { angle: 0, brace: 0, bracket: 0, paren: 0 };
+
   let quote: string | null = null;
 
   for (let i = 0; i < input.length; i++) {
@@ -654,6 +694,7 @@ function findTopLevelChar(input: string, target: string): number {
       if (char === quote && prev !== '\\') {
         quote = null;
       }
+
       continue;
     }
 
@@ -681,6 +722,7 @@ function findTopLevelChar(input: string, target: string): number {
 
 function findReturnTypeColon(text: string, start: number): number {
   const depth = { angle: 0, brace: 0, bracket: 0, paren: 0 };
+
   let quote: string | null = null;
 
   for (let i = start; i < text.length; i++) {
@@ -691,6 +733,7 @@ function findReturnTypeColon(text: string, start: number): number {
       if (char === quote && prev !== '\\') {
         quote = null;
       }
+
       continue;
     }
 
@@ -701,8 +744,10 @@ function findReturnTypeColon(text: string, start: number): number {
 
     const isTopLevel =
       depth.angle === 0 && depth.brace === 0 && depth.bracket === 0 && depth.paren === 0;
+
     if (isTopLevel) {
       if (char === ':') return i;
+
       if (char === '{' || char === ';') return -1;
     }
 
@@ -714,6 +759,7 @@ function findReturnTypeColon(text: string, start: number): number {
 
 function findSignatureEnd(text: string, start: number): number {
   const depth = { angle: 0, brace: 0, bracket: 0, paren: 0 };
+
   let quote: string | null = null;
 
   for (let i = start; i < text.length; i++) {
@@ -724,6 +770,7 @@ function findSignatureEnd(text: string, start: number): number {
       if (char === quote && prev !== '\\') {
         quote = null;
       }
+
       continue;
     }
 
@@ -751,10 +798,12 @@ function findSignatureEnd(text: string, start: number): number {
 function previousNonWhitespace(text: string, index: number): string | undefined {
   for (let i = index; i >= 0; i--) {
     const char = text[i];
+
     if (!/\s/.test(char)) {
       return char;
     }
   }
+
   return undefined;
 }
 
@@ -769,21 +818,26 @@ function normalizeSourceParamName(name: string): string | undefined {
   if (!normalized || normalized.startsWith('{') || normalized.startsWith('[')) {
     return undefined;
   }
+
   return normalized;
 }
 
 function parseSourceParameter(param: string): [string, string] | undefined {
   const colonIndex = findTopLevelChar(param, ':');
+
   if (colonIndex === -1) return undefined;
 
   const name = normalizeSourceParamName(param.slice(0, colonIndex));
+
   if (!name) return undefined;
 
   let type = param.slice(colonIndex + 1).trim();
   const defaultIndex = findTopLevelChar(type, '=');
+
   if (defaultIndex !== -1) {
     type = type.slice(0, defaultIndex).trim();
   }
+
   return [name, type];
 }
 
@@ -793,21 +847,26 @@ export function parseSourceSignatureTypesAtLine(
 ): SourceSignatureTypes | undefined {
   const lineOffset = getLineOffset(text, line);
   const openParen = text.indexOf('(', lineOffset);
+
   if (openParen === -1) return undefined;
 
   const closeParen = findMatchingParen(text, openParen);
+
   if (closeParen === -1) return undefined;
 
   const parameters = new Map<string, string>();
   const paramsText = text.slice(openParen + 1, closeParen).trim();
+
   for (const param of splitTopLevel(paramsText, ',')) {
     const parsed = parseSourceParameter(param);
+
     if (parsed) {
       parameters.set(parsed[0], parsed[1]);
     }
   }
 
   const colonIndex = findReturnTypeColon(text, closeParen + 1);
+
   if (colonIndex === -1) return { parameters };
 
   const absoluteReturnStart = colonIndex + 1;
@@ -822,9 +881,11 @@ export function parseSourceSignatureTypesAtLine(
 
 function getSourceSignatureTypes(signature: TypeDocSignature): SourceSignatureTypes | undefined {
   const source = signature.sources?.[0];
+
   if (!source) return undefined;
 
   const text = getSourceFileText(source.fileName);
+
   return parseSourceSignatureTypesAtLine(text, source.line);
 }
 
@@ -834,6 +895,7 @@ function formatYamlFrontmatterString(value: string): string {
 
 function formatType(type?: TypeDocType, depth = 0): string {
   if (!type) return 'unknown';
+
   if (depth > 5) return '...'; // Prevent infinite recursion
 
   switch (type.type) {
@@ -842,13 +904,16 @@ function formatType(type?: TypeDocType, depth = 0): string {
 
     case 'literal':
       if (typeof type.value === 'string') return `'${type.value}'`;
+
       return String(type.value);
 
     case 'reference':
       if (type.typeArguments && type.typeArguments.length > 0) {
         const args = type.typeArguments.map(t => formatType(t, depth + 1)).join(', ');
+
         return `${type.name}<${args}>`;
       }
+
       return type.name || 'unknown';
 
     case 'array':
@@ -858,12 +923,14 @@ function formatType(type?: TypeDocType, depth = 0): string {
       if (type.types) {
         return type.types.map(t => formatType(t, depth + 1)).join(' | ');
       }
+
       return 'unknown';
 
     case 'intersection':
       if (type.types) {
         return type.types.map(t => formatType(t, depth + 1)).join(' & ');
       }
+
       return 'unknown';
 
     case 'reflection':
@@ -872,24 +939,30 @@ function formatType(type?: TypeDocType, depth = 0): string {
         const sig = type.declaration.signatures[0];
         const params =
           sig.parameters?.map(p => `${p.name}: ${formatType(p.type, depth + 1)}`).join(', ') || '';
+
         return `(${params}) => ${formatType(sig.type, depth + 1)}`;
       }
+
       if (type.declaration?.children) {
         // Object type
         const props = type.declaration.children
           .map(c => {
             const opt = c.flags?.isOptional ? '?' : '';
+
             return `${c.name}${opt}: ${formatType(c.type, depth + 1)}`;
           })
           .join('; ');
+
         return `{ ${props} }`;
       }
+
       return 'object';
 
     case 'tuple':
       if (type.types) {
         return `[${type.types.map(t => formatType(t, depth + 1)).join(', ')}]`;
       }
+
       return '[]';
 
     case 'query':
@@ -925,7 +998,6 @@ function extractMethod(reflection: TypeDocReflection): MethodDoc | null {
       returnDescription: extractTag(sig.comment, '@returns')[0],
     };
   });
-
   // Use the first signature's comment for the method description
   const primarySig = reflection.signatures[0];
   const description = extractDescription(primarySig.comment);
@@ -971,18 +1043,22 @@ function extractClass(reflection: TypeDocReflection): ClassDoc {
     // Constructor (kind 512)
     if (child.kind === TYPEDOC_KIND.Constructor) {
       const method = extractMethod(child);
+
       if (method) {
         classDoc.constructor = method;
       }
+
       continue;
     }
 
     // Methods (kind 2048)
     if (child.kind === TYPEDOC_KIND.Method) {
       const method = extractMethod(child);
+
       if (method) {
         classDoc.methods.push(method);
       }
+
       continue;
     }
 
@@ -1004,24 +1080,28 @@ function extractClass(reflection: TypeDocReflection): ClassDoc {
 // reference checker: only the generator writes `signature`, and authored
 // options such as `nocheck="<reason>"` pass through unchanged.
 const SIGNATURE_FENCE = '```typescript signature';
+
 function renderExample(example: string, owner: string): string {
   const rendered = Effect.runSync(Effect.result(renderAuthoredExample(example, owner)));
+
   if (rendered._tag === 'Failure') throw new Error(rendered.failure.message);
+
   return rendered.success;
 }
 
 function generateMethodMdx(method: MethodDoc, className: string): string {
   const lines: string[] = [];
-
   // Method header. Flag deprecated methods in the heading so they read clearly
   // in the sidebar/anchor and at a glance.
   const deprecatedSuffix = method.deprecated !== undefined ? ' (deprecated)' : '';
+
   lines.push(`### ${method.name}()${deprecatedSuffix}`);
   lines.push('');
 
   // Deprecation callout (rendered as a fumadocs warning callout).
   if (method.deprecated !== undefined) {
     const note = method.deprecated.trim();
+
     lines.push('<Callout type="warn" title="Deprecated">');
     lines.push(note.length > 0 ? escapeTextForMdx(note) : 'This method is deprecated.');
     lines.push('</Callout>');
@@ -1048,11 +1128,13 @@ function generateMethodMdx(method: MethodDoc, className: string): string {
       .map(p => {
         const opt = p.required ? '' : '?';
         const paramType = simplifyTypeForSignature(p.type);
+
         return `${p.name}${opt}: ${paramType}`;
       })
       .join(', ');
     const asyncPrefix = method.isAsync ? 'async ' : '';
     const returnType = simplifyTypeForSignature(sig.returnType);
+
     lines.push(SIGNATURE_FENCE);
     lines.push(`${asyncPrefix}${method.name}(${params}): ${returnType}`);
     lines.push('```');
@@ -1069,22 +1151,27 @@ function generateMethodMdx(method: MethodDoc, className: string): string {
       if (hasDescriptions) {
         lines.push('| Name | Type | Description |');
         lines.push('|------|------|-------------|');
+
         for (const param of sig.parameters) {
           const opt = param.required ? '' : '?';
           const desc = escapeTableTextForMdx(param.description || '');
           const typeCell = escapeTypeForMdx(simplifyTypeForTable(param.type));
+
           lines.push(`| \`${param.name}${opt}\` | \`${typeCell}\` | ${desc} |`);
         }
       } else {
         // No descriptions - use simpler table
         lines.push('| Name | Type |');
         lines.push('|------|------|');
+
         for (const param of sig.parameters) {
           const opt = param.required ? '' : '?';
           const typeCell = escapeTypeForMdx(simplifyTypeForTable(param.type));
+
           lines.push(`| \`${param.name}${opt}\` | \`${typeCell}\` |`);
         }
       }
+
       lines.push('');
     }
 
@@ -1093,10 +1180,13 @@ function generateMethodMdx(method: MethodDoc, className: string): string {
       lines.push('**Returns**');
       lines.push('');
       const returnTypeDisplay = escapeTypeForMdx(simplifyTypeForTable(sig.returnType));
+
       let returnLine = `\`${returnTypeDisplay}\``;
+
       if (sig.returnDescription) {
         returnLine += ` — ${escapeTextForMdx(sig.returnDescription)}`;
       }
+
       lines.push(returnLine);
       lines.push('');
     }
@@ -1106,6 +1196,7 @@ function generateMethodMdx(method: MethodDoc, className: string): string {
   if (method.examples.length > 0) {
     lines.push('**Example**');
     lines.push('');
+
     for (const example of method.examples) {
       lines.push(renderExample(example, `${className}.${method.name}`));
       lines.push('');
@@ -1123,6 +1214,7 @@ function generateMethodMdx(method: MethodDoc, className: string): string {
 function generateUsageMdx(access: AccessPath): string[] {
   const isIdentifier = (name: string) =>
     /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u.test(name);
+
   const accessor =
     'composio' +
     access.path
@@ -1142,10 +1234,12 @@ function generateUsageMdx(access: AccessPath): string[] {
   );
   const inlineAccessor = `${delimiter}${accessor}${delimiter}`;
   const lines = ['## Usage', ''];
+
   if (access.deprecated) {
     lines.push(`The ${inlineAccessor} property is deprecated.`);
     lines.push('');
   }
+
   lines.push(`Access this class through the ${inlineAccessor} property:`);
   lines.push('');
   lines.push('```typescript');
@@ -1160,7 +1254,6 @@ function generateUsageMdx(access: AccessPath): string[] {
 
 export function generateClassMdx(classDoc: ClassDoc, access?: AccessPath): string {
   const lines: string[] = [];
-
   // Build full description for frontmatter (first sentence + additional context)
   const fullDescription = classDoc.description
     ? classDoc.description.replace(/\n/g, ' ').trim()
@@ -1176,6 +1269,7 @@ export function generateClassMdx(classDoc: ClassDoc, access?: AccessPath): strin
   // Class-level deprecation callout (rendered as a fumadocs warning callout).
   if (classDoc.deprecated !== undefined) {
     const note = classDoc.deprecated.trim();
+
     lines.push('<Callout type="warn" title="Deprecated">');
     lines.push(note.length > 0 ? escapeTextForMdx(note) : 'This class is deprecated.');
     lines.push('</Callout>');
@@ -1195,6 +1289,7 @@ export function generateClassMdx(classDoc: ClassDoc, access?: AccessPath): strin
 
   // Properties (if any public ones exist)
   const publicProps = classDoc.properties.filter(p => !p.name.startsWith('_'));
+
   if (publicProps.length > 0) {
     lines.push('## Properties');
     lines.push('');
@@ -1205,19 +1300,24 @@ export function generateClassMdx(classDoc: ClassDoc, access?: AccessPath): strin
     if (hasDescriptions) {
       lines.push('| Name | Type | Description |');
       lines.push('|------|------|-------------|');
+
       for (const prop of publicProps) {
         const typeCell = escapeTypeForMdx(simplifyTypeForTable(prop.type));
         const safeDesc = escapeTableTextForMdx(prop.description || '');
+
         lines.push(`| \`${prop.name}\` | \`${typeCell}\` | ${safeDesc} |`);
       }
     } else {
       lines.push('| Name | Type |');
       lines.push('|------|------|');
+
       for (const prop of publicProps) {
         const typeCell = escapeTypeForMdx(simplifyTypeForTable(prop.type));
+
         lines.push(`| \`${prop.name}\` | \`${typeCell}\` |`);
       }
     }
+
     lines.push('');
   }
 
@@ -1225,6 +1325,7 @@ export function generateClassMdx(classDoc: ClassDoc, access?: AccessPath): strin
   if (classDoc.methods.length > 0) {
     lines.push('## Methods');
     lines.push('');
+
     for (const method of classDoc.methods) {
       lines.push(generateMethodMdx(method, classDoc.name));
     }
@@ -1298,16 +1399,23 @@ function isInlineObjectType(type: string): boolean {
 // ends inside a string literal.
 function truncateType(type: string, maxLength: number): string {
   const members = splitTopLevel(type, '|');
+
   if (members.length > 1) {
     const suffix = ' | ...';
+
     let kept = members[0];
+
     for (const member of members.slice(1)) {
       const next = `${kept} | ${member}`;
+
       if (next.length + suffix.length > maxLength) break;
+
       kept = next;
     }
+
     return kept.length + suffix.length <= maxLength ? kept + suffix : '...';
   }
+
   return type.substring(0, maxLength - 3) + '...';
 }
 
@@ -1324,6 +1432,7 @@ export function simplifyTypeForTable(type: string): string {
   if (cleaned.length > 80) {
     // Extract just the outer type name if it's a generic
     const genericMatch = cleaned.match(/^([A-Za-z]+)<.*>$/);
+
     if (genericMatch) {
       return `${genericMatch[1]}<...>`;
     }
@@ -1332,6 +1441,7 @@ export function simplifyTypeForTable(type: string): string {
     if (cleaned.includes('=>')) {
       const returnMatch = cleaned.match(/=>\s*(.+)$/);
       const returnType = returnMatch ? returnMatch[1] : 'unknown';
+
       return `(...) => ${simplifyTypeForTable(returnType)}`;
     }
 
@@ -1340,6 +1450,7 @@ export function simplifyTypeForTable(type: string): string {
       return truncateType(cleaned, 80);
     }
   }
+
   return cleaned;
 }
 
@@ -1359,8 +1470,10 @@ export function simplifyTypeForSignature(type: string): string {
 
   // For Promise<...> with complex inner type, simplify inner
   const promiseMatch = cleaned.match(/^Promise<(.+)>$/);
+
   if (promiseMatch) {
     const inner = promiseMatch[1];
+
     if (inner.length > 60 || inner.includes(': {')) {
       return 'Promise<...>';
     }
@@ -1368,8 +1481,10 @@ export function simplifyTypeForSignature(type: string): string {
 
   // For generics with complex type arguments
   const genericMatch = cleaned.match(/^([A-Za-z]+)<(.+)>$/);
+
   if (genericMatch) {
     const [, name, args] = genericMatch;
+
     if (args.length > 60 || args.includes(': {')) {
       return `${name}<...>`;
     }
@@ -1400,6 +1515,7 @@ async function runTypeDoc(): Promise<unknown> {
   }
 
   const jsonContent = await readFile(TEMP_JSON, 'utf-8');
+
   return JSON.parse(jsonContent);
 }
 
@@ -1414,6 +1530,7 @@ async function main() {
   } catch {
     // Directory doesn't exist, that's fine
   }
+
   await mkdir(OUTPUT_DIR, { recursive: true });
 
   // Run TypeDoc
@@ -1429,6 +1546,7 @@ async function main() {
 
   const catalog = new TypeDocClassCatalog(project);
   const classesToDocument = catalog.documentedNames();
+
   console.log(
     `  Found ${classesToDocument.length} classes to document: ${classesToDocument.join(', ')}`
   );
@@ -1465,7 +1583,6 @@ async function main() {
         `| [\`${displayNameFor(name)}\`](/reference/sdk-reference/typescript/${slugFor(name)}) | ${escapeTableTextForMdx(description)} |`
     )
     .join('\n');
-
   const indexContent = `---
 title: ${formatYamlFrontmatterString('TypeScript SDK Reference')}
 description: ${formatYamlFrontmatterString('Complete API reference for the Composio TypeScript SDK (@composio/core).')}
@@ -1511,6 +1628,7 @@ const result = await composio.tools.execute('GITHUB_LIST_STARGAZERS', {
     title: 'TypeScript SDK',
     pages: documented.map(({ name }) => slugFor(name)),
   };
+
   await writeFile(join(OUTPUT_DIR, 'meta.json'), JSON.stringify(meta, null, 2));
 
   // Clean up temp file
@@ -1528,6 +1646,7 @@ const result = await composio.tools.execute('GITHUB_LIST_STARGAZERS', {
 
 function isDirectRun(): boolean {
   const entrypoint = process.argv[1];
+
   return Boolean(entrypoint && import.meta.url === pathToFileURL(resolve(entrypoint)).href);
 }
 

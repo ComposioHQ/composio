@@ -8,6 +8,7 @@ describe.each(builders)('recursive default materialization ($name)', builder => 
       type: 'object',
       properties: { value: { type: 'integer', default: 3 }, next: { $ref: '#' } },
     };
+
     expect(builder.convert(schema).parse({ next: { next: {} } })).toEqual({
       value: 3,
       next: { value: 3, next: { value: 3 } },
@@ -21,6 +22,7 @@ describe.each(builders)('recursive default materialization ($name)', builder => 
         next: { anyOf: [{ $ref: '#' }, { type: 'null' }], default: null },
       },
     };
+
     expect(builder.convert(schema).parse({ next: {} })).toEqual({
       value: 3,
       next: { value: 3, next: null },
@@ -28,6 +30,7 @@ describe.each(builders)('recursive default materialization ($name)', builder => 
   });
   it('rejects unbounded expansion of a recursive object default', () => {
     const schema: JsonSchema = { type: 'object', properties: { next: { $ref: '#', default: {} } } };
+
     expect(() => builder.convert(schema)).toThrow(
       'Unsupported recursive JSON Schema default materialization.'
     );
@@ -49,6 +52,7 @@ describe.each(builders)('recursive default materialization ($name)', builder => 
         },
       ],
     };
+
     expect(builder.convert(schema).parse({ kind: 'b' })).toEqual({ kind: 'b', value: 2 });
   });
   it('materializes tuple element defaults without accepting forbidden rest items', () => {
@@ -59,6 +63,7 @@ describe.each(builders)('recursive default materialization ($name)', builder => 
       items: false,
     };
     const model = builder.convert(schema);
+
     expect(model.parse([{}])).toEqual([{ value: 3 }]);
     expect(model.safeParse([{}, {}]).success).toBe(false);
   });
@@ -71,6 +76,7 @@ describe.each(builders)('default construction boundary contracts ($name)', build
       items: { anyOf: [false, { type: 'integer' }] },
       default: [1, 2],
     };
+
     expect(builder.convert({ type: 'object', properties: { value: schema } }).parse({})).toEqual({
       value: [1, 2],
     });
@@ -82,6 +88,7 @@ describe.each(builders)('default construction boundary contracts ($name)', build
       additionalItems: { type: 'string' },
       default: [1, 'a'],
     };
+
     expect(
       builder
         .convert({
@@ -100,6 +107,7 @@ describe.each(builders)('default construction boundary contracts ($name)', build
       items: { type: 'string' },
       default: [1, 'a'],
     };
+
     expect(
       builder
         .convert({
@@ -121,10 +129,12 @@ describe.each(builders)('default construction boundary contracts ($name)', build
       $defs: { A: { $ref: '#/$defs/B' }, B: { type: 'integer', default: 2 } },
       default: {},
     };
+
     expect(builder.convert(schema).parse({})).toEqual({ inherited: 2 });
   });
   it('materializes branch defaults inside an authored oneOf default', () => {
     const schema: JsonSchema = { oneOf: [{ type: 'integer' }, { type: 'string' }], default: 'a' };
+
     expect(builder.convert({ type: 'object', properties: { value: schema } }).parse({})).toEqual({
       value: 'a',
     });
@@ -137,6 +147,7 @@ describe.each(builders)('default construction boundary contracts ($name)', build
       allOf: [{ $ref: '#/$defs/A' }, { $ref: '#/$defs/B' }],
       $defs: { A: { type: 'integer', default: 1 }, B: { type: 'integer', default: 2 } },
     };
+
     expect(() => builder.convert(schema)).toThrow(
       'Unsupported conflicting JSON Schema defaults at <root>'
     );
@@ -157,6 +168,7 @@ describe.each(builders)('composed default output ($name)', builder => {
         },
       },
     };
+
     expect(builder.convert(schema).parse({})).toEqual({ value: { x: 1, n: 3 } });
   });
   it('detects conflicts through optional property references', () => {
@@ -168,6 +180,7 @@ describe.each(builders)('composed default output ($name)', builder => {
       ],
       $defs: { A: { type: 'integer', default: 1 }, B: { type: 'integer', default: 2 } },
     };
+
     expect(() => builder.convert(schema)).toThrow(
       'Unsupported conflicting JSON Schema defaults at n.'
     );
@@ -178,6 +191,7 @@ describe.each(builders)('composed default output ($name)', builder => {
       { type: 'array', items: { type: 'integer' }, allOf: [{ minItems: 1 }, { maxItems: 2 }] },
     ] as JsonSchema[]) {
       const model = builder.convert(schema);
+
       expect(model.parse([1])).toEqual([1]);
       expect(model.safeParse(['x']).success).toBe(false);
     }
@@ -186,6 +200,7 @@ describe.each(builders)('composed default output ($name)', builder => {
     const schema: JsonSchema = {
       allOf: [{ properties: { value: { type: 'integer', default: 3 } } }],
     };
+
     expect(builder.convert(schema).parse({})).toEqual({ value: 3 });
   });
   it('suppresses defaults in raw object shapes', () => {
@@ -193,6 +208,7 @@ describe.each(builders)('composed default output ($name)', builder => {
       { type: 'object', properties: { value: { type: 'integer', default: 3 } } },
       { withoutDefaults: true }
     );
+
     expect(builder.objectFromShape(shape).parse({})).toEqual({});
   });
 });

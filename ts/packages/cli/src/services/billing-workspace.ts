@@ -57,6 +57,7 @@ export const billingDashboardUrl = (
   page: BillingAction['page']
 ): string | undefined => {
   const url = URL.parse(webURL);
+
   if (
     !url ||
     (url.protocol !== 'https:' && url.protocol !== 'http:') ||
@@ -69,6 +70,7 @@ export const billingDashboardUrl = (
   ) {
     return undefined;
   }
+
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}/${encodeURIComponent(name)}${PAGES[page]}`;
 };
 
@@ -76,14 +78,20 @@ const listOrganizations = (client: ComposioClientShape) =>
   Effect.gen(function* () {
     const organizations: Organization[] = [];
     const seen = new Set<string>();
+
     let cursor: string | undefined;
+
     do {
       const page = yield* client.org.list({ limit: 100, cursor }, { ...idempotent, ...validated });
+
       organizations.push(...page.organizations);
       cursor = page.next_cursor ?? undefined;
+
       if (cursor && seen.has(cursor)) return Option.none();
+
       if (cursor) seen.add(cursor);
     } while (cursor);
+
     return Option.some(organizations);
   });
 
@@ -93,22 +101,28 @@ const matchWorkspace = (
   organizations: ReadonlyArray<Organization>
 ): BillingWorkspace => {
   const org = session.project?.org;
+
   // The dashboard routes by case-insensitive name. project.org.id is the org nano ID.
   if (org?.id !== orgId || !org.name.trim()) return { kind: 'unverified' };
+
   const matching = organizations.filter(item => item.name.toLowerCase() === org.name.toLowerCase());
+
   if (matching.length !== 1 || matching[0]?.id !== orgId || matching[0].name !== org.name) {
     return { kind: 'unverified', name: org.name };
   }
 
   const role = session.org_member.role.trim().toUpperCase();
+
   if (role !== 'ADMIN' && role !== 'DEVELOPER' && role !== 'MEMBER' && role !== 'VIEWER') {
     return { kind: 'unverified', name: org.name };
   }
+
   return { kind: 'verified', name: org.name, role, plan: org.plan?.trim().toUpperCase() };
 };
 
 const verifyBillingWorkspace = (client: ComposioClientShape, orgId: string) => {
   const fallback = { kind: 'unverified' } as const;
+
   return Effect.all(
     [
       listOrganizations(client),
@@ -143,7 +157,9 @@ const adminTask = (
       return 'review the spend limit in Billing';
     case 5508:
       if (projectMode === 'consumer') return 'add credits to the wallet';
+
       if (plan === 'HOBBY') return 'upgrade to Pro in Billing before buying credits';
+
       return plan && PAID_PLANS.has(plan)
         ? 'add credits on the billing page'
         : 'check the plan and wallet options in Billing';
@@ -168,6 +184,7 @@ const actionFor = (
   }
 
   const task = adminTask(reason, projectMode, plan);
+
   return role === 'ADMIN'
     ? { instruction: `In the "${name}" workspace, ${task}, then retry.`, page: 'billing' }
     : {
@@ -184,6 +201,7 @@ export const billingRecoveryWith = (params: {
 }): Effect.Effect<BillingRecovery> => {
   const { orgId, projectMode } = params.context;
   const { code, message: headline } = params.refusal.details;
+
   return Option.match(params.client, {
     onNone: () => Effect.succeed<BillingWorkspace>({ kind: 'unverified' }),
     onSome: client => verifyBillingWorkspace(client, orgId),
@@ -192,6 +210,7 @@ export const billingRecoveryWith = (params: {
       if (workspace.kind === 'verified') {
         const { instruction, page } = actionFor(code, projectMode, workspace);
         const url = billingDashboardUrl(params.webURL, workspace.name, page);
+
         if (url !== undefined) return { headline, instruction, url };
       }
 
@@ -199,6 +218,7 @@ export const billingRecoveryWith = (params: {
         workspace.name === undefined
           ? `the Composio workspace this call ran in (org ID ${orgId})`
           : `the "${workspace.name}" Composio workspace (org ID ${orgId})`;
+
       return {
         headline,
         instruction: `Open ${label} in the Composio dashboard and ask a workspace admin to ${adminTask(code, projectMode)}.`,

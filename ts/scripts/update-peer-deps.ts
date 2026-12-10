@@ -22,12 +22,14 @@ if (coreVersion.includes('rc') || coreVersion.includes('alpha') || coreVersion.i
 const providersDir = path.resolve(__dirname, '../packages/providers');
 const providerDirs = fs.readdirSync(providersDir).filter(name => {
   const fullPath = path.resolve(providersDir, name);
+
   return fs.existsSync(path.join(fullPath, 'package.json'));
 });
 
 for (const provider of providerDirs) {
   const providerPackageJson = path.resolve(providersDir, provider, 'package.json');
   const providerPkg = JSON.parse(fs.readFileSync(providerPackageJson, 'utf-8'));
+
   providerPkg.peerDependencies['@composio/core'] = `^${coreVersion}`;
   fs.writeFileSync(providerPackageJson, JSON.stringify(providerPkg, null, 2));
   console.log(

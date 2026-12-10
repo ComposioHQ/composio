@@ -16,6 +16,7 @@ describe('CLI: composio agent whoami', () => {
         yield* cli(['agent', 'whoami']);
 
         const stdout = yield* MockConsole.getLines({ stream: 'stdout', stripAnsi: true });
+
         expect(JSON.parse(stdout.at(-1) ?? '')).toMatchObject({
           account_type: 'agent',
           status: 'READY',

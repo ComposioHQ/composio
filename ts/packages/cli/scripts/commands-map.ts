@@ -37,6 +37,7 @@ const ASSEMBLED: Readonly<Record<string, string>> = {
 const definitions = await Promise.all(
   collectCommandTests(packageRoot).commands.map(async file => {
     const module: Record<string, unknown> = await import(commandFile(file));
+
     return {
       file: repoPath(commandFile(file)),
       commands: Object.values(module).filter(Command.isCommand),
@@ -50,9 +51,11 @@ const sameDefinition = (a: Command.Command.Any, b: Command.Command.Any) =>
 /** The `.cmd.ts` file that exports `registration`'s definition, or why there is not one. */
 const sourceOf = ({ identity, command }: Registration): string => {
   const assembled = ASSEMBLED[identity.path.join(' ')];
+
   if (assembled !== undefined) {
     return repoPath(commandFile(assembled));
   }
+
   const files = [
     ...new Set(
       definitions
@@ -60,11 +63,13 @@ const sourceOf = ({ identity, command }: Registration): string => {
         .map(({ file }) => file)
     ),
   ];
+
   if (files.length !== 1) {
     throw new Error(
       `\`${commandPathOf(identity)}\` matches ${files.length === 0 ? 'no exported command' : files.join(', ')}; export its definition from one .cmd.ts file, or list it in ASSEMBLED.`
     );
   }
+
   return files[0]!;
 };
 
@@ -109,6 +114,7 @@ const code = (text: string | undefined) => (text ? `\`${text}\`` : '');
 /** Quote command help without letting table separators or placeholders change the Markdown. */
 export const helpSummary = (command: Command.Command.Any): string => {
   const summary = (command.shortDescription ?? command.description)?.split('\n')[0]?.trim();
+
   return summary
     ? `“${summary.replace(/[\\|]/g, '\\$&').replace(/</g, '&lt;').replace(/>/g, '&gt;')}”`
     : '';
@@ -142,6 +148,7 @@ const COMMANDS_MD = [
       registration.identity.meta.requiresLogin ? 'yes' : 'no',
       visibility(row),
     ];
+
     return `| ${cells.join(' | ')} |`;
   }),
   '',

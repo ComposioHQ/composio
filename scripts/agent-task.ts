@@ -90,11 +90,13 @@ const writeJSON = (file: string, value: unknown) => {
 };
 
 const taskIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
 function taskDirectory(id: string) {
   if (!taskIdPattern.test(id ?? ''))
     throw new Error(
       'Use a task id of 1-64 letters, digits, dots, underscores or hyphens, starting with a letter or digit.'
     );
+
   return path.join(tasksRoot, id);
 }
 
@@ -102,6 +104,7 @@ function profileFor(task: Task) {
   const profile = readJSON<Record<string, Profile>>(path.join(root, 'scripts/agent-profiles.json'))[
     task.profile
   ];
+
   if (
     !profile ||
     typeof profile.boundary !== 'string' ||
@@ -109,6 +112,7 @@ function profileFor(task: Task) {
     profile.commands.length === 0
   )
     throw new Error(`Unknown or empty profile: ${task.profile}`);
+
   for (const command of profile.commands) {
     if (
       !Array.isArray(command.argv) ||
@@ -117,29 +121,37 @@ function profileFor(task: Task) {
       typeof command.cwd !== 'string'
     )
       throw new Error('Profiles require cwd and a nonempty argv array.');
+
     const relative = path.relative(root, path.resolve(root, command.cwd));
+
     if (relative.startsWith('..') || path.isAbsolute(relative))
       throw new Error('Profile cwd must stay inside the repository.');
   }
+
   return profile;
 }
 
 function alive(pid: number | null | undefined) {
   if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid === 0) return false;
+
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     if (errorCode(error) === 'ESRCH') return false;
+
     if (errorCode(error) === 'EPERM') return true;
+
     throw error;
   }
 }
 
 // Attempts are numbered under the worktree lock, so their order does not depend on the clock.
 const attemptNumber = (name: string) => Number.parseInt(name, 10);
+
 function latestAttempt(directory: string) {
   const attempts = path.join(directory, 'attempts');
+
   return fs.existsSync(attempts)
     ? fs
         .readdirSync(attempts)
@@ -152,8 +164,11 @@ function latestAttempt(directory: string) {
 function latestReceipt(directory: string): StoredReceipt | null {
   const attempts = path.join(directory, 'attempts');
   const latest = latestAttempt(directory);
+
   if (!latest) return null;
+
   const file = path.join(attempts, latest, 'receipt.json');
+
   return fs.existsSync(file)
     ? { file, ...readJSON<Receipt>(file) }
     : { file, id: latest, status: 'interrupted' };
@@ -174,12 +189,15 @@ function taskIds() {
 
 function readLockOwner(file: string): LockOwner | null {
   let owner: Partial<LockOwner> | null;
+
   try {
     owner = readJSON<Partial<LockOwner> | null>(file);
   } catch (error) {
     if (error instanceof SyntaxError) return null;
+
     throw error;
   }
+
   return typeof owner?.pid === 'number' &&
     Number.isSafeInteger(owner.pid) &&
     owner.pid > 0 &&
@@ -192,9 +210,12 @@ function readLockOwner(file: string): LockOwner | null {
 // A command saved without a pid may have started before its runner died, so its group is unknown.
 function commandGroupBlocker(receipt: StoredReceipt | null) {
   const command = receipt?.commands?.at(-1);
+
   if (!command) return null;
+
   if (command.pid === undefined && !command.finishedAt)
     return `command \`${command.argv.join(' ')}\` has no recorded process group and may still be running. Stop any process it started, then remove the lock`;
+
   return alive(command.pid ? processGroup(command.pid) : undefined)
     ? `command group ${command.pid} remains. Inspect and stop that group before retrying`
     : null;
@@ -216,9 +237,12 @@ async function endGroup(pid: number) {
     ['SIGKILL', 5000],
   ] as const) {
     if (!groupAlive(pid)) return;
+
     signalGroup(pid, signal);
+
     for (let waited = 0; waited < grace && groupAlive(pid); waited += 25) await Bun.sleep(25);
   }
+
   if (groupAlive(pid)) throw new Error(`Command group ${pid} survived SIGKILL.`);
 }
 
@@ -226,12 +250,15 @@ async function endGroup(pid: number) {
 function assertNoLiveAttempt(file: string) {
   for (const id of taskIds()) {
     let receipt: StoredReceipt | null;
+
     try {
       receipt = latestReceipt(taskDirectory(id));
     } catch {
       continue;
     }
+
     if (receipt?.status !== 'running') continue;
+
     if (alive(receipt.runnerPid) || commandGroupBlocker(receipt))
       throw new Error(
         `${file} is unreadable and task ${id} still has a running attempt (runner ${receipt.runnerPid}); inspect ${receipt.file} before retrying.`
@@ -242,11 +269,14 @@ function assertNoLiveAttempt(file: string) {
 function lockTask(task: string) {
   const file = path.join(locksRoot, 'verify.lock');
   const acquisitionFile = path.join(locksRoot, 'acquire.lock');
+
   fs.mkdirSync(locksRoot, { recursive: true, mode: 0o700 });
   const acquisition = fs.openSync(acquisitionFile, 'wx', 0o600);
+
   try {
     fs.writeFileSync(acquisition, String(process.pid));
     const owner = fs.existsSync(file) ? readLockOwner(file) : undefined;
+
     if (owner === null) {
       assertNoLiveAttempt(file);
       console.error(`Replacing unreadable lock ${file}; no task attempt is still running.`);
@@ -256,15 +286,20 @@ function lockTask(task: string) {
         throw new Error(
           `Worktree verification is owned by task ${owner.task} (runner ${owner.pid}); inspect ${file} before retrying.`
         );
+
       const previous = latestReceipt(taskDirectory(owner.task));
       const blocker = commandGroupBlocker(previous);
+
       if (blocker)
         throw new Error(
           `Runner ${owner.pid} ended but its ${blocker}. Lock: ${file}. Receipt: ${previous?.file}.`
         );
+
       fs.unlinkSync(file);
     }
+
     const handle = fs.openSync(file, 'wx', 0o600);
+
     try {
       fs.writeFileSync(handle, JSON.stringify({ pid: process.pid, task }));
     } catch (error) {
@@ -273,6 +308,7 @@ function lockTask(task: string) {
     } finally {
       fs.closeSync(handle);
     }
+
     return file;
   } finally {
     fs.closeSync(acquisition);
@@ -285,8 +321,10 @@ const volatilePaths = ['.claude/scheduled_tasks.lock'];
 
 function subject() {
   const hash = createHash('sha256');
+
   const addTree = (cwd: string, prefix = '') => {
     const pathspec = prefix ? [] : ['--', '.', ...volatilePaths.map(file => `:(exclude)${file}`)];
+
     hash.update(git(['ls-files', '--stage', '-z', ...pathspec], cwd));
     const names = new Set(
       git(['ls-files', '--cached', '--others', '--exclude-standard', '-z', ...pathspec], cwd)
@@ -294,23 +332,30 @@ function subject() {
         .split('\0')
         .filter(Boolean)
     );
+
     for (const name of [...names].sort()) {
       hash.update(`${prefix}${name}\0`);
       const file = path.join(cwd, name);
+
       try {
         const stat = fs.lstatSync(file);
+
         hash.update(`${stat.mode}\0`);
+
         if (stat.isSymbolicLink()) hash.update(fs.readlinkSync(file));
         else if (stat.isFile()) hash.update(fs.readFileSync(file));
         else if (stat.isDirectory() && fs.existsSync(path.join(file, '.git')))
           addTree(file, `${prefix}${name}/`);
       } catch (error) {
         if (errorCode(error) !== 'ENOENT') throw error;
+
         hash.update('deleted');
       }
+
       hash.update('\0');
     }
   };
+
   addTree(root);
   return { head: git(['rev-parse', 'HEAD']).toString().trim(), fingerprint: hash.digest('hex') };
 }
@@ -319,13 +364,17 @@ function status(id: string) {
   const directory = taskDirectory(id);
   const task = readJSON<Task>(path.join(directory, 'task.json'));
   const receipt = latestReceipt(directory);
+
   let state = receipt?.status ?? 'pending';
+
   if (state === 'running' && receipt && !alive(receipt.runnerPid)) state = 'interrupted';
+
   if (state === 'passed' && receipt) {
     const profile = profileFor(task);
     const complete =
       receipt.commands?.length === profile.commands.length &&
       receipt.commands.every(command => command.exitCode === 0 && command.finishedAt);
+
     state =
       complete &&
       receipt.taskDigest === taskDigest(task) &&
@@ -334,6 +383,7 @@ function status(id: string) {
         ? 'passed'
         : 'stale';
   }
+
   return {
     task,
     status: state,
@@ -364,6 +414,7 @@ async function verify(id: string) {
     commands: [],
     bunVersion: Bun.version,
   };
+
   let child: ChildProcessByStdio<null, Readable, Readable> | undefined;
   let cancellation: Promise<void> | undefined;
   let interrupted: NodeJS.Signals | undefined;
@@ -371,43 +422,59 @@ async function verify(id: string) {
   // The log keeps the start and end of combined output; late failures matter most.
   let logHead = 0;
   const logTail: Buffer[] = [];
+
   let logTailBytes = 0;
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
   const flushLog = () => {
     clearTimeout(flushTimer);
     flushTimer = undefined;
+
     if (logBytes === logHead) return;
+
     const tail = Buffer.concat(logTail).subarray(-logTailLimit);
     const omitted = logBytes - logHead - tail.length;
     const head = fs.readFileSync(logFile).subarray(0, logHead);
     const marker = omitted > 0 ? `\n[agent-task: ${omitted} bytes of output omitted]\n` : '';
+
     fs.writeFileSync(logFile, Buffer.concat([head, Buffer.from(marker), tail]));
   };
+
   const stop = (signal: NodeJS.Signals) => {
     interrupted = signal;
+
     if (!child?.pid || cancellation) return;
+
     const pid = child.pid;
+
     signalGroup(pid, signal);
     cancellation = new Promise<void>(resolve =>
       setTimeout(() => {
         // Once the command closes, its group id may be reused; endGroup owns any stragglers.
         if (child?.pid === pid) signalGroup(pid, 'SIGKILL');
+
         resolve();
       }, 1500)
     );
   };
+
   // A closed terminal sends SIGHUP; detached command groups would otherwise outlive the runner.
   const stopSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
   for (const signal of stopSignals) process.on(signal, stop);
+
   const logFile = path.join(attemptDirectory, 'output.log');
+
   try {
     fs.mkdirSync(attemptDirectory, { recursive: true, mode: 0o700 });
     fs.writeFileSync(logFile, '', { mode: 0o600 });
     writeJSON(receiptFile, receipt);
     receipt.subject = subject();
     writeJSON(receiptFile, receipt);
+
     for (const command of profile.commands) {
       if (interrupted) break;
+
       const result: CommandResult = {
         ...command,
         startedAt: now(),
@@ -415,6 +482,7 @@ async function verify(id: string) {
         exitCode: null,
         signal: null,
       };
+
       receipt.commands.push(result);
       writeJSON(receiptFile, receipt);
       await new Promise<void>(resolve => {
@@ -426,19 +494,25 @@ async function verify(id: string) {
         });
         result.pid = child.pid ?? null;
         writeJSON(receiptFile, receipt);
+
         const output = (chunk: Uint8Array) => {
           process.stderr.write(chunk);
           logBytes += chunk.length;
           const head = chunk.subarray(0, logHeadLimit - logHead);
+
           if (head.length > 0) {
             fs.appendFileSync(logFile, head);
             logHead += head.length;
           }
+
           if (head.length === chunk.length) return;
+
           logTail.push(Buffer.from(chunk.subarray(head.length)));
           logTailBytes += chunk.length - head.length;
+
           while (logTailBytes - logTail[0]!.length >= logTailLimit)
             logTailBytes -= logTail.shift()!.length;
+
           // Save the tail while the command runs so a killed runner keeps recent diagnostics.
           flushTimer ??= setTimeout(() => {
             try {
@@ -446,6 +520,7 @@ async function verify(id: string) {
             } catch {}
           }, 250);
         };
+
         child.stdout.on('data', output);
         child.stderr.on('data', output);
         child.on('error', error => {
@@ -459,18 +534,23 @@ async function verify(id: string) {
       });
       // Interrupts stop targeting the group here; endGroup signals it only while it still has members.
       child = undefined;
+
       if (result.pid) await endGroup(result.pid);
+
       result.finishedAt = now();
       flushLog();
       writeJSON(receiptFile, receipt);
+
       if (result.exitCode !== 0 || result.error) break;
     }
+
     receipt.status = interrupted
       ? 'interrupted'
       : receipt.commands.length === profile.commands.length &&
           receipt.commands.every(command => command.exitCode === 0 && !command.error)
         ? 'passed'
         : 'failed';
+
     if (
       receipt.status === 'passed' &&
       (digest(receipt.subject) !== digest(subject()) ||
@@ -487,27 +567,34 @@ async function verify(id: string) {
     // was already ended, and its id may since belong to an unrelated process group.
     let groupEnded = true;
     const last = receipt.commands.at(-1);
+
     if (last?.pid && !last.finishedAt)
       await endGroup(last.pid).catch((error: unknown) => {
         groupEnded = false;
         receipt.status = 'failed';
         receipt.error ??= errorMessage(error);
       });
+
     receipt.finishedAt = now();
     receipt.logTruncated = logBytes > logHeadLimit + logTailLimit;
+
     try {
       flushLog();
     } catch (error) {
       receipt.error ??= `Could not write the output log: ${errorMessage(error)}`;
     }
+
     try {
       if (fs.existsSync(attemptDirectory)) writeJSON(receiptFile, receipt);
     } finally {
       if (groupEnded) fs.unlinkSync(lock);
+
       for (const signal of stopSignals) process.off(signal, stop);
     }
   }
+
   print(status(id));
+
   if (receipt.status !== 'passed') process.exitCode = 1;
 }
 
@@ -541,6 +628,7 @@ const initCommand = CliCommand.make(
     operation(() => {
       if (!goal.trim() || !profile)
         throw new Error('Task initialization requires --goal and --profile.');
+
       const directory = taskDirectory(id);
       const task: Task = {
         version: 1,
@@ -553,20 +641,26 @@ const initCommand = CliCommand.make(
         blocker: null,
         createdAt: now(),
       };
+
       profileFor(task);
       // Publish the task folder in one rename so an interrupted init leaves no partial task.
       // An empty folder left by an older interrupted init is replaced; a real task is kept.
       const staging = path.join(tasksRoot, `.init-${randomUUID()}`);
+
       fs.mkdirSync(staging, { recursive: true, mode: 0o700 });
+
       try {
         writeJSON(path.join(staging, 'task.json'), task);
         fs.renameSync(staging, directory);
       } catch (error) {
         fs.rmSync(staging, { recursive: true, force: true });
+
         if (errorCode(error) === 'ENOTEMPTY' || errorCode(error) === 'EEXIST')
           throw new Error(`Task ${id} already exists.`);
+
         throw error;
       }
+
       print(status(id));
     })
 ).pipe(
@@ -616,12 +710,15 @@ function taskArguments(args: readonly string[]): string[] {
   const valueFlags = new Set(Object.keys(initFlags).map(name => `--${name}`));
   const result: string[] = [];
   const tokens = args[Symbol.iterator]();
+
   for (const token of tokens) {
     if (valueFlags.has(token)) {
       const value = tokens.next();
+
       result.push(value.done ? token : `${token}=${value.value}`);
     } else result.push(token);
   }
+
   return result;
 }
 

@@ -25,9 +25,11 @@ export class GenericParameter implements BasicBuilder {
 
   write(writer: Writer): void {
     writer.write(this.name);
+
     if (this.extendedType) {
       writer.write(' extends ').write(this.extendedType);
     }
+
     if (this.defaultType) {
       writer.write(' = ').write(this.defaultType);
     }

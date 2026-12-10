@@ -18,5 +18,6 @@ export const runArtifactsCwd = () =>
       onSome: ({ directoryPath }) => Effect.succeed(directoryPath),
       onNone: () => resolveArtifactsRoot,
     });
+
     yield* ui.output(directoryPath, { force: true });
   });

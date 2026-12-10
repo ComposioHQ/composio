@@ -28,6 +28,7 @@ describe('review regressions', () => {
       },
     };
     const parsed = jsonSchemaToZod(schema);
+
     expect(parsed.safeParse({ value: { copy: 'text' } }).success).toBe(true);
     expect(parsed.safeParse({ value: { copy: 7 } }).success).toBe(false);
   });
@@ -47,6 +48,7 @@ describe('review regressions', () => {
       properties: { value: { type: 'string' } },
       [keyword]: { enabled: rule },
     } as JsonSchema);
+
     expect(parsed.safeParse({ enabled: true, value: 'ok' }).success).toBe(true);
     expect(parsed.safeParse({ value: 'ok' }).success).toBe(true);
     expect(parsed.safeParse({ enabled: true }).success).toBe(false);
@@ -69,8 +71,10 @@ describe('pure validation boundaries', () => {
       },
     } as const satisfies JsonSchema;
     const clone = vi.spyOn(globalThis, 'structuredClone');
+
     try {
       const shape = jsonSchemaToZodShape(schema, { withoutDefaults: true });
+
       expect(clone).toHaveBeenCalledTimes(1);
       expect(clone).toHaveBeenCalledWith(expect.objectContaining({ title: schema.title }));
       expect(shape.label!.safeParse('abc').success).toBe(true);
@@ -98,12 +102,16 @@ describe('pure validation boundaries', () => {
       },
     };
     const before = structuredClone(source);
+
     for (const pointer of ['#', '']) {
       const validate = createJsonSchemaValidatorAt(source, pointer);
+
       expect(validate({ 'a/b~c': 2 }).valid).toBe(true);
       expect(validate({ 'a/b~c': 1 }).valid).toBe(false);
     }
+
     const branch = createJsonSchemaValidatorAt(source, '#/properties/a~1b~0c');
+
     expect(branch(2).valid).toBe(true);
     expect(branch(1).valid).toBe(false);
     expect(source).toEqual(before);
@@ -123,6 +131,7 @@ describe('pure validation boundaries', () => {
 
   it('validates boolean branches without inventing object assertions', () => {
     const root = { type: 'object' as const, properties: { allowed: true, rejected: false } };
+
     expect(createJsonSchemaValidatorAt(root, '#/properties/allowed')('value').valid).toBe(true);
     expect(createJsonSchemaValidatorAt(root, '#/properties/rejected')('value').valid).toBe(false);
   });
@@ -135,6 +144,7 @@ describe('interpreter compatibility boundaries', () => {
       const source = { $ref: '#/default', default: literal };
       const before = structuredClone(source);
       const validate = createInterpreter(source);
+
       expect(validate('value').valid).toBe(literal);
       expect(source).toEqual(before);
     }
@@ -152,12 +162,14 @@ describe('interpreter compatibility boundaries', () => {
     };
     const before = structuredClone(source);
     const validate = createInterpreter(source);
+
     expect(validate({ value: 2 }).valid).toBe(true);
     expect(validate({ value: 1 }).valid).toBe(false);
     expect(validate({ value: 2, other: 3 }).valid).toBe(false);
     const nested = createInterpreter(
       guardSchemaAt(source.default, { root: source, path: ['default'] })
     );
+
     expect(nested(2).valid).toBe(true);
     expect(nested(1).valid).toBe(false);
     expect(source).toEqual(before);
@@ -171,6 +183,7 @@ describe('interpreter compatibility boundaries', () => {
         $ref: '#/default',
         default: { type: 'integer' },
       };
+
       expect(() => createInterpreter(source as JsonSchema)).toThrow(
         'fragment resource identifiers'
       );
@@ -187,6 +200,7 @@ describe('interpreter compatibility boundaries', () => {
     };
     const before = structuredClone(source);
     const validate = createInterpreter(source);
+
     expect(validate(2).valid).toBe(false);
     expect(validate(3).valid).toBe(true);
     expect(validate(5).valid).toBe(false);
@@ -195,6 +209,7 @@ describe('interpreter compatibility boundaries', () => {
       exclusiveMinimum: false,
       exclusiveMaximum: false,
     });
+
     expect(inclusive(2).valid).toBe(true);
     expect(inclusive(5).valid).toBe(true);
     expect(source).toEqual(before);
@@ -208,6 +223,7 @@ describe('interpreter compatibility boundaries', () => {
       additionalProperties: false,
     };
     const validate = createJsonSchemaValidator(source);
+
     expect(validate({ fixed: 'ax', entry_one: 'ab' }).valid).toBe(true);
     expect(validate({ fixed: 'ax', entry_two: 'bb' }).valid).toBe(false);
     expect(validate({ fixed: 'ax', entry_three: 'abc' }).valid).toBe(true);
@@ -222,6 +238,7 @@ describe('interpreter compatibility boundaries', () => {
         properties: { value: { type: 'integer' as const, minimum: 2 } },
       };
       const validate = createJsonSchemaValidatorAt(source, '#/properties/value');
+
       expect(validate(2).valid).toBe(true);
       expect(validate(1).valid).toBe(false);
     }
@@ -237,6 +254,7 @@ describe('interpreter compatibility boundaries', () => {
       },
     };
     const validate = createJsonSchemaValidator(source);
+
     expect(validate([{ entry_one: 'ab' }, { entry_two: 'abc' }]).valid).toBe(true);
     expect(validate([{ entry_one: 'bad' }]).valid).toBe(false);
   });
@@ -250,6 +268,7 @@ describe('interpreter compatibility boundaries', () => {
         pattern: '^a',
         ...clauses,
       });
+
       expect(validate('a@example.com').valid).toBe(true);
       expect(validate('b@example.com').valid).toBe(false);
       expect(validate('a is not an email').valid).toBe(false);
@@ -270,6 +289,7 @@ describe('interpreter compatibility boundaries', () => {
       },
     };
     const validate = createJsonSchemaValidator(source);
+
     expect(validate({ object: { a_b: 1 }, value: 2, second: 3 }).valid).toBe(true);
     expect(validate({ object: { a_b: 1 }, value: 'wrong' }).valid).toBe(false);
   });
@@ -287,6 +307,7 @@ describe('interpreter compatibility boundaries', () => {
       properties: { p: { $ref: `#/$defs/inner/patternProperties/${token}` } },
     } as const satisfies JsonSchema;
     const validate = createJsonSchemaValidator(source);
+
     expect(validate({ p: 5 }).valid).toBe(true);
     expect(validate({ p: 'five' }).valid).toBe(false);
   });
@@ -298,6 +319,7 @@ describe('interpreter compatibility boundaries', () => {
       properties: { p: { $ref: '#/$defs/a%24b' } },
     } as const satisfies JsonSchema;
     const validate = createJsonSchemaValidator(source);
+
     expect(validate({ p: 1 }).valid).toBe(true);
     expect(validate({ p: 'one' }).valid).toBe(false);
   });
@@ -310,6 +332,7 @@ describe('interpreter compatibility boundaries', () => {
       properties: { a: { type: 'string' } },
       $defs: 5,
     } as unknown as JsonSchema);
+
     expect(validate({ a: 'x' }).valid).toBe(true);
     expect(validate({ a: 1 }).valid).toBe(false);
   });
@@ -317,6 +340,7 @@ describe('interpreter compatibility boundaries', () => {
   it('reports input the interpreter cannot represent as a guard failure', () => {
     const model = jsonSchemaToZod({ type: 'object', minProperties: 1 });
     const result = model.safeParse(1n);
+
     expect(result.success).toBe(false);
     expect(result.success ? [] : result.error.issues).toMatchObject([
       { code: 'custom', message: expect.stringContaining('JSON Schema validation failed') },

@@ -39,14 +39,17 @@ export const schemaNeedsPropertyAliases = (
   position: SchemaPosition = 'schema'
 ): boolean => {
   if (typeof schema !== 'object' || schema === null) return false;
+
   if (Array.isArray(schema))
     return schema.some(value =>
       schemaNeedsPropertyAliases(value, position === 'schema-array' ? 'schema' : 'value')
     );
+
   return Object.entries(schema).some(([key, value]) => {
     if (position === 'schema' && key === 'properties' && value && typeof value === 'object') {
       if (Object.keys(value).some(name => !VALID_KEY_RE.test(name))) return true;
     }
+
     return schemaNeedsPropertyAliases(value, schemaChildPosition(position, key, value));
   });
 };
@@ -71,9 +74,11 @@ const ILLEGAL_CHAR_MAP: Record<string, string> = {
  */
 function shortHash(input: string): string {
   let hash = 5381;
+
   for (let i = 0; i < input.length; i++) {
     hash = (hash * 33) ^ input.charCodeAt(i);
   }
+
   // Force unsigned and keep it short but collision-resistant enough for keys.
   return (hash >>> 0).toString(36).slice(0, 7);
 }
@@ -86,9 +91,11 @@ function shortHash(input: string): string {
  */
 function sanitizeKey(name: string): string {
   let sanitized = name;
+
   for (const [char, replacement] of Object.entries(ILLEGAL_CHAR_MAP)) {
     sanitized = sanitized.split(char).join(replacement);
   }
+
   sanitized = sanitized.replace(/[^a-zA-Z0-9_.-]/g, '_');
 
   // Anthropic's pattern requires at least one character; an empty original (or
@@ -100,6 +107,7 @@ function sanitizeKey(name: string): string {
 
   if (sanitized.length > MAX_KEY_LENGTH) {
     const suffix = `_${shortHash(name)}`;
+
     sanitized = sanitized.slice(0, MAX_KEY_LENGTH - suffix.length) + suffix;
   }
 
@@ -114,19 +122,25 @@ const anthropicKeyPolicy: KeySanitizationPolicy = {
 
   aliasKey(name, taken) {
     const candidate = sanitizeKey(name);
+
     if (!taken.has(candidate)) {
       return candidate;
     }
+
     // Collision (different originals mapping to the same alias) — append a hash,
     // then an incrementing counter if that still collides. The counter changes
     // every iteration, so this always makes progress and can't spin.
     const suffix = `_${shortHash(name)}`;
     const base = candidate.slice(0, MAX_KEY_LENGTH - suffix.length);
+
     let resolved = base + suffix;
+
     for (let counter = 1; taken.has(resolved); counter++) {
       const tail = `${suffix}_${counter}`;
+
       resolved = base.slice(0, MAX_KEY_LENGTH - tail.length) + tail;
     }
+
     return resolved;
   },
 };

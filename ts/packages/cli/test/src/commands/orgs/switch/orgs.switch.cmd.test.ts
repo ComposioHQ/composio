@@ -34,6 +34,7 @@ const readStoredUserConfig = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const cacheDir = yield* setupCacheDir;
   const raw = yield* fs.readFileString(path.join(cacheDir, constants.USER_CONFIG_FILE_NAME));
+
   return JSON.parse(raw) as Record<string, unknown>;
 });
 
@@ -46,6 +47,7 @@ describe('CLI: composio orgs switch', () => {
     it.effect('[Then] fails with NotLoggedInError', () =>
       Effect.gen(function* () {
         const error = yield* cli(['orgs', 'switch', '--org-id', 'org_selected']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -75,8 +77,8 @@ describe('CLI: composio orgs switch', () => {
   const testConfigProvider = ConfigProvider.fromEnvRecord({
     COMPOSIO_USER_API_KEY: 'uak_switch_test',
   });
-
   const sessionInfoScopes: MockRequestScope[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -99,6 +101,7 @@ describe('CLI: composio orgs switch', () => {
   });
 
   const explicitRequests: MockAccountRequest[] = [];
+
   layer(
     TestLive({
       fixture: FIXTURE_WITH_TEST_USER,
@@ -119,6 +122,7 @@ describe('CLI: composio orgs switch', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([JSON.stringify({ scope: 'global', org_id: 'org_selected' })]);
           expect(stderr).toEqual([
             '-- composio orgs switch --',
@@ -152,6 +156,7 @@ describe('CLI: composio orgs switch', () => {
 
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
         const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
         expect(stdout).toEqual([JSON.stringify({ scope: 'global', org_id: 'org_selected' })]);
         expect(stderr).toContain('Loaded 1 orgs');
         expect(stderr).toContain('Updated current org to "Selected Org".');
@@ -169,6 +174,7 @@ describe('CLI: composio orgs switch', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([]);
           expect(stderr).toEqual([
             '-- composio orgs switch --',

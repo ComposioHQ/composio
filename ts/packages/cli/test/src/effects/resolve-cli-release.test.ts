@@ -50,6 +50,7 @@ const recordingHttpClient = (
       );
     })
   );
+
   return { httpClient, requests };
 };
 
@@ -78,7 +79,6 @@ describe('fetchLatestCliRelease', () => {
         ],
       };
       const unrelated = { something: 'else entirely' };
-
       const latest = yield* fetchLatestCliRelease({
         assetDescription: 'darwin-arm64 binary',
         channel: 'stable',
@@ -160,7 +160,6 @@ describe('fetchCliReleaseByTag', () => {
           { message: 'API rate limit exceeded for 203.0.113.7.' },
           RATE_LIMIT_HEADERS
         );
-
         const failure = yield* fetchCliReleaseByTag({ githubConfig, httpClient, tag }).pipe(
           Effect.flip
         );
@@ -178,7 +177,6 @@ describe('fetchCliReleaseByTag', () => {
       const { httpClient } = recordingHttpClient(403, {
         message: 'You have exceeded a secondary rate limit.',
       });
-
       const failure = yield* fetchCliReleaseByTag({
         githubConfig: { ...githubConfig, accessToken: 'test-token' },
         httpClient,
@@ -195,7 +193,6 @@ describe('fetchCliReleaseByTag', () => {
   it.effect('keeps a forbidden response without a rate-limit signal as an HTTP failure', () =>
     Effect.gen(function* () {
       const { httpClient } = recordingHttpClient(403, { message: 'Resource not accessible' });
-
       const failure = yield* fetchCliReleaseByTag({ githubConfig, httpClient, tag }).pipe(
         Effect.flip
       );
@@ -208,7 +205,6 @@ describe('fetchCliReleaseByTag', () => {
   it.effect('reports a 404 as a missing release', () =>
     Effect.gen(function* () {
       const { httpClient } = recordingHttpClient(404, { message: 'Not Found' });
-
       const failure = yield* fetchCliReleaseByTag({ githubConfig, httpClient, tag }).pipe(
         Effect.flip
       );
@@ -251,7 +247,6 @@ describe('fetchLatestCliRelease authentication and rate limits', () => {
         { message: 'Too Many Requests' },
         { 'retry-after': '60' }
       );
-
       const failure = yield* fetchLatestCliRelease({
         assetDescription: 'darwin-arm64 binary',
         channel: 'stable',
@@ -296,12 +291,14 @@ const routedHttpClient = (routes: Record<string, { status: number; body: string 
     Effect.sync(() => {
       urls.push(request.url);
       const route = routes[request.url] ?? { status: 404, body: 'Not Found' };
+
       return HttpClientResponse.fromWeb(
         request,
         new Response(route.body, { status: route.status })
       );
     })
   );
+
   return { httpClient, urls };
 };
 
@@ -345,7 +342,6 @@ describe('fetchReleaseFromDownloadPath', () => {
           body: `${'a'.repeat(64)}  composio-darwin-aarch64.zip\n${'b'.repeat(64)}  composio-skill.zip\n`,
         },
       });
-
       const release = yield* fetchReleaseFromDownloadPath({
         githubConfig: {
           apiBaseUrl: 'https://api.github.com',
@@ -373,7 +369,6 @@ describe('fetchReleaseFromDownloadPath', () => {
   it.effect('returns None when the release has no checksums.txt', () =>
     Effect.gen(function* () {
       const { httpClient } = routedHttpClient({});
-
       const release = yield* fetchReleaseFromDownloadPath({
         githubConfig: {
           apiBaseUrl: 'https://api.github.com',

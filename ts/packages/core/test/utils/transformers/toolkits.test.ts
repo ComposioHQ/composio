@@ -181,6 +181,7 @@ describe('transformToolkitRetrieveResponse', () => {
           all_scopes: allScopes,
         })),
       };
+
       expect(transformToolkitRetrieveResponse(toolkit).authConfigDetails?.[0].allScopes).toEqual(
         allScopes
       );
@@ -238,7 +239,6 @@ describe('transformToolkitRetrieveResponse', () => {
         },
       ],
     } as RawRetrieveResponse;
-
     const apps = transformToolkitRetrieveResponse(withManagedApps).composioManagedAuth;
 
     expect(apps).toEqual([
@@ -292,6 +292,7 @@ describe('transformToolkitRetrieveResponse', () => {
     expect(field).not.toHaveProperty('userVisible');
     const details = transformToolkitRetrieveResponse(rawToolkitWithoutOptionalKeys)
       .authConfigDetails?.[0];
+
     expect(details).not.toHaveProperty('authHintUrl');
     expect(details).not.toHaveProperty('requiredScopes');
     expect(details).not.toHaveProperty('allScopes');
@@ -327,7 +328,6 @@ describe('transformToolkitRetrieveResponse', () => {
         mode: 'API_KEY',
         fields: { connected_account_initiation: populatedInitiation },
       };
-
       const fields = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields;
 
@@ -348,7 +348,6 @@ describe('transformToolkitRetrieveResponse', () => {
         mode: 'API_KEY',
         fields: { auth_config_creation: populatedInitiation },
       };
-
       const fields = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields;
 
@@ -365,7 +364,6 @@ describe('transformToolkitRetrieveResponse', () => {
           connected_account_initiation: { optional: populatedInitiation.required },
         },
       };
-
       const group = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields.connectedAccountInitiation;
 

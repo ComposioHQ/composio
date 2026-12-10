@@ -28,6 +28,7 @@ describe('CLI: composio dev logs triggers over the API client', () => {
       Effect.gen(function* () {
         const page = { data: [olderLog] };
         const stub = stubClientResources(['_internal'], () => Response.json(page));
+
         yield* cli(['dev', 'logs', 'triggers']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
@@ -51,6 +52,7 @@ describe('CLI: composio dev logs triggers over the API client', () => {
     ])('[Then] each user id is sent as a search param when passed $name', ({ args }) =>
       Effect.gen(function* () {
         const stub = stubClientResources(['_internal'], () => Response.json({ data: [] }));
+
         yield* cli(args).pipe(Effect.provide(stub.layer));
 
         expect(JSON.stringify(stub.requests)).toContain(
@@ -67,6 +69,7 @@ describe('CLI: composio dev logs triggers over the API client', () => {
     it.effect('[Then] its details are shown and it is printed as the API returned it', () =>
       Effect.gen(function* () {
         const stub = stubClientResources(['_internal'], () => Response.json(olderLog));
+
         yield* cli(['dev', 'logs', 'triggers', 'log_older_1']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 

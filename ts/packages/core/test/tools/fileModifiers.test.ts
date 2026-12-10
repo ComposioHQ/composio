@@ -21,6 +21,7 @@ vi.mock('../../src/utils/fileUtils.node', () => ({
   isHttpUrl: (value: string): boolean => {
     try {
       const url = new URL(value);
+
       return url.protocol === 'http:' || url.protocol === 'https:';
     } catch {
       return false;
@@ -51,8 +52,8 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result).toEqual(schema);
     });
 
@@ -77,8 +78,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.file).toHaveProperty('format', 'path');
       expect(result.inputParameters?.properties?.text).not.toHaveProperty('format');
     });
@@ -112,8 +113,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.fileInput?.anyOf?.[0]).toHaveProperty(
         'format',
         'path'
@@ -155,8 +156,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.fileInput?.oneOf?.[0]).toHaveProperty(
         'format',
         'path'
@@ -195,8 +196,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.fileInput?.allOf?.[0]).toHaveProperty(
         'format',
         'path'
@@ -240,8 +241,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(
         result.inputParameters?.properties?.content?.anyOf?.[0]?.properties?.attachment
       ).toHaveProperty('format', 'path');
@@ -278,8 +279,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.files?.items?.anyOf?.[0]).toHaveProperty(
         'format',
         'path'
@@ -338,7 +339,6 @@ describe('FileToolModifier', () => {
         },
       };
       const staged = { name: 'a.txt', mimetype: 'text/plain', s3key: 'k' };
-
       const result = await fileToolModifier.fileUploadModifier(gmailLikeTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -387,7 +387,6 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.fileUploadModifier(arrayFileTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -426,7 +425,6 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.fileUploadModifier(typelessArrayFileTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -446,6 +444,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const params = {
@@ -455,7 +454,6 @@ describe('FileToolModifier', () => {
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -477,6 +475,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const withHook = new FileToolModifier(mockClient, {
@@ -486,12 +485,10 @@ describe('FileToolModifier', () => {
           return path.replace('original', 'rewritten');
         },
       });
-
       const params = {
         arguments: { file: '/path/to/original.txt' },
         userId: 'test-user',
       };
-
       const result = await withHook.fileUploadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -515,6 +512,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const hook = vi.fn(async ({ path }) => path);
@@ -537,6 +535,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const hook = vi.fn(async ({ path }) => path);
@@ -565,12 +564,13 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const hook = vi.fn(async () => undefined as unknown as string);
       const withHook = new FileToolModifier(mockClient, { beforeFileUpload: hook });
-
       const fileObject = new File(['x'], 'uploaded.txt', { type: 'text/plain' });
+
       await withHook.fileUploadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -621,9 +621,11 @@ describe('FileToolModifier', () => {
 
     it('should throw ComposioRequestCancelledError on caller-aborted upload', async () => {
       const controller = new AbortController();
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockImplementationOnce(async () => {
         controller.abort();
         const error = new Error('The operation was aborted');
+
         error.name = 'AbortError';
         throw error;
       });
@@ -651,6 +653,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const fileObject = new File(['test content'], 'file.txt', { type: 'text/plain' });
@@ -661,7 +664,6 @@ describe('FileToolModifier', () => {
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -683,6 +685,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithAnyOf: Tool = {
@@ -709,14 +712,12 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           fileInput: '/path/to/file.txt',
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -737,6 +738,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithOneOf: Tool = {
@@ -764,14 +766,12 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           fileInput: '/path/to/file.txt',
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithOneOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -792,6 +792,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithAllOf: Tool = {
@@ -818,14 +819,12 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           fileInput: '/path/to/file.txt',
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithAllOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -846,6 +845,7 @@ describe('FileToolModifier', () => {
         mimetype: 'application/pdf',
         s3key: 'uploads/attachment.pdf',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithNestedAnyOf: Tool = {
@@ -877,7 +877,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           content: {
@@ -886,7 +885,6 @@ describe('FileToolModifier', () => {
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithNestedAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -917,6 +915,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithTwoUploadableVariants: Tool = {
@@ -938,12 +937,10 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: { fileInput: '/path/to/file.txt' },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithTwoUploadableVariants, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -965,6 +962,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file2.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3)
         .mockResolvedValueOnce(mockFileData1)
         .mockResolvedValueOnce(mockFileData2);
@@ -991,7 +989,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithSingleOrArrayFile, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1031,6 +1028,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithSingleOrArrayFile: Tool = {
@@ -1055,7 +1053,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithSingleOrArrayFile, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1087,6 +1084,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file2.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3)
         .mockResolvedValueOnce(mockFileData1)
         .mockResolvedValueOnce(mockFileData2);
@@ -1110,7 +1108,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithArrayItemAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1151,14 +1148,12 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           fileInput: null,
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1175,6 +1170,7 @@ describe('FileToolModifier', () => {
         mimetype: 'text/plain',
         s3key: 'uploads/file.txt',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       // Schema with anyOf at property level (no file_uploadable) but file_uploadable in sibling property
@@ -1198,7 +1194,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           metadata: 'some metadata',
@@ -1206,7 +1201,6 @@ describe('FileToolModifier', () => {
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithMixedSchema, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1228,6 +1222,7 @@ describe('FileToolModifier', () => {
         mimetype: 'application/pdf',
         s3key: 'uploads/document.pdf',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       // Schema where the root has both anyOf (without file_uploadable) and properties (with file_uploadable)
@@ -1252,14 +1247,12 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const params = {
         arguments: {
           file: '/path/to/document.pdf',
         },
         userId: 'test-user',
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithAnyOfAndProperties, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1295,6 +1288,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/file.txt',
         filePath: '/downloaded/file.txt',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const result = {
@@ -1307,7 +1301,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1341,7 +1334,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1367,7 +1359,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(mockTool, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1385,6 +1376,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/file.txt',
         filePath: '/downloaded/file.txt',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const toolWithAnyOf: Tool = {
@@ -1415,7 +1407,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           fileOutput: {
@@ -1426,7 +1417,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1454,6 +1444,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/document.pdf',
         filePath: '/downloaded/document.pdf',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const toolWithOneOf: Tool = {
@@ -1484,7 +1475,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           result: {
@@ -1495,7 +1485,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithOneOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1523,6 +1512,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/image.png',
         filePath: '/downloaded/image.png',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const toolWithAllOf: Tool = {
@@ -1553,7 +1543,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           image: {
@@ -1564,7 +1553,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithAllOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1592,6 +1580,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/attachment.docx',
         filePath: '/downloaded/attachment.docx',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const toolWithNestedAnyOf: Tool = {
@@ -1627,7 +1616,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           response: {
@@ -1640,7 +1628,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithNestedAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1668,6 +1655,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/file.txt',
         filePath: '/downloaded/file.txt',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3).mockResolvedValue(mockDownloadResult);
 
       const toolWithArrayAnyOf: Tool = {
@@ -1701,7 +1689,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           files: [
@@ -1718,7 +1705,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithArrayAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1747,6 +1733,7 @@ describe('FileToolModifier', () => {
         s3Url: 'downloads/file2.txt',
         filePath: '/downloaded/file2.txt',
       };
+
       vi.mocked(fileUtils.downloadFileFromS3)
         .mockResolvedValueOnce(mockDownloadResult1)
         .mockResolvedValueOnce(mockDownloadResult2);
@@ -1787,7 +1774,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(
         toolWithSingleOrArrayFile,
         {
@@ -1858,7 +1844,6 @@ describe('FileToolModifier', () => {
         version: '20251201_01',
         availableVersions: ['20251201_01'],
       };
-
       const result = {
         data: {
           fileOutput: null,
@@ -1866,7 +1851,6 @@ describe('FileToolModifier', () => {
         error: null,
         successful: true,
       };
-
       const modifiedResult = await fileToolModifier.fileDownloadModifier(toolWithAnyOf, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1915,7 +1899,6 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
 
       expect(result.inputParameters?.properties?.attachment).toHaveProperty('format', 'path');
@@ -1937,6 +1920,7 @@ describe('FileToolModifier', () => {
         mimetype: 'application/pdf',
         s3key: 'uploads/doc.pdf',
       };
+
       vi.mocked(fileUtils.getFileDataAfterUploadingToS3).mockResolvedValue(mockFileData);
 
       const toolWithRef: Tool = {
@@ -1956,7 +1940,6 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.fileUploadModifier(toolWithRef, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -1992,8 +1975,8 @@ describe('FileToolModifier', () => {
           },
         },
       };
-
       const result = await fileToolModifier.modifyToolSchema(schema);
+
       expect(result.inputParameters?.properties?.attachment).not.toHaveProperty('format');
     });
   });
@@ -2001,6 +1984,7 @@ describe('FileToolModifier', () => {
 
 describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
   const context = createTestContext();
+
   setupTest(context);
 
   const mockToolWithFileUpload: Tool = {
@@ -2042,7 +2026,6 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
     version: '20251201_01',
     availableVersions: ['20251201_01'],
   };
-
   const mockRawToolWithFileUpload = {
     slug: 'COMPOSIO_TOOL',
     name: 'Composio Tool',
@@ -2116,6 +2099,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       );
 
       const staged = { name: 'file.txt', mimetype: 'text/plain', s3key: 'uploads/file.txt' };
+
       expect(fileUtils.getFileDataAfterUploadingToS3).toHaveBeenCalledWith(
         '/path/to/file.txt',
         expect.objectContaining({
@@ -2150,6 +2134,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
 
       // Mock the tool execution
       const { getRawComposioToolBySlugSpy } = await mockToolExecution(context.tools);
+
       getRawComposioToolBySlugSpy.mockReset();
       getRawComposioToolBySlugSpy.mockResolvedValue(mockToolWithFileUpload);
 
@@ -2185,6 +2170,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       // via `composio.files.upload()`. Runtime behavior is documented by
       // the warning emitted from `applyBeforeExecuteModifiers`.
       const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
       expect(result[0].inputParameters?.properties?.file).not.toHaveProperty('format');
       expect(fileUtils.getFileDataAfterUploadingToS3).not.toHaveBeenCalled();
     });
@@ -2289,6 +2275,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
         },
       };
       const beforeExecute = vi.fn(({ params }) => params);
+
       mockClient.toolRouter.session.execute.mockResolvedValueOnce({
         result_type: 'completed',
         data: { ok: true },
@@ -2304,6 +2291,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       );
 
       const hookArguments = beforeExecute.mock.calls[0]?.[0].params as Record<string, unknown>;
+
       expect(Object.getPrototypeOf(hookArguments)).toBe(Object.prototype);
       expect(Object.hasOwn(hookArguments, '__proto__')).toBe(true);
       expect(Object.keys(hookArguments)).toContain('__proto__');
@@ -2314,6 +2302,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       expect(hookArguments.nullable).toBeNull();
       expect(hookArguments.text).toBe('keep');
       const hookNested = hookArguments.nested as Record<string, unknown>;
+
       expect(Object.getPrototypeOf(hookNested)).toBe(Object.prototype);
       expect(Object.hasOwn(hookNested, '__proto__')).toBe(true);
       expect(Object.keys(hookNested)).toContain('__proto__');
@@ -2324,6 +2313,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
 
       const requestArguments = mockClient.toolRouter.session.execute.mock.calls[0]?.[1]
         ?.arguments as Record<string, unknown>;
+
       expect(Object.getPrototypeOf(requestArguments)).toBe(Object.prototype);
       expect(Object.hasOwn(requestArguments, '__proto__')).toBe(true);
       expect(Object.keys(requestArguments)).toContain('__proto__');
@@ -2332,6 +2322,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       expect(requestArguments.staged).toEqual(staged);
       expect(requestArguments.nullable).toBeNull();
       const requestNested = requestArguments.nested as Record<string, unknown>;
+
       expect(Object.getPrototypeOf(requestNested)).toBe(Object.prototype);
       expect(Object.hasOwn(requestNested, '__proto__')).toBe(true);
       expect(Object.keys(requestNested)).toContain('__proto__');
@@ -2353,6 +2344,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
         'session-123',
         { type: 'http', url: 'https://api.composio.dev/api/v3/tool_router/session/session-123' }
       );
+
       mockClient.toolRouter.session.tools.mockResolvedValueOnce({
         items: [mockRawToolWithFileUpload],
         next_cursor: null,
@@ -2379,6 +2371,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       });
 
       const displayTools = provider.wrapTools.mock.calls[0]?.[0] as Tool[];
+
       expect(displayTools[0]?.inputParameters?.properties?.file).not.toHaveProperty(
         'file_uploadable'
       );
@@ -2387,6 +2380,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
         toolSlug: string,
         input: Record<string, unknown>
       ) => Promise<unknown>;
+
       await executeTool('COMPOSIO_TOOL', { file: '', text: 'keep' });
 
       expect(fileUtils.getFileDataAfterUploadingToS3).not.toHaveBeenCalled();
@@ -2403,6 +2397,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
 
     it('warns once per tool when auto-upload is off and the tool has a file-uploadable input', async () => {
       const warnSpy = vi.spyOn((await import('../../src/utils/logger')).default, 'warn');
+
       warnSpy.mockImplementation(() => {}); // silence the log in test output
 
       vi.spyOn(context.tools, 'getRawComposioToolBySlug').mockResolvedValue(mockToolWithFileUpload);
@@ -2415,6 +2410,7 @@ describe('Tools with dangerouslyAllowAutoUploadDownloadFiles', () => {
       });
       expect(warnSpy).toHaveBeenCalledTimes(1);
       const msg = warnSpy.mock.calls[0]?.[0];
+
       expect(msg).toContain('COMPOSIO_TOOL');
       expect(msg).toContain('dangerouslyAllowAutoUploadDownloadFiles');
       expect(msg).toContain('composio.files.upload');

@@ -65,5 +65,9 @@ jobs:
       - name: Run Build
         run: pnpm run build:packages
 
+      # The npm package runs tsdown's output, which unit tests never load.
+      - name: Start the built CLI
+        run: bun ts/packages/cli/bin/composio.mjs --version
+
       - name: Run Linting
         run: pnpm lint

@@ -30,6 +30,7 @@ describe('config readers', () => {
         typo: flag('TYPO'),
         unset: optionalFlag('UNSET'),
       });
+
       deepStrictEqual(yield* read(flags, { BLANK: '', OFF: 'No', TYPO: 'maybe' }), {
         blank: true,
         off: false,
@@ -44,6 +45,7 @@ describe('config readers', () => {
     () =>
       Effect.gen(function* () {
         const level = optionalLogLevel('LEVEL');
+
         deepStrictEqual(yield* read(level, {}), undefined);
         deepStrictEqual(yield* read(level, { LEVEL: 'debug' }), 'Debug');
         deepStrictEqual(yield* read(level, { LEVEL: ' Error ' }), 'Error');
@@ -54,6 +56,7 @@ describe('config readers', () => {
   it.effect('withFallback replaces only undefined', () =>
     Effect.gen(function* () {
       const value = withFallback(optionalString('X'), 'fallback');
+
       deepStrictEqual(yield* read(value, {}), 'fallback');
       deepStrictEqual(yield* read(value, { X: ' ' }), 'fallback');
       deepStrictEqual(yield* read(value, { X: 'set' }), 'set');
@@ -66,6 +69,7 @@ describe('config readers', () => {
         codex: hasEnvironmentRoot('CODEX'),
         claude: hasEnvironmentRoot('CLAUDE'),
       });
+
       deepStrictEqual(yield* read(roots, { CODEX_HOME: '/x', claude_home: '/y' }), {
         codex: true,
         claude: false,

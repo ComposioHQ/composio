@@ -141,6 +141,7 @@ describe('command test layout', () => {
 
   it('holds for the current package tree', () => {
     const packageRoot = path.resolve(import.meta.dirname, '../../..');
+
     expect(
       checkCommandTests({
         ...collectCommandTests(packageRoot),

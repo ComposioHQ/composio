@@ -16,6 +16,7 @@ describe('sensitiveFileUploadPaths', () => {
 
   it('allows normal project files', () => {
     const p = path.join('/tmp', 'composio-test', 'document.pdf');
+
     expect(isBlockedSensitiveFileUploadPath(p)).toBe(false);
     expect(() => assertSafeFileUploadPath(p)).not.toThrow();
   });
@@ -81,12 +82,16 @@ describe('sensitiveFileUploadPaths', () => {
 
   it('blocks after realpath resolves a symlink into a sensitive directory', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-symlink-'));
+
     try {
       const awsDir = path.join(root, 'nested', '.aws');
+
       mkdirSync(awsDir, { recursive: true });
       const target = path.join(awsDir, 'creds');
+
       writeFileSync(target, 'x');
       const link = path.join(root, 'innocent-name');
+
       symlinkSync(target, link);
       expect(isBlockedSensitiveFileUploadPath(link)).toBe(true);
     } finally {
@@ -101,13 +106,17 @@ describe('sensitiveFileUploadPaths', () => {
   // them.
   it('blocks a sensitive directory that is itself a symlink to a plain path', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-symlink-dir-'));
+
     try {
       const store = path.join(root, 'state', 'claude');
+
       mkdirSync(store, { recursive: true });
       writeFileSync(path.join(store, 'settings.json'), '{}');
       const home = path.join(root, 'home');
+
       mkdirSync(home, { recursive: true });
       const link = path.join(home, '.claude');
+
       symlinkSync(store, link);
 
       expect(isBlockedSensitiveFileUploadPath(path.join(link, 'settings.json'))).toBe(true);
@@ -121,14 +130,19 @@ describe('sensitiveFileUploadPaths', () => {
   // the written name is `.env`, the resolved one is not.
   it('blocks a denied basename whose symlink target is named innocuously', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-symlink-base-'));
+
     try {
       const store = path.join(root, 'store');
+
       mkdirSync(store, { recursive: true });
       const target = path.join(store, 'plain-config');
+
       writeFileSync(target, 'SECRET=1');
       const project = path.join(root, 'project');
+
       mkdirSync(project, { recursive: true });
       const link = path.join(project, '.env');
+
       symlinkSync(target, link);
 
       expect(isBlockedSensitiveFileUploadPath(link)).toBe(true);
@@ -139,11 +153,14 @@ describe('sensitiveFileUploadPaths', () => {
 
   it('still allows an ordinary file reached through a symlinked directory', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-symlink-ok-'));
+
     try {
       const store = path.join(root, 'store');
+
       mkdirSync(store, { recursive: true });
       writeFileSync(path.join(store, 'document.pdf'), 'x');
       const link = path.join(root, 'docs');
+
       symlinkSync(store, link);
 
       expect(isBlockedSensitiveFileUploadPath(path.join(link, 'document.pdf'))).toBe(false);

@@ -33,6 +33,7 @@ export const buildCliComposioClient = (params: {
       ? request
       : sessionHeaderNames.reduce(HttpClientRequest.removeHeader, request)
   );
+
   return makeComposioClient(
     {
       auth: params.auth,

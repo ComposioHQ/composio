@@ -96,6 +96,7 @@ export function createConnectionRequest(
       ConnectedAccountStatuses.EXPIRED,
       ConnectedAccountStatuses.REVOKED,
     ];
+
     const failIfTerminal = (response: {
       status: ConnectedAccountStatus;
       status_reason?: string | null;
@@ -115,17 +116,22 @@ export function createConnectionRequest(
     };
 
     const deadline = Date.now() + timeout;
+
     let pollDelay = INITIAL_POLL_DELAY_MS;
 
     while (true) {
       let delay = pollDelay;
       let rateLimited = false;
+
       try {
         const response = await client.connectedAccounts.retrieve(request.id);
+
         request.status = response.status;
+
         if (response.status === ConnectedAccountStatuses.ACTIVE) {
           return transformConnectedAccountResponse(response);
         }
+
         failIfTerminal(response);
       } catch (error) {
         if (error instanceof ComposioClient.NotFoundError) {
@@ -138,23 +144,29 @@ export function createConnectionRequest(
             }
           );
         }
+
         if (!isRateLimitResponse(error)) {
           throw error;
         }
+
         rateLimited = true;
         delay = Math.max(delay, (getRetryAfterSeconds(error) ?? 0) * 1000);
       }
 
       const remaining = deadline - Date.now();
+
       // Written so a NaN timeout times out rather than polling forever.
       if (!(remaining > 0)) {
         break;
       }
+
       await new Promise(resolve => setTimeout(resolve, Math.min(delay, remaining)));
+
       // A rate-limited poll must not start a fresh client retry cycle at the deadline.
       if (rateLimited && Date.now() >= deadline) {
         break;
       }
+
       pollDelay = Math.min(pollDelay * POLL_DELAY_GROWTH, MAX_POLL_DELAY_MS);
     }
 

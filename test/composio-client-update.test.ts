@@ -45,8 +45,6 @@ const files = {
     "catalog:\n  '@composio/client': 2.0.0\n  effect: ^4.1.0\nminimumReleaseAgeExclude:\n  - '@composio/*'\n  - effect@4.0.3\n",
   'python/pyproject.toml': 'dependencies = [\n  "composio-client==2.0.0",\n]\n',
   'python/setup.py': 'install_requires=["composio-client==2.0.0"],\n',
-  'ts/packages/cli/CHANGELOG.md':
-    '# @composio/cli\n\n## Unreleased\n\n### Patch Changes\n\n- Existing note.\n',
 };
 
 test('only canonical stable versions cross the registry/event boundary', () => {
@@ -64,11 +62,13 @@ test('only canonical stable versions cross the registry/event boundary', () => {
   ]) {
     expect(isStableVersion(version)).toBe(false);
   }
+
   const payload = {
     version: '2.0.1',
     source_sha: sourceSha,
     source_repository: 'ComposioHQ/composio-client',
   };
+
   expect(validateEvent('repository_dispatch', { client_payload: payload })?.version).toBe('2.0.1');
   expect(() =>
     validateEvent('repository_dispatch', { client_payload: { ...payload, ref: 'attacker' } })
@@ -114,6 +114,7 @@ test('exact registry metadata must confirm usable distributions from both packag
     },
   };
   const pypi = { info: { name: 'composio-client', version: '2.0.1' }, urls: [wheel] };
+
   verifyReleases('2.0.1', npm, pypi);
   expect(() => verifyReleases('2.0.2', npm, pypi)).toThrow('Both registries');
   expect(() =>
@@ -124,6 +125,7 @@ test('exact registry metadata must confirm usable distributions from both packag
 
 test('planning updates owned pins, SDK changeset and CLI release note once', () => {
   const plan = planUpdates(files, '2.0.1');
+
   expect(plan.typescript).toBe(true);
   expect(plan.python).toBe(true);
   expect(catalogVersion(plan.changed['pnpm-workspace.yaml']!)).toBe('2.0.1');
@@ -137,7 +139,9 @@ test('planning updates owned pins, SDK changeset and CLI release note once', () 
     "'@composio/python-sdk': patch"
   );
   expect(plan.changed['.changeset/composio-client-update.md']).not.toContain("'@composio/cli':");
-  expect(plan.changed['ts/packages/cli/CHANGELOG.md']).toContain('- Existing note.');
+  expect(plan.changed['.changeset/cli-composio-client-update.md']).toBe(
+    "---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to 2.0.1 to include the latest API changes.\n"
+  );
   expect(planUpdates({ ...files, ...plan.changed }, '2.0.1').changed).toEqual({});
   expect(planUpdates(files, '2.0.1').changed).toEqual(plan.changed);
 });
@@ -149,32 +153,14 @@ test('the workspace exempts every first-party package from the release-age wait'
       minimumReleaseAgeExclude: Schema.Array(Schema.String),
     })
   )(Bun.YAML.parse(await readText(new URL('../pnpm-workspace.yaml', import.meta.url).pathname)));
-  expect(workspace.minimumReleaseAgeExclude).toContain('@composio/*');
-});
 
-test('CLI notes create an Unreleased patch section without changing released history', () => {
-  const history = '\n## 0.3.0\n\n### Patch Changes\n\n- A published fix.\n';
-  for (const unreleased of ['\n', '\n### Minor Changes\n\n- An upcoming feature.\n']) {
-    const header = '# @composio/cli\n\n## Unreleased\n';
-    const updated = planUpdates(
-      {
-        ...files,
-        'ts/packages/cli/CHANGELOG.md': `${header}${unreleased}${history}`,
-      },
-      '2.0.1'
-    ).changed['ts/packages/cli/CHANGELOG.md']!;
-    const boundary = updated.indexOf('\n## 0.3.0');
-    expect(updated.slice(boundary)).toBe(history);
-    expect(updated.slice(0, boundary)).toContain(
-      '### Patch Changes\n\n- Update @composio/client to 2.0.1'
-    );
-    expect(updated.slice(0, boundary)).toContain(unreleased);
-  }
+  expect(workspace.minimumReleaseAgeExclude).toContain('@composio/*');
 });
 
 test('repeat notifications preserve the open update only when all three pins match', () => {
   const target = '2.0.1';
   const pending = { ...files, ...planUpdates(files, target).changed };
+
   expect(planUpdates(files, target, target, pending)).toEqual({
     changed: {},
     typescript: false,
@@ -182,11 +168,13 @@ test('repeat notifications preserve the open update only when all three pins mat
   });
   // A leftover branch with no open PR still needs a new PR.
   expect(planUpdates(files, target, target).changed).toEqual(planUpdates(files, target).changed);
+
   for (const path of ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const) {
     expect(planUpdates(files, target, target, { ...pending, [path]: files[path] }).changed).toEqual(
       planUpdates(files, target).changed
     );
   }
+
   expect(planUpdates(files, '2.0.2', target, pending).changed).toEqual(
     planUpdates(files, '2.0.2').changed
   );
@@ -211,6 +199,7 @@ test('Python-only catchup does not create a TypeScript release', () => {
     { ...files, 'pnpm-workspace.yaml': files['pnpm-workspace.yaml'].replace('2.0.0', '2.0.1') },
     '2.0.1'
   );
+
   expect(plan.typescript).toBe(false);
   expect(plan.python).toBe(true);
   expect(Object.keys(plan.changed).sort()).toEqual([
@@ -231,6 +220,7 @@ test('artifact transfer rejects unexpected paths, duplicates and advancing next 
     base_sha: sourceSha,
     files: [{ path: 'python/setup.py', content: 'updated' }],
   };
+
   try {
     await expect(run(applyArtifact(root, artifact, 'b'.repeat(40)))).rejects.toThrow(
       'next advanced'
@@ -264,6 +254,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
   for (const failLock of [false, true]) {
     const root = await tempDirectory('client-update-prepare-');
     const commands: string[][] = [];
+
     try {
       for (const [path, content] of Object.entries(files)) {
         await run(
@@ -274,6 +265,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
           )
         );
       }
+
       for (const args of [
         ['init', '--quiet'],
         ['add', '.'],
@@ -290,6 +282,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
       ]) {
         expect(Bun.spawnSync(['git', ...args], { cwd: root }).exitCode).toBe(0);
       }
+
       const registry = (url: string) =>
         Effect.sync(() => {
           if (url.endsWith('/2.0.1'))
@@ -298,11 +291,15 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
               version: '2.0.1',
               dist: { integrity: 'sha512-value', tarball: 'https://registry.npmjs.org/client.tgz' },
             };
+
           if (url.endsWith('/2.0.1/json'))
             return { info: { name: 'composio-client', version: '2.0.1' }, urls: [wheel] };
+
           if (new URL(url).hostname === 'pypi.org') return { releases: { '2.0.1': [wheel] } };
+
           return { versions: { '2.0.1': {} } };
         });
+
       const result = run(
         prepare(root, {
           eventName: 'schedule',
@@ -311,10 +308,12 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
           runCommand: args =>
             Effect.gen(function* () {
               yield* Effect.sync(() => commands.push(args));
+
               if (failLock)
                 return yield* Effect.fail(
                   new ClientUpdateCommandError({ command: args, message: 'lock resolution failed' })
                 );
+
               yield* fixtureIo(fs =>
                 fs.writeFileString(
                   join(root, args[0] === 'pnpm' ? 'pnpm-lock.yaml' : 'uv.lock'),
@@ -326,6 +325,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
         })
       );
       const artifactPath = join(root, '.artifacts/client-update/update.json');
+
       if (failLock) {
         await expect(result).rejects.toThrow('lock resolution failed');
         await expect(result).rejects.toBeInstanceOf(ClientUpdateCommandError);
@@ -345,6 +345,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
         ]);
         expect(JSON.parse(await readText(artifactPath)).version).toBe('2.0.1');
       }
+
       expect(catalogVersion(await readText(join(root, 'pnpm-workspace.yaml')))).toBe('2.0.1');
     } finally {
       await removeDirectory(root);
@@ -354,6 +355,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
 
 test('registry outages and dispatch/CDN races fail before mutation', async () => {
   const root = await tempDirectory('client-update-registry-');
+
   try {
     await expect(
       run(
@@ -414,10 +416,12 @@ test('workflow keeps dispatched data out of code and scopes App credentials to p
       }),
     })
   )(workflow);
+
   expect(parsed.on.repository_dispatch.types).toContain('composio-client-published');
   expect(parsed.jobs.prepare.if).toContain("github.actor == 'sdkrelease[bot]'");
   expect(JSON.stringify(parsed.jobs.prepare)).not.toContain('RELEASE_BOT_APP_PRIVATE_KEY');
   const text = JSON.stringify(parsed.jobs.publish.steps);
+
   expect(text).toContain('permission-pull-requests');
   expect(text).not.toContain('auto-merge');
   expect(text.indexOf('update-composio-client.ts apply')).toBeLessThan(
@@ -434,6 +438,7 @@ test('CLI reports a failed command once without dumping structured causes', () =
     ],
     { stdout: 'pipe', stderr: 'pipe' }
   );
+
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString().trim()).toBe(
     'Usage: bun scripts/update-composio-client.ts prepare|apply'

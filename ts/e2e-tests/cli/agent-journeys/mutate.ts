@@ -67,6 +67,7 @@ const scripted = new Map(
 
 const play = async (journey: Journey, path: string, drop?: number): Promise<Graded> => {
   const run = await runJourneyWith(journey, scriptedDriver(path, { drop }));
+
   try {
     return grade(journey, run);
   } finally {
@@ -75,21 +76,27 @@ const play = async (journey: Journey, path: string, drop?: number): Promise<Grad
 };
 
 const reports: JourneyReport[] = [];
+
 for (const journey of journeys) {
   const path = scripted.get(journey.id);
+
   // e2e.test.ts already fails when a journey has no hand-authored path.
   if (!path) throw new Error(`${journey.id} has no hand-authored fixture`);
+
   const fixture = relative(HERE, path);
   const commands = scriptedCommands(readScriptedPath(path));
+
   console.error(`${journey.id}: unmutated path`);
   const unmutated = await play(journey, path);
   const mutated: Array<{ command: string; graded: Graded }> = [];
+
   if (unmutated.checks.every(check => check.ok)) {
     for (const [index, command] of commands.entries()) {
       console.error(`${journey.id}: without step ${index + 1}, ${command.slice(0, 80)}`);
       mutated.push({ command, graded: await play(journey, path, index) });
     }
   }
+
   reports.push(reportJourney({ journey: journey.id, fixture, unmutated, mutated }));
 }
 
@@ -103,5 +110,7 @@ writeFileSync(join(directory, 'summary.txt'), table);
 process.stdout.write(values.json ? `${JSON.stringify(reports, null, 2)}\n` : table);
 console.error(`written   ${relative(process.cwd(), directory)}`);
 const failures = failuresOf(reports, values.strict ?? false);
+
 for (const failure of failures) console.error(`failed    ${failure}`);
+
 process.exit(exitCodeOf(reports, values.strict ?? false));

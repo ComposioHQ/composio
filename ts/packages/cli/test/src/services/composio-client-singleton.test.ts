@@ -45,6 +45,7 @@ const cwdHash = (cwd: string): string => {
     (acc, code) => (acc * 33) ^ code,
     5381
   );
+
   return Math.abs(hash >>> 0).toString(36);
 };
 
@@ -56,6 +57,7 @@ const writeCliSessionCache = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const cacheDir = path.join(homedir, '.composio');
+
     yield* fs.makeDirectory(cacheDir, { recursive: true });
     yield* fs.writeFileString(
       path.join(cacheDir, 'consumer-short-term-cache.json'),
@@ -79,6 +81,7 @@ const writeClaudeCompactionFile = (homedir: string, contents: string, flag: 'w' 
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const hostDir = path.join(homedir, '.composio', 'agent-compactions', 'claude');
+
     yield* fs.makeDirectory(hostDir, { recursive: true });
     yield* fs.writeFileString(path.join(hostDir, CLAUDE_SESSION), contents, { flag });
   }).pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer)));
@@ -114,6 +117,7 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -151,6 +155,7 @@ describe('ComposioClientSingleton headers', () => {
 
     return Effect.gen(function* () {
       const path = yield* Path.Path;
+
       // The session-id reader resolves its cache dir from COMPOSIO_CACHE_DIR
       // (stubbed by the Bun test preload) before falling back to homedir,
       // so point it at the directory this test writes the fixture into.
@@ -161,10 +166,12 @@ describe('ComposioClientSingleton headers', () => {
       });
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       const [, init] = fetchSpy.mock.calls[0]!;
       const headers = new Headers((init as RequestInit).headers);
+
       expect(headers.get('x-cli-session-id')).toBe('cli_s_current');
     }).pipe(
       Effect.provide(
@@ -183,12 +190,14 @@ describe('ComposioClientSingleton headers', () => {
 
     return Effect.gen(function* () {
       const path = yield* Path.Path;
+
       stubEnv('COMPOSIO_CACHE_DIR', path.join(homedir, '.composio'));
       yield* writeCliSessionCache(homedir, {
         id: 'cli_s_first',
         expiresAt: '1970-01-01T00:01:00.000Z',
       });
       const clientSingleton = yield* ComposioClientSingleton;
+
       yield* listTools(yield* clientSingleton.get());
 
       yield* writeCliSessionCache(homedir, {
@@ -202,6 +211,7 @@ describe('ComposioClientSingleton headers', () => {
       const sessionIds = fetchSpy.mock.calls.map(call =>
         new Headers((call[1] as RequestInit).headers).get('x-cli-session-id')
       );
+
       expect(sessionIds).toEqual(['cli_s_first', 'cli_s_first']);
     }).pipe(
       Effect.provide(
@@ -220,6 +230,7 @@ describe('ComposioClientSingleton headers', () => {
 
     return Effect.gen(function* () {
       const path = yield* Path.Path;
+
       stubEnv('COMPOSIO_CACHE_DIR', path.join(homedir, '.composio'));
       yield* writeCliSessionCache(homedir, {
         id: 'cli_s_expired',
@@ -227,10 +238,12 @@ describe('ComposioClientSingleton headers', () => {
       });
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       const [, init] = fetchSpy.mock.calls[0]!;
       const headers = new Headers((init as RequestInit).headers);
+
       expect(headers.get('x-cli-session-id')).toBeNull();
     }).pipe(
       Effect.provide(
@@ -253,6 +266,7 @@ describe('ComposioClientSingleton headers', () => {
 
     return Effect.gen(function* () {
       const path = yield* Path.Path;
+
       stubEnv('COMPOSIO_CACHE_DIR', path.join(homedir, '.composio'));
       yield* writeCliSessionCache(homedir, {
         id: 'cli_s_current',
@@ -261,10 +275,12 @@ describe('ComposioClientSingleton headers', () => {
       const clientSingleton = yield* ComposioClientSingleton;
       // Building the client proves it accepts the names in `defaultHeaders`.
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       const [, init] = fetchSpy.mock.calls[0]!;
       const headers = new Headers((init as RequestInit).headers);
+
       expect(headers.get('x-cli-agent-session-host')).toBe('claude');
       expect(headers.get('x-cli-agent-session-id')).toBe(CLAUDE_AGENT_SESSION_ID);
       expect(headers.get('x-cli-session-id')).toBe('cli_s_current');
@@ -291,6 +307,7 @@ describe('ComposioClientSingleton headers', () => {
       ...TELEMETRY_ON,
       ['CLAUDE_CODE_SESSION_ID', CLAUDE_SESSION],
     ]);
+
     const sentCompactionCounts = () =>
       fetchSpy.mock.calls.map(([, init]) =>
         new Headers((init as RequestInit).headers).get('x-cli-agent-compaction-count')
@@ -298,6 +315,7 @@ describe('ComposioClientSingleton headers', () => {
 
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
+
       yield* writeClaudeCompactionFile(homedir, 'auto\nmanual\n');
       yield* listTools(yield* clientSingleton.get());
 
@@ -333,16 +351,19 @@ describe('ComposioClientSingleton headers', () => {
         ...TELEMETRY_ON,
         ['CLAUDE_CODE_SESSION_ID', CLAUDE_SESSION],
       ]);
+
       if (auth === 'authenticated') configMap.set('COMPOSIO_USER_API_KEY', 'uak_test');
 
       return Effect.gen(function* () {
         const singleton = yield* ComposioClientSingleton;
+
         yield* writeClaudeCompactionFile(homedir, 'auto\nmanual\n');
         yield* listTools(yield* singleton.get());
 
         const hops = fetchSpy.mock.calls.map(([input, init]) => {
           const url = input instanceof Request ? input.url : new URL(input).href;
           const headers = new Headers(init?.headers);
+
           return [
             url,
             headers.get('x-cli-agent-session-host'),
@@ -350,6 +371,7 @@ describe('ComposioClientSingleton headers', () => {
             headers.get('x-cli-agent-compaction-count'),
           ];
         });
+
         expect(hops).toEqual([
           [
             expect.stringMatching(/^https:\/\/backend\.composio\.dev\//),
@@ -398,10 +420,12 @@ describe('ComposioClientSingleton headers', () => {
       return Effect.gen(function* () {
         const clientSingleton = yield* ComposioClientSingleton;
         const client = yield* clientSingleton.get();
+
         yield* listTools(client);
 
         const [, init] = fetchSpy.mock.calls[0]!;
         const headers = new Headers((init as RequestInit).headers);
+
         expect(headers.get('x-user-api-key')).toBe('uak_from_user_env');
         expect(headers.has('x-cli-agent-session-host')).toBe(false);
         expect(headers.has('x-cli-agent-session-id')).toBe(false);
@@ -424,6 +448,7 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -445,6 +470,7 @@ describe('ComposioClientSingleton headers', () => {
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(method =>
       vi.spyOn(console, method)
     );
+
     stubEnv('COMPOSIO_USER_API_KEY', 'uak_ambient');
     stubEnv('COMPOSIO_API_KEY', 'ak_ambient');
     stubEnv('COMPOSIO_CUSTOM_HEADERS', '{"x-extra":"1"}');
@@ -455,10 +481,12 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       const [, init] = fetchSpy.mock.calls[0]!;
       const headers = new Headers((init as RequestInit).headers);
+
       expect(headers.has('x-extra')).toBe(false);
       expect(headers.has('x-user-api-key')).toBe(false);
       expect(headers.has('x-api-key')).toBe(false);
@@ -481,15 +509,18 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       // The client authenticates with `Auth.user`, so the user key is its one
       // credential on every operation.
       yield* client.auth.session.retrieveInfo();
 
       const [input, init] = fetchSpy.mock.calls[0]!;
+
       expect(input instanceof Request ? input.url : input.toString()).toContain(
         '/api/v3.1/auth/session/info'
       );
       const headers = new Headers((init as RequestInit).headers);
+
       expect(headers.get('x-user-api-key')).toBe('uak_single');
       expect(headers.has('x-api-key')).toBe(false);
     }).pipe(
@@ -510,10 +541,12 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [input, init] = fetchSpy.mock.calls[0]!;
+
       expect(input instanceof Request ? input.url : input.toString()).toContain(
         'http://host.docker.internal:9900/'
       );
@@ -531,11 +564,13 @@ describe('ComposioClientSingleton headers', () => {
       ['COMPOSIO_USER_API_KEY', 'uak_metrics'],
       ['COMPOSIO_BASE_URL', 'https://backend.composio.dev'],
     ]);
+
     const sized = (length: number) =>
       new Response(JSON.stringify({ data: [] }).padEnd(length, ' '), {
         status: 200,
         headers: { 'Content-Type': 'application/json', 'Content-Length': String(length) },
       });
+
     const unsized = () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -550,6 +585,7 @@ describe('ComposioClientSingleton headers', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       // Installed after the client exists: the counting fetch still resolves
       // `globalThis.fetch` per call.
       spyOnFetch()
@@ -596,6 +632,7 @@ describe('ComposioClientSingleton client', () => {
         orgId: 'org_a',
         projectId: 'proj_a',
       });
+
       yield* listTools(client);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -626,9 +663,11 @@ describe('ComposioClientSingleton client', () => {
       const clientSingleton = yield* ComposioClientSingleton;
       // @ts-expect-error a scope names the org and the project together
       const client = yield* clientSingleton.getFor({ userApiKey: 'uak_scope', orgId: 'org_a' });
+
       yield* listTools(client);
 
       const headers = sentHeaders(fetchSpy.mock.calls[0]!);
+
       expect(headers.get('x-user-api-key')).toBe('uak_scope');
       expect(headers.has('x-org-id')).toBe(false);
       expect(headers.has('x-project-id')).toBe(false);
@@ -645,9 +684,11 @@ describe('ComposioClientSingleton client', () => {
         orgId: 'org_a',
         projectId: 'proj_a',
       });
+
       yield* listTools(client);
 
       const headers = sentHeaders(fetchSpy.mock.calls[0]!);
+
       expect(headers.get('x-api-key')).toBe('ak_project');
       expect(headers.has('x-user-api-key')).toBe(false);
       expect(headers.get('x-org-id')).toBe('org_a');
@@ -678,7 +719,6 @@ describe('ComposioClientSingleton client', () => {
     Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const scope = { userApiKey: 'uak_a', orgId: 'org_a', projectId: 'proj_a' };
-
       const first = yield* clientSingleton.getFor(scope);
       const second = yield* clientSingleton.getFor(scope);
       const otherKey = yield* clientSingleton.getFor({ ...scope, userApiKey: 'uak_b' });
@@ -758,6 +798,7 @@ describe('ComposioClientSingleton client', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.getFor({ userApiKey: 'uak_scope' });
+
       yield* listTools(client);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -779,20 +820,24 @@ describe('ComposioClientSingleton client', () => {
 
   it.effect('ignores ambient COMPOSIO_API_KEY and COMPOSIO_BASE_URL', () => {
     const fetchSpy = spyOnFetch().mockResolvedValue(okResponse());
+
     stubEnv('COMPOSIO_API_KEY', 'ak_ambient');
     stubEnv('COMPOSIO_BASE_URL', 'https://ambient.invalid');
 
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.getFor({ userApiKey: 'uak_scope' });
+
       yield* listTools(client);
 
       const call = fetchSpy.mock.calls[0]!;
       const [input] = call;
+
       expect(input instanceof Request ? input.url : input.toString()).toContain(
         'https://backend.composio.dev/'
       );
       const headers = sentHeaders(call);
+
       expect(headers.get('x-user-api-key')).toBe('uak_scope');
       expect(headers.has('x-api-key')).toBe(false);
     }).pipe(Effect.provide(singletonLayer(baseConfig())));
@@ -804,11 +849,13 @@ describe('ComposioClientSingleton client', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
       expect(firstSpy).toHaveBeenCalledTimes(1);
 
       firstSpy.mockRestore();
       const secondSpy = spyOnFetch().mockResolvedValue(okResponse());
+
       yield* listTools(client);
 
       expect(secondSpy).toHaveBeenCalledTimes(1);
@@ -869,6 +916,7 @@ describe('ComposioClientSingleton client', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       expect((yield* clientSingleton.getMetrics()).requests).toBe(1);
@@ -902,10 +950,12 @@ describe('ComposioClientSingleton client', () => {
     );
     const logged: Array<unknown> = [];
     const shown: Array<unknown> = [];
+
     const recordInto = (records: Array<unknown>) =>
       Logger.make<unknown, void>(({ message }) => {
         records.push(message);
       });
+
     const capturingLogger = Logger.layer([
       recordInto(logged),
       withoutClientNotices(recordInto(shown)),
@@ -914,6 +964,7 @@ describe('ComposioClientSingleton client', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
+
       yield* listTools(client);
 
       expect(logged).toHaveLength(1);
@@ -935,7 +986,6 @@ describe('ComposioClientSingleton client', () => {
     return Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.get();
-
       const lenient = yield* Effect.exit(client.toolkits.list({ limit: 1 }));
       const strict = yield* Effect.flip(client.toolkits.list({ limit: 1 }, validated));
 
@@ -957,7 +1007,6 @@ describe('ComposioClientSingleton client', () => {
     Effect.gen(function* () {
       const clientSingleton = yield* ComposioClientSingleton;
       const scope = { userApiKey: 'uak_a' };
-
       const first = yield* Effect.flip(clientSingleton.getFor(scope));
       const second = yield* Effect.flip(clientSingleton.getFor(scope));
 

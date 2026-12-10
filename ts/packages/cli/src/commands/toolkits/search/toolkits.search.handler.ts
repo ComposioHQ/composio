@@ -22,7 +22,6 @@ export const runToolkitsSearch = ({ query, limit }: ToolkitsSearchParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
-
     const result = yield* ui.withSpinner(
       `Searching toolkits for "${query}"...`,
       repo.searchToolkits({ search: query, limit: clampLimit(limit) })
@@ -41,6 +40,7 @@ export const runToolkitsSearch = ({ query, limit }: ToolkitsSearchParams) =>
     );
 
     const firstSlug = rows[0]?.slug;
+
     if (firstSlug) {
       yield* ui.log.step(`To view details:\n> composio dev toolkits info "${firstSlug}"`);
     }
@@ -51,6 +51,7 @@ export const runToolkitsSearch = ({ query, limit }: ToolkitsSearchParams) =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
         const message = extractMessage(error) ?? 'An error occurred while searching toolkits.';
+
         yield* printFailure(ui, message);
         yield* ui.output('[]');
         return yield* new ReportedFailure({ message });

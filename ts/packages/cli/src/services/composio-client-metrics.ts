@@ -1,4 +1,5 @@
 import { Effect } from 'effect';
+import { CLI_SESSION_SECRET_HEADER } from 'src/effects/cli-session-proof';
 import { fetchWithAgentSessionRedirects } from './agent-session-fetch';
 
 /**
@@ -26,6 +27,20 @@ const BODYLESS_STATUSES: ReadonlySet<number> = new Set([101, 204, 205, 304]);
 const isRedirect = (response: Response): boolean => response.status >= 300 && response.status < 400;
 
 /**
+ * A request carrying the login verifier never follows a redirect: every follower (fetch, the
+ * client, `fetchWithAgentSessionRedirects`) would resend the header to wherever it points.
+ */
+const withoutRedirectsForLoginProof = (
+  input: RequestInfo | URL,
+  init: RequestInit | undefined
+): RequestInit | undefined =>
+  new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).has(
+    CLI_SESSION_SECRET_HEADER
+  )
+    ? { ...init, redirect: 'error' }
+    : init;
+
+/**
  * Builds a counting `fetch` wrapper plus a reader for its totals.
  *
  * The byte count comes from `Content-Length` when the server sends it, and
@@ -38,8 +53,10 @@ export const makeClientMetricsCollector = (): ClientMetricsCollector => {
 
   const countResponse = (response: Response): Response => {
     const contentLength = response.headers.get('content-length');
+
     if (contentLength !== null) {
       const parsed = Number.parseInt(contentLength, 10);
+
       if (parsed >= 0) {
         byteSize += parsed;
         return response;
@@ -67,7 +84,9 @@ export const makeClientMetricsCollector = (): ClientMetricsCollector => {
   const fetch: typeof globalThis.fetch = Object.assign(
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       requests += 1;
-      return fetchWithAgentSessionRedirects(input, init).then(countResponse);
+      return fetchWithAgentSessionRedirects(input, withoutRedirectsForLoginProof(input, init)).then(
+        countResponse
+      );
     },
     // Bun's `fetch` carries a `preconnect` helper; forward it so the wrapper
     // satisfies the same type.

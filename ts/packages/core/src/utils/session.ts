@@ -60,6 +60,7 @@ function detectRuntime(): string {
     typeof global.ServiceWorkerGlobalScope !== 'undefined'
   ) {
     const ServiceWorkerScope = global.ServiceWorkerGlobalScope;
+
     if (ServiceWorkerScope && global instanceof ServiceWorkerScope) {
       return 'SERVICE_WORKER';
     }
@@ -111,6 +112,7 @@ export function getClientIdentity(
   provider: BaseComposioProvider<unknown, unknown, unknown> | undefined
 ): ClientIdentity {
   const framework = provider?.name;
+
   return {
     product: manifest.name,
     version: manifest.version,

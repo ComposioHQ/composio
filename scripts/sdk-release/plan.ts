@@ -13,7 +13,14 @@ import {
   requestedStableByDefault,
   stableByDefault,
 } from './channel';
-import { LANGUAGES, Language, PRIMARY_TARGETS, PYTHON_RELEASE_MARKER, languageOf } from './lanes';
+import {
+  LANGUAGES,
+  Language,
+  PRIMARY_TARGETS,
+  PYTHON_RELEASE_MARKER,
+  isCliChangeset,
+  languageOf,
+} from './lanes';
 import {
   discoverPythonPackages,
   synchronizePythonMetadata,
@@ -112,12 +119,16 @@ const loadInputs = (cwd: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     if (yield* fs.exists(path.resolve(cwd, '.changeset/pre.json')))
       return yield* fail('Stable SDK planning does not consume Changesets prerelease state');
+
     const packages = yield* fromPromise(() => getPackages(cwd));
     const result = yield* fromPromise(() => readConfig(cwd, packages));
+
     if (!result.config)
       return yield* fail(`Invalid Changesets config: ${result.errors.join('; ')}`);
+
     const unversionedPrivate = packages.packages
       .filter(pkg => pkg.packageJson.private && pkg.packageJson.name !== PYTHON_RELEASE_MARKER)
       .map(pkg => pkg.packageJson.name);
@@ -128,29 +139,36 @@ const loadInputs = (cwd: string) =>
     const changesets = (yield* Schema.decodeUnknownEffect(Schema.Array(Changeset))(
       yield* fromPromise(() => readChangesets(cwd))
     ))
+      // CLI notes stay on disk for the CLI changelog, and never change an SDK plan.
+      .filter(note => !isCliChangeset(note))
       .toSorted(byId)
       .map(toNewChangeset);
     const allowed = new Set(
       packages.packages.filter(pkg => isSdkTarget(pkg, config)).map(pkg => pkg.packageJson.name)
     );
+
     for (const note of changesets)
       for (const entry of note.releases)
         yield* ensure(
           allowed.has(entry.name),
           `${entry.name} is not an SDK release target (${note.id})`
         );
+
     const marker = packages.packages.find(pkg => pkg.packageJson.name === PYTHON_RELEASE_MARKER);
     const python: ReadonlyArray<PythonReleasePackage> = marker
       ? yield* discoverPythonPackages(cwd)
       : [];
+
     if (marker) {
       yield* ensure(marker.packageJson.private === true, 'Python release marker must be private');
+
       for (const pkg of python)
         yield* ensure(
           pkg.version === marker.packageJson.version,
           `Python metadata baseline mismatch for ${pkg.name}`
         );
     }
+
     const fingerprint = yield* sha256Hex(
       JSON.stringify({
         config,
@@ -161,6 +179,7 @@ const loadInputs = (cwd: string) =>
         python,
       })
     );
+
     return { packages, config, changesets, python, allowed, fingerprint };
   });
 
@@ -176,9 +195,11 @@ const selectedReleases = (native: ReleasePlan) =>
 const splitNotes = (notes: ReadonlyArray<NewChangeset>, choices: Choices) => {
   const selected: NewChangeset[] = [];
   const retained: NewChangeset[] = [];
+
   for (const note of notes) {
     const isSkipped = (entry: NewChangeset['releases'][number]) =>
       choices[languageOf(entry.name)] === 'skip';
+
     const releases = note.releases
       .filter(entry => !isSkipped(entry))
       .map(entry => ({
@@ -186,9 +207,12 @@ const splitNotes = (notes: ReadonlyArray<NewChangeset>, choices: Choices) => {
         type: Option.getOrElse(explicitBump(choices[languageOf(entry.name)]), () => entry.type),
       }));
     const remaining = note.releases.filter(isSkipped);
+
     if (releases.length) selected.push({ ...note, releases });
+
     if (remaining.length) retained.push({ ...note, releases: remaining });
   }
+
   return { selected, retained };
 };
 
@@ -212,6 +236,7 @@ const maintenanceNotes = (
       Effect.gen(function* () {
         for (const name of PRIMARY_TARGETS[language])
           yield* ensure(allowed.has(name), `Missing primary SDK release target ${name}`);
+
         return {
           id: `sdk-maintenance-${language}`,
           summary: 'Maintenance release. No user-facing changes were recorded.',
@@ -243,7 +268,9 @@ const prereleaseNotes = (
 ) =>
   Effect.gen(function* () {
     const { prerelease } = CHANNELS[choices.channel];
+
     if (!prerelease) return [];
+
     const families: Record<Language, ReadonlyArray<string>> = {
       typescript: [
         ...new Set([
@@ -262,8 +289,10 @@ const prereleaseNotes = (
         (prerelease.everyLanguage ||
           notes.some(note => note.releases.some(entry => languageOf(entry.name) === language)))
     );
+
     for (const name of releases.flatMap(language => families[language]))
       yield* ensure(allowed.has(name), `Missing prerelease SDK release target ${name}`);
+
     return releases.map(
       language =>
         ({
@@ -281,10 +310,14 @@ const prereleaseNotes = (
 const versioning = (choices: typeof ReleaseOptions.Type, config: Config) =>
   Effect.gen(function* () {
     const { prerelease } = CHANNELS[choices.channel];
+
     if (!prerelease) return { config, snapshot: undefined };
+
     if (choices.run === undefined)
       return yield* fail(`A ${choices.channel} plan needs its planning run`);
+
     const { config: snapshot, parameters } = prereleaseSnapshot(prerelease.tag, choices.run);
+
     return { config: { ...config, snapshot }, snapshot: parameters };
   });
 
@@ -293,12 +326,14 @@ export const createSdkReleasePlan = (cwd: string, options: SdkReleaseOptions = {
     const choices = yield* Schema.decodeUnknownEffect(ReleaseOptions)(options);
     const inputs = yield* loadInputs(cwd);
     const { config, snapshot } = yield* versioning(choices, inputs.config);
+
     for (const pkg of inputs.packages.packages)
       if (inputs.allowed.has(pkg.packageJson.name))
         yield* ensure(
           isStable(pkg.packageJson.version),
           `SDK version must be stable for ${pkg.packageJson.name}`
         );
+
     const notes = inputs.changesets;
     const recommendation = assembleReleasePlan(
       [
@@ -316,15 +351,18 @@ export const createSdkReleasePlan = (cwd: string, options: SdkReleaseOptions = {
       snapshot
     );
     const { selected, retained } = splitNotes(notes, choices);
+
     selected.push(...(yield* maintenanceNotes(selected, choices, inputs.allowed)));
     selected.push(...(yield* prereleaseNotes(selected, choices, inputs.packages, inputs.allowed)));
     const native = assembleReleasePlan(selected, inputs.packages, config, undefined, snapshot);
     const releases = yield* selectedReleases(native);
+
     for (const release of releases)
       yield* ensure(
         inputs.allowed.has(release.name),
         `Unexpected SDK release target ${release.name}`
       );
+
     return yield* decodePlan({
       schemaVersion: 1,
       inputFingerprint: inputs.fingerprint,
@@ -354,8 +392,11 @@ export const applySdkReleasePlan = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const plan = yield* decodePlan(value);
+
     if (plan.releases.length === 0) return;
+
     const inputs = yield* loadInputs(cwd);
+
     yield* ensure(
       inputs.fingerprint === plan.inputFingerprint,
       'Release inputs changed after planning; create a new plan'
@@ -364,13 +405,16 @@ export const applySdkReleasePlan = (
       sameJson(yield* createSdkReleasePlan(cwd, plan.choices), plan),
       'Release data changed from the selected source plan'
     );
+
     const versionOf = (name: string) =>
       inputs.packages.packages.find(pkg => pkg.packageJson.name === name)?.packageJson.version;
+
     for (const release of plan.releases)
       yield* ensure(
         inputs.allowed.has(release.name) && versionOf(release.name) === release.oldVersion,
         `Invalid release target ${release.name}`
       );
+
     const { config, snapshot } = yield* versioning(
       yield* Schema.decodeUnknownEffect(ReleaseOptions)(plan.choices),
       inputs.config
@@ -382,6 +426,7 @@ export const applySdkReleasePlan = (
       undefined,
       snapshot
     );
+
     yield* ensure(
       sameJson(yield* selectedReleases(native), plan.releases),
       'Release targets changed from the selected Changesets plan'
@@ -393,14 +438,19 @@ export const applySdkReleasePlan = (
     );
     // A note whose every entry is skipped was never consumed, so it stays as authored.
     const selectedIds = new Set(plan.changesets.map(note => note.id));
+
     for (const note of plan.retainedChangesets.filter(note => selectedIds.has(note.id)))
       yield* writeFile(
         path.resolve(cwd, '.changeset', `${note.id}.md`),
         serializeChangeset(toNewChangeset(note))
       );
+
     const retainedIds = new Set(plan.retainedChangesets.map(note => note.id));
+
     for (const note of plan.changesets.filter(note => !retainedIds.has(note.id)))
       yield* fs.remove(path.resolve(cwd, '.changeset', `${note.id}.md`), { force: true });
+
     const python = plan.releases.find(release => release.name === PYTHON_RELEASE_MARKER);
+
     if (python) yield* synchronizePythonMetadata(cwd, pythonVersion(python.newVersion), options);
   });

@@ -21,7 +21,9 @@ export const fileArrayItemSchema = (
   draft: FileSchemaDraft
 ): JSONSchemaValue | undefined => {
   const prefix = activePrefixItems(schema, draft);
+
   if (prefix && index < prefix.length) return prefix[index];
+
   return Array.isArray(schema.items)
     ? index < schema.items.length
       ? schema.items[index]
@@ -40,6 +42,7 @@ export function isPlainObject(val: unknown): val is Record<string, unknown> {
  */
 const transformSchema = (property: JSONSchemaValue, draft: FileSchemaDraft): JSONSchemaValue => {
   if (typeof property === 'boolean') return property;
+
   if (property.file_uploadable) {
     // Transform file-uploadable property
     return {
@@ -79,8 +82,11 @@ const transformSchema = (property: JSONSchemaValue, draft: FileSchemaDraft): JSO
   }
 
   const prefix = activePrefixItems(property, draft);
+
   if (prefix) newProperty.prefixItems = prefix.map(schema => transformSchema(schema, draft));
+
   const additional = activeAdditionalItems(property, draft);
+
   if (additional !== undefined) newProperty.additionalItems = transformSchema(additional, draft);
 
   return newProperty;
@@ -115,6 +121,7 @@ export const schemaHasFileProperty = (
   draft: FileSchemaDraft = jsonSchemaDraft(schema)
 ): boolean => {
   if (!schema || typeof schema === 'boolean') return false;
+
   if (schema[property]) return true;
 
   // Check nested properties
@@ -130,11 +137,13 @@ export const schemaHasFileProperty = (
       if (schemaHasFileProperty(variant, property, draft)) return true;
     }
   }
+
   if (schema.oneOf) {
     for (const variant of schema.oneOf) {
       if (schemaHasFileProperty(variant, property, draft)) return true;
     }
   }
+
   if (schema.allOf) {
     for (const variant of schema.allOf) {
       if (schemaHasFileProperty(variant, property, draft)) return true;
@@ -153,12 +162,15 @@ export const schemaHasFileProperty = (
   }
 
   const prefix = activePrefixItems(schema, draft);
+
   if (prefix) {
     for (const item of prefix) {
       if (schemaHasFileProperty(item, property, draft)) return true;
     }
   }
+
   const additional = activeAdditionalItems(schema, draft);
+
   if (additional !== undefined && schemaHasFileProperty(additional, property, draft)) return true;
 
   // Check `$ref` targets. Composio toolkits routinely express file flags
@@ -170,6 +182,7 @@ export const schemaHasFileProperty = (
   // `$defs` entry can only cost a redundant walk, never a wrong upload.
   for (const definitions of [schema.$defs, schema.definitions]) {
     if (!definitions) continue;
+
     for (const definition of Object.values(definitions)) {
       if (schemaHasFileProperty(definition, property, draft)) return true;
     }
@@ -210,6 +223,7 @@ export const isEmptyFileValue = (value: unknown): boolean => value === '';
 
 export const getSchemaVariants = (schema: JSONSchemaValue | undefined): JSONSchemaProperty[] => {
   if (!schema || typeof schema === 'boolean') return [];
+
   return [...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])].filter(
     (variant): variant is JSONSchemaProperty => typeof variant !== 'boolean'
   );
@@ -229,7 +243,9 @@ export const jsonSchemaTypeMatchesValue = (
 
   if (schemaType === undefined) {
     if (schema.properties) return isPlainObject(value);
+
     if (schema.items || activePrefixItems(schema, draft)) return Array.isArray(value);
+
     return false;
   }
 
@@ -259,7 +275,9 @@ const isArrayShapedSchema = (
   draft: FileSchemaDraft
 ): boolean => {
   if (!schema || typeof schema === 'boolean') return false;
+
   if (Array.isArray(schema.type)) return schema.type.includes('array');
+
   return (
     schema.type === 'array' ||
     (schema.type === undefined &&
@@ -270,7 +288,9 @@ const isArrayShapedSchema = (
 /** Mirrors the object-shape inference used by {@link jsonSchemaTypeMatchesValue}. */
 const isObjectShapedSchema = (schema: JSONSchemaValue | undefined): boolean => {
   if (!schema || typeof schema === 'boolean') return false;
+
   if (Array.isArray(schema.type)) return schema.type.includes('object');
+
   return schema.type === 'object' || (schema.type === undefined && schema.properties !== undefined);
 };
 
@@ -312,6 +332,7 @@ export const walkFileUploadableLeaves = async (
   draft: FileSchemaDraft = jsonSchemaDraft(schema)
 ): Promise<unknown> => {
   if (typeof schema === 'boolean') return value;
+
   if (schema?.file_uploadable) {
     return leaf(value);
   }
@@ -322,6 +343,7 @@ export const walkFileUploadableLeaves = async (
     value,
     draft
   );
+
   if (uploadableVariant) {
     // A scalar empty string cannot match an array-only file input, but callers
     // use it to mean "no files". Route it through the leaf handler so it is
@@ -331,9 +353,11 @@ export const walkFileUploadableLeaves = async (
         !schemaHasFileProperty(variant, 'file_uploadable', draft) &&
         jsonSchemaTypeMatchesValue(variant, value, draft)
     );
+
     if (matchingNonFileVariant && !jsonSchemaTypeMatchesValue(uploadableVariant, value, draft)) {
       return value;
     }
+
     if (
       isEmptyFileValue(value) &&
       isArrayShapedSchema(uploadableVariant, draft) &&
@@ -341,6 +365,7 @@ export const walkFileUploadableLeaves = async (
     ) {
       return leaf(value);
     }
+
     return walkFileUploadableLeaves(value, uploadableVariant, leaf, draft);
   }
 
@@ -359,9 +384,11 @@ export const walkFileUploadableLeaves = async (
     isPlainObject(value)
   ) {
     const transformed: Record<string, unknown> = {};
+
     for (const [k, v] of Object.entries(value)) {
       const propertySchema = Object.hasOwn(schema.properties, k) ? schema.properties[k] : undefined;
       const walked = await walkFileUploadableLeaves(v, propertySchema, leaf, draft);
+
       if (walked !== DELETE_VALUE) {
         // Define every key as an own data property so reserved JSON keys such
         // as `__proto__` remain enumerable without invoking its inherited
@@ -374,6 +401,7 @@ export const walkFileUploadableLeaves = async (
         });
       }
     }
+
     return transformed;
   }
 
@@ -384,6 +412,7 @@ export const walkFileUploadableLeaves = async (
         walkFileUploadableLeaves(item, fileArrayItemSchema(schema, index, draft), leaf, draft)
       )
     );
+
     return walked.filter(item => item !== DELETE_VALUE);
   }
 

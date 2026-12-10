@@ -4,6 +4,7 @@ import { KeyringError } from '../src/core/errors';
 describe('KeyringError', () => {
   it('exposes kind via getter and .is() predicate', () => {
     const err = new KeyringError({ kind: 'NoEntry' });
+
     expect(err.kind).toBe('NoEntry');
     expect(err.is('NoEntry')).toBe(true);
     expect(err.is('PlatformFailure')).toBe(false);
@@ -12,6 +13,7 @@ describe('KeyringError', () => {
   it('preserves the underlying cause chain for PlatformFailure', () => {
     const inner = new Error('boom');
     const err = new KeyringError({ kind: 'PlatformFailure', cause: inner });
+
     expect((err as { cause?: unknown }).cause).toBe(inner);
     expect(err.message).toContain('boom');
   });
@@ -34,6 +36,7 @@ describe('KeyringError', () => {
       new KeyringError({ kind: 'Ambiguous', matches: [] }),
       new KeyringError({ kind: 'NotSupportedByStore', operation: 'updateAttributes' }),
     ];
+
     for (const err of cases) {
       expect(err.message.length).toBeGreaterThan(0);
       expect(err.name).toBe('KeyringError');

@@ -349,7 +349,6 @@ describe('Triggers', () => {
   describe('parse', () => {
     const webhookSecret = 'test-webhook-secret-12345';
     const webhookId = 'msg_test123';
-
     const v3Payload = {
       id: 'evt-123',
       timestamp: '2026-01-28T12:00:00Z',
@@ -371,6 +370,7 @@ describe('Triggers', () => {
       const signature = createHmac('sha256', webhookSecret)
         .update(`${webhookId}.${timestamp}.${payload}`)
         .digest('base64');
+
       return `v1,${signature}`;
     };
 
@@ -378,7 +378,6 @@ describe('Triggers', () => {
       const timestamp = String(Math.floor(Date.now() / 1000));
       const body = JSON.stringify(v3Payload);
       const signature = await createSignature(timestamp, body);
-
       const request = new Request('https://example.com/webhooks/composio', {
         method: 'POST',
         headers: {
@@ -388,7 +387,6 @@ describe('Triggers', () => {
         },
         body,
       });
-
       const result = await triggers.parse(request, {
         verifySecret: webhookSecret,
         maxBodyBytes: new TextEncoder().encode(body).byteLength,
@@ -404,7 +402,6 @@ describe('Triggers', () => {
 
     it('should parse from an Express-style { body, headers } without verifying', async () => {
       const body = JSON.stringify(v3Payload);
-
       const result = await triggers.parse({
         body: new TextEncoder().encode(body),
         headers: {},
@@ -455,6 +452,7 @@ describe('Triggers', () => {
           headers,
           body: JSON.stringify(v3Payload),
         });
+
         // The unread clone keeps the tee'd body's cancellation pending.
         request.clone();
 
@@ -468,7 +466,6 @@ describe('Triggers', () => {
     it('should throw when verifySecret is set but the signature is invalid', async () => {
       const timestamp = String(Math.floor(Date.now() / 1000));
       const body = JSON.stringify(v3Payload);
-
       const request = new Request('https://example.com/webhooks/composio', {
         method: 'POST',
         headers: {
@@ -642,7 +639,6 @@ describe('Triggers', () => {
       const bodyWithoutConnectedAccount = {
         triggerConfig: body.triggerConfig,
       };
-
       const result = await triggers.create(userId, slug, bodyWithoutConnectedAccount);
 
       expect(mockClient.connectedAccounts.list).not.toHaveBeenCalled();
@@ -661,6 +657,7 @@ describe('Triggers', () => {
       // (the client drops the undefined field on the wire, letting the backend
       // resolve it).
       const upsertParams = mockClient.triggerInstances.upsert.mock.calls[0][1];
+
       expect(upsertParams.connected_account_id).toBeUndefined();
       expect(result).toEqual(expectedUpsertResult);
     });
@@ -700,6 +697,7 @@ describe('Triggers', () => {
     it('should update a trigger instance status', async () => {
       const triggerId = 'trigger-123';
       const body = { status: 'enable' as const };
+
       mockClient.triggerInstances.manage.update.mockResolvedValue(mockTriggerUpdateResponse);
 
       const result = await triggers.update(triggerId, body);
@@ -716,6 +714,7 @@ describe('Triggers', () => {
   describe('delete', () => {
     it('should delete a trigger instance', async () => {
       const triggerId = 'trigger-123';
+
       mockClient.triggerInstances.manage.delete.mockResolvedValue(mockTriggerDeleteResponse);
 
       const result = await triggers.delete(triggerId);
@@ -728,6 +727,7 @@ describe('Triggers', () => {
   describe('disable', () => {
     it('should disable a trigger instance', async () => {
       const triggerId = 'trigger-123';
+
       mockClient.triggerInstances.manage.update.mockResolvedValue(mockTriggerUpdateResponse);
 
       const result = await triggers.disable(triggerId);
@@ -746,6 +746,7 @@ describe('Triggers', () => {
   describe('enable', () => {
     it('should enable a trigger instance', async () => {
       const triggerId = 'trigger-123';
+
       mockClient.triggerInstances.manage.update.mockResolvedValue(mockTriggerUpdateResponse);
 
       const result = await triggers.enable(triggerId);
@@ -788,6 +789,7 @@ describe('Triggers', () => {
 
     it('should list trigger types with query parameters', async () => {
       const query = { limit: 10, toolkits: ['github'] };
+
       mockClient.triggersTypes.list.mockResolvedValue(mockTriggerTypes);
 
       const result = await triggers.listTypes(query);
@@ -812,6 +814,7 @@ describe('Triggers', () => {
   describe('getType', () => {
     it('should retrieve a trigger type by slug with default global toolkit versions', async () => {
       const slug = 'github_webhook';
+
       mockClient.triggersTypes.retrieve.mockResolvedValue(mockTriggerType);
 
       const result = await triggers.getType(slug);
@@ -833,6 +836,7 @@ describe('Triggers', () => {
         toolkitVersions: customToolkitVersions,
       });
       const slug = 'github_webhook';
+
       mockClient.triggersTypes.retrieve.mockResolvedValue(mockTriggerType);
 
       const result = await customTriggers.getType(slug);
@@ -849,6 +853,7 @@ describe('Triggers', () => {
 
     it('should use "latest" as default when no toolkit versions are configured', async () => {
       const slug = 'github_webhook';
+
       mockClient.triggersTypes.retrieve.mockResolvedValue(mockTriggerType);
 
       const result = await triggers.getType(slug);
@@ -905,6 +910,7 @@ describe('Triggers', () => {
       await triggers.subscribe(mockCallback, {}, onSubscriptionError);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
+
       expect(subscribeCall[1]).toBe(onSubscriptionError);
     });
 
@@ -929,6 +935,7 @@ describe('Triggers', () => {
 
     it('should filter triggers based on toolkits case-insensitively', async () => {
       const filters: TriggerSubscribeParams = { toolkits: ['GITHUB'] };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -942,6 +949,7 @@ describe('Triggers', () => {
 
     it('should log debug message when toolkit filter does not match', async () => {
       const filters: TriggerSubscribeParams = { toolkits: ['slack'] };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -958,6 +966,7 @@ describe('Triggers', () => {
 
     it('should log debug message when triggerId filter does not match', async () => {
       const filters: TriggerSubscribeParams = { triggerId: 'trigger-456' };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -974,6 +983,7 @@ describe('Triggers', () => {
 
     it('should log debug message when connectedAccountId filter does not match', async () => {
       const filters: TriggerSubscribeParams = { connectedAccountId: 'conn-456' };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -990,6 +1000,7 @@ describe('Triggers', () => {
 
     it('should log debug message when triggerSlug filter does not match', async () => {
       const filters: TriggerSubscribeParams = { triggerSlug: ['slack_message'] };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -1006,6 +1017,7 @@ describe('Triggers', () => {
 
     it('should log debug message when triggerData filter does not match', async () => {
       const filters: TriggerSubscribeParams = { triggerData: '{"action":"comment"}' };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -1022,6 +1034,7 @@ describe('Triggers', () => {
 
     it('should log debug message when userId filter does not match', async () => {
       const filters: TriggerSubscribeParams = { userId: 'user-789' };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -1042,6 +1055,7 @@ describe('Triggers', () => {
         triggerId: 'trigger-456',
         triggerSlug: ['slack_message'],
       };
+
       await triggers.subscribe(mockCallback, filters);
 
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
@@ -1182,6 +1196,7 @@ describe('Triggers', () => {
   describe('error handling', () => {
     it('should handle API errors gracefully', async () => {
       const apiError = new Error('API request failed');
+
       mockClient.triggerInstances.listActive.mockRejectedValue(apiError);
 
       await expect(triggers.listActive()).rejects.toThrow('API request failed');
@@ -1191,6 +1206,7 @@ describe('Triggers', () => {
       const pusherError = new ComposioFailedToSubscribeToPusherChannelError(
         'Failed to subscribe to Pusher channel'
       );
+
       mockPusherService.subscribe.mockRejectedValue(pusherError);
 
       await expect(triggers.subscribe(vi.fn())).rejects.toThrow(
@@ -1244,11 +1260,14 @@ describe('Triggers', () => {
 
     it('should contain rejections from async user callbacks', async () => {
       const unhandledRejection = vi.fn();
+
       process.on('unhandledRejection', unhandledRejection);
+
       try {
         // A plain async function: a vi.fn() spy would attach its own handlers
         // to the returned promise and hide an unhandled rejection.
         let calls = 0;
+
         const asyncErrorCallback = async () => {
           calls++;
           throw new Error('Async error in user callback');
@@ -1291,6 +1310,7 @@ describe('Triggers', () => {
       for (const [filterCallback] of vi.mocked(mockPusherService.subscribe).mock.calls) {
         filterCallback(mockTriggerData);
       }
+
       await new Promise<void>(resolve => {
         setImmediate(resolve);
       });
@@ -1313,13 +1333,17 @@ describe('Triggers', () => {
       // the real logger would make its own JSON.stringify throw.
       mockedLogger.error.mockClear();
       const unhandledRejection = vi.fn();
+
       process.on('unhandledRejection', unhandledRejection);
+
       try {
         const circular: Record<string, unknown> = { code: 429 };
+
         circular.self = circular;
         // String() throws on an object without a prototype.
         const nullPrototype = Object.assign(Object.create(null), { code: 429 });
         const nullPrototypeCircular = Object.create(null);
+
         nullPrototypeCircular.self = nullPrototypeCircular;
 
         for (const value of [circular, nullPrototype, nullPrototypeCircular]) {
@@ -1327,9 +1351,11 @@ describe('Triggers', () => {
             throw value;
           });
         }
+
         for (const [filterCallback] of vi.mocked(mockPusherService.subscribe).mock.calls) {
           filterCallback(mockTriggerData);
         }
+
         await new Promise<void>(resolve => {
           setImmediate(resolve);
         });
@@ -1352,7 +1378,6 @@ describe('Triggers', () => {
 
   describe('parsePusherPayload (V1/V2/V3 format support)', () => {
     const mockCallback = vi.fn();
-
     // V1 mock payload matching WebhookPayloadV1Schema
     const mockV1Payload = {
       trigger_name: 'GMAIL_NEW_GMAIL_MESSAGE',
@@ -1361,7 +1386,6 @@ describe('Triggers', () => {
       payload: { subject: 'Test email', from: 'test@example.com' },
       log_id: 'log-789',
     };
-
     // V2 mock payload matching WebhookPayloadV2Schema
     const mockV2Payload = {
       type: 'GMAIL_NEW_GMAIL_MESSAGE',
@@ -1377,7 +1401,6 @@ describe('Triggers', () => {
         from: 'test@example.com',
       },
     };
-
     // V3 mock payload matching WebhookPayloadV3Schema
     const mockV3Payload = {
       id: 'msg-123',
@@ -1544,6 +1567,7 @@ describe('Triggers', () => {
 
       // The callback should receive a payload with string values that are safe to use with string methods
       const receivedPayload = mockCallback.mock.calls[0][0];
+
       expect(receivedPayload.toolkitSlug).toBe('123');
       expect(receivedPayload.triggerSlug).toBe('456');
       expect(receivedPayload.id).toBe('unknown');
@@ -1588,6 +1612,7 @@ describe('Triggers', () => {
 
     it('should filter V3 payloads correctly by triggerId', async () => {
       const filters = { triggerId: 'trigger-456' };
+
       await triggers.subscribe(mockCallback, filters);
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
       const filterCallback = subscribeCall[0];
@@ -1599,6 +1624,7 @@ describe('Triggers', () => {
 
     it('should filter V3 payloads correctly and reject non-matching triggerId', async () => {
       const filters = { triggerId: 'wrong-trigger-id' };
+
       await triggers.subscribe(mockCallback, filters);
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
       const filterCallback = subscribeCall[0];
@@ -1610,6 +1636,7 @@ describe('Triggers', () => {
 
     it('should filter V2 payloads by toolkit', async () => {
       const filters = { toolkits: ['GMAIL'] };
+
       await triggers.subscribe(mockCallback, filters);
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
       const filterCallback = subscribeCall[0];
@@ -1621,6 +1648,7 @@ describe('Triggers', () => {
 
     it('should filter V1 payloads by triggerSlug', async () => {
       const filters = { triggerSlug: ['GMAIL_NEW_GMAIL_MESSAGE'] };
+
       await triggers.subscribe(mockCallback, filters);
       const subscribeCall = vi.mocked(mockPusherService.subscribe).mock.calls[0];
       const filterCallback = subscribeCall[0];

@@ -51,13 +51,16 @@ export const exitActionFor = (
 ): ExitAction => {
   if (Exit.isFailure(exit)) {
     const squashed = Cause.squash(exit.cause);
+
     if (squashed instanceof ChildProcessSignaled) {
       return ExitAction.Reraise({ signal: squashed.signal });
     }
+
     if (Option.isSome(received) && Cause.hasInterruptsOnly(exit.cause)) {
       return ExitAction.ExitWith({ code: signalExitCode(received.value) });
     }
   }
+
   let code = 1;
   teardown(exit, teardownCode => {
     code = teardownCode;
@@ -93,6 +96,7 @@ const processPlatform: RunnerPlatform = {
   },
   schedule: (millis, f) => {
     const timer = setTimeout(f, millis);
+
     return () => clearTimeout(timer);
   },
 };
@@ -108,14 +112,17 @@ export const makeCliRunMain = (
     let cancelDeadline = () => {};
 
     const listeners = STOP_SIGNALS.map(signal => ({ signal, listener: () => onSignal(signal) }));
+
     const release = () => {
       cancelDeadline();
       listeners.forEach(({ signal, listener }) => platform.off(signal, listener));
     };
+
     const finish = (action: ExitAction) => {
       if (finished) {
         return;
       }
+
       finished = true;
       release();
       ExitAction.$match(action, {
@@ -123,6 +130,7 @@ export const makeCliRunMain = (
         Reraise: ({ signal }) => platform.raise(signal),
       });
     };
+
     // Kill what cooperating commands started, then end now: a forced `composio run` re-raises
     // the signal like the child it supervises would have died; anything else exits 128 + n.
     const force = (signal: StopSignal) =>
@@ -131,13 +139,16 @@ export const makeCliRunMain = (
           ? ExitAction.Reraise({ signal })
           : ExitAction.ExitWith({ code: signalExitCode(signal) })
       );
+
     const onSignal = (signal: StopSignal) => {
       if (Option.isSome(received)) {
         force(signal);
         return;
       }
+
       received = Option.some(signal);
       cancelDeadline = platform.schedule(Duration.toMillis(SHUTDOWN_DEADLINE), () => force(signal));
+
       if (!controller.offer(signal)) {
         fiber.interruptUnsafe(fiber.id);
       }
@@ -146,6 +157,7 @@ export const makeCliRunMain = (
     listeners.forEach(({ signal, listener }) => platform.on(signal, listener));
     fiber.addObserver(exit => {
       const action = exitActionFor(exit, received, teardown);
+
       // Like `BunRuntime.runMain`: a clean success nobody signalled ends when the event loop
       // drains, so pending output is flushed.
       if (Option.isNone(received) && ExitAction.$is('ExitWith')(action) && action.code === 0) {
@@ -153,6 +165,7 @@ export const makeCliRunMain = (
         release();
         return;
       }
+
       finish(action);
     });
   });

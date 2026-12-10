@@ -11,9 +11,13 @@ import { GoogleProvider } from '../src';
 
 const containsInternalRef = (value: unknown): boolean => {
   if (value === null || typeof value !== 'object') return false;
+
   if (Array.isArray(value)) return value.some(containsInternalRef);
+
   const node = value as Record<string, unknown>;
+
   if (typeof node.$ref === 'string' && node.$ref.startsWith('#')) return true;
+
   return Object.values(node).some(containsInternalRef);
 };
 
@@ -88,6 +92,7 @@ describe('GoogleProvider regression: $ref in JSON Schema', () => {
 
   it('preserves a self-contained reference graph', () => {
     const wrapped = provider.wrapTool(refTool);
+
     expect(wrapped.parametersJsonSchema).toMatchObject({
       properties: { message: { $ref: '#/$defs/Message' } },
       $defs: { Message: { properties: { subject: { type: 'string' } } } },

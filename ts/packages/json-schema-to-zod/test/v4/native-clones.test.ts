@@ -14,6 +14,7 @@ describe('native schema ownership', () => {
     'exports annotated boolean schemas without changing their acceptance (%s)',
     source => {
       const model = jsonSchemaToZod(source).meta({ title: 'Allowed' }).describe('Documented');
+
       expect(() => z.toJSONSchema(model)).not.toThrow();
       expect(getJsonSchemaSource(model)).toMatchObject({
         title: 'Allowed',
@@ -24,6 +25,7 @@ describe('native schema ownership', () => {
   );
   it('exports a plain annotation clone with no registry metadata', () => {
     const model = jsonSchemaToZod({ type: 'string' }).clone();
+
     expect(() => z.toJSONSchema(model)).not.toThrow();
   });
   it('keeps annotations and clears annotations explicitly replaced with undefined', () => {
@@ -32,6 +34,7 @@ describe('native schema ownership', () => {
       title: 'Original',
       description: 'Original description',
     }).meta({ title: 'Updated', description: undefined, examples: ['x'], deprecated: true });
+
     expect(getJsonSchemaSource(model)).toMatchObject({
       title: 'Updated',
       examples: ['x'],
@@ -46,18 +49,21 @@ describe('native schema ownership', () => {
     }) as z.ZodObject;
     const { shape: _previous, ...rest } = model._zod.def;
     const changed = model.clone({ shape: { value: z.string() }, ...rest });
+
     expect(getJsonSchemaSource(changed)).toBeUndefined();
     expect(changed.safeParse({ value: 'updated' }).success).toBe(true);
   });
   it('rejects structural edits made through the guarded native constructor', () => {
     const model = jsonSchemaToZod(object) as z.ZodObject;
     const Constructor = model.constructor as new (definition: typeof model._zod.def) => z.ZodObject;
+
     expect(() => new Constructor({ ...model._zod.def, shape: { value: z.string() } })).toThrow(
       'Edit the JSON Schema source and convert it again'
     );
   });
   it('rejects structural edits of whole-source guarded models', () => {
     const model = jsonSchemaToZod(object) as z.ZodObject;
+
     for (const edit of [
       () => model.extend({ age: z.number() }),
       () => model.partial(),
@@ -66,6 +72,7 @@ describe('native schema ownership', () => {
     ]) {
       expect(edit).toThrow('Edit the JSON Schema source and convert it again');
     }
+
     expect(
       model.meta({ title: 'Updated' }).describe('Documented').safeParse({ value: 1 }).success
     ).toBe(true);
@@ -79,12 +86,15 @@ describe('portable native backend behavior', () => {
       throw failure;
     });
     const model = backend.intersection(branch, z.string());
+
     expect(() => model.safeParse('x')).toThrow(failure);
   });
   it('keeps custom issue metadata optional', () => {
     const model = backend.superRefine(z.string(), (_value, issues) => issues.custom('rejected'));
     const result = model.safeParse('x');
+
     expect(result.success).toBe(false);
+
     if (!result.success)
       expect(result.error.issues).toEqual([
         expect.objectContaining({ code: 'custom', message: 'rejected', path: [] }),
@@ -96,6 +106,7 @@ describe('portable native backend behavior', () => {
       annotations: { format: 'email' },
       description: 'Wrapper',
     });
+
     expect(model.safeParse('x').success).toBe(true);
     expect(model.description).toBe('Wrapper');
     expect(backend.decorate(z.string(), {})).toBeInstanceOf(z.ZodString);

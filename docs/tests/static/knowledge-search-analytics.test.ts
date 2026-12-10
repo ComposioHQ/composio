@@ -3,9 +3,11 @@ import { createKnowledgeSearchHandler } from '@/app/api/knowledge-search/route';
 import { getPostHogPageViewUrl } from '@/components/posthog-provider';
 import {
   buildKnowledgeSearchCapture,
+  queueKnowledgeSearchAnalytics,
   redactKnowledgeSearchQuery,
   sendKnowledgeSearchAnalytics,
 } from '@/lib/knowledge/query-analytics';
+import { POSTHOG_ENABLED } from '@/lib/posthog';
 import type { PublicKnowledgeCandidateRecord } from '@/lib/knowledge/candidates';
 
 interface CapturedSearchEvent {
@@ -228,6 +230,38 @@ describe('knowledge search analytics', () => {
       });
     } finally {
       server.stop(true);
+    }
+  });
+
+  test.skipIf(POSTHOG_ENABLED)('queues no search event while the PostHog kill switch is off', () => {
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = Object.assign(
+      async () => {
+        fetchCalls += 1;
+        return new Response(null, { status: 202 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    try {
+      // Outside a request scope `after()` throws, so returning normally means
+      // nothing was scheduled.
+      queueKnowledgeSearchAnalytics({
+        query: 'kill switch test',
+        filter: 'docs',
+        retrievalMode: 'keyword',
+        resultCount: 0,
+        degradationCategory: null,
+        strongMatch: null,
+        statusCode: 200,
+        durationMs: 1,
+        keywordDurationMs: 1,
+        resultSourceTypes: [],
+        previewOverlayApplied: false,
+      });
+      expect(fetchCalls).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

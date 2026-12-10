@@ -10,6 +10,7 @@ export const expireStaleConnections = internalMutation({
   args: {},
   handler: async ctx => {
     const { hasMore } = await composio.expireStaleConnections(ctx);
+
     if (hasMore) {
       await ctx.scheduler.runAfter(0, internal.housekeeping.expireStaleConnections, {});
     }
@@ -21,6 +22,7 @@ export const pruneTriggerEvents = internalMutation({
   args: {},
   handler: async ctx => {
     const { hasMore } = await composio.pruneTriggerEvents(ctx);
+
     if (hasMore) {
       await ctx.scheduler.runAfter(0, internal.housekeeping.pruneTriggerEvents, {});
     }

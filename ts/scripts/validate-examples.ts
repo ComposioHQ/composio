@@ -23,11 +23,14 @@ const addIssue = (example: string, file: string, message: string) => {
 
 const collectFiles = (dir: string): string[] => {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
+
   return entries.flatMap(entry => {
     const fullPath = path.join(dir, entry.name);
+
     if (entry.isDirectory()) {
       return collectFiles(fullPath);
     }
+
     return [fullPath];
   });
 };
@@ -97,11 +100,13 @@ const validateTsconfig = (exampleName: string, exampleDir: string) => {
 
     if (parsed.error) {
       const message = ts.flattenDiagnosticMessageText(parsed.error.messageText, '\n');
+
       addIssue(exampleName, tsconfigPath, `Invalid tsconfig.json: ${message}`);
       return;
     }
 
     const config = parsed.config as { include?: string[] } | undefined;
+
     if (!Array.isArray(config?.include) || config.include.length === 0) {
       addIssue(exampleName, tsconfigPath, 'tsconfig.json should define a non-empty include array');
     }
@@ -128,6 +133,7 @@ const validateSourceFile = (exampleName: string, filePath: string) => {
         `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`
       );
     }
+
     return;
   }
 
@@ -143,7 +149,6 @@ const validateSourceFile = (exampleName: string, filePath: string) => {
           : extension === '.mjs'
             ? ts.ScriptKind.JS
             : ts.ScriptKind.TS;
-
   const transpiled = ts.transpileModule(sourceText, {
     compilerOptions: {
       allowJs: true,
@@ -167,7 +172,6 @@ const validateSourceFile = (exampleName: string, filePath: string) => {
             diagnostic.start
           )
         : undefined;
-
     const formattedLocation = location ? `:${location.line + 1}:${location.character + 1}` : '';
 
     addIssue(exampleName, `${relativePath}${formattedLocation}`, `Syntax error: ${message}`);
@@ -218,6 +222,7 @@ if (issues.length > 0) {
   for (const issue of issues) {
     console.error(`[${issue.example}] ${issue.file}: ${issue.message}`);
   }
+
   console.error(`\nExample validation failed with ${issues.length} issue(s).`);
   process.exit(1);
 }

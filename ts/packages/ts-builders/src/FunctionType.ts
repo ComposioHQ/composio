@@ -30,6 +30,7 @@ export class FunctionType extends TypeBuilder {
     if (this.genericParameters.length > 0) {
       writer.write('<').writeJoined(', ', this.genericParameters).write('>');
     }
+
     writer.write('(').writeJoined(', ', this.parameters).write(') => ');
     this.returnType.writeInContext(writer, TypeContext.FunctionReturn);
   }

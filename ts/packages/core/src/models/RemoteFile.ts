@@ -7,9 +7,12 @@ const existingFileError = z.object({ code: z.literal('EEXIST') });
 
 function getParentDir(filePath: string): string {
   const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+
   if (lastSep <= 0) return '';
+
   return filePath.slice(0, lastSep);
 }
+
 import { RemoteFileData, RemoteFileDataSchema } from '../types/ToolRouterSessionFilesMount.types';
 import {
   ComposioBlockedInternalUrlError,
@@ -73,11 +76,13 @@ export class RemoteFile {
    */
   static parse(data: unknown): RemoteFile {
     const parsed = RemoteFileDataSchema.safeParse(data);
+
     if (!parsed.success) {
       throw new ValidationError('Failed to parse remote file response', {
         cause: parsed.error,
       });
     }
+
     return new RemoteFile(parsed.data);
   }
 
@@ -110,12 +115,14 @@ export class RemoteFile {
 
   private async downloadBytes(): Promise<{ content: Uint8Array; contentType: string }> {
     let response: Response;
+
     try {
       response = await ssrfSafeFetchWhereSupported(this.downloadUrl);
     } catch (error) {
       if (error instanceof ComposioBlockedInternalUrlError) {
         throw error;
       }
+
       throw this.downloadError('Failed to download file', error);
     }
 
@@ -132,6 +139,7 @@ export class RemoteFile {
       const content = response.body
         ? await readResponseBodyWithLimit(response)
         : new Uint8Array(await response.arrayBuffer());
+
       return {
         content,
         contentType: response.headers?.get?.('content-type') ?? '',
@@ -158,6 +166,7 @@ export class RemoteFile {
    */
   async text(): Promise<string> {
     const buf = await this.buffer();
+
     return new TextDecoder().decode(buf);
   }
 
@@ -168,6 +177,7 @@ export class RemoteFile {
    */
   async blob(): Promise<Blob> {
     const { content, contentType } = await this.downloadBytes();
+
     return new Blob([content as BlobPart], { type: contentType });
   }
 
@@ -194,14 +204,17 @@ export class RemoteFile {
     if (path != null) {
       const content = await this.buffer();
       const dir = getParentDir(path);
+
       if (dir && !platform.existsSync(dir)) {
         platform.mkdirSync(dir);
       }
+
       platform.writeFileSync(path, content);
       return path;
     }
 
     const homeDir = platform.homedir();
+
     if (!homeDir) {
       throw new Error('Cannot determine save location: home directory is not available');
     }
@@ -214,7 +227,6 @@ export class RemoteFile {
     const defaultDir = platform.joinPath(homeDir, COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME);
     const defaultName = safeBasename(this.mountRelativePath, 'mount path');
     const savePath = platform.joinPath(defaultDir, defaultName);
-
     const content = await this.buffer();
 
     if (!platform.existsSync(defaultDir)) {
@@ -226,6 +238,7 @@ export class RemoteFile {
     for (let copy = 0; ; copy++) {
       const destination =
         copy === 0 ? savePath : platform.joinPath(defaultDir, numberedBasename(defaultName, copy));
+
       try {
         platform.writeFileExclusiveSync(destination, content);
         return destination;

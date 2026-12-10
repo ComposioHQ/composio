@@ -21,6 +21,7 @@ export class UnionType<VariantType extends TypeBuilder = TypeBuilder> extends Ty
     for (const variant of variants) {
       this.addVariant(variant);
     }
+
     return this;
   }
 
@@ -82,11 +83,15 @@ export function unionType<VariantType extends TypeBuilder = TypeBuilder>(
     if (types.length === 0) {
       throw new TypeError('Union types array can not be empty');
     }
+
     const union = new UnionType(types[0]);
+
     for (let i = 1; i < types.length; i++) {
       union.addVariant(types[i]);
     }
+
     return union;
   }
+
   return new UnionType(types);
 }

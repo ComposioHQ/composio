@@ -20,8 +20,11 @@ import {
 
 const containsRef = (value: unknown): boolean => {
   if (value === null || typeof value !== 'object') return false;
+
   if (Array.isArray(value)) return value.some(containsRef);
+
   if ('$ref' in (value as Record<string, unknown>)) return true;
+
   return Object.values(value as Record<string, unknown>).some(containsRef);
 };
 
@@ -120,8 +123,8 @@ describe('dereferenceJsonSchema', () => {
         Foo: { type: 'string', description: 'target description' },
       },
     });
-
     const v = (out as { properties: { v: Record<string, unknown> } }).properties.v;
+
     expect(v.type).toBe('string');
     expect(v.description).toBe('caller override');
     expect(v.default).toBeNull();
@@ -147,6 +150,7 @@ describe('dereferenceJsonSchema', () => {
         properties: { children: { items: { type: string; additionalProperties: boolean } } };
       }
     ).properties.children;
+
     expect(children.items).toEqual({ type: 'object', additionalProperties: true });
     expect(containsRef(out)).toBe(false);
   });
@@ -175,9 +179,11 @@ describe('dereferenceJsonSchema', () => {
 
   it('throws JsonSchemaRefResolutionError when chain depth exceeds the cap', () => {
     const $defs: Record<string, unknown> = {};
+
     for (let i = 0; i < 200; i++) {
       $defs[`A${i}`] = { $ref: i + 1 < 200 ? `#/$defs/A${i + 1}` : '#/$defs/A0' };
     }
+
     expect(() =>
       dereferenceJsonSchema({
         type: 'object',
@@ -193,9 +199,11 @@ describe('dereferenceJsonSchema', () => {
     // a typed error before recursion grows unbounded.
     type Nested = { type: 'object'; properties: { x: Nested | { type: 'string' } } };
     let leaf: Nested | { type: 'string' } = { type: 'string' };
+
     for (let i = 0; i < 1000; i++) {
       leaf = { type: 'object', properties: { x: leaf } } as Nested;
     }
+
     expect(() => dereferenceJsonSchema(leaf)).toThrow(JsonSchemaRefResolutionError);
   });
 
@@ -212,6 +220,7 @@ describe('dereferenceJsonSchema', () => {
       ])
     );
     const schema = { $defs: { ...$defs, x40: { type: 'string' } }, $ref: '#/$defs/x0' };
+
     expect(() => dereferenceJsonSchema(schema)).toThrow(/node cap/);
     expect(() => dereferenceJsonSchema(schema, { onUnresolved: 'sentinel' })).toThrow(
       JsonSchemaRefResolutionError
@@ -226,16 +235,19 @@ describe('dereferenceJsonSchema', () => {
       type: 'object',
       properties: {},
     };
+
     (root.properties as Record<string, unknown>).self = root;
 
     const out = dereferenceJsonSchema(root) as {
       properties: { self: { type: string; additionalProperties: boolean } };
     };
+
     expect(out.properties.self).toEqual({ type: 'object', additionalProperties: true });
   });
 
   it('leaves external $ref pointers untouched and warns once for audit', () => {
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
     try {
       const out = dereferenceJsonSchema({
         type: 'object',
@@ -261,8 +273,8 @@ describe('dereferenceJsonSchema', () => {
         User: { type: 'object', __proto__: { polluted: true } },
       },
     } as Record<string, unknown>);
-
     const v = (out as { properties: { v: Record<string, unknown> } }).properties.v;
+
     expect('__proto__' in v && (v as Record<string, unknown>).__proto__).not.toEqual({
       polluted: true,
     });
@@ -277,6 +289,7 @@ describe('dereferenceJsonSchema', () => {
       $defs: { Foo: { type: 'string' } },
     };
     const snapshot = structuredClone(input);
+
     dereferenceJsonSchema(input);
     expect(input).toEqual(snapshot);
   });
@@ -295,8 +308,8 @@ describe('dereferenceJsonSchema', () => {
         'tilde-then-slash~1': { type: 'boolean' },
       },
     } as unknown as Record<string, unknown>);
-
     const props = (out as { properties: Record<string, { type: string }> }).properties;
+
     expect(props.a.type).toBe('string');
     expect(props.b.type).toBe('integer');
     expect(props.c.type).toBe('boolean');
@@ -369,6 +382,7 @@ describe('dereferenceJsonSchema', () => {
 
     it("invokes onReplace once per replacement with the original ref and reason 'missing-target'", () => {
       const calls: Array<[string, string]> = [];
+
       dereferenceJsonSchema(
         {
           type: 'object',
@@ -410,9 +424,11 @@ describe('dereferenceJsonSchema', () => {
 
     it('still throws JsonSchemaRefResolutionError when chain depth exceeds the cap (safety cap is not lenient)', () => {
       const $defs: Record<string, unknown> = {};
+
       for (let i = 0; i < 200; i++) {
         $defs[`A${i}`] = { $ref: i + 1 < 200 ? `#/$defs/A${i + 1}` : '#/$defs/A0' };
       }
+
       expect(() =>
         dereferenceJsonSchema(
           {
@@ -428,9 +444,11 @@ describe('dereferenceJsonSchema', () => {
     it('still throws JsonSchemaRefResolutionError when node depth exceeds the cap (safety cap is not lenient)', () => {
       type Nested = { type: 'object'; properties: { x: Nested | { type: 'string' } } };
       let leaf: Nested | { type: 'string' } = { type: 'string' };
+
       for (let i = 0; i < 1000; i++) {
         leaf = { type: 'object', properties: { x: leaf } } as Nested;
       }
+
       expect(() => dereferenceJsonSchema(leaf, { onUnresolved: 'sentinel' })).toThrow(
         JsonSchemaRefResolutionError
       );
@@ -451,6 +469,7 @@ describe('dereferenceJsonSchema', () => {
 
     it('does not call onReplace in strict mode (regression guard)', () => {
       const onReplace = vi.fn();
+
       expect(() =>
         dereferenceJsonSchema(
           {
@@ -532,7 +551,6 @@ describe('deduplicateJsonSchemaRequiredArrays', () => {
         },
       },
     };
-
     const normalized = deduplicateJsonSchemaRequiredArrays(schema);
 
     expect(normalized).toEqual({
@@ -569,7 +587,6 @@ describe('deduplicateJsonSchemaRequiredArrays', () => {
         },
       },
     };
-
     const normalized = deduplicateJsonSchemaRequiredArrays(schema);
 
     expect(normalized).toMatchObject({
@@ -589,7 +606,9 @@ describe('deduplicateJsonSchemaRequiredArrays', () => {
 
   it('fails predictably for schemas nested beyond the supported depth', () => {
     const defaultValue: Record<string, unknown> = {};
+
     let cursor = defaultValue;
+
     for (let i = 0; i <= 512; i++) {
       cursor.child = {};
       cursor = cursor.child as Record<string, unknown>;
@@ -629,6 +648,7 @@ describe('deduplicateJsonSchemaRequiredArrays', () => {
 describe('ToolSchema parameter-root preservation', () => {
   for (const testCase of loadObjectCases()) {
     const { ingress } = testCase;
+
     if (!ingress) {
       continue;
     }
@@ -641,6 +661,7 @@ describe('ToolSchema parameter-root preservation', () => {
       });
 
       expect(result.success).toBe(ingress.accepted);
+
       if (result.success) {
         expect(result.data.inputParameters).toEqual(ingress.preserved);
       }
@@ -661,6 +682,7 @@ describe('ToolSchema parameter-root preservation', () => {
 describe('jsonSchemaToZodSchema', () => {
   it('names the property whose pattern cannot be compiled', () => {
     let caught: unknown;
+
     try {
       jsonSchemaToZodSchema({
         type: 'object',
@@ -763,8 +785,8 @@ describe('ensureObjectTypeOnProperties', () => {
         },
       },
     };
-
     const result = ensureObjectTypeOnProperties(schema);
+
     expect(result).toEqual({
       type: 'object',
       properties: {
@@ -788,8 +810,8 @@ describe('ensureObjectTypeOnProperties', () => {
         },
       },
     };
-
     const result = ensureObjectTypeOnProperties(schema);
+
     expect(result).toEqual(schema);
   });
 
@@ -805,8 +827,8 @@ describe('ensureObjectTypeOnProperties', () => {
         },
       },
     };
-
     const result = ensureObjectTypeOnProperties(schema) as typeof schema;
+
     expect(result.properties.list.items).toHaveProperty('type', 'object');
   });
 
@@ -836,9 +858,9 @@ describe('ensureObjectTypeOnProperties', () => {
         },
       },
     };
-
     const result = ensureObjectTypeOnProperties(schema) as typeof schema;
     const choice = result.properties.choice as Record<string, unknown>;
+
     expect((choice.default as Record<string, unknown>).type).toBeUndefined();
     expect((choice.const as Record<string, unknown>).type).toBeUndefined();
     expect((choice.examples as Record<string, unknown>[])[0].type).toBeUndefined();
@@ -856,7 +878,6 @@ describe('ensureObjectTypeOnProperties', () => {
         },
       },
     };
-
     const result = ensureObjectTypeOnProperties(schema) as {
       properties: Record<string, unknown>;
     };
@@ -874,6 +895,7 @@ describe('ensureObjectTypeOnProperties', () => {
 
   it('preserves reserved property names without changing the property-map prototype', () => {
     const propertySchemas: Record<string, unknown> = {};
+
     for (const key of ['constructor', 'prototype', '__proto__']) {
       Object.defineProperty(propertySchemas, key, {
         configurable: true,
@@ -889,6 +911,7 @@ describe('ensureObjectTypeOnProperties', () => {
     });
 
     expect(Object.getPrototypeOf(result.properties)).toBe(Object.prototype);
+
     for (const key of ['constructor', 'prototype', '__proto__']) {
       expect(Object.hasOwn(result.properties, key)).toBe(true);
       expect(result.properties[key]).toEqual({
@@ -900,6 +923,7 @@ describe('ensureObjectTypeOnProperties', () => {
 
   it('preserves reserved keys in instance defaults without treating their values as schemas', () => {
     const defaultValue: Record<string, unknown> = {};
+
     for (const key of ['constructor', 'prototype', '__proto__']) {
       Object.defineProperty(defaultValue, key, {
         configurable: true,
@@ -922,6 +946,7 @@ describe('ensureObjectTypeOnProperties', () => {
     const normalizedDefault = result.properties.choice.default;
 
     expect(Object.getPrototypeOf(normalizedDefault)).toBe(Object.prototype);
+
     for (const key of ['constructor', 'prototype', '__proto__']) {
       expect(Object.hasOwn(normalizedDefault, key)).toBe(true);
       expect(normalizedDefault[key]).toEqual({ properties: { marker: true } });

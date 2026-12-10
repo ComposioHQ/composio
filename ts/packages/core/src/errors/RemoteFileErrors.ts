@@ -35,7 +35,6 @@ export class RemoteFileDownloadError extends ComposioError {
       meta: optionsMeta,
       ...rest
     } = options;
-
     const meta: Record<string, unknown> = {
       ...optionsMeta,
       ...(statusCode !== undefined && { statusCode }),

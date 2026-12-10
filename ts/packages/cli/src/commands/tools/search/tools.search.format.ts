@@ -14,6 +14,7 @@ export const stripSearchResultMetadata = <T extends Readonly<Record<string, unkn
     plan_id: _planId,
     ...rest
   } = result;
+
   return rest;
 };
 
@@ -33,6 +34,7 @@ export const collectToolsForResult = (params: {
 }): Tool[] => {
   const mergedSlugs: string[] = [];
   const seen = new Set<string>();
+
   for (const slug of [...params.result.primary_tool_slugs, ...params.result.related_tool_slugs]) {
     if (!seen.has(slug)) {
       seen.add(slug);
@@ -41,9 +43,12 @@ export const collectToolsForResult = (params: {
   }
 
   const toolsList: Tool[] = [];
+
   for (const slug of mergedSlugs) {
     const schema = params.toolSchemas[slug];
+
     if (!schema) continue;
+
     if (params.toolkitSet && !params.toolkitSet.has(schema.toolkit.toLowerCase())) continue;
 
     toolsList.push({
@@ -70,6 +75,7 @@ export const buildSearchNextSteps = (params: {
   tree: CommandTree;
 }) => {
   const steps: Array<{ action: string; command: string }> = [];
+
   if (params.showLinkHint && params.firstToolkit) {
     steps.push({
       action: 'Link a user account',
@@ -82,6 +88,7 @@ export const buildSearchNextSteps = (params: {
             }),
     });
   }
+
   if (params.firstSlug) {
     steps.push({
       action: 'Execute a tool',
@@ -98,6 +105,7 @@ export const buildSearchNextSteps = (params: {
             }),
     });
   }
+
   return steps;
 };
 
@@ -126,6 +134,7 @@ export const emitHumanSearchOutput = (params: {
       yield* params.ui.log.info(`Found ${tools.length} tools\n\n${formatToolsTable(tools)}`);
 
       const planSteps = Array.from(new Set(result.recommended_plan_steps ?? []));
+
       if (planSteps.length > 0) {
         yield* params.ui.log.info(
           `Plan:\n${planSteps.map((step, i) => `${i + 1}. ${step}`).join('\n')}`
@@ -157,6 +166,7 @@ export const emitHumanSearchOutput = (params: {
               data: params.firstDataArg,
             });
       const steps = params.showLinkHint ? [linkHint, executeHint] : [executeHint];
+
       yield* params.ui.log.step(steps.join('\n'));
     }
 

@@ -31,6 +31,7 @@ export type VersionedToolkit = {
 /** The latest version is the last one the API lists. */
 export const toolkitVersionsOf = (toolkit: VersionedToolkit): ToolkitVersions => {
   const availableVersions = toolkit.meta?.available_versions ?? [];
+
   return {
     slug: toolkit.slug,
     name: toolkit.name,
@@ -48,7 +49,6 @@ export const runToolkitsVersion = ({ slug }: ToolkitsVersionParams) =>
     const ui = yield* TerminalUI;
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.get();
-
     const versions = yield* ui
       .withSpinner(
         `Fetching versions for toolkit "${slug}"...`,

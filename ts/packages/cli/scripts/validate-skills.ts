@@ -11,6 +11,7 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-skill-validate-
 
 try {
   const sourceErrors = validateSkillSources();
+
   if (sourceErrors.length > 0) {
     throw new Error(sourceErrors.join('\n'));
   }
@@ -23,7 +24,6 @@ try {
     channel: 'beta',
     outputRoot: path.join(tempRoot, 'beta'),
   });
-
   const stableSkill = fs.readFileSync(path.join(stableDir, 'SKILL.md'), 'utf8');
   const betaSkill = fs.readFileSync(path.join(betaDir, 'SKILL.md'), 'utf8');
 
@@ -60,6 +60,7 @@ try {
     if (!fs.existsSync(path.join(stableDir, relativePath))) {
       throw new Error(`Stable build is missing ${relativePath}`);
     }
+
     if (!fs.existsSync(path.join(betaDir, relativePath))) {
       throw new Error(`Beta build is missing ${relativePath}`);
     }

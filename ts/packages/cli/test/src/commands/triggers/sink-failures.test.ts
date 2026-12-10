@@ -7,6 +7,7 @@ import { redirectedTerminalUI } from 'test/__utils__/services/redirected-termina
 const recordOneFailure = (failFast: boolean) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     let stopped = false;
     const failures = makeSinkFailures({
       ui,
@@ -17,6 +18,7 @@ const recordOneFailure = (failFast: boolean) =>
       summary: count => `${count} failed`,
     });
     const exit = yield* Effect.exit(failures.record('write failed'));
+
     return { exit, stopped };
   }).pipe(Effect.provide(redirectedTerminalUI().layer));
 
@@ -45,6 +47,7 @@ describe('makeSinkFailures', () => {
     () =>
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI({ decoratedStderr: true });
+
         yield* Effect.gen(function* () {
           const failures = makeSinkFailures({
             ui: yield* TerminalUI,
@@ -52,6 +55,7 @@ describe('makeSinkFailures', () => {
             stop: Effect.void,
             summary: count => `${count} failed`,
           });
+
           // Formatting fixture: a BEL and CR/LF, as a remote error message could carry them.
           yield* failures.record('Forwarding failed: busy\u0007\r\nretry later');
         }).pipe(Effect.provide(terminal.layer));

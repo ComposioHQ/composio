@@ -10,6 +10,7 @@ const testConfigProvider = ConfigProvider.fromEnv({
 
 const enableListen = Effect.gen(function* () {
   const config = yield* ComposioCliUserConfig;
+
   yield* config.update({
     experimentalFeatures: {
       ...config.raw.experimentalFeatures,
@@ -103,6 +104,7 @@ describe('CLI: composio listen over the API client', () => {
             () => Response.json(invalidConfig, { status: 400 })
           )
         );
+
         yield* enableListen;
         const failure = yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESSAGE']).pipe(
           Effect.provide(stub.layer),
@@ -133,6 +135,7 @@ describe('CLI: composio listen over the API client', () => {
             () => Response.json(invalidConfig, { status: 400 })
           )
         );
+
         yield* enableListen;
         const failure = yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESAGE']).pipe(
           Effect.provide(stub.layer),
@@ -165,6 +168,7 @@ describe('CLI: composio listen over the API client', () => {
             () => Response.json(invalidConfig, { status: 400 })
           )
         );
+
         yield* enableListen;
         yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESSAGE', '--max-events', '1']).pipe(
           Effect.provide(stub.layer)
@@ -184,6 +188,7 @@ describe('CLI: composio listen over the API client', () => {
         const stub = stubClientResources(['connectedAccounts'], () =>
           Response.json(invalidConfig, { status: 400 })
         );
+
         yield* enableListen;
         const failure = yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESSAGE']).pipe(
           Effect.provide(stub.layer),

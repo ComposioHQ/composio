@@ -8,7 +8,7 @@ from setuptools import setup
 
 setup(
     name="composio_langchain",
-    version="0.35.1",
+    version="0.36.0",
     author="composio",
     author_email="tech@composio.dev",
     description="Use Composio to get an array of tools with your Langchain agent.",
@@ -21,6 +21,6 @@ setup(
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.11,<3.16",
-    install_requires=["langchain>=1.3.14,<2.0.0", "composio>=0.35.1,<1"],
+    install_requires=["langchain>=1.3.14,<2.0.0", "composio>=0.36.0,<1"],
     include_package_data=True,
 )

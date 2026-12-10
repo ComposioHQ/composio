@@ -84,25 +84,24 @@ export class ToolRouterSessionFilesMount {
         : rawPath.startsWith('/')
           ? rawPath.slice(1)
           : rawPath;
-
     const response = await this.client.toolRouter.session.files.list(listOptions.data.mountId, {
       session_id: this.sessionId,
       mount_relative_prefix: mountRelativePrefix,
       cursor: listOptions.data.cursor,
       limit: listOptions.data.limit,
     });
-
     const data =
       typeof response === 'object' && 'body' in response
         ? (response as { body: unknown }).body
         : response;
-
     const parsed = FileListResponseSchema.safeParse(data);
+
     if (!parsed.success) {
       throw new ValidationError('Failed to parse file list response', {
         cause: parsed.error,
       });
     }
+
     return parsed.data;
   }
 
@@ -113,30 +112,38 @@ export class ToolRouterSessionFilesMount {
     if (typeof input === 'string') {
       if (input.startsWith('http://') || input.startsWith('https://')) {
         const response = await ssrfSafeFetch(input);
+
         if (!response.ok) {
           // The error path never reads the body, so release it explicitly (mirrors
           // `readResponseBodyWithLimit`) instead of leaving it to the garbage collector.
           await response.body?.cancel().catch(() => undefined);
           throw new Error(`Failed to fetch file from URL: ${response.statusText}`);
         }
+
         const content = await readResponseBodyWithLimit(response);
         const rawContentType = response.headers.get('content-type') || 'application/octet-stream';
         const mimeType = rawContentType.split(';')[0].trim();
         const url = new URL(input);
         const pathname = url.pathname;
         const segments = pathname.split('/').filter(Boolean);
+
         let filename = segments.length > 0 ? segments[segments.length - 1] : '';
+
         if (!filename || !filename.includes('.')) {
           const extension = getExtensionFromMimeType(mimeType);
+
           filename = `${getRandomShortId()}.${extension}`;
         }
+
         const file = new File([content as BlobPart], filename, { type: mimeType });
+
         return {
           fileToUpload: file,
           remotePath: options.remotePath ?? filename,
           mimetype: mimeType,
         };
       }
+
       const content = platform.readFileSync(input);
       const buffer =
         content instanceof Uint8Array
@@ -145,6 +152,7 @@ export class ToolRouterSessionFilesMount {
       const filename = platform.basename(input);
       const mimetype = options.mimetype ?? 'application/octet-stream';
       const file = new File([buffer], filename, { type: mimetype });
+
       return {
         fileToUpload: file,
         remotePath: options.remotePath ?? filename,
@@ -161,16 +169,19 @@ export class ToolRouterSessionFilesMount {
     }
 
     const buffer = input instanceof ArrayBuffer ? new Uint8Array(input) : input;
+
     if (!options.mimetype && !options.remotePath) {
       throw new Error(
         'When passing a buffer, either mimetype or remotePath (filename) is required. ' +
           'Example: files.upload(buffer, { remotePath: "data.json", mimetype: "application/json" })'
       );
     }
+
     const mimetype = options.mimetype ?? 'application/octet-stream';
     const ext = getExtensionFromMimeType(mimetype);
     const remotePath = options.remotePath ?? `upload-${getRandomShortId()}.${ext}`;
     const file = new File([buffer as BlobPart], remotePath, { type: mimetype });
+
     return {
       fileToUpload: file,
       remotePath,
@@ -227,7 +238,6 @@ export class ToolRouterSessionFilesMount {
       input,
       uploadOptions.data
     );
-
     const createUploadURLResponse = await this.client.toolRouter.session.files.createUploadURL(
       uploadOptions.data.mountId,
       {
@@ -236,12 +246,10 @@ export class ToolRouterSessionFilesMount {
         mimetype,
       }
     );
-
     const uploadURLData =
       typeof createUploadURLResponse === 'object' && 'body' in createUploadURLResponse
         ? (createUploadURLResponse as { body: unknown }).body
         : createUploadURLResponse;
-
     // SSRF guard: `upload_url` comes from the API response, so the target is
     // validated before the file's bytes are sent to it — the same treatment the
     // user-supplied URL above already gets. See ssrfGuard.node.ts.
@@ -267,13 +275,12 @@ export class ToolRouterSessionFilesMount {
         mount_relative_path: (uploadURLData as { mount_relative_path: string }).mount_relative_path,
       }
     );
-
     const downloadData =
       typeof createDownloadURLResponse === 'object' && 'body' in createDownloadURLResponse
         ? (createDownloadURLResponse as { body: unknown }).body
         : createDownloadURLResponse;
-
     const parsed = RemoteFileDataSchema.safeParse(downloadData);
+
     if (!parsed.success) {
       throw new ValidationError('Failed to parse remote file properties', {
         cause: parsed.error,
@@ -332,18 +339,18 @@ export class ToolRouterSessionFilesMount {
         mount_relative_path: filePath,
       }
     );
-
     const downloadURLData =
       typeof createDownloadURLResponse === 'object' && 'body' in createDownloadURLResponse
         ? (createDownloadURLResponse as { body: unknown }).body
         : createDownloadURLResponse;
-
     const parsed = RemoteFileDataSchema.safeParse(downloadURLData);
+
     if (!parsed.success) {
       throw new ValidationError('Failed to parse remote file properties', {
         cause: parsed.error,
       });
     }
+
     return new RemoteFile(parsed.data);
   }
 
@@ -394,11 +401,13 @@ export class ToolRouterSessionFilesMount {
       }
     );
     const fileDeleteResponse = FileDeleteResponseSchema.safeParse(deleteResponse);
+
     if (!fileDeleteResponse.success) {
       throw new ValidationError('Failed to parse file delete response', {
         cause: fileDeleteResponse.error,
       });
     }
+
     return fileDeleteResponse.data;
   }
 }

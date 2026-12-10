@@ -4,13 +4,17 @@ import { readOptionalFile, runMain } from './runtime';
 
 const isGeneratedRelease = (contents: string, skipCliReleases: boolean) => {
   const [opening, ...lines] = contents.split(/\r?\n/);
+
   if (opening !== '---') return false;
 
   for (const line of lines) {
     if (line === '---') break;
+
     if (/^sdkRelease\s*:\s*\S/.test(line)) return true;
+
     if (skipCliReleases && /^cliRelease\s*:\s*\S/.test(line)) return true;
   }
+
   return false;
 };
 
@@ -25,6 +29,7 @@ const command = Command.make(
   ({ skipCliReleases }) =>
     Effect.gen(function* () {
       const stdio = yield* Stdio.Stdio;
+
       yield* stdio.stdin.pipe(
         Stream.decodeText(),
         Stream.splitLines,
@@ -32,6 +37,7 @@ const command = Command.make(
         Stream.runForEach(file =>
           Effect.gen(function* () {
             const contents = yield* readOptionalFile(file);
+
             if (
               !isGeneratedRelease(
                 Option.getOrElse(contents, () => ''),

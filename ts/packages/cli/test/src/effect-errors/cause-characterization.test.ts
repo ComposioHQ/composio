@@ -72,7 +72,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.fail(new DbError({ message: 'first' })),
       Cause.die(new Error('second'))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.errorType)).toStrictEqual(['DbError', 'Error']);
@@ -83,7 +82,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.fail(new DbError({ message: 'left' })),
       Cause.fail(new HttpError({ message: 'right' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['left', 'right']);
@@ -97,7 +95,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       ),
       Cause.fail(new DbError({ message: 'c' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['a', 'b', 'c']);
@@ -108,7 +105,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.interrupt(),
       Cause.fail(new DbError({ message: 'still there' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['still there']);
@@ -129,7 +125,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const [error] = captureErrorsFrom(cause);
 
       expect(error?.spans.map(span => span.name)).toEqual(['characterization-span']);
@@ -171,7 +166,6 @@ describe('captureErrors + prettyPrintFromCapturedErrors (rendering)', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const output = render(yield* capture(cause));
 
       expect(output).toContain('💥  HttpError  • request failed');
@@ -187,7 +181,6 @@ describe('captureErrors + prettyPrintFromCapturedErrors (rendering)', () => {
         Cause.fail(new DbError({ message: 'left' })),
         Cause.fail(new HttpError({ message: 'right' }))
       );
-
       const output = render(yield* capture(cause));
 
       expect(output).toContain('2 errors occurred');

@@ -38,22 +38,27 @@ export const loadCandidatePackages = (
   Effect.gen(function* () {
     const digest = yield* Digest.Digest;
     const { manifest, files } = yield* readVerifiedCandidate(candidates);
+
     yield* ensure(manifest.language === 'typescript', 'Expected the TypeScript candidate');
     return yield* Effect.forEach(releases, release =>
       Effect.gen(function* () {
         const file = tarballName(release.name, release.newVersion);
         const bytes = files.get(file);
+
         if (!bytes) return yield* fail(`Missing candidate tarball: ${file}`);
+
         const packed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PackedManifest))(
           yield* run('tar', ['-xOf', `${candidates}/${file}`, 'package/package.json'], {
             env: withoutReleaseTokens,
           })
         );
+
         yield* ensure(
           packed.name === release.name && packed.version === release.newVersion,
           `Candidate ${file} does not contain ${release.name}@${release.newVersion}`
         );
         const integrity = `sha512-${Base64.encode(yield* digest.digest(Digest.sha512, bytes))}`;
+
         return { manifest: packed, bytes, integrity } satisfies CandidatePackage;
       })
     );
@@ -62,6 +67,7 @@ export const loadCandidatePackages = (
 /** The npm package a registry path names: `@scope/name/-/name-1.0.0.tgz` names `@scope/name`. */
 const packageOf = (path: string) => {
   const [first = '', second = ''] = path.split('/');
+
   return first.startsWith('@') ? `${first}/${second}` : first;
 };
 
@@ -81,8 +87,10 @@ export const serveCandidateRegistry = (
     const origin = HttpServer.formatAddress(server.address);
     const packuments = new Map<string, unknown>();
     const tarballs = new Map<string, Uint8Array>();
+
     for (const { manifest, bytes, integrity } of packages) {
       const tarball = `${manifest.name}/-/${manifest.name.split('/').at(-1)}-${manifest.version}.tgz`;
+
       tarballs.set(tarball, bytes);
       packuments.set(manifest.name, {
         name: manifest.name,
@@ -92,6 +100,7 @@ export const serveCandidateRegistry = (
         },
       });
     }
+
     yield* server.serve(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -99,17 +108,23 @@ export const serveCandidateRegistry = (
         // Clients spell a scoped packument as `@scope%2fname` or `@scope/name`.
         const path = decodeURIComponent(url.pathname).slice(1);
         const packument = packuments.get(path);
+
         if (packument) return HttpServerResponse.jsonUnsafe(packument);
+
         const tarball = tarballs.get(path);
+
         if (tarball)
           return HttpServerResponse.uint8Array(tarball, {
             contentType: 'application/octet-stream',
           });
+
         if (request.method !== 'GET' || packuments.has(packageOf(path)))
           return HttpServerResponse.empty({ status: 404 });
+
         const response = yield* client.get(`${upstream}${url.pathname}${url.search}`, {
           headers: { accept: request.headers.accept ?? '*/*' },
         });
+
         return HttpServerResponse.uint8Array(new Uint8Array(yield* response.arrayBuffer), {
           status: response.status,
           contentType: response.headers['content-type'],
@@ -151,13 +166,17 @@ export const pinCandidateVersions = (
       ...manifest,
       overrides: { ...manifest.overrides, ...pins },
     };
+
     for (const field of DEPENDENCY_FIELDS) {
       const dependencies = manifest[field];
+
       if (!dependencies) continue;
+
       pinned[field] = Object.fromEntries(
         Object.entries(dependencies).map(([name, range]) => [name, pins[name] ?? range])
       );
     }
+
     yield* writeFile(manifestPath, formatJson(pinned));
     return direct;
   });
@@ -170,23 +189,30 @@ const installedCopies = (nodeModules: string, names: ReadonlySet<string>) =>
     const path = yield* Path.Path;
     const copies: { name: string; directory: string; version: string }[] = [];
     const pending = [nodeModules];
+
     for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
       const info = yield* Effect.option(fs.stat(directory));
+
       if (Option.isNone(info) || info.value.type !== 'Directory') continue;
+
       for (const entry of yield* fs.readDirectory(directory)) {
         // The isolated linker keeps each package under `.bun/<name>@<version>/node_modules`.
         if (entry === '.bun') {
           for (const store of yield* fs.readDirectory(path.join(directory, entry)))
             pending.push(path.join(directory, entry, store, 'node_modules'));
+
           continue;
         }
+
         const packageNames = entry.startsWith('@')
           ? (yield* fs.readDirectory(path.join(directory, entry))).map(
               scoped => `${entry}/${scoped}`
             )
           : [entry];
+
         for (const name of packageNames) {
           const packageDirectory = path.join(directory, name);
+
           if (names.has(name))
             copies.push({
               name,
@@ -194,10 +220,12 @@ const installedCopies = (nodeModules: string, names: ReadonlySet<string>) =>
               version: (yield* readJson(Versioned, path.join(packageDirectory, 'package.json')))
                 .version,
             });
+
           pending.push(path.join(packageDirectory, 'node_modules'));
         }
       }
     }
+
     return copies;
   });
 
@@ -221,6 +249,7 @@ export const assertCandidateVersions = (
         .filter(copy => copy.version !== versions.get(copy.name))
         .map(copy => `${copy.directory} is ${copy.version}, not ${versions.get(copy.name)}`),
     ];
+
     yield* ensure(
       problems.length === 0,
       `The docs did not install the candidate packages:\n${problems.join('\n')}`
@@ -242,12 +271,15 @@ export const installCandidateDocs = (docs: string, batch: ReleaseBatch, candidat
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const npm = batch.plan.releases.filter(release => release.language === 'typescript');
+
       if (npm.length === 0) return yield* bun(docs, ['install', '--frozen-lockfile']);
+
       const packages = yield* loadCandidatePackages(candidates, npm);
       const registry = yield* serveCandidateRegistry(packages);
       const direct = yield* pinCandidateVersions(path.join(docs, 'package.json'), npm);
       // A fresh cache, so no planned package is reused from an earlier install.
       const cache = yield* fs.makeTempDirectoryScoped({ prefix: 'sdk-candidate-docs-cache-' });
+
       yield* bun(docs, ['install'], {
         NPM_CONFIG_REGISTRY: registry,
         BUN_INSTALL_CACHE_DIR: cache,
@@ -263,6 +295,7 @@ const main = Effect.gen(function* () {
     yield* (yield* Stdio.Stdio).args
   );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
+
   yield* installCandidateDocs(path.resolve('docs'), batch, path.resolve(candidates));
 });
 

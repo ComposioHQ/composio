@@ -49,6 +49,7 @@ export class Entry {
         reason: 'service must be a non-empty string',
       });
     }
+
     if (user.length === 0) {
       throw new KeyringError({
         kind: 'Invalid',
@@ -56,6 +57,7 @@ export class Entry {
         reason: 'user must be a non-empty string',
       });
     }
+
     this.service = service;
     this.user = user;
     this.modifiers = modifiers;
@@ -78,6 +80,7 @@ export class Entry {
    */
   async getPassword(): Promise<string> {
     const bytes = await this.getSecret();
+
     try {
       return textDecoder.decode(bytes);
     } catch {

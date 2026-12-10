@@ -13,24 +13,32 @@ function assertStrictShape(node: unknown, path = ''): void {
     node.forEach((item, index) => assertStrictShape(item, `${path}[${index}]`));
     return;
   }
+
   if (!node || typeof node !== 'object') return;
+
   const record = node as Record<string, unknown>;
+
   if (record.anyOf !== undefined) {
     expect(record.type, `${path}: type beside anyOf`).toBeUndefined();
   }
+
   expect(record.default, `${path}: default`).toBeUndefined();
   expect(record.examples, `${path}: examples`).toBeUndefined();
   expect(record.oneOf, `${path}: oneOf`).toBeUndefined();
   expect(record.patternProperties, `${path}: patternProperties`).toBeUndefined();
   const isObject =
     record.type === 'object' || (Array.isArray(record.type) && record.type.includes('object'));
+
   if (isObject || record.properties !== undefined) {
     const properties = (record.properties ?? {}) as Record<string, unknown>;
+
     expect(record.required, `${path}: required`).toEqual(Object.keys(properties));
     expect(record.additionalProperties, `${path}: additionalProperties`).toBe(false);
   }
+
   for (const [key, child] of Object.entries(record)) {
     if (key === 'enum' || key === 'const') continue;
+
     assertStrictShape(child, path ? `${path}.${key}` : key);
   }
 }
@@ -43,7 +51,6 @@ describe('toStrictJsonSchema', () => {
       required: ['query'],
       additionalProperties: false,
     };
-
     const { schema, changes } = toStrictJsonSchema(input);
 
     expect(schema).toEqual(input);
@@ -327,6 +334,7 @@ describe('toStrictJsonSchema', () => {
 
   it('caps the change log at 50 entries without losing properties', () => {
     const properties: Record<string, unknown> = {};
+
     for (let i = 0; i < 60; i++) properties[`p${i}`] = { type: 'string' };
 
     const { schema, changes, totalChanges } = toStrictJsonSchema({
@@ -373,8 +381,8 @@ describe('toStrictJsonSchema', () => {
         },
       },
     }).schema;
-
     const twice = toStrictJsonSchema(once);
+
     expect(twice.schema).toEqual(once);
     expect(twice.changes).toEqual([]);
     expect(twice.unsupported).toEqual([]);
@@ -401,6 +409,7 @@ describe('toStrictJsonSchema', () => {
         },
       },
     });
+
     // Recursion through $defs is representable in strict mode.
     expect(cyclic.unsupported).toEqual([]);
     expect((cyclic.schema.$defs as Record<string, unknown>).Node).toEqual({
@@ -416,6 +425,7 @@ describe('toStrictJsonSchema', () => {
 
   it('throws past the maximum nesting depth', () => {
     let deep: Record<string, unknown> = { type: 'string' };
+
     for (let i = 0; i < 600; i++) {
       deep = { type: 'object', properties: { nest: deep }, required: ['nest'] };
     }
@@ -474,7 +484,9 @@ describe('omitNullToolArguments', () => {
 describe('null acceptance', () => {
   const NULL_BRANCH = { type: 'null' };
   const DIRECTION = { enum: ['asc', null] };
+
   const wrapped = (schema: unknown) => ({ anyOf: [schema, NULL_BRANCH] });
+
   const toolSchema = (property: unknown, definitions: unknown = { Direction: DIRECTION }) => ({
     type: 'object',
     properties: { value: property },
@@ -530,6 +542,7 @@ describe('null acceptance', () => {
     expect(result.schema.required).toEqual(['value']);
     expect(source).toEqual(snapshot);
     const again = toStrictJsonSchema(result.schema);
+
     expect(again.schema).toEqual(result.schema);
     expect(again.changes).toEqual([]);
   });
@@ -557,6 +570,7 @@ describe('null acceptance', () => {
     [false, false],
   ])('null is kept only when every keyword accepts it: %j', (property, kept) => {
     const input = { value: null };
+
     expect(omitNullToolArguments(input, toolSchema(property))).toEqual(kept ? { value: null } : {});
     expect(input).toEqual({ value: null });
   });
@@ -571,6 +585,7 @@ describe('null acceptance', () => {
     [{ a: { oneOf: [{ $ref: '#/$defs/a' }, NULL_BRANCH] } }, true],
   ])('reference cycles terminate: %j', (definitions, kept) => {
     const source = toolSchema({ $ref: '#/$defs/a' }, definitions);
+
     expect(omitNullToolArguments({ value: null }, source)).toEqual(kept ? { value: null } : {});
     expect(toStrictJsonSchema(source).unsupported).toEqual([]);
   });
@@ -578,27 +593,33 @@ describe('null acceptance', () => {
   it('checks a node reached twice outside a cycle each time', () => {
     const shared = { anyOf: [NULL_BRANCH] };
     const source = { type: 'object', properties: { value: { allOf: [shared, shared] } } };
+
     expect(omitNullToolArguments({ value: null }, source)).toEqual({ value: null });
   });
 
   /** `a0` is the leaf; every `a(i)` references `a(i-1)` twice, so paths double per level. */
   const diamond = (levels: number, keyword: string, leaf: unknown) => {
     const definitions: Record<string, unknown> = { a0: leaf };
+
     for (let i = 1; i <= levels; i++) {
       const ref = { $ref: `#/$defs/a${i - 1}` };
+
       definitions[`a${i}`] = { [keyword]: [ref, ref] };
     }
+
     return toolSchema({ $ref: `#/$defs/a${levels}` }, definitions);
   };
 
   it('evaluates a definition shared by many branches once', () => {
     const rejecting = diamond(20, 'anyOf', { type: 'string' });
+
     expect(propertyOf(toStrictJsonSchema(rejecting).schema, 'value')).toEqual(
       wrapped({ $ref: '#/$defs/a20' })
     );
     expect(omitNullToolArguments({ value: null }, rejecting)).toEqual({});
 
     const accepting = diamond(20, 'allOf', NULL_BRANCH);
+
     expect(omitNullToolArguments({ value: null }, accepting)).toEqual({ value: null });
   });
 
@@ -606,11 +627,15 @@ describe('null acceptance', () => {
     // Every level also points back at the top, so no answer below it is final.
     const levels = 20;
     const definitions: Record<string, unknown> = { a0: { type: 'string' } };
+
     for (let i = 1; i <= levels; i++) {
       const ref = { $ref: `#/$defs/a${i - 1}` };
+
       definitions[`a${i}`] = { anyOf: [ref, ref, { $ref: `#/$defs/a${levels}` }] };
     }
+
     const source = toolSchema({ $ref: `#/$defs/a${levels}` }, definitions);
+
     expect(omitNullToolArguments({ value: null }, source)).toEqual({});
     expect(propertyOf(toStrictJsonSchema(source).schema, 'value')).toEqual(
       wrapped({ $ref: `#/$defs/a${levels}` })
@@ -619,7 +644,9 @@ describe('null acceptance', () => {
 
   it('does not prove null through a reference chain past the depth bound', () => {
     const definitions: Record<string, unknown> = { a0: NULL_BRANCH };
+
     for (let i = 1; i <= 100; i++) definitions[`a${i}`] = { $ref: `#/$defs/a${i - 1}` };
+
     expect(
       omitNullToolArguments({ value: null }, toolSchema({ $ref: '#/$defs/a100' }, definitions))
     ).toEqual({});
@@ -656,6 +683,7 @@ describe('null acceptance', () => {
       },
       required: ['alias'],
     });
+
     expect(unsupported.map(({ path, keyword }) => ({ path, keyword }))).toEqual([
       { path: 'properties.alias', keyword: '$ref' },
     ]);
@@ -665,10 +693,13 @@ describe('null acceptance', () => {
     const levels = 20;
     const top = `#/$defs/a${levels}`;
     const definitions: Record<string, unknown> = { a0: { type: 'string' } };
+
     for (let i = 1; i <= levels; i++) {
       const lower = `#/$defs/a${i - 1}`;
+
       definitions[`a${i}`] = { anyOf: [{ $ref: lower }, { $ref: lower }, { $ref: top }] };
     }
+
     const names = Array.from({ length: 400 }, (_, i) => `p${i}`);
     const source = {
       type: 'object',
@@ -676,8 +707,11 @@ describe('null acceptance', () => {
       $defs: definitions,
     };
     const { schema } = toStrictJsonSchema(source);
+
     for (const name of names) expect(propertyOf(schema, name)).toEqual(wrapped({ $ref: top }));
+
     const input = Object.fromEntries(names.map(name => [name, null]));
+
     expect(omitNullToolArguments(input, source)).toEqual({});
   });
 
@@ -690,11 +724,13 @@ describe('null acceptance', () => {
         same: { anyOf: [{ type: 'string' }, NULL_BRANCH] },
       },
     };
+
     expect(omitNullToolArguments({ wide: null, note: null, same: null }, source)).toEqual({
       note: null,
       same: null,
     });
     const { schema } = toStrictJsonSchema(source);
+
     expect(propertyOf(schema, 'note')).toEqual({ type: ['string', 'null'] });
     expect(propertyOf(schema, 'same')).toEqual({ anyOf: [{ type: 'string' }, NULL_BRANCH] });
   });
@@ -703,7 +739,9 @@ describe('null acceptance', () => {
     // Both branches accept null, so `oneOf` rejects it; the second is only
     // reachable past the depth bound and must not count as a rejection.
     const definitions: Record<string, unknown> = { a0: NULL_BRANCH };
+
     for (let i = 1; i <= 70; i++) definitions[`a${i}`] = { $ref: `#/$defs/a${i - 1}` };
+
     const deep = { $ref: '#/$defs/a70' };
     const properties = {
       one: { oneOf: [NULL_BRANCH, deep] },
@@ -714,6 +752,7 @@ describe('null acceptance', () => {
     };
     const source = { type: 'object', properties, $defs: definitions };
     const input = Object.fromEntries(Object.keys(properties).map(name => [name, null]));
+
     expect(omitNullToolArguments(input, source)).toEqual({});
   });
 
@@ -723,7 +762,9 @@ describe('null acceptance', () => {
     const definitions: Record<string, unknown> = {
       top: { anyOf: Array.from({ length: 3000 }, (_, i) => ({ $ref: `#/$defs/b${i}` })) },
     };
+
     for (let i = 0; i < 3000; i++) definitions[`b${i}`] = { anyOf: [top, { type: 'string' }] };
+
     const names = Array.from({ length: 2000 }, (_, i) => `p${i}`);
     const source = {
       type: 'object',
@@ -731,8 +772,10 @@ describe('null acceptance', () => {
       $defs: definitions,
     };
     const input = Object.fromEntries(names.map(name => [name, null]));
+
     expect(omitNullToolArguments(input, source)).toEqual({});
     const { schema } = toStrictJsonSchema(source);
+
     for (const name of names) expect(propertyOf(schema, name)).toEqual(wrapped(top));
   });
 });

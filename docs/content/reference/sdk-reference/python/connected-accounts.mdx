@@ -3,7 +3,131 @@ title: "ConnectedAccounts"
 description: "Manage connected accounts.  This class is used to manage connected accounts in the Composio SDK. These are used to authenticate with third-party se..."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Methods
+
+### get()
+
+Get a connected account by its ID.
+
+```python signature
+def get(nanoid: str) -> connected_account_retrieve_response.ConnectedAccountRetri...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nanoid` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_retrieve_response.ConnectedAccountRetri...` — The connected account.
+
+---
+
+### list()
+
+List connected accounts that match the given filters.  Shared accounts are returned only when `account_type` is `"SHARED"` or `"ALL"`.
+
+```python signature
+def list(**query: Unpack[connected_account_list_params.ConnectedAccountListParams]) -> connected_account_list_response.ConnectedAccountListResponse
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `query?` | `Unpack[connected_account_list_params.ConnectedAccountListParams]` |
+
+**Returns**
+
+`connected_account_list_response.ConnectedAccountListResponse` — A page of connected accounts and the cursor for the next page.
+
+---
+
+### delete()
+
+Delete a connected account.
+
+```python signature
+def delete(nanoid: str, *, revoke_on_delete: bool = ...) -> connected_account_delete_response.ConnectedAccountDeleteR...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nanoid` | `str` | The connected account ID (`ca_xxx`). |
+| `revoke_on_delete?` | `bool` | Also revoke the upstream credentials in the background. Revocation cannot be undone. |
+
+**Returns**
+
+`connected_account_delete_response.ConnectedAccountDeleteR...` — The deletion result.
+
+---
+
+### update_status()
+
+Enable or disable a connected account.
+
+```python signature
+def update_status(nano_id: str, *, enabled: bool) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+| `enabled` | `bool` | Whether the connected account is enabled. |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
+
+### enable()
+
+Enable a connected account.
+
+```python signature
+def enable(nano_id: str) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
+
+### disable()
+
+Disable a connected account.
+
+```python signature
+def disable(nano_id: str) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
 
 ### refresh()
 
@@ -26,9 +150,22 @@ def refresh(nanoid: str, **params: Unpack[connected_account_refresh_params.Conne
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    await composio.connected_accounts.refresh("ca_abc123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.connected_accounts.refresh("ca_abc123")
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -52,10 +189,24 @@ def revoke(nanoid: str) -> connected_account_revoke_response.ConnectedAccountRev
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    result = await composio.connected_accounts.revoke("ca_abc123")
+    print(result.connected_account.status)  # "REVOKED"
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = composio.connected_accounts.revoke("ca_abc123")
 print(result.connected_account.status)  # "REVOKED"
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -80,6 +231,22 @@ def complete_auth(*, user_id: str, session_uri: str) -> connected_account_comple
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def complete_connection(composio: AsyncComposio, user_id: str, session_uri: str) -> str:
+    # Pass the session URI received in the verifier redirect.
+    result = await composio.connected_accounts.complete_auth(
+        user_id=user_id,
+        session_uri=session_uri,
+    )
+    return result.connected_account_id
+```
+</Tab>
+<Tab value="Sync">
 ```python
 def complete_connection(user_id: str, session_uri: str) -> str:
     # Pass the session URI received in the verifier redirect.
@@ -89,6 +256,8 @@ def complete_connection(user_id: str, session_uri: str) -> str:
     )
     return result.connected_account_id
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -114,6 +283,21 @@ def update(nanoid: str, *, alias: str | None = ..., connection: connected_accoun
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # Set an alias
+    await composio.connected_accounts.update('ca_abc123', alias='work-gmail')
+
+    # Clear an alias
+    await composio.connected_accounts.update('ca_abc123', alias='')
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Set an alias
 composio.connected_accounts.update('ca_abc123', alias='work-gmail')
@@ -121,6 +305,8 @@ composio.connected_accounts.update('ca_abc123', alias='work-gmail')
 # Clear an alias
 composio.connected_accounts.update('ca_abc123', alias='')
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -147,6 +333,21 @@ def update_acl(nanoid: str, *, allow_all_users: bool | None = ..., allowed_user_
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    await composio.connected_accounts.update_acl(
+        'ca_abc',
+        allow_all_users=True,
+        not_allowed_user_ids=['user_bob'],
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.connected_accounts.update_acl(
     'ca_abc',
@@ -154,6 +355,8 @@ composio.connected_accounts.update_acl(
     not_allowed_user_ids=['user_bob'],
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -207,6 +410,47 @@ def link(user_id: str, auth_config_id: str, *, callback_url: str | None = ..., a
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # Create a connection request and redirect the user to the redirect url
+    connection_request = await composio.connected_accounts.link('user_123', 'auth_config_123')
+    redirect_url = connection_request.redirect_url
+    print(f"Visit: {redirect_url} to authenticate your account")
+
+    # Wait for the connection to be established
+    connected_account = await connection_request.wait_for_connection()
+
+    # Create a connection request with callback URL
+    connection_request = await composio.connected_accounts.link(
+        'user_123',
+        'auth_config_123',
+        callback_url='https://your-app.com/callback'
+    )
+    redirect_url = connection_request.redirect_url
+    print(f"Visit: {redirect_url} to authenticate your account")
+
+    # Wait for the connection to be established
+    connected_account = await composio.connected_accounts.wait_for_connection(connection_request.id)
+
+    connection_request = await composio.connected_accounts.link(
+        'user_creator',
+        'auth_config_123',
+        experimental={
+            'account_type': 'SHARED',
+            'acl_config_for_shared': {
+                'allow_all_users': True,
+                'not_allowed_user_ids': ['user_bob'],
+            },
+        },
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Create a connection request and redirect the user to the redirect url
 connection_request = composio.connected_accounts.link('user_123', 'auth_config_123')
@@ -240,6 +484,8 @@ connection_request = composio.connected_accounts.link(
     },
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -264,4 +510,4 @@ def wait_for_connection(id: str, timeout: float | None = ...) -> connected_accou
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/connected_accounts.py#L400)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/connected_accounts.py#L402)

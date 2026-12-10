@@ -11,12 +11,14 @@ export const printEffectStacktrace = (
 ) => {
   const isEmpty =
     spans === undefined || spans.length === 0 || sources === undefined || sources.length === 0;
+
   if (isEmpty) {
     return [];
   }
 
   const paths = sources.map(({ name, runPath, sourcesPath }) => {
     const path = sourcesPath ?? runPath;
+
     return { path: stripCwd ? stripCwdPath(path) : path, name };
   });
 

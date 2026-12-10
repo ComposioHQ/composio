@@ -29,6 +29,7 @@ const workflow = async (name: string) =>
 describe('canary workflow', () => {
   test('only the publish jobs get an id-token, each in its own canary environment', async () => {
     const canary = await workflow('sdk.release.canary.yml');
+
     expect(canary.permissions).toEqual({ contents: 'read' });
     expect(
       Object.fromEntries(
@@ -54,15 +55,18 @@ describe('canary workflow', () => {
   test('the environments are the ones the canary publisher names, apart from the release ones', async () => {
     const canary = publisherOf({ id: '5', plan: { choices: { channel: 'canary' } } });
     const { jobs } = await workflow(canary.workflow);
+
     expect(jobs['publish-npm'].environment).toBe(canary.npmEnvironment);
     expect(jobs['publish-pypi'].environment).toBe(canary.pypiEnvironment);
     const release = await workflow('sdk.release.yml');
+
     expect(release.jobs['publish-npm'].environment).not.toBe(canary.npmEnvironment);
     expect(release.jobs['publish-pypi'].environment).not.toBe(canary.pypiEnvironment);
   });
 
   test('runs for SDK changes merged to next, or a dispatch on next, one run at a time', async () => {
     const canary = await workflow('sdk.release.canary.yml');
+
     expect(Object.keys(canary.on).sort()).toEqual(['push', 'workflow_dispatch']);
     expect(canary.on.push).toEqual({
       branches: ['next'],
@@ -71,6 +75,7 @@ describe('canary workflow', () => {
         '!ts/packages/cli/**',
         'python/**',
         '.changeset/**',
+        '!.changeset/cli-*.md',
         'scripts/sdk-release/**',
         '.github/workflows/sdk.release.canary.yml',
       ],
@@ -87,12 +92,15 @@ describe('canary workflow', () => {
       Object.values(file.jobs)
         .flatMap(job => job.steps.map(step => step.uses ?? ''))
         .filter(uses => uses !== '' && !uses.startsWith('./'));
+
     const reviewed = new Set([
       ...actions(await workflow('sdk.release.yml')),
       ...actions(await workflow('sdk.release.candidates.yml')),
     ]);
     const canary = actions(await workflow('sdk.release.canary.yml'));
+
     expect(canary.length).toBeGreaterThan(0);
+
     for (const uses of canary) {
       expect(uses).toMatch(/@[0-9a-f]{40}$/);
       expect(reviewed).toContain(uses);
@@ -130,6 +138,7 @@ const plan = {
  */
 const downloadedBuild = async (files: ReadonlyArray<string>) => {
   const cwd = await directories.create();
+
   await writeText(
     `${cwd}/python/pyproject.toml`,
     '[project]\nname = "composio"\nversion = "0.31.0"\n'
@@ -141,29 +150,35 @@ const downloadedBuild = async (files: ReadonlyArray<string>) => {
   );
   await writeText(`${cwd}/python/providers/openai/setup.py`, 'setup(version="0.31.0")\n');
   const entries = [];
+
   for (const name of files) {
     const bytes = new TextEncoder().encode(`built ${name}`);
+
     await writeText(`${cwd}/sdk-publication/python/${name}`, `built ${name}`);
     entries.push({ name, sha256: await runRelease(sha256Hex(bytes)), size: bytes.length });
   }
+
   const manifest = formatJson({
     sourceSha: head,
     producerRun: 9,
     language: 'python',
     files: entries,
   });
+
   await writeText(`${cwd}/sdk-publication/python/candidate.json`, manifest);
   await writeText(`${cwd}/sdk-publication/plan.json`, formatJson(plan));
   const pins = {
     plan: await runRelease(sha256Hex(formatJson(plan))),
     python: await runRelease(sha256Hex(manifest)),
   };
+
   return { cwd, pins };
 };
 
 /** `canary.ts publish python` in the publish job, against a PyPI that serves no canary yet. */
 const stage = async (cwd: string, pins: Record<string, string>) => {
   const preload = `${cwd}/fetch.ts`;
+
   await writeText(preload, "globalThis.fetch = async () => new Response('{}', { status: 404 });\n");
   await writeText(`${cwd}/output`, '');
   const result = await runRelease(
@@ -187,6 +202,7 @@ const stage = async (cwd: string, pins: Record<string, string>) => {
       }
     )
   );
+
   return {
     exitCode: result.exitCode,
     stderr: result.stderr,
@@ -198,8 +214,10 @@ describe('canary publication from the pinned build', () => {
   test('stages the core files the build pinned, and only the core', async () => {
     const { cwd, pins } = await downloadedBuild(CORE_FILES);
     const staged = await stage(cwd, pins);
+
     expect({ exitCode: staged.exitCode, stderr: staged.stderr }).toMatchObject({ exitCode: 0 });
     expect(staged.output).toBe('missing=true\n');
+
     for (const name of CORE_FILES)
       expect(await readText(`${cwd}/sdk-publication/missing-python/${name}`)).toBe(`built ${name}`);
   });
@@ -211,6 +229,7 @@ describe('canary publication from the pinned build', () => {
     ];
     const { cwd, pins } = await downloadedBuild([...CORE_FILES, ...provider]);
     const staged = await stage(cwd, pins);
+
     expect(staged.exitCode).not.toBe(0);
     expect(staged.stderr).toContain('Candidate Python file inventory differs');
     expect(await exists(`${cwd}/sdk-publication/missing-python`)).toBe(false);
@@ -228,8 +247,10 @@ describe('canary publication from the pinned build', () => {
     'refuses a build whose %s changed after the build step pinned it',
     async (_what, path, error) => {
       const { cwd, pins } = await downloadedBuild(CORE_FILES);
+
       await writeText(`${cwd}/${path}`, `${await readText(`${cwd}/${path}`)} `);
       const staged = await stage(cwd, pins);
+
       expect(staged.exitCode).not.toBe(0);
       expect(staged.stderr).toContain(error);
       expect(await exists(`${cwd}/sdk-publication/missing-python`)).toBe(false);

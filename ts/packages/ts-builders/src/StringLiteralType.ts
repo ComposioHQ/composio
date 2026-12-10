@@ -13,6 +13,7 @@ export class StringLiteralType extends TypeBuilder {
 
   write(writer: Writer): void {
     const escaped = escapeStringContent(this.content, writer.formattingOptions.quoteStyle);
+
     writer.write(escaped);
   }
 

@@ -28,7 +28,6 @@ describe('transform', () => {
       name: z.string(),
       age: z.number(),
     });
-
     const result = transform({ raw_name: 'Alice', raw_age: 30 })
       .with(schema)
       .using(raw => ({ name: raw.raw_name, age: raw.raw_age }));
@@ -40,7 +39,6 @@ describe('transform', () => {
     const schema = z.object({
       name: z.string(),
     });
-
     const result = transform({ name: 'Alice', extra: 'field' })
       .with(schema)
       .using(raw => raw as unknown);
@@ -54,7 +52,6 @@ describe('transform', () => {
       name: z.string(),
       age: z.number(),
     });
-
     const result = transform({ name: 123, age: 'not a number' })
       .with(schema)
       .using(raw => raw as unknown);
@@ -65,6 +62,7 @@ describe('transform', () => {
     expect(mockLogger.error).not.toHaveBeenCalled();
 
     const warnMessage = mockLogger.warn.mock.calls[0][0] as string;
+
     expect(warnMessage).toContain('Transform validation failed');
     expect(warnMessage).toContain('name');
     expect(warnMessage).toContain('age');
@@ -79,12 +77,12 @@ describe('transform', () => {
 
     expect(mockLogger.warn).toHaveBeenCalledTimes(1);
     const warnMessage = mockLogger.warn.mock.calls[0][0] as string;
+
     expect(warnMessage).toContain('ConnectedAccount');
   });
 
   it('should not log anything when validation succeeds', () => {
     const schema = z.object({ id: z.string() });
-
     const result = transform({ id: 'abc' })
       .with(schema)
       .using(raw => raw as unknown);
@@ -100,7 +98,6 @@ describe('transform', () => {
         email: z.string().email(),
       }),
     });
-
     const result = transform({ user: { email: 'not-an-email' } })
       .with(schema)
       .using(raw => raw as unknown);
@@ -109,6 +106,7 @@ describe('transform', () => {
     expect(mockLogger.warn).toHaveBeenCalledTimes(1);
 
     const warnMessage = mockLogger.warn.mock.calls[0][0] as string;
+
     expect(warnMessage).toContain('user.email');
   });
 });

@@ -19,24 +19,32 @@ const referenceSource = (schema: JsonSchemaObject, ctx: ParseContext): unknown =
 export const referenceTarget = (schema: JsonSchemaObject, ctx: ParseContext): JsonSchema => {
   const resolver = ctx.referenceResolver ?? createJsonSchemaReferenceResolver(ctx.root ?? schema);
   const target = resolver.resolve(referenceSource(schema, ctx), schema.$ref!);
+
   return target as JsonSchema;
 };
 
 const pathTo = (root: unknown, target: object): Array<string | number> => {
   const seen = new WeakSet<object>();
+
   const find = (
     node: unknown,
     path: Array<string | number>
   ): Array<string | number> | undefined => {
     if (node === target) return path;
+
     if (typeof node !== 'object' || node === null || seen.has(node)) return undefined;
+
     seen.add(node);
+
     for (const [key, child] of Object.entries(node)) {
       const result = find(child, [...path, Array.isArray(node) ? Number(key) : key]);
+
       if (result) return result;
     }
+
     return undefined;
   };
+
   return find(root, [])!;
 };
 
@@ -47,6 +55,7 @@ export const parseRef = (schema: JsonSchemaObject, ctx: ParseContext): ZodType =
     ...ctx,
     path: typeof target === 'object' ? pathTo(ctx.root ?? schema, target) : ctx.path,
   });
+
   return backend.attachGuard(materialized, createWholeSchemaGuard(guardSchemaAt(schema, ctx)));
 };
 
@@ -62,16 +71,23 @@ export const propertyPresenceSchema = (schema: JsonSchema, ctx: ParseContext): J
     typeof schema.$ref !== 'string'
   )
     return schema;
+
   if (ignoresReferenceSiblings(schema, ctx)) {
     schema = { ...schema };
     delete schema.default;
   }
+
   let target = referenceTarget(schema, ctx);
+
   while (typeof target === 'object') {
     if (Object.hasOwn(target, 'default')) return { ...schema, default: target.default };
+
     if (typeof target.$ref !== 'string') break;
+
     const resolver = ctx.referenceResolver ?? createJsonSchemaReferenceResolver(ctx.root ?? schema);
+
     target = resolver.resolve(target, target.$ref) as JsonSchema;
   }
+
   return schema;
 };

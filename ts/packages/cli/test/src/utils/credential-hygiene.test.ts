@@ -8,7 +8,6 @@ describe('credential hygiene', () => {
       nested: { user_api_key: 'agent_test_secret' },
       safe: 'visible',
     };
-
     const redactedObject = redactSensitiveLogValue(value);
 
     expect(JSON.stringify(redactedObject)).not.toContain('uak_test_secret');

@@ -1,23 +1,26 @@
-import { Array as Arr, Data, Effect, Match, Option, Predicate, pipe } from 'effect';
+import { Array as Arr, Data, DateTime, Effect, Match, Option, pipe } from 'effect';
 import { commandInputError } from 'src/commands/errors';
 import { APP_VERSION } from 'src/constants';
 import { AUTHORIZATION_TIMEOUT_SECONDS } from 'src/effects/authorization-poll';
 import {
   browserLogin,
   emitLoginComplete,
-  loginUrlFor,
+  loginEmail,
   LoginSessionError,
+  mapSessionEnding,
   playgroundTestUserId,
   POLL_COMMAND,
+  reportLoginAccount,
+  settlingPendingLogin,
   storeCredentials,
   waitForLinkedSession,
-  type PendingLoginAnswer,
 } from 'src/effects/browser-login';
 import type { RetrievedSession } from 'src/models/session';
 import { completeAgentLogin } from 'src/effects/complete-agent-login';
 import { handleAgentAuthError } from 'src/effects/handle-agent-auth-error';
 import { inferSkillReleaseChannel, installSkillSafe } from 'src/effects/install-skill';
 import { linkAnalyticsIdentityForOrg } from 'src/effects/link-analytics-identity';
+import { detectPluginHost, rawHostEnvironment } from 'src/services/agent-host-env';
 import {
   ensureAgentSignupAllowed,
   getOrSignupReadyAgent,
@@ -32,7 +35,11 @@ import {
 } from 'src/services/composio-account';
 import { ComposioSessionRepository } from 'src/services/composio-clients';
 import { primeConsumerConnectedToolkitsCacheInBackground } from 'src/services/consumer-short-term-cache';
-import { PendingLoginSession } from 'src/services/pending-login-session';
+import {
+  PendingLoginError,
+  PendingLoginSession,
+  type PendingLogin,
+} from 'src/services/pending-login-session';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { InvalidOrganizationError, LoginSessionRequestError } from './login.errors';
@@ -43,10 +50,11 @@ import {
   INVALID_ORGANIZATION_MESSAGE,
   invalidTimeoutMessage,
   KEY_AND_USER_API_KEY_MESSAGE,
+  KEY_NOT_PENDING_MESSAGE,
   ORG_WITHOUT_USER_API_KEY_MESSAGE,
+  OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
-  SESSION_NOT_FOUND_MESSAGE,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
@@ -94,76 +102,129 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     if (Option.isNone(timeout)) {
       return AUTHORIZATION_TIMEOUT_SECONDS;
     }
+
     const trimmed = timeout.value.trim();
     const seconds = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+
     if (seconds >= 1 && seconds <= AUTHORIZATION_TIMEOUT_SECONDS) {
       return seconds;
     }
+
     return yield* Effect.fail(
       invalidOptionValue(invalidTimeoutMessage(AUTHORIZATION_TIMEOUT_SECONDS), '--timeout')
     );
   });
 
-/** Installs the composio-cli skill after a login, unless skipped or nobody can answer a prompt. */
+/** Installs the Composio skill after an interactive login, unless skipped. */
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
+    if (skip) return;
+
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
-    yield* Effect.when(
-      installSkillSafe({ channel: inferSkillReleaseChannel(APP_VERSION) }),
-      Effect.succeed(canPrompt && !skip)
-    );
+
+    if (!canPrompt) return;
+
+    const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
+
+    yield* installSkillSafe({
+      channel: inferSkillReleaseChannel(APP_VERSION),
+      target,
+    });
   });
 
 /** The session, or a failure after telling the user to finish the browser step first. */
 const requireLinkedNow = (session: RetrievedSession) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     if (session.status === 'linked') {
       return session;
     }
+
     yield* ui.log.error(SESSION_NOT_LINKED_MESSAGE);
     yield* ui.log.info(SESSION_NOT_LINKED_HINT);
     return yield* new LoginSessionError({
       message: 'Session not yet linked',
-      operation: 'poll',
       status: session.status,
     });
   });
 
-/**
- * Completes the CLI session behind `key`: checks it once (`noWait`) or waits until it is
- * linked, then stores its user API key. With `defaultToFirstOrg`, the first of the account's
- * organizations becomes the current org. Reports the login only when `announce`.
- */
-const loginWithKey = (params: {
+type ProvableLogin = {
   readonly key: string;
-  readonly noWait: boolean;
-  readonly announce: boolean;
-  readonly defaultToFirstOrg?: boolean;
-  /** Where the person finishes this login, and how a wait that runs out resumes it. */
-  readonly pending: PendingLoginAnswer;
-  /** How long to wait for the session to link; a pending login's lifetime when omitted. */
-  readonly timeoutSeconds?: number;
-}) =>
+  readonly verifier: string;
+  readonly expiresAt: DateTime.Utc;
+  /** The URL that finishes this login. */
+  readonly loginUrl: string;
+};
+
+const provableLogin = (pending: PendingLogin) =>
+  Effect.gen(function* () {
+    if (pending.verifier === undefined) {
+      return yield* new PendingLoginError({
+        message: OUTDATED_PENDING_LOGIN_MESSAGE,
+        reason: 'outdated',
+      });
+    }
+
+    const expiresAt = yield* Option.match(DateTime.make(pending.expiresAt), {
+      onNone: () =>
+        Effect.fail(
+          new PendingLoginError({ message: 'Pending login cache is invalid', reason: 'invalid' })
+        ),
+      onSome: Effect.succeed,
+    });
+
+    return {
+      key: pending.key,
+      verifier: pending.verifier,
+      expiresAt,
+      loginUrl: pending.loginUrl,
+    } satisfies ProvableLogin;
+  });
+
+/**
+ * Completes the cached CLI session: checks it once (`noWait`) or waits until it is linked,
+ * then stores its user API key. The cache is cleared once the key arrives or the API ends the
+ * login, unless it holds another login by then. With `defaultToFirstOrg`, the first of the
+ * account's organizations becomes the current org. Reports the login only when `announce`.
+ */
+const loginWithKey = (
+  params: ProvableLogin & {
+    readonly noWait: boolean;
+    readonly announce: boolean;
+    readonly defaultToFirstOrg?: boolean;
+    /** The command that resumes the wait on the same login when it runs out. */
+    readonly resumeCommand: string;
+    /** How long to wait for the session to link; a pending login's lifetime when omitted. */
+    readonly timeoutSeconds?: number;
+  }
+) =>
   Effect.gen(function* () {
     const client = yield* ComposioSessionRepository;
-    const getSession = client.getSession({ id: params.key }).pipe(
-      // Only a 404 means the session is gone; any other failure keeps its cause.
-      Effect.mapError(cause =>
-        Predicate.isTagged(cause, '@composio/client/NotFoundError')
-          ? new LoginSessionError({ message: SESSION_NOT_FOUND_MESSAGE, operation: 'load', cause })
-          : new LoginSessionRequestError({ message: 'Failed to load the login session.', cause })
-      )
-    );
-    const linkedSession = yield* params.noWait
-      ? Effect.flatMap(getSession, requireLinkedNow)
-      : waitForLinkedSession(getSession, {
-          ...params.pending,
-          timeoutSeconds: params.timeoutSeconds,
-        });
-
+    const ctx = yield* ComposioUserContext;
+    const getSession = client
+      .getSession({ id: params.key, verifier: params.verifier })
+      .pipe(
+        mapSessionEnding(
+          cause =>
+            new LoginSessionRequestError({ message: 'Failed to load the login session.', cause })
+        )
+      );
+    const linkedSession = yield* (
+      params.noWait
+        ? Effect.flatMap(getSession, requireLinkedNow)
+        : waitForLinkedSession(getSession, {
+            loginUrl: params.loginUrl,
+            resumeCommand: params.resumeCommand,
+            expiresAt: params.expiresAt,
+            timeoutSeconds: params.timeoutSeconds,
+          })
+    ).pipe(settlingPendingLogin(params.key));
     const uakApiKey = linkedSession.api_key;
+
+    // The API issues the key once: save it before any request that could fail.
+    yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
     const organizations: ReadonlyArray<OrganizationSummary> = params.defaultToFirstOrg
       ? yield* listOrganizations({ apiKey: uakApiKey }).pipe(
@@ -192,10 +253,12 @@ const loginWithKey = (params: {
       linkAnalytics: true,
     });
 
-    const email = linkedSession.account.email ?? undefined;
+    const email = loginEmail(sessionInfo, linkedSession);
+
     if (params.announce) {
       yield* emitLoginComplete({ email, orgId, orgName });
     }
+
     return { email, orgId, orgName, organizations };
   });
 
@@ -208,6 +271,7 @@ const findOrganization = (apiKey: string, requestedOrg: string) =>
       organizations.data,
       org => org.id === requestedOrg || org.name === requestedOrg
     );
+
     return yield* Option.match(match, {
       onSome: Effect.succeed,
       onNone: () =>
@@ -234,11 +298,14 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
     const { canPrompt } = yield* ui.capabilities;
+
     if (canPrompt || requestedExplicitLoginFlow) {
       return Option.none<AgentIdentity>();
     }
+
     const stored = yield* getStoredReadyAgent;
     const activeApiKey = ctx.data.apiKey;
+
     return Option.filter(
       stored,
       identity =>
@@ -259,20 +326,15 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
     const ui = yield* TerminalUI;
     const timeoutSeconds = yield* parsePollTimeout(params.timeout);
     const pendingLoginSession = yield* PendingLoginSession;
-    const pendingLogin = yield* pendingLoginSession.read;
+    const login = yield* Effect.flatMap(pendingLoginSession.read, provableLogin);
     const result = yield* loginWithKey({
-      key: pendingLogin.key,
+      ...login,
       noWait: false,
       announce: false,
       defaultToFirstOrg: true,
-      pending: {
-        loginUrl: pendingLogin.loginUrl,
-        resumeCommand: `${POLL_COMMAND} --timeout ${timeoutSeconds}`,
-      },
+      resumeCommand: `${POLL_COMMAND} --timeout ${timeoutSeconds}`,
       timeoutSeconds,
     });
-    yield* pendingLoginSession.clear;
-
     const summary: PollLoginSummary = {
       email: result.email,
       defaultOrgId: result.orgId,
@@ -280,9 +342,12 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
       organizations: result.organizations,
     };
     const { canDecorate } = yield* ui.capabilities;
+
     if (canDecorate) {
       yield* ui.note(formatPollLoginComplete(summary), 'Login complete');
     }
+
+    yield* reportLoginAccount(result);
     yield* ui.output(formatPollLoginJson(summary), { force: true });
     yield* offerSkillInstall(params.noSkillInstall);
   });
@@ -293,25 +358,43 @@ const handleAgentLogin = (params: Pick<LoginParams, 'noSkillInstall'>) =>
     Effect.gen(function* () {
       yield* ensureAgentSignupAllowed;
       const identity = yield* getOrSignupReadyAgent();
+
       yield* completeAgentLogin(identity);
       yield* offerSkillInstall(params.noSkillInstall);
     })
   );
 
-/** `login --key`: completes the CLI session a `login --no-wait` printed. */
+/**
+ * `login --key`: completes the CLI session a `login --no-wait` printed, only when it is the one
+ * this machine cached, since only that one comes with its verifier. Any other key fails before
+ * a request is sent.
+ */
 export const handleSessionKeyLogin = (
   params: Pick<LoginParams, 'noWait' | 'noSkillInstall'> & { readonly key: string }
 ) =>
   Effect.gen(function* () {
-    const ctx = yield* ComposioUserContext;
+    const pendingLoginSession = yield* PendingLoginSession;
+    const keyNotPending = invalidOptionValue(KEY_NOT_PENDING_MESSAGE, '--key');
+    const pending = yield* pendingLoginSession.read.pipe(
+      // An expired cache is already deleted, so `--poll` cannot complete it either; its own
+      // error tells the user to start a new login.
+      Effect.catchIf(
+        error => error instanceof PendingLoginError && error.reason === 'missing',
+        () => Effect.fail(keyNotPending)
+      )
+    );
+
+    if (pending.key !== params.key) {
+      return yield* keyNotPending;
+    }
+
+    const login = yield* provableLogin(pending);
+
     yield* loginWithKey({
-      key: params.key,
+      ...login,
       noWait: params.noWait,
       announce: true,
-      pending: {
-        loginUrl: loginUrlFor(ctx.data.webURL, params.key),
-        resumeCommand: `composio login --key ${params.key}`,
-      },
+      resumeCommand: `composio login --key ${params.key}`,
     });
     yield* offerSkillInstall(params.noSkillInstall);
   });
@@ -325,7 +408,6 @@ export const handleDirectLogin = (
     const { userApiKey } = params;
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey });
     const homeOrg = sessionInfo.project.org;
-
     const selectedOrg = yield* Option.match(
       Option.filter(params.org, requestedOrg => requestedOrg.length > 0),
       {
@@ -372,10 +454,12 @@ export const handleBrowserLogin = (
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
       }
+
       yield* ui.log.step(REAUTHENTICATING_MESSAGE);
     }
 
     const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);
+
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),
       onNone: () =>
@@ -404,9 +488,12 @@ const selectLoginFlow = (params: LoginParams) => {
     timeout: Option.isSome(params.timeout),
     agent: params.agent,
   };
+
   type Flags = typeof flags;
+
   const reject = (message: string, option?: string) =>
     Effect.fail(invalidOptionValue(message, option));
+
   return Match.value(flags).pipe(
     Match.when({ key: true, userApiKey: true }, () => reject(KEY_AND_USER_API_KEY_MESSAGE)),
     Match.when(
@@ -448,9 +535,11 @@ export const runLogin = (params: LoginParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { canDecorate } = yield* ui.capabilities;
+
     yield* Effect.when(ui.intro('composio login'), Effect.succeed(canDecorate));
 
     const flow = yield* selectLoginFlow(params);
+
     yield* Match.valueTags(flow, {
       Poll: () => handlePollLogin(params),
       Agent: () => handleAgentLogin(params),

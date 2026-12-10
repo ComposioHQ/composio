@@ -48,6 +48,7 @@ export async function getAllPages<
   type ItemType = ExtractItemType<ResponseType>;
 
   const allItems: Array<ItemType> = [];
+
   let cursor: string | null | undefined = undefined;
 
   const MAX_LIMIT_ALLOWED_BY_API = 100;
@@ -57,8 +58,8 @@ export async function getAllPages<
       ...(cursor !== undefined && { cursor }),
       limit: MAX_LIMIT_ALLOWED_BY_API,
     };
-
     const response = await fetchFn(params);
+
     allItems.push(...(response.items as Array<ItemType>));
 
     // Stop if there's no next cursor

@@ -105,6 +105,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPConfigCreateResponse> {
     const config = MCPConfigCreationParamsSchema.safeParse(mcpConfig);
+
     if (config.error) {
       throw new ValidationError('Invalid parameters passed to create mcp config', {
         cause: config.error,
@@ -123,6 +124,7 @@ export class MCP {
         if (toolkit.toolkit) {
           toolkits.push(toolkit.toolkit);
         }
+
         if (toolkit.authConfigId) {
           auth_config_ids.push(toolkit.authConfigId);
         }
@@ -141,7 +143,6 @@ export class MCP {
       () => this.client.mcp.custom.create(createBody, requestOptions),
       requestOptions?.signal
     );
-
     const camelCaseServer = transform(server)
       .with(MCPConfigResponseSchema)
       .using(raw => ({
@@ -209,6 +210,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPListResponse> {
     const { data: params, error } = MCPListParamsSchema.safeParse(options);
+
     if (error) {
       throw new ValidationError('Failed to validate list options', {
         cause: error,
@@ -226,7 +228,6 @@ export class MCP {
       () => this.client.mcp.list(listParams, requestOptions),
       requestOptions?.signal
     );
-
     const transformedListResponse = transform(listResponse)
       .with(MCPListResponseSchema)
       .using(raw => ({
@@ -279,6 +280,7 @@ export class MCP {
       () => this.client.mcp.retrieve(serverId, requestOptions),
       requestOptions?.signal
     );
+
     return transformMCPItemResponse(response);
   }
 
@@ -396,6 +398,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPItem> {
     const { data: params, error } = MCPUpdateParamsSchema.safeParse(config);
+
     if (error) {
       throw new ValidationError('Failed to validate update params', {
         cause: error,
@@ -413,6 +416,7 @@ export class MCP {
         if (toolkit.toolkit) {
           toolkits.push(toolkit.toolkit);
         }
+
         if (toolkit.authConfigId) {
           auth_config_ids.push(toolkit.authConfigId);
         }
@@ -442,6 +446,7 @@ export class MCP {
       () => this.client.mcp.update(serverId, updateBody, requestOptions),
       requestOptions?.signal
     );
+
     return transformMCPItemResponse(response);
   }
 
@@ -475,6 +480,7 @@ export class MCP {
     const params = MCPGetInstanceParamsSchema.safeParse(
       options ?? { manuallyManageConnections: false }
     );
+
     if (params.error) {
       throw new ValidationError('Invalid params passed for Get Instance Params', {
         cause: params.error,
@@ -486,16 +492,17 @@ export class MCP {
       user_ids: [userId],
       managed_auth_by_composio: options?.manuallyManageConnections ? false : true,
     };
+
     if (urlBody.managed_auth_by_composio && !_managedAuthDeprecationWarned) {
       _managedAuthDeprecationWarned = true;
       logger.warn(MANAGED_AUTH_DEPRECATION);
     }
+
     const urlResponse = await withCancellation(
       () =>
         this.client.withOptions({ logLevel: 'error' }).mcp.generate.url(urlBody, requestOptions),
       requestOptions?.signal
     );
-
     const userIdsURL = urlResponse.user_ids_url[0];
     const serverInstance = MCPServerInstanceSchema.safeParse({
       id: server.id,

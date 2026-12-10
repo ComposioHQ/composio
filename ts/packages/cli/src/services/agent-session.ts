@@ -26,7 +26,7 @@ export type AgentSession = {
   readonly compactionCount?: number;
 };
 
-/** The pair a plugin hook exported, when it names a known host and carries a session ID. */
+/** The pair a hook exported, when it names a known host and carries a session ID. */
 const exportedSession = (env: AgentSessionEnvironment): Option.Option<HostSession> =>
   Option.all({
     host: Option.fromUndefinedOr(AGENT_HOSTS.find(host => host === env.hookHost)),
@@ -44,8 +44,10 @@ const soleOwnSession = (env: AgentSessionEnvironment): Option.Option<HostSession
   const ids = ownSessionIds(env);
   const [session, ...others] = AGENT_HOSTS.flatMap((host): ReadonlyArray<HostSession> => {
     const hostSessionId = ids[host];
+
     return hostSessionId === undefined ? [] : [{ host, hostSessionId }];
   });
+
   return session !== undefined && others.length === 0 ? Option.some(session) : Option.none();
 };
 
@@ -87,9 +89,10 @@ const deriveInAgentSessionNamespace = uuidv5.namespace(AGENT_SESSION_NAMESPACE);
 export const deriveAgentSessionId = ({ host, hostSessionId }: HostSession): string =>
   deriveInAgentSessionNamespace(`${host}:${hostSessionId}`);
 
-const AGENT_COMPACTIONS_DIR = 'agent-compactions';
-// A host session ID that is safe as a file name: no path separator, and never `.` or `..`.
-const FILE_SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** The directory under `~/.composio` that holds one compaction file per chat, per host. */
+export const AGENT_COMPACTIONS_DIR = 'agent-compactions';
+/** A host session ID that is safe as a file name: no path separator, and never `.` or `..`. */
+export const FILE_SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_COMPACTION_FILE_SIZE = 64 * 1024;
 
 /**
@@ -109,6 +112,7 @@ const readCompactionCount = ({ host, hostSessionId }: HostSession) =>
     if (!FILE_SAFE_SESSION_ID.test(hostSessionId)) {
       return Option.none<number>();
     }
+
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const os = yield* NodeOs;
@@ -120,18 +124,22 @@ const readCompactionCount = ({ host, hostSessionId }: HostSession) =>
       hostSessionId
     );
     const info = yield* fs.lstat(file);
+
     if (info.type !== 'File' || info.size > MAX_COMPACTION_FILE_SIZE) {
       return Option.none<number>();
     }
+
     // Windows has no POSIX no-follow flag. Checking the descriptor's identity also rejects
     // a replacement since lstat on that platform.
     const noFollow = os.platform === 'win32' ? 0 : (constants.O_NOFOLLOW ?? 0);
     const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | noFollow;
+
     return yield* Effect.acquireUseRelease(
       Effect.tryPromise(() => open(file, flags)),
       handle =>
         Effect.gen(function* () {
           const opened = yield* Effect.tryPromise(() => handle.stat({ bigint: true }));
+
           if (
             !opened.isFile() ||
             opened.dev !== info.dev ||
@@ -143,18 +151,25 @@ const readCompactionCount = ({ host, hostSessionId }: HostSession) =>
 
           // The extra byte distinguishes a file at the limit from a file that grew past it.
           const bytes = new Uint8Array(MAX_COMPACTION_FILE_SIZE + 1);
+
           let length = 0;
+
           while (length < bytes.length) {
             const { bytesRead } = yield* Effect.tryPromise(() =>
               handle.read(bytes, length, bytes.length - length, length)
             );
+
             if (bytesRead === 0) break;
+
             length += bytesRead;
           }
+
           if (length > MAX_COMPACTION_FILE_SIZE) return Option.none<number>();
 
           const contents = new TextDecoder().decode(bytes.subarray(0, length));
+
           if (contents.includes('\0')) return Option.none<number>();
+
           return Option.some(contents.split('\n').filter(line => line.trim() !== '').length);
         }),
       handle => Effect.ignore(Effect.tryPromise(() => handle.close()))
@@ -176,11 +191,15 @@ export const resolveAgentSession: Effect.Effect<
   if (yield* telemetryDisabled) {
     return Option.none();
   }
+
   const hostSession = selectHostSession(yield* Effect.orDie(HOST_CONFIG.AGENT_SESSION));
+
   if (Option.isNone(hostSession)) {
     return Option.none();
   }
+
   const compactionCount = yield* readCompactionCount(hostSession.value);
+
   return Option.some({
     host: hostSession.value.host,
     id: deriveAgentSessionId(hostSession.value),

@@ -67,7 +67,6 @@ describe('Toolkits scope recommendation', () => {
     it('maps params to the wire and transforms the response', async () => {
       mockClient.toolkits.recommendScopes.mockResolvedValue(rawRecommendation);
       const signal = new AbortController().signal;
-
       const result = await toolkits.recommendScopes(
         'gmail',
         {

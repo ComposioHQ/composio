@@ -62,6 +62,7 @@ const toolsListTest = (tools: Tools = TOOLS) => {
       })
     )
   );
+
   return { layer, outputs, requests };
 };
 
@@ -76,6 +77,7 @@ const params = (overrides: Partial<ToolsListParams> = {}): ToolsListParams => ({
 describe('runToolsList', () => {
   it.effect('[Given] filters [Then] passes them to the catalog search as given', () => {
     const { layer, requests } = toolsListTest();
+
     return Effect.gen(function* () {
       yield* runToolsList(
         params({ query: Option.some('send'), tags: Option.some('email,important') })
@@ -93,6 +95,7 @@ describe('runToolsList', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] limit $limit [Then] requests $expected tools', ({ limit, expected }) => {
     const { layer, requests } = toolsListTest();
+
     return Effect.gen(function* () {
       yield* runToolsList(params({ limit }));
 
@@ -102,6 +105,7 @@ describe('runToolsList', () => {
 
   it.effect('[Given] one page of tools [Then] lists them and prints them as JSON', () => {
     const { layer, outputs } = toolsListTest();
+
     return Effect.gen(function* () {
       yield* runToolsList(params());
       const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -136,6 +140,7 @@ describe('runToolsList', () => {
 
   it.effect('[Given] more tools than the limit [Then] names the first of several pages', () => {
     const { layer, outputs } = toolsListTest();
+
     return Effect.gen(function* () {
       yield* runToolsList(params({ limit: 2 }));
       const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -149,6 +154,7 @@ describe('runToolsList', () => {
     '[Given] no tools in toolkit %s [Then] warns and prints nothing on stdout',
     toolkit => {
       const { layer, outputs } = toolsListTest([]);
+
       return Effect.gen(function* () {
         yield* runToolsList(params({ toolkit }));
 

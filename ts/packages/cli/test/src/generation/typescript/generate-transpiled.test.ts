@@ -52,6 +52,7 @@ const declarationsOnly = (files: Record<string, string>) =>
 /** Imports the generated JavaScript from a temporary directory and returns `Toolkits`. */
 const importToolkits = async (files: Record<string, string>) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-generated-js-'));
+
   Object.entries(files)
     .filter(([name]) => name.endsWith('.js'))
     .forEach(([name, content]) => fs.writeFileSync(path.join(directory, name), content));
@@ -61,6 +62,7 @@ const importToolkits = async (files: Record<string, string>) => {
       { slug: string; tools: Record<string, string>; triggerTypes: Record<string, string> }
     >;
   } = await import(pathToFileURL(path.join(directory, 'index.js')).href);
+
   return module.Toolkits;
 };
 
@@ -82,6 +84,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
   it.effect('[Given] one file per toolkit [Then] it emits .ts, .js and .d.ts for each', () =>
     Effect.gen(function* () {
       const sources = yield* generate(false);
+
       expect(sources.map(([filePath]) => path.basename(filePath)).sort()).toEqual([
         'github.d.ts',
         'github.js',
@@ -102,6 +105,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
       Effect.gen(function* () {
         const files = byBasename(yield* generate(false));
         const toolkits = yield* Effect.promise(() => importToolkits(files));
+
         expect(Object.keys(toolkits)).toEqual(['GITHUB', 'GMAIL']);
         expect(toolkits['GITHUB']!.slug).toBe('github');
         expect(toolkits['GITHUB']!.tools[toolName]).toBe(firstTool!.slug);
@@ -116,6 +120,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
   it.effect('[Given] one file per toolkit [Then] the declarations type-check for a consumer', () =>
     Effect.gen(function* () {
       const files = byBasename(yield* generate(false));
+
       assertTypeScriptIsValid({
         files: { ...declarationsOnly(files), './consumer.ts': consumer('./github.js') },
       });
@@ -127,6 +132,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
     () =>
       Effect.gen(function* () {
         const files = byBasename(yield* generate(false));
+
         assertTypeScriptIsValid({
           files: {
             ...declarationsOnly(files),
@@ -146,6 +152,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
       Effect.gen(function* () {
         const files = byBasename(yield* generate(false));
         const declarations = ['./github.d.ts', './gmail.d.ts'].map(name => files[name]);
+
         expect(declarations.filter(content => !(content ?? '').endsWith('\nexport {};\n'))).toEqual(
           []
         );
@@ -155,6 +162,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
   it.effect('[Given] a single file [Then] it emits index.ts, index.js and index.d.ts', () =>
     Effect.gen(function* () {
       const sources = yield* generate(true);
+
       expect(sources.map(([filePath]) => path.basename(filePath))).toEqual([
         'index.ts',
         'index.js',
@@ -169,6 +177,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
       Effect.gen(function* () {
         const files = byBasename(yield* generate(true));
         const typescript = files['./index.ts']!;
+
         expect(typescript.match(/import \{ type TriggerEvent \}/g)).toHaveLength(1);
         assertTypeScriptIsValid({ files: { './index.ts': typescript } });
         assertTypeScriptIsValid({
@@ -178,6 +187,7 @@ describe('generateTypeScriptSources with transpiled output', () => {
           },
         });
         const toolkits = yield* Effect.promise(() => importToolkits(files));
+
         expect(toolkits['GITHUB']!.tools[toolName]).toBe(firstTool!.slug);
       })
   );

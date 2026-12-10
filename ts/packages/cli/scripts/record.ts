@@ -118,8 +118,11 @@ interface RecordingsConfig {
  */
 function vhsQuote(value: string): string {
   if (!value.includes('"')) return `"${value}"`;
+
   if (!value.includes('`')) return `\`${value}\``;
+
   if (!value.includes("'")) return `'${value}'`;
+
   throw new Error(
     `Cannot quote VHS string — value contains all three delimiters (" ' \`): ${value}`
   );
@@ -143,6 +146,7 @@ function generateSharedTape(vhs: VhsConfig): string {
     `Require composio`,
     `Env CI ${vhsQuote(env.CI)}`,
   ];
+
   return lines.join('\n') + '\n';
 }
 
@@ -163,12 +167,15 @@ function generateRecordingTape(opts: {
     // Overrides follow the shared tape: a `Set` emitted before it loses to the shared value.
     ...Object.entries(opts.settings ?? {}).map(([key, value]) => `Set ${key} ${value}`),
   ];
+
   lines.push(...opts.outputPaths.map(p => `Output ${vhsQuote(p)}`), '');
 
   // Setup runs before anything is shown, so a recording reads as the commands a user types.
   if (opts.setup?.length) {
     lines.push('Hide');
+
     for (const line of opts.setup) lines.push(`Type ${vhsQuote(line)}`, 'Enter');
+
     lines.push('Sleep 1s', 'Show');
   }
 
@@ -184,13 +191,17 @@ function generateRecordingTape(opts: {
   // For multi-line commands (with `\` continuations), each line gets its own Type/Enter
   // pair so bash enters continuation mode between lines.
   const commandLines = opts.command.split('\n');
+
   for (let i = 0; i < commandLines.length; i++) {
     lines.push(`Type ${vhsQuote(commandLines[i]!)}`);
+
     if (i < commandLines.length - 1) {
       lines.push('Enter');
+
       if (opts.pauseBetweenCommands) lines.push(`Sleep ${opts.pauseBetweenCommands}`);
     }
   }
+
   lines.push('Sleep 300ms', 'Enter', `Sleep ${opts.sleepAfterEnter}`);
 
   return lines.join('\n') + '\n';
@@ -208,11 +219,14 @@ const CHROME_PX = 270;
 function parseMaxContentY(svg: string): number {
   // Find the last animation frame (highest translate X value).
   const frameRe = /<g transform="translate\((\d+),0\)">/g;
+
   let maxX = 0;
   let lastFrameIdx = 0;
   let m: RegExpExecArray | null;
+
   while ((m = frameRe.exec(svg)) !== null) {
     const x = parseInt(m[1]!, 10);
+
     if (x >= maxX) {
       maxX = x;
       lastFrameIdx = m.index;
@@ -222,13 +236,15 @@ function parseMaxContentY(svg: string): number {
   // Slice the last frame (up to the next frame or closing container tag).
   const nextFrame = svg.indexOf('<g transform="translate(', lastFrameIdx + 1);
   const frame = svg.slice(lastFrameIdx, nextFrame > lastFrameIdx ? nextFrame : undefined);
-
   // Find the max y across all <text> elements in that frame.
   const yRe = /<text y="(\d+)"/g;
+
   let maxY = 0;
+
   while ((m = yRe.exec(frame)) !== null) {
     maxY = Math.max(maxY, parseInt(m[1]!, 10));
   }
+
   return maxY;
 }
 
@@ -239,6 +255,7 @@ const BAR_SIZE = 30;
 function drawBar(current: number, max: number): string {
   const filled = Math.round((current / max) * BAR_SIZE);
   const empty = BAR_SIZE - filled;
+
   return `${color.green('━'.repeat(filled))}${color.gray('─'.repeat(empty))}`;
 }
 
@@ -248,6 +265,7 @@ function runVhs(tapePath: string, cliRoot: string, label: string) {
   return Effect.tryPromise({
     try: async () => {
       const r = await $`vhs ${tapePath}`.cwd(cliRoot).quiet().nothrow();
+
       if (r.exitCode !== 0) {
         throw new Error(`vhs exited with code ${r.exitCode}\n${r.stderr.toString()}`);
       }
@@ -280,20 +298,21 @@ function recordCommand(opts: {
       cliRoot,
       vhsHeight,
     } = opts;
-    const rel = (absPath: string) => path.relative(cliRoot, absPath);
-    const label = `${group}/${recording.name}`;
 
+    const rel = (absPath: string) => path.relative(cliRoot, absPath);
+
+    const label = `${group}/${recording.name}`;
     const sleepAfterEnter = recording.sleepAfterEnter ?? defaultSleepAfterEnter;
     const maxHeight = vhsHeight * 2;
 
     // Resolve the recording height: explicit number, dynamic (two-pass), or default.
     let height = vhsHeight;
+
     if (typeof recording.height === 'number') {
       height = recording.height;
     } else if (recording.height === 'dynamic') {
       const probeSvgPath = path.join(tapesDir, group, `${recording.name}.probe.svg`);
       const probeTapePath = path.join(tapesDir, group, `${recording.name}.probe.tape`);
-
       const probeTape = generateRecordingTape({
         sharedTapePath: rel(sharedTapePath),
         outputPaths: [rel(probeSvgPath)],
@@ -305,12 +324,14 @@ function recordCommand(opts: {
         sleepAfterEnter,
         height: maxHeight,
       });
+
       yield* fs.writeFileString(probeTapePath, probeTape);
       yield* runVhs(probeTapePath, cliRoot, `${label} (probe)`);
 
       // Parse the probe SVG for the lowest text line in the final frame.
       const svg = yield* fs.readFileString(probeSvgPath);
       const maxY = parseMaxContentY(svg);
+
       height = Math.min(Math.max(maxY + CHROME_PX, vhsHeight), maxHeight);
 
       yield* Effect.logDebug(`[probe] ${label}: maxY=${maxY} → height=${height}`);
@@ -335,8 +356,8 @@ function recordCommand(opts: {
       sleepAfterEnter,
       height,
     });
-
     const tapePath = path.join(tapesDir, group, `${recording.name}.tape`);
+
     yield* fs.writeFileString(tapePath, tapeContent);
     yield* runVhs(tapePath, cliRoot, label);
   });
@@ -360,17 +381,18 @@ function recordAll() {
 
     const configRaw = yield* fs.readFileString(configPath);
     const config = Bun.YAML.parse(configRaw) as RecordingsConfig;
-
     // Output directories for generated tapes, SVGs, and asciicasts.
     const tapesDir = path.join(recordingsDir, 'tapes');
     const svgsDir = path.join(recordingsDir, 'svgs');
     const asciiDir = path.join(recordingsDir, 'ascii');
+
     yield* fs.makeDirectory(tapesDir, { recursive: true });
     yield* fs.makeDirectory(svgsDir, { recursive: true });
     yield* fs.makeDirectory(asciiDir, { recursive: true });
 
     // Write shared config tape.
     const sharedTapePath = path.join(tapesDir, 'shared-config.tape');
+
     yield* fs.writeFileString(sharedTapePath, generateSharedTape(config.vhs));
 
     yield* Effect.sync(() =>
@@ -383,9 +405,9 @@ function recordAll() {
       recordings.map(recording => ({ group, recording }))
     );
     const total = allRecordings.length;
-
     // Create all group directories upfront.
     const groupNames = [...new Set(groups.map(([g]) => g))];
+
     yield* Effect.forEach(
       groupNames,
       group =>
@@ -405,6 +427,7 @@ function recordAll() {
     );
     const completed = yield* Ref.make(0);
     const spin = p.spinner();
+
     yield* Effect.sync(() => spin.start(`${drawBar(0, total)} ${color.dim(`0/${total}`)}`));
 
     yield* Effect.forEach(
@@ -454,6 +477,7 @@ function recordAll() {
 
     // Collect file sizes.
     let totalBytes = 0n;
+
     for (const { group, recording } of allRecordings) {
       for (const filePath of [
         path.join(svgsDir, group, `${recording.name}.svg`),
@@ -462,6 +486,7 @@ function recordAll() {
         const stat = yield* fs
           .stat(filePath)
           .pipe(Effect.orElseSucceed((): { size: bigint } => ({ size: 0n })));
+
         totalBytes += BigInt(stat.size);
       }
     }

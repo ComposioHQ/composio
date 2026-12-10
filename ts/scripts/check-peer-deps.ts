@@ -27,7 +27,6 @@ let hasError = false;
 for (const pkgPath of packageManifests) {
   const dir = path.basename(path.dirname(pkgPath));
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
-
   const peerDeps = pkg.peerDependencies || {};
   const declaredCoreVersion = peerDeps['@composio/core'];
 

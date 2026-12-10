@@ -85,7 +85,6 @@ describe('Toolkit', () => {
           meta,
         },
       ]);
-
       const roundTripped = yield* toolkitsFromJSON(yield* toolkitsToJSON(toolkits));
 
       expect(roundTripped).toEqual(toolkits);

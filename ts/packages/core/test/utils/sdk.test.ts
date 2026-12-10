@@ -108,6 +108,7 @@ describe('getSDKConfig credential resolution', () => {
       writeUserData({ api_key: USER_KEY });
 
       let caught: unknown;
+
       try {
         getSDKConfig();
       } catch (error) {
@@ -116,6 +117,7 @@ describe('getSDKConfig credential resolution', () => {
 
       expect(caught).toBeInstanceOf(ComposioAPIKeyKindError);
       const error = caught as ComposioAPIKeyKindError;
+
       expect(error.code).toContain(SDKErrorCodes.API_KEY_KIND_MISMATCH);
       expect(error.possibleFixes.length).toBeGreaterThan(0);
       const serialized = JSON.stringify({
@@ -124,6 +126,7 @@ describe('getSDKConfig credential resolution', () => {
         possibleFixes: error.possibleFixes,
         meta: error.meta,
       });
+
       expect(serialized).not.toContain(USER_KEY);
       expect(serialized).toContain('user_data.json');
       expect(serialized).toContain('user API key');
@@ -146,6 +149,7 @@ describe('getSDKConfig credential resolution', () => {
       writeUserData('{"api_key": "' + PROJECT_KEY + '"'); // truncated JSON
 
       let caught: unknown;
+
       try {
         getSDKConfig();
       } catch (error) {
@@ -154,6 +158,7 @@ describe('getSDKConfig credential resolution', () => {
 
       expect(caught).toBeInstanceOf(ComposioNoAPIKeyError);
       const error = caught as ComposioNoAPIKeyError;
+
       expect(String(error.cause)).toContain(userDataPath());
       expect(String(error.cause)).toMatch(/could not be parsed/i);
       expect(String(error.cause)).not.toContain(PROJECT_KEY);
@@ -163,6 +168,7 @@ describe('getSDKConfig credential resolution', () => {
       writeUserData({ api_key: { nested: PROJECT_KEY } });
 
       let caught: unknown;
+
       try {
         getSDKConfig();
       } catch (error) {
@@ -171,6 +177,7 @@ describe('getSDKConfig credential resolution', () => {
 
       expect(caught).toBeInstanceOf(ComposioNoAPIKeyError);
       const error = caught as ComposioNoAPIKeyError;
+
       expect(String(error.cause)).toContain(userDataPath());
       expect(String(error.cause)).toMatch(/unexpected shape/i);
       expect(String(error.cause)).not.toContain(PROJECT_KEY);
@@ -183,6 +190,7 @@ describe('getSDKConfig credential resolution', () => {
       writeUserData({ api_key: PROJECT_KEY });
 
       let caught: unknown;
+
       try {
         getSDKConfig(undefined, null);
       } catch (error) {
@@ -191,6 +199,7 @@ describe('getSDKConfig credential resolution', () => {
 
       expect(caught).toBeInstanceOf(ComposioNoAPIKeyError);
       const error = caught as ComposioNoAPIKeyError;
+
       expect(error.message).toMatch(/disabled/i);
       expect(JSON.stringify(error.possibleFixes)).toContain('userApiKey');
       expect(JSON.stringify(error.possibleFixes)).toContain('x-user-api-key');
@@ -278,6 +287,7 @@ describe('getSDKConfig credential resolution', () => {
 
     it('rejects a raw project key header even when a user API key is configured', () => {
       let caught: unknown;
+
       try {
         getSDKConfig(undefined, null, {
           userApiKey: USER_KEY,
@@ -289,6 +299,7 @@ describe('getSDKConfig credential resolution', () => {
 
       expect(caught).toBeInstanceOf(ComposioNoAPIKeyError);
       const error = caught as ComposioNoAPIKeyError;
+
       expect(error.message).toBe(
         'Project API key resolution is disabled, but `defaultHeaders` carries a `x-api-key` entry'
       );
@@ -489,6 +500,7 @@ describe('resolveSDKCredentials', () => {
         return caught as ComposioError;
       }
     })();
+
     expect(JSON.stringify({ message: error?.message, cause: error?.cause })).not.toMatch(
       /uak_|oak_/
     );

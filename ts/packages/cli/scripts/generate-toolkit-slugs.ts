@@ -87,9 +87,11 @@ const authHeaders: Effect.Effect<
     // to a `Record<string, string>` index signature under
     // exactOptionalPropertyTypes.
     const headers: Record<string, string> = { 'x-user-api-key': userApiKey.value };
+
     if (Option.isSome(orgId)) {
       headers['x-org-id'] = orgId.value;
     }
+
     return headers;
   }
 
@@ -114,7 +116,9 @@ const fetchPage = (params: {
 }): Effect.Effect<ToolkitsPageDecoded, ToolkitFetchError> =>
   Effect.gen(function* () {
     const url = new URL('/api/v3/toolkits', params.baseUrl);
+
     url.searchParams.set('limit', String(PAGE_SIZE));
+
     if (params.cursor) {
       url.searchParams.set('cursor', params.cursor);
     }
@@ -138,6 +142,7 @@ const fetchPage = (params: {
             message: `GET ${url.pathname} returned ${response.status}, and reading the error body failed: ${Formatter.format(cause)}`,
           }),
       });
+
       return yield* new ToolkitFetchError({
         message: `GET ${url.pathname} returned ${response.status}: ${body.slice(0, 400)}`,
       });
@@ -161,6 +166,7 @@ const fetchPage = (params: {
 const fetchAllSlugs = (params: { baseUrl: string; headers: Record<string, string> }) =>
   Effect.gen(function* () {
     const slugs: string[] = [];
+
     let cursor: string | undefined = undefined;
     let page = 0;
 
@@ -169,6 +175,7 @@ const fetchAllSlugs = (params: { baseUrl: string; headers: Record<string, string
       // cursor feedback loop below when `fetchPage`'s type has to be
       // resolved from this very generator.
       const result: ToolkitsPageDecoded = yield* fetchPage({ ...params, cursor });
+
       page += 1;
 
       for (const toolkit of result.items) {
@@ -198,6 +205,7 @@ const checkSanity = (slugs: ReadonlyArray<string>) =>
     }
 
     const malformed = slugs.filter(slug => !TOOLKIT_SLUG_PATTERN.test(slug));
+
     if (malformed.length > 0) {
       return yield* new ToolkitFetchError({
         message: `Refusing to write malformed slugs: ${malformed.slice(0, 10).join(', ')}`,
@@ -205,6 +213,7 @@ const checkSanity = (slugs: ReadonlyArray<string>) =>
     }
 
     const missing = SENTINEL_SLUGS.filter(sentinel => !slugs.includes(sentinel));
+
     if (missing.length > 0) {
       return yield* new ToolkitFetchError({
         message: `Refusing to write a catalog without ${missing.join(', ')}.`,
@@ -241,6 +250,7 @@ export function generateToolkitSlugs() {
 
     yield* Effect.logInfo(`Fetching the toolkit catalog from ${baseUrl}`);
     const slugs = yield* fetchAllSlugs({ baseUrl, headers });
+
     yield* checkSanity(slugs);
 
     const refreshedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
