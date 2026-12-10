@@ -230,7 +230,7 @@ Only organization admins can change or disconnect a project's bucket, and Compos
 | --- | --- | --- |
 | Change the bucket, Region, or role | Send the request from Step 4 with the new values. Composio runs the same check. | New files go to the new bucket. Links to earlier files stop working, because Composio now signs them for the new bucket. To keep earlier files usable, copy them to the new bucket under the same names. |
 | Disconnect the bucket | Send the request from Step 4 with `"customer_file_storage": null`. | New files go back to Composio's temporary storage, which deletes them after about a day. Files in your bucket stay until your lifecycle rule removes them, and Composio no longer signs links to them. |
-| Revoke access in AWS | Delete the role, or remove Composio from its trust policy. | Deleting the role or its permissions policy stops file steps at once. Removing Composio from the trust policy takes effect when Composio's current session ends, within an hour. File steps then fail until you restore the role or disconnect the bucket. Composio never moves files back to its own storage on its own. |
+| Revoke access in AWS | Delete the role, or remove Composio from its trust policy. | Deleting the role or its permissions policy stops file steps at once. Removing Composio from the trust policy stops new file steps within 30 minutes, and links Composio already signed stop working within an hour. File steps then fail until you restore the role or disconnect the bucket. Composio never moves files back to its own storage on its own. |
 
 ## Limits and considerations
 
@@ -240,7 +240,7 @@ Only organization admins can change or disconnect a project's bucket, and Compos
 | AWS Regions | Regions in the standard AWS partition, such as `us-east-1`, `eu-central-1`, and `ap-southeast-1` |
 | Bucket type | General purpose buckets |
 | Bucket name | 3 to 63 lowercase letters, numbers, and hyphens, with no dots |
-| Link lifetime | Between 29 and 59 minutes, or the project's **File download link expiry** if that is shorter |
+| Link lifetime | Up to 59 minutes, or the project's **File download link expiry** if that is shorter. While AWS fails to renew Composio's session for your role, new links can be as short as 4 minutes. |
 | Network access | The bucket must accept signed requests from the internet |
 | Buckets per project | One at a time |
 | Files stored before you connect | Not moved |
