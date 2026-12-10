@@ -26,12 +26,12 @@ import { callShapeOf } from './multi-execute';
 export interface JourneyLimits {
   readonly maxModelCallsPerTurn: number;
   /** Wall time for the whole journey, every user turn included. */
-  readonly cellWallTimeMs: number;
+  readonly variantWallTimeMs: number;
   /**
    * In `budget.currency`. The journey ends as over budget with the model call that takes
    * its cost past this, also when that call is the final answer.
    */
-  readonly maxCellCost: number;
+  readonly maxVariantCost: number;
 }
 
 /** What one model response cost, or `null` when neither the provider nor a price table says. */
@@ -99,10 +99,10 @@ const refusal = (fields: JsonObject): string =>
 export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
   Effect.gen(function* () {
     const { limits } = params;
-    const deadline = (yield* Clock.currentTimeMillis) + limits.cellWallTimeMs;
+    const deadline = (yield* Clock.currentTimeMillis) + limits.variantWallTimeMs;
 
     const timedOut = (operation: string): string =>
-      `${operation}: cell wall time of ${limits.cellWallTimeMs} ms exhausted`;
+      `${operation}: variant wall time of ${limits.variantWallTimeMs} ms exhausted`;
 
     const bounded = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<Bounded<A, E>> =>
       Effect.gen(function* () {
@@ -195,13 +195,13 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
           if (response.stop === 'max_tokens') {
             return { kind: 'done', turn: input.turn, text: response.text, ended: 'max-tokens' };
           }
-          if (spent > limits.maxCellCost) {
+          if (spent > limits.maxVariantCost) {
             return {
               kind: 'done',
               turn: input.turn,
               text: response.text,
               ended: 'budget',
-              detail: `spent ${spent}; the cell ceiling is ${limits.maxCellCost}`,
+              detail: `spent ${spent}; the variant ceiling is ${limits.maxVariantCost}`,
             };
           }
           if (response.toolCalls.length === 0) {

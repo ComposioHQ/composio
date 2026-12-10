@@ -27,11 +27,11 @@ import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
 import { INDEX_FILE, readBundle, type Recording } from '../src/fixtures/bundle';
 import { packageRoot } from '../src/hosts/home';
-import { runCaseById } from '../src/run/cells';
+import { runCaseById } from '../src/run/variants';
 import { settleRecording } from '../src/run/record';
 import { batchProblems, reproducesLiveFailure } from '../src/run/replay';
 import {
-  cellOf,
+  variantOf,
   committedRowIds,
   copyBundle,
   failedChecks,
@@ -460,15 +460,15 @@ describe('which recordings are promoted', () => {
     executed: typeof complete | { captured: typeof complete.captured; attempts: number } = complete
   ) => {
     const rowId = recording.meta.rowId;
-    const cell = cellOf(rowId);
-    const kase = runCaseById(cell.case.id);
-    if (kase === undefined) throw new Error(`${cell.case.id} is not registered`);
+    const variant = variantOf(rowId);
+    const kase = runCaseById(variant.case.id);
+    if (kase === undefined) throw new Error(`${variant.case.id} is not registered`);
     const fixtures = mkdtempSync(join(tmpdir(), 'first-task-promoted-'));
     const context = replayContext(fixtures);
     return Effect.runPromise(
       settleRecording({
         input: {
-          cell,
+          variant,
           kase,
           context,
           userId: recording.meta.userId ?? '',
@@ -711,7 +711,7 @@ describe('the command line in replay mode', () => {
         rmSync(join(fixtures, name), { recursive: true, force: true });
       }
       writeFileSync(join(fixtures, INDEX_FILE), `${JSON.stringify(index, null, 2)}\n`);
-      const ran = replayCli(copy, ['--surface', 'host', '--allow-host-cells']);
+      const ran = replayCli(copy, ['--surface', 'host', '--allow-host-variants']);
       expect(ran.summary.rows.length).toBeGreaterThan(0);
       expect(ran.summary.rows.every(row => row.status === 'blocked')).toBe(true);
       expect(ran.summary.rows.some(row => row.blocked === 'no-recording')).toBe(true);

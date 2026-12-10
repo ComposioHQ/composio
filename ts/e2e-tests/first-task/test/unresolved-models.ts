@@ -37,7 +37,7 @@ export const AMBIGUOUS_KIMI = unresolved(KIMI, 'kimi-3.1', {
   note: 'No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed.',
 });
 
-/** The live config with those two models unresolved and unpriced: 9 cells of the shared task. */
+/** The live config with those two models unresolved and unpriced: 9 variants of the shared task. */
 export const UNRESOLVED_CONFIG: FirstTaskConfig = {
   ...firstTaskConfig,
   models: firstTaskConfig.models.map(model =>

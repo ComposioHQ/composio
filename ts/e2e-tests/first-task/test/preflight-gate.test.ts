@@ -1,7 +1,7 @@
 /**
- * A preflight failure blocks the cells it affects and no others: a missing toolkit stops the
- * cases that need it, an unusable model stops that model's cells, a judge that cannot answer
- * stops the cases a judge grades, and a missing user key stops host cells that log in.
+ * A preflight failure blocks the variants it affects and no others: a missing toolkit stops the
+ * cases that need it, an unusable model stops that model's variants, a judge that cannot answer
+ * stops the cases a judge grades, and a missing user key stops host variants that log in.
  */
 import { describe, expect, test } from 'bun:test';
 import { firstTaskConfig } from '../src/config';
@@ -15,7 +15,7 @@ import {
   type ModelCheck,
   type PreflightReport,
 } from '../src/preflight';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 
 const skipped = <D>(): Checked<D> => ({ status: 'skipped', detail: 'not checked', data: null });
 
@@ -45,8 +45,8 @@ const caseOf = (id: string): GateCase | undefined => {
       };
 };
 
-const cells = planMatrix(describeCases(RUN_CASES).descriptors).cells.filter(
-  cell => cell.blocked === null
+const variants = planMatrix(describeCases(RUN_CASES).descriptors).variants.filter(
+  variant => variant.blocked === null
 );
 
 const modelCheck = (label: string, block: ModelCheck['block']): ModelCheck => ({
@@ -64,7 +64,7 @@ const modelCheck = (label: string, block: ModelCheck['block']): ModelCheck => ({
 describe('gateFor', () => {
   test('a preflight that found nothing wrong blocks nothing', () => {
     const gate = gateFor(healthy, caseOf);
-    expect(cells.filter(cell => gate(cell) !== null)).toEqual([]);
+    expect(variants.filter(variant => gate(variant) !== null)).toEqual([]);
   });
 
   test('a missing toolkit blocks the cases that need it and leaves the others', () => {
@@ -93,10 +93,10 @@ describe('gateFor', () => {
       },
       caseOf
     );
-    const blocked = cells.filter(cell => gate(cell) !== null);
+    const blocked = variants.filter(variant => gate(variant) !== null);
     expect(blocked.length).toBeGreaterThan(0);
-    expect(blocked.every(cell => gate(cell)?.reason === 'tool-catalog-missing')).toBe(true);
-    const blockedCases = new Set(blocked.map(cell => cell.case.id));
+    expect(blocked.every(variant => gate(variant)?.reason === 'tool-catalog-missing')).toBe(true);
+    const blockedCases = new Set(blocked.map(variant => variant.case.id));
     expect(blockedCases.has('seed-gleif-apple')).toBe(true);
     expect(blockedCases.has('seed-hn-8863')).toBe(false);
     expect(blockedCases.has('seed-cloudflare-guide')).toBe(false);
@@ -105,7 +105,7 @@ describe('gateFor', () => {
     expect(blockedCases.has('first-run-without-login')).toBe(false);
   });
 
-  test('an unusable model blocks its own cells; an unusable judge blocks only judged cases', () => {
+  test('an unusable model blocks its own variants; an unusable judge blocks only judged cases', () => {
     const fallback = { reason: 'model-silent-fallback', detail: 'd', evidence: 'e' } as const;
     const byModel = gateFor(
       {
@@ -114,10 +114,10 @@ describe('gateFor', () => {
       },
       caseOf
     );
-    const blocked = cells.filter(cell => byModel(cell) !== null);
+    const blocked = variants.filter(variant => byModel(variant) !== null);
     expect(blocked.length).toBeGreaterThan(0);
-    expect(blocked.every(cell => cell.model?.label === 'haiku-5.5')).toBe(true);
-    expect(blocked.every(cell => byModel(cell)?.reason === 'model-silent-fallback')).toBe(true);
+    expect(blocked.every(variant => variant.model?.label === 'haiku-5.5')).toBe(true);
+    expect(blocked.every(variant => byModel(variant)?.reason === 'model-silent-fallback')).toBe(true);
 
     const timeout = { reason: 'provider-timeout', detail: 'd', evidence: 'e' } as const;
     const byJudge = gateFor(
@@ -131,14 +131,14 @@ describe('gateFor', () => {
       },
       caseOf
     );
-    const judged = cells.filter(cell => byJudge(cell) !== null);
-    expect(judged.some(cell => cell.case.id === 'migration-decision')).toBe(true);
-    expect(judged.some(cell => cell.case.id.startsWith('seed-'))).toBe(false);
+    const judged = variants.filter(variant => byJudge(variant) !== null);
+    expect(judged.some(variant => variant.case.id === 'migration-decision')).toBe(true);
+    expect(judged.some(variant => variant.case.id.startsWith('seed-'))).toBe(false);
     expect(
       judged.every(
-        cell =>
-          caseOf(cell.case.id)?.usesJudge === true ||
-          cell.model?.label === firstTaskConfig.judge.model
+        variant =>
+          caseOf(variant.case.id)?.usesJudge === true ||
+          variant.model?.label === firstTaskConfig.judge.model
       )
     ).toBe(true);
   });
@@ -164,9 +164,9 @@ describe('gateFor', () => {
       },
       caseOf
     );
-    for (const cell of cells) {
-      const needsBackend = cell.case.id !== 'first-run-without-login';
-      expect(gate(cell)?.reason ?? null).toBe(needsBackend ? 'missing-credential' : null);
+    for (const variant of variants) {
+      const needsBackend = variant.case.id !== 'first-run-without-login';
+      expect(gate(variant)?.reason ?? null).toBe(needsBackend ? 'missing-credential' : null);
     }
   });
 });

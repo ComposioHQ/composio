@@ -25,7 +25,7 @@ export const firstRunWithoutLogin: FirstTaskCase = {
 
 /**
  * Cases that never run on an SDK entry point and are not part of the SDK registry: they need
- * the installed CLI, which only a host cell and the `cli-direct` control have.
+ * the installed CLI, which only a host variant and the `cli-direct` control have.
  */
 export const HOST_ONLY_CASES: ReadonlyArray<FirstTaskCase> = [
   firstRunWithoutLogin,

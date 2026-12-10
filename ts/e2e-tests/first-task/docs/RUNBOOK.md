@@ -11,10 +11,10 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 - [Modes: what is real in live, record, and replay](#modes-what-is-real-in-live-record-and-replay)
   - [What is verified in replay today](#what-is-verified-in-replay-today)
 - [Credentials](#credentials)
-  - [Security of host cells](#security-of-host-cells)
+  - [Security of host variants](#security-of-host-variants)
   - [Run a coding-agent host](#run-a-coding-agent-host)
-    - [Host cells are opt-in in the live workflow](#host-cells-are-opt-in-in-the-live-workflow)
-- [Read a result: from a matrix cell to its evidence](#read-a-result-from-a-matrix-cell-to-its-evidence)
+    - [Host variants are opt-in in the live workflow](#host-variants-are-opt-in-in-the-live-workflow)
+- [Read a result: from a matrix variant to its evidence](#read-a-result-from-a-matrix-variant-to-its-evidence)
 - [Replay bundles](#replay-bundles)
   - [Recording identity](#recording-identity)
   - [When a bundle goes stale](#when-a-bundle-goes-stale)
@@ -61,7 +61,7 @@ reproducibility using an indexed SDK bundle. For a standalone grader test, use
 | A new experiment without a product matrix rule | Use a standalone `EvaluationCase`, or register a `FirstTaskCase` in `ALL_CASES` and run `eval --mode live`. Add a matrix rule and replay recordings when the experiment becomes release coverage. |
 | A grader-only update | Bump `scorerRevision` and try offline `regrade`. Use the resulting `needsLiveRerun` list to identify rows that need a new recording. |
 | Changed user turns, session, model ID, or SDK or host version | Preview and refresh the affected product rows. Restore missing or edited files from Git when the recorded inputs still match. |
-| A script using `plan`, `run`, or `preflight --skip-hosts` | Keep the command. To examine a real host, pass `--allow-host-cells` explicitly. |
+| A script using `plan`, `run`, or `preflight --skip-hosts` | Keep the command. To examine a real host, pass `--allow-host-variants` explicitly. |
 | A harness import from `src/loop/agent-loop.ts` or `src/hosts/adapters.ts` | Use `src/core/agent-loop.ts` or `HOST_DESCRIPTORS` from `src/hosts/descriptors.ts`. The shared `turnCommand` reads the descriptor's invocation and permissions. |
 
 A core trace recording is a separate input to `replayGrade`. Leave it with the authored
@@ -86,13 +86,13 @@ The modes differ in three more ways.
 
 - In live mode, the suite sends a keyless request to the configured backend before it hands the
   project key to anything. A backend that does not answer as the configured origin blocks the
-  cell.
+  variant.
 - In SDK record mode, the SDK and model adapters receive placeholder keys. The recorders use
   real keys upstream and scrub their outputs before those outputs enter a bundle.
 - In SDK replay mode, the backend, subject model, and judge use loopback endpoints. An unmatched
   request fails. A cold cache may download the pinned SDK releases.
 
-`cli-direct` cells record and replay. In record mode, one recorder
+`cli-direct` variants record and replay. In record mode, one recorder
 stands in for the backend and one for the dashboard, which `composio execute` goes through,
 and the CLI logs in with the real user key. In replay mode, the CLI logs in with a placeholder
 key and talks to a replayer for each of the two cassettes. A replay still installs the pinned
@@ -100,17 +100,17 @@ CLI release from GitHub, and the CLI's background update check still asks GitHub
 release. Neither is recorded, and neither changes what is graded. Gemini replays require
 the provider response bodies stored alongside the AIMock fixture.
 
-Host cells can be recorded. In record mode, the host talks to an AIMock recorder for its model
+Host variants can be recorded. In record mode, the host talks to an AIMock recorder for its model
 provider and holds AIMock's placeholder key, the judge has its own recorder, and the Composio
-CLI in the cell goes through a recorder for the backend and one for the dashboard, as in a
-`cli-direct` cell. A host builds its requests from the cell's paths, the date, the local time,
-and a conversation ID, which differ from run to run. The model recorders of a host cell key
-each turn with those values replaced by placeholders, and the bundle stores the cell's paths
+CLI in the variant goes through a recorder for the backend and one for the dashboard, as in a
+`cli-direct` variant. A host builds its requests from the variant's paths, the date, the local time,
+and a conversation ID, which differ from run to run. The model recorders of a host variant key
+each turn with those values replaced by placeholders, and the bundle stores the variant's paths
 as placeholders, so it holds no local path. In replay mode, the suite installs the pinned host
-and CLI again, serves the recorded answers with the new cell's paths, and gives the CLI a
+and CLI again, serves the recorded answers with the new variant's paths, and gives the CLI a
 placeholder user key.
 
-Every SDK cell starts from a new user ID with the prefix `first-task-` and requires that the
+Every SDK variant starts from a new user ID with the prefix `first-task-` and requires that the
 user has no connected accounts. The read-only guard refuses tools whose slug names a write,
 tools it cannot classify, and connection calls for any toolkit that needs an account, before
 they execute.
@@ -119,7 +119,7 @@ they execute.
 
 The default local `bun test test/replay.test.ts` replays the indexed SDK bundles and checks
 the index. The Linux pull-request workflow also replays the product matrix. It leaves
-standalone rows blocked as `host-cells-not-enabled` or `cli-replay-not-enabled`.
+standalone rows blocked as `host-variants-not-enabled` or `cli-replay-not-enabled`.
 
 On the recording OS, opt into standalone test replays with `FIRST_TASK_REPLAY_HOSTS=1` and
 `FIRST_TASK_REPLAY_CLI=1`. The trusted macOS workflow uses both flags. It exercises the CLI
@@ -141,21 +141,21 @@ one command. Any secret manager that sets environment variables for one command 
 | Name                    | Needed for                                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `COMPOSIO_API_KEY`      | Every live and record run. It must be a project key for the staging backend.                                      |
-| `COMPOSIO_USER_API_KEY` | Host cells that log the Composio CLI in, and the logged-in half of `cli-direct`. The CLI accepts only a user key. |
+| `COMPOSIO_USER_API_KEY` | Host variants that log the Composio CLI in, and the logged-in half of `cli-direct`. The CLI accepts only a user key. |
 | `ANTHROPIC_API_KEY`     | Anthropic models, the judge, and judge calibration.                                                               |
 | `OPENAI_API_KEY`        | OpenAI models.                                                                                                    |
 | `GEMINI_API_KEY`        | Gemini models.                                                                                                    |
 | `OPENROUTER_API_KEY`    | Models served through OpenRouter.                                                                                 |
 
-A missing key never stops a batch. The cells that need it become `blocked` rows with the
-reason `missing-credential`, and the detail names the key. Every other cell runs.
+A missing key never stops a batch. The variants that need it become `blocked` rows with the
+reason `missing-credential`, and the detail names the key. Every other variant runs.
 
 Replay, `regrade`, `plan`, and `bun test` need no keys. The same is true of `check` and `update`
 in `ts/e2e-tests/examples`, which owns the published-examples inventory.
 
 ### Suite configuration
 
-`OPENROUTER_API_KEY` is the only new Actions secret used by this suite. It lets the OpenRouter cells call their models. The workflow reuses the repository's existing Composio, Anthropic, OpenAI, and Gemini secrets. Run this command and enter the OpenRouter key at the prompt.
+`OPENROUTER_API_KEY` is the only new Actions secret used by this suite. It lets the OpenRouter variants call their models. The workflow reuses the repository's existing Composio, Anthropic, OpenAI, and Gemini secrets. Run this command and enter the OpenRouter key at the prompt.
 
 ```sh
 gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
@@ -163,7 +163,7 @@ gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
 
 | Optional setting | Why it exists |
 | --- | --- |
-| `FIRST_TASK_HOST_CELLS=enabled` | Lets the scheduled workflow run coding agents with a shell. For a single manual run, use the `host_cells` input. |
+| `FIRST_TASK_HOST_VARIANTS=enabled` | Lets the scheduled workflow run coding agents with a shell. For a single manual run, use the `host_variants` input. |
 | `FIRST_TASK_APPROVED_CANDIDATE_TARBALL_SHA256`, `FIRST_TASK_APPROVED_CANDIDATE_WHEEL_SHA256` | Pin the approved bytes of an optional TypeScript or Python client artifact before a manually dispatched manifest sweep installs it. |
 | `FIRST_TASK_SDK_CACHE`, `FIRST_TASK_HOSTS_CACHE`, `FIRST_TASK_EXAMPLES_CACHE` | Override the local directories for installed SDKs, hosts, or example dependencies. Each has a default. |
 | `FIRST_TASK_COMPOSIO_BINARY` | Lets the documented CLI command checks use a local build. |
@@ -171,9 +171,9 @@ gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
 
 The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and `FIRST_TASK_WORKFLOW_EXIT_FILE` to pass arguments and collect the exit status and report through `bun:test`. The examples jobs set `EXAMPLES_CHECK_INVENTORY`, `EXAMPLES_RUN_PUBLISHED`, `EXAMPLES_MAX_COST`, and `EXAMPLES_SMOKE_PROVIDER` to select their checks and budget. `EXAMPLES_MANIFEST_ARGS` passes the manifest command and its arguments to `bun:test`. The SDK launcher sets `FIRST_TASK_SDK_RESOLVE_FROM` so the child loads the installed release. `FIRST_TASK_PARENT_MARKER` is a test value used to verify host environment isolation.
 
-### Security of host cells
+### Security of host variants
 
-Use a host cell when the result depends on the coding agent's actual setup, permissions,
+Use a host variant when the result depends on the coding agent's actual setup, permissions,
 tool discovery, or shell. Host runs can vary with the OS, installed tools, and live network
 responses, including during replay. Use the controlled loop for prompt, routing, and
 tool-policy checks that depend only on the tools you supply.
@@ -182,24 +182,24 @@ The host runner accepts macOS and Linux on arm64 and x64. Preflight checks the p
 and required flags on the current machine. Host replay also requires the recording's OS.
 See [Host descriptors](AUTHORING.md#add-or-update-a-host-descriptor).
 
-A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
+A host variant runs a real coding agent with a shell and an open network. Claude Code runs with
 `--permission-mode dontAsk --allowedTools=Bash,WebSearch,WebFetch`, Codex with
 `sandbox_mode="danger-full-access"`, Antigravity CLI with `--dangerously-skip-permissions`, and
 Pi has no sandbox. No host has its web tools turned off (Claude Code's WebSearch and WebFetch,
 Codex's web search, Antigravity CLI's `search_web`), and every host's shell reaches the web, so
 all four have the same web policy. The suite does not restrict which servers a host connects to.
 
-In live mode, host cells reach the real endpoints, and a host holds real keys. In record mode,
+In live mode, host variants reach the real endpoints, and a host holds real keys. In record mode,
 a recorder stands between the host and its model provider and holds the provider key, while
-the Composio CLI in the cell still logs in with the real user key. A host can reach these
+the Composio CLI in the variant still logs in with the real user key. A host can reach these
 values:
 
 - Its own environment. The suite builds it from nothing. It holds the key of the one provider
   that host uses, or AIMock's placeholder in record mode, and `COMPOSIO_USER_API_KEY`. A
-  first-run cell is logged out and holds only the provider key.
+  first-run variant is logged out and holds only the provider key.
 - The environment of the suite process. The host runs as the same operating-system user as the
   suite, so a shell command can read the environment of the process that started it. That is
-  every key the batch was started with. In the host job of the live workflow, with host cells
+  every key the batch was started with. In the host job of the live workflow, with host variants
   enabled, it is every key in the table above.
 - Your files, when you run a batch on your own machine. The clean home changes `HOME`. It
   does not stop a shell command from reading any file your user can read.
@@ -212,7 +212,7 @@ traces and logs it writes, and the live workflow scans the results before it upl
 Neither step stops a host from sending a value elsewhere.
 
 The suite has no egress allowlist. These rules are therefore required for every key that a
-batch with host cells receives:
+batch with host variants receives:
 
 - Use keys that are dedicated to this suite. Do not share one with production, with another
   workflow, or with a person.
@@ -222,26 +222,26 @@ batch with host cells receives:
 - Rotate every key of the batch after a suspicious run: a trace in which a host reads
   environment variables or key files, or sends data to a server that the task did not name.
 
-On your own machine, pass a batch with host cells only the keys its cells need.
-`keyshroud run --only <names>` does that. Every mode requires `--allow-host-cells` before
-it starts a host cell. Without the flag, the row is blocked with the reason
-`host-cells-not-enabled`.
+On your own machine, pass a batch with host variants only the keys its variants need.
+`keyshroud run --only <names>` does that. Every mode requires `--allow-host-variants` before
+it starts a host variant. Without the flag, the row is blocked with the reason
+`host-variants-not-enabled`.
 
-#### Host cells are opt-in in the live workflow
+#### Host variants are opt-in in the live workflow
 
-The live workflow plans no host cell unless you ask for them. It runs them in two cases:
+The live workflow plans no host variant unless you ask for them. It runs them in two cases:
 
-- The repository variable `FIRST_TASK_HOST_CELLS` has the value `enabled`. Host cells then run
+- The repository variable `FIRST_TASK_HOST_VARIANTS` has the value `enabled`. Host variants then run
   in every scheduled run and every dispatch.
-- A manual dispatch sets the `host_cells` input. Host cells then run in that dispatch only.
+- A manual dispatch sets the `host_variants` input. Host variants then run in that dispatch only.
 
 Without either, no host starts. The host job runs only the `cli-direct` control rows, which
 drive the Composio CLI with no agent and no model, and it holds no provider key. The host
-cells that did not run have no row in the matrix. The plan summary and the report summary
+variants that did not run have no row in the matrix. The plan summary and the report summary
 state how many there are and why, and the report artifact repeats it in
-`host-cells-not-run.txt`. A dispatch that selects only host cells stops in the `plan` job.
+`host-variants-not-run.txt`. A dispatch that selects only host variants stops in the `plan` job.
 
-Enabling host cells exposes these values to agents that read untrusted pages:
+Enabling host variants exposes these values to agents that read untrusted pages:
 
 - `COMPOSIO_USER_API_KEY` and the key of the host's provider, which the suite puts in each
   host's environment.
@@ -249,17 +249,17 @@ Enabling host cells exposes these values to agents that read untrusted pages:
   host can read them from the suite process.
 
 The host job is one batch for all hosts, so the workflow does not narrow its keys to one
-provider per host. Each host's cells also need `COMPOSIO_API_KEY` and the judge's
+provider per host. Each host's variants also need `COMPOSIO_API_KEY` and the judge's
 `ANTHROPIC_API_KEY` in the suite process, so a job per host would still hold those.
 
-Set the variable only after every one of those keys meets the rules above. To turn host cells
+Set the variable only after every one of those keys meets the rules above. To turn host variants
 off again, delete the variable.
 
 ### Run a coding-agent host
 
-Use a host cell when published setup, plugin discovery, or actual CLI behavior decides the
+Use a host variant when published setup, plugin discovery, or actual CLI behavior decides the
 result. The host runs a shell with network access under the suite user. Read the credential
-and isolation requirements before starting the cell. See [Security of host cells](#security-of-host-cells).
+and isolation requirements before starting the variant. See [Security of host variants](#security-of-host-variants).
 
 For example, select one Claude Code plugin case and preview its cost.
 
@@ -272,30 +272,30 @@ With dedicated staging keys and a capped provider key, run the selected case.
 ```bash
 keyshroud run --only COMPOSIO_API_KEY,COMPOSIO_USER_API_KEY,ANTHROPIC_API_KEY -- \
   bun run src/bin.ts run --case migration-decision --host claude --condition plugin \
-    --model haiku-5.5 --mode live --allow-host-cells
+    --model haiku-5.5 --mode live --allow-host-variants
 ```
 
 For a keyless host replay, pass a committed row ID to `run --mode replay --row` and include
-`--allow-host-cells` on the recording OS. Host binaries and the CLI may install, and the
+`--allow-host-variants` on the recording OS. Host binaries and the CLI may install, and the
 agent's own shell or web tools can still use the network.
 
-## Read a result: from a matrix cell to its evidence
+## Read a result: from a matrix variant to its evidence
 
 A batch directory holds everything about one run.
 
 | File                       | Contents                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rows.jsonl`               | One JSON row per planned cell.                                                                                            |
+| `rows.jsonl`               | One JSON row per planned variant.                                                                                            |
 | `matrix.md`                | The report: counts, what was real, one table per case, the funnel, costs, defects, observations, and one section per row. |
 | `traces/<rowId>.json`      | The full record of one executed row.                                                                                      |
 | `preflight.json`           | The preflight of a live or record batch.                                                                                  |
-| `failed-evidence/<rowId>/` | The recording of a record-mode cell that did not qualify as a bundle.                                                     |
+| `failed-evidence/<rowId>/` | The recording of a record-mode variant that did not qualify as a bundle.                                                     |
 
-To go from a cell in `matrix.md` to what happened, follow these steps.
+To go from a variant in `matrix.md` to what happened, follow these steps.
 
-1. Find the cell in the table for its case. Models run down the table and surfaces run across.
-   The cell shows each turn's outcome, or the reason the row did not run.
-2. Follow the cell's "details" link to the row's section in the appendix. The section lists the
+1. Find the variant in the table for its case. Models run down the table and surfaces run across.
+   The variant shows each turn's outcome, or the reason the row did not run.
+2. Follow the variant's "details" link to the row's section in the appendix. The section lists the
    status, the failed checks with their evidence, the funnel, the dependencies, token usage,
    cost, time, and the rerun command.
 3. Open the trace that the section links. In the trace file, `case` holds the request's ID,
@@ -400,7 +400,7 @@ scorer-only changes.
 2. Record and verify the row. This uses staging and spends provider credits. Provide the
    project key and model provider key. Cases that use the judge also need
    `ANTHROPIC_API_KEY`. For host rows, review the host policy before passing
-   `--allow-host-cells`. See [Security of host cells](#security-of-host-cells).
+   `--allow-host-variants`. See [Security of host variants](#security-of-host-variants).
 
    ```bash
    keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
@@ -484,7 +484,7 @@ untouched. A row needs a live rerun in these cases.
 - The trace file, the bundle, or the failed evidence is missing or fails its checksums.
 - The row ran on a host and its grader uses the judge. A live host run leaves no recording,
   and `regrade` does not read the bundle of a recorded host row, whose trace holds
-  placeholders for the cell's paths.
+  placeholders for the variant's paths.
 
 While it writes, `regrade` keeps a journal at `results/<batch>/regrade.pending.json`. A run
 that was interrupted leaves the journal behind, and the next `regrade` first puts the
@@ -564,7 +564,7 @@ recording.
 Run the audit from `ts/e2e-tests/first-task`. The plan selects seven committed recordings per
 SDK entry point and includes the committed host recordings for the shared migration task.
 The live audit runs the current grader and the trace judge twice each on the sanitized traces.
-It uses the suite's per-cell budget for the whole comparison. It calls only the judge provider.
+It uses the suite's per-variant budget for the whole comparison. It calls only the judge provider.
 
 ```bash
 bun --no-env-file src/judge/run-trace-audit.ts
@@ -592,7 +592,7 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 
 | Reason                         | Meaning                                                                                                                                       |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `missing-credential`           | A key the cell needs is not in the environment. The detail names the key.                                                                     |
+| `missing-credential`           | A key the variant needs is not in the environment. The detail names the key.                                                                     |
 | `model-not-listed`             | The config marks the model as absent from its provider's catalog.                                                                             |
 | `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one.                                                           |
 | `model-unavailable`            | The provider rejected the model, or the host could not select it.                                                                             |
@@ -600,21 +600,21 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 | `provider-timeout`             | The provider did not answer within the configured timeout.                                                                                    |
 | `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.                                                                 |
 | `provider-error`               | The provider kept answering with a server error through the configured retries.                                                               |
-| `cell-timeout`                 | The cell ran longer than `budget.cellWallTimeSeconds` and was cut off.                                                                        |
+| `variant-timeout`                 | The variant ran longer than `budget.variantWallTimeSeconds` and was cut off.                                                                        |
 | `host-not-installed`           | The host CLI is missing and could not be installed.                                                                                           |
 | `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                                                 |
 | `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                                                   |
-| `host-cells-not-enabled`       | A run selected host cells without `--allow-host-cells`.                                                                                       |
+| `host-variants-not-enabled`       | A run selected host variants without `--allow-host-variants`.                                                                                       |
 | `cli-replay-not-enabled`       | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                       |
-| `condition-not-established`    | The host session did not show the plugin state that the cell's condition requires.                                                            |
+| `condition-not-established`    | The host session did not show the plugin state that the variant's condition requires.                                                            |
 | `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                                              |
 | `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                                                  |
 | `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                                             |
-| `budget-exhausted`             | The batch budget was spent before the cell started.                                                                                           |
-| `batch-cut-short`              | The batch's own wall clock passed, or the process was signalled, before the cell started. Restart it, or raise `budget.batchWallTimeSeconds`. |
+| `budget-exhausted`             | The batch budget was spent before the variant started.                                                                                           |
+| `batch-cut-short`              | The batch's own wall clock passed, or the process was signalled, before the variant started. Restart it, or raise `budget.batchWallTimeSeconds`. |
 | `replay-transport-unsupported` | Earlier batches only: Gemini replay before the suite captured provider response bodies.                                                    |
-| `replay-not-implemented`       | Earlier batches only: a host cell, before host cells could be replayed.                                                                       |
-| `replay-platform-mismatch`     | A host cell replayed on an OS other than `recording.hostPlatform`: the system tools on a cell's PATH differ by OS.                            |
+| `replay-not-implemented`       | Earlier batches only: a host variant, before host variants could be replayed.                                                                       |
+| `replay-platform-mismatch`     | A host variant replayed on an OS other than `recording.hostPlatform`: the system tools on a variant's PATH differ by OS.                            |
 | `no-recording`                 | Replay mode found no bundle for the row.                                                                                                      |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,
@@ -649,15 +649,15 @@ Its replay requested an extra toolkit-list exchange, and the cassette had no ans
 [Refresh a bundle](#refresh-a-bundle).
 
 The live workflow runs in the `staging` environment. Its `plan` job prints the cost estimate
-before any paid job starts. The SDK cells run as one batch. The host cells and the
+before any paid job starts. The SDK variants run as one batch. The host variants and the
 `cli-direct` control rows run as another. `budget.maxBatchCost` bounds each batch. The
 scheduled run uses record mode, and its last job opens a pull request with the refreshed
 bundles, including bundles of rows that failed live. It never pushes to `next`.
 
-Host cells are opt-in. They run when the repository variable `FIRST_TASK_HOST_CELLS` is
-`enabled` or a dispatch sets `host_cells`. Otherwise the second batch holds only the
+Host variants are opt-in. They run when the repository variable `FIRST_TASK_HOST_VARIANTS` is
+`enabled` or a dispatch sets `host_variants`. Otherwise the second batch holds only the
 `cli-direct` control rows, its job holds no provider key, and the summaries state how many
-host cells did not run. Read [Security of host cells](#security-of-host-cells) before you
+host variants did not run. Read [Security of host variants](#security-of-host-variants) before you
 enable them.
 
 A batch step passes when the batch finished, whatever its rows say. Failed, stale, and not-run
@@ -665,7 +665,7 @@ rows are results. The step fails in these cases:
 
 - `run` printed no final summary, exited with a status other than 0 or 1, or exited 1 without
   listing a problem.
-- A planned cell has no row in `rows.jsonl`, or `matrix.md` was not written.
+- A planned variant has no row in `rows.jsonl`, or `matrix.md` was not written.
 - No row ran to a verdict.
 
 A manual dispatch accepts the planner filters, the mode, the number of trials, and a
@@ -673,8 +673,8 @@ A manual dispatch accepts the planner filters, the mode, the number of trials, a
 divided between the two batches in proportion to their estimates and passed to each as
 `run --max-cost`. The examples job runs after both batches, from `ts/e2e-tests/examples`, and passes what they
 left of `max_cost` to `run --max-cost`. Each batch is counted at an upper bound summed from its
-own `rows.jsonl`: the cost of a row where it has one, and `budget.maxCellCost` for a row with a
-model and no cost. That is deliberate. The total a run reports is a floor, because a cell that
+own `rows.jsonl`: the cost of a row where it has one, and `budget.maxVariantCost` for a row with a
+model and no cost. That is deliberate. The total a run reports is a floor, because a variant that
 ran out of time can drop its spend and an unpriced model counts as zero, so settling the
 examples against it could hand them budget that is already gone. A batch with rows whose cost is
 unknown says how many in a warning and in the job summary. A batch that wrote no readable
@@ -683,7 +683,7 @@ the whole limit counts as spent.
 
 The standalone `preflight` job checks staging and releases without provider keys. Each paid
 batch probes its own models. The host batch checks its binaries on macOS when it has agent
-cells. CLI-only control batches run on Linux and receive no model keys.
+variants. CLI-only control batches run on Linux and receive no model keys.
 
 The examples job gives its keys only to the step that runs the examples and the step that
 scans the results. It installs the Composio CLI with the `install.sh` of the checkout, not
@@ -705,7 +705,7 @@ The consolidated jobs now own the coverage that the two daily example schedules 
 
 - **Source provider examples:** the `examples` job of `e2e.first-task.live.yml` builds the
   workspace SDK packages before running the source and published examples. Its live
-  tool-calling examples pass only when the answer agrees with the tool payload. The SDK cells
+  tool-calling examples pass only when the answer agrees with the tool payload. The SDK variants
   also exercise OpenAI models through tool-router sessions on staging with the TypeScript and
   Python SDKs.
 - **Provider smoke:** `ts.examples.yml` has an `openai` and `mastra` matrix job on same-repo

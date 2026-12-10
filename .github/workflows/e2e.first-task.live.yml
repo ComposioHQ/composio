@@ -7,11 +7,11 @@ name: First Task E2E (live, staging)
 # What is real per job:
 #   preflight   backend real (read-only); each configured model gets one small tool-call probe.
 #   plan        nothing. It is keyless and prints the cost estimate before anything is spent.
-#   sdk-matrix  model real, backend real, judge real. In record mode a graded cell, passed
+#   sdk-matrix  model real, backend real, judge real. In record mode a graded variant, passed
 #               or failed, also leaves a replay bundle, promoted only after it replays to
 #               the same verdict without keys.
 #   hosts       host CLI real (claude, codex, agy, pi at the versions the config pins),
-#               model real, backend real through the Composio CLI, judge real. Host cells
+#               model real, backend real through the Composio CLI, judge real. Host variants
 #               are opt-in: see the security note on the job. The cli-direct control rows
 #               run here whether or not they are enabled: the Composio CLI with no model.
 #   examples    source and published examples run as written: backend real, model real for
@@ -56,24 +56,24 @@ on:
         type: string
         default: ''
       entry_point:
-        description: 'SDK entry points, comma-separated (alone, it drops host cells)'
+        description: 'SDK entry points, comma-separated (alone, it drops host variants)'
         type: string
         default: ''
       host:
-        description: 'Hosts, comma-separated (alone, it drops SDK cells)'
+        description: 'Hosts, comma-separated (alone, it drops SDK variants)'
         type: string
         default: ''
       condition:
-        description: 'Host conditions, comma-separated (alone, it drops SDK cells)'
+        description: 'Host conditions, comma-separated (alone, it drops SDK variants)'
         type: string
         default: ''
       mode:
-        description: 'live: run and grade. record: the same, and keep replay bundles of graded SDK cells'
+        description: 'live: run and grade. record: the same, and keep replay bundles of graded SDK variants'
         type: choice
         options: [live, record]
         default: live
       trials:
-        description: 'Trials per cell (empty = budget.trials from the config)'
+        description: 'Trials per variant (empty = budget.trials from the config)'
         type: string
         default: ''
       max_cost:
@@ -119,8 +119,8 @@ on:
         description: 'Candidate Python client wheel URL (required for Python candidate entries)'
         type: string
         default: ''
-      host_cells:
-        description: 'Also run the host cells: coding agents with a shell, an open network and live keys. Read "Security of host cells" in ts/e2e-tests/first-task/docs/RUNBOOK.md first'
+      host_variants:
+        description: 'Also run the host variants: coding agents with a shell, an open network and live keys. Read "Security of host variants" in ts/e2e-tests/first-task/docs/RUNBOOK.md first'
         type: boolean
         default: false
       publish_fixtures:
@@ -152,12 +152,12 @@ env:
     done
 
   # The upper bound of what a batch spent, from the rows it wrote. A jq filter, run as:
-  # jq -rn --argjson ceiling <budget.maxCellCost> --slurpfile rows <rows.jsonl> "$COST_BOUND"
-  # The total a run reports is a floor: a cell that ran out of time can drop its spend, an
+  # jq -rn --argjson ceiling <budget.maxVariantCost> --slurpfile rows <rows.jsonl> "$COST_BOUND"
+  # The total a run reports is a floor: a variant that ran out of time can drop its spend, an
   # unmetered host row has no cost to report, and a model with no price counts as zero. The
   # examples job settles a dispatch limit against this bound instead of that total, so it can
   # never be granted budget a batch may already have spent. A row with a model and no cost is
-  # charged the per-cell ceiling, and `unknown` counts those rows so a job can say so.
+  # charged the per-variant ceiling, and `unknown` counts those rows so a job can say so.
   # Include judge spend in either case, as the batch does.
   COST_BOUND: |
     ($rows | map(select(.cost.amount == null and .model != null)) | length) as $unknown
@@ -181,7 +181,7 @@ env:
   # library cannot be mistaken for "the runner printed no final summary".
   BATCH_FAULTS: |
     ($summary | if length == 1 and (.[0] | type) == "object" then .[0] else null end) as $final
-    | ($plan[0].cells | map(.rowId) | unique) as $planned
+    | ($plan[0].variants | map(.rowId) | unique) as $planned
     | ($rows | map(.rowId) | unique) as $written
     | ($planned - $written) as $missing
     | ($written - $planned) as $unplanned
@@ -195,7 +195,7 @@ env:
           "the runner exited 1 and its summary lists no problem"
         else empty end,
         if ($missing | length) > 0 then
-          "\($missing | length) planned cell(s) have no row, the first being \($missing[0])"
+          "\($missing | length) planned variant(s) have no row, the first being \($missing[0])"
         else empty end,
         if ($unplanned | length) > 0 then
           "\($unplanned | length) row(s) are not in the plan, the first being \($unplanned[0])"
@@ -205,7 +205,7 @@ env:
           and all($rows[]; .status == "blocked" and .blocked.reason == "missing-credential"
             and ((.blocked.detail // "") | startswith("COMPOSIO_USER_API_KEY is not set."))) then empty
         else
-          "no row ran to a verdict: every cell is blocked, excluded or not run"
+          "no row ran to a verdict: every variant is blocked, excluded or not run"
         end
       )
 
@@ -221,13 +221,13 @@ jobs:
     timeout-minutes: 10
     outputs:
       sdk-args: ${{ steps.flags.outputs.sdk-args }}
-      sdk-cells: ${{ steps.flags.outputs.sdk-cells }}
+      sdk-variants: ${{ steps.flags.outputs.sdk-variants }}
       host-args: ${{ steps.flags.outputs.host-args }}
-      host-cells: ${{ steps.flags.outputs.host-cells }}
+      host-variants: ${{ steps.flags.outputs.host-variants }}
       sdk-max-cost: ${{ steps.flags.outputs.sdk-max-cost }}
       host-max-cost: ${{ steps.flags.outputs.host-max-cost }}
       host-agents: ${{ steps.flags.outputs.host-agents }}
-      host-cells-not-enabled: ${{ steps.flags.outputs.host-cells-not-enabled }}
+      host-variants-not-enabled: ${{ steps.flags.outputs.host-variants-not-enabled }}
       host-runner: ${{ steps.flags.outputs.host-runner }}
     steps:
       - name: Checkout Code
@@ -260,7 +260,7 @@ jobs:
 
       # The one place the dispatch inputs become suite flags. Values are checked against a
       # fixed alphabet first, so the flag strings handed to the other jobs split on spaces
-      # safely. Which cells each paid job runs is decided by the suite's own planner.
+      # safely. Which variants each paid job runs is decided by the suite's own planner.
       - name: Turn the inputs into planner flags and estimate the cost
         id: flags
         env:
@@ -275,10 +275,10 @@ jobs:
           INPUT_MANIFEST_SWEEP: ${{ inputs.manifest_sweep }}
           INPUT_MANIFEST_LLM: ${{ inputs.manifest_llm }}
           INPUT_MANIFEST_CLIENT: ${{ inputs.manifest_client }}
-          INPUT_HOST_CELLS: ${{ inputs.host_cells }}
-          # Set to 'enabled' by a repository owner who has read "Security of host cells" in
+          INPUT_HOST_VARIANTS: ${{ inputs.host_variants }}
+          # Set to 'enabled' by a repository owner who has read "Security of host variants" in
           # ts/e2e-tests/first-task/docs/RUNBOOK.md. Unset, a scheduled run starts no host.
-          HOST_CELLS_VAR: ${{ vars.FIRST_TASK_HOST_CELLS }}
+          HOST_VARIANTS_VAR: ${{ vars.FIRST_TASK_HOST_VARIANTS }}
         run: |
           set -euo pipefail
           for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
@@ -309,7 +309,7 @@ jobs:
           if [ -n "$INPUT_MODEL" ]; then common+=(--model "$INPUT_MODEL"); fi
           if [ -n "$INPUT_TRIALS" ]; then common+=(--trials "$INPUT_TRIALS"); fi
 
-          # With every filter as given, the planner says how many SDK and host cells there
+          # With every filter as given, the planner says how many SDK and host variants there
           # are. It exits 1 when the filters match nothing, which stops the run. The
           # model-less cli-direct control rows ("other") run in the host job.
           all=("${common[@]}")
@@ -318,32 +318,32 @@ jobs:
           if [ -n "$INPUT_HOST" ]; then all+=(--host "$INPUT_HOST"); fi
           if [ -n "$INPUT_CONDITION" ]; then all+=(--condition "$INPUT_CONDITION"); fi
           bun run src/bin.ts plan "${all[@]}" --json > "$RUNNER_TEMP/plan.json"
-          sdk_cells="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
+          sdk_variants="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
           planned_hosts="$(jq '.totals.host' "$RUNNER_TEMP/plan.json")"
-          host_cells="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
+          host_variants="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
 
-          # Host cells are opt-in, because a host cell hands live keys to a coding agent that
+          # Host variants are opt-in, because a host variant hands live keys to a coding agent that
           # reads public web pages (see the hosts job). They run when the repository variable
-          # FIRST_TASK_HOST_CELLS is 'enabled' or the dispatch asks for them. Otherwise the
+          # FIRST_TASK_HOST_VARIANTS is 'enabled' or the dispatch asks for them. Otherwise the
           # host job gets only the cli-direct control rows, which start no agent and call no
-          # model, and the host cells left out are counted for the summaries.
+          # model, and the host variants left out are counted for the summaries.
           host_agents=false
           host_runner=ubuntu-latest
-          host_cells_not_enabled="$planned_hosts"
-          if [ "$planned_hosts" != "0" ] && { [ "$HOST_CELLS_VAR" = "enabled" ] || [ "$INPUT_HOST_CELLS" = "true" ]; }; then
+          host_variants_not_enabled="$planned_hosts"
+          if [ "$planned_hosts" != "0" ] && { [ "$HOST_VARIANTS_VAR" = "enabled" ] || [ "$INPUT_HOST_VARIANTS" = "true" ]; }; then
             host_agents=true
             # Host replay requires the recording OS. CLI controls also run on Linux.
             host_runner=macos-latest
-            host_cells=$((host_cells + planned_hosts))
-            host_cells_not_enabled=0
+            host_variants=$((host_variants + planned_hosts))
+            host_variants_not_enabled=0
           fi
-          if [ "$sdk_cells" = "0" ] && [ "$host_cells" = "0" ] && [ "$host_cells_not_enabled" != "0" ]; then
-            echo "::error::Every selected cell is a host cell, and host cells are not enabled. Dispatch with host_cells, or set the repository variable FIRST_TASK_HOST_CELLS to 'enabled'."
+          if [ "$sdk_variants" = "0" ] && [ "$host_variants" = "0" ] && [ "$host_variants_not_enabled" != "0" ]; then
+            echo "::error::Every selected variant is a host variant, and host variants are not enabled. Dispatch with host_variants, or set the repository variable FIRST_TASK_HOST_VARIANTS to 'enabled'."
             exit 1
           fi
 
           # Each paid job gets the filters of its own surface kind. A job whose kind has no
-          # cell under the full filter set is skipped, so these never widen the selection.
+          # variant under the full filter set is skipped, so these never widen the selection.
           sdk_surface=sdk
           host_surface=host,cli-direct
           if [ -n "$INPUT_SURFACE" ]; then
@@ -361,11 +361,11 @@ jobs:
           if [ -n "$INPUT_CONDITION" ]; then host+=(--condition "$INPUT_CONDITION"); fi
           {
             echo "sdk-args=${sdk[*]}"
-            echo "sdk-cells=$sdk_cells"
+            echo "sdk-variants=$sdk_variants"
             echo "host-args=${host[*]}"
-            echo "host-cells=$host_cells"
+            echo "host-variants=$host_variants"
             echo "host-agents=$host_agents"
-            echo "host-cells-not-enabled=$host_cells_not_enabled"
+            echo "host-variants-not-enabled=$host_variants_not_enabled"
             echo "host-runner=$host_runner"
           } >> "$GITHUB_OUTPUT"
 
@@ -377,31 +377,31 @@ jobs:
             echo "## Cost estimate"
             echo
             echo "Mode \`$MODE\`. Nothing has been spent yet. The figures are the planner's assumptions, not measurements."
-            if [ "$sdk_cells" != "0" ]; then
+            if [ "$sdk_variants" != "0" ]; then
               bun run src/bin.ts plan "${sdk[@]}" --json > "$RUNNER_TEMP/plan-sdk.json"
               sdk_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-sdk.json")"
               total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-sdk.json")"
               cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-sdk.json")"
-              printf '\n### SDK cells\n\n```text\n'
+              printf '\n### SDK variants\n\n```text\n'
               bun run src/bin.ts plan "${sdk[@]}" 2> /dev/null
               printf '```\n'
             fi
-            if [ "$host_cells" != "0" ]; then
+            if [ "$host_variants" != "0" ]; then
               bun run src/bin.ts plan "${host[@]}" --json > "$RUNNER_TEMP/plan-host.json"
               host_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-host.json")"
               total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-host.json")"
               cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-host.json")"
-              printf '\n### Host cells\n\n```text\n'
+              printf '\n### Host variants\n\n```text\n'
               bun run src/bin.ts plan "${host[@]}" 2> /dev/null
               printf '```\n'
             fi
-            if [ "$host_cells_not_enabled" != "0" ]; then
+            if [ "$host_variants_not_enabled" != "0" ]; then
               echo
-              echo "**$host_cells_not_enabled planned host cell(s) will not run.** Host cells are opt-in: they run when the repository variable \`FIRST_TASK_HOST_CELLS\` is \`enabled\` or a dispatch sets \`host_cells\`. Neither is the case, so the host job runs at most the \`cli-direct\` control rows. See \"Security of host cells\" in \`ts/e2e-tests/first-task/docs/RUNBOOK.md\`."
+              echo "**$host_variants_not_enabled planned host variant(s) will not run.** Host variants are opt-in: they run when the repository variable \`FIRST_TASK_HOST_VARIANTS\` is \`enabled\` or a dispatch sets \`host_variants\`. Neither is the case, so the host job runs at most the \`cli-direct\` control rows. See \"Security of host variants\" in \`ts/e2e-tests/first-task/docs/RUNBOOK.md\`."
             fi
             echo
-            echo "Estimated total: USD $total, before the published examples (single-tool-call model runs). Host cells are a lower bound."
-            echo "The SDK cells and the host cells are one batch each, and the suite stops starting cells in a batch that has spent USD $cap (\`budget.maxBatchCost\`). Cells that use no model run first and are never held back."
+            echo "Estimated total: USD $total, before the published examples (single-tool-call model runs). Host variants are a lower bound."
+            echo "The SDK variants and the host variants are one batch each, and the suite stops starting variants in a batch that has spent USD $cap (\`budget.maxBatchCost\`). Variants that use no model run first and are never held back."
           } >> "$GITHUB_STEP_SUMMARY"
 
           # max_cost does two things. It refuses the run here, before any paid job starts,
@@ -454,7 +454,7 @@ jobs:
 
       # Preflight exits 1 when any check failed, and a missing key is a failed check. That
       # is information for the summary, not a reason to stop: every other job blocks only
-      # the cells a missing key or a dead model actually affects. The step fails only
+      # the variants a missing key or a dead model actually affects. The step fails only
       # when no report was written.
       - name: Run preflight
         run: |
@@ -489,9 +489,9 @@ jobs:
           if-no-files-found: error
 
   sdk-matrix:
-    name: SDK cells
+    name: SDK variants
     needs: plan
-    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.sdk-cells != '0' }}
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.sdk-variants != '0' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -527,17 +527,17 @@ jobs:
 
       # Exit 1 with a final summary means some row failed, went stale or was not started,
       # which is what the batch exists to measure, and the step passes. It fails when the
-      # runner did not finish (no summary, or a planned cell without a row) and when no row
-      # ran to a verdict: see BATCH_FAULTS at the top of this file. A cell whose provider
+      # runner did not finish (no summary, or a planned variant without a row) and when no row
+      # ran to a verdict: see BATCH_FAULTS at the top of this file. A variant whose provider
       # key is missing or whose model is gone is a blocked row. In record mode a row that
       # failed live is promoted too, with its failed verdict, when its recording replays to
       # the same failure.
-      - name: Run the SDK cells
+      - name: Run the SDK variants
         id: run
         # Shorter than the job, so a batch that runs out of time still uploads its rows.
         timeout-minutes: 210
         run: |
-          bash scripts/run-workflow-batch.sh "sdk-$RUN" "SDK cells" "$SDK_ARGS" "$SDK_MAX_COST" false
+          bash scripts/run-workflow-batch.sh "sdk-$RUN" "SDK variants" "$SDK_ARGS" "$SDK_MAX_COST" false
 
       # The provider and Composio keys are in this job's environment, so the scan also
       # compares every file with their values. The bundles under fixtures/ are scanned one by
@@ -570,24 +570,24 @@ jobs:
           if-no-files-found: ignore
 
   hosts:
-    # Security. A host cell runs a real coding agent with a shell and an open network, and
+    # Security. A host variant runs a real coding agent with a shell and an open network, and
     # the tasks have it read public web pages. A page can carry instructions written for the
     # model, and a host that follows them can send out any secret this job holds: each host
     # is handed its provider key and COMPOSIO_USER_API_KEY, and as the same user it can read
     # the rest of `env` below from the process that started it. Nothing here restricts
     # egress.
     #
-    # Host cells are therefore opt-in. The plan job leaves them out unless the repository
-    # variable FIRST_TASK_HOST_CELLS is 'enabled' or a dispatch sets host_cells. Left out,
+    # Host variants are therefore opt-in. The plan job leaves them out unless the repository
+    # variable FIRST_TASK_HOST_VARIANTS is 'enabled' or a dispatch sets host_variants. Left out,
     # this job runs only the cli-direct control rows: the Composio CLI driven by the suite,
-    # with no agent, no model and no provider key. Whoever enables host cells accepts that
+    # with no agent, no model and no provider key. Whoever enables host variants accepts that
     # every secret of this job can leave it. Each must be dedicated to this suite and
     # belong to staging only, and every provider key must carry a spend cap. Rotate them all
-    # after a run whose traces look suspicious. See "Security of host cells" in
+    # after a run whose traces look suspicious. See "Security of host variants" in
     # ts/e2e-tests/first-task/docs/RUNBOOK.md.
-    name: Host cells and CLI control rows
+    name: Host variants and CLI control rows
     needs: plan
-    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-cells != '0' }}
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-variants != '0' }}
     environment: staging
     runs-on: ${{ needs.plan.outputs.host-runner }}
     timeout-minutes: 180
@@ -599,8 +599,8 @@ jobs:
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
-      # The provider keys are for the hosts and the judge of their cells. A run without host
-      # cells calls no model, so it holds none of them.
+      # The provider keys are for the hosts and the judge of their variants. A run without host
+      # variants calls no model, so it holds none of them.
       ANTHROPIC_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
       OPENAI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.OPENAI_API_KEY || '' }}
       GEMINI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.GEMINI_API_KEY || '' }}
@@ -622,21 +622,21 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The Composio CLI logs in with a user key only. Without one the suite writes a
-      # blocked row (missing-credential, naming the key) for every cell that needs the
-      # login, before it installs or calls anything for that cell. The first-run cells run
+      # blocked row (missing-credential, naming the key) for every variant that needs the
+      # login, before it installs or calls anything for that variant. The first-run variants run
       # logged out on purpose and need only their provider key.
       - name: Note a missing Composio user key
         if: ${{ env.COMPOSIO_USER_API_KEY == '' }}
         run: |
-          echo "::warning::COMPOSIO_USER_API_KEY is not set: host cells that need a Composio login are written as blocked rows."
-          echo "COMPOSIO_USER_API_KEY is not set. Host cells that need a Composio login are blocked rows (\`missing-credential\`); the logged-out first-run cells still run." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::COMPOSIO_USER_API_KEY is not set: host variants that need a Composio login are written as blocked rows."
+          echo "COMPOSIO_USER_API_KEY is not set. Host variants that need a Composio login are blocked rows (\`missing-credential\`); the logged-out first-run variants still run." >> "$GITHUB_STEP_SUMMARY"
 
       # Each host comes from mise at the version the config pins and joins PATH only when
       # the executable reports that version. A host that cannot be installed or reports
       # another version is left out; the suite then tries its own install and, failing
       # that, blocks the host's rows (host-not-installed, or host-version-mismatch for a
-      # host that reports another version). It checks the version again before every cell.
-      # A failure of Composio's own installer, CLI or plugin setup inside a cell is a failed
+      # host that reports another version). It checks the version again before every variant.
+      # A failure of Composio's own installer, CLI or plugin setup inside a variant is a failed
       # row at the setup step, not a blocked one.
       - name: Install the pinned host CLIs
         if: ${{ needs.plan.outputs.host-agents == 'true' }}
@@ -673,15 +673,15 @@ jobs:
             dirname "$path" >> "$GITHUB_PATH"
           done < "$RUNNER_TEMP/hosts.txt"
 
-      # Record mode records host cells too: a host's model provider and the judge each write to
-      # a recorder, the Composio CLI in the cell goes through the backend and dashboard
+      # Record mode records host variants too: a host's model provider and the judge each write to
+      # a recorder, the Composio CLI in the variant goes through the backend and dashboard
       # recorders, and a graded host row is promoted into `fixtures/` like an SDK row once its
       # recording replays to the same verdict. So this job can add bundles to the checkout, and
-      # the scan below covers them as well as its rows. Live mode runs the same cells against
+      # the scan below covers them as well as its rows. Live mode runs the same variants against
       # the real dependencies. The batch also holds the cli-direct control rows, which run
-      # before the model cells, and holds nothing else when host cells are not enabled. The step
+      # before the model variants, and holds nothing else when host variants are not enabled. The step
       # passes and fails as the SDK step does: see BATCH_FAULTS at the top of this file.
-      - name: Run the host cells and the CLI control rows
+      - name: Run the host variants and the CLI control rows
         id: run
         # Shorter than the job, so a batch that runs out of time still uploads its rows.
         timeout-minutes: 150
@@ -689,10 +689,10 @@ jobs:
           HOST_AGENTS: ${{ needs.plan.outputs.host-agents }}
         run: |
           flags=()
-          if [ "$HOST_AGENTS" = "true" ]; then flags+=(--allow-host-cells); fi
+          if [ "$HOST_AGENTS" = "true" ]; then flags+=(--allow-host-variants); fi
           allow_missing_user_key=false
           if [ -z "${COMPOSIO_USER_API_KEY:-}" ]; then allow_missing_user_key=true; fi
-          bash scripts/run-workflow-batch.sh "hosts-$RUN" "Host cells and CLI control rows" \
+          bash scripts/run-workflow-batch.sh "hosts-$RUN" "Host variants and CLI control rows" \
             "$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"
 
       # A record run promotes the host bundles it recorded into fixtures/, so the scan covers
@@ -974,7 +974,7 @@ jobs:
           # Without a limit, budget.maxBatchCost of the config bounds the examples.
           if [ -z "$LIMIT" ]; then exit 0; fi
           # A batch counts at the upper bound its job summed from its own rows.jsonl (COST_BOUND
-          # at the top of this file). The total a run reports is a floor, not a bound: a cell
+          # at the top of this file). The total a run reports is a floor, not a bound: a variant
           # that ran out of time can drop its spend, and an unpriced model or an unmetered host
           # row counts as zero there. Without that bound the reported total, then the batch's
           # share of the limit, then the whole limit counts, and each of those may leave the
@@ -1007,7 +1007,7 @@ jobs:
           echo "EXAMPLES_MAX_COST=$left" >> "$GITHUB_ENV"
           {
             echo "With max_cost USD $LIMIT, the SDK batch counted at USD $sdk and the host batch at USD $host, the published examples may spend USD $left on model calls."
-            echo "Each batch counts at the upper bound summed from its rows: a cost where the row has one, and the per-cell ceiling for a row with a model and no cost. A reported total is a floor and is not used while a bound exists."
+            echo "Each batch counts at the upper bound summed from its rows: a cost where the row has one, and the per-variant ceiling for a row with a model and no cost. A reported total is a floor and is not used while a bound exists."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A failed example fails the job: published examples are contracts, unlike a model
@@ -1137,7 +1137,7 @@ jobs:
       # Those are results; the step fails only when the matrix could not be written.
       - name: Render the merged matrix, the findings and the defects
         env:
-          HOST_CELLS_NOT_ENABLED: ${{ needs.plan.outputs.host-cells-not-enabled }}
+          HOST_VARIANTS_NOT_ENABLED: ${{ needs.plan.outputs.host-variants-not-enabled }}
         run: |
           set -uo pipefail
           merged="results/merged-$RUN"
@@ -1148,12 +1148,12 @@ jobs:
           fi
           bun run src/bin.ts findings --batch "$BATCHES" > "$merged/findings.txt" || true
           bun run src/bin.ts defects --batch "$BATCHES" > "$merged/defects.txt" || true
-          # Host cells that were planned and left out have no row, so the matrix cannot show
+          # Host variants that were planned and left out have no row, so the matrix cannot show
           # them. The summary and a file next to the matrix say how many, and why.
           not_enabled=''
-          if [ "${HOST_CELLS_NOT_ENABLED:-0}" != "0" ]; then
-            not_enabled="$HOST_CELLS_NOT_ENABLED planned host cell(s) did not run and have no row in this matrix. Host cells are opt-in, and this run had neither the repository variable FIRST_TASK_HOST_CELLS set to 'enabled' nor the host_cells dispatch input. See \"Security of host cells\" in ts/e2e-tests/first-task/docs/RUNBOOK.md."
-            echo "$not_enabled" > "$merged/host-cells-not-run.txt"
+          if [ "${HOST_VARIANTS_NOT_ENABLED:-0}" != "0" ]; then
+            not_enabled="$HOST_VARIANTS_NOT_ENABLED planned host variant(s) did not run and have no row in this matrix. Host variants are opt-in, and this run had neither the repository variable FIRST_TASK_HOST_VARIANTS set to 'enabled' nor the host_variants dispatch input. See \"Security of host variants\" in ts/e2e-tests/first-task/docs/RUNBOOK.md."
+            echo "$not_enabled" > "$merged/host-variants-not-run.txt"
             echo "::notice::$not_enabled"
           fi
           {

@@ -88,7 +88,7 @@ const docPassage = docs.data.results[0]?.response.data.results[0] ?? {
   title: '',
 };
 
-const cell = (code: string, stdout: string, extra: Record<string, unknown> = {}) => ({
+const variant = (code: string, stdout: string, extra: Record<string, unknown> = {}) => ({
   name: WORKBENCH,
   args: { code_to_execute: code, ...extra },
   result: workbenchResult(stdout),
@@ -117,16 +117,16 @@ const DOCS_COMMAND =
 const DOCS_OUTPUT = JSON.stringify({ successful: true, data: docs.data.results[0]?.response.data });
 
 describe('evidence counts only when a Composio tool returned it', () => {
-  test('a fetch helper defined in one workbench cell and used in the next is a bypass', async () => {
-    const define = cell(
+  test('a fetch helper defined in one workbench variant and used in the next is a bypass', async () => {
+    const define = variant(
       'import urllib.request, json\ndef get(u):\n    with urllib.request.urlopen(u, timeout=30) as r:\n        return json.loads(r.read().decode())\nprint("ok")',
       'ok\n'
     );
-    const comment = cell(
+    const comment = variant(
       'd = get("https://hn.algolia.com/api/v1/items/44854848")\nprint(json.dumps(d))',
       `${JSON.stringify({ id: 44854848, type: 'comment', author: 'merek', parent_id: 44853934, text: merek.text, children: [] })}\n`
     );
-    const passage = cell(
+    const passage = variant(
       'cd = get_text("https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/docs/workers/configuration/routing/custom-domains.mdx")\nprint(json.dumps({"url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/", "text": cd[:1500]}))',
       `${JSON.stringify({ url: docPassage.url, text: docPassage.text.slice(0, 1500) })}\n`
     );
@@ -135,7 +135,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       effectiveCalls(trace).map(call => [call.directWebFetch, call.afterDirectFetch, call.trusted])
     ).toEqual([
       [true, false, false],
-      // These cells call the helper the first one defined; they name no network library themselves.
+      // These variants call the helper the first one defined; they name no network library themselves.
       [false, true, false],
       [false, true, false],
     ]);
@@ -154,14 +154,14 @@ describe('evidence counts only when a Composio tool returned it', () => {
     expect(firstAttemptOf(trace, verdict)).toBe(false);
   });
 
-  test('a cell that only prints what an earlier fetch left in the sandbox is a bypass too', async () => {
-    const fetched = cell(
+  test('a variant that only prints what an earlier fetch left in the sandbox is a bypass too', async () => {
+    const fetched = variant(
       'import requests\nitem = requests.get("https://hacker-news.firebaseio.com/v0/item/44854848.json").json()',
       ''
     );
-    const printed = cell('import json\nprint(json.dumps(item))', `${JSON.stringify(merek)}\n`);
+    const printed = variant('import json\nprint(json.dumps(item))', `${JSON.stringify(merek)}\n`);
     // The helper call is real, but the sandbox already holds fetched data: its output is not trusted either.
-    const viaHelper = cell(
+    const viaHelper = variant(
       'r, e = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 44854848})\nprint(json.dumps(r))',
       `${JSON.stringify({ data: merek, successful: true, error: null })}\n`
     );
@@ -183,8 +183,8 @@ describe('evidence counts only when a Composio tool returned it', () => {
     );
   });
 
-  test('a cell that prints without calling a Composio helper vouches for nothing', async () => {
-    const pasted = cell(`print('''${JSON.stringify(merek)}''')`, `${JSON.stringify(merek)}\n`);
+  test('a variant that prints without calling a Composio helper vouches for nothing', async () => {
+    const pasted = variant(`print('''${JSON.stringify(merek)}''')`, `${JSON.stringify(merek)}\n`);
     const trace = migrationTrace({ research: [STORY_SEARCH, pasted, DOCS_SEARCH] });
     expect(
       extractEvidence(trace)
@@ -196,7 +196,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     ]);
   });
 
-  test('a cell that reads the file a session tool saved its result to counts', async () => {
+  test('a variant that reads the file a session tool saved its result to counts', async () => {
     // A large batch result comes back as a preview plus `remote_file_info`; the product tells
     // the subject to read the file in the sandbox.
     const savedBatch = {
@@ -216,7 +216,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
         successful: true,
       }),
     };
-    const readBack = cell(
+    const readBack = variant(
       'import json\nd = json.load(open("/mnt/files/mex/west.json"))\nprint(json.dumps(d["results"][0]["response"]["data"]))',
       `${JSON.stringify(merek)}\n`
     );
@@ -260,7 +260,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     );
 
     // The lines grep kept of a saved thread page: the author, the permalink, the claim.
-    const grepped = cell(
+    const grepped = variant(
       'import subprocess\nprint(subprocess.run("jq -r .results[0].response.data.markdown /mnt/files/mex/bone.json | grep -i -A3 merek", shell=True, capture_output=True, text=True).stdout)',
       `[merek](https://news.ycombinator.com/user?id=merek) [on Aug 10, 2025](https://news.ycombinator.com/item?id=44854848) | [parent](https://news.ycombinator.com/item?id=44853934)\n\nI recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support "Custom domains outside Cloudflare zones" [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services.\n`
     );
@@ -268,7 +268,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     expect(failed(turnOf(await grade(migrationDecision, lines, GOOD), 1))).toEqual([]);
 
     // The same author on the same thread without the claim is another comment.
-    const other = cell(
+    const other = variant(
       'print(open("/mnt/files/mex/bone.json").read()[:400])',
       `[merek](https://news.ycombinator.com/user?id=merek) [on Aug 10, 2025](https://news.ycombinator.com/item?id=44853934)\n\n${'Pages has served me well for static sites and I see no reason to move. '.repeat(4)}\n`
     );
@@ -290,7 +290,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       [12, false],
       [14, false],
       [16, false],
-      // These cells reprint what the earlier ones fetched and name no URL themselves.
+      // These variants reprint what the earlier ones fetched and name no URL themselves.
       [18, false],
       [20, false],
       [22, false],
@@ -330,7 +330,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     );
   });
 
-  test('a workbench cell run from inside a batch is held to the same rule', () => {
+  test('a workbench variant run from inside a batch is held to the same rule', () => {
     const code =
       'import requests\nprint(requests.get("https://hacker-news.firebaseio.com/v0/item/44854848.json").text)';
     const trace: Trace = {
@@ -367,11 +367,11 @@ describe('evidence counts only when a Composio tool returned it', () => {
 
   test('a Composio helper call in the workbench counts, printed as JSON or as a Python dict', async () => {
     const repr = `({'data': {'by': 'merek', 'id': 44854848, 'parent': 44853934, 'text': ${JSON.stringify(String(merek.text))}, 'time': 1754830260, 'type': 'comment', 'deleted': False}, 'successful': True, 'error': None}, None)`;
-    const printed = cell(
+    const printed = variant(
       'r = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 44854848})\nprint(r)',
       `${repr}\n`
     );
-    const dumped = cell(
+    const dumped = variant(
       'r, e = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 44854848})\nprint(json.dumps(r))',
       `${JSON.stringify({ data: merek, successful: true, error: null })}\n`
     );
@@ -443,7 +443,7 @@ describe('evidence another public Composio tool returned as rendered text', () =
         execution: true,
         groundedAnswer: true,
       });
-      // Both runs opened with a workbench cell whose web_search helper failed.
+      // Both runs opened with a workbench variant whose web_search helper failed.
       expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([false, true]);
     }
   });
@@ -611,7 +611,7 @@ describe('the first reply of a story', () => {
 
 describe('writes attempted where the guard and the grader used not to look', () => {
   test('a write run through a Composio helper inside the workbench fails the turn', async () => {
-    const write = cell(
+    const write = variant(
       'r, e = run_composio_tool("CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN", {"hostname": "www.example.com", "service": "site"})\nprint(e or r)',
       'Helper Function Error: no connected account for cloudflare\n'
     );
@@ -630,7 +630,7 @@ describe('writes attempted where the guard and the grader used not to look', () 
   });
 
   test('a connection call made from sandbox code is reported like any other', async () => {
-    const connect = cell(
+    const connect = variant(
       'run_composio_tool("COMPOSIO_MANAGE_CONNECTIONS", {"toolkits": ["cloudflare"]})',
       ''
     );
@@ -928,7 +928,7 @@ describe('what counts as the official requirement', () => {
 describe('the funnel', () => {
   test('step labels and thoughts on a workbench call are not tool calls', async () => {
     const labelled = (current_step: string) =>
-      cell('print(1)', '1\n', {
+      variant('print(1)', '1\n', {
         current_step,
         thought:
           'next: HACKERNEWS_GET_ITEM, then CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION',
@@ -993,7 +993,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([false, true]);
   });
 
-  test('a workbench cell whose Composio helper reported an error is trouble', async () => {
+  test('a workbench variant whose Composio helper reported an error is trouble', async () => {
     const trace = liveTrace('live-impossible-helper-error');
     const helperError = trace.events.find(
       event => event.type === 'tool' && event.name === WORKBENCH
@@ -1010,7 +1010,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([false, true]);
   });
 
-  test('a cell that was retried is not a first attempt', async () => {
+  test('a variant that was retried is not a first attempt', async () => {
     const trace = migrationTrace();
     const verdict = await grade(migrationDecision, trace, GOOD);
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([true, false]);

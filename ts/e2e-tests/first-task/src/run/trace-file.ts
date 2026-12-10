@@ -3,14 +3,14 @@ import { Effect, FileSystem, Path, Result, Schema } from 'effect';
 import type { CaseVerdict } from '../case';
 import type { FirstTaskCase } from '../cases/types';
 import { Trace, type ToolDefinition } from '../domain';
-import type { PlannedCell } from '../plan';
+import type { PlannedVariant } from '../plan';
 import { assertClean, scrubJson, type UncleanError } from '../scan/index';
 import type { BatchContext } from './context';
 
 export const TRACES_DIR = 'traces';
 
 export interface TraceFileInput {
-  readonly cell: PlannedCell;
+  readonly variant: PlannedVariant;
   readonly kase: FirstTaskCase;
   readonly context: BatchContext;
   readonly caseSourceHash: string;
@@ -32,12 +32,12 @@ export const writeTraceFile = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const { cell, context } = input;
-    const reference = `${TRACES_DIR}/${cell.rowId}.json`;
-    const file = path.join(context.resultsRoot, context.batchId, TRACES_DIR, `${cell.rowId}.json`);
+    const { variant, context } = input;
+    const reference = `${TRACES_DIR}/${variant.rowId}.json`;
+    const file = path.join(context.resultsRoot, context.batchId, TRACES_DIR, `${variant.rowId}.json`);
     const text = `${JSON.stringify(
       scrubJson({
-        rowId: cell.rowId,
+        rowId: variant.rowId,
         batchId: context.batchId,
         mode: context.mode,
         repoSha: context.repoSha,
@@ -47,8 +47,8 @@ export const writeTraceFile = (
           sourceHash: input.caseSourceHash,
           session: input.kase.session,
         },
-        surface: cell.surface,
-        model: cell.model === null ? null : { label: cell.model.label, id: cell.model.catalogId },
+        surface: variant.surface,
+        model: variant.model === null ? null : { label: variant.model.label, id: variant.model.catalogId },
         sessionTools: (input.tools ?? []).map(tool => tool.name),
         artifacts: input.artifacts ?? {},
         trace: input.trace,

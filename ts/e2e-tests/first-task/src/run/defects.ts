@@ -73,7 +73,7 @@ export const DEFECT_REGISTRY: Readonly<Record<string, DefectRegistryEntry>> = {
     owner: 'Tool Router (sandbox tools)',
     severity: 'no-correct-answer',
     verifyBy:
-      'the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL',
+      'the subject reaches the data through a toolkit tool: no sandbox variant or shell command fetches a non-Composio URL',
   },
   answered: {
     owner: 'Agent experience (tool descriptions and prompts)',

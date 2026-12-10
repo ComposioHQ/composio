@@ -16,14 +16,14 @@ export interface ModelAvailability {
 /** True when `pi --list-models` printed a row for exactly this model of this provider. */
 export const piListsModel = (listing: string, provider: string, id: string): boolean =>
   listing.split('\n').some(line => {
-    const cells = line.trim().split(/\s+/);
-    return cells[0] === provider && cells[1] === id;
+    const variants = line.trim().split(/\s+/);
+    return variants[0] === provider && variants[1] === id;
   });
 
 export interface Probe {
   readonly layout: HostLayout;
   readonly host: HostConfig;
-  /** The cell environment, with the provider credential when one is available. */
+  /** The variant environment, with the provider credential when one is available. */
   readonly env: Readonly<Record<string, string>>;
   readonly credentialPresent: boolean;
 }

@@ -39,7 +39,7 @@ const composio: ComposioTarget = {
 beforeAll(async () => {
   scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-env-`);
   layout = {
-    cell: 'env-test',
+    variant: 'env-test',
     root: scratch,
     home: `${scratch}/home`,
     bin: `${scratch}/bin`,
@@ -64,7 +64,7 @@ afterAll(async () => {
 describe.each(HOSTS)('%s environment', host => {
   const credential = {
     name: `${host.toUpperCase()}_TEST_CREDENTIAL`,
-    value: 'cell-credential-value',
+    value: 'variant-credential-value',
   };
   const environment = () => hostEnvironment({ layout, host, credential, composio });
 
@@ -95,7 +95,7 @@ describe.each(HOSTS)('%s environment', host => {
   });
 
   test('logged in, holds exactly two secret values: the provider credential and the user key', () => {
-    const userKey = { name: 'COMPOSIO_USER_API_KEY', value: 'uak_cell-user-key-value' };
+    const userKey = { name: 'COMPOSIO_USER_API_KEY', value: 'uak_variant-user-key-value' };
     const built = hostEnvironment({ layout, host, credential, composio: { ...composio, userKey } });
     const named = Object.keys(built).filter(name => /KEY|TOKEN|SECRET|CREDENTIAL/.test(name));
     expect(named.sort()).toEqual([userKey.name, credential.name].sort());

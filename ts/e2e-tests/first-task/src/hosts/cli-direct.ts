@@ -1,6 +1,6 @@
 /**
  * The CLI control with no model in it: the operations a competent user would type, run
- * directly against an installed CLI home. A host cell that fails where this succeeds failed
+ * directly against an installed CLI home. A host variant that fails where this succeeds failed
  * because of the agent; one that fails where this fails too failed because of the CLI.
  *
  * Every flag an operation passes is first checked against the installed binary's own

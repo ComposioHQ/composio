@@ -1,5 +1,5 @@
 /**
- * Record and replay of a `cli-direct` cell: the published CLI, no model, graded on exit codes
+ * Record and replay of a `cli-direct` variant: the published CLI, no model, graded on exit codes
  * and printed output.
  *
  * The operations the control runs reach two Composio origins, and only those: the backend
@@ -9,7 +9,7 @@
  * PostHog or to the backend's failure log.
  *
  * - **Record** starts one recorder per origin, points the CLI (and its installer) at their
- *   loopback origins, runs the cell as live does, and writes `backend.cassette.json` and
+ *   loopback origins, runs the variant as live does, and writes `backend.cassette.json` and
  *   `dashboard.cassette.json`. The CLI holds the real user key: it sends it in request
  *   headers, which no cassette keeps, and both recorders also scrub it from bodies. The
  *   recording is promoted the way an SDK recording is: replayed first, and promoted only when
@@ -51,12 +51,12 @@ import {
   type CliRecorders,
 } from './cli-cassettes';
 import {
-  cliOperationOfCell,
+  cliOperationOfVariant,
   cliUserKeyOf,
   runCliDirectOperation,
-  type CliDirectCellInput,
+  type CliDirectVariantInput,
   type CliDriveServices,
-} from './cli-direct-cell';
+} from './cli-direct-variant';
 import { rowContextOf } from './context';
 import { settleRecordingWith } from './record';
 import { loadReplayBundle, promptRevisionDigestOf, REPRODUCED_ARTIFACT } from './replay';
@@ -80,42 +80,42 @@ const targetOf = (recorders: CliRecorders, userKey: string): ComposioTarget => (
   userKey: { name: firstTaskConfig.environment.userKeyEnv, value: userKey },
 });
 
-export interface CliDirectRecordInput extends CliDirectCellInput {
+export interface CliDirectRecordInput extends CliDirectVariantInput {
   /** What the recorders forward through. The real `fetch`, unless a test stands in for staging. */
   readonly upstream?: HttpClient.HttpClient;
 }
 
 /**
- * Records one control row: the cell as live runs it, with the CLI pointed at a recorder per
+ * Records one control row: the variant as live runs it, with the CLI pointed at a recorder per
  * origin, then promoted or kept as failed evidence. Never fails: the outcome is on the row.
  */
 export const recordCliDirectRow = (
   input: CliDirectRecordInput
 ): Effect.Effect<Row, never, Endpoints | CliDriveServices> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
-    const operation = cliOperationOfCell(cell, rowContext);
+    const operation = cliOperationOfVariant(variant, rowContext);
     if (Result.isFailure(operation)) return operation.failure;
-    const userKey = yield* cliUserKeyOf(cell, rowContext, operation.success);
+    const userKey = yield* cliUserKeyOf(variant, rowContext, operation.success);
     if (Result.isFailure(userKey)) return userKey.failure;
 
     const fs = yield* FileSystem.FileSystem;
     // The cassettes are written here before they become a bundle; they live only as long as
-    // this cell.
+    // this variant.
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-cli-recording-' });
     const started = yield* Effect.result(
       recordCliCassettes({
         directory,
-        rowId: cell.rowId,
-        caseId: cell.case.id,
+        rowId: variant.rowId,
+        caseId: variant.case.id,
         batchId: context.batchId,
         secrets: [userKey.success],
         upstream: input.upstream,
       })
     );
     if (Result.isFailure(started)) {
-      return blockedRow(cell, rowContext, {
+      return blockedRow(variant, rowContext, {
         reason: 'environment-unreachable',
         detail: 'the recorders could not be started',
         evidence: `start: ${started.failure.message}`,
@@ -145,7 +145,7 @@ export const recordCliDirectRow = (
       return recorded(`not assembled: ${finished.failure.message}`);
     }
     if (ran.trace === null) {
-      // Nothing was graded: the cell was blocked or did not run, as the row says.
+      // Nothing was graded: the variant was blocked or did not run, as the row says.
       return recorded(`not recorded: the live run was ${live.status}`);
     }
     const recordedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
@@ -171,7 +171,7 @@ export const recordCliDirectRow = (
     Effect.scoped,
     Effect.catch(error =>
       Effect.succeed(
-        blockedRow(input.cell, rowContextOf(input.context, input.caseSourceHash), {
+        blockedRow(input.variant, rowContextOf(input.context, input.caseSourceHash), {
           reason: 'environment-unreachable',
           detail: 'no scratch directory to record into',
           evidence: error.message,
@@ -180,22 +180,22 @@ export const recordCliDirectRow = (
     )
   );
 
-/** Reads the two cassettes the recorders wrote and assembles the recording of the cell. */
+/** Reads the two cassettes the recorders wrote and assembles the recording of the variant. */
 const cliRecordingOf = (
-  input: CliDirectCellInput,
+  input: CliDirectVariantInput,
   trace: Trace,
   verdict: Recording['verdict'],
   directory: string,
   recordedAt: string
 ): Effect.Effect<Recording, string, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     return {
       meta: {
-        rowId: cell.rowId,
-        case: { id: cell.case.id, sourceHash: input.caseSourceHash },
+        rowId: variant.rowId,
+        case: { id: variant.case.id, sourceHash: input.caseSourceHash },
         model: null,
-        surface: cell.surface,
+        surface: variant.surface,
         versions: { sdk: null, cli: firstTaskConfig.cli.releaseTag, host: null, plugin: null },
         toolSchemaDigest: null,
         promptRevisionDigest: promptRevisionDigestOf(kase),
@@ -211,7 +211,7 @@ const cliRecordingOf = (
     };
   });
 
-export interface CliDirectReplayInput extends CliDirectCellInput {
+export interface CliDirectReplayInput extends CliDirectVariantInput {
   /** False when a fresh recording is replayed only to decide whether it may be promoted. */
   readonly writeTrace: boolean;
   /** The moment bundles are aged against. */
@@ -227,17 +227,17 @@ export const replayCliDirectRow = (
   input: CliDirectReplayInput
 ): Effect.Effect<Row, never, CliDriveServices> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
-    const operation = cliOperationOfCell(cell, rowContext);
+    const operation = cliOperationOfVariant(variant, rowContext);
     if (Result.isFailure(operation)) return operation.failure;
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
     if (Result.isFailure(loaded)) return loaded.failure;
     const bundle = loaded.success;
     const { manifest } = bundle;
     if (bundle.dashboard === null) {
-      return staleRow(cell, rowContext, [
+      return staleRow(variant, rowContext, [
         `the bundle has no ${CASSETTE_FILES.dashboard}: \`composio execute\` goes through the dashboard, so a CLI recording replays only with its exchanges; record the row again`,
       ]);
     }
@@ -252,7 +252,7 @@ export const replayCliDirectRow = (
     });
     if (freshness.status === 'stale') {
       return staleRow(
-        cell,
+        variant,
         rowContext,
         freshness.reasons.map(reason => `${reason.code}: ${reason.detail}`)
       );
@@ -269,7 +269,7 @@ export const replayCliDirectRow = (
     const dependencies: Row['dependencies'] = { model: 'none', backend: 'recorded', judge: 'none' };
     const dashboard = bundle.dashboard;
     const replayed = yield* Effect.gen(function* () {
-      const replayers = yield* replayCliCassettes(cell.rowId, bundle.backend, dashboard);
+      const replayers = yield* replayCliCassettes(variant.rowId, bundle.backend, dashboard);
       const ran = yield* runCliDirectOperation(
         input,
         operation.success,
@@ -281,7 +281,7 @@ export const replayCliDirectRow = (
     if (Result.isFailure(replayed)) {
       const error: BundleError | BackendRecorderError = replayed.failure;
       return {
-        ...staleRow(cell, rowContext, []),
+        ...staleRow(variant, rowContext, []),
         status: 'failed',
         statusDetail: `the recording could not be replayed: ${error.message}`,
         artifacts: recordingFacts,

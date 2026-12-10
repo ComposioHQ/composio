@@ -1,11 +1,11 @@
 /**
- * Record and replay of a host cell: a real coding agent in a clean home with the published
- * Composio setup, run as `./host-cell` runs it live.
+ * Record and replay of a host variant: a real coding agent in a clean home with the published
+ * Composio setup, run as `./host-variant` runs it live.
  *
- * - **Record** puts a recorder in front of everything the cell reaches but its installs: one
+ * - **Record** puts a recorder in front of everything the variant reaches but its installs: one
  *   AIMock recorder for the host's model and one for the judge, which hold the real provider
  *   keys while the host holds AIMock's placeholder, and one cassette recorder for the Composio
- *   backend and one for the dashboard, as for a `cli-direct` cell. The CLI in the cell holds
+ *   backend and one for the dashboard, as for a `cli-direct` variant. The CLI in the variant holds
  *   the real user key; a cassette keeps no header and scrubs the key from bodies. The
  *   recording is promoted the way every recording is: replayed first, and promoted only when
  *   the replay uses every recorded exchange once and reaches the live verdict.
@@ -14,10 +14,10 @@
  *   gives the CLI a placeholder user key. A stale, unused or unmatched turn fails the row.
  *
  * A host builds its requests from paths, dates and IDs that differ between two runs of one
- * cell, so both AIMocks are given the host normalization (`../llm/normalize`): turns are keyed
+ * variant, so both AIMocks are given the host normalization (`../llm/normalize`): turns are keyed
  * with those taken out, the bundle stores the answers, the trace and the verdict with the
- * cell's paths as placeholders, and a replay serves each answer with its own paths put back.
- * The runner tells the normalization the cell's paths as it creates them.
+ * variant's paths as placeholders, and a replay serves each answer with its own paths put back.
+ * The runner tells the normalization the variant's paths as it creates them.
  *
  * A host bundle has the SDK layout (`../fixtures/bundle`) plus `dashboard.cassette.json` as a
  * CLI bundle has it. Its manifest names the host and CLI versions it was recorded with, and
@@ -35,7 +35,7 @@ import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
 import { aimockChannelReport, backendChannelReport, CASSETTE_FILES } from '../fixtures/reports';
 import { packageRoot } from '../hosts/home';
-import { defaultHostRunOptions, runHostCell } from '../hosts/runner';
+import { defaultHostRunOptions, runHostVariant } from '../hosts/runner';
 import {
   startRecording,
   startReplay,
@@ -66,7 +66,7 @@ import {
 } from './cli-cassettes';
 import { PLACEHOLDER_USER_KEY } from './cli-direct-recording';
 import { rowContextOf } from './context';
-import { runHostRow, type HostCellInput } from './host-cell';
+import { runHostRow, type HostVariantInput } from './host-variant';
 import { settleRecordingWith } from './record';
 import {
   hostPlatformBlock,
@@ -76,7 +76,7 @@ import {
   stageFixtureFiles,
   wireCaptureArtifact,
 } from './replay';
-import { JUDGE_COST_ARTIFACT } from './sdk-cell';
+import { JUDGE_COST_ARTIFACT } from './sdk-variant';
 
 /**
  * The row artifact that says what a host turn key does not cover: a replay serves the recorded
@@ -103,14 +103,14 @@ export type HostDriveServices =
 
 type ModelSummaries = Readonly<Record<'llm' | 'judge', RecordingSummary | null>>;
 
-/** A fresh host normalization: this machine's paths, and none of a cell's yet. */
+/** A fresh host normalization: this machine's paths, and none of a variant's yet. */
 const newNormalizer = (): HostNormalizer =>
   hostNormalizer({ packageRoot, home: process.env['HOME'] ?? null });
 
 /**
  * What the host and the judge are pointed at: a model stand-in in place of the providers, the
  * cassette stand-ins in place of staging. In record mode a provider has the placeholder
- * credential only where `real` has a key for it, so a missing key blocks the cell as live.
+ * credential only where `real` has a key for it, so a missing key blocks the variant as live.
  */
 const standIns = (params: {
   readonly mode: 'record' | 'replay';
@@ -134,17 +134,17 @@ const standIns = (params: {
 });
 
 /**
- * The cell's driver, telling `normalizer` the cell's paths and keeping the run in `ran`: a
+ * The variant's driver, telling `normalizer` the variant's paths and keeping the run in `ran`: a
  * recording needs the trace, which the row only points at.
  */
 const drivenWith = (
-  input: HostCellInput,
+  input: HostVariantInput,
   normalizer: HostNormalizer,
   ran: { current: HostRun | null }
-): typeof runHostCell => {
-  const drive = input.drive ?? runHostCell;
-  return (cell, options) =>
-    drive(cell, { ...(options ?? defaultHostRunOptions), paths: normalizer }).pipe(
+): typeof runHostVariant => {
+  const drive = input.drive ?? runHostVariant;
+  return (variant, options) =>
+    drive(variant, { ...(options ?? defaultHostRunOptions), paths: normalizer }).pipe(
       Effect.tap(run =>
         Effect.sync(() => {
           ran.current = run;
@@ -179,7 +179,7 @@ const unacceptable = (models: ModelSummaries, reports: CliRecorderReports): stri
   return failed.length === 0 ? null : failed.join('; ');
 };
 
-export interface HostRecordInput extends HostCellInput {
+export interface HostRecordInput extends HostVariantInput {
   /** What the cassette recorders forward through. The real `fetch`, unless a test stands in for staging. */
   readonly upstream?: HttpClient.HttpClient;
   /** Origins the model recorders forward to in place of the providers', for rehearsals and tests. */
@@ -187,7 +187,7 @@ export interface HostRecordInput extends HostCellInput {
 }
 
 /**
- * Records one host row: the cell as live runs it, with every model, backend and dashboard
+ * Records one host row: the variant as live runs it, with every model, backend and dashboard
  * request going through a recorder, then promoted or kept as failed evidence. Never fails:
  * the outcome is on the row.
  */
@@ -195,7 +195,7 @@ export const recordHostRow = (
   input: HostRecordInput
 ): Effect.Effect<Row, never, Endpoints | JudgeEndpoints | HostDriveServices> =>
   Effect.gen(function* () {
-    const { cell, context } = input;
+    const { variant, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const endpoints = yield* Endpoints;
     const judgeEndpoints = yield* JudgeEndpoints;
@@ -213,7 +213,7 @@ export const recordHostRow = (
     const userKey = yield* Effect.result(endpoints.composioUserKey);
 
     // The recordings are written here before they become a bundle; they live only as long as
-    // this cell, and they hold the cell's paths until the bundle is assembled.
+    // this variant, and they hold the variant's paths until the bundle is assembled.
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-host-recording-' });
     const normalizer = newNormalizer();
     const clientApiKey = localProxyKey('sk-aimock-');
@@ -232,8 +232,8 @@ export const recordHostRow = (
         judge: recordModels('judge'),
         recorders: recordCliCassettes({
           directory,
-          rowId: cell.rowId,
-          caseId: cell.case.id,
+          rowId: variant.rowId,
+          caseId: variant.case.id,
           batchId: context.batchId,
           secrets: Result.isSuccess(userKey) ? [userKey.success] : [],
           upstream: input.upstream,
@@ -241,7 +241,7 @@ export const recordHostRow = (
       })
     );
     if (Result.isFailure(started)) {
-      return blockedRow(cell, rowContext, {
+      return blockedRow(variant, rowContext, {
         reason: 'environment-unreachable',
         detail: 'the recorders could not be started',
         evidence: `start: ${started.failure.message}`,
@@ -321,7 +321,7 @@ export const recordHostRow = (
     Effect.scoped,
     Effect.catch(error =>
       Effect.succeed(
-        blockedRow(input.cell, rowContextOf(input.context, input.caseSourceHash), {
+        blockedRow(input.variant, rowContextOf(input.context, input.caseSourceHash), {
           reason: 'environment-unreachable',
           detail: 'no scratch directory to record into',
           evidence: error.message,
@@ -330,9 +330,9 @@ export const recordHostRow = (
     )
   );
 
-/** Reads what the recorders wrote into `directory` and assembles the recording of the cell. */
+/** Reads what the recorders wrote into `directory` and assembles the recording of the variant. */
 const hostRecordingOf = (params: {
-  readonly input: HostCellInput;
+  readonly input: HostVariantInput;
   readonly live: Row;
   readonly run: HostRun;
   readonly normalizer: HostNormalizer;
@@ -342,22 +342,22 @@ const hostRecordingOf = (params: {
 }): Effect.Effect<Recording, string, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const { input, live, normalizer, directory } = params;
-    const { cell, kase, context } = input;
-    const surface = cell.surface;
+    const { variant, kase, context } = input;
+    const surface = variant.surface;
     const host =
       surface.kind === 'host'
         ? firstTaskConfig.hosts.find(candidate => candidate.id === surface.host)
         : undefined;
-    if (host === undefined || cell.model === null) {
-      return yield* Effect.fail(`${cell.rowId} is not a host cell with a model`);
+    if (host === undefined || variant.model === null) {
+      return yield* Effect.fail(`${variant.rowId} is not a host variant with a model`);
     }
     return {
       meta: {
-        rowId: cell.rowId,
-        case: { id: cell.case.id, sourceHash: input.caseSourceHash },
+        rowId: variant.rowId,
+        case: { id: variant.case.id, sourceHash: input.caseSourceHash },
         model: {
-          label: cell.model.label,
-          advertisedId: cell.model.catalogId,
+          label: variant.model.label,
+          advertisedId: variant.model.catalogId,
           observedId: live.model?.observedId ?? null,
         },
         surface,
@@ -381,13 +381,13 @@ const hostRecordingOf = (params: {
       },
       backend: yield* readCliCassette(directory, 'backend'),
       dashboard: yield* readCliCassette(directory, 'dashboard'),
-      // What the host ran and printed names the cell's paths; the bundle holds placeholders.
+      // What the host ran and printed names the variant's paths; the bundle holds placeholders.
       trace: mapStrings(params.run.trace, normalizer.portable),
       verdict: mapStrings(cliRecordingVerdict(live), normalizer.portable),
     };
   });
 
-export interface HostReplayInput extends HostCellInput {
+export interface HostReplayInput extends HostVariantInput {
   /** False when a fresh recording is replayed only to decide whether it may be promoted. */
   readonly writeTrace: boolean;
   /** The moment bundles are aged against. */
@@ -404,37 +404,37 @@ export const replayHostRow = (
   input: HostReplayInput
 ): Effect.Effect<Row, never, HostDriveServices> =>
   Effect.gen(function* () {
-    const { cell, context } = input;
+    const { variant, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
-    const surface = cell.surface;
-    const model = cell.model;
+    const surface = variant.surface;
+    const model = variant.model;
     const host =
       surface.kind === 'host'
         ? firstTaskConfig.hosts.find(candidate => candidate.id === surface.host)
         : undefined;
     if (host === undefined || model === null) {
-      return yield* Effect.die(new Error(`${cell.rowId} is not a host cell with a model`));
+      return yield* Effect.die(new Error(`${variant.rowId} is not a host variant with a model`));
     }
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
     if (Result.isFailure(loaded)) return loaded.failure;
     const bundle = loaded.success;
     const { manifest } = bundle;
-    const platformBlock = hostPlatformBlock(cell, process.platform, manifest.hostPlatform);
-    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
+    const platformBlock = hostPlatformBlock(variant, process.platform, manifest.hostPlatform);
+    if (platformBlock !== null) return blockedRow(variant, rowContext, platformBlock);
     const wire = providerOf(model).wire;
     if (
       isCapturedWire(wire) &&
       bundle.present.llm.length > 0 &&
       bundle.wireCapture.llm === undefined
     ) {
-      return staleRow(cell, rowContext, [
+      return staleRow(variant, rowContext, [
         `the bundle has no ${wireCaptureBundleFile('llm')}: a recording on the ${wire} wire replays only with the provider's own response bodies; record the row again`,
       ]);
     }
     const dashboard = bundle.dashboard;
     if (dashboard === null) {
-      return staleRow(cell, rowContext, [
+      return staleRow(variant, rowContext, [
         `the bundle has no ${CASSETTE_FILES.dashboard}: a host recording replays only with the exchanges of both Composio origins; record the row again`,
       ]);
     }
@@ -450,7 +450,7 @@ export const replayHostRow = (
     });
     if (freshness.status === 'stale') {
       return staleRow(
-        cell,
+        variant,
         rowContext,
         freshness.reasons.map(reason => `${reason.code}: ${reason.detail}`)
       );
@@ -478,7 +478,7 @@ export const replayHostRow = (
         );
       const llm = yield* replayModels('llm');
       const judge = yield* replayModels('judge');
-      const recorders = yield* replayCliCassettes(cell.rowId, bundle.backend, dashboard);
+      const recorders = yield* replayCliCassettes(variant.rowId, bundle.backend, dashboard);
       const userKey = Effect.succeed(PLACEHOLDER_USER_KEY);
       const row = yield* runHostRow({
         ...input,
@@ -501,7 +501,7 @@ export const replayHostRow = (
     }).pipe(Effect.scoped, Effect.result);
     if (Result.isFailure(replayed)) {
       return {
-        ...staleRow(cell, rowContext, []),
+        ...staleRow(variant, rowContext, []),
         status: 'failed',
         statusDetail: `the recording could not be replayed: ${replayed.failure.message}`,
         artifacts: recordingFacts,
@@ -525,7 +525,7 @@ export const replayHostRow = (
     // Nothing a replay recorded ran (the host or the CLI could not be installed, say): there is
     // no verdict to compare, so the row keeps its own status and block, and the recording is
     // not exercised. That is the normal path for an unusable recording, not a mismatch: every
-    // recorded turn being unused is what "the cell never ran" looks like, and calling it a
+    // recorded turn being unused is what "the variant never ran" looks like, and calling it a
     // failed replay would report an infrastructure outage as the model failing the case. The
     // batch still goes red, because `batchProblems` treats a blocked row that has a committed
     // bundle as a problem.

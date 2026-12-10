@@ -1,5 +1,5 @@
 /**
- * Shared by the run tests: replays a committed bundle through the cell runner with no key and
+ * Shared by the run tests: replays a committed bundle through the variant runner with no key and
  * no network, and makes tampered copies of a bundle to prove the faults a replay must catch.
  */
 import { createHash } from 'node:crypto';
@@ -17,9 +17,9 @@ import {
   planMatrix,
   surfaceKey,
   type ExecutableOptions,
-  type PlannedCell,
+  type PlannedVariant,
 } from '../src/plan';
-import { RUN_CASES, runPlannedCell } from '../src/run/cells';
+import { RUN_CASES, runPlannedVariant } from '../src/run/variants';
 import type { BatchContext } from '../src/run/context';
 
 export const committedFixtures = join(packageRoot, firstTaskConfig.recording.fixturesDir);
@@ -32,11 +32,11 @@ export const committedRowIds = (): ReadonlyArray<string> =>
         .sort()
     : [];
 
-export const cellOf = (rowId: string): PlannedCell => {
+export const variantOf = (rowId: string): PlannedVariant => {
   const plan = planMatrix(describeCases(RUN_CASES).descriptors, { filters: { row: rowId } });
-  const cell = plan.cells[0];
-  if (cell === undefined) throw new Error(`${rowId} is not a planned row`);
-  return cell;
+  const variant = plan.variants[0];
+  if (variant === undefined) throw new Error(`${rowId} is not a planned row`);
+  return variant;
 };
 
 export const replayContext = (fixturesRoot: string): BatchContext => ({
@@ -59,7 +59,7 @@ export const replayRow = (
   options: ExecutableOptions = {}
 ): Promise<Row> =>
   Effect.runPromise(
-    runPlannedCell(cellOf(rowId), {
+    runPlannedVariant(variantOf(rowId), {
       context: replayContext(fixturesRoot),
       live: null,
       ...options,

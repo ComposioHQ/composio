@@ -1,5 +1,5 @@
 /**
- * The CLI control (`runCliDirect`) against a stand-in `composio` on the cell's PATH: a script
+ * The CLI control (`runCliDirect`) against a stand-in `composio` on the variant's PATH: a script
  * that answers `--help`, prints a prepared response for `execute`, and runs a `run` script with
  * an `execute` that returns a prepared result. The control's own commands run unchanged, through
  * the same shell. No key, no network.
@@ -56,7 +56,7 @@ let layout: HostLayout;
 beforeAll(async () => {
   root = await mkdtemp(`${tmpdir()}/first-task-cli-control-`);
   layout = {
-    cell: 'cli-control-test',
+    variant: 'cli-control-test',
     root,
     home: `${root}/home`,
     bin: `${root}/bin`,

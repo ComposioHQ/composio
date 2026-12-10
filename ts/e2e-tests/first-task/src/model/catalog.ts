@@ -1,5 +1,5 @@
 /**
- * What preflight asks a provider before a cell may run: is the model in the live catalog,
+ * What preflight asks a provider before a variant may run: is the model in the live catalog,
  * and does a minimal tool call come back from it. Each answer is reported as it was
  * observed. A model that is not listed is reported as not listed, with look-alikes for a
  * human to read, and is never swapped for one of them.

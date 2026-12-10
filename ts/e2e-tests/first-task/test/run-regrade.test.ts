@@ -35,7 +35,7 @@ import {
 import type { LiveVerdict, Manifest } from '../src/fixtures/manifest';
 import { packageRoot } from '../src/hosts/home';
 import { notRunRow } from '../src/rows';
-import { runCaseById } from '../src/run/cells';
+import { runCaseById } from '../src/run/variants';
 import {
   flippedChecks,
   recordedInputsProblem,
@@ -43,7 +43,7 @@ import {
   regradeBatch,
 } from '../src/run/regrade';
 import {
-  cellOf,
+  variantOf,
   committedFixtures,
   committedRowIds,
   readJson,
@@ -89,9 +89,9 @@ const traceFileOf = (batch: Batch, rowId: string): string =>
 const liveRow = (dir: string): Row => {
   const manifest = manifestOf(dir);
   const verdict = verdictOf(dir);
-  const cell = cellOf(manifest.rowId);
+  const variant = variantOf(manifest.rowId);
   return {
-    ...notRunRow(cell, {
+    ...notRunRow(variant, {
       batchId: manifest.provenance.batchId,
       startedAt: manifest.recordedAt,
       mode: 'record',
@@ -105,7 +105,7 @@ const liveRow = (dir: string): Row => {
     funnel: verdict.funnel,
     artifacts: { attempts: '1' },
     dependencies: {
-      model: cell.model === null ? 'none' : 'real',
+      model: variant.model === null ? 'none' : 'real',
       backend: 'real',
       judge: manifest.turns.judge.length === 0 ? 'none' : 'real',
     },

@@ -76,7 +76,7 @@ export interface StalePrice {
 
 /**
  * Every priced model whose `price.checkedOn` is older than `prices.maxAgeDays`, or whose date
- * cannot be read. Models without a price are not listed: their cells are already unpriced.
+ * cannot be read. Models without a price are not listed: their variants are already unpriced.
  */
 export const stalePrices = (config: FirstTaskConfig, now: Date): ReadonlyArray<StalePrice> =>
   config.models.flatMap(model => {

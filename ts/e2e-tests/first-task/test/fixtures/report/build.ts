@@ -1,7 +1,7 @@
 /**
- * Builds the report fixture: `rows.jsonl` with one row of every status, a three-trial cell,
+ * Builds the report fixture: `rows.jsonl` with one row of every status, a three-trial variant,
  * an observation-only row, a model-less row, a row blocked after it had spent money and a
- * cell the runner crashed on, and `expected.md`, the report those rows must render to.
+ * variant the runner crashed on, and `expected.md`, the report those rows must render to.
  *
  * Regenerate both with `bun run test/fixtures/report/build.ts` after an intended change to
  * the report, and read the diff of `expected.md` before committing it.
@@ -12,7 +12,7 @@ import { Effect, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import type { Row, Surface, TurnVerdict } from '../../../src/domain';
-import { planMatrix, type CaseDescriptor, type PlannedCell } from '../../../src/plan';
+import { planMatrix, type CaseDescriptor, type PlannedVariant } from '../../../src/plan';
 import { renderReport } from '../../../src/report/index';
 import { UNRESOLVED_CONFIG } from '../../unresolved-models';
 import {
@@ -87,20 +87,20 @@ const turn = (number: number, failedCheck?: { id: string; evidence: string }): T
 
 const REAL = { model: 'real', backend: 'real', judge: 'real' } as const;
 
-const executed = (cell: PlannedCell, overrides: Partial<Row>): Row => ({
-  ...notRunRow(cell, CONTEXT),
+const executed = (variant: PlannedVariant, overrides: Partial<Row>): Row => ({
+  ...notRunRow(variant, CONTEXT),
   model:
-    cell.model === null
+    variant.model === null
       ? null
       : {
-          label: cell.model.label,
-          provider: cell.model.provider,
-          requestedId: cell.model.requestedId,
-          advertisedId: cell.model.catalogId,
-          observedId: cell.model.catalogId,
+          label: variant.model.label,
+          provider: variant.model.provider,
+          requestedId: variant.model.requestedId,
+          advertisedId: variant.model.catalogId,
+          observedId: variant.model.catalogId,
         },
   dependencies: REAL,
-  traceRef: 'traces/' + cell.rowId + '.json',
+  traceRef: 'traces/' + variant.rowId + '.json',
   funnel: {
     setup: true,
     discovery: true,
@@ -115,27 +115,27 @@ const sameSurface = (a: Surface, b: Surface): boolean => JSON.stringify(a) === J
 
 /** The fixture rows, in the order a batch would have appended them. */
 export const fixtureRows = (): ReadonlyArray<Row> => {
-  const three = planMatrix([RESEARCH], { trials: 3 }).cells;
+  const three = planMatrix([RESEARCH], { trials: 3 }).variants;
   const one = planMatrix([RESEARCH, AUTH_EXAMPLE, FIRST_RUN, SEED], {
     trials: 1,
     config: UNRESOLVED_CONFIG,
-  }).cells;
+  }).variants;
   const find = (
-    cells: ReadonlyArray<PlannedCell>,
+    variants: ReadonlyArray<PlannedVariant>,
     surface: Surface,
     model: string | null,
     trial: number,
     caseId: string = surface.kind === 'example' ? AUTH_EXAMPLE.id : RESEARCH.id
-  ): PlannedCell => {
-    const cell = cells.find(
+  ): PlannedVariant => {
+    const variant = variants.find(
       candidate =>
         candidate.case.id === caseId &&
         sameSurface(candidate.surface, surface) &&
         (candidate.model?.label ?? null) === model &&
         candidate.trial === trial
     );
-    if (cell === undefined) throw new Error('the plan has no such cell');
-    return cell;
+    if (variant === undefined) throw new Error('the plan has no such variant');
+    return variant;
   };
   const typescript: Surface = { kind: 'sdk', entryPoint: 'typescript' };
   const claudePlugin: Surface = { kind: 'host', host: 'claude', condition: 'plugin' };
@@ -270,7 +270,7 @@ export const fixtureRows = (): ReadonlyArray<Row> => {
         find(one, { kind: 'host', host: 'codex', condition: 'no-plugin' }, 'gpt-6.2-sol', 1),
         CONTEXT
       ),
-      statusDetail: 'the runner itself failed on this cell: Error: scripted defect',
+      statusDetail: 'the runner itself failed on this variant: Error: scripted defect',
     },
     executed(find(one, claudePlugin, 'haiku-5.5', 1, FIRST_RUN.id), {
       // The grader's verdict stays on the row; the report shows it as observed.

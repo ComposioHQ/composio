@@ -46,7 +46,7 @@
  * AIMock would rebuild for the turn. Matching, the journal and the report are the same.
  *
  * Normalization. A recorder and a replayer given a `RequestNormalizer` (`./normalize`, for a
- * host cell) hash the system text, the last user text, each tool result and the tool
+ * host variant) hash the system text, the last user text, each tool result and the tool
  * definitions as `key` leaves them, compare an echoed answer in its `portable` form, write
  * the fixture file in that form, and serve every
  * answer in this run's `local` form. New fixture files keep only the digest of user text.
@@ -827,7 +827,7 @@ export interface RecordOptions {
   readonly upstreams?: Readonly<Partial<Record<Provider, string>>>;
   /** Name of the fixture file. */
   readonly fileName?: string;
-  /** How the turns are keyed and stored, for a host cell. Absent: as sent and as answered. */
+  /** How the turns are keyed and stored, for a host variant. Absent: as sent and as answered. */
   readonly normalizer?: RequestNormalizer;
   /** Validate each recorded answer before redaction and fixture output. */
   readonly validateResponse?: (json: string) => Effect.Effect<void, Error>;

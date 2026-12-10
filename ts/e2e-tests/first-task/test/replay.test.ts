@@ -15,7 +15,7 @@ import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
 import { checkIndex, MANIFEST_FILE } from '../src/fixtures/bundle';
 import { describeCases, planMatrix } from '../src/plan';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 import {
   batchProblems,
   committedBundleRowIds,
@@ -89,7 +89,7 @@ describe('committed replay bundles', () => {
       const saved = credentialNames.map(name => [name, process.env[name]] as const);
       for (const name of credentialNames) delete process.env[name];
       const row = await replayRow(rowId, committedFixtures, {
-        allowHostCells: hostsReplayHere,
+        allowHostVariants: hostsReplayHere,
         allowCliReplay: process.env.FIRST_TASK_REPLAY_CLI === '1',
       }).finally(() => {
         for (const [name, value] of saved) if (value !== undefined) process.env[name] = value;
@@ -110,7 +110,7 @@ describe('committed replay bundles', () => {
       expect(row.artifacts.replayIssues).toBe('0');
       expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('true');
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: rowIds })).toEqual([]);
-      // A CLI row drives the user's own consumer project; the fresh-user facts are an SDK cell's.
+      // A CLI row drives the user's own consumer project; the fresh-user facts are an SDK variant's.
       if (row.surface.kind === 'sdk') {
         expect(row.artifacts.connectedAccountsBefore).toBe('0');
         expect(new URL(row.artifacts.effectiveBaseUrl ?? '').hostname).toBe('127.0.0.1');
@@ -123,7 +123,7 @@ describe('committed replay bundles', () => {
       expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
       expect(row.dependencies.judge).toBe(judgeTurns(rowId).length > 0 ? 'replayed' : 'none');
       // Nothing is spent in a replay: no cost for a model, a known zero without one.
-      // A CLI cell, live or replayed, spends nothing it meters: it reports no cost basis at all.
+      // A CLI variant, live or replayed, spends nothing it meters: it reports no cost basis at all.
       if (row.surface.kind === 'sdk') expect(row.cost.amount).toBe(row.model === null ? 0 : null);
       else expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
       expect(row.traceRef).not.toBeNull();
@@ -132,9 +132,9 @@ describe('committed replay bundles', () => {
 });
 
 describe('what keeps a batch from being green', () => {
-  const cells = planMatrix(describeCases(RUN_CASES).descriptors).cells;
-  const sdkCell = cells.find(cell => cell.surface.kind === 'sdk' && cell.model !== null);
-  const hostCell = cells.find(cell => cell.surface.kind === 'host' && cell.blocked === null);
+  const variants = planMatrix(describeCases(RUN_CASES).descriptors).variants;
+  const sdkVariant = variants.find(variant => variant.surface.kind === 'sdk' && variant.model !== null);
+  const hostVariant = variants.find(variant => variant.surface.kind === 'host' && variant.blocked === null);
   const base = (rowId: string, mode: Row['mode']): Row => ({
     rowId,
     batchId: 'b',
@@ -241,12 +241,12 @@ describe('what keeps a batch from being green', () => {
     ]);
   });
 
-  test('a whole-matrix replay answers for the cells it has no bundle for', () => {
+  test('a whole-matrix replay answers for the variants it has no bundle for', () => {
     const matrix = ['a', 'b', 'c', 'd'];
     const rows = [
       base('a', 'replay'),
       blocked('b', 'replay', 'no-recording'),
-      // A host cell whose bundle is replayed on another OS is blocked for that reason here.
+      // A host variant whose bundle is replayed on another OS is blocked for that reason here.
       {
         ...blocked('c', 'replay', 'no-recording'),
         blocked: { reason: 'replay-platform-mismatch' as const, detail: 'd', evidence: 'e' },
@@ -257,9 +257,9 @@ describe('what keeps a batch from being green', () => {
     expect(
       batchProblems({ mode: 'replay', rows, indexedRowIds: [], matrixRowIds: matrix })
     ).toEqual([
-      '1 of 4 planned cell(s) have no committed bundle, and this run replays the whole matrix: b',
+      '1 of 4 planned variant(s) have no committed bundle, and this run replays the whole matrix: b',
     ]);
-    // A scoped run answers only for the cells it planned: this batch is half the matrix.
+    // A scoped run answers only for the variants it planned: this batch is half the matrix.
     expect(
       batchProblems({
         mode: 'replay',
@@ -270,7 +270,7 @@ describe('what keeps a batch from being green', () => {
     ).toEqual([]);
   });
 
-  test('each planned cell has one standing, and only one of them is a gap', () => {
+  test('each planned variant has one standing, and only one of them is a gap', () => {
     const indexed = new Set(['recorded', 'unexercised']);
     expect(coverageOf(base('recorded', 'replay'), indexed)).toBe('recorded');
     expect(coverageOf(blocked('unexercised', 'replay', 'no-recording'), indexed)).toBe(
@@ -280,29 +280,29 @@ describe('what keeps a batch from being green', () => {
     expect(coverageOf({ ...base('out-of-scope', 'replay'), status: 'excluded' }, indexed)).toBe(
       'deliberately-unrecorded'
     );
-    // A cell the plan blocks never reaches a recording: its own reason says so.
+    // A variant the plan blocks never reaches a recording: its own reason says so.
     expect(coverageOf(blocked('planned-block', 'replay', 'missing-credential'), indexed)).toBe(
       'deliberately-unrecorded'
     );
   });
 
-  test('a host cell is only missing where its bundles are recorded', () => {
+  test('a host variant is only missing where its bundles are recorded', () => {
     const hostRow: Row = {
-      ...blocked('host-cell', 'replay', 'no-recording'),
+      ...blocked('host-variant', 'replay', 'no-recording'),
       surface: { kind: 'host', host: 'agy', condition: 'skills' },
     };
     const recording = firstTaskConfig.recording.hostPlatform;
     const elsewhere = recording === 'linux' ? 'darwin' : 'linux';
-    // Off the recording OS its absence is expected, on it the cell is a gap in the corpus.
+    // Off the recording OS its absence is expected, on it the variant is a gap in the corpus.
     expect(recordedElsewhere(hostRow.surface, elsewhere)).toBe(true);
     expect(recordedElsewhere(hostRow.surface, recording)).toBe(false);
     expect(recordedElsewhere({ kind: 'sdk', entryPoint: 'typescript' }, elsewhere)).toBe(false);
   });
 
   test('the coverage problem is about the matrix, not about the rows a run happens to cover', () => {
-    // Rows that cover the whole matrix and one that ran: a hundred unrecorded cells beside one
+    // Rows that cover the whole matrix and one that ran: a hundred unrecorded variants beside one
     // verdict is what used to exit 0.
-    const matrix = Array.from({ length: 12 }, (_, index) => `cell-${index}`);
+    const matrix = Array.from({ length: 12 }, (_, index) => `variant-${index}`);
     const rows: ReadonlyArray<Row> = matrix.map((rowId, index) =>
       index === 0 ? base(rowId, 'replay') : blocked(rowId, 'replay', 'no-recording')
     );
@@ -313,25 +313,25 @@ describe('what keeps a batch from being green', () => {
       matrixRowIds: matrix,
     });
     expect(problems).toEqual([
-      '11 of 12 planned cell(s) have no committed bundle, and this run replays the whole matrix: cell-1, cell-2, cell-3, cell-4, cell-5, cell-6, cell-7, cell-8, cell-9, cell-10, cell-11',
+      '11 of 12 planned variant(s) have no committed bundle, and this run replays the whole matrix: variant-1, variant-2, variant-3, variant-4, variant-5, variant-6, variant-7, variant-8, variant-9, variant-10, variant-11',
     ]);
-    // The same rows against a matrix one cell larger: the batch no longer claims all of it.
+    // The same rows against a matrix one variant larger: the batch no longer claims all of it.
     expect(
       batchProblems({
         mode: 'replay',
         rows,
         indexedRowIds: [],
-        matrixRowIds: [...matrix, 'cell-12'],
+        matrixRowIds: [...matrix, 'variant-12'],
       })
     ).toEqual([]);
   });
 
-  test('a host cell with no bundle is blocked as no-recording, before anything is installed', async () => {
-    expect(hostCell).toBeDefined();
+  test('a host variant with no bundle is blocked as no-recording, before anything is installed', async () => {
+    expect(hostVariant).toBeDefined();
     const empty = mkdtempSync(join(tmpdir(), 'first-task-host-empty-'));
-    const disabled = await replayRow(hostCell?.rowId ?? '', empty);
-    expect(disabled.blocked?.reason).toBe('host-cells-not-enabled');
-    const row = await replayRow(hostCell?.rowId ?? '', empty, { allowHostCells: true });
+    const disabled = await replayRow(hostVariant?.rowId ?? '', empty);
+    expect(disabled.blocked?.reason).toBe('host-variants-not-enabled');
+    const row = await replayRow(hostVariant?.rowId ?? '', empty, { allowHostVariants: true });
     expect(row.status).toBe('blocked');
     expect(row.blocked?.reason).toBe('no-recording');
     expect(row.artifacts).toEqual({});
@@ -340,8 +340,8 @@ describe('what keeps a batch from being green', () => {
   test('an SDK row that was never recorded is blocked as no-recording', async () => {
     // Every planned SDK row has a committed bundle, so the row is replayed from a fixtures
     // directory that holds none.
-    const unrecorded = cells.find(
-      cell => cell.surface.kind === 'sdk' && cell.blocked === null && cell.rowId !== sdkCell?.rowId
+    const unrecorded = variants.find(
+      variant => variant.surface.kind === 'sdk' && variant.blocked === null && variant.rowId !== sdkVariant?.rowId
     );
     expect(unrecorded).toBeDefined();
     const empty = mkdtempSync(join(tmpdir(), 'first-task-no-bundles-'));

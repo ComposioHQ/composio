@@ -300,7 +300,7 @@ describe('what a reader could not tell from the matrix before', () => {
     const { rows } = await load();
     const other = section(await render(rows), 'Stale, excluded and not-run rows');
     expect(other).toContain(
-      '| not-run | the runner itself failed on this cell: Error: scripted defect |'
+      '| not-run | the runner itself failed on this variant: Error: scripted defect |'
     );
     expect(other).toContain('| not-run | planned and never started |');
     expect(other).toContain('Runner failures: 1 row was not run because the suite itself failed');
@@ -414,7 +414,7 @@ describe('what a reader could not tell from the matrix before', () => {
 });
 
 describe('repeated trials', () => {
-  test('a three-trial cell: at least one success is not success on every trial', async () => {
+  test('a three-trial variant: at least one success is not success on every trial', async () => {
     const { rows } = await load();
     const group = trialGroups(rows).find(candidate => candidate.n === 3);
     expect(group).toMatchObject({
@@ -469,7 +469,7 @@ describe('repeated trials', () => {
     expect(wilson(0, 0)).toEqual({ low: 0, high: 1 });
   });
 
-  test('with one trial per cell the report says that n=1 supports no reliability claim', async () => {
+  test('with one trial per variant the report says that n=1 supports no reliability claim', async () => {
     const { rows } = await load();
     const single = rows.filter(row => row.trial === 1);
     const markdown = await render(single);

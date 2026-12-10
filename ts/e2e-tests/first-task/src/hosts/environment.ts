@@ -1,8 +1,8 @@
 /**
  * The environment a host subprocess receives, built from nothing.
  *
- * No variable is copied from the parent process: `PATH` is the cell's own directories plus
- * the system ones, `HOME` is the cell's clean home, and the only secrets are the one provider
+ * No variable is copied from the parent process: `PATH` is the variant's own directories plus
+ * the system ones, `HOME` is the variant's clean home, and the only secrets are the one provider
  * credential and (when it exists) the Composio user key. `allowedVariables` names everything
  * that can ever appear, which is what the isolation test checks.
  *
@@ -10,20 +10,20 @@
  * whenever a host runs: no local proxy stands between a host and its provider, or between the
  * Composio CLI and the backend, that could hold them instead. A host also runs a shell as the
  * same operating-system user as the suite, with an open network, so it can read the
- * environment of the process that spawned it. "Security of host cells" in the README states
- * which keys a batch with host cells may be given.
+ * environment of the process that spawned it. "Security of host variants" in the README states
+ * which keys a batch with host variants may be given.
  */
 import type { HostId } from '../config';
 
-/** Where one cell's files live. Every path is absolute. */
+/** Where one variant's files live. Every path is absolute. */
 export interface HostLayout {
-  readonly cell: string;
+  readonly variant: string;
   /**
    * `run-<id>` in a new `/tmp/first-task-<id>`: a directory no other run uses, so everything below starts
    * empty. It sits outside this repository, like `work`: the home, the host's config and the
    * shims all show up in what a host tells the model, and a path into the repository leads the
    * agent to the suite's own sources and recorded answers. The logs are copied to
-   * `<hostsCacheRoot>/<cell>/run-<id>` (the same run name) when the run ends, which is outside
+   * `<hostsCacheRoot>/<variant>/run-<id>` (the same run name) when the run ends, which is outside
    * this repository too.
    */
   readonly root: string;
@@ -87,7 +87,7 @@ export interface ComposioTarget {
 export const hostConfigDirectory = (layout: HostLayout, host: HostId): string =>
   `${layout.home}/${HOST_CONFIG_DIRECTORY[host].relative}`;
 
-/** PATH, HOME and the other variables every command of a cell gets, with no credential. */
+/** PATH, HOME and the other variables every command of a variant gets, with no credential. */
 export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string, string> => {
   const variable = HOST_CONFIG_DIRECTORY[host].variable;
   return {
@@ -97,7 +97,7 @@ export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string
     TERM: 'dumb',
     // The installer configures the login shell it finds in SHELL, as it does for a real user.
     SHELL: '/bin/zsh',
-    // The Composio plugins cache toolkits under TMPDIR; a shared one would leak between cells.
+    // The Composio plugins cache toolkits under TMPDIR; a shared one would leak between variants.
     TMPDIR: layout.tmp,
     LANG: 'en_US.UTF-8',
     ...(variable === null ? {} : { [variable]: hostConfigDirectory(layout, host) }),
@@ -146,7 +146,7 @@ export const allowedVariables = (params: {
 /**
  * Replaces every secret value with its variable name. A host prints credentials more easily
  * than it seems (`env`, and `composio whoami` prints the key), so every string that leaves a
- * cell passes through this.
+ * variant passes through this.
  */
 export const scrubber = (secrets: ReadonlyArray<NamedSecret>) => {
   const live = secrets.filter(secret => secret.value.length >= 6);

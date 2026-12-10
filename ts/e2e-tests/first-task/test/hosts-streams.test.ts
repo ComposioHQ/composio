@@ -247,7 +247,7 @@ test('unwrapShell undoes the quoting Codex adds and leaves other commands alone'
 
 /**
  * What a host's stream is charged while a turn runs. Before this, only Pi reported a cost per
- * request, so the runner's cell-ceiling stop could not fire for Claude Code, Codex or
+ * request, so the runner's variant-ceiling stop could not fire for Claude Code, Codex or
  * Antigravity CLI: their streams report usage, and the price table in the config prices it.
  */
 describe('a host turn is priced while it runs', () => {
@@ -328,14 +328,14 @@ describe('a host turn is priced while it runs', () => {
   test('a model the table cannot price is metered by no line, and charged its ceiling instead', () => {
     const unpriced = { ...modelOf('claude'), price: null };
     expect(HOST_DESCRIPTORS.claude.lineCost(unpriced)).toBeNull();
-    expect(unmeteredTurnCharge({ meter: null, reported: null, maxCellCost: 0.5 })).toBe(0.5);
+    expect(unmeteredTurnCharge({ meter: null, reported: null, maxVariantCost: 0.5 })).toBe(0.5);
     // A host that reported a cost of its own needs no fallback, and a metered one neither.
-    expect(unmeteredTurnCharge({ meter: null, reported: 0.1, maxCellCost: 0.5 })).toBe(0);
+    expect(unmeteredTurnCharge({ meter: null, reported: 0.1, maxVariantCost: 0.5 })).toBe(0);
     expect(
       unmeteredTurnCharge({
         meter: HOST_DESCRIPTORS.claude.lineCost(modelOf('claude')),
         reported: null,
-        maxCellCost: 0.5,
+        maxVariantCost: 0.5,
       })
     ).toBe(0);
   });

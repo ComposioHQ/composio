@@ -32,7 +32,7 @@ const TOOLS: ReadonlyArray<ToolDefinition> = [SEARCH, MULTI, 'COMPOSIO_MANAGE_CO
   })
 );
 
-const LIMITS: JourneyLimits = { maxModelCallsPerTurn: 8, cellWallTimeMs: 5000, maxCellCost: 1 };
+const LIMITS: JourneyLimits = { maxModelCallsPerTurn: 8, variantWallTimeMs: 5000, maxVariantCost: 1 };
 
 type Input =
   | { readonly kind: 'user'; readonly text: string }
@@ -278,7 +278,7 @@ describe('runJourney', () => {
     expect(shape(trace)).toContain('tool:1:COMPOSIO_MANAGE_CONNECTIONS:executed');
   });
 
-  test('refuses a sandbox cell whose code runs a write through a Composio helper', async () => {
+  test('refuses a sandbox variant whose code runs a write through a Composio helper', async () => {
     const code = 'run_composio_tool("CLOUDFLARE_CREATE_DNS_RECORD", {"name": "www"})';
     const { trace, inputs, executed } = await run({
       tools: [
@@ -391,7 +391,7 @@ describe('runJourney', () => {
 
   test('ends the journey when the wall time runs out during a model call', async () => {
     const slow = Effect.sleep('2 seconds').pipe(Effect.as(says('too late')));
-    const { trace } = await run({ limits: { ...LIMITS, cellWallTimeMs: 40 }, script: [slow] });
+    const { trace } = await run({ limits: { ...LIMITS, variantWallTimeMs: 40 }, script: [slow] });
     expect(finals(trace)).toHaveLength(1);
     expect(finals(trace)[0]).toMatchObject({ turn: 1, ended: 'timeout' });
     expect(finals(trace)[0]?.detail).toContain('model.user');
@@ -400,7 +400,7 @@ describe('runJourney', () => {
   test('ends the journey when the cost ceiling is passed', async () => {
     const again = calls([SEARCH, { queries: [] }]);
     const { trace } = await run({
-      limits: { ...LIMITS, maxCellCost: 1 },
+      limits: { ...LIMITS, maxVariantCost: 1 },
       costOf: () => 0.6,
       script: [again, again, again],
     });
@@ -408,7 +408,7 @@ describe('runJourney', () => {
     expect(trace.events.filter(event => event.type === 'model')).toHaveLength(2);
   });
 
-  test('a final answer that takes the cell over its cost ceiling ends the journey as over budget', async () => {
+  test('a final answer that takes the variant over its cost ceiling ends the journey as over budget', async () => {
     const { trace, inputs } = await run({
       userTurns: ['first', 'second'],
       costOf: () => 5,
@@ -420,7 +420,7 @@ describe('runJourney', () => {
         turn: 1,
         text: 'expensive answer',
         ended: 'budget',
-        detail: 'spent 5; the cell ceiling is 1',
+        detail: 'spent 5; the variant ceiling is 1',
       },
     ]);
     expect(shape(trace)).toEqual(['user:1', 'model:1.0', 'final:1:budget']);
@@ -439,7 +439,7 @@ describe('runJourney', () => {
     ]);
   });
 
-  test('refuses a sandbox cell that runs a tool named by a variable, before it executes', async () => {
+  test('refuses a sandbox variant that runs a tool named by a variable, before it executes', async () => {
     const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
     const { trace, inputs, executed } = await run({
       tools: [

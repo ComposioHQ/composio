@@ -27,13 +27,13 @@ export default defineConfig({
     composioWebUrl: 'https://staging-dashboard.composio.dev',
     /** Project key: SDK entry points and REST. */
     projectKeyEnv: 'COMPOSIO_API_KEY',
-    /** User key: the CLI accepts nothing else. Host cells are blocked while it is absent. */
+    /** User key: the CLI accepts nothing else. Host variants are blocked while it is absent. */
     userKeyEnv: 'COMPOSIO_USER_API_KEY',
   },
 
   budget: {
     currency: 'USD',
-    /** New cells with a model stop being scheduled once the batch has spent this much. */
+    /** New variants with a model stop being scheduled once the batch has spent this much. */
     maxBatchCost: 70,
     /**
      * One live cycle is three jobs: the SDK batch, the host batch and the published examples,
@@ -42,15 +42,15 @@ export default defineConfig({
      * in unstated: the planner refuses a cycle whose estimate, or whose ceilings, pass it.
      */
     maxCycleCost: 210,
-    /** One cell is cut off (and fails as over budget) past this. */
-    maxCellCost: 6,
+    /** One variant is cut off (and fails as over budget) past this. */
+    maxVariantCost: 6,
     /** Model calls allowed per user turn before the turn fails as not converging. */
     maxModelCallsPerTurn: 16,
     maxOutputTokensPerCall: 4096,
-    /** Wall time for one cell, both user turns included. */
-    cellWallTimeSeconds: 900,
+    /** Wall time for one variant, both user turns included. */
+    variantWallTimeSeconds: 900,
     /**
-     * The whole batch's wall clock: no cell starts past it, and the rows that never started say
+     * The whole batch's wall clock: no variant starts past it, and the rows that never started say
      * the batch was cut short. The default is derived from the CI step timeouts; see
      * `DEFAULT_BATCH_WALL_TIME_SECONDS`.
      */
@@ -64,7 +64,7 @@ export default defineConfig({
     /** Infrastructure retries (429, 5xx, connection reset). A wrong answer is never retried. */
     infraRetries: 2,
     concurrency: 4,
-    /** Trials per cell. Raise only after reading the cost estimate `first-task plan` prints. */
+    /** Trials per variant. Raise only after reading the cost estimate `first-task plan` prints. */
     trials: 1,
   },
 
@@ -388,7 +388,7 @@ export default defineConfig({
     /** A bundle older than this is reported stale even when every hash still matches. */
     maxAgeDays: 21,
     /**
-     * The OS host bundles are recorded and replayed on. A host cell's PATH includes the system
+     * The OS host bundles are recorded and replayed on. A host variant's PATH includes the system
      * directories, whose tools differ by OS (Ubuntu has `jq` in /usr/bin, macOS does not), and
      * agents and plugin hooks act on what they find there. A host bundle replayed on another OS
      * is blocked, not failed.

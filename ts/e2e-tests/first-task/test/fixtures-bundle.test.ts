@@ -627,12 +627,12 @@ describe('checkBundle', () => {
     ]);
     // The recorded live verdict passed; the row the replay batch writes for it does not.
     expect(manifest.lastLiveVerdict.status).toBe('passed');
-    const cell = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }]).cells.find(
+    const variant = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }]).variants.find(
       candidate => candidate.rowId === ROW_ID
     );
-    if (cell === undefined) throw new Error('the plan lacks the recorded cell');
+    if (variant === undefined) throw new Error('the plan lacks the recorded variant');
     const row = staleRow(
-      cell,
+      variant,
       {
         batchId: 'replay-1',
         startedAt: '2026-12-03T09:00:00.000Z',

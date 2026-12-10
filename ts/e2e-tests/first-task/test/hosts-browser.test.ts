@@ -1,5 +1,5 @@
 /**
- * A cell never opens a page on the developer's screen: `open` on its PATH is a stand-in that
+ * A variant never opens a page on the developer's screen: `open` on its PATH is a stand-in that
  * records the request. A connect page asking the developer for an account is what this prevents.
  */
 import { expect, test } from 'bun:test';
@@ -10,12 +10,12 @@ import { baseEnvironment } from '../src/hosts/environment';
 import { BROWSER_LOG, BROWSER_OPENERS, createLayout, hostsCacheRoot } from '../src/hosts/home';
 import { run } from '../src/process';
 
-const CELL = 'hosts-test-browser';
+const VARIANT = 'hosts-test-browser';
 
-test("a cell's open records the page and starts no browser", async () => {
+test("a variant's open records the page and starts no browser", async () => {
   const logged = await Effect.runPromise(
     Effect.gen(function* () {
-      const layout = yield* createLayout('claude', CELL);
+      const layout = yield* createLayout('claude', VARIANT);
       const env = baseEnvironment(layout, 'claude');
       for (const opener of BROWSER_OPENERS) {
         const opened = yield* run({
@@ -33,5 +33,5 @@ test("a cell's open records the page and starts no browser", async () => {
   expect(logged.trim().split('\n')).toEqual(
     BROWSER_OPENERS.map(() => 'https://connect.example/link/abc')
   );
-  await rm(`${hostsCacheRoot}/${CELL}`, { recursive: true, force: true });
+  await rm(`${hostsCacheRoot}/${VARIANT}`, { recursive: true, force: true });
 });

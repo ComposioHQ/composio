@@ -80,7 +80,7 @@ export const TraceEvent = Schema.Union([
     type: Schema.Literal('tool'),
     turn: Schema.Number,
     callId: Schema.String,
-    /** The tool the subject called: a session tool for SDK cells, `shell` for hosts. */
+    /** The tool the subject called: a session tool for SDK variants, `shell` for hosts. */
     name: Schema.String,
     arguments: Schema.Record(Schema.String, Schema.Unknown),
     /**

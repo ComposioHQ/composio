@@ -1,8 +1,8 @@
 /**
- * The row of a host cell, from what the host run reported: a broken published setup is a
- * failure at the funnel's first step, a session that was not the cell's condition is blocked
+ * The row of a host variant, from what the host run reported: a broken published setup is a
+ * failure at the funnel's first step, a session that was not the variant's condition is blocked
  * with what the session said, and the time to the first correct answer is the wall clock of the
- * turns. No key, no network and no host: a stand-in drives the cell with parsed fixture streams.
+ * turns. No key, no network and no host: a stand-in drives the variant with parsed fixture streams.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -22,19 +22,19 @@ import {
   versionMismatch,
 } from '../src/hosts/blocked';
 import { CONDITION_ARTIFACTS, conditionStateOf } from '../src/hosts/condition';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
-import { RUN_CASES } from '../src/run/cells';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
+import { RUN_CASES } from '../src/run/variants';
 import type { BatchContext } from '../src/run/context';
 import { parseCodexStream } from '../src/hosts/codex-stream';
 import { subjectCostOf } from '../src/report/metrics';
-import { runHostRow } from '../src/run/host-cell';
+import { runHostRow } from '../src/run/host-variant';
 import { Endpoints, type EndpointsShape, type HostError, type HostRun } from '../src/services';
 import { type FixtureHost, traceOfStream } from './fixtures/hosts/load';
 
 let results = '';
 
 beforeAll(async () => {
-  results = await mkdtemp(`${tmpdir()}/first-task-host-cell-`);
+  results = await mkdtemp(`${tmpdir()}/first-task-host-variant-`);
 });
 
 afterAll(async () => {
@@ -59,7 +59,7 @@ const services = Layer.mergeAll(
 );
 
 const context = (): BatchContext => ({
-  batchId: 'host-cell-test',
+  batchId: 'host-variant-test',
   startedAt: '2026-12-03T00:00:00.000Z',
   mode: 'live',
   repoSha: 'test',
@@ -71,19 +71,19 @@ const context = (): BatchContext => ({
   progress: () => {},
 });
 
-/** The first-run cell of a host: its published-setup condition, its cheapest model, no login. */
-const cellOf = (host: FixtureHost): PlannedCell => {
-  const cell = planMatrix(describeCases(RUN_CASES).descriptors, {
+/** The first-run variant of a host: its published-setup condition, its cheapest model, no login. */
+const variantOf = (host: FixtureHost): PlannedVariant => {
+  const variant = planMatrix(describeCases(RUN_CASES).descriptors, {
     filters: { case: [firstRunWithoutLogin.id], host: [host] },
-  }).cells[0];
-  if (cell === undefined) throw new Error(`no first-run cell is planned for ${host}`);
-  return cell;
+  }).variants[0];
+  if (variant === undefined) throw new Error(`no first-run variant is planned for ${host}`);
+  return variant;
 };
 
 const rowOf = (host: FixtureHost, outcome: Effect.Effect<HostRun, HostError>): Promise<Row> =>
   Effect.runPromise(
     runHostRow({
-      cell: cellOf(host),
+      variant: variantOf(host),
       kase: firstRunWithoutLogin,
       context: context(),
       caseSourceHash: sourceHashOf(firstRunWithoutLogin),
@@ -91,7 +91,7 @@ const rowOf = (host: FixtureHost, outcome: Effect.Effect<HostRun, HostError>): P
     }).pipe(Effect.provide(services))
   );
 
-/** What the runner reports about the condition of a Claude Code plugin cell. */
+/** What the runner reports about the condition of a Claude Code plugin variant. */
 const pluginArtifacts = (loaded: string): Record<string, string> => ({
   host: 'claude',
   condition: 'plugin',
@@ -180,7 +180,7 @@ describe('a published setup that failed', () => {
 });
 
 describe('the condition the session reported', () => {
-  test('a plugin cell whose session loaded no plugin is blocked with the session evidence', async () => {
+  test('a plugin variant whose session loaded no plugin is blocked with the session evidence', async () => {
     const row = await rowOf(
       'claude',
       Effect.promise(() => ran('claude', 'first-run-login', pluginArtifacts('false')))

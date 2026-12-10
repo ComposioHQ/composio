@@ -13,7 +13,7 @@ dependencies. The suite uses Bun and Effect. Live and record runs target staging
 | Compare cases, prompts, or models locally | [`eval` with the SDK tool loop](#evaluate-selected-cases) |
 | Write a standalone check for a tool-routing decision | [The evaluation core](docs/AUTHORING.md#add-a-controlled-evaluation) |
 | Measure first-task completion and cost for a release | [`plan` and `run` for the product matrix](#plan-a-run-and-see-its-cost) |
-| Verify published setup, plugin discovery, permissions, or CLI usage inside a real coding agent | [An opt-in host cell](docs/RUNBOOK.md#run-a-coding-agent-host) |
+| Verify published setup, plugin discovery, permissions, or CLI usage inside a real coding agent | [An opt-in host variant](docs/RUNBOOK.md#run-a-coding-agent-host) |
 | Replace one stale recording | [`refresh` for the affected row](docs/RUNBOOK.md#refresh-a-bundle) |
 
 ## Evaluate selected cases
@@ -63,7 +63,7 @@ See [Migration notes](docs/RUNBOOK.md#migration-notes) for existing scripts, cas
 - [Migration notes](docs/RUNBOOK.md#migration-notes)
 - [Commands](#commands)
   - [Plan a run and see its cost](#plan-a-run-and-see-its-cost)
-  - [Run cells](#run-cells)
+  - [Run variants](#run-variants)
     - [Replay committed bundles](#replay-committed-bundles)
     - [When a run exits 1](#when-a-run-exits-1)
   - [Check the environment](#check-the-environment)
@@ -76,8 +76,8 @@ See [Migration notes](docs/RUNBOOK.md#migration-notes) for existing scripts, cas
 ## What the suite measures
 
 A **case** defines the task, its user turns, the session, and the grader. A
-**cell** is one case on one surface with one model. A **row** is the result of one trial of
-one cell. Every planned cell produces exactly one row, including the cells that could not run.
+**variant** is one case on one surface with one model. A **row** is the result of one trial of
+one variant. Every planned variant produces exactly one row, including the variants that could not run.
 
 A row has one of six statuses.
 
@@ -85,10 +85,10 @@ A row has one of six statuses.
 | ---------- | -------------------------------------------------------------------------------------------------------- |
 | `passed`   | The case ran and every deciding check passed on every turn.                                              |
 | `failed`   | The case ran and a deciding check failed, or a host's published Composio setup failed.                   |
-| `blocked`  | A named precondition kept the cell from running. See [Blocked reasons](docs/RUNBOOK.md#blocked-reasons). |
+| `blocked`  | A named precondition kept the variant from running. See [Blocked reasons](docs/RUNBOOK.md#blocked-reasons). |
 | `stale`    | A replay bundle no longer matches what it was recorded from.                                             |
-| `excluded` | The cell is out of scope by rule.                                                                        |
-| `not-run`  | The cell was planned and never started, for example after the batch budget ran out.                      |
+| `excluded` | The variant is out of scope by rule.                                                                        |
+| `not-run`  | The variant was planned and never started, for example after the batch budget ran out.                      |
 
 The report shows one more outcome, `observed`. It is a `failed` row of a case that a matrix
 rule marks `observation: true`, such as the logged-out first run. The report lists observed rows
@@ -113,7 +113,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 
 | Read                                             | For                                                                                                                                                                                                          |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md)               | Modes, credentials, [security of host cells](docs/RUNBOOK.md#security-of-host-cells), reading a result, replay bundles and staleness, the graders, judge calibration, blocked reasons, and the CI workflows. |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md)               | Modes, credentials, [security of host variants](docs/RUNBOOK.md#security-of-host-variants), reading a result, replay bundles and staleness, the graders, judge calibration, blocked reasons, and the CI workflows. |
 | [docs/AUTHORING.md](docs/AUTHORING.md)           | Writing cases and graders and registering host descriptors.                                                                                                                                                                          |
 | [`../examples/README.md`](../examples/README.md) | The published-examples inventory: does every code snippet in the docs and the READMEs still compile and run. It is a separate package.                                                                       |
 
@@ -127,9 +127,9 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | `src/cases/`                          | Case definitions, the read-only guard, and the map from product findings to cases.                                                |
 | `src/graders/`                        | Evidence extraction and the checks that decide a verdict.                                                                         |
 | `src/judge/`                          | Rubrics, the model judge, and the mapping from judge labels to checks.                                                            |
-| `src/plan.ts`                         | The planner: matrix rules to cells, filters, and the cost estimate.                                                               |
+| `src/plan.ts`                         | The planner: matrix rules to variants, filters, and the cost estimate.                                                               |
 | `src/preflight.ts`                    | Checks of staging, the tool catalog, credentials, models, SDK versions, and hosts.                                                |
-| `src/run/`                            | Batch execution, SDK, host, and CLI cells, recording, replay, regrade, findings, and defects.                                     |
+| `src/run/`                            | Batch execution, SDK, host, and CLI variants, recording, replay, regrade, findings, and defects.                                     |
 | `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                               |
 | `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                     |
 | `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                          |
@@ -166,11 +166,11 @@ the config. Don't repeat them anywhere else.
 The product configuration types are in `src/config-schema.ts`. See the [host descriptor guide](docs/AUTHORING.md#add-or-update-a-host-descriptor) for host protocol fields.
 
 Two limits in `budget` bound what a run can spend. `maxBatchCost` applies to one `run`
-command. Once the batch has spent that much, no further cell starts, and the remaining cells
-become `not-run` rows with the reason `budget-exhausted`. Cells that use no model run first,
-and the batch budget never holds them back. `maxCellCost` and `cellWallTimeSeconds` bound a
-single cell. `batchWallTimeSeconds` bounds the whole batch: when it passes, no further cell
-starts, the cells still running finish or hit their own cell limit, and the rest become
+command. Once the batch has spent that much, no further variant starts, and the remaining variants
+become `not-run` rows with the reason `budget-exhausted`. Variants that use no model run first,
+and the batch budget never holds them back. `maxVariantCost` and `variantWallTimeSeconds` bound a
+single variant. `batchWallTimeSeconds` bounds the whole batch: when it passes, no further variant
+starts, the variants still running finish or hit their own variant limit, and the rest become
 `not-run` rows with the reason `batch-cut-short`. A `SIGTERM` cuts a batch short the same way
 and still prints its summary. `run --max-cost <amount>` lowers the batch limit for one run. No
 flag raises it.
@@ -190,8 +190,8 @@ Every command prints its result to stdout and its progress to stderr.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `eval`        | Evaluates selected cases and models using an SDK through the controlled loop. Defaults to TypeScript replay. | A requested run does not pass. |
 | `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, and the CLI release. Checks hosts on opt-in. Writes `preflight.json`.                        | Any check failed.                                                                     |
-| `plan`        | Lists the cells a run would execute and estimates their cost. Needs no keys.                                                                | The filters match no cell, the estimate breaks the cycle budget, or a price is stale. |
-| `run`         | Runs the planned cells and writes one row per cell.                                                                                         | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                |
+| `plan`        | Lists the variants a run would execute and estimates their cost. Needs no keys.                                                                | The filters match no variant, the estimate breaks the cycle budget, or a price is stale. |
+| `run`         | Runs the planned variants and writes one row per variant.                                                                                         | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                |
 | `refresh`     | Records and verifies one product row, then replaces its bundle. Accepts `--dry-run`. | The bundle was not promoted. |
 | `report`      | Renders `matrix.md` from a batch's rows, or one `matrix.md` from several batches with `--merge`.                                            | A row is `failed` or `stale`.                                                         |
 | `regrade`     | Grades a batch's stored traces again with the current graders, offline. See [After a grader change](docs/RUNBOOK.md#after-a-grader-change). | A row needs a live rerun.                                                             |
@@ -220,9 +220,9 @@ bun run src/bin.ts plan --surface sdk --model haiku-5.5
 bun run src/bin.ts plan --case migration-decision --json
 ```
 
-The output lists the planned cells, the cells the config already blocks, and the expected cost
+The output lists the planned variants, the variants the config already blocks, and the expected cost
 per provider against `budget.maxBatchCost`. The estimate is a set of assumptions about tokens
-per cell, not a measurement. It also lists the planned cells by surface, with a status, the row
+per variant, not a measurement. It also lists the planned variants by surface, with a status, the row
 ID, and the cost of each.
 
 `plan` and `run` share these filters. Each takes comma-separated values.
@@ -232,13 +232,13 @@ ID, and the cost of each.
 | `--case`                | Case IDs.                                                                     |
 | `--model`               | Model labels from the config.                                                 |
 | `--surface`             | A kind (`sdk`, `host`, `cli-direct`), or a key such as `sdk-typescript`.      |
-| `--entry-point`         | SDK entry points. Used without `--host`, it drops host cells.                 |
-| `--host`, `--condition` | Hosts and host conditions. Used without `--entry-point`, they drop SDK cells. |
+| `--entry-point`         | SDK entry points. Used without `--host`, it drops host variants.                 |
+| `--host`, `--condition` | Hosts and host conditions. Used without `--entry-point`, they drop SDK variants. |
 | `--trial`               | Trial numbers.                                                                |
 | `--row`                 | Exactly one row ID.                                                           |
-| `--trials`              | The number of trials per cell. The default is `budget.trials`.                |
+| `--trials`              | The number of trials per variant. The default is `budget.trials`.                |
 
-### Run cells
+### Run variants
 
 `run` defaults to replay mode, which needs no keys.
 
@@ -246,7 +246,7 @@ ID, and the cost of each.
 bun run src/bin.ts run
 ```
 
-A row ID names one cell and one trial: `<case>__<environment>__<surface>__<model>__t<trial>`.
+A row ID names one variant and one trial: `<case>__<environment>__<surface>__<model>__t<trial>`.
 To rerun one row, pass its ID.
 
 ```bash
@@ -283,8 +283,8 @@ This is an excerpt. The full summary also holds the batch ID, the mode, the path
 file and the report, the amount spent, and each row's turns, time, and cost. `problems` lists
 every reason the batch is not green.
 
-Pass `--allow-host-cells` to opt into real host execution in any mode. Selected hosts show
-`host-cells-not-enabled` by default. See [Run a coding-agent host](docs/RUNBOOK.md#run-a-coding-agent-host).
+Pass `--allow-host-variants` to opt into real host execution in any mode. Selected hosts show
+`host-variants-not-enabled` by default. See [Run a coding-agent host](docs/RUNBOOK.md#run-a-coding-agent-host).
 
 #### Replay committed bundles
 
@@ -292,7 +292,7 @@ Pass `--allow-host-cells` to opt into real host execution in any mode. Selected 
 only the bundles `fixtures/index.json` lists, serves the recorded traffic on the loopback
 interface, and needs no keys. The default installs the pinned SDK releases. Pass
 `--allow-cli-replay` to install the standalone Composio CLI for control rows, and
-`--allow-host-cells` to replay with real host agents on the recording OS.
+`--allow-host-variants` to replay with real host agents on the recording OS.
 
 ```bash
 bun run src/bin.ts run --mode replay
@@ -319,8 +319,8 @@ problem in these cases.
 Live and record runs need [staging credentials](docs/RUNBOOK.md#credentials). Select the fixed
 lookup with `eval` when you only want the model-free diagnostic.
 
-In live and record mode, `run` first runs a preflight scoped to the planned cells and writes
-it to `results/<batch>/preflight.json`. A failed check blocks only the cells it affects. Pass
+In live and record mode, `run` first runs a preflight scoped to the planned variants and writes
+it to `results/<batch>/preflight.json`. A failed check blocks only the variants it affects. Pass
 `--batch <name>` to choose the directory name under `results/`.
 
 ### Check the environment
@@ -333,7 +333,7 @@ keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- bun run src/bin.ts pr
 ```
 
 A missing key is a failed check, so `preflight` exits 1 unless every configured credential
-is present. Host checks are skipped by default. Pass `--allow-host-cells` to install and
+is present. Host checks are skipped by default. Pass `--allow-host-variants` to install and
 examine the host CLIs. Existing scripts can still pass `--skip-hosts` to skip them explicitly.
 
 ### Render a report again
@@ -345,7 +345,7 @@ bun run src/bin.ts findings --batch <batch>
 
 `report` accepts a directory name under `results/` or a path. `findings` and `defects` accept
 one or more names under `results/`, separated by commas. Without `--batch`, they read every
-batch under `results/`. A replayed row speaks for a cell only when the cell has no live row, so
+batch under `results/`. A replayed row speaks for a variant only when the variant has no live row, so
 a later replay cannot hide what a live run showed.
 
 To report on several batches as one, pass them to `--merge`. The merged report uses the latest

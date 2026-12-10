@@ -49,7 +49,7 @@ type UsageOnLine = (
  * runs instead of only after the host reports a total. Null when the config has no price for the
  * model: an unpriced stream stays unmetered, and the runner charges it its ceiling instead
  * (`runner.ts`). A host that caches prices its cached tokens as input here, so the figure is an
- * upper bound on the provider's own: a ceiling that errs high stops a cell early, never late.
+ * upper bound on the provider's own: a ceiling that errs high stops a variant early, never late.
  */
 const meterOfUsage = (model: ModelConfig, usageOnLine: UsageOnLine): LineMeter | null => {
   if (model.price === null) return null;
@@ -78,7 +78,7 @@ export interface PrepareContext {
   readonly model: ModelConfig;
   /** The provider's catalog ID for `model`. */
   readonly catalogId: string;
-  /** The cell environment, credential included. */
+  /** The variant environment, credential included. */
   readonly env: Readonly<Record<string, string>>;
   /** Where the provider is reached for this run: the provider itself, or a local stand-in. */
   readonly providerBaseUrl: string;
@@ -131,7 +131,7 @@ export interface HostDescriptor {
   readonly modelCallCounter: () => (line: string) => number;
   /** Cost a stream line reports for one model request, and how a host is priced while it runs. */
   readonly lineCost: (model: ModelConfig) => LineMeter | null;
-  /** How the cell's cost bound is enforced, as the report shows it. */
+  /** How the variant's cost bound is enforced, as the report shows it. */
   readonly costBound: string;
   /** Whether the session reported the plugin as loaded. Null when the stream cannot tell. */
   readonly sessionLoadedPlugin?: (
@@ -271,7 +271,7 @@ const claude = {
   },
   lineCost: model => meterOfUsage(model, claudeUsageOnLine),
   costBound:
-    'host flag --max-budget-usd; the runner stops the stream once the same spend, priced from the table, passes what is left of the cell ceiling',
+    'host flag --max-budget-usd; the runner stops the stream once the same spend, priced from the table, passes what is left of the variant ceiling',
   sessionLoadedPlugin: (facts, pluginId) =>
     facts.sessionPlugins === undefined ? null : facts.sessionPlugins.includes(`"${pluginId}`),
 } satisfies HostDescriptor;
@@ -349,7 +349,7 @@ const codex = {
       return usage === null ? null : { key: null, usage };
     }),
   costBound:
-    'none in the host; the runner stops the stream once the usage the turn reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and commands per turn',
+    'none in the host; the runner stops the stream once the usage the turn reports, priced from the table, passes what is left of the variant ceiling, and bounds wall time and commands per turn',
   recordedModel: (layout, sessionId) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -378,7 +378,7 @@ const codex = {
         ].flatMap(match => (match[1]?.startsWith(`${plugin}:`) === true ? [match[1]] : []));
         return {
           loaded: skills.length > 0,
-          source: `\`${context.host.binary} debug prompt-input\` in the cell, outside the session`,
+          source: `\`${context.host.binary} debug prompt-input\` in the variant, outside the session`,
           facts: {
             promptInputExitCode: String(completed.exitCode),
             promptInputPluginSkills: JSON.stringify([...new Set(skills)].sort()),
@@ -481,7 +481,7 @@ const pi = {
     line.includes('"type":"message_end"') && line.includes('"role":"assistant"')
       ? Number(/"cost":\{[^}]*"total":([0-9.eE+-]+)/.exec(line)?.[1] ?? 0)
       : 0,
-  costBound: 'the runner stops the stream once reported cost passes the cell budget',
+  costBound: 'the runner stops the stream once reported cost passes the variant budget',
 } satisfies HostDescriptor;
 
 const AgySettings = Schema.fromJsonString(Schema.Struct({ modelProvider: Schema.String }));
@@ -575,7 +575,7 @@ const agy = {
       return usage === null ? null : { key: null, usage };
     }),
   costBound:
-    'none in the host; the runner stops the stream once the usage each finished step reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
+    'none in the host; the runner stops the stream once the usage each finished step reports, priced from the table, passes what is left of the variant ceiling, and bounds wall time and model calls per turn',
 } satisfies HostDescriptor;
 
 const OpenCodeConfig = Schema.fromJsonString(
@@ -662,7 +662,7 @@ const opencode = {
   modelCallCounter: countLines(line => line.includes('"type":"step_finish"')),
   lineCost: () => line => opencodeCostOnLine(line) ?? 0,
   costBound:
-    'none in the host; the runner stops the stream once the cost each step_finish reports passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
+    'none in the host; the runner stops the stream once the cost each step_finish reports passes what is left of the variant ceiling, and bounds wall time and model calls per turn',
 } satisfies HostDescriptor;
 
 export const HOST_DESCRIPTORS: { readonly [Id in HostId]: HostDescriptor & { readonly id: Id } } = {

@@ -46,7 +46,7 @@ export const SEARCH = 'COMPOSIO_SEARCH_TOOLS';
 export const MULTI = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 export const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
 
-/** A workbench result in the envelope staging returns, with `stdout` as the cell printed it. */
+/** A workbench result in the envelope staging returns, with `stdout` as the variant printed it. */
 export const workbenchResult = (stdout: string): string =>
   JSON.stringify({
     data: { results: '', stdout, stderr: '', error: '', sandbox_id_suffix: 'fixt' },

@@ -122,7 +122,7 @@ valid and only the stored verdict is out of date.
 ## Add or update a host descriptor
 
 Read the host execution policy before changing an unattended command. Permission flags affect
-what the agent can do with its shell and credentials. See [Security of host cells](RUNBOOK.md#security-of-host-cells).
+what the agent can do with its shell and credentials. See [Security of host variants](RUNBOOK.md#security-of-host-variants).
 
 1. Register the protocol in `src/hosts/descriptors.ts`. Set the installation method and
    supported operating systems and architectures. Use `path` for a preinstalled binary or

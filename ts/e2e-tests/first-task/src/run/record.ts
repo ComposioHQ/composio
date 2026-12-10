@@ -1,5 +1,5 @@
 /**
- * What becomes of a recorded cell. A recording of a graded run, passed or failed, is first
+ * What becomes of a recorded variant. A recording of a graded run, passed or failed, is first
  * replayed as it would be in a pull request; only one whose replay uses every recorded turn
  * once and arrives at the live verdict is promoted to `fixtures/`. A failed live verdict is
  * promoted as such: the bundle then pins the failure, and a pull request replays it and
@@ -23,16 +23,16 @@ import { cassetteToBundle } from '../fixtures/reports';
 import { gradedFieldsOf } from '../graders/derive';
 import { readAimockFixture, readAimockWireCapture } from './aimock-recording-files';
 import type { BatchContext } from './context';
-import { promptRevisionDigestOf, replayCell, REPRODUCED_ARTIFACT, sdkVersionOf } from './replay';
-import type { Executed, SdkCellInput } from './sdk-cell';
+import { promptRevisionDigestOf, replayVariant, REPRODUCED_ARTIFACT, sdkVersionOf } from './replay';
+import type { Executed, SdkVariantInput } from './sdk-variant';
 
 const CassetteFile = Schema.fromJsonString(Cassette);
 
 const describe = (error: { readonly message: string }): string => error.message;
 
-/** Reads what the recorders wrote into `directory` and assembles the recording of the cell. */
+/** Reads what the recorders wrote into `directory` and assembles the recording of the variant. */
 export const recordingOf = (
-  input: SdkCellInput,
+  input: SdkVariantInput,
   kase: FirstTaskCase,
   executed: Executed,
   directory: string,
@@ -41,12 +41,12 @@ export const recordingOf = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const { cell, context } = input;
+    const { variant, context } = input;
     if (executed.captured.mode !== 'record') {
       return yield* Effect.fail(
         executed.captured.mode === 'unfinished'
           ? executed.captured.message
-          : 'the cell did not run in record mode'
+          : 'the variant did not run in record mode'
       );
     }
     const { captured } = executed;
@@ -60,20 +60,20 @@ export const recordingOf = (
     )[0];
     return {
       meta: {
-        rowId: cell.rowId,
-        case: { id: cell.case.id, sourceHash: input.caseSourceHash },
+        rowId: variant.rowId,
+        case: { id: variant.case.id, sourceHash: input.caseSourceHash },
         model:
-          cell.model === null
+          variant.model === null
             ? null
             : {
-                label: cell.model.label,
-                advertisedId: cell.model.catalogId,
+                label: variant.model.label,
+                advertisedId: variant.model.catalogId,
                 observedId: observed ?? null,
               },
-        surface: cell.surface,
+        surface: variant.surface,
         userId: input.userId,
         ...(context.reference === undefined ? {} : { reference: context.reference }),
-        versions: { sdk: yield* sdkVersionOf(cell), cli: null, host: null, plugin: null },
+        versions: { sdk: yield* sdkVersionOf(variant), cli: null, host: null, plugin: null },
         toolSchemaDigest: toolSchemaDigest(tools),
         promptRevisionDigest: promptRevisionDigestOf(kase),
         recordedAt,
@@ -118,7 +118,7 @@ const unacceptable = (executed: Pick<Executed, 'captured' | 'attempts'>): string
     return `${executed.captured.backend.unmatched.length} backend request(s) got no upstream answer`;
   }
   if (executed.attempts > 1) {
-    return `the cell needed ${executed.attempts} attempts, so the cassette holds requests of a failed one`;
+    return `the variant needed ${executed.attempts} attempts, so the cassette holds requests of a failed one`;
   }
   return null;
 };
@@ -128,9 +128,9 @@ const unacceptable = (executed: Pick<Executed, 'captured' | 'attempts'>): string
  * one as failed evidence. Never fails: the outcome is a note on the row.
  */
 export const settleRecording = (params: {
-  readonly input: SdkCellInput;
+  readonly input: SdkVariantInput;
   readonly kase: FirstTaskCase;
-  /** What the recorders reported and how many attempts the cell took. */
+  /** What the recorders reported and how many attempts the variant took. */
   readonly executed: Pick<Executed, 'captured' | 'attempts'>;
   readonly recording: Recording;
   /** The status of the live row: only `passed` and `failed` are verdicts a replay can reproduce. */
@@ -143,8 +143,8 @@ export const settleRecording = (params: {
     status: params.status,
     refused: unacceptable(params.executed),
     replay: context =>
-      replayCell({
-        cell: input.cell,
+      replayVariant({
+        variant: input.variant,
         kase,
         context,
         caseSourceHash: input.caseSourceHash,

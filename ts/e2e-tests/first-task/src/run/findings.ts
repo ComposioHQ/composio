@@ -233,7 +233,7 @@ const fromChecks = (
             plural(live.length, 'live row') +
             '; ' +
             plural(earlier.length, 'earlier row') +
-            ' of the same cells reproduced it',
+            ' of the same variants reproduced it',
         }
       : {
           status: 'not-reproduced',
@@ -242,7 +242,7 @@ const fromChecks = (
             rule.checks.join(', ') +
             ' passes on ' +
             plural(live.length, 'live row') +
-            ' and no earlier row of these cells shows it failing',
+            ' and no earlier row of these variants shows it failing',
         };
   }
   if (mine.length > 0) {

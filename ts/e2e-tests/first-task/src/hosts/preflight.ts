@@ -1,8 +1,8 @@
 /**
- * Whether a host cell could run at all, found out without a Composio credential and without a
+ * Whether a host variant could run at all, found out without a Composio credential and without a
  * model request: is the host installed at the configured version, does it still document the
  * unattended flags the runner passes, can it reach each configured model, can the plugin be
- * installed. Run it before a batch so a blocked cell is known before any money is spent.
+ * installed. Run it before a batch so a blocked variant is known before any money is spent.
  */
 import { Effect, Option, Result } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -47,7 +47,7 @@ export interface HostPreflight {
   /** Null when the condition installs no plugin. */
   readonly pluginInstallable: boolean | null;
   readonly pluginDetail: string;
-  /** Every reason a live cell of this host and condition would be blocked today, cheapest first. */
+  /** Every reason a live variant of this host and condition would be blocked today, cheapest first. */
   readonly blocked: ReadonlyArray<HostBlockReason>;
 }
 

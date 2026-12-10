@@ -1,12 +1,12 @@
 /**
- * What two runs of one host cell send a model differently, taken out of the turn keys AIMock
+ * What two runs of one host variant send a model differently, taken out of the turn keys AIMock
  * matches on (`./aimock`), and out of what a host bundle stores.
  *
- * A host builds its own requests. Running the same cell twice in clean homes, the system text,
+ * A host builds its own requests. Running the same variant twice in clean homes, the system text,
  * the first user message and the tool results differ in the following (tool results are then
  * left out of a host turn key altogether: see `toolResultKey` below):
  *
- *   - the cell's paths: its run directory (home, config, logs) and its working directory, both
+ *   - the variant's paths: its run directory (home, config, logs) and its working directory, both
  *     under a new `/tmp/first-task-*` directory, written as they are and, by Claude Code, as a slug with
  *     every other character than a letter or digit turned into `-` (`-private-tmp-…-work`);
  *   - where the host is installed (Pi names its own README), this package, and the user's home;
@@ -46,14 +46,14 @@ export interface RequestNormalizer {
   readonly toolResultKey?: (text: string) => string;
 }
 
-/** Told the paths of one host cell as the runner creates them. */
-export interface CellPathsListener {
+/** Told the paths of one host variant as the runner creates them. */
+export interface VariantPathsListener {
   readonly layout: (layout: Pick<HostLayout, 'root' | 'work'>) => void;
-  /** The host executable the cell runs. Its directory is where the host is installed. */
+  /** The host executable the variant runs. Its directory is where the host is installed. */
   readonly hostBinary: (path: string) => void;
 }
 
-export interface HostNormalizer extends RequestNormalizer, CellPathsListener {
+export interface HostNormalizer extends RequestNormalizer, VariantPathsListener {
   /**
    * What the turn keys dropped: the tool results whose text `toolResultKey` replaced with
    * nothing. A replay serves the recorded answer whatever the tool returned, so this count and
@@ -74,9 +74,13 @@ export interface ToolResultTally {
 /** The `id` of the host normalization. Change it when `key` or the placeholders change. */
 export const HOST_NORMALIZATION = 'host-cell-v2';
 
+/**
+ * Recorded host bundles hold these exact strings, and so does `HOST_NORMALIZATION`. They keep
+ * the suite's old name for a variant, "cell": renaming them makes every host bundle stale.
+ */
 export const PLACEHOLDERS = {
-  cellRoot: '<cell:root>',
-  cellOutside: '<cell:outside>',
+  variantRoot: '<cell:root>',
+  variantOutside: '<cell:outside>',
   hostInstall: '<cell:host-install>',
   packageRoot: '<cell:package>',
   home: '<cell:home>',
@@ -124,20 +128,20 @@ const replaceAll = (
 const parentOf = (path: string): string => path.replace(/\/+[^/]*\/*$/, '');
 
 /**
- * The normalization of a host cell. `machine` holds what is fixed for the process; the
- * runner adds the cell's own paths through the `CellPathsListener` half before the host
+ * The normalization of a host variant. `machine` holds what is fixed for the process; the
+ * runner adds the variant's own paths through the `VariantPathsListener` half before the host
  * sends its first request.
  */
 export const hostNormalizer = (machine: {
   readonly packageRoot: string;
   readonly home: string | null;
 }): HostNormalizer => {
-  const cell = new Map<string, string>();
-  // Digests of the tool results the turn keys drop, portable so two runs of one cell compare.
+  const variant = new Map<string, string>();
+  // Digests of the tool results the turn keys drop, portable so two runs of one variant compare.
   const unkeyed = new Set<string>();
   const roots = (): ReadonlyArray<Root> => {
     return [
-      ...[...cell].flatMap(([placeholder, path]) => [
+      ...[...variant].flatMap(([placeholder, path]) => [
         { path, placeholder },
         // macOS resolves `/tmp` to `/private/tmp`; a host may still print the short form.
         ...(path.startsWith('/private/tmp/')
@@ -186,11 +190,11 @@ export const hostNormalizer = (machine: {
           `$1${PLACEHOLDERS.conversationId}`
         ),
     layout: layout => {
-      cell.set(PLACEHOLDERS.cellRoot, layout.root);
-      cell.set(PLACEHOLDERS.cellOutside, parentOf(layout.work));
+      variant.set(PLACEHOLDERS.variantRoot, layout.root);
+      variant.set(PLACEHOLDERS.variantOutside, parentOf(layout.work));
     },
     hostBinary: path => {
-      cell.set(PLACEHOLDERS.hostInstall, parentOf(path));
+      variant.set(PLACEHOLDERS.hostInstall, parentOf(path));
     },
   };
 };

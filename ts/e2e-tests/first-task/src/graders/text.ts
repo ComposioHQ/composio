@@ -231,7 +231,7 @@ const pythonLiteralAt = (
 const MAX_PYTHON_ATTEMPTS = 512;
 
 /**
- * Python dicts, lists and tuples printed into other text, as a sandbox cell's `print(result)`
+ * Python dicts, lists and tuples printed into other text, as a sandbox variant's `print(result)`
  * leaves them. A span that is already valid JSON is skipped: `embeddedJson` returns it.
  */
 export const embeddedPython = (text: string): ReadonlyArray<unknown> => {

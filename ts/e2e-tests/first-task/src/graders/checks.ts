@@ -25,7 +25,7 @@ export const check = (
 /**
  * The first tool call of a turn that was refused or failed, as the journey ran: `SLUG blocked`,
  * `SLUG error`, or `SLUG failed` for a call that came back unsuccessful from an executed batch
- * or sandbox cell. It carries no event number, so rows that failed the same way group together.
+ * or sandbox variant. It carries no event number, so rows that failed the same way group together.
  */
 export const firstTroubleIn = (evidence: Evidence, turn: number): string | null => {
   const call = evidence.calls.find(each => each.turn === turn && each.troubled);

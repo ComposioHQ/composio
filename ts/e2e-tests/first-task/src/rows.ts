@@ -1,5 +1,5 @@
 /**
- * `rows.jsonl`: one `Row` per line, appended as cells finish. Rows are decoded on the way in
+ * `rows.jsonl`: one `Row` per line, appended as variants finish. Rows are decoded on the way in
  * and on the way out, so a file that reads back is a file the report can trust.
  */
 import { Data, Effect, Schema } from 'effect';
@@ -7,7 +7,7 @@ import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { firstTaskConfig, type FirstTaskConfig } from './config';
 import { Row, type RowStatus } from './domain';
-import { rerunCommand, surfaceKey, type BlockInfo, type PlannedCell } from './plan';
+import { rerunCommand, surfaceKey, type BlockInfo, type PlannedVariant } from './plan';
 import { assertClean, scrubJson, type ScanOptions, type UncleanError } from './scan/index';
 
 /** `rows.jsonl` could not be written or read. `line` is set when one line is at fault. */
@@ -217,36 +217,36 @@ export interface RowContext {
   readonly startedAt: string;
   readonly mode: Row['mode'];
   readonly repoSha: string;
-  /** The source hash of the cell's case. */
+  /** The source hash of the variant's case. */
   readonly caseSourceHash: string;
 }
 
 const unexecuted = (
-  cell: PlannedCell,
+  variant: PlannedVariant,
   context: RowContext,
   status: RowStatus,
   blocked: BlockInfo | null,
   statusDetail?: string
 ): Row => ({
-  rowId: cell.rowId,
+  rowId: variant.rowId,
   batchId: context.batchId,
   startedAt: context.startedAt,
   mode: context.mode,
   repoSha: context.repoSha,
-  case: { id: cell.case.id, split: cell.case.split, sourceHash: context.caseSourceHash },
-  environment: cell.environment,
-  surface: cell.surface,
+  case: { id: variant.case.id, split: variant.case.split, sourceHash: context.caseSourceHash },
+  environment: variant.environment,
+  surface: variant.surface,
   model:
-    cell.model === null
+    variant.model === null
       ? null
       : {
-          label: cell.model.label,
-          provider: cell.model.provider,
-          requestedId: cell.model.requestedId,
-          advertisedId: cell.model.catalogId,
+          label: variant.model.label,
+          provider: variant.model.provider,
+          requestedId: variant.model.requestedId,
+          advertisedId: variant.model.catalogId,
           observedId: null,
         },
-  trial: cell.trial,
+  trial: variant.trial,
   status,
   ...(statusDetail === undefined ? {} : { statusDetail }),
   blocked,
@@ -267,31 +267,31 @@ const unexecuted = (
   cost: { amount: null, currency: firstTaskConfig.budget.currency, basis: 'none' },
   cliExitStatus: null,
   traceRef: null,
-  rerun: rerunCommand(cell.rowId, context.mode),
+  rerun: rerunCommand(variant.rowId, context.mode),
 });
 
-/** A row for a cell a named precondition kept from running. */
-export const blockedRow = (cell: PlannedCell, context: RowContext, block: BlockInfo): Row =>
-  unexecuted(cell, context, 'blocked', block);
+/** A row for a variant a named precondition kept from running. */
+export const blockedRow = (variant: PlannedVariant, context: RowContext, block: BlockInfo): Row =>
+  unexecuted(variant, context, 'blocked', block);
 
-/** A row for a cell that was planned and never started (batch budget spent, run interrupted). */
-export const notRunRow = (cell: PlannedCell, context: RowContext): Row =>
-  unexecuted(cell, context, 'not-run', null);
+/** A row for a variant that was planned and never started (batch budget spent, run interrupted). */
+export const notRunRow = (variant: PlannedVariant, context: RowContext): Row =>
+  unexecuted(variant, context, 'not-run', null);
 
-/** A row for a replay cell whose recording no longer matches what it was recorded from. */
+/** A row for a replay variant whose recording no longer matches what it was recorded from. */
 export const staleRow = (
-  cell: PlannedCell,
+  variant: PlannedVariant,
   context: RowContext,
   reasons: ReadonlyArray<string>
-): Row => unexecuted(cell, context, 'stale', null, reasons.join('; '));
+): Row => unexecuted(variant, context, 'stale', null, reasons.join('; '));
 
-/** A row for a cell a rule puts out of scope. */
-export const excludedRow = (cell: PlannedCell, context: RowContext, rule: string): Row =>
-  unexecuted(cell, context, 'excluded', null, rule);
+/** A row for a variant a rule puts out of scope. */
+export const excludedRow = (variant: PlannedVariant, context: RowContext, rule: string): Row =>
+  unexecuted(variant, context, 'excluded', null, rule);
 
 /**
- * The row a cell gets before anything ran: blocked when the plan already knows why it
+ * The row a variant gets before anything ran: blocked when the plan already knows why it
  * cannot run, not-run otherwise.
  */
-export const plannedRow = (cell: PlannedCell, context: RowContext): Row =>
-  cell.blocked === null ? notRunRow(cell, context) : blockedRow(cell, context, cell.blocked);
+export const plannedRow = (variant: PlannedVariant, context: RowContext): Row =>
+  variant.blocked === null ? notRunRow(variant, context) : blockedRow(variant, context, variant.blocked);

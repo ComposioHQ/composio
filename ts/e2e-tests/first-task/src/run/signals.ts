@@ -1,11 +1,11 @@
 /**
  * The signals a batch drains on.
  *
- * A batch writes one row per cell as each settles and prints one summary at the end. A CI step
+ * A batch writes one row per variant as each settles and prints one summary at the end. A CI step
  * that runs out of time signals the runner before it kills it, and with no handler installed
  * the process dies where it stands: the rows file stops mid-batch and no summary is printed.
  * This installs SIGTERM and SIGINT handlers for the length of one batch, so the batch can stop
- * starting cells, drain the ones in flight, write every remaining row, print its summary, and
+ * starting variants, drain the ones in flight, write every remaining row, print its summary, and
  * end non-zero instead of vanishing.
  *
  * The handlers belong to the batch that reads them, not to the process entry point, and they

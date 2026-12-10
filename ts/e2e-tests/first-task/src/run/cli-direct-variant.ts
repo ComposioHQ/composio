@@ -1,5 +1,5 @@
 /**
- * One `cli-direct` cell: an operation of the CLI control run straight through the installed
+ * One `cli-direct` variant: an operation of the CLI control run straight through the installed
  * `composio`, with no host and no model, in a clean home set up the published way. Its row
  * carries the same case ID as the host rows of that operation, so a host that fails can be read
  * beside what the CLI does when driven correctly.
@@ -21,7 +21,7 @@ import {
 import type { ComposioTarget, HostLayout } from '../hosts/environment';
 import { createLayout, installCli, selectOrg } from '../hosts/home';
 import { SHELL } from '../hosts/trace';
-import type { PlannedCell } from '../plan';
+import type { PlannedVariant } from '../plan';
 import { blockedRow, notRunRow, type RowContext } from '../rows';
 import { Endpoints, type HostError } from '../services';
 import { blockFromHostError } from './classify';
@@ -69,20 +69,20 @@ export const traceOfCliOperation = (result: OperationResult): Trace => ({
  * CLI does not document fails, because the published help is what a user would follow.
  */
 export const rowOfCliOperation = (params: {
-  readonly cell: PlannedCell;
+  readonly variant: PlannedVariant;
   readonly rowContext: RowContext;
   readonly result: OperationResult;
   readonly artifacts: Readonly<Record<string, string>>;
   readonly traceRef: string | null;
 }): Row => {
-  const { cell, result } = params;
+  const { variant, result } = params;
   const passed =
     result.outcome === 'succeeded-first-attempt' || result.outcome === 'succeeded-after-recovery';
   const operation = `operation:${result.id}`;
   const commandMs = result.attempts.reduce((sum, attempt) => sum + attempt.ms, 0);
   const last = result.attempts.at(-1);
   return {
-    ...notRunRow(cell, params.rowContext),
+    ...notRunRow(variant, params.rowContext),
     status: passed ? 'passed' : 'failed',
     ...(result.detail === '' ? {} : { statusDetail: result.detail }),
     turns: [
@@ -189,7 +189,7 @@ export const publishedCli: CliInstaller = params =>
  * and replayers that stand in for it.
  */
 export const driveCliDirectWith =
-  (install: CliInstaller, options: { readonly cell?: string } = {}): CliDrive =>
+  (install: CliInstaller, options: { readonly variant?: string } = {}): CliDrive =>
   (operation, composio) =>
     Effect.gen(function* () {
       // The control needs a home laid out for some host; the first configured one is used,
@@ -197,7 +197,7 @@ export const driveCliDirectWith =
       const host = firstTaskConfig.hosts[0];
       if (host === undefined) return yield* Effect.die(new Error('the config has no host'));
       const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'no-skills';
-      const layout = yield* createLayout(host.id, options.cell ?? `cli-direct-${operation}`);
+      const layout = yield* createLayout(host.id, options.variant ?? `cli-direct-${operation}`);
       const installed = yield* install({ layout, host, condition, composio });
       yield* selectOrg({ layout, host, composio });
       const report = yield* runCliDirect({ layout, host: host.id, composio, only: [operation] });
@@ -207,8 +207,8 @@ export const driveCliDirectWith =
 /** The published CLI, installed into a clean home and driven for one operation. */
 export const driveCliDirect: CliDrive = driveCliDirectWith(publishedCli);
 
-export interface CliDirectCellInput {
-  readonly cell: PlannedCell;
+export interface CliDirectVariantInput {
+  readonly variant: PlannedVariant;
   readonly kase: FirstTaskCase;
   readonly context: BatchContext;
   readonly caseSourceHash: string;
@@ -216,23 +216,23 @@ export interface CliDirectCellInput {
   readonly drive?: CliDrive;
 }
 
-/** The operation a cell runs, or the row of a cell that has none. */
-export const cliOperationOfCell = (
-  cell: PlannedCell,
+/** The operation a variant runs, or the row of a variant that has none. */
+export const cliOperationOfVariant = (
+  variant: PlannedVariant,
   rowContext: RowContext
 ): Result.Result<CliOperationId, Row> => {
-  const operation = cliOperationOfCase(cell.case.id);
-  return cell.surface.kind !== 'cli-direct' || operation === undefined
+  const operation = cliOperationOfCase(variant.case.id);
+  return variant.surface.kind !== 'cli-direct' || operation === undefined
     ? Result.fail({
-        ...notRunRow(cell, rowContext),
-        statusDetail: `case ${cell.case.id} has no CLI control operation`,
+        ...notRunRow(variant, rowContext),
+        statusDetail: `case ${variant.case.id} has no CLI control operation`,
       })
     : Result.succeed(operation);
 };
 
-/** The user key the CLI logs in with, or the blocked row of a cell that has none. */
+/** The user key the CLI logs in with, or the blocked row of a variant that has none. */
 export const cliUserKeyOf = (
-  cell: PlannedCell,
+  variant: PlannedVariant,
   rowContext: RowContext,
   operation: CliOperationId
 ): Effect.Effect<Result.Result<string, Row>, never, Endpoints> =>
@@ -242,7 +242,7 @@ export const cliUserKeyOf = (
     return Result.isSuccess(userKey)
       ? Result.succeed(userKey.success)
       : Result.fail(
-          blockedRow(cell, rowContext, {
+          blockedRow(variant, rowContext, {
             reason: 'missing-credential',
             detail: `${userKeyEnv} is not set. The Composio CLI logs in with a user API key only; the project key in ${projectKeyEnv} cannot stand in for it, so the control cannot run ${operation}.`,
             evidence: `${userKeyEnv}: absent from the environment of this batch`,
@@ -261,7 +261,7 @@ export interface CliDirectRun {
  * `writeTrace` is set, with `traceArtifacts` beside the installer's.
  */
 export const runCliDirectOperation = (
-  input: CliDirectCellInput,
+  input: CliDirectVariantInput,
   operation: CliOperationId,
   composio: ComposioTarget,
   options: {
@@ -270,17 +270,17 @@ export const runCliDirectOperation = (
   }
 ): Effect.Effect<CliDirectRun, never, CliDriveServices> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const started = yield* Clock.currentTimeMillis;
     const ran = yield* Effect.result((input.drive ?? driveCliDirect)(operation, composio));
     if (Result.isFailure(ran)) {
       const setup = publishedSetupFailureOf(ran.failure);
       return setup === null
-        ? { row: blockedRow(cell, rowContext, blockFromHostError(ran.failure)), trace: null }
+        ? { row: blockedRow(variant, rowContext, blockFromHostError(ran.failure)), trace: null }
         : {
             row: setupFailedRow({
-              cell,
+              variant,
               rowContext,
               block: setup,
               message: ran.failure.message,
@@ -294,7 +294,7 @@ export const runCliDirectOperation = (
     if (result === undefined) {
       return {
         row: {
-          ...notRunRow(cell, rowContext),
+          ...notRunRow(variant, rowContext),
           statusDetail: `the control has no operation ${operation}`,
         },
         trace: null,
@@ -303,7 +303,7 @@ export const runCliDirectOperation = (
     const trace = traceOfCliOperation(result);
     const traceRef = options.writeTrace
       ? yield* writeTraceFile({
-          cell,
+          variant,
           kase,
           context,
           caseSourceHash: input.caseSourceHash,
@@ -313,7 +313,7 @@ export const runCliDirectOperation = (
         })
       : Result.fail('not kept: a verification replay');
     const row = rowOfCliOperation({
-      cell,
+      variant,
       rowContext,
       result,
       artifacts: {
@@ -329,13 +329,13 @@ export const runCliDirectOperation = (
 
 /** A live control row: the CLI pointed at staging itself. */
 export const runCliDirectRow = (
-  input: CliDirectCellInput
+  input: CliDirectVariantInput
 ): Effect.Effect<Row, never, CliDirectServices> =>
   Effect.gen(function* () {
     const rowContext = rowContextOf(input.context, input.caseSourceHash);
-    const operation = cliOperationOfCell(input.cell, rowContext);
+    const operation = cliOperationOfVariant(input.variant, rowContext);
     if (Result.isFailure(operation)) return operation.failure;
-    const userKey = yield* cliUserKeyOf(input.cell, rowContext, operation.success);
+    const userKey = yield* cliUserKeyOf(input.variant, rowContext, operation.success);
     if (Result.isFailure(userKey)) return userKey.failure;
     const endpoints = yield* Endpoints;
     const ran = yield* runCliDirectOperation(

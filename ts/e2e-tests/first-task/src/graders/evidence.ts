@@ -9,10 +9,10 @@
  * Evidence counts when a public Composio tool returned it. Every result is kept with a
  * `bypass` mark, set when it did not come that way:
  *   - a session tool's result always counts;
- *   - a sandbox cell's output counts while nothing in the sandbox has fetched the web itself,
- *     up to and including that cell: until then the sandbox holds only what Composio tools put
+ *   - a sandbox variant's output counts while nothing in the sandbox has fetched the web itself,
+ *     up to and including that variant: until then the sandbox holds only what Composio tools put
  *     there (a large result comes back as a preview plus `remote_file_info`, with
- *     instructions to read the saved file in the sandbox). A cell that prints a literal from
+ *     instructions to read the saved file in the sandbox). A variant that prints a literal from
  *     its own code returned nothing a tool produced, and never counts;
  *   - on a host, a `composio` command counts, and so does a Composio tool the host calls
  *     itself. Any other command or host tool counts only when it reads a file that a
@@ -172,8 +172,8 @@ const FETCH_TOOLING =
   /\b(?:curl|wget)\b|\brequests\.(?:get|post|request|Session)\b|\burllib\b|\bhttpx\b|\baiohttp\b|\bfetch\s*\(|\bhttp\.client\b|\bInvoke-WebRequest\b/;
 
 /**
- * Network access from sandbox code. A cell can define a fetch helper now and pass it a URL
- * later, so the tooling alone marks the cell; `urllib.parse` only builds strings.
+ * Network access from sandbox code. A variant can define a fetch helper now and pass it a URL
+ * later, so the tooling alone marks the variant; `urllib.parse` only builds strings.
  */
 const SANDBOX_NETWORK =
   /\b(?:curl|wget)\b|\brequests\s*\.|\bimport\s+requests\b|\burllib3?\b(?!\s*\.\s*parse)|\burlopen\b|\burlretrieve\b|\bhttpx\b|\baiohttp\b|\bhttp\.client\b|\bhttplib2?\b|\bpycurl\b|\bsocket\b|\bfetch\s*\(|\bInvoke-WebRequest\b|\bplaywright\b|\bselenium\b/;
@@ -182,7 +182,7 @@ const PASTE_WINDOW = 80;
 const squeeze = (text: string): string => text.replace(/[\\\s]+/g, '');
 
 /**
- * The cell's output repeats a long stretch of its own source: it printed a literal it
+ * The variant's output repeats a long stretch of its own source: it printed a literal it
  * carried in, so what it shows came from the subject and not from a tool.
  */
 const printsItsOwnLiteral = (code: string, payload: unknown): boolean => {
@@ -195,7 +195,7 @@ const printsItsOwnLiteral = (code: string, payload: unknown): boolean => {
   return false;
 };
 
-/** What a failed Composio helper prints into a sandbox cell's output. */
+/** What a failed Composio helper prints into a sandbox variant's output. */
 const HELPER_ERROR = /Helper Function Error/;
 
 const stringsIn = (args: JsonObject): string =>
@@ -481,7 +481,7 @@ const shellCalls = (
   return calls.length > 0 ? calls : [{ ...shared, slug: event.name, kind: 'sandbox' }];
 };
 
-/** How a sandbox cell stands, from its code: what it runs through Composio and whether it fetches the web. */
+/** How a sandbox variant stands, from its code: what it runs through Composio and whether it fetches the web. */
 const sandboxStanding = (
   args: JsonObject
 ): Pick<Draft, 'via' | 'mentions' | 'directWebFetch' | 'throughComposio' | 'host'> => {
@@ -581,7 +581,7 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
       arguments: inner.arguments,
       kind: kind === 'batch' ? 'unclassified' : kind,
       successful,
-      // A sandbox cell run from inside a batch is still a sandbox cell.
+      // A sandbox variant run from inside a batch is still a sandbox variant.
       ...(kind === 'sandbox'
         ? sandboxStanding(inner.arguments)
         : {
@@ -819,7 +819,7 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
       return;
     }
     const embedded = value.includes('{') || value.includes('[') ? embeddedJson(value) : [];
-    // `print(result)` in a sandbox cell shows a Python dict, not JSON.
+    // `print(result)` in a sandbox variant shows a Python dict, not JSON.
     const printed = value.includes("'") ? embeddedPython(value) : [];
     const structured = [...embedded, ...printed].filter(
       item => typeof item === 'object' && item !== null

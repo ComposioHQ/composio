@@ -60,6 +60,6 @@ test('refresh dry-run selects a single product row', () => {
     { cwd }
   );
   expect(result.exitCode).toBe(0);
-  expect(result.stdout.toString()).toContain('Planned cells: 1');
+  expect(result.stdout.toString()).toContain('Planned variants: 1');
   expect(result.stdout.toString()).toContain(row);
 });

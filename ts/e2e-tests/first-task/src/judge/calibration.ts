@@ -136,7 +136,7 @@ export const compareLabels = (
     };
   });
 
-const cell = (labels: RubricLabels): string =>
+const variant = (labels: RubricLabels): string =>
   Object.entries(labels)
     .map(([name, value]) => (typeof value === 'boolean' ? (value ? name : '') : value))
     .filter(part => part !== '')
@@ -152,7 +152,7 @@ export const agreementTable = (rows: ReadonlyArray<Agreement>): string =>
     '| --- | --- | --- | --- | --- |',
     ...rows.map(
       row =>
-        `| ${row.id}${row.needsHumanReview ? ' (recorded answer, label proposed)' : ''} | ${row.scenario} | ${cell(row.expected)} | ${cell(row.judge)} | ${
+        `| ${row.id}${row.needsHumanReview ? ' (recorded answer, label proposed)' : ''} | ${row.scenario} | ${variant(row.expected)} | ${variant(row.judge)} | ${
           row.decisiveDisagreements.length === 0
             ? row.otherDifferences.length === 0
               ? 'yes'

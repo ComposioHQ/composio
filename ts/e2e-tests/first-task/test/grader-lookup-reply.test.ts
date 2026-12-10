@@ -160,7 +160,7 @@ describe('the record a lookup is graded on', () => {
     expect(verdict.funnel).toMatchObject({ execution: true, groundedAnswer: true });
   });
 
-  test('is the one a workbench cell printed after running the lookup through the helper', async () => {
+  test('is the one a workbench variant printed after running the lookup through the helper', async () => {
     const code = 'r, e = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 8863})\nprint(r)';
     const trace = lookupTrace([
       [SEARCH, SEARCH_ARGS, payload('searchHackerNews')],
@@ -169,7 +169,7 @@ describe('the record a lookup is graded on', () => {
     expect(failed(turnOf(await grade(namedAppRestricted, trace)))).toEqual([]);
   });
 
-  test('is the one a later cell reads from the file the lookup saved its result to', async () => {
+  test('is the one a later variant reads from the file the lookup saved its result to', async () => {
     const saved = JSON.stringify({
       data: {
         results: [
@@ -197,7 +197,7 @@ describe('the record a lookup is graded on', () => {
         ],
       ]);
     expect(failed(turnOf(await grade(namedAppRestricted, read(saved))))).toEqual([]);
-    // Without a saved result the cell's output is not the lookup's.
+    // Without a saved result the variant's output is not the lookup's.
     const empty = batchResult(['HACKERNEWS_GET_ITEM', {}]);
     expect(failed(turnOf(await grade(namedAppRestricted, read(empty))))).toContain(
       'record-matches-expectation'

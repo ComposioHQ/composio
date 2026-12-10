@@ -1,5 +1,5 @@
 /**
- * Turns the ways a cell can fail to run into the distinct block reasons a row carries. A
+ * Turns the ways a variant can fail to run into the distinct block reasons a row carries. A
  * wrong answer is never classified here: it is a graded trace.
  */
 import { Data } from 'effect';
@@ -11,16 +11,16 @@ import { sameModel } from '../model/catalog';
 import type { BlockInfo } from '../plan';
 import type { HostError, ModelError, SdkDriverError } from '../services';
 
-/** A cell that could not run, with the reason its row will carry. */
-export class CellBlocked extends Data.TaggedError('first-task/CellBlocked')<{
+/** A variant that could not run, with the reason its row will carry. */
+export class VariantBlocked extends Data.TaggedError('first-task/VariantBlocked')<{
   readonly block: BlockInfo;
   /** True for an infrastructure failure worth another attempt within `budget.infraRetries`. */
   readonly retryable: boolean;
-  /** What the cell had done when it stopped, when it had started a journey: evidence, and spend. */
+  /** What the variant had done when it stopped, when it had started a journey: evidence, and spend. */
   readonly trace?: Trace;
 }> {}
 
-/** How much of a blocked cell's evidence a row quotes, in characters. */
+/** How much of a blocked variant's evidence a row quotes, in characters. */
 const EVIDENCE_LIMIT = 600;
 
 type ModelFailure = Pick<ModelError, 'kind' | 'status' | 'model' | 'message'>;
@@ -128,7 +128,7 @@ const SDK_TRANSPORT_ERROR =
 
 export const blockFromSdkError = (
   error: Pick<SdkDriverError, 'entryPoint' | 'operation' | 'message'>
-): CellBlocked => {
+): VariantBlocked => {
   const evidence = clip(
     `SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`,
     EVIDENCE_LIMIT
@@ -139,7 +139,7 @@ export const blockFromSdkError = (
     status === 407 ||
     (error.operation === 'credential' && error.message.endsWith(' is not set'))
   ) {
-    return new CellBlocked({
+    return new VariantBlocked({
       block: { reason: 'missing-credential', detail: error.message, evidence },
       retryable: false,
     });
@@ -151,7 +151,7 @@ export const blockFromSdkError = (
     (status >= 500 && status <= 599) ||
     SDK_TRANSPORT_ERROR.test(error.message);
   if (!setup && !transport) {
-    return new CellBlocked({
+    return new VariantBlocked({
       block: {
         reason: 'sdk-runtime-error',
         detail: `the ${error.entryPoint} SDK driver failed during ${error.operation}`,
@@ -160,7 +160,7 @@ export const blockFromSdkError = (
       retryable: false,
     });
   }
-  return new CellBlocked({
+  return new VariantBlocked({
     block: {
       reason: 'environment-unreachable',
       detail: `the ${error.entryPoint} entry point could not complete ${error.operation} against the Composio backend`,
@@ -171,13 +171,13 @@ export const blockFromSdkError = (
 };
 
 /** The block behind a journey that ended on an infrastructure error, or null for any other ending. */
-export const blockFromTrace = (trace: Trace): CellBlocked | null => {
+export const blockFromTrace = (trace: Trace): VariantBlocked | null => {
   const final = trace.events.flatMap(event => (event.type === 'final' ? [event] : [])).at(-1);
   if (final === undefined || final.ended !== 'error') return null;
   const detail = final.detail ?? '';
   const failure = modelFailureIn(detail);
   if (failure !== null) {
-    return new CellBlocked({
+    return new VariantBlocked({
       block: blockFromModelFailure(failure, 'subject'),
       retryable: false,
       trace,
@@ -186,13 +186,13 @@ export const blockFromTrace = (trace: Trace): CellBlocked | null => {
   const sdk = /SdkDriverError in (\S+) (\S+): ([\s\S]*)/.exec(detail);
   if (sdk?.[1] !== undefined && sdk[2] !== undefined && sdk[3] !== undefined) {
     const error = blockFromSdkError({ entryPoint: sdk[1], operation: sdk[2], message: sdk[3] });
-    return new CellBlocked({
+    return new VariantBlocked({
       block: error.block,
       retryable: error.retryable && !trace.events.some(event => event.type === 'model'),
       trace,
     });
   }
-  return new CellBlocked({
+  return new VariantBlocked({
     block: {
       reason: 'environment-unreachable',
       detail: 'a session operation failed outside the tool it was running',

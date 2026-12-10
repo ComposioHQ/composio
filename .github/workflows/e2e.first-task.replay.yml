@@ -171,7 +171,7 @@ jobs:
           FIRST_TASK_WARN_STALE_AGE: '1'
         run: bun test
 
-      # One row per planned cell. Exercises checkout @composio/core, checkout python-sync and
+      # One row per planned variant. Exercises checkout @composio/core, checkout python-sync and
       # python-async, and all 12 cli-direct controls. Standalone coding-agent hosts stay blocked
       # on Linux PRs and run on macOS in host-bundles.
       - name: Replay the matrix
@@ -268,7 +268,7 @@ jobs:
         run: bun run src/bin.ts fixtures fetch
 
       # A host bundle replays the pinned host and the pinned Composio CLI, installed into the
-      # package's cache. No credential is read: the replay hands the cell stand-in keys.
+      # package's cache. No credential is read: the replay hands the variant stand-in keys.
       - name: Replay the CLI controls and one committed bundle per host
         env:
           FIRST_TASK_REPLAY_HOSTS: '1'

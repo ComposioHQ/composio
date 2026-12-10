@@ -1,9 +1,9 @@
-/** What every cell of one batch shares. */
+/** What every variant of one batch shares. */
 import { createHash } from 'node:crypto';
 import { firstTaskConfig } from '../config';
 import type { Row } from '../domain';
 import type { Manifest } from '../fixtures/manifest';
-import type { BlockInfo, PlannedCell } from '../plan';
+import type { BlockInfo, PlannedVariant } from '../plan';
 import type { RowContext } from '../rows';
 
 export interface BatchContext {
@@ -17,8 +17,8 @@ export interface BatchContext {
   readonly resultsRoot: string;
   /** Where accepted replay bundles live. */
   readonly fixturesRoot: string;
-  /** A block a preflight result puts on a cell, or null when nothing it found affects the cell. */
-  readonly gate: (cell: PlannedCell) => BlockInfo | null;
+  /** A block a preflight result puts on a variant, or null when nothing it found affects the variant. */
+  readonly gate: (variant: PlannedVariant) => BlockInfo | null;
   /** The installed AIMock version, recorded on every row that recorded or replayed through it. */
   readonly aimockVersion: string;
   /** The official reference this batch refreshed, kept with every bundle it records. */
@@ -40,7 +40,7 @@ export const batchIdOf = (startedAt: string, mode: Row['mode']): string =>
   `${startedAt.replace(/[:.]/g, '-')}-${mode}`;
 
 /**
- * The staging user of one cell in one batch: fresh per batch, the same every time it is
+ * The staging user of one variant in one batch: fresh per batch, the same every time it is
  * derived, and prefixed so the suite's users can be told apart on staging.
  */
 export const userIdOf = (batchId: string, rowId: string): string =>

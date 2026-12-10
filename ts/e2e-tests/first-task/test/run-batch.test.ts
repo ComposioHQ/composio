@@ -1,14 +1,14 @@
 /**
- * The batch runner with scripted cells: it writes exactly one row per planned cell whatever a
- * cell does, never spends on a cell the plan already blocks, starts model-less cells first and
- * whatever the budget, and stops starting cells with a model once the batch budget is spent
- * without dropping the ones it did not start. It also stops starting cells when its own wall
+ * The batch runner with scripted variants: it writes exactly one row per planned variant whatever a
+ * variant does, never spends on a variant the plan already blocks, starts model-less variants first and
+ * whatever the budget, and stops starting variants with a model once the batch budget is spent
+ * without dropping the ones it did not start. It also stops starting variants when its own wall
  * clock passes or the process is signalled, and then says so in a summary a test can read.
  */
 import { describe, expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import type { Row } from '../src/domain';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
 import { plannedRow, type RowContext } from '../src/rows';
 import { firstTaskConfig } from '../src/config';
 import {
@@ -21,7 +21,7 @@ import {
   type BatchBudget,
   type BatchSummary,
 } from '../src/run/batch';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 import { signalExitCode, type BatchSignal, type SignalHost } from '../src/run/signals';
 import { UNRESOLVED_CONFIG } from './unresolved-models';
 
@@ -37,13 +37,13 @@ const context: RowContext = {
  * The shared task on the TypeScript entry point: every configured model, two of them unresolved.
  * The live config resolves them all, so the plan is made from a config where two are not.
  */
-const cells = planMatrix(describeCases(RUN_CASES, UNRESOLVED_CONFIG).descriptors, {
+const variants = planMatrix(describeCases(RUN_CASES, UNRESOLVED_CONFIG).descriptors, {
   config: UNRESOLVED_CONFIG,
   filters: { case: ['migration-decision'], entryPoint: ['typescript'] },
-}).cells;
+}).variants;
 
-const passed = (cell: PlannedCell, cost: number): Row => ({
-  ...plannedRow(cell, context),
+const passed = (variant: PlannedVariant, cost: number): Row => ({
+  ...plannedRow(variant, context),
   status: 'passed',
   cost: { amount: cost, currency: 'USD', basis: 'price-table' },
 });
@@ -51,159 +51,159 @@ const passed = (cell: PlannedCell, cost: number): Row => ({
 const budget = (overrides: Partial<BatchBudget> = {}): BatchBudget => ({
   concurrency: 1,
   maxBatchCost: 100,
-  maxCellCost: 0.02,
-  cellWallTimeMs: 60_000,
+  maxVariantCost: 0.02,
+  variantWallTimeMs: 60_000,
   // Longer than any test here runs, so only a test that sets a deadline is cut short by one.
   batchWallTimeMs: 600_000,
   ...overrides,
 });
 
 const run = (
-  runCell: (cell: PlannedCell) => Effect.Effect<Row, unknown>,
+  runVariant: (variant: PlannedVariant) => Effect.Effect<Row, unknown>,
   overrides: Partial<BatchBudget> = {}
 ) => {
   const sunk: Array<Row> = [];
   const started: Array<string> = [];
   return Effect.runPromise(
     runBatch({
-      cells,
+      variants,
       budget: budget(overrides),
       rowContext: () => context,
-      runCell: cell => {
-        started.push(cell.rowId);
-        return runCell(cell);
+      runVariant: variant => {
+        started.push(variant.rowId);
+        return runVariant(variant);
       },
       sink: row => Effect.sync(() => void sunk.push(row)),
     })
   ).then(result => ({ result, sunk, started }));
 };
 
-const expectOneRowPerCell = (rows: ReadonlyArray<Row>) => {
-  expect(rows.map(row => row.rowId).sort()).toEqual(cells.map(cell => cell.rowId).sort());
-  expect(new Set(rows.map(row => row.rowId)).size).toBe(cells.length);
+const expectOneRowPerVariant = (rows: ReadonlyArray<Row>) => {
+  expect(rows.map(row => row.rowId).sort()).toEqual(variants.map(variant => variant.rowId).sort());
+  expect(new Set(rows.map(row => row.rowId)).size).toBe(variants.length);
 };
 
 describe('runBatch', () => {
-  test('the plan under test has runnable cells and cells the config blocks', () => {
-    expect(cells.filter(cell => cell.blocked === null).length).toBeGreaterThanOrEqual(4);
-    expect(cells.filter(cell => cell.blocked !== null).length).toBe(2);
+  test('the plan under test has runnable variants and variants the config blocks', () => {
+    expect(variants.filter(variant => variant.blocked === null).length).toBeGreaterThanOrEqual(4);
+    expect(variants.filter(variant => variant.blocked !== null).length).toBe(2);
   });
 
-  test('one row per planned cell, and a cell the plan blocks is never started', async () => {
-    const { result, sunk, started } = await run(cell => Effect.succeed(passed(cell, 0.01)), {
+  test('one row per planned variant, and a variant the plan blocks is never started', async () => {
+    const { result, sunk, started } = await run(variant => Effect.succeed(passed(variant, 0.01)), {
       concurrency: 4,
     });
-    expectOneRowPerCell(result.rows);
-    expectOneRowPerCell(sunk);
-    const preassigned = cells.filter(cell => cell.blocked !== null);
-    for (const cell of preassigned) {
-      expect(started).not.toContain(cell.rowId);
-      const row = sunk.find(each => each.rowId === cell.rowId);
+    expectOneRowPerVariant(result.rows);
+    expectOneRowPerVariant(sunk);
+    const preassigned = variants.filter(variant => variant.blocked !== null);
+    for (const variant of preassigned) {
+      expect(started).not.toContain(variant.rowId);
+      const row = sunk.find(each => each.rowId === variant.rowId);
       expect(row?.status).toBe('blocked');
-      expect(row?.blocked?.reason).toBe(cell.blocked?.reason);
+      expect(row?.blocked?.reason).toBe(variant.blocked?.reason);
       expect(spendOf(row as Row)).toBe(0);
     }
-    expect(started.length).toBe(cells.length - preassigned.length);
+    expect(started.length).toBe(variants.length - preassigned.length);
   });
 
-  test('cells wait for active reservations to settle before declaring the budget exhausted', async () => {
+  test('variants wait for active reservations to settle before declaring the budget exhausted', async () => {
     const { started, result } = await run(
-      cell => Effect.sleep('10 millis').pipe(Effect.as(passed(cell, 1))),
-      { concurrency: 4, maxBatchCost: 12, maxCellCost: 10 }
+      variant => Effect.sleep('10 millis').pipe(Effect.as(passed(variant, 1))),
+      { concurrency: 4, maxBatchCost: 12, maxVariantCost: 10 }
     );
     expect(started).toHaveLength(3);
     expect(result.spent).toBe(3);
   });
 
-  test('a cell that fails, dies or never returns still gets its row', async () => {
-    const runnable = cells.filter(cell => cell.blocked === null);
+  test('a variant that fails, dies or never returns still gets its row', async () => {
+    const runnable = variants.filter(variant => variant.blocked === null);
     const [failing, dying, hanging] = runnable;
     const { result, sunk } = await run(
-      cell =>
-        cell === failing
+      variant =>
+        variant === failing
           ? Effect.fail('scripted failure')
-          : cell === dying
+          : variant === dying
             ? Effect.die(new Error('scripted defect'))
-            : cell === hanging
+            : variant === hanging
               ? Effect.never
-              : Effect.succeed(passed(cell, 0)),
-      { concurrency: 4, cellWallTimeMs: 200 }
+              : Effect.succeed(passed(variant, 0)),
+      { concurrency: 4, variantWallTimeMs: 200 }
     );
-    expectOneRowPerCell(result.rows);
-    expectOneRowPerCell(sunk);
-    const rowOf = (cell: PlannedCell | undefined) => sunk.find(row => row.rowId === cell?.rowId);
+    expectOneRowPerVariant(result.rows);
+    expectOneRowPerVariant(sunk);
+    const rowOf = (variant: PlannedVariant | undefined) => sunk.find(row => row.rowId === variant?.rowId);
     expect(rowOf(failing)?.status).toBe('not-run');
     expect(rowOf(failing)?.statusDetail).toContain('scripted failure');
     expect(rowOf(dying)?.status).toBe('not-run');
     expect(rowOf(dying)?.statusDetail).toContain('scripted defect');
     expect(rowOf(hanging)?.status).toBe('blocked');
-    // A cell that ran out of wall time has not run out of budget.
-    expect(rowOf(hanging)?.blocked?.reason).toBe('cell-timeout');
+    // A variant that ran out of wall time has not run out of budget.
+    expect(rowOf(hanging)?.blocked?.reason).toBe('variant-timeout');
     expect(rowOf(hanging)?.blocked?.detail).toContain('wall time');
     expect(sunk.filter(row => row.status === 'passed').length).toBe(runnable.length - 3);
   });
 
-  test('no cell starts once the budget is spent, and the rest are written as not run', async () => {
-    const runnable = cells.filter(cell => cell.blocked === null);
-    const { result, sunk, started } = await run(cell => Effect.succeed(passed(cell, 0.03)), {
+  test('no variant starts once the budget is spent, and the rest are written as not run', async () => {
+    const runnable = variants.filter(variant => variant.blocked === null);
+    const { result, sunk, started } = await run(variant => Effect.succeed(passed(variant, 0.03)), {
       maxBatchCost: 0.05,
     });
-    // 0.03 and 0.03 reach the budget; the third runnable cell is the first not to start.
-    expect(started).toEqual(runnable.slice(0, 2).map(cell => cell.rowId));
+    // 0.03 and 0.03 reach the budget; the third runnable variant is the first not to start.
+    expect(started).toEqual(runnable.slice(0, 2).map(variant => variant.rowId));
     expect(result.spent).toBeCloseTo(0.06, 6);
-    expect(result.unstarted).toEqual(runnable.slice(2).map(cell => cell.rowId));
-    expectOneRowPerCell(sunk);
-    for (const cell of runnable.slice(2)) {
-      const row = sunk.find(each => each.rowId === cell.rowId);
+    expect(result.unstarted).toEqual(runnable.slice(2).map(variant => variant.rowId));
+    expectOneRowPerVariant(sunk);
+    for (const variant of runnable.slice(2)) {
+      const row = sunk.find(each => each.rowId === variant.rowId);
       expect(row?.status).toBe('not-run');
       expect(row?.blocked?.reason).toBe('budget-exhausted');
       expect(row?.statusDetail).toContain('not started');
-      expect(row?.rerun).toContain(cell.rowId);
+      expect(row?.rerun).toContain(variant.rowId);
     }
     // Blocks the plan already knew keep their own reason; the budget does not relabel them.
-    for (const cell of cells.filter(each => each.blocked !== null)) {
-      expect(sunk.find(row => row.rowId === cell.rowId)?.blocked?.reason).toBe(
-        cell.blocked?.reason
+    for (const variant of variants.filter(each => each.blocked !== null)) {
+      expect(sunk.find(row => row.rowId === variant.rowId)?.blocked?.reason).toBe(
+        variant.blocked?.reason
       );
     }
   });
 
   test("the judge's cost counts against the budget", async () => {
-    const runnable = cells.filter(cell => cell.blocked === null);
+    const runnable = variants.filter(variant => variant.blocked === null);
     const { started } = await run(
-      cell =>
+      variant =>
         Effect.succeed({
-          ...passed(cell, 0.01),
+          ...passed(variant, 0.01),
           artifacts: { judgeCostUsd: '0.050000' },
         }),
       { maxBatchCost: 0.05 }
     );
-    expect(started).toEqual(runnable.slice(0, 1).map(cell => cell.rowId));
+    expect(started).toEqual(runnable.slice(0, 1).map(variant => variant.rowId));
   });
 
-  test('cells running side by side cannot cross the cap between them', async () => {
-    const runnable = cells.filter(cell => cell.blocked === null);
-    // Every cell starts together and yields before it settles, as a real one does. Each may
+  test('variants running side by side cannot cross the cap between them', async () => {
+    const runnable = variants.filter(variant => variant.blocked === null);
+    // Every variant starts together and yields before it settles, as a real one does. Each may
     // spend its 0.05 ceiling and the cap is 0.10, so only two fit: the third would start on
     // the strength of money the first two have not spent yet.
     const { result, started } = await run(
-      cell => Effect.delay(Effect.succeed(passed(cell, 0.04)), '20 millis'),
-      { concurrency: 4, maxBatchCost: 0.1, maxCellCost: 0.05 }
+      variant => Effect.delay(Effect.succeed(passed(variant, 0.04)), '20 millis'),
+      { concurrency: 4, maxBatchCost: 0.1, maxVariantCost: 0.05 }
     );
-    expect(started).toEqual(runnable.slice(0, 2).map(cell => cell.rowId));
-    expect(result.unstarted).toEqual(runnable.slice(2).map(cell => cell.rowId));
+    expect(started).toEqual(runnable.slice(0, 2).map(variant => variant.rowId));
+    expect(result.unstarted).toEqual(runnable.slice(2).map(variant => variant.rowId));
     expect(result.spent).toBeCloseTo(0.08, 6);
   });
 
-  test('a cell cut off by wall time is charged the ceiling it reserved, not nothing', async () => {
-    const runnable = cells.filter(cell => cell.blocked === null);
+  test('a variant cut off by wall time is charged the ceiling it reserved, not nothing', async () => {
+    const runnable = variants.filter(variant => variant.blocked === null);
     const [hanging] = runnable;
     const { result, sunk } = await run(
-      cell => (cell === hanging ? Effect.never : Effect.succeed(passed(cell, 0))),
-      { concurrency: 4, cellWallTimeMs: 100, maxBatchCost: 100, maxCellCost: 0.05 }
+      variant => (variant === hanging ? Effect.never : Effect.succeed(passed(variant, 0))),
+      { concurrency: 4, variantWallTimeMs: 100, maxBatchCost: 100, maxVariantCost: 0.05 }
     );
     const row = sunk.find(each => each.rowId === hanging?.rowId);
-    expect(row?.blocked?.reason).toBe('cell-timeout');
+    expect(row?.blocked?.reason).toBe('variant-timeout');
     // The row invents no amount; the batch charge is what keeps the money in the ledger.
     expect(row?.cost).toMatchObject({ amount: null, basis: 'none' });
     expect(row?.statusDetail).toContain('unknown');
@@ -211,24 +211,24 @@ describe('runBatch', () => {
     expect(result.spent).toBeCloseTo(0.05, 6);
   });
 
-  test('a replay batch reports nothing spent and withholds no cell for budget', async () => {
+  test('a replay batch reports nothing spent and withholds no variant for budget', async () => {
     // A replay reaches no provider: what its recorded answers report was spent when recording,
     // so its rows are a known zero and the cap never fills up with reservations.
-    const runnable = cells.filter(cell => cell.blocked === null);
+    const runnable = variants.filter(variant => variant.blocked === null);
     const { result, started } = await run(
-      cell =>
+      variant =>
         Effect.succeed({
-          ...passed(cell, 0),
+          ...passed(variant, 0),
           mode: 'replay' as const,
           cost: { amount: null, currency: 'USD' as const, basis: 'none' as const },
         }),
-      { concurrency: 4, maxBatchCost: 0.1, maxCellCost: 0.02 }
+      { concurrency: 4, maxBatchCost: 0.1, maxVariantCost: 0.02 }
     );
-    expect(started).toEqual(runnable.map(cell => cell.rowId));
+    expect(started).toEqual(runnable.map(variant => variant.rowId));
     expect(result.unstarted).toEqual([]);
     expect(result.spent).toBe(0);
-    for (const cell of runnable) {
-      expect(spendOfRow(result.rows.find(row => row.rowId === cell.rowId) as Row)).toEqual({
+    for (const variant of runnable) {
+      expect(spendOfRow(result.rows.find(row => row.rowId === variant.rowId) as Row)).toEqual({
         kind: 'known',
         amount: 0,
       });
@@ -237,16 +237,16 @@ describe('runBatch', () => {
 
   test('a model row that reports no cost keeps its reservation instead of counting as free', async () => {
     // What an unmetered host row looks like: it ran with a model and reports no cost at all.
-    const runnable = cells.filter(cell => cell.blocked === null);
+    const runnable = variants.filter(variant => variant.blocked === null);
     const [unmetered] = runnable;
     const { result, sunk } = await run(
-      cell =>
+      variant =>
         Effect.succeed(
-          cell === unmetered
-            ? { ...passed(cell, 0), cost: { amount: null, currency: 'USD', basis: 'none' } }
-            : passed(cell, 0)
+          variant === unmetered
+            ? { ...passed(variant, 0), cost: { amount: null, currency: 'USD', basis: 'none' } }
+            : passed(variant, 0)
         ),
-      { concurrency: 4, maxBatchCost: 100, maxCellCost: 0.05 }
+      { concurrency: 4, maxBatchCost: 100, maxVariantCost: 0.05 }
     );
     const row = sunk.find(each => each.rowId === unmetered?.rowId) as Row;
     expect(spendOf(row)).toBe(0);
@@ -255,17 +255,17 @@ describe('runBatch', () => {
   });
 
   test('rows are appended one at a time, so a line is never interleaved with another', async () => {
-    // A sink that takes any time at all, as writing a line to a file does. Cells settle together
+    // A sink that takes any time at all, as writing a line to a file does. Variants settle together
     // at concurrency 4, so without a serialised sink four appends would be open at once.
     let open = 0;
     let mostOpen = 0;
     const appended: Array<string> = [];
     const result = await Effect.runPromise(
       runBatch({
-        cells,
+        variants,
         budget: budget({ concurrency: 4 }),
         rowContext: () => context,
-        runCell: cell => Effect.delay(Effect.succeed(passed(cell, 0)), '10 millis'),
+        runVariant: variant => Effect.delay(Effect.succeed(passed(variant, 0)), '10 millis'),
         sink: row =>
           Effect.sync(() => {
             open += 1;
@@ -278,64 +278,64 @@ describe('runBatch', () => {
       })
     );
     expect(mostOpen).toBe(1);
-    expectOneRowPerCell(result.rows);
-    expect([...appended].sort()).toEqual(cells.map(cell => cell.rowId).sort());
+    expectOneRowPerVariant(result.rows);
+    expect([...appended].sort()).toEqual(variants.map(variant => variant.rowId).sort());
   });
 });
 
-describe('model-less cells and the budget', () => {
-  /** The shared task and the seeds on one entry point: cells with a model planned before free ones. */
+describe('model-less variants and the budget', () => {
+  /** The shared task and the seeds on one entry point: variants with a model planned before free ones. */
   const mixed = planMatrix(describeCases(RUN_CASES).descriptors, {
     filters: { case: ['migration-decision', 'seed-hn-8863'], entryPoint: ['typescript'] },
-  }).cells;
-  const free = mixed.filter(cell => cell.model === null);
-  const paid = mixed.filter(cell => cell.model !== null && cell.blocked === null);
+  }).variants;
+  const free = mixed.filter(variant => variant.model === null);
+  const paid = mixed.filter(variant => variant.model !== null && variant.blocked === null);
 
   const runMixed = (overrides: Partial<BatchBudget>) => {
     const started: Array<string> = [];
     return Effect.runPromise(
       runBatch({
-        cells: mixed,
+        variants: mixed,
         budget: budget(overrides),
         rowContext: () => context,
-        runCell: cell => {
-          started.push(cell.rowId);
-          return Effect.succeed(passed(cell, cell.model === null ? 0 : 0.03));
+        runVariant: variant => {
+          started.push(variant.rowId);
+          return Effect.succeed(passed(variant, variant.model === null ? 0 : 0.03));
         },
         sink: () => Effect.void,
       })
     ).then(result => ({ result, started }));
   };
 
-  test('the plan under test puts a cell with a model before the model-less one', () => {
+  test('the plan under test puts a variant with a model before the model-less one', () => {
     expect(free.length).toBeGreaterThanOrEqual(1);
     expect(paid.length).toBeGreaterThanOrEqual(3);
     expect(mixed[0]?.model).not.toBeNull();
   });
 
-  test('model-less cells are scheduled first, each group in planned order', () => {
+  test('model-less variants are scheduled first, each group in planned order', () => {
     const order = scheduleOrder(mixed);
     expect(order.slice(0, free.length)).toEqual(free);
-    expect(order.slice(free.length)).toEqual(mixed.filter(cell => cell.model !== null));
+    expect(order.slice(free.length)).toEqual(mixed.filter(variant => variant.model !== null));
   });
 
-  test('a spent budget stops cells with a model and never a model-less cell', async () => {
+  test('a spent budget stops variants with a model and never a model-less variant', async () => {
     const { result, started } = await runMixed({ maxBatchCost: 0.05 });
-    expect(started.slice(0, free.length)).toEqual(free.map(cell => cell.rowId));
-    // 0.03 and 0.03 reach the budget: two cells with a model start, the rest do not.
-    expect(started.slice(free.length)).toEqual(paid.slice(0, 2).map(cell => cell.rowId));
-    expect(result.unstarted).toEqual(paid.slice(2).map(cell => cell.rowId));
-    for (const cell of free) {
-      expect(result.rows.find(row => row.rowId === cell.rowId)?.status).toBe('passed');
+    expect(started.slice(0, free.length)).toEqual(free.map(variant => variant.rowId));
+    // 0.03 and 0.03 reach the budget: two variants with a model start, the rest do not.
+    expect(started.slice(free.length)).toEqual(paid.slice(0, 2).map(variant => variant.rowId));
+    expect(result.unstarted).toEqual(paid.slice(2).map(variant => variant.rowId));
+    for (const variant of free) {
+      expect(result.rows.find(row => row.rowId === variant.rowId)?.status).toBe('passed');
     }
-    // Rows come back in planned order, whatever order the cells started in.
-    expect(result.rows.map(row => row.rowId)).toEqual(mixed.map(cell => cell.rowId));
+    // Rows come back in planned order, whatever order the variants started in.
+    expect(result.rows.map(row => row.rowId)).toEqual(mixed.map(variant => variant.rowId));
   });
 
   test('with no budget at all, the free diagnostics still run', async () => {
     const { result, started } = await runMixed({ maxBatchCost: 0 });
-    expect(started).toEqual(free.map(cell => cell.rowId));
-    expect(result.unstarted).toEqual(paid.map(cell => cell.rowId));
+    expect(started).toEqual(free.map(variant => variant.rowId));
+    expect(result.unstarted).toEqual(paid.map(variant => variant.rowId));
     expect(result.spent).toBe(0);
   });
 
@@ -347,20 +347,20 @@ describe('model-less cells and the budget', () => {
     expect(budgetFromConfig(-1).maxBatchCost).toBe(0);
   });
 
-  test('the configured batch wall clock bounds the batch, not just each cell', () => {
+  test('the configured batch wall clock bounds the batch, not just each variant', () => {
     expect(budgetFromConfig().batchWallTimeMs).toBe(
       firstTaskConfig.budget.batchWallTimeSeconds * 1000
     );
-    // One cell's bound has to fit inside the batch's, or the first cell could outlast the run
+    // One variant's bound has to fit inside the batch's, or the first variant could outlast the run
     // that was supposed to contain it.
     expect(firstTaskConfig.budget.batchWallTimeSeconds).toBeGreaterThanOrEqual(
-      firstTaskConfig.budget.cellWallTimeSeconds
+      firstTaskConfig.budget.variantWallTimeSeconds
     );
   });
 });
 
 describe('a batch that is cut short', () => {
-  const order = scheduleOrder(cells).filter(cell => cell.blocked === null);
+  const order = scheduleOrder(variants).filter(variant => variant.blocked === null);
   const [first, ...rest] = order;
 
   /** A host that records what the batch installs, lets a test act as the process, and keeps the exit requests. */
@@ -393,7 +393,7 @@ describe('a batch that is cut short', () => {
 
   /** Runs the plan with a report the test can read, so the summary is not only on stderr. */
   const runWatched = (options: {
-    readonly runCell: (cell: PlannedCell) => Effect.Effect<Row, unknown>;
+    readonly runVariant: (variant: PlannedVariant) => Effect.Effect<Row, unknown>;
     readonly overrides?: Partial<BatchBudget>;
     readonly signals?: SignalHost;
   }) => {
@@ -402,12 +402,12 @@ describe('a batch that is cut short', () => {
     const summaries: Array<BatchSummary> = [];
     return Effect.runPromise(
       runBatch({
-        cells,
+        variants,
         budget: budget(options.overrides ?? {}),
         rowContext: () => context,
-        runCell: cell => {
-          started.push(cell.rowId);
-          return options.runCell(cell);
+        runVariant: variant => {
+          started.push(variant.rowId);
+          return options.runVariant(variant);
         },
         sink: row => Effect.sync(() => void sunk.push(row)),
         report: summary => Effect.sync(() => void summaries.push(summary)),
@@ -416,36 +416,36 @@ describe('a batch that is cut short', () => {
     ).then(result => ({ result, sunk, started, summaries }));
   };
 
-  test('the deadline stops the cells it never started, writes them, and says so', async () => {
-    // One cell outlasts the whole batch window, so every cell after it is never started.
+  test('the deadline stops the variants it never started, writes them, and says so', async () => {
+    // One variant outlasts the whole batch window, so every variant after it is never started.
     const { result, sunk, started, summaries } = await runWatched({
-      runCell: cell =>
-        Effect.delay(Effect.succeed(passed(cell, 0.01)), cell === first ? '80 millis' : '0 millis'),
+      runVariant: variant =>
+        Effect.delay(Effect.succeed(passed(variant, 0.01)), variant === first ? '80 millis' : '0 millis'),
       overrides: { concurrency: 1, maxBatchCost: 100, batchWallTimeMs: 30 },
     });
     expect(first).toBeDefined();
     expect(started).toHaveLength(1);
     expect(started[0]).toBe(first?.rowId);
-    // The cell that was already running settled on its own terms: the deadline does not abandon it.
+    // The variant that was already running settled on its own terms: the deadline does not abandon it.
     expect(result.rows.find(row => row.rowId === first?.rowId)?.status).toBe('passed');
 
     expect(result.cutShort?.reason).toBe('batch-deadline');
     expect(result.cutShort?.signal).toBeNull();
-    expect(result.cutShort?.unstarted).toEqual(rest.map(cell => cell.rowId));
-    // Nothing is dropped: every planned cell still has a row, on disk and in the result.
-    expectOneRowPerCell(result.rows);
-    expectOneRowPerCell(sunk);
-    for (const cell of rest) {
-      const row = sunk.find(each => each.rowId === cell.rowId) as Row;
+    expect(result.cutShort?.unstarted).toEqual(rest.map(variant => variant.rowId));
+    // Nothing is dropped: every planned variant still has a row, on disk and in the result.
+    expectOneRowPerVariant(result.rows);
+    expectOneRowPerVariant(sunk);
+    for (const variant of rest) {
+      const row = sunk.find(each => each.rowId === variant.rowId) as Row;
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
       expect(row.statusDetail).toContain('deadline');
-      expect(row.rerun).toContain(cell.rowId);
+      expect(row.rerun).toContain(variant.rowId);
     }
     // A block the plan already knew is not relabelled by the deadline.
-    for (const cell of cells.filter(each => each.blocked !== null)) {
-      expect(sunk.find(row => row.rowId === cell.rowId)?.blocked?.reason).toBe(
-        cell.blocked?.reason
+    for (const variant of variants.filter(each => each.blocked !== null)) {
+      expect(sunk.find(row => row.rowId === variant.rowId)?.blocked?.reason).toBe(
+        variant.blocked?.reason
       );
     }
 
@@ -454,10 +454,10 @@ describe('a batch that is cut short', () => {
     const summary = summaries[0] as BatchSummary;
     expect(summary.batchId).toBe(context.batchId);
     expect(summary.cutShort?.reason).toBe('batch-deadline');
-    expect(summary.cutShort?.unstarted).toEqual(rest.map(cell => cell.rowId));
+    expect(summary.cutShort?.unstarted).toEqual(rest.map(variant => variant.rowId));
     expect(summary.cutShort?.spent).toBe(result.spent);
     expect(summary.spent.amount).toBe(result.spent);
-    // The one cell that ran is the whole ledger: the unstarted cells cost nothing and reserve nothing.
+    // The one variant that ran is the whole ledger: the unstarted variants cost nothing and reserve nothing.
     expect(result.spent).toBeCloseTo(0.01, 6);
     const printed = renderBatchSummary(summary).join('\n');
     expect(printed).toContain('cut short');
@@ -468,11 +468,11 @@ describe('a batch that is cut short', () => {
   test('SIGTERM keeps the rows, prints the summary and asks for a non-zero exit', async () => {
     const watched = watchSignals();
     const { result, sunk, started, summaries } = await runWatched({
-      // The process signals us while the first cell is running, as a CI step timeout would.
-      runCell: cell =>
+      // The process signals us while the first variant is running, as a CI step timeout would.
+      runVariant: variant =>
         Effect.sync(() => {
-          if (cell.rowId === first?.rowId) watched.send('SIGTERM');
-          return passed(cell, 0.01);
+          if (variant.rowId === first?.rowId) watched.send('SIGTERM');
+          return passed(variant, 0.01);
         }),
       overrides: { concurrency: 1, maxBatchCost: 100 },
       signals: watched.host,
@@ -482,11 +482,11 @@ describe('a batch that is cut short', () => {
     expect(started[0]).toBe(first?.rowId);
     expect(result.cutShort?.reason).toBe('batch-signal');
     expect(result.cutShort?.signal).toBe('SIGTERM');
-    expect(result.cutShort?.unstarted).toEqual(rest.map(cell => cell.rowId));
-    expectOneRowPerCell(result.rows);
-    expectOneRowPerCell(sunk);
-    for (const cell of rest) {
-      const row = sunk.find(each => each.rowId === cell.rowId) as Row;
+    expect(result.cutShort?.unstarted).toEqual(rest.map(variant => variant.rowId));
+    expectOneRowPerVariant(result.rows);
+    expectOneRowPerVariant(sunk);
+    for (const variant of rest) {
+      const row = sunk.find(each => each.rowId === variant.rowId) as Row;
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
       expect(row.statusDetail).toContain('SIGTERM');
@@ -503,7 +503,7 @@ describe('a batch that is cut short', () => {
   test('a signalled batch asks for nothing when it ran to the end', async () => {
     const watched = watchSignals();
     const { result } = await runWatched({
-      runCell: cell => Effect.succeed(passed(cell, 0)),
+      runVariant: variant => Effect.succeed(passed(variant, 0)),
       overrides: { concurrency: 4, maxBatchCost: 100 },
       signals: watched.host,
     });

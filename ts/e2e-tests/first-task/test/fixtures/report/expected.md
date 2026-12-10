@@ -24,7 +24,7 @@ Planned 14 = passed 4 + failed 2 + observed 1 + excluded 1 + blocked 3 + stale 1
 
 ## Matrix
 
-One table per case, models down and surfaces across. A cell shows each trial turn by turn, or the reason the row did not run, and says whether a pass came on the first attempt or after recovering from a failed tool call. The outcome links to the trace when there is one; "details" leads to the row in the appendix, which holds the rerun command. A dash marks a combination the plan does not contain. Under each table, the legend names what the rows of each surface exercised: SDK package, version and whether it was the published release or the checkout; host and CLI version, permission mode and plugin state. Columns that differ there are not like for like.
+One table per case, models down and surfaces across. An entry shows each trial turn by turn, or the reason the row did not run, and says whether a pass came on the first attempt or after recovering from a failed tool call. The outcome links to the trace when there is one; "details" leads to the row in the appendix, which holds the rerun command. A dash marks a combination the plan does not contain. Under each table, the legend names what the rows of each surface exercised: SDK package, version and whether it was the published release or the checkout; host and CLI version, permission mode and plugin state. Columns that differ there are not like for like.
 
 ### `example-gmail-auth` (diagnostic)
 
@@ -134,7 +134,7 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 
 ## Repeated trials
 
-n is the number of executed trials of a cell. "At least one" (pass@n) asks whether the cell can pass at all; "every trial" (pass^n) asks whether it can be relied on. The interval is the 95% Wilson interval for the pass rate. A cell with n=1 supports no reliability claim.
+n is the number of executed trials of a variant. "At least one" (pass@n) asks whether the variant can pass at all; "every trial" (pass^n) asks whether it can be relied on. The interval is the 95% Wilson interval for the pass rate. A variant with n=1 supports no reliability claim.
 
 | Case | Surface | Model | n | Passes | Rate | 95% interval | At least one (pass@n) | Every trial (pass^n) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -186,9 +186,9 @@ Rows of observation-only cases: they record what a surface does today. Their che
 | [`example-gmail-auth__staging__example-ts__no-model__t1`](#row-example-gmail-auth__staging__example-ts__no-model__t1) | excluded | auth-only example |
 | [`hn-research__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-hn-research__staging__host-claude-no-plugin__haiku-5.5__t1) | stale | source hash of case hn-research was sha256:0aaa when recorded and is sha256:1f0c now |
 | [`hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1) | not-run | planned and never started |
-| [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1) | not-run | the runner itself failed on this cell: Error: scripted defect |
+| [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1) | not-run | the runner itself failed on this variant: Error: scripted defect |
 
-Runner failures: 1 row was not run because the suite itself failed on the cell, which is a harness defect and not a result: [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1).
+Runner failures: 1 row was not run because the suite itself failed on the variant, which is a harness defect and not a result: [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1).
 
 ## Rows
 
@@ -406,7 +406,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed none)
 - Trial 1, mode live, batch `2026-12-03-fixture`, started 2026-12-03T10:00:00.000Z
 - Turns: no graded turn
-- Why: the runner itself failed on this cell: Error: scripted defect
+- Why: the runner itself failed on this variant: Error: scripted defect
 - Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend none, judge none
 - Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output

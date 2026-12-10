@@ -51,9 +51,9 @@ import { policyFromConfig } from '../model/transport';
 import { observationCaseIds } from '../plan';
 import { latestRows, readRows, replaceRows, rowLine } from '../rows';
 import { scrubJson } from '../scan/index';
-import { runCaseById } from './cells';
+import { runCaseById } from './variants';
 import { promptRevisionDigestOf, stageFixtureFiles } from './replay';
-import { meteredJudge } from './sdk-cell';
+import { meteredJudge } from './sdk-variant';
 import { readTraceFile, regradedTraceText, type StoredTraceFile } from './trace-file';
 
 const ROWS_FILE = 'rows.jsonl';

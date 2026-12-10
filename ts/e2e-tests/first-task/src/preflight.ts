@@ -1,7 +1,7 @@
 /**
  * Preflight: what is true of the world right now, checked independently and returned as data.
  * Every check stands alone, so one that fails never keeps another from running, and a batch
- * uses the result to block only the cells a failure actually affects.
+ * uses the result to block only the variants a failure actually affects.
  */
 import { Cause, Clock, Effect, FileSystem, Path, Result, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
@@ -16,7 +16,7 @@ import { referenceChange } from './fixtures/reference';
 import { checksumLineFor, packageRoot, releaseArchiveName } from './hosts/home';
 import type { HostPreflight } from './hosts/preflight';
 import { listCatalog, probeToolCalling, resolveAgainst } from './model/catalog';
-import type { BlockInfo, PlannedCell } from './plan';
+import type { BlockInfo, PlannedVariant } from './plan';
 import { run } from './process';
 import { blockFromModelFailure } from './run/classify';
 import { MIN_CREDENTIAL_LENGTH, scrubbedWrite, unscannableCredentials } from './scan/index';
@@ -110,7 +110,7 @@ export interface ModelCheck {
     readonly httpStatus: number | null;
     readonly message: string;
   } | null;
-  /** The block a live cell of this model gets today, or null when it can run. */
+  /** The block a live variant of this model gets today, or null when it can run. */
   readonly block: BlockInfo | null;
 }
 
@@ -149,7 +149,7 @@ export interface HostsData {
     readonly head: string | null;
   }>;
   /**
-   * The quota left for the cells whose setup calls GitHub's API (`spendsGithubApi`); null when
+   * The quota left for the variants whose setup calls GitHub's API (`spendsGithubApi`); null when
    * none was examined or GitHub did not say. Absent from reports written before it existed.
    */
   readonly githubApi?: GithubApiQuota | null;
@@ -644,7 +644,7 @@ const checkCredentials: Effect.Effect<Checked<ReadonlyArray<CredentialData>>> = 
     { name: projectKeyEnv, purpose: 'SDK entry points and REST', present: present(projectKeyEnv) },
     {
       name: userKeyEnv,
-      purpose: 'the Composio CLI inside host cells',
+      purpose: 'the Composio CLI inside host variants',
       present: present(userKeyEnv),
     },
     ...providers,
@@ -934,9 +934,9 @@ const checkCliRelease: Effect.Effect<Checked<CliReleaseData>, never, Services> =
 );
 
 /**
- * True for the cells whose published setup asks GitHub's API for a release without a token:
+ * True for the variants whose published setup asks GitHub's API for a release without a token:
  * `composio setup --target claude` fetches the release that carries the Claude Code skill.
- * Every other request a cell would make to that API is kept away (see `createLayout`).
+ * Every other request a variant would make to that API is kept away (see `createLayout`).
  */
 export const spendsGithubApi = (host: HostId, condition: HostCondition): boolean =>
   host === 'claude' && condition === 'plugin';
@@ -1143,24 +1143,24 @@ export interface GateCase {
 }
 
 /**
- * What a preflight result means for one planned cell: the block it earns, or null. Only the
- * cells a failed check actually affects are blocked.
+ * What a preflight result means for one planned variant: the block it earns, or null. Only the
+ * variants a failed check actually affects are blocked.
  *
- * One gate serves one batch and is asked once per cell as the cell starts. It counts the
- * cells it lets through whose setup spends GitHub's API quota, and blocks the rest once the
+ * One gate serves one batch and is asked once per variant as the variant starts. It counts the
+ * variants it lets through whose setup spends GitHub's API quota, and blocks the rest once the
  * quota the preflight saw (less `GITHUB_API_MARGIN`) is used up: their setup would fail on
  * GitHub's rate limit after the host and the CLI were already installed.
  */
 export const gateFor = (
   report: PreflightReport,
   caseOf: (caseId: string) => GateCase | undefined
-): ((cell: PlannedCell) => BlockInfo | null) => {
+): ((variant: PlannedVariant) => BlockInfo | null) => {
   const quota = report.hosts.data?.githubApi ?? null;
   let githubAllowance =
     quota === null ? Number.POSITIVE_INFINITY : Math.max(0, quota.remaining - GITHUB_API_MARGIN);
-  const gate = (cell: PlannedCell): BlockInfo | null => {
-    const kase = caseOf(cell.case.id);
-    const needsBackend = cell.surface.kind !== 'host' || cell.case.composioLogin !== 'absent';
+  const gate = (variant: PlannedVariant): BlockInfo | null => {
+    const kase = caseOf(variant.case.id);
+    const needsBackend = variant.surface.kind !== 'host' || variant.case.composioLogin !== 'absent';
 
     if (needsBackend && report.environment.status === 'failed') {
       const data = report.environment.data;
@@ -1179,7 +1179,7 @@ export const gateFor = (
           evidence: `preflight environment check at ${report.generatedAt}`,
         };
       }
-      if (cell.surface.kind === 'sdk' && data.freshUserConnectedAccounts !== 0) {
+      if (variant.surface.kind === 'sdk' && data.freshUserConnectedAccounts !== 0) {
         return {
           reason: 'environment-unreachable',
           detail:
@@ -1227,8 +1227,8 @@ export const gateFor = (
     }
 
     const models = report.models.data ?? [];
-    if (cell.model !== null) {
-      const check = models.find(model => model.label === cell.model?.label);
+    if (variant.model !== null) {
+      const check = models.find(model => model.label === variant.model?.label);
       if (check !== undefined && check.block !== null) return check.block;
     }
     if (kase?.usesJudge === true) {
@@ -1238,13 +1238,13 @@ export const gateFor = (
       }
     }
 
-    if (cell.surface.kind === 'host') {
-      const surface = cell.surface;
+    if (variant.surface.kind === 'host') {
+      const surface = variant.surface;
       const host = report.hosts.data?.hosts.find(
         candidate => candidate.host === surface.host && candidate.condition === surface.condition
       );
       const reasons = (host?.blocked ?? []).filter(
-        reason => !(reason === 'composio-user-key-missing' && cell.case.composioLogin === 'absent')
+        reason => !(reason === 'composio-user-key-missing' && variant.case.composioLogin === 'absent')
       );
       const first = reasons[0];
       if (host !== undefined && first !== undefined) {
@@ -1261,7 +1261,7 @@ export const gateFor = (
               evidence: `installed: ${host.installed}, version ${host.version ?? 'unknown'}; unattended: ${host.canRunUnattended.detail}; plugin: ${host.pluginDetail}`,
             };
       }
-      const hostModel = host?.models.find(model => model.label === cell.model?.label);
+      const hostModel = host?.models.find(model => model.label === variant.model?.label);
       if (hostModel !== undefined && hostModel.resolvable === false) {
         return {
           reason: 'model-unavailable',
@@ -1274,7 +1274,7 @@ export const gateFor = (
           return {
             reason: 'environment-unreachable',
             detail: `GitHub's anonymous API quota for this IP is too low for ${surface.host}/${surface.condition} setup, which fetches a release from it; it refills at ${quota.resetAt}`,
-            evidence: `GET api.github.com/rate_limit at ${report.generatedAt}: ${quota.remaining} of ${quota.limit} left, ${GITHUB_API_MARGIN} kept back, the rest given to earlier cells of this batch`,
+            evidence: `GET api.github.com/rate_limit at ${report.generatedAt}: ${quota.remaining} of ${quota.limit} left, ${GITHUB_API_MARGIN} kept back, the rest given to earlier variants of this batch`,
           };
         }
         githubAllowance -= 1;

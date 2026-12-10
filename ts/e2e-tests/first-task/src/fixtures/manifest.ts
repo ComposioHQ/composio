@@ -28,7 +28,7 @@ export const Manifest = Schema.Struct({
   ),
   surface: Surface,
   /**
-   * The staging user the cell ran as. Request bodies carry it, so a replay sends the same ID.
+   * The staging user the variant ran as. Request bodies carry it, so a replay sends the same ID.
    */
   userId: Schema.optional(Schema.String),
   /**
@@ -175,9 +175,9 @@ export interface CurrentState {
   readonly caseSourceHash: string;
   /** Digest of the tools the session offers now; `null` for a surface without session tools. */
   readonly toolSchemaDigest: string | null;
-  /** Version of the SDK the cell would run now; `null` for a surface without one. */
+  /** Version of the SDK the variant would run now; `null` for a surface without one. */
   readonly sdkVersion: string | null;
-  /** The catalog ID the config maps the model to now; `null` for a cell without a model. */
+  /** The catalog ID the config maps the model to now; `null` for a variant without a model. */
   readonly modelAdvertisedId: string | null;
   /** Compared only when given. */
   readonly cliVersion?: string | null;

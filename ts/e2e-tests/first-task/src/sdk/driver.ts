@@ -48,7 +48,7 @@ const PYTHON_VERSION = firstTaskConfig.sdkRuntime.pythonVersion;
 /** A duration that also reads well in an error message. */
 type Timeout = `${number} ${'seconds' | 'minutes'}`;
 
-/** Installing an artifact may download it; this bounds setup, not a cell. */
+/** Installing an artifact may download it; this bounds setup, not a variant. */
 const PROVISION_TIMEOUT: Timeout = '10 minutes';
 /** How long a driver gets to delete its session and exit before the scope kills it. */
 const CLOSE_TIMEOUT: Timeout = '8 seconds';
@@ -161,7 +161,7 @@ export class SdkRuntime extends Context.Service<SdkRuntime, SdkRuntimeShape>()(
  * every other tool of the same session runs), or the SDK rejected the call before sending it. A developer's tool loop hands
  * these to the model, so they become a failed `SdkToolOutcome`.
  * `infrastructure`: a rejected key (401), rate limits, timeouts, 5xx, an unanswered replay request,
- * a lost connection. These fail the cell as an `SdkDriverError` and are never graded.
+ * a lost connection. These fail the variant as an `SdkDriverError` and are never graded.
  */
 export const classifyDriverFailure = (failure: DriverFailure): 'tool-error' | 'infrastructure' => {
   if (failure.status === null) {
@@ -282,7 +282,7 @@ const inheritedEnv = Effect.sync(() =>
 
 /**
  * Artifacts already made present by this process. Kept outside the layer so a run that
- * builds the layer once per cell still installs and warms each artifact once.
+ * builds the layer once per variant still installs and warms each artifact once.
  */
 const provisioned = new Set<string>();
 const provisioning = Semaphore.makeUnsafe(1);

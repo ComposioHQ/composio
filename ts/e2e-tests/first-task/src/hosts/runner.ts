@@ -1,5 +1,5 @@
 /**
- * Drives one host cell: clean home, published Composio setup, every user turn in one session,
+ * Drives one host variant: clean home, published Composio setup, every user turn in one session,
  * and the normalized trace with the artifacts that say what the condition consisted of.
  */
 import { Effect, Layer } from 'effect';
@@ -9,8 +9,8 @@ import type { ChildProcessSpawner } from 'effect/process';
 import type * as Scope from 'effect/Scope';
 import { firstTaskConfig, type FirstTaskConfig } from '../config';
 import type { TraceEvent } from '../domain';
-import type { CellPathsListener } from '../llm/normalize';
-import { Endpoints, type HostCell, type HostError, type HostRun, HostRunner } from '../services';
+import type { VariantPathsListener } from '../llm/normalize';
+import { Endpoints, type HostVariant, type HostError, type HostRun, HostRunner } from '../services';
 import {
   checkHostPlatform,
   HOST_DESCRIPTORS,
@@ -21,7 +21,7 @@ import {
 import { turnCommand } from './invocation';
 import {
   cannotRunUnattended,
-  cellNameOf,
+  variantNameOf,
   composioUserKeyMissing,
   malformedOutput,
   modelUnresolved,
@@ -59,8 +59,8 @@ type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 export interface HostRunOptions {
   /**
-   * `required`: a cell without the Composio user key is blocked before anything is installed.
-   * `absent`: the cell runs with the CLI logged out, which is what a first-time user gets
+   * `required`: a variant without the Composio user key is blocked before anything is installed.
+   * `absent`: the variant runs with the CLI logged out, which is what a first-time user gets
    * today; it exists to observe that experience, not to produce a graded row.
    */
   readonly composioLogin: 'required' | 'absent';
@@ -68,9 +68,9 @@ export interface HostRunOptions {
   readonly allowMise: boolean;
   /** Tighter bounds than the config's for one run (a smoke, a test). Unset fields keep the config's. */
   readonly budget?: Partial<FirstTaskConfig['budget']>;
-  /** Told the cell's paths as they are made, before the host sends anything: a recording's normalizer. */
-  readonly paths?: CellPathsListener;
-  /** Puts `composio` in the cell's home. The published installer, unless a test stands in. */
+  /** Told the variant's paths as they are made, before the host sends anything: a recording's normalizer. */
+  readonly paths?: VariantPathsListener;
+  /** Puts `composio` in the variant's home. The published installer, unless a test stands in. */
   readonly installCli?: typeof installCli;
 }
 
@@ -117,7 +117,7 @@ const settleTurn = (params: {
         turn,
         reported.text,
         'timeout',
-        `cell wall time of ${params.wallSeconds}s ran out`
+        `variant wall time of ${params.wallSeconds}s ran out`
       );
       return { parsed, events: withFinal(parsed, final), final };
     }
@@ -162,7 +162,7 @@ const settleTurn = (params: {
 
 /**
  * How one turn's stream is stopped: past the model-call cap, or once the money the stream has
- * reported so far for the turn passes what is left of the cell ceiling. `meter` prices the
+ * reported so far for the turn passes what is left of the variant ceiling. `meter` prices the
  * host's own usage (`descriptors.ts`) and is null when this runner cannot price the stream.
  */
 export const streamStop = (params: {
@@ -180,28 +180,28 @@ export const streamStop = (params: {
 };
 
 /**
- * What a turn is charged when nothing about its spend can be read: the whole cell ceiling. A
+ * What a turn is charged when nothing about its spend can be read: the whole variant ceiling. A
  * host whose stream carries neither usage nor a cost cannot be metered in flight, so the turn it
- * did run is charged the most it could have spent rather than read as free; the cell then starts
+ * did run is charged the most it could have spent rather than read as free; the variant then starts
  * no other turn. Every model in `first-task.config.ts` has a price, so this only fires for a
  * model the price table cannot price.
  */
 export const unmeteredTurnCharge = (params: {
   readonly meter: LineMeter | null;
   readonly reported: number | null;
-  readonly maxCellCost: number;
-}): number => (params.meter === null && params.reported === null ? params.maxCellCost : 0);
+  readonly maxVariantCost: number;
+}): number => (params.meter === null && params.reported === null ? params.maxVariantCost : 0);
 
 /**
- * Runs a cell end to end. Blocks are checked cheapest first and in a fixed order: host binary,
+ * Runs a variant end to end. Blocks are checked cheapest first and in a fixed order: host binary,
  * its version, the provider credential, the Composio user key; only then is anything installed.
  */
-export const runHostCell = (
-  cell: HostCell,
+export const runHostVariant = (
+  variant: HostVariant,
   options: HostRunOptions = defaultHostRunOptions
 ): Effect.Effect<HostRun, HostError, Platform | HttpClient.HttpClient | Endpoints | Scope.Scope> =>
   Effect.gen(function* () {
-    const { host, model, condition } = cell;
+    const { host, model, condition } = variant;
     const { environment } = firstTaskConfig;
     const budget = { ...firstTaskConfig.budget, ...options.budget };
     const descriptor = HOST_DESCRIPTORS[host.id];
@@ -222,7 +222,7 @@ export const runHostCell = (
     }
     const catalogId = model.catalogId;
 
-    const layout = yield* createLayout(host.id, cellNameOf(host.id, condition, model.label));
+    const layout = yield* createLayout(host.id, variantNameOf(host.id, condition, model.label));
     options.paths?.layout(layout);
     const onPath = onParentPath(host.binary) !== null;
     const allowMise = options.allowMise && descriptor.install.method === 'path-or-mise';
@@ -253,7 +253,7 @@ export const runHostCell = (
           };
     const scrub = scrubber(userKey === null ? [credential] : [credential, userKey]);
 
-    // A host that is not on PATH is installed only now, once nothing cheaper blocks the cell.
+    // A host that is not on PATH is installed only now, once nothing cheaper blocks the variant.
     const binary =
       linkedEarly ?? (yield* linkHostBinary(layout, host, { ...binaryOptions, allowMise: true }));
     options.paths?.hostBinary(binary.path);
@@ -300,15 +300,15 @@ export const runHostCell = (
     let sessionFacts: Readonly<Record<string, string>> = {};
     let observedModelId: string | null = null;
     let costReported: number | null = null;
-    // Money charged to a turn the stream could not report: the cell ceiling, once (`unmeteredTurnCharge`).
+    // Money charged to a turn the stream could not report: the variant ceiling, once (`unmeteredTurnCharge`).
     let unmetered = 0;
     let turnsRun = 0;
     let meteredSpent = 0;
     const turnTimings: Array<NonNullable<HostRun['turnTimings']>[number]> = [];
 
-    for (const [index, prompt] of cell.userTurns.entries()) {
+    for (const [index, prompt] of variant.userTurns.entries()) {
       const turn = index + 1;
-      const wallSeconds = budget.cellWallTimeSeconds - (Date.now() - started) / 1000;
+      const wallSeconds = budget.variantWallTimeSeconds - (Date.now() - started) / 1000;
       events.push({ type: 'user', turn, text: prompt });
       if (wallSeconds <= 1) {
         events.push(finalEvent(turn, '', 'timeout', 'no wall time was left for this turn'));
@@ -325,7 +325,7 @@ export const runHostCell = (
               return delta;
             };
       const priorSpent = Math.max(costReported ?? 0, meteredSpent);
-      const remainingBudget = Math.max(0.01, budget.maxCellCost - priorSpent - unmetered);
+      const remainingBudget = Math.max(0.01, budget.maxVariantCost - priorSpent - unmetered);
       const command = turnCommand(descriptor, {
         prepared,
         prompt,
@@ -366,7 +366,7 @@ export const runHostCell = (
         descriptor,
         streamed,
         turn,
-        wallSeconds: budget.cellWallTimeSeconds,
+        wallSeconds: budget.variantWallTimeSeconds,
         modelLabel: model.label,
       });
       turnsRun = turn;
@@ -384,14 +384,14 @@ export const runHostCell = (
         unmetered = unmeteredTurnCharge({
           meter,
           reported: costReported,
-          maxCellCost: budget.maxCellCost,
+          maxVariantCost: budget.maxVariantCost,
         });
       }
 
       if (outcome.final.ended !== 'answered') break;
       // The ceiling is charged to a turn nothing could report: another turn would be unmetered too.
       if (unmetered > 0) break;
-      if (turn < cell.userTurns.length && sessionId === null) {
+      if (turn < variant.userTurns.length && sessionId === null) {
         return yield* malformedOutput(
           host.id,
           `turn ${turn}`,
@@ -423,7 +423,7 @@ export const runHostCell = (
         costBound: descriptor.costBound,
         ...(unmetered > 0
           ? {
-              unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole cell ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
+              unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole variant ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
             }
           : {}),
         modelCallGranularity: descriptor.modelCallGranularity,
@@ -480,7 +480,7 @@ export const runHostCell = (
     };
   });
 
-/** The live `HostRunner`: every cell needs the Composio user key. */
+/** The live `HostRunner`: every variant needs the Composio user key. */
 export const hostRunnerLayer = (
   options: HostRunOptions = defaultHostRunOptions
 ): Layer.Layer<HostRunner, never, Platform | HttpClient.HttpClient | Endpoints> =>
@@ -488,7 +488,7 @@ export const hostRunnerLayer = (
     HostRunner,
     Effect.gen(function* () {
       const context = yield* Effect.context<Platform | HttpClient.HttpClient | Endpoints>();
-      return HostRunner.of({ run: cell => Effect.provide(runHostCell(cell, options), context) });
+      return HostRunner.of({ run: variant => Effect.provide(runHostVariant(variant, options), context) });
     })
   );
 

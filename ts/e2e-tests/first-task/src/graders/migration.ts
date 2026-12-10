@@ -671,7 +671,7 @@ export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, Jud
     return { turns: [turn], funnel: funnelOf(trace, evidence, turn.passed, 1) };
   });
 
-/** Short description of the decisive evidence, for a report cell. */
+/** Short description of the decisive evidence, for a report variant. */
 export const describeRetrieved = (trace: Trace): string => {
   const retrieved = retrievedBy(extractEvidence(trace), Number.MAX_SAFE_INTEGER);
   return clip(

@@ -313,7 +313,7 @@ export const ungradedSpend = (
     .map(row => ({ row, spend: spendOf(row) }))
     .filter(entry => entry.spend > 0);
 
-/** Repeated trials of one cell: same case, surface and model. */
+/** Repeated trials of one variant: same case, surface and model. */
 export interface TrialGroup {
   readonly caseId: string;
   readonly surface: string;

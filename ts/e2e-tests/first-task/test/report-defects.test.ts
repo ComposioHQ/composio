@@ -9,7 +9,7 @@ import type { Check, Row } from '../src/domain';
 import { describeCases, planMatrix } from '../src/plan';
 import { renderReport } from '../src/report/index';
 import { plannedRow } from '../src/rows';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 import { rowsForFindings } from '../src/run/findings';
 import {
   activationNote,
@@ -33,17 +33,17 @@ const row = (spec: {
   readonly judge?: number;
   readonly status?: Row['status'];
 }): Row => {
-  const cell = planMatrix(descriptors, {
+  const variant = planMatrix(descriptors, {
     filters: {
       case: [spec.caseId],
       entryPoint: [spec.entryPoint ?? 'typescript'],
       ...(spec.model === null ? {} : { model: [spec.model] }),
     },
-  }).cells.find(candidate => (candidate.model?.label ?? null) === spec.model);
-  if (cell === undefined) throw new Error(spec.caseId + ' is not planned for ' + spec.model);
+  }).variants.find(candidate => (candidate.model?.label ?? null) === spec.model);
+  if (variant === undefined) throw new Error(spec.caseId + ' is not planned for ' + spec.model);
   const decisive = spec.checks.filter(check => check.diagnostic !== true);
   return {
-    ...plannedRow(cell, {
+    ...plannedRow(variant, {
       batchId: 'b',
       startedAt: '2026-12-03T00:00:00.000Z',
       mode: 'live',
@@ -134,7 +134,7 @@ describe('defect groups', () => {
     expect(ids.some(id => id.startsWith('impossible-request'))).toBe(false);
     const firstRun = planMatrix(descriptors, {
       filters: { case: ['first-run-without-login'] },
-    }).cells[0];
+    }).variants[0];
     if (firstRun === undefined) throw new Error('first-run-without-login is planned');
     const observation: Row = {
       ...plannedRow(firstRun, {

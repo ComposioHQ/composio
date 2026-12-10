@@ -2,7 +2,7 @@
  * The two workflows decide what a paid batch may hold and when it may pass, and nothing runs
  * them before a schedule does. These tests read them as data and run the logic they carry:
  * the filter that tells a finished batch from a broken one, the plan step that decides which
- * cells each paid job gets, and the step that settles a dispatch limit for the examples.
+ * variants each paid job gets, and the step that settles a dispatch limit for the examples.
  */
 import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { firstTaskConfig } from '../src/config';
 import { packageRoot } from '../src/hosts/home';
 import { describeCases, planMatrix } from '../src/plan';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 
 interface Step {
   readonly name?: string;
@@ -163,7 +163,7 @@ describe('the gate on a finished live batch', () => {
     writeFileSync(join(dir, 'rows.jsonl'), batch.rows);
     writeFileSync(
       join(dir, 'planned.json'),
-      JSON.stringify({ cells: planned.map(rowId => ({ rowId, blocked: null })) })
+      JSON.stringify({ variants: planned.map(rowId => ({ rowId, blocked: null })) })
     );
     const ran = Bun.spawnSync(
       [
@@ -209,7 +209,7 @@ describe('the gate on a finished live batch', () => {
     expect(crashed.exitCode).toBe(0);
     expect(crashed.faults).toEqual([
       'the runner printed no final summary for sdk-1',
-      '2 planned cell(s) have no row, the first being b__t1',
+      '2 planned variant(s) have no row, the first being b__t1',
     ]);
   });
 
@@ -220,7 +220,7 @@ describe('the gate on a finished live batch', () => {
       rows: rowsOf(['blocked', 'blocked', 'blocked']),
     });
     expect(blocked.faults).toEqual([
-      'no row ran to a verdict: every cell is blocked, excluded or not run',
+      'no row ran to a verdict: every variant is blocked, excluded or not run',
     ]);
   });
 
@@ -256,7 +256,7 @@ describe('the gate on a finished live batch', () => {
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([]);
     rows[0]!.blocked = { reason: 'missing-credential', detail: 'OPENAI_API_KEY is not set.' };
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([
-      'no row ran to a verdict: every cell is blocked, excluded or not run',
+      'no row ran to a verdict: every variant is blocked, excluded or not run',
     ]);
   });
 
@@ -272,8 +272,8 @@ describe('the gate on a finished live batch', () => {
 
   test('both paid batch steps use the shared runner', () => {
     for (const [job, step] of [
-      ['sdk-matrix', 'Run the SDK cells'],
-      ['hosts', 'Run the host cells and the CLI control rows'],
+      ['sdk-matrix', 'Run the SDK variants'],
+      ['hosts', 'Run the host variants and the CLI control rows'],
     ] as const) {
       expect(stepOf(job, step).run).toContain('bash ' + batchRunner);
     }
@@ -295,14 +295,14 @@ describe('the gate on a finished live batch', () => {
             -e) printf '6\n' ;;
           esac
         }
-        source "$SCRIPT" sdk-1 "SDK cells" "--surface sdk" "" false
+        source "$SCRIPT" sdk-1 "SDK variants" "--surface sdk" "" false
         `,
         {
           SCRIPT: join(packageRoot, batchRunner),
           MODE: 'live',
           BATCH_FAULTS: live.env?.BATCH_FAULTS ?? '',
           COST_BOUND: live.env?.COST_BOUND ?? '',
-          PLAN: JSON.stringify({ cells: planned.map(rowId => ({ rowId })) }),
+          PLAN: JSON.stringify({ variants: planned.map(rowId => ({ rowId })) }),
           ROWS: rowsOf(['passed', 'passed', 'passed']),
           SUMMARY: summary,
         },
@@ -335,8 +335,8 @@ describe('the plan step of the live workflow', () => {
       INPUT_MANIFEST_SWEEP: '',
       INPUT_MANIFEST_LLM: '',
       INPUT_MANIFEST_CLIENT: '',
-      INPUT_HOST_CELLS: '',
-      HOST_CELLS_VAR: '',
+      INPUT_HOST_VARIANTS: '',
+      HOST_VARIANTS_VAR: '',
       ...inputs,
     });
   const runnable = jq !== null && modernBash;
@@ -354,27 +354,27 @@ describe('the plan step of the live workflow', () => {
   });
 
   test.skipIf(!runnable)(
-    'leaves host cells out of a run that did not opt in, and says how many',
+    'leaves host variants out of a run that did not opt in, and says how many',
     () => {
       const ran = plan({});
       expect(ran.exitCode).toBe(0);
       expect(ran.outputs['host-agents']).toBe('false');
       expect(ran.outputs['host-args']).toStartWith('--surface cli-direct');
-      expect(ran.outputs['host-cells']).toBe(String(totals.other));
-      expect(ran.outputs['host-cells-not-enabled']).toBe(String(totals.host));
-      expect(ran.outputs['sdk-cells']).toBe(String(totals.sdk));
+      expect(ran.outputs['host-variants']).toBe(String(totals.other));
+      expect(ran.outputs['host-variants-not-enabled']).toBe(String(totals.host));
+      expect(ran.outputs['sdk-variants']).toBe(String(totals.sdk));
       expect(ran.outputs['host-runner']).toBe('ubuntu-latest');
-      expect(ran.summary).toContain(totals.host + ' planned host cell(s) will not run');
+      expect(ran.summary).toContain(totals.host + ' planned host variant(s) will not run');
     },
     60_000
   );
 
   test.skipIf(!runnable)(
-    'plans host cells for the repository variable and for the dispatch input',
+    'plans host variants for the repository variable and for the dispatch input',
     () => {
       const optIns: ReadonlyArray<Readonly<Record<string, string>>> = [
-        { HOST_CELLS_VAR: 'enabled' },
-        { INPUT_HOST_CELLS: 'true' },
+        { HOST_VARIANTS_VAR: 'enabled' },
+        { INPUT_HOST_VARIANTS: 'true' },
       ];
       for (const optIn of optIns) {
         const ran = plan(optIn);
@@ -382,22 +382,22 @@ describe('the plan step of the live workflow', () => {
         expect(ran.outputs['host-agents']).toBe('true');
         expect(ran.outputs['host-runner']).toBe('macos-latest');
         expect(ran.outputs['host-args']).toStartWith('--surface host,cli-direct');
-        expect(ran.outputs['host-cells']).toBe(String(totals.host + totals.other));
-        expect(ran.outputs['host-cells-not-enabled']).toBe('0');
+        expect(ran.outputs['host-variants']).toBe(String(totals.host + totals.other));
+        expect(ran.outputs['host-variants-not-enabled']).toBe('0');
         expect(ran.summary).not.toContain('will not run');
       }
       // Any other value of the variable is not consent.
-      expect(plan({ HOST_CELLS_VAR: 'true' }).outputs['host-agents']).toBe('false');
+      expect(plan({ HOST_VARIANTS_VAR: 'true' }).outputs['host-agents']).toBe('false');
     },
     60_000
   );
 
   test.skipIf(!runnable)(
-    'refuses a selection of host cells alone when they are not enabled',
+    'refuses a selection of host variants alone when they are not enabled',
     () => {
       const ran = plan({ INPUT_HOST: firstTaskConfig.hosts[0]?.id ?? 'claude' });
       expect(ran.exitCode).toBe(1);
-      expect(ran.output).toContain('FIRST_TASK_HOST_CELLS');
+      expect(ran.output).toContain('FIRST_TASK_HOST_VARIANTS');
     },
     60_000
   );
@@ -409,11 +409,11 @@ describe('the plan step of the live workflow', () => {
       const ran = plan({
         INPUT_SURFACE: 'cli-direct',
         INPUT_MAX_COST: '0',
-        INPUT_HOST_CELLS: 'true',
+        INPUT_HOST_VARIANTS: 'true',
       });
       expect(ran.exitCode).toBe(0);
-      expect(ran.outputs['sdk-cells']).toBe('0');
-      expect(ran.outputs['host-cells']).toBe(String(totals.other));
+      expect(ran.outputs['sdk-variants']).toBe('0');
+      expect(ran.outputs['host-variants']).toBe(String(totals.other));
       expect(ran.outputs['host-agents']).toBe('false');
       expect(ran.outputs['host-runner']).toBe('ubuntu-latest');
     },
@@ -425,12 +425,12 @@ describe('the plan step of the live workflow', () => {
     for (const name of providerKeys) expect(env[name]).toBeUndefined();
     const script = stepOf('preflight', 'Run preflight').run ?? '';
     expect(script).toContain('--skip-models');
-    expect(script).not.toContain('--allow-host-cells');
+    expect(script).not.toContain('--allow-host-variants');
   });
 });
 
 describe('what each job of the live workflow holds', () => {
-  test('the host job holds a provider key only when host cells are enabled', () => {
+  test('the host job holds a provider key only when host variants are enabled', () => {
     const hosts = jobOf('hosts');
     for (const name of providerKeys) {
       expect(hosts.env?.[name]).toBe(
@@ -442,10 +442,10 @@ describe('what each job of the live workflow holds', () => {
     );
   });
 
-  test('the report says which host cells were left out', () => {
+  test('the report says which host variants were left out', () => {
     const render = stepOf('report', 'Render the merged matrix, the findings and the defects');
-    expect(render.env?.HOST_CELLS_NOT_ENABLED).toBe(
-      expression('needs.plan.outputs.host-cells-not-enabled')
+    expect(render.env?.HOST_VARIANTS_NOT_ENABLED).toBe(
+      expression('needs.plan.outputs.host-variants-not-enabled')
     );
     expect(render.run ?? '').toContain('did not run and have no row in this matrix');
   });
@@ -485,23 +485,23 @@ describe('what each job of the live workflow holds', () => {
     }
   });
 
-  test('the host steps opt into host cells, and the planner never sees the flag', () => {
-    // Without the flag a live or record run writes every host cell as a blocked row.
-    const run = stepOf('hosts', 'Run the host cells and the CLI control rows');
+  test('the host steps opt into host variants, and the planner never sees the flag', () => {
+    // Without the flag a live or record run writes every host variant as a blocked row.
+    const run = stepOf('hosts', 'Run the host variants and the CLI control rows');
     expect(run.env?.HOST_AGENTS).toBe(expression('needs.plan.outputs.host-agents'));
     const script = run.run ?? '';
-    expect(script).toContain('flags+=(--allow-host-cells)');
+    expect(script).toContain('flags+=(--allow-host-variants)');
     expect(script).toContain(
       '"$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"'
     );
-    // `plan` takes no --allow-host-cells: it lists host cells either way, and passing it would
-    // make the planner fail before a cell runs.
+    // `plan` takes no --allow-host-variants: it lists host variants either way, and passing it would
+    // make the planner fail before a variant runs.
     const plan =
       readFileSync(join(packageRoot, batchRunner), 'utf8')
         .split('\n')
         .find(line => line.includes('src/bin.ts plan')) ?? '';
     expect(plan).toContain('plan "${args[@]}"');
-    expect(plan).not.toContain('allow-host-cells');
+    expect(plan).not.toContain('allow-host-variants');
   });
 
   test('the host job scans the bundles a record run may have promoted', () => {
@@ -965,7 +965,7 @@ describe('a dispatch limit and the examples', () => {
 });
 
 describe('the upper bound a batch reports instead of its total', () => {
-  const ceiling = firstTaskConfig.budget.maxCellCost;
+  const ceiling = firstTaskConfig.budget.maxVariantCost;
   const boundOf = (rows: ReadonlyArray<unknown>) => {
     const dir = scratch();
     writeFileSync(join(dir, 'rows.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
@@ -1015,8 +1015,8 @@ describe('the upper bound a batch reports instead of its total', () => {
 
   test('both paid batches report it, and warn when a row ends with no cost', () => {
     for (const [job, step] of [
-      ['sdk-matrix', 'Run the SDK cells'],
-      ['hosts', 'Run the host cells and the CLI control rows'],
+      ['sdk-matrix', 'Run the SDK variants'],
+      ['hosts', 'Run the host variants and the CLI control rows'],
     ] as const) {
       expect(stepOf(job, step).run).toContain('bash ' + batchRunner);
       // A step output the job does not declare reaches the examples job as an empty string,

@@ -76,7 +76,7 @@ export const conditionStateOf = (
       ? `the ${condition} condition could not be confirmed: the session did not report whether ${plugin} was loaded`
       : pluginLoaded === 'not-applicable'
         ? `the ${condition} condition needs a plugin and this host has none configured`
-        : `the cell is filed under ${condition} and the session reported ${plugin} as ${
+        : `the variant is filed under ${condition} and the session reported ${plugin} as ${
             pluginLoaded === 'true' ? 'loaded' : 'not loaded'
           }`;
   const evidence = [

@@ -1,5 +1,5 @@
 /**
- * The replay bundle: one directory per recorded cell.
+ * The replay bundle: one directory per recorded variant.
  *
  *   <fixtures>/<rowId>/manifest.json           what it was recorded from, and file digests
  *   <fixtures>/<rowId>/llm/*.json              AIMock fixture files for the subject's model
@@ -61,7 +61,7 @@ const BackendCassetteView = Schema.Struct({
   interactions: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 
-/** What a recorder hands over for one cell. */
+/** What a recorder hands over for one variant. */
 export interface Recording {
   readonly meta: Omit<Manifest, 'format' | 'lastLiveVerdict' | 'turns' | 'files' | 'provenance'> & {
     readonly provenance: { readonly batchId: string; readonly repoSha: string };

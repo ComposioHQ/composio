@@ -13,7 +13,7 @@ import { FINDINGS } from '../src/cases/findings';
 import type { Check, Row } from '../src/domain';
 import { describeCases, planMatrix } from '../src/plan';
 import { plannedRow } from '../src/rows';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 import {
   checkOutcome,
   FINDING_RULES,
@@ -45,19 +45,19 @@ interface RowSpec {
 
 const row = (spec: RowSpec): Row => {
   const model = spec.model === undefined ? 'haiku-5.5' : spec.model;
-  const cell = planMatrix(descriptors, {
+  const variant = planMatrix(descriptors, {
     filters: {
       case: [spec.caseId],
       entryPoint: [spec.entryPoint ?? 'typescript'],
       ...(model === null ? {} : { model: [model] }),
     },
-  }).cells.find(candidate => (candidate.model?.label ?? null) === model);
-  if (cell === undefined) throw new Error(spec.caseId + ' is not planned for ' + model);
+  }).variants.find(candidate => (candidate.model?.label ?? null) === model);
+  if (variant === undefined) throw new Error(spec.caseId + ' is not planned for ' + model);
   const batchId = spec.batchId ?? 'batch-2';
   const checks = spec.checks ?? [];
   const decisive = checks.filter(each => each.diagnostic !== true);
   return {
-    ...plannedRow(cell, {
+    ...plannedRow(variant, {
       batchId,
       startedAt: batchId === 'batch-1' ? '2026-12-03T10:00:00.000Z' : '2026-12-03T12:00:00.000Z',
       mode: spec.mode ?? 'live',
@@ -76,7 +76,7 @@ const row = (spec: RowSpec): Row => {
               firstFailedOperation: decisive.find(each => !each.passed)?.id ?? null,
             },
           ],
-    traceRef: 'traces/' + cell.rowId + '.json',
+    traceRef: 'traces/' + variant.rowId + '.json',
     ...spec.overrides,
   };
 };
@@ -246,7 +246,7 @@ describe('statuses that need more than one row', () => {
     expect(report.earlier).toBeUndefined();
   });
 
-  test('fixed and reverified needs an earlier row of the same cell that reproduced it', () => {
+  test('fixed and reverified needs an earlier row of the same variant that reproduced it', () => {
     const report = reportOf(SEARCH_OFFERS, [failing('batch-1'), passing('batch-2')]);
     expect(report.status).toBe('fixed-and-reverified');
     expect(report.earlier?.map(each => each.batchId)).toEqual(['batch-1']);

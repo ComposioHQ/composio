@@ -9,7 +9,7 @@ import { clip } from '../graders/text';
 import type { HostBlock } from '../hosts/blocked';
 import type { ConditionState } from '../hosts/condition';
 import { publishedInstallCommand } from '../hosts/home';
-import type { BlockInfo, PlannedCell } from '../plan';
+import type { BlockInfo, PlannedVariant } from '../plan';
 import { notRunRow, type RowContext } from '../rows';
 import type { HostRun } from '../services';
 
@@ -23,23 +23,23 @@ export const NOT_REPORTED = 'not reported by host';
 export const setupOperationOf = (step: string): string => `setup:${step}`;
 
 /**
- * The row of a cell whose published Composio setup failed: installer, installed CLI, or plugin
- * setup. The cell ran as far as a first-time user would get, so it is a failure at the funnel's
+ * The row of a variant whose published Composio setup failed: installer, installed CLI, or plugin
+ * setup. The variant ran as far as a first-time user would get, so it is a failure at the funnel's
  * first step, not a blocked row.
  */
 export const setupFailedRow = (params: {
-  readonly cell: PlannedCell;
+  readonly variant: PlannedVariant;
   readonly rowContext: RowContext;
   readonly block: HostBlock;
   readonly message: string;
   readonly wallMs: number;
 }): Row => {
-  const { cell, block } = params;
+  const { variant, block } = params;
   const step = block.step ?? 'setup';
   const operation = setupOperationOf(step);
-  const condition = cell.surface.kind === 'host' ? cell.surface.condition : 'no-plugin';
+  const condition = variant.surface.kind === 'host' ? variant.surface.condition : 'no-plugin';
   return {
-    ...notRunRow(cell, params.rowContext),
+    ...notRunRow(variant, params.rowContext),
     status: 'failed',
     statusDetail: clip(params.message, 300),
     turns: [
@@ -78,7 +78,7 @@ export const setupFailedRow = (params: {
   };
 };
 
-/** The block of a run whose session did not establish the condition the cell stands for. */
+/** The block of a run whose session did not establish the condition the variant stands for. */
 export const conditionBlockOf = (state: ConditionState): BlockInfo | null =>
   state.established
     ? null

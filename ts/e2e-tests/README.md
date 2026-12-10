@@ -81,10 +81,10 @@ The first-task suite does not use Docker. `pnpm test:e2e` runs its keyless tests
 ```bash
 bun test                      # keyless tests
 bun run src/bin.ts run        # replay the matrix from committed recordings, no keys
-bun run src/bin.ts plan       # list the cells of a live run and estimate their cost
+bun run src/bin.ts plan       # list the variants of a live run and estimate their cost
 ```
 
-Live runs target staging and cost money. See [`first-task/README.md`](./first-task/README.md) for the commands, and its [`docs/RUNBOOK.md`](./first-task/docs/RUNBOOK.md) for the modes, the credentials, the security of host cells, and the report format.
+Live runs target staging and cost money. See [`first-task/README.md`](./first-task/README.md) for the commands, and its [`docs/RUNBOOK.md`](./first-task/docs/RUNBOOK.md) for the modes, the credentials, the security of host variants, and the report format.
 
 ### Published Examples Package Only
 

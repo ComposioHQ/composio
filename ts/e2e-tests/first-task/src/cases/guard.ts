@@ -14,7 +14,7 @@
  *   5. a remote sandbox tool (workbench, bash) whose code runs nothing but reads through the
  *      Composio helpers. The code is scanned for tool slugs and each is held to this rule, so
  *      a helper call has to spell its slug out as a quoted literal: a slug the code computes
- *      or takes from a variable cannot be read, and the cell is refused.
+ *      or takes from a variable cannot be read, and the variant is refused.
  *      What the code fetches from the web itself cannot be refused here; the graders report it;
  *   6. the batch meta tool, when every inner call is allowed by 1 to 5.
  *
@@ -306,7 +306,7 @@ export interface SandboxCode {
 
 /**
  * Reads the Composio calls out of sandbox code. A helper called with a slug the code computes
- * cannot be read: `computedSlug` says so, and every quoted slug in the cell is taken as one
+ * cannot be read: `computedSlug` says so, and every quoted slug in the variant is taken as one
  * it may run.
  */
 export const readSandboxCode = (args: JsonObject): SandboxCode => {

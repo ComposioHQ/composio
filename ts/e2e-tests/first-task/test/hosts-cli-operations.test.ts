@@ -26,9 +26,9 @@ import {
   type OperationOutcome,
   type OperationResult,
 } from '../src/hosts/cli-direct';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
-import { rowOfCliOperation, runCliDirectRow } from '../src/run/cli-direct-cell';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
+import { rowOfCliOperation, runCliDirectRow } from '../src/run/cli-direct-variant';
 import type { BatchContext } from '../src/run/context';
 import { Endpoints, HostError } from '../src/services';
 import { type FixtureHost, traceOfStream } from './fixtures/hosts/load';
@@ -111,18 +111,18 @@ describe('the host cases and the control name the same operations', () => {
     const conditions = firstTaskConfig.hosts.reduce((sum, host) => sum + host.conditions.length, 0);
     expect(conditions).toBeGreaterThan(firstTaskConfig.hosts.length);
     for (const each of CLI_OPERATION_CASES) {
-      const hostCells = plan.cells.filter(
-        cell => cell.case.id === each.id && cell.surface.kind === 'host'
+      const hostVariants = plan.variants.filter(
+        variant => variant.case.id === each.id && variant.surface.kind === 'host'
       );
-      expect(hostCells).toHaveLength(conditions * plan.trials);
+      expect(hostVariants).toHaveLength(conditions * plan.trials);
       for (const host of firstTaskConfig.hosts) {
-        const own = hostCells.filter(
-          cell => cell.surface.kind === 'host' && cell.surface.host === host.id
+        const own = hostVariants.filter(
+          variant => variant.surface.kind === 'host' && variant.surface.host === host.id
         );
         expect(
-          new Set(own.map(cell => cell.surface.kind === 'host' && cell.surface.condition))
+          new Set(own.map(variant => variant.surface.kind === 'host' && variant.surface.condition))
         ).toEqual(new Set(host.conditions));
-        const labels = new Set(own.map(cell => cell.model?.label));
+        const labels = new Set(own.map(variant => variant.model?.label));
         expect(labels.size).toBe(1);
         const priced = host.models
           .flatMap(label => {
@@ -134,16 +134,16 @@ describe('the host cases and the control name the same operations', () => {
           .sort((a, b) => a.price - b.price);
         if (priced[0] !== undefined) expect(labels.has(priced[0].label)).toBe(true);
       }
-      expect(hostCells.every(cell => cell.case.composioLogin === 'required')).toBe(true);
+      expect(hostVariants.every(variant => variant.case.composioLogin === 'required')).toBe(true);
     }
   });
 
   test('the control is planned as one model-less cli-direct row per operation', () => {
-    const control = plan.cells.filter(cell => cell.surface.kind === 'cli-direct');
-    expect(control.map(cell => cell.case.id)).toEqual(
+    const control = plan.variants.filter(variant => variant.surface.kind === 'cli-direct');
+    expect(control.map(variant => variant.case.id)).toEqual(
       CLI_OPERATION_CASES.flatMap(each => Array.from({ length: plan.trials }, () => each.id))
     );
-    expect(control.every(cell => cell.model === null && cell.blocked === null)).toBe(true);
+    expect(control.every(variant => variant.model === null && variant.blocked === null)).toBe(true);
     expect(control[0]?.rowId).toContain('__cli-direct__');
   });
 });
@@ -265,12 +265,12 @@ describe('the control as rows beside the hosts', () => {
     await rm(results, { recursive: true, force: true });
   });
 
-  const controlCell = (operation: CliOperationId): PlannedCell => {
-    const cell = plan.cells.find(
+  const controlVariant = (operation: CliOperationId): PlannedVariant => {
+    const variant = plan.variants.find(
       each => each.surface.kind === 'cli-direct' && each.case.id === cliOperationCaseId(operation)
     );
-    if (cell === undefined) throw new Error(`no control cell for ${operation}`);
-    return cell;
+    if (variant === undefined) throw new Error(`no control variant for ${operation}`);
+    return variant;
   };
   const rowContext = {
     batchId: 'cli-direct-test',
@@ -298,7 +298,7 @@ describe('the control as rows beside the hosts', () => {
   });
   const rowOf = (id: CliOperationId, outcome: OperationOutcome, exits: ReadonlyArray<number>) =>
     rowOfCliOperation({
-      cell: controlCell(id),
+      variant: controlVariant(id),
       rowContext,
       result: result(id, outcome, exits),
       artifacts: { cliReleaseTag: firstTaskConfig.cli.releaseTag },
@@ -374,7 +374,7 @@ describe('the control as rows beside the hosts', () => {
     const kase = caseOf(operation);
     return Effect.runPromise(
       runCliDirectRow({
-        cell: controlCell(operation),
+        variant: controlVariant(operation),
         kase,
         context: context(),
         caseSourceHash: sourceHashOf(kase),

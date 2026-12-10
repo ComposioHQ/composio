@@ -1,13 +1,13 @@
 /**
- * A claude/plugin cell's published setup fetches a release from GitHub's API, which allows an
+ * A claude/plugin variant's published setup fetches a release from GitHub's API, which allows an
  * IP 60 anonymous requests an hour. The preflight reads what is left from `/rate_limit`,
- * which spends none of it, and the gate blocks the cells that would find it spent instead of
+ * which spends none of it, and the gate blocks the variants that would find it spent instead of
  * letting their setup fail after the host and CLI are installed. The HTTP client is a stand-in.
  */
 import { describe, expect, test } from 'bun:test';
 import { Effect, Layer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
 import {
   gateFor,
   GITHUB_API_MARGIN,
@@ -17,7 +17,7 @@ import {
   type HostsData,
   type PreflightReport,
 } from '../src/preflight';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 
 const answering = (status: number, body: string, requested: Array<string> = []) =>
   Layer.succeed(
@@ -84,21 +84,21 @@ describe('the gate', () => {
       hosts: { status: 'ok', detail: '', data: hosts },
     };
   };
-  const hostCells = planMatrix(describeCases(RUN_CASES).descriptors).cells.filter(
-    (cell): cell is PlannedCell & { surface: { kind: 'host' } } =>
-      cell.blocked === null && cell.surface.kind === 'host'
+  const hostVariants = planMatrix(describeCases(RUN_CASES).descriptors).variants.filter(
+    (variant): variant is PlannedVariant & { surface: { kind: 'host' } } =>
+      variant.blocked === null && variant.surface.kind === 'host'
   );
-  const claudePlugin = hostCells.filter(
-    cell => cell.surface.host === 'claude' && cell.surface.condition === 'plugin'
+  const claudePlugin = hostVariants.filter(
+    variant => variant.surface.host === 'claude' && variant.surface.condition === 'plugin'
   );
-  const others = hostCells.filter(cell => !claudePlugin.includes(cell));
+  const others = hostVariants.filter(variant => !claudePlugin.includes(variant));
   const quota = (remaining: number): GithubApiQuota => ({
     limit: 60,
     remaining,
     resetAt: new Date(RESET * 1000).toISOString(),
   });
 
-  test('lets through as many claude/plugin cells as the quota allows, and blocks the rest', () => {
+  test('lets through as many claude/plugin variants as the quota allows, and blocks the rest', () => {
     expect(claudePlugin.length).toBeGreaterThan(2);
     const gate = gateFor(reportWith(quota(GITHUB_API_MARGIN + 2)), () => undefined);
     const blocks = claudePlugin.map(gate);
@@ -110,14 +110,14 @@ describe('the gate', () => {
     }
   });
 
-  test('never blocks a cell whose setup spends no GitHub quota', () => {
+  test('never blocks a variant whose setup spends no GitHub quota', () => {
     expect(others.length).toBeGreaterThan(0);
     const gate = gateFor(reportWith(quota(0)), () => undefined);
-    for (const cell of others) expect(gate(cell)).toBeNull();
+    for (const variant of others) expect(gate(variant)).toBeNull();
   });
 
   test('blocks nothing when the quota is unknown', () => {
     const gate = gateFor(reportWith(null), () => undefined);
-    for (const cell of claudePlugin) expect(gate(cell)).toBeNull();
+    for (const variant of claudePlugin) expect(gate(variant)).toBeNull();
   });
 });

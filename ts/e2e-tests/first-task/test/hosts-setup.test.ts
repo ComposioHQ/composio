@@ -28,7 +28,7 @@ import type { HostError } from '../src/services';
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
 const { installer, releaseTag } = firstTaskConfig.cli;
 const VERSION = releaseTag.replace(/^.*@/, '');
-const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm'].map(
+const VARIANTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm'].map(
   name => `hosts-test-setup-${name}`
 );
 /** The executable the stand-in release publishes, which is also what a faithful installer leaves. */
@@ -59,7 +59,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
-  for (const cell of CELLS) await rm(`${hostsCacheRoot}/${cell}`, { recursive: true, force: true });
+  for (const variant of VARIANTS) await rm(`${hostsCacheRoot}/${variant}`, { recursive: true, force: true });
 });
 
 interface Published {
@@ -105,10 +105,10 @@ const installing = (body: string): string =>
     'ln -sf "$HOME/.composio/composio" "$HOME/.local/bin/composio"',
   ].join('\n');
 
-const install = (cell: string, served: Published) =>
+const install = (variant: string, served: Published) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const layout = yield* createLayout(claude.id, `hosts-test-setup-${cell}`);
+      const layout = yield* createLayout(claude.id, `hosts-test-setup-${variant}`);
       return yield* installCli({
         layout,
         host: claude,
@@ -118,7 +118,7 @@ const install = (cell: string, served: Published) =>
           webUrl: firstTaskConfig.environment.composioWebUrl,
           userKey: null,
         },
-        releaseCacheRoot: `${scratch}/release-${cell}`,
+        releaseCacheRoot: `${scratch}/release-${variant}`,
       });
     }).pipe(
       Effect.scoped,
@@ -127,9 +127,9 @@ const install = (cell: string, served: Published) =>
     )
   );
 
-const failureOf = async (cell: string, served: Published): Promise<HostError> => {
-  const result = await install(cell, served);
-  if (result._tag === 'Success') throw new Error(`setup ${cell} was expected to fail`);
+const failureOf = async (variant: string, served: Published): Promise<HostError> => {
+  const result = await install(variant, served);
+  if (result._tag === 'Success') throw new Error(`setup ${variant} was expected to fail`);
   return result.failure;
 };
 
@@ -174,7 +174,7 @@ describe("Composio's published setup failing is a product failure", () => {
   });
 
   test("the installer finds the CLI's update check already done", async () => {
-    // A cell's first `composio` command would otherwise ask GitHub for the release list.
+    // A variant's first `composio` command would otherwise ask GitHub for the release list.
     const result = await install('l', {
       installer: `test -f "$HOME/.composio/update-check.json" || exit 9\n${installing(RELEASED_BODY)}`,
     });
@@ -236,7 +236,7 @@ describe("Composio's published setup failing is a product failure", () => {
     });
     const block = publishedSetupFailureOf(error);
     expect(block).toMatchObject({ step: 'composio-binary-checksum' });
-    expect(block?.observed).toContain('composio on the cell PATH must resolve');
+    expect(block?.observed).toContain('composio on the variant PATH must resolve');
     expect(existsSync(marker)).toBe(false);
   });
 
@@ -251,8 +251,8 @@ describe("Composio's published setup failing is a product failure", () => {
   });
 });
 
-describe('the release checked by cells that start together', () => {
-  test('is downloaded once, and every cell reads the same facts', async () => {
+describe('the release checked by variants that start together', () => {
+  test('is downloaded once, and every variant reads the same facts', async () => {
     const cacheRoot = `${scratch}/release-shared`;
     const requested: Array<string> = [];
     const facts = await Effect.runPromise(

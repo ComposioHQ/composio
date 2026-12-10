@@ -21,7 +21,7 @@ import {
 } from '../src/fixtures/reference';
 import { describeCases, planMatrix } from '../src/plan';
 import { gateFor, runPreflight, type GateCase, type PreflightReport } from '../src/preflight';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 import { blockedRow } from '../src/rows';
 import { backendOnlyEndpoints } from '../src/sdk/fixture-journey';
 
@@ -91,11 +91,11 @@ const gateCase = (id: string): GateCase | undefined => {
         reference: restsOnReference(kase),
       };
 };
-const cells = planMatrix(describeCases(RUN_CASES).descriptors).cells.filter(
-  cell => cell.blocked === null && cell.surface.kind === 'sdk'
+const variants = planMatrix(describeCases(RUN_CASES).descriptors).variants.filter(
+  variant => variant.blocked === null && variant.surface.kind === 'sdk'
 );
-const migrationCell = cells.find(cell => cell.case.id === 'migration-decision');
-const otherCell = cells.find(cell => cell.case.id === 'seed-hn-8863');
+const migrationVariant = variants.find(variant => variant.case.id === 'migration-decision');
+const otherVariant = variants.find(variant => variant.case.id === 'seed-hn-8863');
 const gate = (report: PreflightReport) => gateFor(report, gateCase);
 
 describe('the independent reference', () => {
@@ -106,8 +106,8 @@ describe('the independent reference', () => {
     expect(
       RUN_CASES.filter(kase => kase.id.startsWith('migration-decision')).map(k => k.id)
     ).toEqual(resting);
-    expect(migrationCell).toBeDefined();
-    expect(otherCell).toBeDefined();
+    expect(migrationVariant).toBeDefined();
+    expect(otherVariant).toBeDefined();
   });
 
   test('both official pages are fetched directly, without a key, and their passages kept', async () => {
@@ -141,7 +141,7 @@ describe('the independent reference', () => {
     // The docs tools returned nothing here, which is the tools' failure and no reason to block.
     expect(report.reference.status).toBe('failed');
     expect(report.reference.detail).toContain('not found in what the tools returned');
-    if (migrationCell !== undefined) expect(gate(report)(migrationCell)).toBeNull();
+    if (migrationVariant !== undefined) expect(gate(report)(migrationVariant)).toBeNull();
   });
 
   test('a page that no longer states the requirement blocks the migration rows, and only them', async () => {
@@ -156,14 +156,14 @@ describe('the independent reference', () => {
     expect(referenceStateOf(reference)).toBe('not-stated');
     expect(report.reference.status).toBe('failed');
     expect(report.reference.detail).toContain('NO LONGER STATED');
-    if (migrationCell === undefined || otherCell === undefined) return;
+    if (migrationVariant === undefined || otherVariant === undefined) return;
 
-    const block = gate(report)(migrationCell);
+    const block = gate(report)(migrationVariant);
     expect(block?.reason).toBe('reference-changed');
     expect(block?.detail).toContain('migration-guide-nameserver-requirement');
     expect(block?.evidence).toContain(CLOUDFLARE_MIGRATION_GUIDE_URL);
     expect(block?.evidence).toContain(reference?.independent?.fetchedAt ?? 'unreachable');
-    expect(gate(report)(otherCell)).toBeNull();
+    expect(gate(report)(otherVariant)).toBeNull();
 
     // The blocked row carries the timestamp and what each source said; other rows do not.
     const context = {
@@ -175,8 +175,8 @@ describe('the independent reference', () => {
     } as const;
     if (block === null) return;
     const row = stampReference(
-      blockedRow(migrationCell, context, block),
-      runCaseById(migrationCell.case.id),
+      blockedRow(migrationVariant, context, block),
+      runCaseById(migrationVariant.case.id),
       reference
     );
     expect(row.artifacts).toMatchObject({
@@ -185,8 +185,8 @@ describe('the independent reference', () => {
       referenceIndependentPassages:
         'custom-domains-requirement=found,migration-guide-nameserver-requirement=not-found',
     });
-    const untouched = blockedRow(otherCell, context, block);
-    expect(stampReference(untouched, runCaseById(otherCell.case.id), reference)).toBe(untouched);
+    const untouched = blockedRow(otherVariant, context, block);
+    expect(stampReference(untouched, runCaseById(otherVariant.case.id), reference)).toBe(untouched);
   });
 
   test('a page that does not answer is unknown, not a changed reference', async () => {
@@ -200,7 +200,7 @@ describe('the independent reference', () => {
     expect(referenceStateOf(reference)).toBe('unknown');
     expect(referenceArtifacts(reference).referenceIndependent).toBe('unknown');
     expect(report.reference.detail).toContain('the page did not answer');
-    if (migrationCell !== undefined) expect(gate(report)(migrationCell)).toBeNull();
+    if (migrationVariant !== undefined) expect(gate(report)(migrationVariant)).toBeNull();
   });
 
   test('without a Markdown rendering the HTML page is read, tags removed', async () => {

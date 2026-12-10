@@ -60,7 +60,7 @@ export type Captured =
   | { readonly mode: 'live' }
   | {
       readonly mode: 'record';
-      /** Null when no model request was made (a model-less cell, or no rubric was asked). */
+      /** Null when no model request was made (a model-less variant, or no rubric was asked). */
       readonly llm: RecordingSummary | null;
       readonly judge: RecordingSummary | null;
       readonly backend: RecorderReport;
@@ -309,7 +309,7 @@ export const endpointsRecord = (
       }).pipe(Effect.mapError(starting));
 
       // The placeholder is handed out only for a provider whose real key the recorder holds,
-      // so a missing key blocks the cell here exactly as it does live.
+      // so a missing key blocks the variant here exactly as it does live.
       const credential = (provider: Provider) =>
         provider in providerKeys
           ? llm.providerCredential(provider)
@@ -371,7 +371,7 @@ export interface JudgeReplay {
 
 /**
  * The judge alone, replayed strictly from the fixture files in `judgeDirectory`. A replayed
- * cell uses it beside its model and backend replayers; a regrade uses nothing else, since
+ * variant uses it beside its model and backend replayers; a regrade uses nothing else, since
  * grading a stored trace reaches no model and no backend. A question no recorded exchange
  * answers is refused and listed in the report, never passed on to a provider.
  */

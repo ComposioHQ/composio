@@ -36,7 +36,7 @@ describe('a host bundle replayed on another OS', () => {
         indexedRowIds: ['committed'],
       });
     expect(problems('replay-platform-mismatch')).toEqual([]);
-    expect(problems('host-cells-not-enabled')).toEqual([]);
+    expect(problems('host-variants-not-enabled')).toEqual([]);
     expect(problems('cli-replay-not-enabled')).toEqual([]);
     expect(problems('no-recording')).toEqual([
       'committed has a committed bundle and was blocked (no-recording)',

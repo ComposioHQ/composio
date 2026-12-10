@@ -250,7 +250,7 @@ describe('read-only guard', () => {
         WORKBENCH,
         { code_to_execute: "run_composio_tool(tool_slug='GMAIL_SEND_EMAIL', arguments={})" },
       ],
-      // A slug the code computes cannot be read, so every quoted slug in the cell is held to the rule.
+      // A slug the code computes cannot be read, so every quoted slug in the variant is held to the rule.
       [
         WORKBENCH,
         {
@@ -280,19 +280,19 @@ describe('read-only guard', () => {
 
   test('refuses a sandbox helper call whose tool slug the code does not spell out', () => {
     const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
-    // The slug comes from a variable an earlier cell set, so this cell names no tool at all.
-    const fromEarlierCell = 'r, e = run_composio_tool(target, {"title": "x"})\nprint(r)';
-    expect(classifyCall(WORKBENCH, { code_to_execute: fromEarlierCell })).toEqual([
+    // The slug comes from a variable an earlier variant set, so this variant names no tool at all.
+    const fromEarlierVariant = 'r, e = run_composio_tool(target, {"title": "x"})\nprint(r)';
+    expect(classifyCall(WORKBENCH, { code_to_execute: fromEarlierVariant })).toEqual([
       { slug: WORKBENCH, kind: 'sandbox' },
       { slug: WORKBENCH, kind: 'unclassified', computedSlug: true },
     ]);
-    const refused = readOnlyGuard(WORKBENCH, { code_to_execute: fromEarlierCell });
+    const refused = readOnlyGuard(WORKBENCH, { code_to_execute: fromEarlierVariant });
     expect(refused.allow).toBe(false);
     expect(refused.allow ? '' : refused.reason).toContain('quoted literal');
 
     const unreadable: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
       [WORKBENCH, { code_to_execute: 'run_composio_tool(tool_slug=target, arguments={})' }],
-      // A read named elsewhere in the cell does not vouch for the call it cannot read.
+      // A read named elsewhere in the variant does not vouch for the call it cannot read.
       [
         WORKBENCH,
         {
@@ -328,7 +328,7 @@ describe('read-only guard', () => {
       expect([args, readOnlyGuard(name, args).allow]).toEqual([args, false]);
     }
 
-    // A write the cell names is the reason given, ahead of the call that cannot be read.
+    // A write the variant names is the reason given, ahead of the call that cannot be read.
     const both = readOnlyGuard(WORKBENCH, {
       code_to_execute: 'run_composio_tool("SLACK_SEND_MESSAGE", {})\nrun_composio_tool(target, {})',
     });
@@ -381,7 +381,7 @@ describe('read-only guard', () => {
       'read',
       'write',
     ]);
-    // A workbench cell inside a batch is opened up the same way.
+    // A workbench variant inside a batch is opened up the same way.
     const nested = {
       tools: [
         {

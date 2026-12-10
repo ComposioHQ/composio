@@ -45,20 +45,20 @@ export const BlockReason = Schema.Literals([
   'provider-timeout',
   'provider-rate-limited',
   'provider-error',
-  'cell-timeout',
+  'variant-timeout',
   'host-not-installed',
   'host-version-mismatch',
   'host-cannot-run-unattended',
   'condition-not-established',
-  /** A run that would start a coding-agent host without --allow-host-cells. */
-  'host-cells-not-enabled',
+  /** A run that would start a coding-agent host without --allow-host-variants. */
+  'host-variants-not-enabled',
   /** A replay that would install a standalone CLI without --allow-cli-replay. */
   'cli-replay-not-enabled',
   'environment-unreachable',
   'sdk-runtime-error',
   'tool-catalog-missing',
   'budget-exhausted',
-  /** The batch's own wall clock passed, or the process was signalled, before this cell started. */
+  /** The batch's own wall clock passed, or the process was signalled, before this variant started. */
   'batch-cut-short',
   'replay-transport-unsupported',
   'replay-not-implemented',
@@ -111,7 +111,7 @@ export type Dependencies = typeof Dependencies.Type;
 
 /**
  * One machine-readable result: case × environment × model × surface × condition × trial.
- * `rowId` is stable across batches so a matrix cell can be compared and rerun.
+ * `rowId` is stable across batches so a matrix variant can be compared and rerun.
  */
 export const Row = Schema.Struct({
   rowId: Schema.String,

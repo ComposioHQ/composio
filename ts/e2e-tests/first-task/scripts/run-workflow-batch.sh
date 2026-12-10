@@ -44,7 +44,7 @@ fi
 # What the batch spent, for the examples job. Empty when the summary does not say.
 echo "spent=$(jq -r '.spent.amount // empty' "$RUNNER_TEMP/run.json" 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
 # The examples job is settled against the rows, not against that total: see COST_BOUND.
-ceiling="$(bun -e "import config from './first-task.config.ts'; console.log(config.budget.maxCellCost)")"
+ceiling="$(bun -e "import config from './first-task.config.ts'; console.log(config.budget.maxVariantCost)")"
 upper=''
 unknown=''
 if bound="$(jq -rn --argjson ceiling "$ceiling" --slurpfile rows "$rows" "$COST_BOUND")"; then
@@ -55,7 +55,7 @@ else
 fi
 echo "spent-upper=$upper" >> "$GITHUB_OUTPUT"
 if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
-  echo "::warning::$unknown row(s) of $batch ended with no cost and are counted at the per-cell ceiling (USD $ceiling) when the examples job settles max_cost."
+  echo "::warning::$unknown row(s) of $batch ended with no cost and are counted at the per-variant ceiling (USD $ceiling) when the examples job settles max_cost."
 fi
 {
   echo "## $title (\`$MODE\`)"
@@ -71,7 +71,7 @@ fi
   echo '```'
   if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
     echo
-    echo "$unknown row(s) ended with no cost. Each counts at the per-cell ceiling (USD $ceiling) when the examples job settles \`max_cost\`, because a reported total is a floor."
+    echo "$unknown row(s) ended with no cost. Each counts at the per-variant ceiling (USD $ceiling) when the examples job settles \`max_cost\`, because a reported total is a floor."
   fi
 } >> "$GITHUB_STEP_SUMMARY"
 if [ -n "$faults" ]; then

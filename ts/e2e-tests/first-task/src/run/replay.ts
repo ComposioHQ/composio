@@ -1,5 +1,5 @@
 /**
- * Replays one recorded cell. The recording is checked against the fixture index and for
+ * Replays one recorded variant. The recording is checked against the fixture index and for
  * staleness first; a fresh one is served to the CURRENT loop and graders through AIMock and
  * the backend replayer, with no key and no upstream. The replay must then have used every
  * recorded turn exactly once and arrived at the last live verdict: a bundle whose live run
@@ -37,16 +37,16 @@ import {
 import {
   CLI_REPLAY_REASON,
   describeCases,
-  HOST_CELLS_REASON,
+  HOST_VARIANTS_REASON,
   planMatrix,
   type BlockInfo,
-  type PlannedCell,
+  type PlannedVariant,
 } from '../plan';
 import { blockedRow, staleRow, type RowContext } from '../rows';
 import { describeArtifact } from '../sdk/driver';
-import { RUN_CASES } from './cells';
+import { RUN_CASES } from './variants';
 import { rowContextOf, type BatchContext } from './context';
-import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
+import { executeSdkVariant, outcomeOf, rowOfExecuted, type SdkVariantInput } from './sdk-variant';
 import { writeTraceFile } from './trace-file';
 
 /** Digest of everything besides the case that shapes a recording: the subject prompt and the judge. */
@@ -58,9 +58,9 @@ export const promptRevisionDigestOf = (kase: FirstTaskCase): string =>
     rubrics: kase.rubrics.map(rubric => [rubric.id, rubric.revision]),
   });
 
-/** The version of the SDK artifact a cell runs: the pinned release, or what the checkout declares. */
-export const sdkVersionOf = (cell: PlannedCell): Effect.Effect<string | null> => {
-  const surface = cell.surface;
+/** The version of the SDK artifact a variant runs: the pinned release, or what the checkout declares. */
+export const sdkVersionOf = (variant: PlannedVariant): Effect.Effect<string | null> => {
+  const surface = variant.surface;
   if (surface.kind !== 'sdk') return Effect.succeed(null);
   const entryPoint = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === surface.entryPoint);
   return entryPoint === undefined
@@ -122,7 +122,7 @@ export const stageFixtureFiles = (
   });
 
 export interface ReplayInput {
-  readonly cell: PlannedCell;
+  readonly variant: PlannedVariant;
   readonly kase: FirstTaskCase;
   readonly context: BatchContext;
   readonly caseSourceHash: string;
@@ -171,15 +171,15 @@ const noRecordingBlock = (rowId: string): BlockInfo => {
  * or null when it may replay here.
  */
 export const hostPlatformBlock = (
-  cell: Pick<PlannedCell, 'surface'>,
+  variant: Pick<PlannedVariant, 'surface'>,
   platform: string = process.platform,
   recordedOn: string = firstTaskConfig.recording.hostPlatform
 ): BlockInfo | null => {
-  if (cell.surface.kind !== 'host' || platform === recordedOn) return null;
+  if (variant.surface.kind !== 'host' || platform === recordedOn) return null;
   return {
     reason: 'replay-platform-mismatch',
     detail: `host bundles are recorded on ${recordedOn} and this replay runs on ${platform}`,
-    evidence: 'the system tools a host cell finds on PATH differ by OS',
+    evidence: 'the system tools a host variant finds on PATH differ by OS',
   };
 };
 
@@ -196,30 +196,30 @@ const indexStateProblem = (rowId: string, state: Exclude<IndexState, 'ok' | 'abs
 /** Applies the same index and bundle checks before any replay surface starts. */
 export const loadReplayBundle = (
   root: string,
-  cell: PlannedCell,
+  variant: PlannedVariant,
   context: RowContext
 ): Effect.Effect<Bundle, Row, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const checked = yield* Effect.result(readIndexedBundle(root, cell.rowId));
+    const checked = yield* Effect.result(readIndexedBundle(root, variant.rowId));
     if (Result.isFailure(checked)) {
       const index = firstTaskConfig.recording.fixturesDir + '/' + INDEX_FILE;
       return yield* Effect.fail(
-        staleRow(cell, context, [`${index} cannot be checked: ${checked.failure.message}`])
+        staleRow(variant, context, [`${index} cannot be checked: ${checked.failure.message}`])
       );
     }
     if (checked.success.state === 'absent') {
-      return yield* Effect.fail(blockedRow(cell, context, noRecordingBlock(cell.rowId)));
+      return yield* Effect.fail(blockedRow(variant, context, noRecordingBlock(variant.rowId)));
     }
     if (checked.success.state !== 'ok') {
       return yield* Effect.fail(
-        staleRow(cell, context, [indexStateProblem(cell.rowId, checked.success.state)])
+        staleRow(variant, context, [indexStateProblem(variant.rowId, checked.success.state)])
       );
     }
     const read = checked.success.bundle;
     if (Result.isFailure(read)) {
       const error = read.failure;
       return yield* Effect.fail(
-        staleRow(cell, context, [
+        staleRow(variant, context, [
           `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
         ])
       );
@@ -227,17 +227,17 @@ export const loadReplayBundle = (
     return read.success;
   });
 
-export const replayCell = (
+export const replayVariant = (
   input: ReplayInput
 ): Effect.Effect<Row, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
     if (Result.isFailure(loaded)) return loaded.failure;
     const bundle = loaded.success;
-    const wire = cell.model === null ? null : providerOf(cell.model).wire;
+    const wire = variant.model === null ? null : providerOf(variant.model).wire;
     const { manifest } = bundle;
     // AIMock's fixtures alone do not replay this wire faithfully: without the provider's
     // bodies the row would report rebuilt responses as if they were the recorded ones.
@@ -247,7 +247,7 @@ export const replayCell = (
       bundle.present.llm.length > 0 &&
       bundle.wireCapture.llm === undefined
     ) {
-      return staleRow(cell, rowContext, [
+      return staleRow(variant, rowContext, [
         `the bundle has no ${wireCaptureBundleFile('llm')}: a recording on the ${wire} wire replays only with the provider's own response bodies (AIMock loses: ${replaySupport[wire].lost.join('; ')}); record the row again`,
       ]);
     }
@@ -258,31 +258,31 @@ export const replayCell = (
       // The tools a replayed session offers come out of the cassette, so they are compared
       // after the replay, against what the current SDK and schema reduction make of them.
       toolSchemaDigest: manifest.toolSchemaDigest,
-      sdkVersion: yield* sdkVersionOf(cell),
-      modelAdvertisedId: cell.model?.catalogId ?? null,
+      sdkVersion: yield* sdkVersionOf(variant),
+      modelAdvertisedId: variant.model?.catalogId ?? null,
       promptRevisionDigest: promptRevisionDigestOf(kase),
     });
     if (freshness.status === 'stale') {
       return staleRow(
-        cell,
+        variant,
         rowContext,
         freshness.reasons.map(reason => `${reason.code}: ${reason.detail}`)
       );
     }
     if (manifest.userId === undefined) {
-      return staleRow(cell, rowContext, ['the manifest records no user ID to replay as']);
+      return staleRow(variant, rowContext, ['the manifest records no user ID to replay as']);
     }
 
-    const sdkInput: SdkCellInput = {
-      cell,
+    const sdkInput: SdkVariantInput = {
+      variant,
       kase,
       context,
       userId: manifest.userId,
       caseSourceHash: input.caseSourceHash,
     };
     const replayed = yield* Effect.gen(function* () {
-      const cassette = yield* cassetteFromBundle(cell.rowId, bundle.backend);
-      return yield* executeSdkCell(sdkInput).pipe(
+      const cassette = yield* cassetteFromBundle(variant.rowId, bundle.backend);
+      return yield* executeSdkVariant(sdkInput).pipe(
         Effect.provide(
           Layer.merge(
             endpointsReplay({
@@ -311,16 +311,16 @@ export const replayCell = (
     if (Result.isFailure(replayed)) {
       const error = replayed.failure;
       const detail =
-        error._tag === 'first-task/CellBlocked'
+        error._tag === 'first-task/VariantBlocked'
           ? `${error.block.reason}: ${error.block.detail} (${error.block.evidence})`
           : error.message;
       return {
-        ...staleRow(cell, rowContext, []),
+        ...staleRow(variant, rowContext, []),
         status: 'failed',
         statusDetail: `the recording could not be replayed: ${detail}`,
         artifacts: recordingFacts,
         dependencies: {
-          model: cell.model === null ? 'none' : 'replayed',
+          model: variant.model === null ? 'none' : 'replayed',
           backend: 'recorded',
           judge: 'none',
         },
@@ -329,7 +329,7 @@ export const replayCell = (
     const executed = replayed.success;
     if (executed.captured.mode !== 'replay') {
       return {
-        ...staleRow(cell, rowContext, []),
+        ...staleRow(variant, rowContext, []),
         status: 'failed',
         statusDetail: `the replayers could not report what they served: ${
           executed.captured.mode === 'unfinished'
@@ -338,7 +338,7 @@ export const replayCell = (
         }`,
         artifacts: recordingFacts,
         dependencies: {
-          model: cell.model === null ? 'none' : 'replayed',
+          model: variant.model === null ? 'none' : 'replayed',
           backend: 'recorded',
           judge: 'none',
         },
@@ -398,7 +398,7 @@ export const replayCell = (
 
     const traceRef = input.writeTrace
       ? yield* writeTraceFile({
-          cell,
+          variant,
           kase,
           context,
           caseSourceHash: input.caseSourceHash,
@@ -413,7 +413,7 @@ export const replayCell = (
       ...(statusDetail === undefined ? {} : { statusDetail }),
       blocked: status === 'blocked' ? outcome.blocked : null,
       dependencies: {
-        model: cell.model === null ? 'none' : 'replayed',
+        model: variant.model === null ? 'none' : 'replayed',
         backend: 'recorded',
         judge: bundle.present.judge.length === 0 ? 'none' : 'replayed',
       },
@@ -452,10 +452,10 @@ export const reproducesLiveFailure = (row: Row): boolean =>
  * - No row ran at all: a batch in which everything is blocked proves nothing.
  * - In replay, a blocked row that `indexedRowIds` (the committed bundles) holds a bundle for:
  *   a bundle that exists and was not exercised.
- * - In replay, a run of the whole matrix in which planned cells have no committed bundle at
- *   all. One row with a verdict beside a hundred cells that were never recorded is not a green
- *   replay of the matrix. A cell that is deliberately not recorded (`RecordingCoverage`) is
- *   expected, and a scoped rerun answers for its own cells only.
+ * - In replay, a run of the whole matrix in which planned variants have no committed bundle at
+ *   all. One row with a verdict beside a hundred variants that were never recorded is not a green
+ *   replay of the matrix. A variant that is deliberately not recorded (`RecordingCoverage`) is
+ *   expected, and a scoped rerun answers for its own variants only.
  */
 export interface BatchProblemParams {
   readonly mode: Row['mode'];
@@ -464,26 +464,26 @@ export interface BatchProblemParams {
   /**
    * Every row ID of the matrix this run is measured against. Defaults to the plan the checkout
    * makes. A batch whose rows cover all of it claims to replay the whole matrix, and is then
-   * answerable for the cells that have no bundle at all; a batch that covers part of it says
+   * answerable for the variants that have no bundle at all; a batch that covers part of it says
    * nothing about the rest.
    */
   readonly matrixRowIds?: ReadonlyArray<string>;
 }
 
 /**
- * Where a planned cell stands with the committed bundles, named so the gate can be read:
+ * Where a planned variant stands with the committed bundles, named so the gate can be read:
  *
- * - `deliberately-unrecorded`: no bundle is expected. A host cell on another OS
+ * - `deliberately-unrecorded`: no bundle is expected. A host variant on another OS
  *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), a historical
- *   unsupported replay (`replay-transport-unsupported`), and a cell the plan already blocks (its row
+ *   unsupported replay (`replay-transport-unsupported`), and a variant the plan already blocks (its row
  *   carries that block's own reason, never `no-recording`).
- * - `missing`: a cell of this matrix that should have a bundle and has none.
+ * - `missing`: a variant of this matrix that should have a bundle and has none.
  * - `unexercised`: a committed bundle that was not exercised, because its row did not run.
  */
 export type RecordingCoverage = 'deliberately-unrecorded' | 'missing' | 'unexercised';
 
 /**
- * A host cell's bundles are recorded on one OS, and a host cell that was never recorded is
+ * A host variant's bundles are recorded on one OS, and a host variant that was never recorded is
  * reported as `no-recording` wherever the replay runs (`host-recording.ts` checks the index
  * before the platform). So the platform is what tells the two apart: on this OS its absence is
  * expected, on the recording OS it is a gap.
@@ -503,7 +503,7 @@ export const coverageOf = (
   if (indexed.has(row.rowId)) {
     return row.status === 'blocked' &&
       reason !== 'replay-platform-mismatch' &&
-      reason !== HOST_CELLS_REASON &&
+      reason !== HOST_VARIANTS_REASON &&
       reason !== CLI_REPLAY_REASON
       ? 'unexercised'
       : 'recorded';
@@ -516,7 +516,7 @@ export const coverageOf = (
   ) {
     return 'deliberately-unrecorded';
   }
-  // A cell the plan already blocks carries that block's own reason and is never recorded.
+  // A variant the plan already blocks carries that block's own reason and is never recorded.
   return reason === 'no-recording' ? 'missing' : 'deliberately-unrecorded';
 };
 
@@ -531,7 +531,7 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
   const matrix = mode === 'replay' ? (params.matrixRowIds ?? wholeMatrixRowIds()) : [];
   const covered = new Set(rows.map(row => row.rowId));
   const claimsWholeMatrix = matrix.length > 0 && matrix.every(rowId => covered.has(rowId));
-  // `missing`: only a run that claims the whole matrix is answerable for the cells it never
+  // `missing`: only a run that claims the whole matrix is answerable for the variants it never
   // had a bundle for. What `deliberately-unrecorded` covers never reaches this list.
   const missing = claimsWholeMatrix ? rows.filter((_, index) => standing[index] === 'missing') : [];
   return [
@@ -562,7 +562,7 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
     ...(missing.length === 0
       ? []
       : [
-          `${missing.length} of ${matrix.length} planned cell(s) have no committed bundle, and this run replays the whole matrix: ${missing
+          `${missing.length} of ${matrix.length} planned variant(s) have no committed bundle, and this run replays the whole matrix: ${missing
             .map(row => row.rowId)
             .join(', ')}`,
         ]),
@@ -570,11 +570,11 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
 };
 
 /**
- * Every cell the planner makes for this checkout, before any filter. Read here, at call time,
- * because the planner's cases live in `./cells`, which imports this module.
+ * Every variant the planner makes for this checkout, before any filter. Read here, at call time,
+ * because the planner's cases live in `./variants`, which imports this module.
  */
 const wholeMatrixRowIds = (): ReadonlyArray<string> =>
-  planMatrix(describeCases(RUN_CASES).descriptors).cells.map(cell => cell.rowId);
+  planMatrix(describeCases(RUN_CASES).descriptors).variants.map(variant => variant.rowId);
 
 /** Row IDs of the committed bundles, as `index.json` lists them. Empty when it cannot be read. */
 export const committedBundleRowIds = (

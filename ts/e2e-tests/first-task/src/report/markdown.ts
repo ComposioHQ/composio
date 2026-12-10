@@ -28,8 +28,8 @@ import {
 
 const code = (text: string): string => '\u0060' + text.replaceAll('\u0060', "'") + '\u0060';
 
-/** Text that is safe inside a table cell and stays on one line. */
-const cell = (text: string): string => text.replace(/\r?\n/g, ' ').replaceAll('|', '\\|').trim();
+/** Text that is safe inside a Markdown table and stays on one line. */
+const tableText = (text: string): string => text.replace(/\r?\n/g, ' ').replaceAll('|', '\\|').trim();
 
 const table = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>): string =>
   [
@@ -137,10 +137,10 @@ const exercisedOf = (row: Row): string | null => {
   }
   if (a.versions !== undefined) parts.push('packages ' + a.versions);
   if (a.binary !== undefined) parts.push('binary ' + a.binary);
-  return parts.length === 0 ? null : cell(parts.join('; '));
+  return parts.length === 0 ? null : tableText(parts.join('; '));
 };
 
-/** What a matrix cell says about one row. */
+/** What one entry of a case's table says about its rows. */
 const outcome = (row: Row, observation: ReadonlySet<string>): string => {
   switch (outcomeOf(row, observation)) {
     case 'observed':
@@ -164,13 +164,13 @@ const outcome = (row: Row, observation: ReadonlySet<string>): string => {
   }
 };
 
-const matrixCell = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string>): string =>
+const matrixEntry = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string>): string =>
   rows.length === 0
     ? '-'
     : rows
         .map(row => {
           const label =
-            (rows.length > 1 ? 't' + row.trial + ': ' : '') + cell(outcome(row, observation));
+            (rows.length > 1 ? 't' + row.trial + ': ' : '') + tableText(outcome(row, observation));
           return (
             (row.traceRef === null ? label : link(label, row.traceRef)) +
             ' (' +
@@ -307,7 +307,7 @@ const matrixSection = (
     const models = [...unique(ofCase.map(row => row.model?.label ?? ''))].sort(
       (a, b) => rank(a) - rank(b) || a.localeCompare(b)
     );
-    const modelTitle = (label: string): string => (label === '' ? '(no model)' : cell(label));
+    const modelTitle = (label: string): string => (label === '' ? '(no model)' : tableText(label));
     const titleOf = (key: string): string => {
       const sample = ofCase.find(row => surfaceKey(row.surface) === key);
       return sample === undefined ? key : surfaceTitle(config, sample.surface);
@@ -320,7 +320,7 @@ const matrixSection = (
         models.map(model => [
           modelTitle(model),
           ...surfaces.map(surface =>
-            matrixCell(
+            matrixEntry(
               ofCase.filter(
                 row => surfaceKey(row.surface) === surface && (row.model?.label ?? '') === model
               ),
@@ -355,7 +355,7 @@ const matrixSection = (
   return [
     '## Matrix',
     '',
-    'One table per case, models down and surfaces across. A cell shows each trial turn by ' +
+    'One table per case, models down and surfaces across. An entry shows each trial turn by ' +
       'turn, or the reason the row did not run, and says whether a pass came on the first ' +
       'attempt or after recovering from a failed tool call. The outcome links to the trace ' +
       'when there is one; "details" leads to the row in the appendix, which holds the rerun ' +
@@ -368,7 +368,7 @@ const matrixSection = (
   ].join('\n');
 };
 
-const funnelCells = (steps: ReadonlyArray<FunnelStep>): ReadonlyArray<string> =>
+const funnelColumns = (steps: ReadonlyArray<FunnelStep>): ReadonlyArray<string> =>
   steps.map(step => step.passed + '/' + step.reached);
 
 const funnelSection = (
@@ -390,12 +390,12 @@ const funnelSection = (
         [
           'All',
           String(surfaceStats('all', rows, observation).executed),
-          ...funnelCells(funnelOf(rows, observation)),
+          ...funnelColumns(funnelOf(rows, observation)),
         ],
         ...surfaces.map(stats => [
           stats.surface,
           String(stats.executed),
-          ...funnelCells(stats.funnel),
+          ...funnelColumns(stats.funnel),
         ]),
       ]
     ),
@@ -485,7 +485,7 @@ const costTable = (
     ],
     costs.map(cost => [
       code(cost.caseId) + (shared.has(cost.caseId) ? ' (shared task)' : ''),
-      cell(cost.key),
+      tableText(cost.key),
       String(cost.executed),
       String(cost.passed),
       cost.rowsWithoutCost === 0
@@ -577,19 +577,19 @@ const defectsSection = (rows: ReadonlyArray<Row>, config: FirstTaskConfig): stri
             groups.map(group => [
               String(group.priority),
               code(group.operation),
-              cell(group.decisivePayload),
+              tableText(group.decisivePayload),
               group.caseIds.map(code).join(', ') +
                 (group.affectsSharedTask ? ' (shared task)' : ''),
               String(group.count),
               group.severity,
               group.firstAttemptCost === null ? 'unknown' : money(currency, group.firstAttemptCost),
-              cell(group.likelyOwner),
+              tableText(group.likelyOwner),
             ])
           ),
           '',
           ...groups.flatMap(group => [
-            group.priority + '. ' + code(group.operation) + ': ' + cell(group.sampleEvidence),
-            '   - Verify by: ' + cell(group.verifyBy),
+            group.priority + '. ' + code(group.operation) + ': ' + tableText(group.sampleEvidence),
+            '   - Verify by: ' + tableText(group.verifyBy),
             '   - Cheapest rerun: ' + code(group.cheapestRerun),
             '   - Affected rows (' +
               group.count +
@@ -640,15 +640,15 @@ const trialsSection = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string
   if (largest === 1) {
     return [
       ...intro,
-      'Every executed cell ran one trial. n=1 supports no reliability claim: a pass shows ' +
-        'the cell can pass, a failure shows it can fail, and neither says how often.',
+      'Every executed variant ran one trial. n=1 supports no reliability claim: a pass shows ' +
+        'the variant can pass, a failure shows it can fail, and neither says how often.',
     ].join('\n');
   }
   return [
     ...intro,
-    'n is the number of executed trials of a cell. "At least one" (pass@n) asks whether the ' +
-      'cell can pass at all; "every trial" (pass^n) asks whether it can be relied on. The ' +
-      'interval is the 95% Wilson interval for the pass rate. A cell with n=1 supports no ' +
+    'n is the number of executed trials of a variant. "At least one" (pass@n) asks whether the ' +
+      'variant can pass at all; "every trial" (pass^n) asks whether it can be relied on. The ' +
+      'interval is the 95% Wilson interval for the pass rate. A variant with n=1 supports no ' +
       'reliability claim.',
     '',
     table(
@@ -704,8 +704,8 @@ const blockedSection = (rows: ReadonlyArray<Row>): string => {
           blocked.map(row => [
             link(code(row.rowId), '#' + rowAnchor(row.rowId)),
             row.blocked === null ? 'no reason recorded' : code(row.blocked.reason),
-            cell(row.blocked?.detail ?? ''),
-            cell(row.blocked?.evidence ?? ''),
+            tableText(row.blocked?.detail ?? ''),
+            tableText(row.blocked?.evidence ?? ''),
           ])
         ),
   ].join('\n');
@@ -737,7 +737,7 @@ const otherSection = (rows: ReadonlyArray<Row>): string => {
           other.map(row => [
             link(code(row.rowId), '#' + rowAnchor(row.rowId)),
             row.status,
-            cell(whyNotExecuted(row)),
+            tableText(whyNotExecuted(row)),
           ])
         ),
     ...(crashed.length === 0
@@ -747,7 +747,7 @@ const otherSection = (rows: ReadonlyArray<Row>): string => {
           'Runner failures: ' +
             crashed.length +
             (crashed.length === 1 ? ' row was' : ' rows were') +
-            ' not run because the suite itself failed on the cell, which is a harness defect ' +
+            ' not run because the suite itself failed on the variant, which is a harness defect ' +
             'and not a result: ' +
             crashed.map(row => link(code(row.rowId), '#' + rowAnchor(row.rowId))).join(', ') +
             '.',
@@ -792,7 +792,7 @@ const appendixEntry = (
           code(check.id) +
           (observed ? (check.passed ? ' (yes)' : ' (no)') : '') +
           ': ' +
-          cell(check.evidence)
+          tableText(check.evidence)
       )
   );
   const firstFailed = row.turns.flatMap(turn =>
@@ -856,9 +856,9 @@ const appendixEntry = (
       : [observed ? '- Observations:' : '- Failed checks:', ...failedChecks]),
     ...(row.blocked === null
       ? []
-      : ['- Blocked: ' + cell(row.blocked.detail), '- Evidence: ' + cell(row.blocked.evidence)]),
+      : ['- Blocked: ' + tableText(row.blocked.detail), '- Evidence: ' + tableText(row.blocked.evidence)]),
     ...(row.status === 'stale' || row.status === 'excluded' || row.status === 'not-run'
-      ? ['- Why: ' + cell(whyNotExecuted(row))]
+      ? ['- Why: ' + tableText(whyNotExecuted(row))]
       : []),
     '- Funnel: ' +
       FUNNEL_STEPS.map(step => step.title.toLowerCase() + ' ' + yesNo(row.funnel[step.key])).join(

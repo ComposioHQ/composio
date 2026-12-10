@@ -1,5 +1,5 @@
 /**
- * How a cell that could not run, or ran on a host with no login, becomes the row's reason:
+ * How a variant that could not run, or ran on a host with no login, becomes the row's reason:
  * each way of failing has its own block, a silent fallback is told apart from a snapshot, and
  * the first-run diagnostic can only fail.
  */
@@ -10,7 +10,7 @@ import { firstRunWithoutLogin } from '../src/cases/first-run';
 import { firstTaskConfig, modelByLabel } from '../src/config';
 import type { Trace } from '../src/domain';
 import { describeCases, planMatrix } from '../src/plan';
-import { RUN_CASES } from '../src/run/cells';
+import { RUN_CASES } from '../src/run/variants';
 import {
   blockFromModelFailure,
   blockFromSdkError,
@@ -19,9 +19,9 @@ import {
   silentFallbackOf,
 } from '../src/run/classify';
 import { findingsReport } from '../src/run/findings';
-import { rowOfExecuted, type Executed } from '../src/run/sdk-cell';
+import { rowOfExecuted, type Executed } from '../src/run/sdk-variant';
 import { ModelError } from '../src/services';
-import { cellOf, replayContext } from './run-support';
+import { variantOf, replayContext } from './run-support';
 
 type Event = Trace['events'][number];
 type ModelEvent = Extract<Event, { readonly type: 'model' }>;
@@ -168,11 +168,11 @@ describe('first-run-without-login', () => {
     const plan = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { case: ['first-run-without-login'] },
     });
-    expect(plan.cells.length).toBe(firstTaskConfig.hosts.length);
-    expect(plan.cells.every(cell => cell.surface.kind === 'host')).toBe(true);
-    expect(plan.cells.every(cell => cell.case.composioLogin === 'absent')).toBe(true);
+    expect(plan.variants.length).toBe(firstTaskConfig.hosts.length);
+    expect(plan.variants.every(variant => variant.surface.kind === 'host')).toBe(true);
+    expect(plan.variants.every(variant => variant.case.composioLogin === 'absent')).toBe(true);
     expect(
-      new Set(plan.cells.map(cell => cell.surface.kind === 'host' && cell.surface.host)).size
+      new Set(plan.variants.map(variant => variant.surface.kind === 'host' && variant.surface.host)).size
     ).toBe(firstTaskConfig.hosts.length);
   });
 
@@ -230,7 +230,7 @@ describe('first-run-without-login', () => {
   });
 });
 
-describe('a cell that needed an infrastructure retry', () => {
+describe('a variant that needed an infrastructure retry', () => {
   const rowId = 'seed-hn-8863__staging__sdk-typescript__no-model__t1';
   const rowAfter = (attempts: number) => {
     const executed: Executed = {
@@ -274,7 +274,7 @@ describe('a cell that needed an infrastructure retry', () => {
     if (kase === undefined) throw new Error('seed-hn-8863 is a run case');
     return rowOfExecuted(
       {
-        cell: cellOf(rowId),
+        variant: variantOf(rowId),
         kase,
         context: { ...replayContext('unused'), mode: 'live' },
         userId: 'first-task-test',
@@ -291,7 +291,7 @@ describe('a cell that needed an infrastructure retry', () => {
     );
   };
 
-  test('a pass on the first start of the cell is a first attempt', () => {
+  test('a pass on the first start of the variant is a first attempt', () => {
     expect(rowAfter(1)).toMatchObject({ firstAttempt: true, recovered: false });
   });
 

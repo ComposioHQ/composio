@@ -1,8 +1,8 @@
 /**
- * A `cli-direct` cell recorded and replayed with no key and no network. A local HTTP server
+ * A `cli-direct` variant recorded and replayed with no key and no network. A local HTTP server
  * stands in for the staging backend and dashboard, and a stand-in `composio` for the
  * published CLI: it talks to the two origins the real one does, from the environment the
- * cell gives it. Everything else (the clean home, `orgs switch`, the control's operations
+ * variant gives it. Everything else (the clean home, `orgs switch`, the control's operations
  * and grading, the recorders, promotion, replay) is the suite's own code.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
@@ -31,9 +31,9 @@ import {
   readBundle,
 } from '../src/fixtures/bundle';
 import { hostsCacheRoot, packageRoot } from '../src/hosts/home';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
-import { driveCliDirectWith, type CliInstaller } from '../src/run/cli-direct-cell';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
+import { driveCliDirectWith, type CliInstaller } from '../src/run/cli-direct-variant';
 import {
   CLI_REPLAY_DEPENDENCIES_ARTIFACT,
   PLACEHOLDER_USER_KEY,
@@ -48,20 +48,20 @@ import { committedRowIds, readJson, reindex, replayRow, reseal, writeJson } from
 
 const USER_KEY = 'uak_cliDirectRecordTest0123456789';
 const ORG_ID = 'org_firsttaskstandin';
-const LAYOUT_CELL = 'cli-direct-test-record-replay';
+const LAYOUT_VARIANT = 'cli-direct-test-record-replay';
 const { composioBaseUrl, composioWebUrl } = firstTaskConfig.environment;
 
-const cellOf = (caseId: string): PlannedCell => {
+const variantOf = (caseId: string): PlannedVariant => {
   const plan = planMatrix(describeCases(RUN_CASES).descriptors, {
     filters: { case: [caseId], surface: ['cli-direct'] },
   });
-  const cell = plan.cells[0];
-  if (cell === undefined) throw new Error(`no cli-direct cell for ${caseId}`);
-  return cell;
+  const variant = plan.variants[0];
+  if (variant === undefined) throw new Error(`no cli-direct variant for ${caseId}`);
+  return variant;
 };
-const cell = cellOf('cli-execute-by-slug');
-const kase = runCaseById(cell.case.id);
-if (kase === undefined) throw new Error(`${cell.case.id} is not registered`);
+const variant = variantOf('cli-execute-by-slug');
+const kase = runCaseById(variant.case.id);
+if (kase === undefined) throw new Error(`${variant.case.id} is not registered`);
 
 /** Every request that reached the stand-in staging, with the credential it carried. */
 const seen: Array<{ origin: string; method: string; path: string; key: string | null }> = [];
@@ -159,7 +159,7 @@ console.error('the stand-in does not know: ' + args.join(' '));
 process.exit(2);
 `;
 
-/** Puts the stand-in on the cell's PATH where the published installer would put \`composio\`. */
+/** Puts the stand-in on the variant's PATH where the published installer would put \`composio\`. */
 const standIn: CliInstaller = ({ layout }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -172,7 +172,7 @@ const standIn: CliInstaller = ({ layout }) =>
       cause => new HostError({ host: 'composio-cli', kind: 'setup-failed', message: String(cause) })
     )
   );
-const drive = driveCliDirectWith(standIn, { cell: LAYOUT_CELL });
+const drive = driveCliDirectWith(standIn, { variant: LAYOUT_VARIANT });
 
 /** Forwards what the recorders send to staging to the stand-in, origin by origin. */
 const upstream = (dashboardPort?: number) =>
@@ -220,7 +220,7 @@ const record = (fixturesRoot: string, dashboardPort?: number) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* recordCliDirectRow({
-        cell,
+        variant,
         kase,
         context: contextOf('record', fixturesRoot),
         caseSourceHash: sourceHashOf(kase),
@@ -233,7 +233,7 @@ const record = (fixturesRoot: string, dashboardPort?: number) =>
 const replay = (fixturesRoot: string) =>
   Effect.runPromise(
     replayCliDirectRow({
-      cell,
+      variant,
       kase,
       context: contextOf('replay', fixturesRoot),
       caseSourceHash: sourceHashOf(kase),
@@ -247,7 +247,7 @@ const replay = (fixturesRoot: string) =>
 const copyFixtures = (): { readonly root: string; readonly dir: string } => {
   const root = mkdtempSync(join(tmpdir(), 'first-task-cli-fixtures-'));
   cpSync(fixtures, root, { recursive: true });
-  return { root, dir: join(root, cell.rowId) };
+  return { root, dir: join(root, variant.rowId) };
 };
 
 const keysSince = (offset: number): ReadonlyArray<string> =>
@@ -272,10 +272,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await server?.stop(true);
   rmSync(scratch, { recursive: true, force: true });
-  rmSync(`${hostsCacheRoot}/${LAYOUT_CELL}`, { recursive: true, force: true });
+  rmSync(`${hostsCacheRoot}/${LAYOUT_VARIANT}`, { recursive: true, force: true });
 });
 
-describe('recording a cli-direct cell', () => {
+describe('recording a cli-direct variant', () => {
   test('runs the CLI against a recorder per origin with the real key, and promotes the run', () => {
     expect(recorded).toMatchObject({
       status: 'passed',
@@ -293,7 +293,7 @@ describe('recording a cli-direct cell', () => {
   });
 
   test('the bundle holds both cassettes, listed and digested, and no trace of the key', async () => {
-    const dir = join(fixtures, cell.rowId);
+    const dir = join(fixtures, variant.rowId);
     const manifest = readJson<{
       model: unknown;
       versions: Record<string, string | null>;
@@ -334,7 +334,7 @@ describe('recording a cli-direct cell', () => {
       },
     });
     const bundle = await Effect.runPromise(
-      readBundle(fixtures, cell.rowId).pipe(Effect.provide(BunServices.layer))
+      readBundle(fixtures, variant.rowId).pipe(Effect.provide(BunServices.layer))
     );
     expect(bundle.present.dashboard).toEqual(['dashboard#000']);
     expect(bundle.verdict.passed).toBe(true);
@@ -349,11 +349,11 @@ describe('recording a cli-direct cell', () => {
       'not promoted: 1 dashboard request(s) got no upstream answer'
     );
     expect(row.artifacts.recordingLocation).toContain('failed-evidence');
-    expect(existsSync(join(elsewhere, cell.rowId))).toBe(false);
+    expect(existsSync(join(elsewhere, variant.rowId))).toBe(false);
   });
 });
 
-describe('replaying a cli-direct cell', () => {
+describe('replaying a cli-direct variant', () => {
   test('reproduces the live verdict with a placeholder key, the stand-in staging gone', async () => {
     await server?.stop(true);
     const before = readFileSync(keyLog, 'utf8').length;
@@ -441,9 +441,9 @@ describe('replaying a cli-direct cell', () => {
 
   test('a cli-direct row with no bundle is blocked as no-recording, before anything is installed', async () => {
     const empty = mkdtempSync(join(tmpdir(), 'first-task-cli-empty-'));
-    const disabled = await replayRow(cell.rowId, empty);
+    const disabled = await replayRow(variant.rowId, empty);
     expect(disabled.blocked?.reason).toBe('cli-replay-not-enabled');
-    const row = await replayRow(cell.rowId, empty, { allowCliReplay: true });
+    const row = await replayRow(variant.rowId, empty, { allowCliReplay: true });
     expect(row).toMatchObject({ status: 'blocked', blocked: { reason: 'no-recording' } });
   });
 });

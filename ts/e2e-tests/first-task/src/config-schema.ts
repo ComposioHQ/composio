@@ -19,13 +19,13 @@ export type Wire =
 export const DEFAULT_MAX_PRICE_AGE_DAYS = 90;
 
 /**
- * The whole-batch wall clock. A batch stops starting cells this long after it begins; the cells
- * still running settle, or are ended by their own cell timeout, and what never started is
+ * The whole-batch wall clock. A batch stops starting variants this long after it begins; the variants
+ * still running settle, or are ended by their own variant timeout, and what never started is
  * written as a row that says the batch was cut short. It is derived from the CI step timeouts:
  * both batches run in their own step, `sdk-matrix` at 210 minutes and `host-matrix` at 150
  * (`.github/workflows/e2e.first-task.live.yml`), so the shorter step is the one that bounds it.
- * 120 minutes leaves 30 minutes of that step for the cells still running when it passes: the
- * longest cell is `cellWallTimeSeconds` plus the grace the batch allows over the loop's own
+ * 120 minutes leaves 30 minutes of that step for the variants still running when it passes: the
+ * longest variant is `variantWallTimeSeconds` plus the grace the batch allows over the loop's own
  * bound (900 s + 120 s, so at most 17 minutes), and a batch that is cut short still has to
  * write and read its rows. The SDK step then has 90 minutes to spare, and the deadline is what
  * a batch reports instead of a step timeout that kills it with no summary.
@@ -109,7 +109,7 @@ export interface MatrixRule {
   readonly hosts: 'all' | 'none' | ReadonlyArray<HostId>;
   /**
    * `all`: every configured model on SDK entry points, and every model a host lists.
-   * `none`: one model-less cell per SDK entry point (a fixed lookup).
+   * `none`: one model-less variant per SDK entry point (a fixed lookup).
    * `cheapest-per-host`: on hosts only, the lowest-priced model of the host that has a catalog ID.
    * `cheapest`: on SDK entry points only, the one lowest-priced configured model that has a
    * catalog ID and a price.
@@ -117,7 +117,7 @@ export interface MatrixRule {
   readonly models: 'all' | 'none' | 'cheapest-per-host' | 'cheapest';
   /** `all` host conditions, or only the one the published setup produces (the host's first). */
   readonly hostConditions: 'all' | 'published-setup';
-  /** How a host cell treats the Composio login. `absent` runs the CLI logged out on purpose. */
+  /** How a host variant treats the Composio login. `absent` runs the CLI logged out on purpose. */
   readonly composioLogin: 'required' | 'absent';
   /**
    * The rule's cases are observations of what a surface does today. Their rows are reported
@@ -149,13 +149,13 @@ export interface FirstTaskConfig {
      * of the ceilings that bound it, passes this. Never below `maxBatchCost`.
      */
     readonly maxCycleCost: number;
-    readonly maxCellCost: number;
+    readonly maxVariantCost: number;
     readonly maxModelCallsPerTurn: number;
     readonly maxOutputTokensPerCall: number;
-    readonly cellWallTimeSeconds: number;
+    readonly variantWallTimeSeconds: number;
     /**
-     * The whole batch's wall clock, which bounds it as `cellWallTimeSeconds` bounds one cell:
-     * no cell starts after it. See `DEFAULT_BATCH_WALL_TIME_SECONDS`.
+     * The whole batch's wall clock, which bounds it as `variantWallTimeSeconds` bounds one variant:
+     * no variant starts after it. See `DEFAULT_BATCH_WALL_TIME_SECONDS`.
      */
     readonly batchWallTimeSeconds: number;
     readonly modelRequestTimeoutSeconds: number;
@@ -251,11 +251,11 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
   if (!Number.isInteger(value.prices.maxAgeDays) || value.prices.maxAgeDays < 1) {
     problems.push('prices.maxAgeDays must be a positive whole number of days');
   }
-  // A batch window shorter than one cell's bound can never let even a first cell settle on its
+  // A batch window shorter than one variant's bound can never let even a first variant settle on its
   // own terms, so it is a configuration mistake rather than a tight run.
-  if (value.budget.batchWallTimeSeconds < value.budget.cellWallTimeSeconds) {
+  if (value.budget.batchWallTimeSeconds < value.budget.variantWallTimeSeconds) {
     problems.push(
-      'budget.batchWallTimeSeconds is below budget.cellWallTimeSeconds: one cell could outlast the whole batch'
+      'budget.batchWallTimeSeconds is below budget.variantWallTimeSeconds: one variant could outlast the whole batch'
     );
   }
   const url = new URL(value.environment.composioBaseUrl);

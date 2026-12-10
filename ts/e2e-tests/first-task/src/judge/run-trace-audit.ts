@@ -203,7 +203,7 @@ const run = Effect.gen(function* () {
   }
   const price = model.price;
   const client = yield* ModelClient;
-  const budget = firstTaskConfig.budget.maxCellCost;
+  const budget = firstTaskConfig.budget.maxVariantCost;
   const maxOutputTokens = firstTaskConfig.judge.maxOutputTokens;
   let spent = 0;
   let reserved = 0;

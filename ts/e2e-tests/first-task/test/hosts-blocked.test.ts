@@ -1,7 +1,7 @@
 /**
- * The blocked outcomes of a host cell, each as its own HostError with the block attached, and
+ * The blocked outcomes of a host variant, each as its own HostError with the block attached, and
  * the preflight that predicts them. No key and no network: the host is a stand-in script on
- * PATH that only answers `--version`, and a cell is blocked before anything is downloaded.
+ * PATH that only answers `--version`, and a variant is blocked before anything is downloaded.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { chmod, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -10,11 +10,11 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect, Layer } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { firstTaskConfig, type HostConfig, type ModelConfig, modelByLabel } from '../src/config';
-import { cellNameOf, hostBlockOf } from '../src/hosts/blocked';
+import { variantNameOf, hostBlockOf } from '../src/hosts/blocked';
 import { hostsCacheRoot } from '../src/hosts/home';
 import { preflightHost } from '../src/hosts/preflight';
-import { type HostRunOptions, hostRunnerLayer, runHostCell } from '../src/hosts/runner';
-import { Endpoints, type HostCell, HostError, HostRunner, ModelError } from '../src/services';
+import { type HostRunOptions, hostRunnerLayer, runHostVariant } from '../src/hosts/runner';
+import { Endpoints, type HostVariant, HostError, HostRunner, ModelError } from '../src/services';
 import { UNLISTED_TERRA } from './unresolved-models';
 
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
@@ -27,17 +27,17 @@ const USER_KEY = firstTaskConfig.environment.userKeyEnv;
  */
 const absentClaude: HostConfig = { ...claude, version: '0.0.0-never-installed' };
 
-/** A real configured model under a label of its own, so a test never touches a real cell's cache. */
+/** A real configured model under a label of its own, so a test never touches a real variant's cache. */
 const testModel = (label: string): ModelConfig => ({
   ...(modelByLabel(claude.models[0] ?? '') as ModelConfig),
   label,
 });
 
-const cellOf = (
+const variantOf = (
   label: string,
   model: ModelConfig = testModel(label),
   host: HostConfig = claude
-): HostCell => ({
+): HostVariant => ({
   host,
   model,
   condition: 'plugin',
@@ -79,11 +79,11 @@ const endpoints = (has: { readonly provider: boolean; readonly userKey: boolean 
 const platform = Layer.mergeAll(BunServices.layer, FetchHttpClient.layer);
 
 const blockOf = async (
-  cell: HostCell,
+  variant: HostVariant,
   has: { readonly provider: boolean; readonly userKey: boolean }
 ) => {
   const error = await Effect.runPromise(
-    runHostCell(cell, { composioLogin: 'required', allowMise: false }).pipe(
+    runHostVariant(variant, { composioLogin: 'required', allowMise: false }).pipe(
       Effect.scoped,
       Effect.flip,
       Effect.provide(Layer.mergeAll(platform, endpoints(has)))
@@ -120,10 +120,10 @@ const installStandIn = async (version: string | null): Promise<void> => {
   process.env.PATH = `${directory}:/usr/bin:/bin`;
 };
 
-/** Removes what these tests leave in `.cache/hosts`. Run first too: the tests count a cell's runs. */
+/** Removes what these tests leave in `.cache/hosts`. Run first too: the tests count a variant's runs. */
 const removeRuns = async (): Promise<void> => {
   for (const label of LABELS) {
-    await rm(`${hostsCacheRoot}/${cellNameOf('claude', 'plugin', label)}`, {
+    await rm(`${hostsCacheRoot}/${variantNameOf('claude', 'plugin', label)}`, {
       recursive: true,
       force: true,
     });
@@ -142,10 +142,10 @@ afterAll(async () => {
   await removeRuns();
 });
 
-describe('a host cell that cannot run', () => {
+describe('a host variant that cannot run', () => {
   test('no Composio user key: blocked on exactly that, before anything is installed', async () => {
     await installStandIn(claude.version);
-    const { error, block } = await blockOf(cellOf('hosts-test-user-key'), {
+    const { error, block } = await blockOf(variantOf('hosts-test-user-key'), {
       provider: true,
       userKey: false,
     });
@@ -158,28 +158,28 @@ describe('a host cell that cannot run', () => {
       credentialName: USER_KEY,
     });
     // The installer leaves a log whenever it runs.
-    const runs = await runsUnder(cellNameOf('claude', 'plugin', 'hosts-test-user-key'));
+    const runs = await runsUnder(variantNameOf('claude', 'plugin', 'hosts-test-user-key'));
     expect(runs).toHaveLength(1);
     expect(await readdir(`${runs[0]}/logs`)).toEqual([]);
   });
 
   test('runs of the same host, condition and model each get a directory of their own', async () => {
     await installStandIn(claude.version);
-    const cell = cellOf('hosts-test-shared');
+    const variant = variantOf('hosts-test-shared');
     const has = { provider: true, userKey: false };
-    const blocks = await Promise.all([blockOf(cell, has), blockOf(cell, has), blockOf(cell, has)]);
+    const blocks = await Promise.all([blockOf(variant, has), blockOf(variant, has), blockOf(variant, has)]);
     // Each run got as far as checking the host in its own directory: none lost it to another.
     expect(blocks.map(({ block }) => block?.reason)).toEqual(
       blocks.map(() => 'composio-user-key-missing')
     );
-    const runs = await runsUnder(cellNameOf('claude', 'plugin', 'hosts-test-shared'));
+    const runs = await runsUnder(variantNameOf('claude', 'plugin', 'hosts-test-shared'));
     expect(runs).toHaveLength(3);
     for (const run of runs) expect(await readdir(run)).toEqual(['logs']);
   });
 
   test('no provider credential: the same HostError kind, told apart by its block', async () => {
     await installStandIn(claude.version);
-    const { error, block } = await blockOf(cellOf('hosts-test-provider'), {
+    const { error, block } = await blockOf(variantOf('hosts-test-provider'), {
       provider: false,
       userKey: false,
     });
@@ -193,7 +193,7 @@ describe('a host cell that cannot run', () => {
 
   test('the installed host is not the configured version', async () => {
     await installStandIn('0.0.1');
-    const { error, block } = await blockOf(cellOf('hosts-test-version'), {
+    const { error, block } = await blockOf(variantOf('hosts-test-version'), {
       provider: true,
       userKey: true,
     });
@@ -208,7 +208,7 @@ describe('a host cell that cannot run', () => {
   test('the host binary is not installed', async () => {
     await installStandIn(null);
     const { error, block } = await blockOf(
-      cellOf('hosts-test-absent', testModel('hosts-test-absent'), absentClaude),
+      variantOf('hosts-test-absent', testModel('hosts-test-absent'), absentClaude),
       {
         provider: true,
         userKey: true,
@@ -220,7 +220,7 @@ describe('a host cell that cannot run', () => {
 
   test('a model with no catalog ID is refused before the host is looked for', async () => {
     await installStandIn(null);
-    const { block } = await blockOf(cellOf('unused', UNLISTED_TERRA), {
+    const { block } = await blockOf(variantOf('unused', UNLISTED_TERRA), {
       provider: true,
       userKey: true,
     });
@@ -232,7 +232,7 @@ describe('a host cell that cannot run', () => {
     const error = await Effect.runPromise(
       Effect.gen(function* () {
         const runner = yield* HostRunner;
-        return yield* runner.run(cellOf('hosts-test-layer'));
+        return yield* runner.run(variantOf('hosts-test-layer'));
       }).pipe(
         Effect.scoped,
         Effect.flip,
@@ -258,7 +258,7 @@ describe('preflight', () => {
       )
     );
 
-  test('reports an installed host, its version, and every reason a cell would be blocked', async () => {
+  test('reports an installed host, its version, and every reason a variant would be blocked', async () => {
     await installStandIn('0.0.1');
     const report = await preflight({ provider: true, userKey: false });
     expect(report).toMatchObject({

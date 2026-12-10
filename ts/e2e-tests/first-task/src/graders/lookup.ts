@@ -69,8 +69,8 @@ const toolkitCallsOf = (evidence: Evidence): ReadonlyArray<EffectiveCall> =>
  * event and the slug that ran, which tells the inner calls of a batch apart. A call with no
  * payload of its own shares its event's result (the slugs of one shell command, a batch
  * without per-call results), so the whole event stands for it. A call whose result Composio
- * saved to a file (`remote_file_info`) is also the source of what a later sandbox cell reads
- * back, while that cell still counts as a Composio result.
+ * saved to a file (`remote_file_info`) is also the source of what a later sandbox variant reads
+ * back, while that variant still counts as a Composio result.
  */
 const SAVED_TO_FILE = 'remote_file_info';
 const SANDBOX_TOOL = /REMOTE_(WORKBENCH|BASH)/;

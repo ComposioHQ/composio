@@ -1,5 +1,5 @@
 /**
- * What a host would load from a cell's home: plugins, standalone skills, hooks, MCP servers.
+ * What a host would load from a variant's home: plugins, standalone skills, hooks, MCP servers.
  *
  * The inventory is taken before and after the published installer runs. The difference is
  * exactly what setup added, which is how a condition's side inputs (a standalone skill, a
@@ -101,7 +101,7 @@ const shellProfiles = (fs: FileSystem.FileSystem, home: string): Effect.Effect<A
     )
   ).pipe(Effect.map(found => found.flat()));
 
-/** Runs a host's own listing command in the cell; a failure reads as empty output. */
+/** Runs a host's own listing command in the variant; a failure reads as empty output. */
 const hostOutput = (
   layout: HostLayout,
   host: HostConfig,

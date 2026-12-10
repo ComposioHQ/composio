@@ -1,9 +1,9 @@
 /**
- * A cell runs outside this repository. Its home, host config, shims and logs show up in what a
+ * A variant runs outside this repository. Its home, host config, shims and logs show up in what a
  * host tells the model and in `which composio`; a path into the repository led agents to read
  * the suite's own sources, fixtures and recorded answers. Only the logs come back, to
  * `.cache/hosts`, when the run ends. The home also starts with the CLI's update check done,
- * so a cell spends none of GitHub's anonymous API quota on it.
+ * so a variant spends none of GitHub's anonymous API quota on it.
  */
 import { afterAll, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
@@ -21,13 +21,13 @@ import {
 } from '../src/hosts/home';
 import { hostNormalizer, PLACEHOLDERS } from '../src/llm/normalize';
 
-const CELL = 'hosts-test-layout';
+const VARIANT = 'hosts-test-layout';
 const repoRoot = Bun.spawnSync(['git', 'rev-parse', '--show-toplevel'], { cwd: packageRoot })
   .stdout.toString()
   .trim();
 
 afterAll(async () => {
-  await rm(`${hostsCacheRoot}/${CELL}`, { recursive: true, force: true });
+  await rm(`${hostsCacheRoot}/${VARIANT}`, { recursive: true, force: true });
 });
 
 const inside = (path: string): boolean =>
@@ -35,11 +35,11 @@ const inside = (path: string): boolean =>
     root => root !== '' && (path === root || path.startsWith(`${root}/`))
   );
 
-test('every path of a cell, and every shim it gets, is outside the repository', async () => {
+test('every path of a variant, and every shim it gets, is outside the repository', async () => {
   const hosts = Object.keys(HOST_CONFIG_DIRECTORY) as Array<HostId>;
   const seen = await Effect.runPromise(
     Effect.gen(function* () {
-      const layout = yield* createLayout('claude', CELL);
+      const layout = yield* createLayout('claude', VARIANT);
       const paths = [
         layout.root,
         layout.home,
@@ -74,8 +74,8 @@ test('every path of a cell, and every shim it gets, is outside the repository', 
   expect(existsSync(seen.layout.root)).toBe(false);
   expect(existsSync(seen.layout.work)).toBe(false);
   const run = seen.layout.root.slice(seen.layout.root.lastIndexOf('/') + 1);
-  expect(await readdir(`${hostsCacheRoot}/${CELL}`)).toContain(run);
-  expect(await readFile(`${hostsCacheRoot}/${CELL}/${run}/logs/${BROWSER_LOG}`, 'utf8')).toBe(
+  expect(await readdir(`${hostsCacheRoot}/${VARIANT}`)).toContain(run);
+  expect(await readFile(`${hostsCacheRoot}/${VARIANT}/${run}/logs/${BROWSER_LOG}`, 'utf8')).toBe(
     'https://connect.example/link/abc\n'
   );
   // The CLI finds its update check fresh and naming the pinned release: no request, no notice.
@@ -99,6 +99,6 @@ test('two runs with the run directory beside the working directory reach the sam
   const first = keyOf('/private/tmp/first-task-Qw3rTy', 'run-a1B2c3');
   const second = keyOf('/private/tmp/first-task-As5dFg', 'run-Zx9Yw8');
   expect(first.key).toBe(second.key);
-  expect(first.key).toContain(`${PLACEHOLDERS.cellRoot}/home/.local/bin/composio`);
+  expect(first.key).toContain(`${PLACEHOLDERS.variantRoot}/home/.local/bin/composio`);
   expect(first.local).toContain('/private/tmp/first-task-Qw3rTy/run-a1B2c3/home/.local/bin');
 });

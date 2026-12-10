@@ -1,5 +1,5 @@
 /**
- * A host cell recorded and replayed with no key. The host is the real Pi the config pins;
+ * A host variant recorded and replayed with no key. The host is the real Pi the config pins;
  * a loopback server stands in for its model provider and for the staging backend and
  * dashboard, and a stand-in `composio` for the published CLI (the one the `cli-direct` test
  * uses). Everything else (the clean home, the runner, the recorders, the normalization of
@@ -7,7 +7,7 @@
  *
  * The stand-in model answers the first request with a shell command that changes into the
  * working directory its system prompt names, so the recorded answer holds a path of the
- * recording cell: the replay passes only if that path is served back as the replay's own.
+ * recording variant: the replay passes only if that path is served back as the replay's own.
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import {
@@ -35,11 +35,11 @@ import { MANIFEST_FILE } from '../src/fixtures/bundle';
 import type { Manifest } from '../src/fixtures/manifest';
 import { binaryNotInstalled } from '../src/hosts/blocked';
 import { hostToolsRoot, onParentPath, packageRoot, type installCli } from '../src/hosts/home';
-import { runHostCell } from '../src/hosts/runner';
+import { runHostVariant } from '../src/hosts/runner';
 import { AIMOCK_PLACEHOLDER_KEY } from '../src/llm/aimock';
 import { HOST_NORMALIZATION } from '../src/llm/normalize';
-import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { describeCases, planMatrix, type PlannedVariant } from '../src/plan';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 import { PLACEHOLDER_USER_KEY } from '../src/run/cli-direct-recording';
 import type { BatchContext } from '../src/run/context';
 import {
@@ -64,17 +64,17 @@ const { composioBaseUrl, composioWebUrl } = firstTaskConfig.environment;
 /** A Pi turn, its installs and two runs of it fit in this with room to spare. */
 const HOST_TIMEOUT = 180_000;
 
-const cellOf = (caseId: string): PlannedCell => {
+const variantOf = (caseId: string): PlannedVariant => {
   const plan = planMatrix(describeCases(RUN_CASES).descriptors, {
     filters: { case: [caseId], host: ['pi'] },
   });
-  const cell = plan.cells.find(each => each.surface.kind === 'host');
-  if (cell === undefined) throw new Error(`no pi cell for ${caseId}`);
-  return cell;
+  const variant = plan.variants.find(each => each.surface.kind === 'host');
+  if (variant === undefined) throw new Error(`no pi variant for ${caseId}`);
+  return variant;
 };
-const cell = cellOf('cli-execute-by-slug');
-const kase = runCaseById(cell.case.id);
-if (kase === undefined) throw new Error(`${cell.case.id} is not registered`);
+const variant = variantOf('cli-execute-by-slug');
+const kase = runCaseById(variant.case.id);
+if (kase === undefined) throw new Error(`${variant.case.id} is not registered`);
 const pi = firstTaskConfig.hosts.find(host => host.id === 'pi');
 /** The pinned Pi: on PATH, or installed into this package's cache by an earlier run. */
 const piInstalled =
@@ -89,7 +89,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'first-task-host-record-'));
 const script = join(scratch, 'composio-stand-in.ts');
 const keyLog = join(scratch, 'keys.log');
 const fixtures = mkdtempSync(join(tmpdir(), 'first-task-host-promoted-'));
-/** The run directories the cells made under `.cache/hosts`, removed at the end. */
+/** The run directories the variants made under `.cache/hosts`, removed at the end. */
 const runRoots: Array<string> = [];
 
 /** The stand-in staging: the backend under /backend, the dashboard under /dashboard. */
@@ -259,13 +259,13 @@ const standInCli: typeof installCli = ({ layout }) =>
   );
 
 /** The real runner with the stand-in CLI, noting each run directory it makes. */
-const drive: typeof runHostCell = (hostCell, options) =>
-  runHostCell(hostCell, {
+const drive: typeof runHostVariant = (hostVariant, options) =>
+  runHostVariant(hostVariant, {
     composioLogin: 'required',
     allowMise: true,
     ...options,
     installCli: standInCli,
-    budget: { cellWallTimeSeconds: 120 },
+    budget: { variantWallTimeSeconds: 120 },
     paths: {
       layout: layout => {
         runRoots.push(layout.root);
@@ -320,7 +320,7 @@ const record = (fixturesRoot: string): Promise<Row> =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* recordHostRow({
-        cell,
+        variant,
         kase,
         context: contextOf('record', fixturesRoot),
         caseSourceHash: sourceHashOf(kase),
@@ -334,7 +334,7 @@ const record = (fixturesRoot: string): Promise<Row> =>
 const replay = (fixturesRoot: string): Promise<Row> =>
   Effect.runPromise(
     replayHostRow({
-      cell,
+      variant,
       kase,
       context: contextOf('replay', fixturesRoot),
       caseSourceHash: sourceHashOf(kase),
@@ -367,26 +367,26 @@ afterAll(async () => {
 });
 
 /**
- * A committed host bundle, replayed on a machine where the host cannot run. The cell did not
+ * A committed host bundle, replayed on a machine where the host cannot run. The variant did not
  * run at all, so every recorded turn is unused: that is an infrastructure outage, and the row
  * must say so with its own block rather than reading as the model failing the case.
  */
-describe('a host bundle whose cell cannot run', () => {
+describe('a host bundle whose variant cannot run', () => {
   const rowId = 'cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1';
   const unavailable = (fixturesRoot: string): Promise<Row> => {
     const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { case: ['cli-bad-argument'], host: ['claude'] },
-    }).cells.find(each => each.rowId === rowId);
-    if (planned === undefined) throw new Error(`the plan has no cell ${rowId}`);
+    }).variants.find(each => each.rowId === rowId);
+    if (planned === undefined) throw new Error(`the plan has no variant ${rowId}`);
     const plannedCase = runCaseById(planned.case.id);
     if (plannedCase === undefined) throw new Error(`${planned.case.id} is not registered`);
     return Effect.runPromise(
       replayHostRow({
-        cell: planned,
+        variant: planned,
         kase: plannedCase,
         context: contextOf('replay', fixturesRoot),
         caseSourceHash: sourceHashOf(plannedCase),
-        // The host is not installed here: the cell is blocked before anything runs.
+        // The host is not installed here: the variant is blocked before anything runs.
         drive: () => Effect.fail(binaryNotInstalled('claude', 'claude', 'not on PATH')),
         writeTrace: false,
         now: new Date(),
@@ -425,7 +425,7 @@ describe('a host bundle whose cell cannot run', () => {
   );
 });
 
-describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
+describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
   test(
     'records the real host against a recorder per model and Composio origin, and promotes the run',
     async () => {
@@ -447,7 +447,7 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
         expect(call.key).toBe(`Bearer ${PROVIDER_KEY}`);
         expect(call.key).not.toContain(AIMOCK_PLACEHOLDER_KEY);
       }
-      // The CLI in the cell reached both origins through the recorders with the real user key.
+      // The CLI in the variant reached both origins through the recorders with the real user key.
       // (The replay that decided the promotion gave it the placeholder, and reached no stand-in.)
       const composio = seen.filter(each => each.origin !== 'provider');
       expect(composio.map(each => `${each.origin} ${each.method} ${each.path}`)).toEqual([
@@ -463,7 +463,7 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
 
   test('the bundle is keyed with the host normalization and holds no path, user or key', () => {
     expect(recorded?.status).toBe('passed');
-    const dir = join(fixtures, cell.rowId);
+    const dir = join(fixtures, variant.rowId);
     const manifest = readJson<{
       versions: Record<string, string | null>;
       turns: Record<string, ReadonlyArray<string>>;
@@ -481,7 +481,7 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
     const fixture = readFileSync(join(dir, 'llm', 'recording.json'), 'utf8');
     expect(JSON.parse(fixture).normalization).toBe(HOST_NORMALIZATION);
     expect(fixture).not.toContain('userMessage');
-    // The recorded command names the recording cell's directory by its placeholder.
+    // The recorded command names the recording variant's directory by its placeholder.
     expect(fixture).toContain('cd <cell:outside>/work && composio execute');
 
     const username = userInfo().username;
@@ -556,7 +556,7 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
       expect(recorded?.status).toBe('passed');
       const root = mkdtempSync(join(tmpdir(), 'first-task-host-fixtures-'));
       cpSync(fixtures, root, { recursive: true });
-      const dir = join(root, cell.rowId);
+      const dir = join(root, variant.rowId);
       const file = join(dir, 'llm', 'recording.json');
       const { normalization: _normalization, ...unkeyed } = readJson<Record<string, unknown>>(file);
       writeFileSync(file, `${JSON.stringify(unkeyed, null, 2)}\n`);

@@ -45,7 +45,7 @@ test('a standalone case can evaluate tools, record redacted evidence, and regrad
         ]),
         execute: () => Effect.succeed({ content: 'Ready private-value', successful: true }),
       },
-      limits: { maxModelCallsPerTurn: 3, cellWallTimeMs: 1_000, maxCellCost: 0 },
+      limits: { maxModelCallsPerTurn: 3, variantWallTimeMs: 1_000, maxVariantCost: 0 },
       costOf: () => 0,
     })
   );

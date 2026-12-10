@@ -14,22 +14,22 @@ import type { Trace } from '../src/domain';
 import { packageRoot } from '../src/hosts/home';
 import { toolEvent } from '../src/hosts/trace';
 import { describeCases, planMatrix } from '../src/plan';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 import type { BatchContext } from '../src/run/context';
 import { writeTraceFile } from '../src/run/trace-file';
 import { scanFindings } from '../src/scan/index';
 
-const cell = planMatrix(describeCases(RUN_CASES).descriptors, {
+const variant = planMatrix(describeCases(RUN_CASES).descriptors, {
   filters: { case: ['cli-identity'], host: ['pi'] },
-}).cells.find(each => each.surface.kind === 'host');
-const kase = cell === undefined ? undefined : runCaseById(cell.case.id);
+}).variants.find(each => each.surface.kind === 'host');
+const kase = variant === undefined ? undefined : runCaseById(variant.case.id);
 
 /** Built at runtime so that no key-shaped literal sits in the repository. */
 const filler = (length: number): string => 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7'.repeat(4).slice(0, length);
 
 describe('writeTraceFile', () => {
   test('writes a trace whose tool output dumps request headers, with the values redacted', async () => {
-    if (cell === undefined || kase === undefined) throw new Error('no pi cell for cli-identity');
+    if (variant === undefined || kase === undefined) throw new Error('no pi variant for cli-identity');
     const key = 'ua' + 'k_' + filler(20);
     const cookie = filler(24);
     // `grep` over the bundled CLI: a JS string literal with written \n line breaks.
@@ -78,7 +78,7 @@ describe('writeTraceFile', () => {
     try {
       const written = await Effect.runPromise(
         writeTraceFile({
-          cell,
+          variant,
           kase,
           context,
           caseSourceHash: sourceHashOf(kase),
@@ -87,10 +87,10 @@ describe('writeTraceFile', () => {
         }).pipe(Effect.provide(BunServices.layer))
       );
       expect(Result.isSuccess(written) ? written.success : written.failure).toBe(
-        `traces/${cell.rowId}.json`
+        `traces/${variant.rowId}.json`
       );
       const text = readFileSync(
-        join(resultsRoot, context.batchId, 'traces', `${cell.rowId}.json`),
+        join(resultsRoot, context.batchId, 'traces', `${variant.rowId}.json`),
         'utf8'
       );
       expect(text).not.toContain(key);

@@ -30,7 +30,7 @@ import {
   type WireCapture,
 } from '../src/llm/wire-capture';
 import { describeCases, planMatrix } from '../src/plan';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 import {
   promptRevisionDigestOf,
   sdkVersionOf,
@@ -43,7 +43,7 @@ import { readJson, replayRow, reseal, writeJson } from './run-support';
 const BARE: ScanOptions = { credentials: [], home: null };
 const WIRE_FILE = wireCaptureBundleFile('llm');
 
-const cell = planMatrix(describeCases(RUN_CASES).descriptors).cells.find(
+const variant = planMatrix(describeCases(RUN_CASES).descriptors).variants.find(
   candidate =>
     candidate.surface.kind === 'sdk' &&
     candidate.surface.entryPoint === 'typescript' &&
@@ -51,10 +51,10 @@ const cell = planMatrix(describeCases(RUN_CASES).descriptors).cells.find(
     candidate.model !== null &&
     providerOf(candidate.model).wire === 'gemini-generate-content'
 );
-if (cell === undefined || cell.model === null) throw new Error('no Gemini SDK row is planned');
-const kase = runCaseById(cell.case.id);
-if (kase === undefined) throw new Error(`case ${cell.case.id} is not registered`);
-const MODEL = cell.model.catalogId ?? '';
+if (variant === undefined || variant.model === null) throw new Error('no Gemini SDK row is planned');
+const kase = runCaseById(variant.case.id);
+if (kase === undefined) throw new Error(`case ${variant.case.id} is not registered`);
+const MODEL = variant.model.catalogId ?? '';
 const TURN = '000-0123456789ab';
 const ANSWER = 'It is "Show HN: First". Write to pg@example.com.';
 
@@ -88,12 +88,12 @@ const recording = (wireCapture: Recording['wireCapture']): Promise<Recording> =>
     Effect.gen(function* () {
       return {
         meta: {
-          rowId: cell.rowId,
-          case: { id: cell.case.id, sourceHash: sourceHashOf(kase) },
-          model: { label: cell.model?.label ?? '', advertisedId: MODEL, observedId: MODEL },
-          surface: cell.surface,
+          rowId: variant.rowId,
+          case: { id: variant.case.id, sourceHash: sourceHashOf(kase) },
+          model: { label: variant.model?.label ?? '', advertisedId: MODEL, observedId: MODEL },
+          surface: variant.surface,
           userId: 'first-task-0123456789abcdef',
-          versions: { sdk: yield* sdkVersionOf(cell), cli: null, host: null, plugin: null },
+          versions: { sdk: yield* sdkVersionOf(variant), cli: null, host: null, plugin: null },
           toolSchemaDigest: 'sha256:tools-1',
           promptRevisionDigest: promptRevisionDigestOf(kase),
           recordedAt: new Date().toISOString(),
@@ -171,10 +171,10 @@ const promoted = async (wireCapture: Recording['wireCapture']) => {
 };
 
 const read = (root: string) =>
-  Effect.runPromise(readBundle(root, cell.rowId).pipe(Effect.provide(BunServices.layer)));
+  Effect.runPromise(readBundle(root, variant.rowId).pipe(Effect.provide(BunServices.layer)));
 const readError = (root: string) =>
   Effect.runPromise(
-    readBundle(root, cell.rowId).pipe(Effect.flip, Effect.provide(BunServices.layer))
+    readBundle(root, variant.rowId).pipe(Effect.flip, Effect.provide(BunServices.layer))
   );
 
 describe('the wire capture in a bundle', () => {
@@ -268,7 +268,7 @@ describe('the wire capture in a bundle', () => {
 describe('replaying a Gemini row', () => {
   test('a bundle without a wire capture is stale, and says what the capture is needed for', async () => {
     const { root } = await promoted(undefined);
-    const row = await replayRow(cell.rowId, root);
+    const row = await replayRow(variant.rowId, root);
     expect(row.status).toBe('stale');
     expect(row.blocked).toBeNull();
     expect(row.statusDetail).toContain(`the bundle has no ${WIRE_FILE}`);
@@ -279,7 +279,7 @@ describe('replaying a Gemini row', () => {
   test('a capture removed from the bundle, or edited in place, makes the row stale as a corrupt bundle', async () => {
     const absent = await promoted({ llm: capture(ANSWER) });
     rmSync(join(absent.dir, WIRE_FILE));
-    const missing = await replayRow(cell.rowId, absent.root);
+    const missing = await replayRow(variant.rowId, absent.root);
     expect(missing.status).toBe('stale');
     expect(missing.statusDetail).toContain(
       `the bundle cannot be read (corrupt in ${WIRE_FILE}): ${WIRE_FILE} is listed in the manifest and absent`
@@ -287,7 +287,7 @@ describe('replaying a Gemini row', () => {
 
     const edited = await promoted({ llm: capture(ANSWER) });
     writeJson(join(edited.dir, WIRE_FILE), capture('Another answer.'));
-    const changed = await replayRow(cell.rowId, edited.root);
+    const changed = await replayRow(variant.rowId, edited.root);
     expect(changed.status).toBe('stale');
     expect(changed.statusDetail).toContain(`${WIRE_FILE} differs from the digest in the manifest`);
   });
@@ -296,7 +296,7 @@ describe('replaying a Gemini row', () => {
     const { root, dir } = await promoted({ llm: capture(ANSWER) });
     writeJson(join(dir, WIRE_FILE), capture('Another answer.'));
     reseal(dir);
-    const row = await replayRow(cell.rowId, root);
+    const row = await replayRow(variant.rowId, root);
     expect(row.status).toBe('failed');
     expect(row.statusDetail).toContain('the recording could not be replayed');
     expect(row.statusDetail).toContain(
@@ -309,7 +309,7 @@ describe('replaying a Gemini row', () => {
     const { root, dir } = await promoted({ llm: capture(ANSWER) });
     writeJson(join(dir, WIRE_FILE), { ...capture(ANSWER), version: WIRE_CAPTURE_VERSION + 1 });
     reseal(dir);
-    const row = await replayRow(cell.rowId, root);
+    const row = await replayRow(variant.rowId, root);
     expect(row.status).toBe('failed');
     expect(row.statusDetail).toContain(
       `not the supported version ${WIRE_CAPTURE_VERSION}; record again`
@@ -317,7 +317,7 @@ describe('replaying a Gemini row', () => {
   });
 
   test('the model of the planned row is one the capture applies to', () => {
-    expect(modelByLabel(cell.model?.label ?? '')?.provider).toBe('gemini');
+    expect(modelByLabel(variant.model?.label ?? '')?.provider).toBe('gemini');
   });
 
   test('captures and replays streamed Gemini SSE frames while skipping thought parts', () => {

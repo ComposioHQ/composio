@@ -142,16 +142,16 @@ describe('rows.jsonl', () => {
   });
 });
 
-describe('rows for cells that did not execute', () => {
-  // The live config resolves every model, so the blocked cell comes from a config that does not.
+describe('rows for variants that did not execute', () => {
+  // The live config resolves every model, so the blocked variant comes from a config that does not.
   const plan = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }], {
     config: UNRESOLVED_CONFIG,
   });
-  const runnable = plan.cells.find(cell => cell.blocked === null);
-  const blocked = plan.cells.find(cell => cell.model?.label === 'kimi-3.1');
-  if (runnable === undefined || blocked === undefined) throw new Error('the plan lacks the cells');
+  const runnable = plan.variants.find(variant => variant.blocked === null);
+  const blocked = plan.variants.find(variant => variant.model?.label === 'kimi-3.1');
+  if (runnable === undefined || blocked === undefined) throw new Error('the plan lacks the variants');
 
-  test('a cell the plan blocks becomes a blocked row with the plan reason', () => {
+  test('a variant the plan blocks becomes a blocked row with the plan reason', () => {
     const row = plannedRow(blocked, CONTEXT);
     expect(row).toMatchObject({
       rowId: blocked.rowId,
@@ -169,7 +169,7 @@ describe('rows for cells that did not execute', () => {
     });
   });
 
-  test('a runnable cell starts as not-run, and can be blocked, stale or excluded with a reason', () => {
+  test('a runnable variant starts as not-run, and can be blocked, stale or excluded with a reason', () => {
     expect(plannedRow(runnable, CONTEXT).status).toBe('not-run');
     expect(notRunRow(runnable, CONTEXT).blocked).toBeNull();
     const noRecording = blockedRow(runnable, CONTEXT, {

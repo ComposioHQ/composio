@@ -1,6 +1,6 @@
 /**
- * The host normalization (`src/llm/normalize.ts`): two runs of one host cell send requests
- * that differ in the cell's paths, the date, the local time and a conversation ID, and they
+ * The host normalization (`src/llm/normalize.ts`): two runs of one host variant send requests
+ * that differ in the variant's paths, the date, the local time and a conversation ID, and they
  * must reach the same turn key; a recorded answer must come back with the replay's own paths;
  * and a fixture file is only ever replayed with the normalization it was keyed with. The
  * request shapes are the four hosts' as AIMock reduces them, with what a keyless run of each
@@ -27,7 +27,7 @@ const PACKAGE = '/Users/dev/composio/ts/e2e-tests/first-task';
 const HOME = '/Users/dev';
 const HOST_INSTALL = '/Users/dev/.local/share/mise/installs/pi/1.6.1';
 
-/** What differs between two runs of one cell. */
+/** What differs between two runs of one variant. */
 interface Run {
   readonly root: string;
   readonly outside: string;
@@ -130,7 +130,7 @@ const shapes: Readonly<Record<string, (run: Run) => ReadonlyArray<Message>>> = {
 };
 
 describe('the host normalization of a turn key', () => {
-  test.each(Object.keys(shapes))('two runs of a %s cell reach the same key', host => {
+  test.each(Object.keys(shapes))('two runs of a %s variant reach the same key', host => {
     const shape = shapes[host];
     if (shape === undefined) throw new Error(host);
     const [first, second] = runs.map(run => ({
@@ -211,7 +211,7 @@ describe('the host normalization of a turn key', () => {
     expect(unkeyedToolResultsNote(recorded)).toContain('a host turn key drops tool output');
     expect(unkeyedToolResultsNote(recorded)).toContain(recorded.digest);
     expect(unkeyedToolResultsNote(replayed)).not.toBe(unkeyedToolResultsNote(recorded));
-    // Two runs of one cell report the same digest, cell paths replaced by placeholders.
+    // Two runs of one variant report the same digest, variant paths replaced by placeholders.
     const other = runs[1];
     if (other === undefined) throw new Error('two runs');
     expect(tallyOf(shapes.pi?.(other) ?? [], other)).toEqual(recorded);
@@ -229,7 +229,7 @@ describe('the host normalization of a turn key', () => {
 describe('the paths a bundle stores and a replay serves', () => {
   const [recording, replaying] = runs;
 
-  test('portable replaces every path of the cell, as written and as a slug, nested roots first', () => {
+  test('portable replaces every path of the variant, as written and as a slug, nested roots first', () => {
     const normalizer = normalizerOf(recording);
     const text = [
       `cd ${recording.outside}/work && ls`,
@@ -240,9 +240,9 @@ describe('the paths a bundle stores and a replay serves', () => {
       `${HOME}/.zshrc`,
     ].join('\n');
     expect(normalizer.portable(text).split('\n')).toEqual([
-      `cd ${PLACEHOLDERS.cellOutside}/work && ls`,
-      `cat ${PLACEHOLDERS.cellOutside}/work/a`,
-      `${PLACEHOLDERS.cellRoot}/home/.claude/projects/<cell:outside-slug>-work/x`,
+      `cd ${PLACEHOLDERS.variantOutside}/work && ls`,
+      `cat ${PLACEHOLDERS.variantOutside}/work/a`,
+      `${PLACEHOLDERS.variantRoot}/home/.claude/projects/<cell:outside-slug>-work/x`,
       `${PLACEHOLDERS.hostInstall}/README.md`,
       `${PLACEHOLDERS.packageRoot}/README.md`,
       `${PLACEHOLDERS.home}/.zshrc`,
@@ -256,7 +256,7 @@ describe('the paths a bundle stores and a replay serves', () => {
     );
   });
 
-  test("local puts the replaying cell's own paths back, the real ones", () => {
+  test("local puts the replaying variant's own paths back, the real ones", () => {
     const stored = normalizerOf(recording).portable(
       `cd ${recording.outside}/work && cat /tmp/${recording.outside.split('/').at(-1)}/x ${pathSlug(recording.root)}`
     );
@@ -277,7 +277,7 @@ describe('the paths a bundle stores and a replay serves', () => {
     };
     expect(mapStrings(value, normalizer.portable)).toEqual({
       toolCalls: [
-        { name: 'bash', arguments: JSON.stringify({ command: `ls ${PLACEHOLDERS.cellOutside}` }) },
+        { name: 'bash', arguments: JSON.stringify({ command: `ls ${PLACEHOLDERS.variantOutside}` }) },
       ],
       usage: { prompt_tokens: 3 },
       done: true,

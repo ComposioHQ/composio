@@ -1,6 +1,6 @@
 /**
- * One real-host cell: a clean home, the published Composio setup for the condition, every
- * user turn in one session, graded with the same case graders as an SDK cell. Shell commands
+ * One real-host variant: a clean home, the published Composio setup for the condition, every
+ * user turn in one session, graded with the same case graders as an SDK variant. Shell commands
  * the host ran are the tool events the graders read.
  */
 import { Clock, Effect, FileSystem, Path, Result } from 'effect';
@@ -20,13 +20,13 @@ import { casePassed, gradedFieldsOf, usageOf } from '../graders/derive';
 import { HOST_DESCRIPTORS } from '../hosts/descriptors';
 import { publishedSetupFailureOf } from '../hosts/blocked';
 import { conditionStateOf } from '../hosts/condition';
-import { runHostCell } from '../hosts/runner';
+import { runHostVariant } from '../hosts/runner';
 import { makeModelJudge } from '../judge/model-judge';
 import { sameModel } from '../model/catalog';
 import { openConversation } from '../model/client';
 import { costOf, NO_COST, sumCosts } from '../model/pricing';
 import { makeTransport, policyFromConfig } from '../model/transport';
-import { rerunCommand, type BlockInfo, type PlannedCell } from '../plan';
+import { rerunCommand, type BlockInfo, type PlannedVariant } from '../plan';
 import { blockedRow } from '../rows';
 import { Endpoints, type ModelConversation } from '../services';
 import { blockFromHostError, blockFromModelFailure, modelFailureIn } from './classify';
@@ -37,16 +37,16 @@ import {
   NOT_REPORTED,
   setupFailedRow,
 } from './host-outcome';
-import { JUDGE_COST_ARTIFACT } from './sdk-cell';
+import { JUDGE_COST_ARTIFACT } from './sdk-variant';
 import { writeTraceFile } from './trace-file';
 
-export interface HostCellInput {
-  readonly cell: PlannedCell;
+export interface HostVariantInput {
+  readonly variant: PlannedVariant;
   readonly kase: FirstTaskCase;
   readonly context: BatchContext;
   readonly caseSourceHash: string;
   /** What drives the host. The real runner, unless a test stands in for it. */
-  readonly drive?: typeof runHostCell;
+  readonly drive?: typeof runHostVariant;
   /** False when a fresh recording is replayed only to decide whether it may be promoted. */
   readonly writeTrace?: boolean;
 }
@@ -59,14 +59,14 @@ type HostServices =
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner;
 
-export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, HostServices> =>
+export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, HostServices> =>
   Effect.gen(function* () {
-    const { cell, kase, context } = input;
+    const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
-    const surface = cell.surface;
-    const model = cell.model;
+    const surface = variant.surface;
+    const model = variant.model;
     if (surface.kind !== 'host' || model === null) {
-      return yield* Effect.die(new Error(`${cell.rowId} is not a host cell with a model`));
+      return yield* Effect.die(new Error(`${variant.rowId} is not a host variant with a model`));
     }
     const host = firstTaskConfig.hosts.find(candidate => candidate.id === surface.host);
     if (host === undefined) {
@@ -75,12 +75,12 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
     const endpoints = yield* Endpoints;
     const judgeEndpoints = yield* JudgeEndpoints;
     const http = yield* HttpClient.HttpClient;
-    const login = cell.case.composioLogin ?? 'required';
+    const login = variant.case.composioLogin ?? 'required';
     const { userKeyEnv, projectKeyEnv } = firstTaskConfig.environment;
 
     // Checked before anything is installed or any model is called.
     if (login === 'required' && Result.isFailure(yield* Effect.result(endpoints.composioUserKey))) {
-      return blockedRow(cell, rowContext, {
+      return blockedRow(variant, rowContext, {
         reason: 'missing-credential',
         detail: `${userKeyEnv} is not set. The Composio CLI logs in with a user API key only; the project key in ${projectKeyEnv} cannot stand in for it, so the host has no way to reach Composio.`,
         evidence: `${userKeyEnv}: absent from the environment of this batch`,
@@ -88,11 +88,11 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
     }
     const providerKey = yield* Effect.result(endpoints.providerCredential(model.provider));
     if (Result.isFailure(providerKey)) {
-      return blockedRow(cell, rowContext, blockFromModelFailure(providerKey.failure, host.title));
+      return blockedRow(variant, rowContext, blockFromModelFailure(providerKey.failure, host.title));
     }
 
     const started = yield* Clock.currentTimeMillis;
-    const ran = yield* (input.drive ?? runHostCell)(
+    const ran = yield* (input.drive ?? runHostVariant)(
       { host, model, condition: surface.condition, userTurns: kase.userTurns },
       { composioLogin: login, allowMise: true }
     ).pipe(Effect.scoped, Effect.result);
@@ -101,8 +101,8 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
       // Composio's own setup breaking is the first thing a user would hit: a failure, not a block.
       const setup = publishedSetupFailureOf(ran.failure);
       return setup === null
-        ? blockedRow(cell, rowContext, blockFromHostError(ran.failure))
-        : setupFailedRow({ cell, rowContext, block: setup, message: ran.failure.message, wallMs });
+        ? blockedRow(variant, rowContext, blockFromHostError(ran.failure))
+        : setupFailedRow({ variant, rowContext, block: setup, message: ran.failure.message, wallMs });
     }
     const run = ran.success;
     // A run whose session was not the condition it is filed under is not graded: its verdict
@@ -177,7 +177,7 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
       input.writeTrace === false
         ? Result.fail('not kept: a verification replay')
         : yield* writeTraceFile({
-            cell,
+            variant,
             kase,
             context,
             caseSourceHash: input.caseSourceHash,
@@ -206,13 +206,13 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
     const judgeCost =
       judgeModel === null ? NO_COST : sumCosts(judgeUsages.map(each => costOf(each, judgeModel)));
     return {
-      rowId: cell.rowId,
+      rowId: variant.rowId,
       batchId: context.batchId,
       startedAt: context.startedAt,
       mode: context.mode,
       repoSha: context.repoSha,
-      case: { id: cell.case.id, split: cell.case.split, sourceHash: input.caseSourceHash },
-      environment: cell.environment,
+      case: { id: variant.case.id, split: variant.case.split, sourceHash: input.caseSourceHash },
+      environment: variant.environment,
       surface,
       model: {
         label: model.label,
@@ -221,7 +221,7 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
         advertisedId: model.catalogId,
         observedId: run.observedModelId,
       },
-      trial: cell.trial,
+      trial: variant.trial,
       status: blocked !== null ? 'blocked' : passed ? 'passed' : 'failed',
       blocked,
       ...gradedFieldsOf(run.trace, verdict),
@@ -284,6 +284,6 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
           : tokenCost,
       cliExitStatus: run.cliExitStatus,
       traceRef: Result.isSuccess(traceRef) ? traceRef.success : null,
-      rerun: rerunCommand(cell.rowId, context.mode),
+      rerun: rerunCommand(variant.rowId, context.mode),
     };
   });

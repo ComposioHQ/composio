@@ -73,7 +73,7 @@ export class SdkDriver extends Context.Service<SdkDriver, SdkDriverShape>()(
   'first-task/SdkDriver'
 ) {}
 
-/** A host cell could not be driven. A wrong answer is not an error: it is a graded trace. */
+/** A host variant could not be driven. A wrong answer is not an error: it is a graded trace. */
 export class HostError extends Data.TaggedError('first-task/HostError')<{
   readonly host: string;
   readonly kind:
@@ -113,7 +113,7 @@ export interface HostRun {
   }>;
 }
 
-export interface HostCell {
+export interface HostVariant {
   readonly host: HostConfig;
   readonly model: ModelConfig;
   readonly condition: HostCondition;
@@ -126,7 +126,7 @@ export interface HostRunnerShape {
    * proves the plugin loaded (or is absent), runs every user turn in one session, and
    * returns the normalized trace.
    */
-  readonly run: (cell: HostCell) => Effect.Effect<HostRun, HostError, Scope.Scope>;
+  readonly run: (variant: HostVariant) => Effect.Effect<HostRun, HostError, Scope.Scope>;
 }
 
 export class HostRunner extends Context.Service<HostRunner, HostRunnerShape>()(

@@ -5,7 +5,7 @@
  *   eval --case <id> [--model <label>]   run selected cases through the controlled loop
  *   preflight                         what is true right now, as results/<batch>/preflight.json
  *   plan [filters] [--trials N]       the matrix and what it would cost
- *   run --mode live|record|replay     run planned cells, one row each
+ *   run --mode live|record|replay     run planned variants, one row each
  *   refresh --row <id>               record, verify, and replace one replay bundle
  *   report --batch <dir>              matrix.md next to a batch's rows.jsonl
  *   report --merge <dir,dir,...>      one matrix.md from the latest row per row ID of several batches
@@ -52,15 +52,15 @@ import {
   cycleProblems,
   describeCases,
   estimateCost,
-  gateExecutableCells,
-  HOST_CELLS_REASON,
+  gateExecutableVariants,
+  HOST_VARIANTS_REASON,
   observationCaseIds,
   planMatrix,
   renderCostEstimate,
   rerunCommand,
   type Plan,
   type PlanFilters,
-  type PlannedCell,
+  type PlannedVariant,
 } from './plan';
 import { money, priceAgeProblems } from './model/pricing';
 import {
@@ -77,7 +77,7 @@ import {
 import { countRows, writeReport } from './report/index';
 import { appendRow, latestRows, mergeRows, readRows, sortRows } from './rows';
 import { budgetFromConfig, runBatch, spendOf } from './run/batch';
-import { caseSourceHashOf, runCaseById, runPlannedCell, RUN_CASES } from './run/cells';
+import { caseSourceHashOf, runCaseById, runPlannedVariant, RUN_CASES } from './run/variants';
 import { batchIdOf, rowContextOf, type BatchContext } from './run/context';
 import { activationNote, defectGroups, firstFailureOf, renderDefects } from './run/defects';
 import {
@@ -148,7 +148,7 @@ const filterFlags = {
   ),
   row: Flag.String('row').pipe(Flag.withDescription('Exactly one row ID'), Flag.optional),
   trials: Flag.Int('trials').pipe(
-    Flag.withDescription('Trials per cell; defaults to budget.trials'),
+    Flag.withDescription('Trials per variant; defaults to budget.trials'),
     Flag.optional
   ),
 };
@@ -220,12 +220,12 @@ const preflight = Command.make(
       Flag.optional
     ),
     skipHosts: Flag.Boolean('skip-hosts').pipe(
-      Flag.withDescription('Leave host checks out, even with --allow-host-cells'),
+      Flag.withDescription('Leave host checks out, even with --allow-host-variants'),
       Flag.withDefault(false)
     ),
     skipModels: Flag.Boolean('skip-models').pipe(
       Flag.withDescription(
-        'Report the provider credentials without sending one paid probe per model; a batch probes the models of its own cells'
+        'Report the provider credentials without sending one paid probe per model; a batch probes the models of its own variants'
       ),
       Flag.withDefault(false)
     ),
@@ -235,9 +235,9 @@ const preflight = Command.make(
       ),
       Flag.optional
     ),
-    allowHostCells: Flag.Boolean('allow-host-cells').pipe(
+    allowHostVariants: Flag.Boolean('allow-host-variants').pipe(
       Flag.withDescription(
-        'Install and examine the CLI hosts. A host cell starts a real coding agent with a shell, so examining one is opted into per invocation'
+        'Install and examine the CLI hosts. A host variant starts a real coding agent with a shell, so examining one is opted into per invocation'
       ),
       Flag.withDefault(false)
     ),
@@ -271,10 +271,10 @@ const preflight = Command.make(
     ];
     const checks = all.filter(
       id =>
-        (id !== 'hosts' || (flags.allowHostCells && !flags.skipHosts)) &&
+        (id !== 'hosts' || (flags.allowHostVariants && !flags.skipHosts)) &&
         (id !== 'models' || !flags.skipModels)
     );
-    const report = yield* runPreflight({ checks, allowMise: flags.allowHostCells }).pipe(
+    const report = yield* runPreflight({ checks, allowMise: flags.allowHostVariants }).pipe(
       Effect.provide(liveLayer)
     );
     const file = yield* writePreflight(path.join(yield* resultsRoot, batchId), report);
@@ -309,13 +309,13 @@ const plan = Command.make(
           diagnostics,
           estimate,
           priceProblems: stale,
-          cells: planned.cells.map(cell => ({
-            rowId: cell.rowId,
-            blocked: cell.blocked?.reason ?? null,
+          variants: planned.variants.map(variant => ({
+            rowId: variant.rowId,
+            blocked: variant.blocked?.reason ?? null,
           })),
         })
       : Console.log(renderCostEstimate(planned, estimate));
-    if (planned.cells.length === 0) yield* exitWith(1);
+    if (planned.variants.length === 0) yield* exitWith(1);
     if (stale.length > 0) yield* exitWith(1);
     const cycle = cycleProblems(estimate);
     for (const line of cycle) yield* Console.error(`over cycle budget: ${line}`);
@@ -341,7 +341,7 @@ const describeEvalFailure = (row: Row): string => {
 };
 
 const hostOption = (row: Pick<Row, 'surface'>): string =>
-  row.surface.kind === 'host' ? ' --allow-host-cells' : '';
+  row.surface.kind === 'host' ? ' --allow-host-variants' : '';
 
 const evalRerunCommand = (row: Row): string => {
   const model = row.model === null ? '' : ` --model ${shellQuote(row.model.label)}`;
@@ -362,7 +362,7 @@ const describeRow = (row: Row, evaluation = false): string => {
   }${row.cost.amount === null ? '' : `  ${row.cost.currency} ${spendOf(row).toFixed(4)}`}`;
 };
 
-/** What the scanner refused is not written; the cell still gets its row, saying so. */
+/** What the scanner refused is not written; the variant still gets its row, saying so. */
 const withheld = (row: Row, why: string): Row => ({
   ...row,
   status: row.status === 'passed' ? 'failed' : row.status,
@@ -376,23 +376,23 @@ const withheld = (row: Row, why: string): Row => ({
   traceRef: null,
 });
 
-/** The preflight a batch needs: only the checks and models its runnable cells depend on. */
+/** The preflight a batch needs: only the checks and models its runnable variants depend on. */
 const batchPreflight = (
-  cells: ReadonlyArray<PlannedCell>,
+  variants: ReadonlyArray<PlannedVariant>,
   evaluation = false,
   skipModels = false
 ) => {
-  const runnable = cells.filter(cell => cell.blocked === null);
-  const usesJudge = runnable.some(cell => gateCaseOf(cell.case.id)?.usesJudge === true);
+  const runnable = variants.filter(variant => variant.blocked === null);
+  const usesJudge = runnable.some(variant => gateCaseOf(variant.case.id)?.usesJudge === true);
   const models = [
     ...new Set([
-      ...runnable.flatMap(cell => (cell.model === null ? [] : [cell.model.label])),
+      ...runnable.flatMap(variant => (variant.model === null ? [] : [variant.model.label])),
       ...(usesJudge ? [firstTaskConfig.judge.model] : []),
     ]),
   ];
-  const hosts = runnable.flatMap(cell =>
-    cell.surface.kind === 'host'
-      ? [{ host: cell.surface.host, condition: cell.surface.condition }]
+  const hosts = runnable.flatMap(variant =>
+    variant.surface.kind === 'host'
+      ? [{ host: variant.surface.host, condition: variant.surface.condition }]
       : []
   );
   const distinctHosts = hosts.filter(
@@ -401,13 +401,13 @@ const batchPreflight = (
       index
   );
   const needsBackend = runnable.some(
-    cell => cell.surface.kind !== 'host' || cell.case.composioLogin !== 'absent'
+    variant => variant.surface.kind !== 'host' || variant.case.composioLogin !== 'absent'
   );
   const checks: ReadonlyArray<CheckId> = [
     'repo',
     'credentials',
     ...(needsBackend ? (['environment', 'catalog'] as const) : []),
-    ...(needsBackend && (!evaluation || runnable.some(cell => gateCaseOf(cell.case.id)?.reference))
+    ...(needsBackend && (!evaluation || runnable.some(variant => gateCaseOf(variant.case.id)?.reference))
       ? (['reference'] as const)
       : []),
     // A local evaluation will measure the model's first real request and report any failure.
@@ -429,7 +429,7 @@ const batchFlags = {
     Flag.optional
   ),
   skipPreflight: Flag.Boolean('skip-preflight').pipe(
-    Flag.withDescription('Start cells without the preflight that would block unrunnable ones'),
+    Flag.withDescription('Start variants without the preflight that would block unrunnable ones'),
     Flag.withDefault(false)
   ),
   maxCost: Flag.Finite('max-cost').pipe(
@@ -458,7 +458,7 @@ const runPlan = (
   planned: Plan,
   flags: BatchFlags,
   execution: {
-    readonly allowHostCells: boolean;
+    readonly allowHostVariants: boolean;
     readonly allowCliReplay: boolean;
     readonly intent?: 'eval' | 'refresh';
   }
@@ -467,17 +467,17 @@ const runPlan = (
     const path = yield* Path.Path;
     const mode = flags.mode;
     const evaluation = execution.intent === 'eval';
-    if (planned.cells.length === 0) {
-      yield* Console.error('the filters match no planned cell');
+    if (planned.variants.length === 0) {
+      yield* Console.error('the filters match no planned variant');
       return yield* exitWith(1);
     }
-    const gated = gateExecutableCells(planned, mode, execution);
-    const hostsNotEnabled = gated.cells.filter(
-      cell => cell.blocked?.reason === HOST_CELLS_REASON
+    const gated = gateExecutableVariants(planned, mode, execution);
+    const hostsNotEnabled = gated.variants.filter(
+      variant => variant.blocked?.reason === HOST_VARIANTS_REASON
     ).length;
     if (hostsNotEnabled > 0) {
       yield* Console.error(
-        `${hostsNotEnabled} host cell(s) blocked: host-cells-not-enabled. A host cell starts a real coding agent with a shell and a network on this machine; pass --allow-host-cells to start them`
+        `${hostsNotEnabled} host variant(s) blocked: host-variants-not-enabled. A host variant starts a real coding agent with a shell and a network on this machine; pass --allow-host-variants to start them`
       );
     }
     const startedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
@@ -487,7 +487,7 @@ const runPlan = (
     const batchDir = path.join(results, batchId);
     const rowsFile = path.join(batchDir, ROWS_FILE);
     yield* Console.error(
-      `${mode} batch ${batchId}: ${gated.cells.length} cell(s), ${gated.totals.blocked} blocked by config`
+      `${mode} batch ${batchId}: ${gated.variants.length} variant(s), ${gated.totals.blocked} blocked by config`
     );
 
     const live = mode === 'replay' ? null : yield* Layer.build(liveLayer);
@@ -496,7 +496,7 @@ const runPlan = (
       yield* Console.error('preflight ...');
       const skipModels =
         Option.isSome(flags.maxCost) && flags.maxCost.value <= 0;
-      report = yield* batchPreflight(gated.cells, evaluation, skipModels).pipe(Effect.provide(live));
+      report = yield* batchPreflight(gated.variants, evaluation, skipModels).pipe(Effect.provide(live));
       yield* Console.error(renderPreflight(report));
       yield* writePreflight(batchDir, report).pipe(Effect.catch(message => Console.error(message)));
     }
@@ -516,15 +516,15 @@ const runPlan = (
     };
 
     const outcome = yield* runBatch({
-      cells: gated.cells,
+      variants: gated.variants,
       budget: budgetFromConfig(Option.getOrUndefined(flags.maxCost)),
-      rowContext: cell => rowContextOf(context, caseSourceHashOf(cell)),
-      runCell: cell =>
+      rowContext: variant => rowContextOf(context, caseSourceHashOf(variant)),
+      runVariant: variant =>
         Effect.andThen(
-          Console.error(`start    ${cell.rowId}`),
-          runPlannedCell(cell, { context, live, ...execution })
+          Console.error(`start    ${variant.rowId}`),
+          runPlannedVariant(variant, { context, live, ...execution })
         ).pipe(
-          Effect.map(row => stampReference(row, runCaseById(cell.case.id), context.reference))
+          Effect.map(row => stampReference(row, runCaseById(variant.case.id), context.reference))
         ),
       // What is printed is what was written: the scrubbed row, or the notice that replaced it.
       sink: original => {
@@ -541,7 +541,7 @@ const runPlan = (
     });
 
     const written = latestRows(yield* readRows(rowsFile));
-    const plannedIds = gated.cells.map(cell => cell.rowId);
+    const plannedIds = gated.variants.map(variant => variant.rowId);
     const onlyThisPlan =
       written.length === plannedIds.length && written.every(row => plannedIds.includes(row.rowId));
     const reportFile = path.join(batchDir, REPORT_FILE);
@@ -587,7 +587,7 @@ const runPlan = (
       problems,
       rowsFile: path.relative(packageRoot, rowsFile),
       report: Result.isSuccess(reported) ? path.relative(packageRoot, reportFile) : null,
-      counts: countRows(finalRows, gated.cells.length),
+      counts: countRows(finalRows, gated.variants.length),
       spent: {
         amount: Number(outcome.spent.toFixed(6)),
         currency: firstTaskConfig.budget.currency,
@@ -630,9 +630,9 @@ const runPlan = (
     if (problems.length > 0 || Result.isFailure(reported)) yield* exitWith(1);
   }).pipe(Effect.scoped);
 
-const allowHostCellsFlag = Flag.Boolean('allow-host-cells').pipe(
+const allowHostVariantsFlag = Flag.Boolean('allow-host-variants').pipe(
   Flag.withDescription(
-    'Start the planned host cells. A host cell runs a real coding agent with a shell and a network in every mode'
+    'Start the planned host variants. A host variant runs a real coding agent with a shell and a network in every mode'
   ),
   Flag.withDefault(false)
 );
@@ -642,7 +642,7 @@ const run = Command.make(
   {
     ...batchFlags,
     ...filterFlags,
-    allowHostCells: allowHostCellsFlag,
+    allowHostVariants: allowHostVariantsFlag,
     allowCliReplay: Flag.Boolean('allow-cli-replay').pipe(
       Flag.withDescription('Install and run the standalone Composio CLI for CLI control replays'),
       Flag.withDefault(false)
@@ -653,14 +653,14 @@ const run = Command.make(
     for (const line of diagnostics) yield* Console.error(`note: ${line}`);
     yield* runPlan(planned, flags, flags);
   })
-).pipe(Command.withDescription('Run the product matrix and write one row per cell'));
+).pipe(Command.withDescription('Run the product matrix and write one row per variant'));
 
 const refresh = Command.make(
   'refresh',
   {
     row: Flag.String('row').pipe(Flag.withDescription('The product row ID from a replay result')),
     maxCost: batchFlags.maxCost,
-    allowHostCells: allowHostCellsFlag,
+    allowHostVariants: allowHostVariantsFlag,
     dryRun: Flag.Boolean('dry-run').pipe(
       Flag.withDescription('Show the cost estimate without recording'),
       Flag.withDefault(false)
@@ -670,13 +670,13 @@ const refresh = Command.make(
     const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { row: flags.row },
     });
-    if (planned.cells.length === 0) {
+    if (planned.variants.length === 0) {
       yield* Console.error('No product row matches. Use plan --case <id> to find its row ID.');
       return yield* exitWith(2);
     }
     const priced = new Set(
-      planned.cells.flatMap(cell =>
-        cell.model === null ? [] : [cell.model.label, firstTaskConfig.judge.model]
+      planned.variants.flatMap(variant =>
+        variant.model === null ? [] : [variant.model.label, firstTaskConfig.judge.model]
       )
     );
     const stalePrices = priceAgeProblems(
@@ -703,7 +703,7 @@ const refresh = Command.make(
         skipPreflight: false,
         summaryOut: Option.none(),
       },
-      { allowHostCells: flags.allowHostCells, allowCliReplay: false, intent: 'refresh' }
+      { allowHostVariants: flags.allowHostVariants, allowCliReplay: false, intent: 'refresh' }
     );
   })
 ).pipe(Command.withDescription('Record and verify one product bundle before replacing it'));
@@ -798,15 +798,15 @@ const evalCases = Command.make(
       { trials: 1 }
     );
     if (flags.dryRun) {
-      for (const cell of planned.cells) {
-        const label = cell.model?.label ?? 'no model';
+      for (const variant of planned.variants) {
+        const label = variant.model?.label ?? 'no model';
         yield* Console.log(
-          `${cell.case.id} / ${label}${cell.blocked === null ? '' : ` [${cell.blocked.reason}]`}`
+          `${variant.case.id} / ${label}${variant.blocked === null ? '' : ` [${variant.blocked.reason}]`}`
         );
       }
       if (flags.mode === 'live') {
         const cost = estimateCost(planned);
-        const unpriced = cost.unpriced.filter(cell => !cell.blocked).length;
+        const unpriced = cost.unpriced.filter(variant => !variant.blocked).length;
         yield* Console.log(
           `Estimated live cost including judge: ${money(cost.currency, cost.total)}` +
             (unpriced > 0 || cost.judge.cost === null ? ' plus any unpriced usage' : '')
@@ -825,7 +825,7 @@ const evalCases = Command.make(
         skipPreflight: false,
         summaryOut: Option.none(),
       },
-      { allowHostCells: false, allowCliReplay: false, intent: 'eval' }
+      { allowHostVariants: false, allowCliReplay: false, intent: 'eval' }
     );
   })
 ).pipe(

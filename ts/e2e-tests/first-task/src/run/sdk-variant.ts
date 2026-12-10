@@ -1,5 +1,5 @@
 /**
- * One SDK cell, from a planned cell to what its row is built from: open the entry point as a
+ * One SDK variant, from a planned variant to what its row is built from: open the entry point as a
  * fresh user, prove where it points and that the user has no connected account, run the case,
  * grade it, and read what the recorders or replayers saw.
  *
@@ -22,7 +22,7 @@ import { limitsFromConfig } from '../loop/limits';
 import { openConversation } from '../model/client';
 import { costOf, NO_COST, sumCosts } from '../model/pricing';
 import { makeTransport, policyFromConfig, type TransportPolicy } from '../model/transport';
-import { rerunCommand, type PlannedCell } from '../plan';
+import { rerunCommand, type PlannedVariant } from '../plan';
 import { JUDGE_COST_ARTIFACT } from '../rows';
 import { scrub, scrubJson } from '../scan/index';
 import { SdkDriverLive, SdkRuntime, type SdkProcessIdentity } from '../sdk/driver';
@@ -37,14 +37,14 @@ import {
   blockFromModelFailure,
   blockFromSdkError,
   blockFromTrace,
-  CellBlocked,
+  VariantBlocked,
   modelFailureIn,
   silentFallbackOf,
 } from './classify';
 import type { BatchContext } from './context';
 
-export interface SdkCellInput {
-  readonly cell: PlannedCell;
+export interface SdkVariantInput {
+  readonly variant: PlannedVariant;
   readonly kase: FirstTaskCase;
   readonly context: BatchContext;
   /** The staging user the session is opened for. A replay passes the recorded one. */
@@ -67,7 +67,7 @@ export interface JudgeUse {
   readonly usages: ReadonlyArray<TokenUsage>;
 }
 
-/** A cell that ran: the subject's run, its grade (or why grading failed) and the capture. */
+/** A variant that ran: the subject's run, its grade (or why grading failed) and the capture. */
 export interface Executed {
   readonly subject: SubjectRun;
   readonly graded: Result.Result<CaseVerdict, string>;
@@ -77,7 +77,7 @@ export interface Executed {
   readonly attempts: number;
 }
 
-type CellServices =
+type VariantServices =
   Endpoints | JudgeEndpoints | Capture | HttpClient.HttpClient | FileSystem.FileSystem | Path.Path;
 
 /**
@@ -102,17 +102,17 @@ const scrubbed = (conversation: ModelConversation): ModelConversation => {
 };
 
 const runSubject = (
-  input: SdkCellInput
-): Effect.Effect<SubjectRun, CellBlocked, Endpoints | SdkRuntime | HttpClient.HttpClient> =>
+  input: SdkVariantInput
+): Effect.Effect<SubjectRun, VariantBlocked, Endpoints | SdkRuntime | HttpClient.HttpClient> =>
   Effect.gen(function* () {
-    const { cell, kase, userId } = input;
+    const { variant, kase, userId } = input;
     const endpoints = yield* Endpoints;
     const runtime = yield* SdkRuntime;
     const http = yield* HttpClient.HttpClient;
-    if (cell.surface.kind !== 'sdk') {
-      return yield* Effect.die(new Error(`${cell.rowId} is not an SDK cell`));
+    if (variant.surface.kind !== 'sdk') {
+      return yield* Effect.die(new Error(`${variant.rowId} is not an SDK variant`));
     }
-    const entryPointId = cell.surface.entryPoint;
+    const entryPointId = variant.surface.entryPoint;
     const entryPoint = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === entryPointId);
     if (entryPoint === undefined) {
       return yield* Effect.die(new Error(`the config has no SDK entry point ${entryPointId}`));
@@ -123,7 +123,7 @@ const runSubject = (
       .connectedAccountCount(userId)
       .pipe(Effect.mapError(blockFromSdkError));
     if (connectedAccountsBefore !== 0) {
-      return yield* new CellBlocked({
+      return yield* new VariantBlocked({
         block: {
           reason: 'environment-unreachable',
           detail:
@@ -138,7 +138,7 @@ const runSubject = (
       .pipe(Effect.mapError(blockFromSdkError));
     const tools = yield* session.tools.pipe(Effect.mapError(blockFromSdkError));
     if (tools.length === 0) {
-      return yield* new CellBlocked({
+      return yield* new VariantBlocked({
         block: {
           reason: 'tool-catalog-missing',
           detail: 'the session offers no tools',
@@ -149,7 +149,7 @@ const runSubject = (
     }
     const base = { identity: sdk.identity, session: session.info, tools, connectedAccountsBefore };
 
-    if (cell.model === null) {
+    if (variant.model === null) {
       if (kase.fixedLookup === undefined) {
         return yield* Effect.die(
           new Error(`${kase.id} has no fixed lookup to run without a model`)
@@ -159,7 +159,7 @@ const runSubject = (
       return { ...base, trace };
     }
 
-    const model = cell.model;
+    const model = variant.model;
     const transport = makeTransport(http, policyFromConfig());
     const conversation = yield* openConversation(transport, {
       model,
@@ -170,7 +170,7 @@ const runSubject = (
       Effect.provideService(Endpoints, endpoints),
       Effect.mapError(
         error =>
-          new CellBlocked({ block: blockFromModelFailure(error, 'subject'), retryable: false })
+          new VariantBlocked({ block: blockFromModelFailure(error, 'subject'), retryable: false })
       )
     );
     const trace = yield* runJourney({
@@ -228,14 +228,14 @@ export const meteredJudge = (
 };
 
 /**
- * Runs the cell once it is known to be runnable. An infrastructure failure of the entry
+ * Runs the variant once it is known to be runnable. An infrastructure failure of the entry
  * point is retried within `budget.infraRetries`; a journey that produced an answer never is.
  * In live and record mode a journey that ended on an infrastructure error is a block and is
  * not graded; in replay it is graded, because there the error is the replay not matching.
  */
-export const executeSdkCell = (
-  input: SdkCellInput
-): Effect.Effect<Executed, CellBlocked, CellServices> =>
+export const executeSdkVariant = (
+  input: SdkVariantInput
+): Effect.Effect<Executed, VariantBlocked, VariantServices> =>
   Effect.gen(function* () {
     const endpoints = yield* Endpoints;
     const judgeEndpoints = yield* JudgeEndpoints;
@@ -313,13 +313,13 @@ export interface RowParts {
   readonly spent: boolean;
 }
 
-/** The row of a cell that ran, every field from what was observed. */
-export const rowOfExecuted = (input: SdkCellInput, executed: Executed, parts: RowParts): Row => {
-  const { cell, context } = input;
+/** The row of a variant that ran, every field from what was observed. */
+export const rowOfExecuted = (input: SdkVariantInput, executed: Executed, parts: RowParts): Row => {
+  const { variant, context } = input;
   const { subject, judge } = executed;
   const verdict = Result.isSuccess(executed.graded) ? executed.graded.success : null;
   const usage = usageOf(subject.trace);
-  const model = cell.model;
+  const model = variant.model;
   const subjectCost =
     model === null
       ? NO_MODEL_COST
@@ -343,14 +343,14 @@ export const rowOfExecuted = (input: SdkCellInput, executed: Executed, parts: Ro
         );
   const judgeCost = judgeCostOf(judge);
   return {
-    rowId: cell.rowId,
+    rowId: variant.rowId,
     batchId: context.batchId,
     startedAt: context.startedAt,
     mode: context.mode,
     repoSha: context.repoSha,
-    case: { id: cell.case.id, split: cell.case.split, sourceHash: input.caseSourceHash },
-    environment: cell.environment,
-    surface: cell.surface,
+    case: { id: variant.case.id, split: variant.case.split, sourceHash: input.caseSourceHash },
+    environment: variant.environment,
+    surface: variant.surface,
     model:
       model === null
         ? null
@@ -361,7 +361,7 @@ export const rowOfExecuted = (input: SdkCellInput, executed: Executed, parts: Ro
             advertisedId: model.catalogId,
             observedId: observedIdOf(subject.trace),
           },
-    trial: cell.trial,
+    trial: variant.trial,
     status: parts.status,
     ...(parts.statusDetail === undefined ? {} : { statusDetail: parts.statusDetail }),
     blocked: parts.blocked,
@@ -408,20 +408,20 @@ export const rowOfExecuted = (input: SdkCellInput, executed: Executed, parts: Ro
     cost: parts.spent || model === null ? subjectCost : NO_COST,
     cliExitStatus: null,
     traceRef: parts.traceRef,
-    rerun: rerunCommand(cell.rowId, context.mode),
+    rerun: rerunCommand(variant.rowId, context.mode),
   };
 };
 
-/** How a cell that ran is judged, before any mode-specific step: block, pass or fail. */
+/** How a variant that ran is judged, before any mode-specific step: block, pass or fail. */
 export const outcomeOf = (
-  input: SdkCellInput,
+  input: SdkVariantInput,
   executed: Executed
 ): Pick<RowParts, 'status' | 'statusDetail' | 'blocked'> => {
-  const { cell, context } = input;
+  const { variant, context } = input;
   const fallback =
-    cell.model === null || context.mode === 'replay'
+    variant.model === null || context.mode === 'replay'
       ? null
-      : silentFallbackOf(cell.model, executed.subject.trace);
+      : silentFallbackOf(variant.model, executed.subject.trace);
   if (fallback !== null) return { status: 'blocked', blocked: fallback };
   if (Result.isFailure(executed.graded)) {
     const message = executed.graded.failure;

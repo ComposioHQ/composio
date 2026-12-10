@@ -1,5 +1,5 @@
 /**
- * Why a host cell could not be driven, as distinct outcomes.
+ * Why a host variant could not be driven, as distinct outcomes.
  *
  * `HostError.kind` has one `missing-credential` for both the provider key and the Composio
  * user key, so every error raised here also carries a `HostBlock` as its `cause`: the report
@@ -33,7 +33,7 @@ export class HostBlock extends Data.TaggedClass('first-task/HostBlock')<{
   readonly evidence?: string;
   /**
    * True when the step belongs to Composio's own published setup: the installer, the CLI it
-   * leaves behind, the plugin it configures. That failure is the product's, so the cell fails
+   * leaves behind, the plugin it configures. That failure is the product's, so the variant fails
    * at the setup step; any other setup failure is the harness's or the network's and blocks it.
    */
   readonly publishedSetup?: boolean;
@@ -80,7 +80,7 @@ export const composioUserKeyMissing = (host: HostId, credentialName: string): Ho
   fail(
     new HostBlock({ reason: 'composio-user-key-missing', host, credentialName }),
     `the Composio CLI accepts only a user API key, and ${credentialName} is not configured; ` +
-      `a project key cannot log the CLI in, so the ${host} cell cannot reach Composio`
+      `a project key cannot log the CLI in, so the ${host} variant cannot reach Composio`
   );
 
 export const cannotRunUnattended = (host: HostId, detail: string, evidence?: string): HostError =>
@@ -100,7 +100,7 @@ export const setupFailed = (
     `${host} setup failed at ${step}: ${detail}`
   );
 
-/** The steps of the published setup a cell can fail at, in the order they run. */
+/** The steps of the published setup a variant can fail at, in the order they run. */
 export type PublishedSetupStep =
   | 'release-checksum'
   | 'composio-installer'
@@ -153,5 +153,5 @@ export const malformedOutput = (host: HostId, step: string, detail: string): Hos
   );
 
 /** `<host>-<condition>-<model label>`, safe as a directory name. */
-export const cellNameOf = (host: HostId, condition: HostCondition, modelLabel: string): string =>
+export const variantNameOf = (host: HostId, condition: HostCondition, modelLabel: string): string =>
   `${host}-${condition}-${modelLabel}`.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-');

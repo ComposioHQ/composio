@@ -1,7 +1,7 @@
 /**
- * A clean home per cell, and the Composio CLI installed into it the published way.
+ * A clean home per variant, and the Composio CLI installed into it the published way.
  *
- * A cell's home starts empty. The host binary is exposed through a shim directory first, then
+ * A variant's home starts empty. The host binary is exposed through a shim directory first, then
  * the published installer runs, because its `setup --target auto --yes --if-present` step only
  * configures hosts it can find on PATH at that moment.
  */
@@ -48,7 +48,7 @@ export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.u
 );
 
 /**
- * Where each run's logs are kept after it ends, one directory per run, grouped by cell. Kept
+ * Where each run's logs are kept after it ends, one directory per run, grouped by variant. Kept
  * logs are not source files: the runs themselves live outside this repository, and a cache of
  * a few gigabytes inside the worktree is a trap for every tool that walks it. So this sits
  * in a private cache under the OS temp directory, where a kept run is found again on the same machine.
@@ -74,7 +74,7 @@ export const versionIn = (output: string): string | null =>
   /\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/.exec(output)?.[0] ?? null;
 
 /**
- * Runs a setup command, turning a process that could not start or overran into the cell's
+ * Runs a setup command, turning a process that could not start or overran into the variant's
  * `HostError`. A non-zero exit is returned: the caller knows what it means.
  */
 export const runStep = (
@@ -102,7 +102,7 @@ const orSetupFailure =
 
 /** The programs a CLI or an agent starts to show a page: macOS `open`, Linux `xdg-open`. */
 export const BROWSER_OPENERS = ['open', 'xdg-open'] as const;
-/** Where a cell's `open` writes what it was asked to show, one request per line, under the logs. */
+/** Where a variant's `open` writes what it was asked to show, one request per line, under the logs. */
 export const BROWSER_LOG = 'browser-open.log';
 
 /** The CLI release the config pins, as the CLI writes its own version. */
@@ -110,31 +110,31 @@ const pinnedCliVersion = (): string =>
   firstTaskConfig.cli.releaseTag.replace(/^@composio\/cli@/, '');
 
 /**
- * Creates a run of the cell in a new directory under the OS temp directory: its root (home,
+ * Creates a run of the variant in a new directory under the OS temp directory: its root (home,
  * shims, logs, host config) and its working directory. Nothing of it sits inside this
  * repository, so neither the paths a host shows the model nor `which composio` lead the agent
  * to the suite's sources, fixtures and recorded answers. A directory of the same name under
- * `hostsCacheRoot/<cell>` receives the run's logs when the scope closes; the rest goes then,
+ * `hostsCacheRoot/<variant>` receives the run's logs when the scope closes; the rest goes then,
  * the home included, because every home holds its own copy of the CLI. Nothing that exists is
- * reused or removed, so runs that share a cell name (trials, cases, two batches at once) never
+ * reused or removed, so runs that share a variant name (trials, cases, two batches at once) never
  * touch each other's files.
  *
  * The home starts with the CLI's update-check state already written, as on the machine of
- * anyone who has used the CLI in the last day. Without it every cell's first `composio`
- * command asks GitHub's anonymous API for the release list, and a batch of cells from one IP
+ * anyone who has used the CLI in the last day. Without it every variant's first `composio`
+ * command asks GitHub's anonymous API for the release list, and a batch of variants from one IP
  * spends the 60 requests an hour that `composio setup --target claude` needs to install the
  * Claude Code skill.
  */
 export const createLayout = (
   host: HostId,
-  cell: string
+  variant: string
 ): Effect.Effect<HostLayout, HostError, FileSystem.FileSystem | Scope.Scope> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const cache = yield* privateCacheDirectory(hostsCacheRoot).pipe(
       orSetupFailure(host, 'host-cache')
     );
-    const runs = `${cache}/${cell}`;
+    const runs = `${cache}/${variant}`;
     yield* fs.makeDirectory(runs, { recursive: true });
     const kept = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
     // Removed with everything in it when the scope closes, after the logs are copied out below.
@@ -143,7 +143,7 @@ export const createLayout = (
     );
     const root = `${outside}/${kept.slice(kept.lastIndexOf('/') + 1)}`;
     const layout: HostLayout = {
-      cell,
+      variant,
       root,
       home: `${root}/home`,
       bin: `${root}/bin`,
@@ -175,8 +175,8 @@ export const createLayout = (
       })
     );
     // `composio link`, `composio login` and a tool that needs a connection open a browser, and an
-    // agent may do the same. A cell runs as the developer, so that page would open on their
-    // screen and ask them for an account. The cell's `open` records the request and opens nothing.
+    // agent may do the same. A variant runs as the developer, so that page would open on their
+    // screen and ask them for an account. The variant's `open` records the request and opens nothing.
     for (const opener of BROWSER_OPENERS) {
       yield* fs.writeFileString(
         `${layout.bin}/${opener}`,
@@ -260,7 +260,7 @@ interface LocateOptions {
 
 /**
  * Finds the host's real binary: on the developer's PATH, else through mise. The parent PATH is
- * read here only to find the file; the cell's PATH never contains it.
+ * read here only to find the file; the variant's PATH never contains it.
  */
 export const locateHostBinary = (
   host: HostConfig,
@@ -271,7 +271,7 @@ export const locateHostBinary = (
     const onPath = options.skipPath === true ? null : onParentPath(host.binary);
     if (onPath !== null) {
       // A mise shim is mise itself under the tool's name. Resolve the real binary through
-      // `mise which` so a developer's installed version works inside a clean cell home.
+      // `mise which` so a developer's installed version works inside a clean variant home.
       const real = yield* fs.realPath(onPath).pipe(Effect.orElseSucceed(() => onPath));
       if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
       const resolved = yield* runStep(host.id, 'mise-which', {
@@ -335,7 +335,7 @@ const writeShim = (
   });
 
 /**
- * Makes the host runnable inside the cell and checks its version against the config. Call this
+ * Makes the host runnable inside the variant and checks its version against the config. Call this
  * before `installCli`: the installer only sets up hosts it finds.
  */
 export const linkHostBinary = (
@@ -429,12 +429,12 @@ const releaseAsset = (name: string): string =>
 
 const ReleaseFactsJson = Schema.fromJsonString(ReleaseFacts);
 
-/** Cells that start together check the release one at a time: the first downloads it, the rest read its cache. */
+/** Variants that start together check the release one at a time: the first downloads it, the rest read its cache. */
 const checkingRelease = Semaphore.makeUnsafe(1);
 
 /**
  * Downloads the release archive independently of the installer, compares it with the published
- * checksum, and hashes the executable inside. A cell's installed binary is then compared with
+ * checksum, and hashes the executable inside. A variant's installed binary is then compared with
  * that hash, which ties what ran to what the release published.
  */
 export const releaseFacts = (
@@ -541,7 +541,7 @@ export const publishedInstallCommand = (condition: HostCondition): string => {
 };
 
 /**
- * Runs the published installer in the cell: default plugin setup for `plugin` (and for hosts
+ * Runs the published installer in the variant: default plugin setup for `plugin` (and for hosts
  * that have no plugin, where setup finds nothing to do), the documented opt-out for
  * `no-plugin`. The installer script is fetched once and piped to `sh`, as the docs show.
  */
@@ -552,9 +552,9 @@ const OrgList = Schema.fromJsonString(
 /**
  * Chooses the organisation the CLI works in, which `composio login` asks a person to do in the
  * browser. A user key in the environment authenticates the CLI and selects no organisation, and
- * every command that needs a project then stops at "No current org configured". The cell takes
+ * every command that needs a project then stops at "No current org configured". The variant takes
  * the key's organisation when it has exactly one, with the published `orgs switch`, which
- * writes the choice into the cell's own home. A logged-out cell is left as it is.
+ * writes the choice into the variant's own home. A logged-out variant is left as it is.
  */
 export const selectOrg = (params: {
   readonly layout: HostLayout;
@@ -587,7 +587,7 @@ export const selectOrg = (params: {
       return yield* setupFailed(
         host.id,
         'composio-orgs-list',
-        `the user key belongs to ${orgs.value.length} organisations; the cell needs exactly one to choose without a person`
+        `the user key belongs to ${orgs.value.length} organisations; the variant needs exactly one to choose without a person`
       );
     }
     const switched = yield* runStep(host.id, 'composio-orgs-switch', {
@@ -712,7 +712,7 @@ export const installCli = (params: {
       return yield* publishedSetupFailed(
         host.id,
         'composio-binary-checksum',
-        'composio on the cell PATH must resolve from ~/.local/bin/composio to the verified ~/.composio/composio'
+        'composio on the variant PATH must resolve from ~/.local/bin/composio to the verified ~/.composio/composio'
       );
     }
     const reported = yield* runStep(host.id, 'composio-version', {
@@ -750,7 +750,7 @@ export const installCli = (params: {
       );
     }
     if (optOut) {
-      // Ensure no standalone Composio skill leaks into `no-plugin` or `no-skills` cells.
+      // Ensure no standalone Composio skill leaks into `no-plugin` or `no-skills` variants.
       for (const skillPath of [
         `${layout.home}/.agents/skills/composio-cli`,
         `${hostConfigDirectory(layout, host.id)}/skills/composio-cli`,

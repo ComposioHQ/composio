@@ -9,23 +9,23 @@ export const casePassed = (verdict: CaseVerdict): boolean =>
 
 /**
  * Calls that did not go cleanly: refused, failed, a call inside an executed batch that came
- * back unsuccessful, and a sandbox cell whose Composio helper reported an error.
+ * back unsuccessful, and a sandbox variant whose Composio helper reported an error.
  */
 const troubledCalls = (trace: Trace): number =>
   effectiveCalls(trace).filter(call => call.troubled).length;
 
 export interface RunFacts {
-  /** How many times the cell was started before it produced this trace. More than one is a retry. */
+  /** How many times the variant was started before it produced this trace. More than one is a retry. */
   readonly attempts?: number;
 }
 
 const retried = (facts: RunFacts): boolean => (facts.attempts ?? 1) > 1;
 
-/** Every turn passed, on the first run of the cell, and no tool call failed or was blocked on the way. */
+/** Every turn passed, on the first run of the variant, and no tool call failed or was blocked on the way. */
 export const firstAttemptOf = (trace: Trace, verdict: CaseVerdict, facts: RunFacts = {}): boolean =>
   casePassed(verdict) && troubledCalls(trace) === 0 && !retried(facts);
 
-/** The case passed after at least one tool call failed or was blocked, or after a retry of the cell. */
+/** The case passed after at least one tool call failed or was blocked, or after a retry of the variant. */
 export const recoveredOf = (trace: Trace, verdict: CaseVerdict, facts: RunFacts = {}): boolean =>
   casePassed(verdict) && (troubledCalls(trace) > 0 || retried(facts));
 
@@ -47,7 +47,7 @@ export interface GradedFields {
 }
 
 /**
- * The graded fields of a run, from its trace and verdict. Live cells, recordings and an
+ * The graded fields of a run, from its trace and verdict. Live variants, recordings and an
  * offline regrade all derive them here, so a regraded row is the row the runner would have
  * written. A run with no verdict has no graded turn and passed nothing.
  */

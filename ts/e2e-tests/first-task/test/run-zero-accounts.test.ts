@@ -1,7 +1,7 @@
 /**
  * The suite's initial environment is a user with no connected account, and every case it
  * plans for an SDK entry point has to run in it. This is shown against the replay backend:
- * each committed bundle recorded the account count the cell saw, and a cell that would start
+ * each committed bundle recorded the account count the variant saw, and a variant that would start
  * with an account already connected is refused.
  */
 import { describe, expect, test } from 'bun:test';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { firstTaskConfig } from '../src/config';
 import { describeCases, planMatrix } from '../src/plan';
 import { REQUIRED_TOOLKITS } from '../src/preflight';
-import { RUN_CASES, runCaseById } from '../src/run/cells';
+import { RUN_CASES, runCaseById } from '../src/run/variants';
 import {
   committedFixtures,
   committedRowIds,
@@ -21,7 +21,7 @@ import {
 } from './run-support';
 
 const TIMEOUT = 180_000;
-// SDK cells start a fresh user with no connected account. A CLI cell drives the user key's own
+// SDK variants start a fresh user with no connected account. A CLI variant drives the user key's own
 // consumer project instead, so its bundles are not part of this check.
 const rowIds = committedRowIds().filter(id => id.includes('__sdk-'));
 
@@ -40,10 +40,10 @@ const accountListings = (cassette: Cassette) =>
   );
 
 describe('zero connected accounts', () => {
-  test('no planned SDK cell depends on an account: every case stays on no-auth toolkits', () => {
+  test('no planned SDK variant depends on an account: every case stays on no-auth toolkits', () => {
     const plan = planMatrix(describeCases(RUN_CASES).descriptors);
     const sdkCases = [
-      ...new Set(plan.cells.filter(cell => cell.surface.kind === 'sdk').map(cell => cell.case.id)),
+      ...new Set(plan.variants.filter(variant => variant.surface.kind === 'sdk').map(variant => variant.case.id)),
     ];
     expect(sdkCases.length).toBeGreaterThan(0);
     for (const id of sdkCases) {
@@ -54,7 +54,7 @@ describe('zero connected accounts', () => {
       }
     }
     // Nothing in the plan is blocked for want of a connection.
-    expect(plan.cells.filter(cell => cell.blocked?.detail.includes('connect')).length).toBe(0);
+    expect(plan.variants.filter(variant => variant.blocked?.detail.includes('connect')).length).toBe(0);
   });
 
   test('every committed bundle recorded a user with zero connected accounts', () => {
@@ -97,7 +97,7 @@ describe('zero connected accounts', () => {
   }
 
   test(
-    'a cell whose user already has a connected account does not run',
+    'a variant whose user already has a connected account does not run',
     async () => {
       const rowId = rowIds.find(id => id.includes('__no-model__')) ?? '';
       const { root, dir } = copyBundle(rowId);
