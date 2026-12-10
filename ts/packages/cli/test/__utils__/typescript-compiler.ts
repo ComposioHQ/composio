@@ -47,7 +47,6 @@ export function assertTypeScriptIsValid({ files }: AssertTypeScriptIsValidInput)
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
   } satisfies ts.CompilerOptions;
-
   const virtualFileMap = buildVirtualFileMap(
     Object.entries({
       './__validation-stubs.d.ts': VALIDATION_TYPE_STUBS,
@@ -56,12 +55,11 @@ export function assertTypeScriptIsValid({ files }: AssertTypeScriptIsValidInput)
     compilerOptions.target
   );
   const virtualFileNames = Array.from(virtualFileMap.keys());
-
   const tsHost = ts.createCompilerHost(compilerOptions);
+
   patchCompilerHostWithVirtualFiles(tsHost, virtualFileMap, path, 'throw');
 
   const program = ts.createProgram(virtualFileNames, compilerOptions, tsHost);
-
   // Check for syntax or semantic errors
   const diagnostics = [...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()];
 

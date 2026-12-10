@@ -10,7 +10,9 @@ type HostEnvMarkers = Pick<AgentHostEnvironment, 'claudeCode' | 'codexThreadId' 
 // Blank markers already read as `undefined` (see `HOST_CONFIG`).
 export function detectPluginHost(markers: HostEnvMarkers): AgentHost | undefined {
   if (markers.claudeCode !== undefined) return 'claude';
+
   if (markers.codexThreadId !== undefined || markers.codexSandbox !== undefined) return 'codex';
+
   return undefined;
 }
 
@@ -18,21 +20,33 @@ export const rawHostEnvironment: Effect.Effect<AgentHostEnvironment> = Effect.or
   HOST_CONFIG.AGENT_HOST
 );
 
-export const hostConfigDirectory = (host: AgentHost) =>
+const hostConfigDirectoryAtHome = (host: AgentHost, home: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const os = yield* NodeOs;
     const env = yield* rawHostEnvironment;
+
     // Anchor relative overrides to the home directory so probe results
     // cannot depend on the process cwd; absolute overrides pass through.
-    if (host === 'claude') return path.resolve(os.homedir, env.claudeConfigDir ?? '.claude');
-    return path.resolve(os.homedir, env.codexHome ?? '.codex');
+    if (host === 'claude') return path.resolve(home, env.claudeConfigDir ?? '.claude');
+
+    return path.resolve(home, env.codexHome ?? '.codex');
+  });
+
+export const hostConfigDirectory = (host: AgentHost) =>
+  Effect.flatMap(NodeOs, ({ homedir }) => hostConfigDirectoryAtHome(host, homedir));
+
+export const hostSkillsDirectory = (host: AgentHost, home: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+
+    return path.join(yield* hostConfigDirectoryAtHome(host, home), 'skills');
   });
 
 export const hasHostConfigDirectory = (host: AgentHost) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* hostConfigDirectory(host);
+
     return Option.exists(
       yield* Effect.option(fs.stat(directory)),
       info => info.type === 'Directory'
@@ -60,10 +74,13 @@ export const probeHostInstallation = (host: AgentHost) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const os = yield* NodeOs;
+
     const exists = (target: string) => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
+
     const configDirPresent = yield* hasHostConfigDirectory(host);
     const found = yield* Effect.forEach(KNOWN_BINARY_PATHS[host], entry =>
       exists(path.resolve(os.homedir, entry))
     );
+
     return { configDirPresent, binaryInKnownPaths: found.includes(true) };
   });

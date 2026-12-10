@@ -76,7 +76,6 @@ describe('Logs', () => {
         next_cursor: 'cursor_2',
       });
       const signal = new AbortController().signal;
-
       const result = await logs.search(
         {
           limit: 2,

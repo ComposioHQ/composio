@@ -10,6 +10,8 @@
     "esModuleInterop": true
   },
   "include": [
+    "scripts/check-typescript-readability.ts",
+    "test/typescript-readability.test.ts",
     "scripts/update-composio-client.ts",
     "test/composio-client-update.test.ts",
     "scripts/agent-task.ts",

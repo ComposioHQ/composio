@@ -20,22 +20,28 @@ export const checkLinkedExamples = (
   const blocks = [
     ...markdown.matchAll(/^```(?:ts|typescript) no-check repo-file=(\S+)\n([\s\S]*?)^```/gm),
   ];
+
   if (blocks.length === 0) throw new Error('Expected at least one repo-linked TypeScript example');
+
   for (const [, file, code] of blocks) {
     if (!file || path.isAbsolute(file) || file.split('/').includes('..')) {
       throw new Error(`Invalid example source path: ${file}`);
     }
+
     const normalize = (text: string) =>
       text
         .split('\n')
         .map(line => line.trim())
         .join('\n')
         .trim();
+
     if (!code?.trim()) throw new Error(`Empty example from ${file}`);
+
     if (!normalize(readSource(file)).includes(normalize(code))) {
       throw new Error(`Example differs from ${file}`);
     }
   }
+
   return blocks.length;
 };
 
@@ -68,7 +74,9 @@ export const cliSkillCommands = ({ excerptsOnly }: { excerptsOnly: boolean }): S
     'node',
     '.agents/skills/effect-v4/scripts/check-examples.mjs',
   ];
+
   if (excerptsOnly) return [standaloneExamples];
+
   return [
     standaloneExamples,
     ['pnpm', 'exec', 'turbo', 'run', 'typecheck', '--filter=@composio/cli'],
@@ -83,8 +91,10 @@ export const runCommands = (
 ): number => {
   for (const command of commands) {
     const exitCode = spawn(command);
+
     if (exitCode !== 0) return exitCode || 1;
   }
+
   return 0;
 };
 
@@ -99,11 +109,13 @@ export class CommandFailedError extends Data.TaggedError('CommandFailedError')<{
 
 const checkRepoExcerpts = (): number => {
   let count = 0;
+
   for (const file of references) {
     count += checkLinkedExamples(readFileSync(path.join(root, file), 'utf8'), source =>
       readFileSync(path.join(root, source), 'utf8')
     );
   }
+
   return count;
 };
 
@@ -134,11 +146,14 @@ export const makeCheckCliSkillsCommand = (deps: CheckCliSkillsDeps = {}) => {
         try: () => checkExcerpts(),
         catch: error => (error instanceof Error ? error : new Error(String(error))),
       });
+
       yield* Console.log(`${count} CLI skill excerpts match repo source`);
       const exitCode = runCommands(cliSkillCommands({ excerptsOnly }), spawn);
+
       if (exitCode !== 0) {
         return yield* Effect.fail(new CommandFailedError({ exitCode }));
       }
+
       yield* Console.log(
         excerptsOnly
           ? 'CLI skill excerpts and standalone Effect examples verified. CLI package contracts skipped (--excerpts-only).'

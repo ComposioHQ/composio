@@ -38,6 +38,7 @@ const packagedViolations = (reference: string, packaged: string, names: readonly
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const violations: Violation[] = [];
+
     const report = (page: string, message: string) =>
       violations.push({
         page,
@@ -48,20 +49,26 @@ const packagedViolations = (reference: string, packaged: string, names: readonly
         rule: 'program',
         message,
       });
+
     const expected = new Set(names);
+
     if (yield* fs.exists(path.join(reference, 'meta.json'))) expected.add('meta.json');
 
     for (const name of expected) {
       const file = path.join(packaged, name);
+
       if (!(yield* fs.exists(file))) {
         report(file, 'Missing packaged reference');
         continue;
       }
+
       const source = yield* fs.readFile(path.join(reference, name));
       const shipped = yield* fs.readFile(file);
+
       if (Buffer.compare(source, shipped) !== 0)
         report(file, 'Packaged reference differs from the repository');
     }
+
     if (yield* fs.exists(packaged)) {
       for (const name of yield* fs.readDirectory(packaged, { recursive: true })) {
         if (name.endsWith('.mdx') && !expected.has(name)) {
@@ -69,6 +76,7 @@ const packagedViolations = (reference: string, packaged: string, names: readonly
         }
       }
     }
+
     return violations;
   });
 
@@ -84,8 +92,8 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
     const names = (yield* fs.readDirectory(root, { recursive: true }))
       .filter(name => name.endsWith('.mdx'))
       .sort();
-
-    const packageDir = options.packageDir === undefined ? undefined : path.resolve(options.packageDir);
+    const packageDir =
+      options.packageDir === undefined ? undefined : path.resolve(options.packageDir);
     const violations =
       packageDir === undefined || !options.comparePackaged
         ? []
@@ -96,6 +104,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
           );
     const optedOut: OptOut[] = [];
     const snippets: Snippet[] = [];
+
     let signatures = 0;
 
     for (const name of names) {
@@ -116,6 +125,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
           return Effect.succeed<ReadonlyArray<PageFence>>([]);
         })
       );
+
       for (const fence of fences) {
         const mode = yield* decodeFenceOptions(fence.meta).pipe(
           Effect.catchTag('FenceOptionError', error => {
@@ -123,13 +133,18 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
             return Effect.succeed(null);
           })
         );
+
         if (mode?._tag === 'Signature') signatures++;
+
         if (mode?._tag === 'OptedOut') optedOut.push({ ...fence.location, reason: mode.reason });
+
         if (mode?._tag !== 'Checked') continue;
+
         const inspected = yield* Effect.try({
           try: () => withoutSuppressions(fence.code, fence.extension),
           catch: cause => new CompilerError({ message: 'Cannot inspect TypeScript fence', cause }),
         });
+
         for (const line of inspected.lines) {
           violations.push(
             violationAt(
@@ -140,6 +155,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
             )
           );
         }
+
         for (const line of inspected.augmentations) {
           violations.push(
             violationAt(
@@ -150,6 +166,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
             )
           );
         }
+
         for (const line of inspected.referencePaths) {
           violations.push(
             violationAt(
@@ -160,6 +177,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
             )
           );
         }
+
         snippets.push({
           location: fence.location,
           extension: fence.extension,
@@ -182,6 +200,7 @@ export const checkReferencePages = (directory: string, options: CheckOptions = {
     }
 
     const coreRoot = packageDir ?? path.resolve(REPO_ROOT, 'ts/packages/core');
+
     violations.push(
       ...(yield* checkSnippets(
         snippets,
@@ -205,22 +224,24 @@ const USAGE =
 const main = Effect.gen(function* () {
   const args = yield* (yield* Stdio.Stdio).args;
   const { values, positionals } = yield* Effect.try({
-    try: () => parseArgs({
-      args: [...args],
-      allowPositionals: true,
-      options: {
-        json: { type: 'boolean' },
-        package: { type: 'string' },
-        // Remove this alias once #5530 lands.
-        'installed-package': { type: 'string' },
-        'compare-packaged': { type: 'boolean' },
-      },
-    }),
+    try: () =>
+      parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: {
+          json: { type: 'boolean' },
+          package: { type: 'string' },
+          // Remove this alias once #5530 lands.
+          'installed-package': { type: 'string' },
+          'compare-packaged': { type: 'boolean' },
+        },
+      }),
     catch: cause => new UsageError({ message: `${String(cause)}\n${USAGE}` }),
   });
   const installedPackage = values['installed-package'];
   const packageDir = values.package ?? installedPackage;
   const comparePackaged = values['compare-packaged'] ?? false;
+
   if (
     positionals.length > 1 ||
     (installedPackage !== undefined && values.package !== undefined) ||
@@ -228,14 +249,22 @@ const main = Effect.gen(function* () {
   ) {
     return yield* new UsageError({ message: USAGE });
   }
-  if (installedPackage !== undefined) yield* Console.error('--installed-package is deprecated. Use --package instead.');
+
+  if (installedPackage !== undefined)
+    yield* Console.error('--installed-package is deprecated. Use --package instead.');
+
   const path = yield* Path.Path;
   const json = values.json ?? false;
-  const result = yield* checkReferencePages(positionals[0] ?? path.resolve(REPO_ROOT, DEFAULT_DIRECTORY), {
-    packageDir,
-    comparePackaged,
-  });
+  const result = yield* checkReferencePages(
+    positionals[0] ?? path.resolve(REPO_ROOT, DEFAULT_DIRECTORY),
+    {
+      packageDir,
+      comparePackaged,
+    }
+  );
+
   yield* Console.log(json ? JSON.stringify(result, null, 2) : formatText(result));
+
   if (result.violations.length > 0) {
     return yield* new ReferenceCheckFailed({
       message: `${result.violations.length} violation(s) on the TypeScript reference pages`,

@@ -73,6 +73,7 @@ describe('CLI: composio debug api-info', () => {
           yield* cli(['debug', 'api-info']);
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
+
           expect(stdout).toHaveLength(1);
           expect(JSON.parse(stdout[0] ?? '')).toEqual({
             apiKey: 'uak_test_key',

@@ -84,12 +84,14 @@ export const runRecordingRepositoryScopes = (
       Effect.provide(recorder.layer),
       Effect.provide(layer ?? Layer.empty)
     );
+
     return { ...result, calls: recorder.calls };
   });
 
 /** Logs in to `org_test` without setting the working directory up for any project. */
 export const loginWithoutDeveloperProject = Effect.gen(function* () {
   const userContext = yield* ComposioUserContext;
+
   yield* userContext.login('test_api_key', 'org_test');
 });
 

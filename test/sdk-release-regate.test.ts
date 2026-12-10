@@ -28,6 +28,7 @@ const controller = (options: ControllerOptions = {}) => fakeController(options);
 describe('regate', () => {
   test('accepts an admin requester approval when re-gating a merged release', async () => {
     const github = controller({ reviewer: 'requester', reviewerPermission: 'admin' });
+
     expect(await regate(github.fetcher)).toEqual(tagged);
     expect(github.writes).toEqual([
       { method: 'POST', path: '/git/refs', body: { ref: 'refs/tags/sdk-release/8', sha: head } },
@@ -36,6 +37,7 @@ describe('regate', () => {
 
   test('tags the merged, untagged release on next at its reviewed head', async () => {
     const github = controller();
+
     expect(await regate(github.fetcher)).toEqual(tagged);
     expect(github.writes).toEqual([
       { method: 'POST', path: '/git/refs', body: { ref: 'refs/tags/sdk-release/8', sha: head } },
@@ -44,36 +46,42 @@ describe('regate', () => {
 
   test('reports Tagged without writing when the tag is already on the reviewed head', async () => {
     const github = controller({ existingTag: head });
+
     expect(await regate(github.fetcher)).toEqual(tagged);
     expect(github.writes).toEqual([]);
   });
 
   test("leaves an already-tagged release alone, even one today's gate would refuse", async () => {
     const github = controller({ existingTag: head, docs: 'missing' });
+
     expect(await regate(github.fetcher)).toEqual(tagged);
     expect(github.writes).toEqual([]);
   });
 
   test('refuses a tag that points at another commit', async () => {
     const github = controller({ existingTag: merge });
+
     expect(String(await regate(github.fetcher))).toContain('already points to another source');
     expect(github.writes).toEqual([]);
   });
 
   test('fails with nothing to re-gate when next carries no release plan', async () => {
     const github = controller({ noPlanOnNext: true });
+
     expect(String(await regate(github.fetcher))).toContain('Nothing to re-gate');
     expect(github.writes).toEqual([]);
   });
 
   test('reports a release PR closed without merging as abandoned', async () => {
     const github = controller({ closedUnmerged: true });
+
     expect(await regate(github.fetcher)).toEqual(Exit.succeed({ _tag: 'Abandoned', pull }));
     expect(github.writes).toEqual([]);
   });
 
   test('refuses a release that fails the gate, exactly as the tag job does', async () => {
     const github = controller({ oldReview: true });
+
     expect(await regate(github.fetcher)).toEqual(
       Exit.succeed({ _tag: 'Refused', pull, reason: expect.stringContaining('lacks an approval') })
     );
@@ -82,10 +90,12 @@ describe('regate', () => {
 
   test('requires an active ComposioHQ member', async () => {
     const github = controller();
+
     const outsider: typeof github.fetcher = (input, init) =>
       new URL(fetchInputUrl(input)).pathname === '/orgs/ComposioHQ/memberships/outsider'
         ? Promise.resolve(json({ message: 'Not Found' }, 404))
         : github.fetcher(input, init);
+
     expect(String(await regate(outsider, 'outsider'))).toContain('(404)');
     expect(github.writes).toEqual([]);
   });
@@ -94,10 +104,12 @@ describe('regate', () => {
 describe('tag', () => {
   test('tags a release merged by someone outside ComposioHQ without checking membership', async () => {
     const github = controller();
+
     const fetcher: typeof github.fetcher = (input, init) =>
       new URL(fetchInputUrl(input)).pathname.startsWith('/orgs/ComposioHQ/memberships/')
         ? Promise.reject(new Error('membership checked'))
         : github.fetcher(input, init);
+
     const exit = await runRelease(
       Effect.exit(
         Effect.flatMap(carriedRelease(merge), ({ pull, batch }) =>
@@ -106,6 +118,7 @@ describe('tag', () => {
       ),
       fetcher
     );
+
     expect(exit).toEqual(tagged);
     expect(github.writes).toEqual([
       { method: 'POST', path: '/git/refs', body: { ref: 'refs/tags/sdk-release/8', sha: head } },
@@ -119,8 +132,10 @@ describe('regate job', () => {
       on: { workflow_dispatch: { inputs: { action: { options: string[] } } } };
       jobs: Record<string, { if?: string; concurrency?: { group: string } }>;
     };
+
     expect(workflow.on.workflow_dispatch.inputs.action.options).toEqual(['request', 'regate']);
     const { regate, tag, plan } = workflow.jobs;
+
     expect(regate.if).toContain("github.ref == 'refs/heads/next'");
     expect(regate.if).toContain("inputs.action == 'regate'");
     expect(plan.if).toContain("inputs.action == 'request'");

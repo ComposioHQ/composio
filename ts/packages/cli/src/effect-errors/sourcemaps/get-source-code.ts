@@ -19,7 +19,6 @@ export const getSourceCode = (
   Effect.gen(function* () {
     const fs = yield* FileSystem;
     const sourceCode = yield* fs.readFileString(filePath, 'utf8');
-
     const start = line >= 4 ? line - 4 : 0;
 
     return sourceCode
@@ -27,7 +26,6 @@ export const getSourceCode = (
       .splice(start, numberOflinesToExtract)
       .map((currentLine, index) => {
         const currentLineNumber = index + start + 1;
-
         const actualColumn = isFromJs ? column + 1 : column;
 
         return {

@@ -17,9 +17,11 @@ export class Parameter implements BasicBuilder {
 
   write(writer: Writer): void {
     writer.write(this.name);
+
     if (this.isOptional) {
       writer.write('?');
     }
+
     writer.write(': ');
     this.type.writeInContext(writer, TypeContext.FunctionParameter);
   }

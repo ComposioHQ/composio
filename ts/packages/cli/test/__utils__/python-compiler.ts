@@ -33,6 +33,7 @@ export function assertPythonIsValid({ files }: AssertPythonIsValidInput) {
       if (error instanceof Error) {
         throw new Error(`Invalid Python code in ${filename}:\n${error.message}`);
       }
+
       throw error;
     }
   }

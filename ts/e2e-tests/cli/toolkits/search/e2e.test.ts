@@ -65,17 +65,20 @@ e2e(import.meta.url, {
 
       it('stdout is a JSON array with at least 1 element', () => {
         const items = parseJsonStdout(validResult);
+
         expect(Array.isArray(items)).toBe(true);
         expect((items as Array<unknown>).length).toBeGreaterThanOrEqual(1);
       });
 
       it('first element has slug "gmail"', () => {
         const items = parseJsonStdout(validResult) as Array<{ slug: string }>;
+
         expect(items[0].slug).toBe('gmail');
       });
 
       it('each element has the expected shape', () => {
         const items = parseJsonStdout(validResult) as Array<Record<string, unknown>>;
+
         for (const item of items) {
           expect(item).toHaveProperty('name');
           expect(item).toHaveProperty('slug');
@@ -97,12 +100,14 @@ e2e(import.meta.url, {
 
       it('stdout is a JSON array with exactly 1 element', () => {
         const items = parseJsonStdout(limitResult);
+
         expect(Array.isArray(items)).toBe(true);
         expect(items as Array<unknown>).toHaveLength(1);
       });
 
       it('the element has slug "gmail"', () => {
         const items = parseJsonStdout(limitResult) as Array<{ slug: string }>;
+
         expect(items[0].slug).toBe('gmail');
       });
     });
@@ -122,6 +127,7 @@ e2e(import.meta.url, {
 
       it('out.json contains a JSON array with slug "gmail"', () => {
         const items = JSON.parse(sanitizeOutput(redirectResult.files['out.json']));
+
         expect(Array.isArray(items)).toBe(true);
         expect(items).toHaveLength(1);
         expect(items[0].slug).toBe('gmail');

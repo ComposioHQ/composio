@@ -14,6 +14,7 @@ export const hookCmd$UserPromptSubmit = Command.make(
       const ui = yield* TerminalUI;
       const input = yield* readAgentHookInput(host);
       const output = yield* runUserPromptSubmitHook({ host, input });
+
       if (Option.isSome(output)) yield* ui.output(output.value, { force: true });
     }).pipe(Effect.catchCause(() => Effect.void))
 ).pipe(

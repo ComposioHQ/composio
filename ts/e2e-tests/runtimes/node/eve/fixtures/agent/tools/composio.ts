@@ -21,9 +21,11 @@ const session = {
       [tool('GITHUB_GET_REPOSITORY'), tool('GMAIL_SEND_EMAIL'), tool('LOCAL_IMESSAGE_SEND')],
       async (slug, args) => {
         trace(`execute ${slug} pid=${process.pid}`);
+
         // Keeps the turn running long enough for a second user's message to join it.
         if (slug === 'GITHUB_GET_REPOSITORY')
           await new Promise(resolve => setTimeout(resolve, 4000));
+
         return { data: { executed: slug, args, pid: process.pid }, error: null, successful: true };
       }
     );

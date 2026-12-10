@@ -27,8 +27,10 @@ describe('CLI experimental feature visibility', () => {
           const output = (yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' })).join(
             '\n'
           );
+
           expect(output.includes('listen')).toBe(listen);
           const result = yield* Effect.result(cli(['help', 'listen']));
+
           expect(result._tag).toBe(helpAlias);
         })
       );

@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'python/**/*.py'
+      - 'python/config/ruff.toml'
       - 'python/pyproject.toml'
       - 'python/ty.toml'
       - 'uv.lock'
@@ -17,6 +18,7 @@ on:
     types: [opened, synchronize]
     paths:
       - 'python/**/*.py'
+      - 'python/config/ruff.toml'
       - 'python/pyproject.toml'
       - 'python/ty.toml'
       - 'uv.lock'

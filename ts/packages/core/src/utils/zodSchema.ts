@@ -29,11 +29,13 @@ const isZodV4Schema = (schema: AnyZodSchema): schema is z4.ZodType =>
 
 const stripSchemaKeyword = (schema: JsonSchemaObject): JsonSchemaObject => {
   const { $schema: _schema, ...rest } = schema;
+
   return rest;
 };
 
 export const isZodObjectSchema = (value: unknown): value is AnyZodSchema => {
   const def = getZodDef(value);
+
   return def?.typeName === 'ZodObject' || def?.type === 'object';
 };
 
@@ -43,7 +45,9 @@ export const zodSchemaToJsonSchema = (
   mode: ZodJsonSchemaMode = 'output'
 ): JsonSchemaObject => {
   const source = getJsonSchemaSource(schema);
+
   if (source !== undefined) return { ...schemaObjectOf(source) };
+
   if (isZodV4Schema(schema)) {
     return stripSchemaKeyword(z4.toJSONSchema(schema, { io: mode }));
   }

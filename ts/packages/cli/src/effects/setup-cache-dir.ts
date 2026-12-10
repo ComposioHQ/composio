@@ -6,12 +6,14 @@ import { NodeOs } from 'src/services/node-os';
 export const resolveCacheDir = Effect.gen(function* () {
   const path = yield* Path.Path;
   const os = yield* NodeOs;
+
   return (yield* APP_CONFIG.CACHE_DIR) ?? path.join(os.homedir, constants.USER_COMPOSIO_DIR);
 });
 
 export const setupCacheDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const cacheDir = yield* resolveCacheDir;
+
   yield* fs.makeDirectory(cacheDir, { recursive: true }).pipe(Effect.catch(() => Effect.void));
 
   return cacheDir;

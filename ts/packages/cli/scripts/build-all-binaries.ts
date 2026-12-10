@@ -23,10 +23,12 @@ export function buildAllBinaries() {
     for (const target of RELEASE_TARGETS) {
       yield* Console.log(`\nBuilding ${target.artifact} (${target.bunTarget})...`);
       const outfile = yield* compileBinary(target);
+
       yield* Console.log(`Built: ${outfile}`);
     }
 
     const companionOutputDir = './dist/binaries/companions';
+
     yield* Console.log(`\nBuilding run companion modules in ${companionOutputDir}...`);
     yield* buildCompanionModules(companionOutputDir);
 

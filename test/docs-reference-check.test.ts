@@ -33,9 +33,12 @@ const check = (directory: string, options?: CheckOptions) =>
 /** The 1-based line of the nth occurrence of `needle` in a fixture page, read from the fixture itself. */
 const lineOf = async (page: string, needle: string, occurrence = 1) => {
   const lines = (await Bun.file(`${REPO}/${page}`).text()).split('\n');
+
   let seen = 0;
   const index = lines.findIndex(line => line.includes(needle) && ++seen === occurrence);
+
   if (index < 0) throw new Error(`${needle} not found in ${page}`);
+
   return index + 1;
 };
 
@@ -63,6 +66,7 @@ describe('reference checker over fixture pages', () => {
 
   test('a property the class lacks fails and is named', async () => {
     const violations = onPage(result, 'webhook-endpoints.mdx');
+
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({
       line: await lineOf(`${PAGES}/webhook-endpoints.mdx`, 'composio.webhookEndpoints.list()'),
@@ -77,6 +81,7 @@ describe('reference checker over fixture pages', () => {
   test('a missing import fails on the import, and adding it still fails on the property', async () => {
     const page = `${PAGES}/remote-file.mdx`;
     const violations = onPage(result, 'remote-file.mdx');
+
     expect(violations.map(({ line, rule }) => ({ line, rule }))).toEqual([
       { line: await lineOf(page, 'new Composio', 1), rule: 'unresolved-name' },
       { line: await lineOf(page, 'composio.remoteFile.list()', 2), rule: 'type' },
@@ -88,6 +93,7 @@ describe('reference checker over fixture pages', () => {
   test('an undeclared userId fails, and session is not declared outside the session pages', async () => {
     const page = `${PAGES}/fragments.mdx`;
     const violations = onPage(result, 'fragments.mdx');
+
     expect(violations.map(({ line, rule, method }) => ({ line, rule, method }))).toEqual([
       { line: await lineOf(page, 'userId'), rule: 'unresolved-name', method: 'get()' },
       { line: await lineOf(page, 'session.tools()'), rule: 'unresolved-name', method: 'tools()' },
@@ -99,6 +105,7 @@ describe('reference checker over fixture pages', () => {
   test('imports of modules that do not exist fail', async () => {
     const page = `${PAGES}/modules.mdx`;
     const violations = onPage(result, 'modules.mdx');
+
     expect(violations.map(({ line, rule }) => ({ line, rule }))).toEqual([
       { line: await lineOf(page, "'@composio/core/not-a-subpath'"), rule: 'unresolved-module' },
       {
@@ -129,6 +136,7 @@ describe('reference checker over fixture pages', () => {
   test('an empty opt-out reason and an unknown fence option each fail', async () => {
     const page = `${PAGES}/options.mdx`;
     const violations = onPage(result, 'options.mdx');
+
     expect(violations.map(({ line, rule }) => ({ line, rule }))).toEqual([
       { line: await lineOf(page, 'nocheck=""'), rule: 'fence-option' },
       { line: await lineOf(page, 'frobnicate'), rule: 'fence-option' },
@@ -140,6 +148,7 @@ describe('reference checker over fixture pages', () => {
   test('blanket suppression comments are rejected and the fence is still checked', async () => {
     const page = `${PAGES}/suppressions.mdx`;
     const violations = onPage(result, 'suppressions.mdx');
+
     expect(violations.map(({ line, rule }) => ({ line, rule }))).toEqual([
       { line: await lineOf(page, '// @ts-nocheck'), rule: 'suppression' },
       { line: await lineOf(page, "const count: number = 'not a number'"), rule: 'type' },
@@ -154,6 +163,7 @@ describe('reference checker over fixture pages', () => {
 
   test('malformed MDX is a page violation and the other pages are still checked', async () => {
     const violations = onPage(result, 'malformed.mdx');
+
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatchObject({
       line: await lineOf(`${PAGES}/malformed.mdx`, '<Callout'),
@@ -169,6 +179,7 @@ test(
   'global declarations and module augmentation cannot change another fence',
   async () => {
     const result = await check(`${FIXTURES}/augmentation`);
+
     expect(result.violations.map(({ rule }) => rule)).toEqual([
       'augmentation',
       'augmentation',
@@ -183,12 +194,14 @@ describe('blanket suppression detection', () => {
   test('a block comment and a noCheck comment are rejected and blanked', () => {
     const source = '/* @ts-nocheck */\nconst a = 1;\n// @noCheck\nconst b = 2;';
     const { code, lines } = withoutSuppressions(source);
+
     expect(lines).toEqual([1, 3]);
     expect(code).toBe(' '.repeat(17) + '\nconst a = 1;\n' + ' '.repeat(11) + '\nconst b = 2;');
   });
 
   test('a string literal containing the marker is not a comment', () => {
     const source = "const s = '// @ts-nocheck';";
+
     expect(withoutSuppressions(source)).toEqual({
       code: source,
       lines: [],
@@ -199,6 +212,7 @@ describe('blanket suppression detection', () => {
 
   test('a template literal with the marker after a substitution is not a comment', () => {
     const source = 'const s = `a ${1} // @ts-nocheck`;';
+
     expect(withoutSuppressions(source)).toEqual({
       code: source,
       lines: [],
@@ -229,9 +243,11 @@ describe('module resolution', () => {
         referenceCompilerOptions(),
         CORE
       );
+
       expect(fileDiagnostics.get(from)).toEqual([]);
       const imports = program.getSourceFile(from)?.statements.filter(ts.isImportDeclaration) ?? [];
       const checker = program.getTypeChecker();
+
       expect(
         imports.map(
           node =>
@@ -261,11 +277,14 @@ async function withPackage(
 ) {
   const temporary = await mkdtemp(join(tmpdir(), 'composio-reference-package-'));
   const root = join(temporary, 'core');
+
   const put = async (name: string, content: string) => {
     const file = join(root, name);
+
     await mkdir(join(file, '..'), { recursive: true });
     await writeFile(file, content);
   };
+
   try {
     await put('package.json', PACKAGE_MANIFEST);
     await put('tsconfig.json', '{}');
@@ -288,6 +307,7 @@ test(
         { ...options, types: [] },
         root
       );
+
       expect(result.programDiagnostics.map(diagnostic => diagnostic.code)).toContain(2307);
     });
   },
@@ -302,6 +322,7 @@ test(
       referenceCompilerOptions(),
       CORE
     );
+
     expect(
       programDiagnostics.map(diagnostic =>
         ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
@@ -332,6 +353,7 @@ test(
       const file = join(root, 'fence.ts');
       const options = { ...referenceCompilerOptions(), types: [] };
       const files = new Map([[file, REFERENCE_EXAMPLE.split('\n').slice(1, 3).join('\n')]]);
+
       expect(
         createReferenceHost(options, root, new Map()).fileExists(join(root, 'dist/index.d.mts'))
       ).toBe(false);
@@ -358,6 +380,7 @@ test(
       const pages = join(root, 'pages');
       const packedPage = 'dist/docs/reference/sdk-reference/typescript/index.mdx';
       const missing = await check(pages, options);
+
       expect(missing.violations).toContainEqual(
         expect.objectContaining({
           message: expect.stringContaining('Missing packaged reference'),
@@ -366,6 +389,7 @@ test(
 
       await put(packedPage, REFERENCE_EXAMPLE + '\n');
       const changed = await check(pages, options);
+
       expect(changed.violations).toContainEqual(
         expect.objectContaining({
           message: expect.stringContaining('Packaged reference differs'),
@@ -374,6 +398,7 @@ test(
 
       await put(packedPage, REFERENCE_EXAMPLE);
       const incomplete = await check(pages, options);
+
       expect(incomplete.violations).toContainEqual(
         expect.objectContaining({
           rule: 'type',
@@ -386,6 +411,7 @@ test(
 
       await put(packedPage, REFERENCE_EXAMPLE + '\n');
       const installed = { packageDir: root, compilerOptions: { types: [] } };
+
       expect((await check(pages, installed)).violations).toEqual([]);
       await put('dist/index.d.mts', 'export declare class Composio {}');
       expect((await check(pages, installed)).violations).toContainEqual(
@@ -420,20 +446,36 @@ test(
   async () => {
     await withPackage(async (root, put) => {
       await put('dist/index.d.mts', 'export declare class Composio { sourceOnly(): void }');
+
       const run = (flag: string, ...options: string[]) =>
-        Bun.spawnSync(['bun', 'scripts/docs-reference-check/main.ts', flag, root, ...options, join(root, 'pages')], {
-          cwd: REPO,
-          stdout: 'pipe',
-          stderr: 'pipe',
-        });
+        Bun.spawnSync(
+          [
+            'bun',
+            'scripts/docs-reference-check/main.ts',
+            flag,
+            root,
+            ...options,
+            join(root, 'pages'),
+          ],
+          {
+            cwd: REPO,
+            stdout: 'pipe',
+            stderr: 'pipe',
+          }
+        );
+
       const canonical = run('--package');
       const deprecated = run('--installed-package');
+
       expect(canonical.exitCode).toBe(0);
       expect(deprecated.exitCode).toBe(0);
       expect(deprecated.stdout.toString()).toBe(canonical.stdout.toString());
-      expect(deprecated.stderr.toString()).toBe('--installed-package is deprecated. Use --package instead.\n');
+      expect(deprecated.stderr.toString()).toBe(
+        '--installed-package is deprecated. Use --package instead.\n'
+      );
 
       const compared = run('--installed-package', '--compare-packaged');
+
       expect(compared.exitCode).not.toBe(0);
       expect(compared.stdout.toString()).toContain('Missing packaged reference');
     });
@@ -442,21 +484,29 @@ test(
 );
 
 test('--compare-packaged requires a package directory', () => {
-  const result = Bun.spawnSync(['bun', 'scripts/docs-reference-check/main.ts', '--compare-packaged'], {
-    cwd: REPO,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  const result = Bun.spawnSync(
+    ['bun', 'scripts/docs-reference-check/main.ts', '--compare-packaged'],
+    {
+      cwd: REPO,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    }
+  );
+
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain('Usage: bun scripts/docs-reference-check/main.ts');
 });
 
 test('--built-package is rejected as an unknown option', () => {
-  const result = Bun.spawnSync(['bun', 'scripts/docs-reference-check/main.ts', '--built-package', PAGES], {
-    cwd: REPO,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  const result = Bun.spawnSync(
+    ['bun', 'scripts/docs-reference-check/main.ts', '--built-package', PAGES],
+    {
+      cwd: REPO,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    }
+  );
+
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain('Unknown option');
   expect(result.stderr.toString()).toContain('Usage: bun scripts/docs-reference-check/main.ts');
@@ -469,6 +519,7 @@ test(
       compilerOptions: { types: ['composio-reference-check-missing-types'] },
     });
     const program = result.violations.filter(violation => violation.rule === 'program');
+
     expect(program).toHaveLength(1);
     expect(program[0]).toMatchObject({ page: null, line: null });
     expect(program[0]?.message).toContain('composio-reference-check-missing-types');
@@ -480,6 +531,7 @@ test(
   'a run that checks no fences fails and names the directory',
   async () => {
     const result = await check(NO_FENCES);
+
     expect(result.checked).toBe(0);
     expect(result.violations).toHaveLength(1);
     expect(result.violations[0]).toMatchObject({ page: null, line: null, rule: 'program' });
@@ -492,6 +544,7 @@ test(
   'violations name page, line, class, method and message, in text and in --json',
   async () => {
     const page = `${REPORT}/webhook-endpoints.mdx`;
+
     const run = async (...args: string[]) => {
       const child = Bun.spawn(['bun', 'scripts/docs-reference-check/main.ts', ...args, REPORT], {
         cwd: REPO,
@@ -502,8 +555,10 @@ test(
         new Response(child.stdout).text(),
         child.exited,
       ]);
+
       return { stdout, exitCode };
     };
+
     const [text, json] = await Promise.all([run(), run('--json')]);
     const line = await lineOf(page, 'composio.webhookEndpoints.list()');
     const reasonLine = await lineOf(page, 'nocheck=');
@@ -553,14 +608,17 @@ describe('the SDK reference drift workflow', () => {
     on: { push: Record<string, unknown>; pull_request: Record<string, unknown> };
     jobs: { drift: { name: string; steps: Step[] } };
   };
+
   const workflow = async () =>
     Bun.YAML.parse(
       await Bun.file(`${REPO}/.github/workflows/docs-sdk-reference-drift.yml`).text()
     ) as Workflow;
+
   const scopeStep = (steps: Step[]) => steps.find(step => step.id === 'scope');
 
   test('reports on every pull request and uses one scope step for push and pull_request', async () => {
     const { on, jobs } = await workflow();
+
     expect(jobs.drift.name).toBe('SDK reference drift');
     // A path filter would leave the required check pending forever on unrelated PRs.
     expect(on.pull_request).not.toHaveProperty('paths');
@@ -572,7 +630,9 @@ describe('the SDK reference drift workflow', () => {
     const { jobs } = await workflow();
     const steps = jobs.drift.steps;
     const after = steps.slice(steps.findIndex(step => step.id === 'scope') + 1);
+
     expect(after.length).toBeGreaterThan(0);
+
     for (const step of after) expect(step.if).toBe("steps.scope.outputs.affected == 'true'");
   });
 
@@ -582,12 +642,15 @@ describe('the SDK reference drift workflow', () => {
       const { jobs } = await workflow();
       const run = scopeStep(jobs.drift.steps)?.run ?? '';
       const repo = await mkdtemp(join(tmpdir(), 'drift-scope-'));
+
       const git = (...args: string[]) =>
         Bun.spawnSync(['git', '-C', repo, ...args], { stderr: 'pipe' });
+
       const write = async (path: string, text: string) => {
         await mkdir(join(repo, path, '..'), { recursive: true });
         await writeFile(join(repo, path), text);
       };
+
       const decide = async (path: string, eventName: 'pull_request' | 'push' = 'pull_request') => {
         git('checkout', '-q', '-B', 'base', 'main');
         git('checkout', '-q', '-B', 'pr');
@@ -596,6 +659,7 @@ describe('the SDK reference drift workflow', () => {
         git('commit', '-q', '-m', 'change');
         const base = git('rev-parse', 'main').stdout.toString().trim();
         const output = `${repo}.output`;
+
         await writeFile(output, '');
         // The workflow fetches the base from origin; here the base commit is already local.
         const script = run.replace(/git fetch --no-tags --depth=1 origin "\$BASE_SHA"/, 'true');
@@ -609,9 +673,11 @@ describe('the SDK reference drift workflow', () => {
             GITHUB_OUTPUT: output,
           },
         });
+
         expect(result.exitCode).toBe(0);
         return (await Bun.file(output).text()).trim();
       };
+
       try {
         git('init', '-q', '-b', 'main');
         git('config', 'user.email', 'test@example.com');

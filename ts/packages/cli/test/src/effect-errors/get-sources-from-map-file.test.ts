@@ -24,6 +24,7 @@ const makeSourceMapFixture = (
     const generatedFile = path.join(directory, 'app.js');
 
     yield* fs.writeFileString(`${generatedFile}.map`, mapContents);
+
     if (options.sourceContents !== undefined) {
       yield* fs.writeFileString(path.join(directory, 'app.ts'), options.sourceContents);
     }
@@ -80,6 +81,7 @@ describe('getSourcesFromMapFile', () => {
           names: [],
           mappings: '!',
         } satisfies RawSourceMap;
+
         expect(() =>
           new SourceMapConsumer(invalidSourceMap).originalPositionFor({
             line: 1,
@@ -129,6 +131,7 @@ describe('getSourcesFromMapFile', () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-sourcemap-' });
         const generatedFile = path.join(directory, 'app.js');
+
         yield* fs.makeDirectory(`${generatedFile}.map`);
         const location = locationFor(generatedFile);
 
@@ -207,6 +210,7 @@ describe('getSourcesFromMapFile', () => {
           directory: workingDirectory,
         });
         const primary = new Error('primary diagnostic');
+
         primary.stack = `Error: primary diagnostic\n    at ${generatedFile}:1:0`;
 
         const captured = yield* captureErrors(Cause.die(primary));
@@ -246,6 +250,7 @@ describe('getSourcesFromMapFile', () => {
           directory: workingDirectory,
         });
         const primary = new Error('primary diagnostic');
+
         primary.stack = `Error: primary diagnostic\n    at ${generatedFile}:1:0`;
 
         const captured = yield* captureErrors(Cause.die(primary));
@@ -281,6 +286,7 @@ describe('getSourcesFromMapFile', () => {
         // directly; a deleted file must degrade rather than abort.
         const missingSource = path.join(directory, 'missing.ts');
         const primary = new Error('primary diagnostic');
+
         primary.stack = `Error: primary diagnostic\n    at ${missingSource}:1:0`;
 
         const captured = yield* captureErrors(Cause.die(primary));

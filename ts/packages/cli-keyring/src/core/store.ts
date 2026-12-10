@@ -99,6 +99,7 @@ export function getDefaultStore(): CredentialStore {
   if (defaultStore === null) {
     throw new KeyringError({ kind: 'NoDefaultStore' });
   }
+
   return defaultStore;
 }
 

@@ -17,6 +17,7 @@ type ParsedOrigin = { origin: string } | { error: ComposioMCPDestinationError };
  */
 const parseOrigin = (url: string, role: OriginRole): ParsedOrigin => {
   let parsed: URL;
+
   try {
     parsed = new URL(url);
   } catch (_error) {
@@ -26,6 +27,7 @@ const parseOrigin = (url: string, role: OriginRole): ParsedOrigin => {
       }),
     };
   }
+
   if (parsed.origin === 'null') {
     return {
       error: new ComposioMCPDestinationError(`The ${role} has an opaque origin`, {
@@ -33,6 +35,7 @@ const parseOrigin = (url: string, role: OriginRole): ParsedOrigin => {
       }),
     };
   }
+
   return { origin: parsed.origin };
 };
 
@@ -45,16 +48,21 @@ const destinationRejection = (
   mcpUrl: string
 ): ComposioMCPDestinationError | undefined => {
   const api = parseOrigin(apiBaseURL, 'API base URL');
+
   if ('error' in api) {
     return api.error;
   }
+
   const mcp = parseOrigin(mcpUrl, 'MCP URL');
+
   if ('error' in mcp) {
     return mcp.error;
   }
+
   if (mcp.origin === api.origin) {
     return undefined;
   }
+
   return new ComposioMCPDestinationError(
     `The session MCP endpoint origin ${mcp.origin} does not match the API origin ${api.origin}; the session credential was not attached`,
     { meta: { mcpOrigin: mcp.origin, apiOrigin: api.origin } }
@@ -112,10 +120,12 @@ export type MCPServerConfigInput = {
  */
 export const buildMCPServerConfig = (input: MCPServerConfigInput): ToolRouterMCPServerConfig => {
   const rejection = destinationRejection(input.apiBaseURL, input.url);
+
   if (rejection) {
     if (input.mcpRequested) {
       throw rejection;
     }
+
     logger.warn(
       `${rejection.message}. session.mcp.headers was left empty; pass \`mcp: true\` to make this an error`
     );
@@ -123,9 +133,11 @@ export const buildMCPServerConfig = (input: MCPServerConfigInput): ToolRouterMCP
   }
 
   const headers = resolveCredentialHeaders(input);
+
   if (input.orgId) {
     headers[ORG_ID_HEADER] = input.orgId;
   }
+
   if (input.projectId) {
     headers[PROJECT_ID_HEADER] = input.projectId;
   }

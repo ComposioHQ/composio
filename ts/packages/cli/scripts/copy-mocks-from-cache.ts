@@ -19,9 +19,7 @@ export function copyMocksFromCache() {
   return Effect.gen(function* () {
     const fs = yield* FileSystem;
     const defaultMocksDir = path.join(process.cwd(), 'test', '__mocks__');
-
     const cacheDir = yield* setupCacheDir;
-
     const mocksDir = yield* Config.String('COMPOSIO_MOCKS_DIR').pipe(
       Config.withDefault(defaultMocksDir)
     );

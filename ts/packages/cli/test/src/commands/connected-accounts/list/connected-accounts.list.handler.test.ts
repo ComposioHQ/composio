@@ -95,6 +95,7 @@ const listTest = (fixture: ListFixture = {}) => {
   const resources = mockConnectedAccountResources(
     resolveConnectedAccountsTestData({ items: [...(fixture.accounts ?? ACCOUNTS)] })
   );
+
   const clientFor = (scope: MockRequestScope): ComposioClientShape =>
     // The shadows answer only the fields the handler reads, as in `test-layer.ts`.
     ({
@@ -161,6 +162,7 @@ const listTest = (fixture: ListFixture = {}) => {
       })
     )
   );
+
   return { layer, outputs, requests };
 };
 
@@ -179,6 +181,7 @@ const allLines = MockConsole.getLines({ stripAnsi: true });
 describe('runConnectedAccountsList', () => {
   it.effect('[Given] no filters [Then] lists the directory project without filters', () => {
     const { layer, requests } = listTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsList(params());
 
@@ -195,6 +198,7 @@ describe('runConnectedAccountsList', () => {
     '[Given] --toolkits, --status and the shared --user-id [Then] sends each as a filter',
     () => {
       const { layer, requests } = listTest({ userId: Option.some('default') });
+
       return Effect.gen(function* () {
         yield* runConnectedAccountsList(
           params({ toolkits: Option.some('gmail, slack'), status: Option.some('ACTIVE') })
@@ -214,10 +218,12 @@ describe('runConnectedAccountsList', () => {
 
   it.effect('lists an account when the API omits its user ID', () => {
     const { layer, outputs } = listTest({ accounts: [account()] });
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsList(params());
 
       const [items] = outputs.map(output => JSON.parse(output));
+
       expect(items).toHaveLength(1);
       expect(items[0]).not.toHaveProperty('user_id');
       expect(yield* allLines).toContain(viewDetailsHint('con_gmail_active'));
@@ -229,6 +235,7 @@ describe('runConnectedAccountsList', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] --limit $limit [Then] requests $expected accounts', ({ limit, expected }) => {
     const { layer, requests } = listTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsList(params({ limit }));
 
@@ -238,6 +245,7 @@ describe('runConnectedAccountsList', () => {
 
   it.effect('[Given] the shared --project-name [Then] lists that developer project', () => {
     const { layer, requests } = listTest({ projectName: Option.some('named') });
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsList(params());
 
@@ -249,6 +257,7 @@ describe('runConnectedAccountsList', () => {
 
   it.effect('[Given] accounts [Then] prints them as JSON on stdout and hints at `info`', () => {
     const { layer, outputs } = listTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsList(params());
 
@@ -279,6 +288,7 @@ describe('runConnectedAccountsList', () => {
         ],
       ]);
       const lines = yield* allLines;
+
       expect(lines.some(line => line.startsWith('Listing 2 of 2 connected accounts'))).toBe(true);
       expect(lines).toContain(viewDetailsHint('con_gmail_active'));
     }).pipe(Effect.provide(layer));
@@ -309,6 +319,7 @@ describe('runConnectedAccountsList', () => {
     '[Given] an empty page and $given [Then] warns about the first filter and prints no data',
     ({ fixture, flags, expected }) => {
       const { layer, outputs } = listTest({ ...fixture, accounts: [] });
+
       return Effect.gen(function* () {
         yield* runConnectedAccountsList(params(flags));
 
@@ -324,6 +335,7 @@ describe('runConnectedAccountsList', () => {
       const { layer, outputs } = listTest({
         rawListResponse: { items: { pages: 2 }, total_items: 3 },
       });
+
       return Effect.gen(function* () {
         const error = yield* runConnectedAccountsList(params()).pipe(Effect.flip);
 

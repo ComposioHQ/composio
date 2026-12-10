@@ -14,9 +14,11 @@ describe('CLI bootstrap', () => {
   it('a bare login-required group reports login or prints help', () =>
     tempy.temporaryDirectoryTask(home => {
       const loggedOut = runHook(home, ['connections']);
+
       expect(loggedOut.status).toBe(1);
       expect(loggedOut.stderr).toContain('Please run `composio login`');
       const loggedIn = runHook(home, ['connections'], '', { COMPOSIO_USER_API_KEY: 'uak_test' });
+
       expect(loggedIn.status).toBe(0);
       expect(loggedIn.stdout + loggedIn.stderr).toContain('composio connections <subcommand>');
     }));
@@ -32,7 +34,6 @@ describe('CLI bootstrap', () => {
         installId: 'install_test',
       })
     ).toString('base64url');
-
     const result = spawnSync(
       'bun',
       ['run', 'src/bin.ts', '__analytics-worker', encodedPayload, '--telemetry-debug'],
@@ -60,6 +61,7 @@ describe('CLI backend of a stored login', () => {
   /** A cache dir holding a stored login issued by `baseURL`. */
   const storedLogin = (baseURL: string) => {
     const configDirectory = tempy.temporaryDirectory();
+
     fs.writeFileSync(
       path.join(configDirectory, 'user_data.json'),
       JSON.stringify({ api_key: 'uak_stored', base_url: baseURL, web_url: null, org_id: 'org_1' })
@@ -76,6 +78,7 @@ describe('CLI backend of a stored login', () => {
       COMPOSIO_USER_API_KEY: _apiKey,
       ...host
     } = process.env;
+
     return {
       ...host,
       CI: '1',
@@ -89,19 +92,21 @@ describe('CLI backend of a stored login', () => {
 
   it('warns on stderr only when an env var sends the stored key to another backend', () => {
     const configDirectory = storedLogin(STAGING_BASE_URL);
+
     const run = (args: ReadonlyArray<string>, env: Record<string, string> = {}) =>
       spawnSync('bun', ['run', 'src/bin.ts', ...args], {
         cwd: process.cwd(),
         encoding: 'utf8',
         env: cliEnv(configDirectory, env),
       });
-    const mismatched = { COMPOSIO_BASE_URL: 'http://127.0.0.1:9' };
 
+    const mismatched = { COMPOSIO_BASE_URL: 'http://127.0.0.1:9' };
     const result = run(['version'], mismatched);
 
     expect(result.status).toBe(0);
     const warning =
       'COMPOSIO_BASE_URL sends your stored API key to http://127.0.0.1:9, but it was issued by https://staging-backend.composio.dev.';
+
     expect(result.stderr.split(warning)).toHaveLength(2);
     expect(result.stdout).not.toContain('COMPOSIO_BASE_URL');
 
@@ -112,6 +117,7 @@ describe('CLI backend of a stored login', () => {
 
   it('sends requests to the stored backend and explains a rejected key', async () => {
     const requests: Array<{ url?: string; key?: string | string[] }> = [];
+
     await withHttpServer(
       (req, res) => {
         requests.push({ url: req.url, key: req.headers['x-user-api-key'] });
@@ -133,6 +139,7 @@ describe('CLI backend of a stored login', () => {
           cwd: process.cwd(),
           env: cliEnv(configDirectory),
         });
+
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', chunk => (stdout += String(chunk)));
@@ -174,14 +181,17 @@ const dashboardReply = (response: Record<string, unknown>) => ({
 const fakeComposio = (req: IncomingMessage, res: ServerResponse) => {
   const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
   const chunks: Array<Buffer> = [];
+
   req.on('data', (chunk: Buffer) => chunks.push(chunk));
   req.on('end', () => {
     if (pathname.startsWith('/api/cli/trpc/')) {
       const { json } = decodeDashboardRequest(Buffer.concat(chunks).toString('utf8'));
       const slug = json.tool_slug ?? json.slug;
+
       if (slug === 'HACKERNEWS_GET_FRONTPAGE') {
         return sendJson(res, 200, dashboardReply({ result_type: 'completed', data: { ok: 1 } }));
       }
+
       if (slug === 'HACKERNEWS_GET_USER' || slug === 'COMPOSIO_SEARCH_TOOLS') {
         return sendJson(
           res,
@@ -189,8 +199,10 @@ const fakeComposio = (req: IncomingMessage, res: ServerResponse) => {
           dashboardReply({ result_type: 'failed', data: {}, error: 'User not found' })
         );
       }
+
       return sendJson(res, 503, { error: { message: 'Service unavailable' } });
     }
+
     if (pathname.endsWith('/org/consumer/project/resolve')) {
       return sendJson(res, 200, {
         org_id: 'org_test',
@@ -200,7 +212,9 @@ const fakeComposio = (req: IncomingMessage, res: ServerResponse) => {
         consumer_user_id: 'consumer-user-test',
       });
     }
+
     const toolSlug = /^\/api\/v3\.1\/tools\/([A-Z_]+)$/u.exec(pathname)?.[1];
+
     if (toolSlug !== undefined) {
       return sendJson(res, 200, {
         slug: toolSlug,
@@ -212,9 +226,11 @@ const fakeComposio = (req: IncomingMessage, res: ServerResponse) => {
         tags: [],
       });
     }
+
     if (pathname.endsWith('/toolkits') || pathname.endsWith('/connected_accounts')) {
       return sendJson(res, 200, { items: [], next_cursor: null, total_pages: 1, current_page: 1 });
     }
+
     return sendJson(res, 404, { error: { message: `Not found: ${pathname}` } });
   });
 };
@@ -234,6 +250,7 @@ const runCliAgainst = (
   } = {}
 ) => {
   const configDirectory = tempy.temporaryDirectory();
+
   options.seed?.(configDirectory);
   fs.writeFileSync(
     path.join(configDirectory, 'user_data.json'),
@@ -251,6 +268,7 @@ const runCliAgainst = (
     COMPOSIO_ENVIRONMENT: _environment,
     ...host
   } = process.env;
+
   // Asynchronous: the fake server answers from this process's event loop.
   return new Promise<{ status: number | null; stdout: string; stderr: string }>(
     (resolve, reject) => {
@@ -267,6 +285,7 @@ const runCliAgainst = (
           ...options.env,
         },
       });
+
       let stdout = '';
       let stderr = '';
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
@@ -276,6 +295,7 @@ const runCliAgainst = (
         child.kill('SIGKILL');
         reject(new Error(`CLI did not exit within ${CLI_DEADLINE_MS}ms\nstderr:\n${stderr}`));
       }, CLI_DEADLINE_MS);
+
       child.once('error', error => {
         clearTimeout(deadline);
         reject(error);
@@ -599,6 +619,7 @@ describe('local file uploads', () => {
   const fakeUploadBackend =
     (presignRequests: Array<unknown>) => (req: IncomingMessage, res: ServerResponse) => {
       const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+
       if (/^\/api\/v3(\.1)?\/tools\/CANVA_CREATE_DESIGN_IMPORT_JOB$/u.test(pathname)) {
         return sendJson(res, 200, {
           slug: 'CANVA_CREATE_DESIGN_IMPORT_JOB',
@@ -617,8 +638,10 @@ describe('local file uploads', () => {
           tags: [],
         });
       }
+
       if (pathname.endsWith('/files/upload/request')) {
         const chunks: Array<Buffer> = [];
+
         req.on('data', (chunk: Buffer) => chunks.push(chunk));
         req.on('end', () => {
           presignRequests.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
@@ -626,6 +649,7 @@ describe('local file uploads', () => {
         });
         return;
       }
+
       fakeComposio(req, res);
     };
 
@@ -634,6 +658,7 @@ describe('local file uploads', () => {
     const cwd = fs.realpathSync(tempy.temporaryDirectory());
     const tmpdir = fs.realpathSync(tempy.temporaryDirectory());
     const staging = fs.mkdtempSync(path.join(tmpdir, 'composio-run-staged-'));
+
     return { cwd, tmpdir, staging };
   };
 
@@ -644,7 +669,9 @@ describe('local file uploads', () => {
     directories = uploadDirectories()
   ) => {
     const metadataFile = path.join(directories.staging, 'files.json');
+
     if (stagedFiles) fs.writeFileSync(metadataFile, JSON.stringify(stagedFiles));
+
     try {
       return await runCliAgainst(
         baseUrl,
@@ -706,8 +733,10 @@ describe('local file uploads', () => {
       // A path the caller names lives in the working directory; a File `composio run` staged
       // lives in its staging directory.
       const file = path.join(staged ? directories.staging : directories.cwd, onDisk);
+
       fs.writeFileSync(file, 'PK fake pptx');
       const presignRequests: Array<unknown> = [];
+
       return withHttpServer(fakeUploadBackend(presignRequests), async baseUrl => {
         await uploadWith(baseUrl, file, staged && { [file]: staged }, directories);
 
@@ -721,8 +750,10 @@ describe('local file uploads', () => {
 
   it('[Given] a `.env` path staged under a harmless name [Then] the denylist still refuses it', () => {
     const file = path.join(tempy.temporaryDirectory(), '.env');
+
     fs.writeFileSync(file, 'SECRET=value');
     const presignRequests: Array<unknown> = [];
+
     return withHttpServer(fakeUploadBackend(presignRequests), async baseUrl => {
       const result = await uploadWith(baseUrl, file, {
         [file]: { name: 'deck.pptx', mimetype: PPTX },
@@ -741,8 +772,10 @@ describe('local file uploads', () => {
     '[Given] $name [Then] it is refused before the presigned-URL request',
     ({ staged }) => {
       const file = path.join(tempy.temporaryDirectory(), 'deck.pptx');
+
       fs.writeFileSync(file, 'PK fake pptx');
       const presignRequests: Array<unknown> = [];
+
       return withHttpServer(fakeUploadBackend(presignRequests), async baseUrl => {
         const directories = uploadDirectories();
         const result = await uploadWith(
@@ -754,6 +787,7 @@ describe('local file uploads', () => {
 
         expect(result.status).toBe(1);
         const output = `${result.stdout}${result.stderr}`;
+
         expect(output).toContain('Refusing to upload');
         expect(output).toContain(directories.cwd);
         expect(presignRequests).toEqual([]);
@@ -776,6 +810,7 @@ describe('signals', () => {
       () => child?.kill(signal),
       async baseUrl => {
         const configDirectory = tempy.temporaryDirectory();
+
         fs.writeFileSync(
           path.join(configDirectory, 'user_data.json'),
           JSON.stringify({ api_key: 'uak_test', base_url: baseUrl, web_url: baseUrl, org_id: null })
@@ -797,12 +832,14 @@ describe('signals', () => {
           },
           stdio: 'ignore',
         });
+
         child = spawned;
         ended = await new Promise((resolve, reject) => {
           const deadline = setTimeout(() => {
             spawned.kill('SIGKILL');
             reject(new Error(`CLI did not exit within ${CLI_DEADLINE_MS}ms after ${signal}`));
           }, CLI_DEADLINE_MS);
+
           spawned.once('close', (code, endSignal) => {
             clearTimeout(deadline);
             resolve({ code, signal: endSignal });

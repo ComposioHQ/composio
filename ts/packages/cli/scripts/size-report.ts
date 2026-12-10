@@ -100,18 +100,22 @@ const parseOptions = (args: ReadonlyArray<string>): Options => {
         : [hostTarget];
   const targets = targetNames.map(name => {
     const target = RELEASE_TARGETS.find(({ bunTarget }) => bunTarget === name);
+
     if (target === undefined) {
       throw new Error(
         `Unknown target ${name}. Valid targets: ${RELEASE_TARGETS.map(({ bunTarget }) => bunTarget).join(', ')}`
       );
     }
+
     return target;
   });
+
   if (targets.length === 0) {
     throw new Error(
       `No release target for this host (${process.platform}-${process.arch}); pass --target.`
     );
   }
+
   return {
     targets,
     release: values['no-release']
@@ -125,9 +129,12 @@ const parseOptions = (args: ReadonlyArray<string>): Options => {
 
 const sizeOf = async (target: string): Promise<number> => {
   const info = await stat(target);
+
   if (!info.isDirectory()) return info.size;
+
   const entries = await readdir(target);
   const sizes = await Promise.all(entries.map(entry => sizeOf(path.join(target, entry))));
+
   return sizes.reduce((total, size) => total + size, 0);
 };
 
@@ -160,11 +167,13 @@ const archiveSizes = async (
 ): Promise<{ readonly zipBytes: number; readonly tarXzBytes: number }> => {
   const stagingDir = path.join(workDir, `stage-${artifact}`);
   const nestedDir = path.join(stagingDir, artifact);
+
   await $`mkdir -p ${nestedDir}`.quiet();
   await $`cp ${executable} ${path.join(nestedDir, archiveExecutableName(artifact))}`.quiet();
   await $`cp -R ${companionsDir}/. ${nestedDir}`.quiet();
   const zipPath = path.join(workDir, `${artifact}.zip`);
   const tarXzPath = path.join(workDir, `${artifact}.tar.xz`);
+
   await $`zip -q -r ${zipPath} ${artifact}`.cwd(stagingDir).quiet();
   await $`tar -cf - ${artifact} | xz -9e -T0 > ${tarXzPath}`.cwd(stagingDir).quiet();
   return { zipBytes: await sizeOf(zipPath), tarXzBytes: await sizeOf(tarXzPath) };
@@ -208,20 +217,22 @@ const markdownTable = (reports: ReadonlyArray<TargetReport>, releaseTag: string 
 export function sizeReport(options: Options) {
   return Effect.gen(function* () {
     const workDir = yield* Effect.promise(() => mkdtemp(path.join(os.tmpdir(), 'composio-size-')));
+
     yield* Effect.addFinalizer(() =>
       Effect.promise(() => rm(workDir, { recursive: true, force: true }))
     );
 
     const floorEntry = path.join(workDir, 'floor.ts');
+
     yield* Effect.promise(() => writeFile(floorEntry, 'console.log(process.argv.length);\n'));
 
     const companionsDir = path.join(workDir, 'companions');
+
     yield* buildCompanionModules(companionsDir);
     const companionBytes = yield* Effect.promise(() => sizeOf(companionsDir));
-
     const release = yield* releaseAssets(options.release);
-
     const reports: TargetReport[] = [];
+
     for (const { bunTarget, artifact } of options.targets) {
       yield* Console.error(`Measuring ${artifact}...`);
       // Bun appends `.exe` to Windows executables; name them so the paths match.
@@ -237,6 +248,7 @@ export function sizeReport(options: Options) {
       const archives = yield* Effect.promise(() =>
         archiveSizes(workDir, artifact, executable, companionsDir)
       );
+
       reports.push({
         artifact,
         floorBytes,

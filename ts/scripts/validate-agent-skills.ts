@@ -69,6 +69,7 @@ const noxSessions = new Set(
 
 for (const match of makefile.matchAll(/\bnox\s+-s\s+([A-Za-z0-9_]+)/g)) {
   const session = match[1];
+
   if (!noxSessions.has(session)) {
     fail(`python/Makefile calls missing nox session "${session}"`);
   }
@@ -77,24 +78,29 @@ for (const match of makefile.matchAll(/\bnox\s+-s\s+([A-Za-z0-9_]+)/g)) {
 const frontmatterSchema = z.object({ name: z.string(), description: z.string() });
 const parseFrontmatter = (content: string, relativePath: string) => {
   const match = content.match(/^---\n([\s\S]*?)\n---\n?/);
+
   if (!match) {
     fail(`${relativePath}: missing YAML frontmatter`);
     return null;
   }
 
   const data: Record<string, string> = {};
+
   for (const line of match[1].split('\n')) {
     const keyMatch = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+
     if (!keyMatch) {
       fail(`${relativePath}: unsupported frontmatter line "${line}"`);
       continue;
     }
+
     data[keyMatch[1]] = keyMatch[2].replace(/^"(.*)"$/, '$1').trim();
   }
 
   const keys = Object.keys(data).sort();
   const allowed = ['description', 'name'];
   const extra = keys.filter(key => !allowed.includes(key));
+
   if (extra.length > 0) {
     fail(`${relativePath}: frontmatter has unsupported keys ${extra.join(', ')}`);
   }
@@ -106,6 +112,7 @@ const parseFrontmatter = (content: string, relativePath: string) => {
   }
 
   const parsed = frontmatterSchema.safeParse(data);
+
   return parsed.success ? { data: parsed.data } : null;
 };
 
@@ -121,8 +128,8 @@ if (!fs.existsSync(skillsRoot)) {
   fail('.agents/skills does not exist');
 } else {
   const actualSkills = [...skillDirNames].sort();
-
   const expected = [...expectedSkills].sort();
+
   if (actualSkills.join('\n') !== expected.join('\n')) {
     fail(
       `.agents/skills taxonomy mismatch.\nExpected:\n${expected.join('\n')}\nActual:\n${actualSkills.join('\n')}`
@@ -141,6 +148,7 @@ if (!fs.existsSync(skillsRoot)) {
 
     const content = fs.readFileSync(skillMd, 'utf8');
     const parsed = parseFrontmatter(content, relativeSkillMd);
+
     if (!parsed) {
       continue;
     }
@@ -162,11 +170,13 @@ if (!fs.existsSync(skillsRoot)) {
     }
 
     const lineCount = content.split('\n').length;
+
     if (lineCount > 80) {
       fail(`${relativeSkillMd}: SKILL.md should stay short; found ${lineCount} lines`);
     }
 
     const referencesDir = path.join(skillDir, 'references');
+
     if (!fs.existsSync(referencesDir)) {
       fail(`${skillName}: missing references directory`);
       continue;
@@ -176,6 +186,7 @@ if (!fs.existsSync(skillsRoot)) {
     const referenceFiles = referenceEntries.filter(
       entry => entry.isFile() && entry.name.endsWith('.md')
     );
+
     if (referenceFiles.length === 0) {
       fail(`${skillName}: references directory must contain markdown files`);
     }
@@ -184,6 +195,7 @@ if (!fs.existsSync(skillsRoot)) {
       if (entry.isDirectory()) {
         fail(`${skillName}: references must be first-level files, found directory ${entry.name}`);
       }
+
       if (entry.isFile() && !entry.name.endsWith('.md')) {
         fail(`${skillName}: reference ${entry.name} must be markdown`);
       }
@@ -191,6 +203,7 @@ if (!fs.existsSync(skillsRoot)) {
 
     for (const reference of referenceFiles) {
       const marker = `references/${reference.name}`;
+
       if (!content.includes(marker)) {
         fail(`${relativeSkillMd}: does not link ${marker}`);
       }
@@ -199,14 +212,17 @@ if (!fs.existsSync(skillsRoot)) {
 }
 
 const claudeSkills = path.join(repoRoot, '.claude/skills');
+
 if (!fs.existsSync(claudeSkills)) {
   fail('.claude/skills is missing');
 } else {
   const stat = fs.lstatSync(claudeSkills);
+
   if (!stat.isSymbolicLink()) {
     fail('.claude/skills must be a symlink to .agents/skills');
   } else {
     const linkTarget = fs.readlinkSync(claudeSkills);
+
     if (linkTarget !== '../.agents/skills') {
       fail(`.claude/skills points to ${linkTarget}, expected ../.agents/skills`);
     }
@@ -288,6 +304,7 @@ const stalePatterns = [
 
 const walk = (dir: string): void => {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
+
   for (const entry of entries) {
     const absolutePath = path.join(dir, entry.name);
     const relativePath = path.relative(repoRoot, absolutePath);
@@ -296,6 +313,7 @@ const walk = (dir: string): void => {
       if (ignoredDirs.has(entry.name)) {
         continue;
       }
+
       walk(absolutePath);
       continue;
     }
@@ -309,6 +327,7 @@ const walk = (dir: string): void => {
     }
 
     const text = fs.readFileSync(absolutePath, 'utf8');
+
     for (const pattern of stalePatterns) {
       if (text.includes(pattern)) {
         fail(`${relativePath}: stale guidance reference "${pattern}"`);
@@ -327,10 +346,13 @@ const validatePnpmCommands = (relativePath: string, text: string) => {
 
   for (const line of commandLines) {
     const match = line.match(/^pnpm(?:\s+run)?\s+([^\s`]+)/);
+
     if (!match) {
       continue;
     }
+
     const command = match[1];
+
     if (
       command.startsWith('-') ||
       command === 'install' ||
@@ -340,6 +362,7 @@ const validatePnpmCommands = (relativePath: string, text: string) => {
     ) {
       continue;
     }
+
     if (!rootScripts.has(command)) {
       fail(`${relativePath}: pnpm command "${command}" is not a root package.json script`);
     }
@@ -354,10 +377,13 @@ const validateBunRunCommands = (relativePath: string, text: string) => {
 
   for (const line of commandLines) {
     const match = line.match(/^bun\s+run\s+([^\s`]+)/);
+
     if (!match) {
       continue;
     }
+
     const command = match[1];
+
     if (!docsScripts.has(command) && !rootScripts.has(command)) {
       fail(
         `${relativePath}: bun run command "${command}" is not a root or docs package.json script`
@@ -374,10 +400,13 @@ const validateMakeCommands = (relativePath: string, text: string) => {
 
   for (const line of commandLines) {
     const match = line.match(/^make\s+([A-Za-z0-9_-]+)/);
+
     if (!match) {
       continue;
     }
+
     const command = match[1];
+
     if (!makeTargets.has(command)) {
       fail(`${relativePath}: make target "${command}" is not in python/Makefile`);
     }
@@ -392,10 +421,13 @@ const validateNoxCommands = (relativePath: string, text: string) => {
 
   for (const line of commandLines) {
     const match = line.match(/^nox\s+-s\s+([A-Za-z0-9_]+)/);
+
     if (!match) {
       continue;
     }
+
     const command = match[1];
+
     if (!noxSessions.has(command)) {
       fail(`${relativePath}: nox session "${command}" is not in python/noxfile.py`);
     }
@@ -408,9 +440,11 @@ const commandFiles = [
   ...skillDirNames.flatMap(skillName => {
     const skillDir = path.join(skillsRoot, skillName);
     const files: string[] = [];
+
     const collect = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const absolutePath = path.join(dir, entry.name);
+
         if (entry.isDirectory()) {
           collect(absolutePath);
         } else if (entry.isFile() && entry.name.endsWith('.md')) {
@@ -418,6 +452,7 @@ const commandFiles = [
         }
       }
     };
+
     collect(skillDir);
     return files;
   }),
@@ -429,8 +464,10 @@ for (const absolutePath of commandFiles) {
   if (!fs.existsSync(absolutePath)) {
     continue;
   }
+
   const relativePath = path.relative(repoRoot, absolutePath);
   const text = fs.readFileSync(absolutePath, 'utf8');
+
   validatePnpmCommands(relativePath, text);
   validateBunRunCommands(relativePath, text);
   validateMakeCommands(relativePath, text);

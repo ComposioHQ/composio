@@ -14,15 +14,18 @@ export const readTarXzFiles = async (compressed: Uint8Array, root: string) => {
       controller.close();
     },
   });
+
   let bytes = 0;
   const tar = new XzReadableStream(input).pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         bytes += chunk.byteLength;
+
         if (bytes > MAX_TAR_BYTES) {
           controller.error(new Error('Decompressed release archive exceeds 256 MiB'));
           return;
         }
+
         controller.enqueue(chunk);
       },
     })
@@ -31,8 +34,10 @@ export const readTarXzFiles = async (compressed: Uint8Array, root: string) => {
   // mode bits. The caller writes only regular files under the staging directory.
   const archive = new Bun.Archive(await new Response(tar).arrayBuffer());
   const files = await archive.files();
+
   for (const name of files.keys()) {
     const parts = name.split('/');
+
     if (
       parts.length < 2 ||
       parts[0] !== root ||
@@ -41,5 +46,6 @@ export const readTarXzFiles = async (compressed: Uint8Array, root: string) => {
       throw new Error(`Invalid release archive path: ${name}`);
     }
   }
+
   return files;
 };

@@ -42,7 +42,6 @@ const RELEASE_TAG = process.env.RELEASE_TAG?.trim();
 export function packageBinaries() {
   return Effect.gen(function* () {
     const entries = yield* Effect.tryPromise(() => readdir(BINARIES_DIR));
-
     const binaries = RELEASE_TARGETS.map(({ artifact }) => artifact).filter(artifact =>
       entries.includes(compiledBinaryFileName(artifact))
     );
@@ -57,9 +56,11 @@ export function packageBinaries() {
     // are written straight into each archive and exist nowhere else.
     const liveCompanionRelativePaths =
       yield* collectExpectedRunCompanionAssetRelativePaths(COMPANIONS_DIR);
+
     for (const relativePath of liveCompanionRelativePaths) {
       const companionPath = path.join(COMPANIONS_DIR, relativePath);
       const exists = yield* Effect.tryPromise(() => Bun.file(companionPath).exists());
+
       if (!exists) {
         yield* Console.error(
           `Missing companion module ${companionPath}. Run build:binary:all before packaging.`
@@ -83,7 +84,6 @@ export function packageBinaries() {
       const tarPath = binary.startsWith('composio-windows-')
         ? undefined
         : path.join(BINARIES_DIR, `${binary}.tar.xz`);
-
       // Create nested directory structure: <artifact>/<binary-name>
       const tempDir = path.join(BINARIES_DIR, `_pkg_${binary}`);
       const nestedDir = path.join(tempDir, binary);
@@ -93,29 +93,39 @@ export function packageBinaries() {
         await $`rm -rf ${tempDir}`.quiet();
         await $`mkdir -p ${nestedDir}`.quiet();
         await $`cp ${binaryPath} ${path.join(nestedDir, archiveExecutableName(binary))}`.quiet();
+
         for (const { relativePath, kind } of companionEntries) {
           const destinationPath = path.join(nestedDir, relativePath);
+
           await $`mkdir -p ${path.dirname(destinationPath)}`.quiet();
+
           if (kind === 'placeholder') {
             await writeFile(destinationPath, '');
             continue;
           }
+
           await $`cp ${path.join(COMPANIONS_DIR, relativePath)} ${destinationPath}`.quiet();
         }
+
         await writeFile(path.join(nestedDir, RELEASE_MANIFEST_FILENAME), releaseManifest, 'utf8');
+
         if (RELEASE_TAG) {
           await writeFile(path.join(nestedDir, 'release-tag.txt'), `${RELEASE_TAG}\n`, 'utf8');
         }
+
         await $`zip -r ${path.resolve(zipPath)} ${binary}`.cwd(tempDir).quiet();
+
         if (tarPath) {
           await $`tar -cJf ${path.resolve(tarPath)} ${binary}`.cwd(tempDir).quiet();
         }
+
         await $`rm -rf ${tempDir}`.quiet();
       });
 
       for (const archive of tarPath ? [zipPath, tarPath] : [zipPath]) {
         const archiveStat = yield* Effect.tryPromise(() => stat(archive));
         const sizeMiB = (archiveStat.size / (1024 * 1024)).toFixed(1);
+
         yield* Console.log(`  ${path.basename(archive)} (${sizeMiB} MiB)`);
       }
     }

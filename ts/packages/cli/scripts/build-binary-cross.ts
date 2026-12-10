@@ -21,6 +21,7 @@ function parseTarget(): ReleaseTarget {
   const targetIdx = process.argv.indexOf('--target');
   const requested = targetIdx === -1 ? undefined : process.argv[targetIdx + 1];
   const target = RELEASE_TARGETS.find(({ bunTarget }) => bunTarget === requested);
+
   if (!target) {
     process.stderr.write(
       requested
@@ -32,6 +33,7 @@ function parseTarget(): ReleaseTarget {
     );
     process.exit(1);
   }
+
   return target;
 }
 

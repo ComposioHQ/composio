@@ -16,9 +16,9 @@ export const semverComparator = (
   Effect.gen(function* () {
     // Remove known release tag prefixes before semver comparison.
     const stripPrefix = (version: string) => version.replace(/^(@composio\/cli@|v|cli@)/, '');
+
     const v1 = stripPrefix(version1);
     const v2 = stripPrefix(version2);
-
     /**
      * Comparison result of `semver.compare(clean1, clean2)`.
      *
@@ -35,6 +35,7 @@ export const semverComparator = (
           message: `Failed to compare versions: ${version1} vs ${version2}`,
         }),
     });
+
     yield* Effect.logDebug(`Comparing versions: ${version1} vs ${version2} -> ${comparison}`);
 
     return comparison;

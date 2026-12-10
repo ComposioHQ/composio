@@ -67,6 +67,7 @@ const sendJson = (res: ServerResponse, statusCode: number, body: unknown): void 
 
 const userApiKeyOf = (req: IncomingMessage): string | undefined => {
   const header = req.headers['x-user-api-key'];
+
   return Array.isArray(header) ? header[0] : header;
 };
 
@@ -77,11 +78,11 @@ export async function startMockWhoamiServer(options?: {
   const host = options?.host ?? '0.0.0.0';
   const port = options?.port ?? 0;
   const requests: string[] = [];
-
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
     const method = req.method ?? 'GET';
     const userApiKey = userApiKeyOf(req);
+
     requests.push(`${method} ${url.pathname} ${userApiKey ?? '(no user API key)'}`);
 
     if (method === 'POST' && url.pathname === '/api/v3/cli/analytics') {
@@ -116,6 +117,7 @@ export async function startMockWhoamiServer(options?: {
   });
 
   const address = server.address();
+
   if (address === null || typeof address === 'string') {
     throw new Error('Failed to bind mock whoami server to a TCP port');
   }
@@ -127,6 +129,7 @@ export async function startMockWhoamiServer(options?: {
           reject(error);
           return;
         }
+
         resolve();
       });
     });

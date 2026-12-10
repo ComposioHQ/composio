@@ -16,6 +16,7 @@ const options = {
   webhookSecret: WEBHOOK_SECRET,
   identify: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
+
     return identity ? { userId: identity.subject } : null;
   },
 } satisfies ComposioConvexOptions;
@@ -60,9 +61,12 @@ export const runAgentTool = internalActionGeneric({
       ...(args.maxOutputChars !== undefined && { maxOutputChars: args.maxOutputChars }),
     });
     const tool = tools[args.toolSlug];
+
     if (!tool) throw new Error(`Missing tool ${args.toolSlug}`);
+
     const output = await tool.execute(args.input);
     const pending = pendingCalls[0];
+
     return {
       toolNames: Object.keys(tools).sort(),
       schemaJson: JSON.stringify(tool.inputSchema.jsonSchema),
@@ -80,6 +84,7 @@ export const executeDirect = internalActionGeneric({
   args: { toolSlug: v.string(), userId: v.string(), arguments: v.any() },
   handler: async (ctx, args) => {
     const result = await composio.executeTool(ctx, args);
+
     return { ...result, data: JSON.stringify(result.data) };
   },
 });

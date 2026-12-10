@@ -189,6 +189,7 @@ describe('CLI: composio tools info', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['tools', 'info', 'GMAIL_SEND_EMAIL']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

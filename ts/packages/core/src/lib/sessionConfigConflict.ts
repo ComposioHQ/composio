@@ -12,6 +12,7 @@ export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, fields: stri
   if (fields.length === 0) {
     return;
   }
+
   ctx.addIssue({
     code: z.ZodIssueCode.custom,
     message: `experimental.sessionConfigId cannot be combined with ${fields.join(', ')}. A saved Session config sets the session's toolkit, tool and tag access; remove ${fields.length === 1 ? 'that field' : 'those fields'} or sessionConfigId`,
@@ -30,14 +31,18 @@ export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(
   input: unknown
 ): z.output<TSchema> => {
   const result = schema.safeParse(input);
+
   if (result.success) {
     return result.data;
   }
+
   const isConflict = result.error.issues.some(
     issue => issue.code === z.ZodIssueCode.custom && issue.params?.[SESSION_CONFIG_CONFLICT_MARKER]
   );
+
   if (isConflict) {
     throw new ValidationError('Invalid session config', { cause: result.error });
   }
+
   throw result.error;
 };

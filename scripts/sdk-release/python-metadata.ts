@@ -49,6 +49,7 @@ export const withCoreRequirement = (
   const requirement = pythonCoreRequirement(coreVersion);
   const array =
     /(\b(install_requires|dependencies)\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])/g;
+
   return contents.replace(
     array,
     (match, prefix: string, name: string, entries: string, suffix: string) =>
@@ -76,9 +77,11 @@ const providerDirectories = (cwd: string) =>
     const candidates = entries
       .toSorted((a, b) => a.localeCompare(b))
       .map(entry => `${PROVIDERS_DIRECTORY}/${entry}`);
+
     return yield* Effect.filter(candidates, directory =>
       Effect.gen(function* () {
         const info = yield* fs.stat(path.resolve(cwd, directory));
+
         return (
           info.type === 'Directory' &&
           (yield* fs.exists(path.resolve(cwd, directory, 'pyproject.toml')))
@@ -93,14 +96,17 @@ const readPackage = (cwd: string, directory: string) =>
     const project = yield* parsePyProject(
       yield* readFile(path.resolve(cwd, directory, 'pyproject.toml'))
     );
+
     if (hasSetupMirror(directory)) {
       const setupPath = `${directory}/setup.py`;
       const setup = yield* readFile(path.resolve(cwd, setupPath));
+
       yield* ensure(
         mirroredVersion(setup, SETUP_VERSION) === project.project.version,
         `Python version mirror mismatch in ${setupPath}`
       );
     }
+
     return {
       name: project.project.name.toLowerCase().replace(/[-_.]+/g, '-'),
       version: project.project.version,
@@ -116,6 +122,7 @@ export const discoverPythonPackages = (cwd: string) =>
       concurrency: 'unbounded',
     });
     const runtime = yield* readFile(path.resolve(cwd, RUNTIME_VERSION_PATH));
+
     yield* ensure(
       mirroredVersion(runtime, RUNTIME_VERSION) === packages[0].version,
       `Python version mirror mismatch in ${RUNTIME_VERSION_PATH}`
@@ -132,6 +139,7 @@ export const publishedPythonPackages = (cwd: string, scope: 'train' | 'core') =>
 /** The wheel and sdist the build makes for one package version, named as PyPI serves them. */
 export const pythonDistributionNames = (name: string, version: string) => {
   const prefix = `${name.replaceAll('-', '_')}-${version}`;
+
   return [`${prefix}-py3-none-any.whl`, `${prefix}.tar.gz`];
 };
 
@@ -149,12 +157,14 @@ const editVersion = (
 ) =>
   Effect.gen(function* () {
     const contents = yield* readFile(absolutePath);
+
     yield* ensure(pattern.test(contents), missing);
     const versioned = withVersion(contents, pattern, version);
     const updated =
       coreVersion === undefined
         ? versioned
         : withCoreRequirement(versioned, 'install_requires', coreVersion);
+
     return updated === contents
       ? undefined
       : ({ path: absolutePath, contents: updated } satisfies Edit);
@@ -173,6 +183,7 @@ const editPyProject = (
       ? withCoreRequirement(versioned, 'dependencies', coreVersion)
       : versioned;
     const project = yield* parsePyProject(updated);
+
     yield* ensure(
       project.project.version === version,
       `Cannot update Python project version in ${directory}/pyproject.toml`
@@ -207,6 +218,7 @@ export const synchronizePythonMetadata = (
     // providers require is the version this release gives the core package.
     const coreVersion = version;
     const edits: Array<Edit | undefined> = [];
+
     for (const pkg of packages) {
       edits.push(
         yield* editPyProject(
@@ -216,6 +228,7 @@ export const synchronizePythonMetadata = (
           coreVersion
         )
       );
+
       if (hasSetupMirror(pkg.directory))
         edits.push(
           yield* editVersion(
@@ -227,6 +240,7 @@ export const synchronizePythonMetadata = (
           )
         );
     }
+
     edits.push(
       yield* editVersion(
         path.resolve(cwd, RUNTIME_VERSION_PATH),
@@ -236,9 +250,12 @@ export const synchronizePythonMetadata = (
       )
     );
     const changed = edits.filter(edit => edit !== undefined);
+
     yield* Effect.forEach(changed, edit => writeFile(edit.path, edit.contents), { discard: true });
     const changedPaths = changed.map(edit => path.relative(cwd, edit.path));
+
     if (options.updateLockfile === false) return changedPaths;
+
     yield* lockWorkspace(cwd);
     return [...changedPaths, 'uv.lock'];
   });

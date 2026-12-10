@@ -30,6 +30,7 @@ const capturingTest = () => {
         outputs.push({ data, force: options?.force ?? false });
       }),
   });
+
   return { outputs, layer: TestLive({ terminalUI }) };
 };
 

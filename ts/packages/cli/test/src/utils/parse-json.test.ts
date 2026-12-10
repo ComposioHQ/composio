@@ -37,6 +37,7 @@ describe('parseJsonRecord', () => {
 
   it('does not execute code embedded in the input', () => {
     const globals = globalThis as { __pwned?: boolean };
+
     delete globals.__pwned;
 
     expect(parseError('(globalThis.__pwned = true, {})')).toBeInstanceOf(JsonParsingError);

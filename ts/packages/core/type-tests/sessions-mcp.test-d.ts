@@ -14,6 +14,7 @@ declare const composio: Composio;
 async function createGating(): Promise<void> {
   // Default: no `{ mcp: true }` → `session.mcp` is NOT in the type.
   const session = await composio.create('user_123');
+
   // @ts-expect-error mcp is hidden from the type unless `{ mcp: true }` is passed
   void session.mcp;
 
@@ -23,16 +24,19 @@ async function createGating(): Promise<void> {
   // Opt-in: `{ mcp: true }` → `session.mcp` is surfaced.
   const mcpSession = await composio.create('user_123', { mcp: true });
   const _url: string = mcpSession.mcp.url;
+
   void _url;
 }
 
 async function useGating(): Promise<void> {
   const session = await composio.use('session_123');
+
   // @ts-expect-error mcp is hidden from the type unless `{ mcp: true }` is passed
   void session.mcp;
 
   const mcpSession = await composio.use('session_123', { mcp: true });
   const _url: string = mcpSession.mcp.url;
+
   void _url;
 }
 
@@ -41,6 +45,7 @@ async function useGating(): Promise<void> {
 // The `{ mcp: true }` overload refactor previously dropped this from `create()`.
 async function requestOptionsArg(): Promise<void> {
   const ctrl = new AbortController();
+
   await composio.create('user_123', { toolkits: ['gmail'] }, { signal: ctrl.signal });
   await composio.create('user_123', { mcp: true }, { signal: ctrl.signal });
   await composio.sessions.create('user_123', undefined, { signal: ctrl.signal });
@@ -55,6 +60,7 @@ async function requestOptionsArg(): Promise<void> {
 // string.
 async function updateContract(): Promise<void> {
   const session = await composio.use('session_123');
+
   await session.update({
     toolkits: [],
     manageConnections: { callbackUrl: null },
@@ -75,6 +81,7 @@ async function updateContract(): Promise<void> {
 // `authorize()` accepts the `experimental` block for SHARED connections (#4286).
 async function authorizeExperimental(): Promise<void> {
   const session = await composio.create('user_123');
+
   await session.authorize('slackbot', { experimental: { accountType: 'SHARED' } });
 }
 

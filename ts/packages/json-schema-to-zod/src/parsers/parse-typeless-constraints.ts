@@ -37,9 +37,11 @@ export const parseTypelessConstraints = (
         : typeof value === 'number'
           ? numberSchema
           : undefined;
+
     if (applicable === undefined) return;
 
     const result = backend.run(applicable, value);
+
     if (!result.success) {
       issues.forward(result.failure);
     }

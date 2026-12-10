@@ -56,6 +56,7 @@ catalog:
   # link. 1.53.0 is the newest release that still bundles for workerd.
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
+  '@oxlint/plugins': 1.96.0
   '@types/bun': ^1.4.5
   '@xstate/effect': 1.0.0-beta.4
   ai: 7.1.0
@@ -127,6 +128,13 @@ minimumReleaseAgeExclude:
   # version only. Remove after 2026-12-03 18:50 UTC, once it clears the cutoff.
   - knotkit@0.1.0
 
+packageExtensions:
+  # Stylistic uses Oxlint's rule context. eslint-utils uses ESLint only in its types.
+  '@eslint-community/eslint-utils@4.10.1':
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+
 peerDependencyRules:
   allowedVersions:
     typescript: '^6.0.0 || ^7.0.0'
@@ -161,6 +169,8 @@ patchedDependencies:
   'typedoc@0.28.20': patches/typedoc@0.28.20.patch
 
 overrides:
+  # The upstream rules use the same plugin API as the SDK's Oxlint.
+  'oxlint-plugin-anti-slop>@oxlint/plugins': 'catalog:'
   # temporary: GHSA-ghv9-86vm-4v8m, then GHSA-w3gc-668g-rf8f raised the patched
   # floor to 7.1.1; 7.1.2 also fixes a batch-file regression. Every dependent
   # accepts the patched 7.x line. Drop when its lockfile resolution is >=7.1.2

@@ -82,12 +82,14 @@ const libSystem = dlopen(LIBSYSTEM, {
 
 function dlopenRaw(path: string): bigint {
   const handle = libSystem.symbols.dlopen(cstr(path), RTLD_NOW);
+
   if (handle === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error(`dlopen(${path}) failed`),
     });
   }
+
   return handle;
 }
 
@@ -100,12 +102,14 @@ function dlopenRaw(path: string): bigint {
  */
 function dlsymCFConstant(handle: bigint, name: string): bigint {
   const addr = libSystem.symbols.dlsym(handle, cstr(name));
+
   if (addr === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error(`dlsym(${name}) failed`),
     });
   }
+
   // read.ptr wants a number address — the storage address from dlsym
   // is a real heap address (never tagged), so it fits in a number.
   // The VALUE we read back, however, may be a tagged pointer, so we
@@ -125,6 +129,7 @@ function read64(address: number): bigint {
   // ArrayBuffer view without copying. We use it for read-only access
   // to an 8-byte window, then pull the BigInt out via DataView.
   const ab = toArrayBuffer(address as unknown as never, 0, 8);
+
   return new DataView(ab).getBigUint64(0, true);
 }
 
@@ -237,12 +242,14 @@ const K = {
  */
 function addressOfSymbol(handle: bigint, name: string): bigint {
   const addr = libSystem.symbols.dlsym(handle, cstr(name));
+
   if (addr === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error(`dlsym(${name}) failed`),
     });
   }
+
   return addr;
 }
 
@@ -280,13 +287,16 @@ function osStatusToError(status: number, operation: string): KeyringError {
   if (status === errSecItemNotFound) {
     return new KeyringError({ kind: 'NoEntry' });
   }
+
   const message = osStatusMessage(status) ?? `${operation} failed with OSStatus ${status}`;
+
   if (NO_STORAGE_ACCESS_STATUSES.has(status)) {
     return new KeyringError({
       kind: 'NoStorageAccess',
       cause: new Error(message),
     });
   }
+
   return new KeyringError({
     kind: 'PlatformFailure',
     cause: new Error(`${operation}: ${message}`),
@@ -295,7 +305,9 @@ function osStatusToError(status: number, operation: string): KeyringError {
 
 function osStatusMessage(status: number): string | null {
   const cfString = sec.symbols.SecCopyErrorMessageString(status, 0n);
+
   if (cfString === 0n) return null;
+
   try {
     return cfStringToJs(cfString);
   } finally {
@@ -318,6 +330,7 @@ class CFPool {
   /** Push a CFTypeRef into the pool and return it unchanged for chaining. */
   retain(ref: bigint): bigint {
     if (ref !== 0n) this.refs.push(ref);
+
     return ref;
   }
 
@@ -326,6 +339,7 @@ class CFPool {
     for (let i = this.refs.length - 1; i >= 0; i--) {
       cf.symbols.CFRelease(this.refs[i]!);
     }
+
     this.refs.length = 0;
   }
 }
@@ -340,12 +354,14 @@ function cfStringFromJs(pool: CFPool, s: string): bigint {
     kCFStringEncodingUTF8,
     false
   );
+
   if (ref === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error('CFStringCreateWithBytes returned NULL'),
     });
   }
+
   return pool.retain(ref);
 }
 
@@ -358,27 +374,35 @@ function cfStringToJs(cfString: bigint): string {
     BigInt(buf.byteLength),
     kCFStringEncodingUTF8
   );
+
   if (!ok) return '<unrepresentable>';
+
   const end = buf.indexOf(0);
+
   return textDecoder.decode(buf.subarray(0, end === -1 ? buf.byteLength : end));
 }
 
 /** Extract raw bytes from a CFData. */
 function cfDataToBytes(cfData: bigint): Uint8Array {
   const length = Number(cf.symbols.CFDataGetLength(cfData));
+
   if (length === 0) return new Uint8Array();
+
   const bytePtr = cf.symbols.CFDataGetBytePtr(cfData);
+
   if (bytePtr === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error('CFDataGetBytePtr returned NULL'),
     });
   }
+
   // CFData storage is a real heap pointer (never tagged), so the
   // BigInt value fits in JS safe integer range and we can hand it to
   // toArrayBuffer via Number. Copy into JS-owned memory so we don't
   // retain the CFData longer than necessary.
   const view = new Uint8Array(toArrayBuffer(Number(bytePtr) as unknown as never, 0, length));
+
   return new Uint8Array(view);
 }
 
@@ -390,12 +414,14 @@ function cfMutableDict(pool: CFPool): bigint {
     K.kCFTypeDictionaryKeyCallBacks,
     K.kCFTypeDictionaryValueCallBacks
   );
+
   if (dict === 0n) {
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error('CFDictionaryCreateMutable returned NULL'),
     });
   }
+
   return pool.retain(dict);
 }
 
@@ -415,6 +441,7 @@ function validateSpecifier(service: string, user: string): void {
       reason: 'service must be a non-empty string',
     });
   }
+
   if (user.length === 0) {
     throw new KeyringError({
       kind: 'Invalid',
@@ -422,6 +449,7 @@ function validateSpecifier(service: string, user: string): void {
       reason: 'user must be a non-empty string',
     });
   }
+
   if (service.includes('\0') || user.includes('\0')) {
     throw new KeyringError({
       kind: 'Invalid',
@@ -450,6 +478,7 @@ export class MacOSSecurityFFIStore implements CredentialStore {
     modifiers: EntryModifiers
   ): Promise<void> {
     validateSpecifier(service, user);
+
     if (modifiers.keychain !== undefined && modifiers.keychain !== 'User') {
       throw new KeyringError({
         kind: 'NotSupportedByStore',
@@ -514,6 +543,7 @@ export class MacOSSecurityFFIStore implements CredentialStore {
     ];
 
     let result;
+
     try {
       result = await runCommand({ command: SECURITY_BIN, args });
     } catch (err) {
@@ -523,6 +553,7 @@ export class MacOSSecurityFFIStore implements CredentialStore {
     if (result.code === 0) return;
 
     const stderr = bytesToUtf8(result.stderr).trim();
+
     throw new KeyringError({
       kind: 'PlatformFailure',
       cause: new Error(stderr || `security add-generic-password failed with exit ${result.code}`),
@@ -531,6 +562,7 @@ export class MacOSSecurityFFIStore implements CredentialStore {
 
   async getSecret(service: string, user: string, modifiers: EntryModifiers): Promise<Uint8Array> {
     validateSpecifier(service, user);
+
     if (modifiers.keychain !== undefined && modifiers.keychain !== 'User') {
       throw new KeyringError({
         kind: 'NotSupportedByStore',
@@ -539,8 +571,10 @@ export class MacOSSecurityFFIStore implements CredentialStore {
     }
 
     const pool = new CFPool();
+
     try {
       const query = cfMutableDict(pool);
+
       cfDictSet(query, K.kSecClass, K.kSecClassGenericPassword);
       cfDictSet(query, K.kSecAttrService, cfStringFromJs(pool, service));
       cfDictSet(query, K.kSecAttrAccount, cfStringFromJs(pool, user));
@@ -551,15 +585,20 @@ export class MacOSSecurityFFIStore implements CredentialStore {
       // kSecReturnData=true, kSecMatchLimit=One) into the 8-byte slot.
       const resultOut = new Uint8Array(8);
       const status = sec.symbols.SecItemCopyMatching(query, BigInt(ptr(resultOut)));
+
       if (status !== errSecSuccess) {
         throw osStatusToError(status, 'SecItemCopyMatching');
       }
+
       const cfData = new DataView(resultOut.buffer).getBigUint64(0, true);
+
       if (cfData === 0n) {
         throw new KeyringError({ kind: 'NoEntry' });
       }
+
       try {
         const encoded = cfDataToBytes(cfData);
+
         // Legacy-item compatibility: if this entry was written by a
         // pre-base64 version of the FFI backend, the bytes won't have
         // the `b64:` prefix. `decodeSecret` throws in that case; we
@@ -581,6 +620,7 @@ export class MacOSSecurityFFIStore implements CredentialStore {
 
   async deleteCredential(service: string, user: string, modifiers: EntryModifiers): Promise<void> {
     validateSpecifier(service, user);
+
     if (modifiers.keychain !== undefined && modifiers.keychain !== 'User') {
       throw new KeyringError({
         kind: 'NotSupportedByStore',
@@ -589,13 +629,16 @@ export class MacOSSecurityFFIStore implements CredentialStore {
     }
 
     const pool = new CFPool();
+
     try {
       const query = cfMutableDict(pool);
+
       cfDictSet(query, K.kSecClass, K.kSecClassGenericPassword);
       cfDictSet(query, K.kSecAttrService, cfStringFromJs(pool, service));
       cfDictSet(query, K.kSecAttrAccount, cfStringFromJs(pool, user));
 
       const status = sec.symbols.SecItemDelete(query);
+
       if (status !== errSecSuccess) {
         throw osStatusToError(status, 'SecItemDelete');
       }

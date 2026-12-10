@@ -8,6 +8,7 @@ import type { Toolkits, ToolkitDetailed } from 'src/models/toolkits';
 
 const versionHistory = Array.from({ length: 25 }, (_, index) => {
   const suffix = String(index + 1).padStart(2, '0');
+
   return `20260101_${suffix}`;
 });
 
@@ -109,6 +110,7 @@ describe('CLI: composio dev toolkits version', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'toolkits', 'version', 'gmail']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

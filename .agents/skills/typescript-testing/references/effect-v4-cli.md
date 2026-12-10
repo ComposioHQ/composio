@@ -12,6 +12,8 @@ repo-local `effect-v4` skill.
 
 - `it.effect` is the default tester. It runs inside `Effect.scoped` automatically, so a v3-style
   `it.scoped` is unnecessary — the Bun adapter supplies a scope for each Effect test.
+- Pass `Effect.fnUntraced(function* () { ... })` directly to `it.effect` or `it.live` for a
+  generator-based test callback.
 - `it.live` runs against the real (non-`TestClock`) environment. Reach for it only when the code
   under test sleeps outside Effect's clock; a retry, timeout, or `Effect.sleep` inside the code
   under test is driven on `it.effect` by forking the effect, looping `Effect.yieldNow` and `TestClock.adjust`
@@ -27,8 +29,9 @@ import { cli, pkg, TestLive, MockConsole } from 'test/__utils__';
 
 describe('CLI: composio', () => {
   layer(TestLive())(it => {
-    it.effect("[Given] no arguments [Then] prints composio's version from package.json", () =>
-      Effect.gen(function* () {
+    it.effect(
+      "[Given] no arguments [Then] prints composio's version from package.json",
+      Effect.fnUntraced(function* () {
         yield* cli(['version']);
         const lines = yield* MockConsole.getLines();
         expect(lines.join('\n')).toContain(pkg.version);
@@ -36,11 +39,14 @@ describe('CLI: composio', () => {
     );
   });
 
-  const testConfigProvider = ConfigProvider.fromEnvRecord({ DEBUG_OVERRIDE_VERSION: '1.2.3-test' });
+  const testConfigProvider = ConfigProvider.fromEnv({
+    env: { DEBUG_OVERRIDE_VERSION: '1.2.3-test' },
+  });
 
   layer(TestLive({ baseConfigProvider: testConfigProvider }))('with config override', it => {
-    it.effect('[Given] `DEBUG_OVERRIDE_VERSION` env var [Then] prints overridden version', () =>
-      Effect.gen(function* () {
+    it.effect(
+      '[Given] `DEBUG_OVERRIDE_VERSION` env var [Then] prints overridden version',
+      Effect.fnUntraced(function* () {
         yield* cli(['version']);
         const lines = yield* MockConsole.getLines();
         expect(lines.join('\n')).toContain('1.2.3-test');

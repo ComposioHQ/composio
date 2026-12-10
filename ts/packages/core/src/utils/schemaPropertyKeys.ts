@@ -129,10 +129,12 @@ const newAliasLocation = (draft: AliasLocation['draft'] = '7'): AliasLocation =>
 });
 const childAliasLocation = (parent: AliasLocation, key: string): AliasLocation => {
   let child = parent.children.get(key);
+
   if (!child) {
     child = newAliasLocation(parent.draft);
     parent.children.set(key, child);
   }
+
   return child;
 };
 
@@ -149,7 +151,9 @@ function sanitizeSubschema(
   if (!isPlainObject(value)) {
     return { node: value, mapping: null };
   }
+
   const { node, mapping } = sanitizeNode(value, policy, depth + 1, location);
+
   return { node, mapping: mappingHasRenames(mapping) ? mapping : null };
 }
 
@@ -162,7 +166,9 @@ function sanitizeTuple(
 ): { nodes: unknown[]; mappings: (KeyMapping | null)[] | undefined } {
   const nodes: unknown[] = [];
   const mappings: (KeyMapping | null)[] = [];
+
   let anyRenamed = false;
+
   for (const [index, entry] of entries.entries()) {
     const { node, mapping } = sanitizeSubschema(
       entry,
@@ -170,10 +176,13 @@ function sanitizeTuple(
       depth,
       childAliasLocation(location, `item:${index}`)
     );
+
     nodes.push(node);
     mappings.push(mapping);
+
     if (mapping) anyRenamed = true;
   }
+
   return { nodes, mappings: anyRenamed ? mappings : undefined };
 }
 
@@ -189,14 +198,18 @@ function sanitizeSchemaMap(
   draft: AliasLocation['draft']
 ): Record<string, unknown> {
   const out: Record<string, unknown> = Object.create(null);
+
   for (const [key, value] of Object.entries(map)) {
     const sanitized = sanitizeSubschema(value, policy, depth, newAliasLocation(draft));
+
     if (sanitized.mapping)
       throw new Error(
         `Cannot restore aliases inside a schema map entry ${JSON.stringify(key)}; dereference or rename the schema first`
       );
+
     out[key] = sanitized.node;
   }
+
   return out;
 }
 
@@ -205,20 +218,25 @@ function mergeMappingInto(target: KeyMapping, source: KeyMapping): void {
   for (const [alias, original] of Object.entries(source.renames)) {
     target.renames[alias] = original;
   }
+
   for (const [key, childSource] of Object.entries(source.children)) {
     const existing = target.children[key];
+
     if (existing) {
       mergeMappingInto(existing, childSource);
     } else {
       target.children[key] = childSource;
     }
   }
+
   if (source.items !== undefined) {
     if (target.items === undefined) target.items = source.items;
     else if (Array.isArray(target.items) && Array.isArray(source.items)) {
       for (const [index, item] of source.items.entries()) {
         if (!item) continue;
+
         const previous = target.items[index];
+
         if (previous) mergeMappingInto(previous, item);
         else target.items[index] = item;
       }
@@ -228,6 +246,7 @@ function mergeMappingInto(target: KeyMapping, source: KeyMapping): void {
       throw new Error('Cannot restore aliases shared by positional and uniform array schemas');
     }
   }
+
   if (source.restItems !== undefined) {
     if (target.restItems) mergeMappingInto(target.restItems, source.restItems);
     else target.restItems = source.restItems;
@@ -267,16 +286,16 @@ function sanitizeNode(
   const renames: Record<string, string> = Object.create(null);
   const children: Record<string, KeyMapping> = Object.create(null);
   const mapping: KeyMapping = { renames, children };
-
   const properties = node.properties;
+
   if (isPlainObject(properties)) {
     const newProperties: Record<string, unknown> = Object.create(null);
     const renamedOriginalToSanitized: Record<string, string> = Object.create(null);
-
     // Reserve all already-valid keys up front so they keep their exact names and
     // sanitized aliases are generated around them (a valid `dollar_top` must not
     // be clobbered by a sanitized `$top`).
     const taken = new Set<string>();
+
     for (const key of Object.keys(properties)) {
       if (policy.isValidKey(key)) {
         taken.add(key);
@@ -285,13 +304,16 @@ function sanitizeNode(
 
     for (const [key, rawValue] of Object.entries(properties)) {
       const safeKey = policy.isValidKey(key) ? key : policy.aliasKey(key, taken);
+
       taken.add(safeKey);
       const previous = location.bindings.get(safeKey);
+
       if (previous !== undefined && previous !== key) {
         throw new Error(
           `Conflicting schema alias ${JSON.stringify(safeKey)} for ${JSON.stringify(previous)} and ${JSON.stringify(key)}`
         );
       }
+
       location.bindings.set(safeKey, key);
 
       const { node: childNode, mapping: childMapping } = sanitizeSubschema(
@@ -300,7 +322,9 @@ function sanitizeNode(
         depth,
         childAliasLocation(location, `property:${safeKey}`)
       );
+
       newProperties[safeKey] = childNode;
+
       if (childMapping) {
         children[safeKey] = childMapping;
       }
@@ -333,8 +357,10 @@ function sanitizeNode(
   // elements through `mapping.items`/`mapping.restItems` — a `properties`-only walk
   // would let illegal keys nested in elements through and still be rejected.
   const itemsSchema = node.items;
+
   let positionalItems: (KeyMapping | null)[] | undefined;
   let uniformItems: KeyMapping | undefined;
+
   if (isPlainObject(itemsSchema)) {
     const { node: childNode, mapping: childMapping } = sanitizeSubschema(
       itemsSchema,
@@ -342,26 +368,33 @@ function sanitizeNode(
       depth,
       childAliasLocation(location, 'item:all')
     );
+
     result.items = childNode;
+
     if (childMapping) {
       uniformItems = childMapping;
     }
   } else if (Array.isArray(itemsSchema)) {
     const { nodes, mappings } = sanitizeTuple(itemsSchema, policy, depth, location);
+
     result.items = nodes;
     positionalItems = mappings;
   }
+
   const prefix =
     isJsonSchemaKeywordActive('prefixItems', location.draft) && Array.isArray(node.prefixItems)
       ? node.prefixItems
       : undefined;
+
   if (prefix) {
     const { nodes, mappings } = sanitizeTuple(prefix, policy, depth, location);
+
     result.prefixItems = nodes;
     // Active `prefixItems` determines positional schemas in 2020-12; array-form
     // `items` belongs to earlier dialects and cannot compete with it.
     positionalItems = mappings;
   }
+
   if (
     !prefix &&
     Array.isArray(itemsSchema) &&
@@ -374,16 +407,21 @@ function sanitizeNode(
       depth,
       childAliasLocation(location, 'item:all')
     );
+
     result.additionalItems = tail.node;
     uniformItems = tail.mapping ?? undefined;
   }
+
   const positionalCount =
     prefix?.length ?? (Array.isArray(itemsSchema) ? itemsSchema.length : undefined);
+
   if (positionalCount !== undefined && uniformItems && !positionalItems) {
     positionalItems = Array.from({ length: positionalCount }, () => null);
   }
+
   if (positionalItems) {
     mapping.items = positionalItems;
+
     // A single `items` schema sitting next to a `prefixItems` tuple describes the
     // elements after the tuple; keep its mapping so they restore positionally.
     if (uniformItems) {
@@ -397,6 +435,7 @@ function sanitizeNode(
   // them are merged into this level (the value has no extra nesting for them).
   for (const keyword of COMPOSITION_SINGLE_KEYWORDS) {
     const sub = node[keyword];
+
     if (isPlainObject(sub)) {
       const { node: childNode, mapping: childMapping } = sanitizeSubschema(
         sub,
@@ -404,14 +443,18 @@ function sanitizeNode(
         depth,
         location
       );
+
       result[keyword] = childNode;
+
       if (childMapping) {
         mergeMappingInto(mapping, childMapping);
       }
     }
   }
+
   for (const keyword of COMPOSITION_LIST_KEYWORDS) {
     const list = node[keyword];
+
     if (Array.isArray(list)) {
       result[keyword] = list.map(entry => {
         const { node: childNode, mapping: childMapping } = sanitizeSubschema(
@@ -420,9 +463,11 @@ function sanitizeNode(
           depth,
           location
         );
+
         if (childMapping) {
           mergeMappingInto(mapping, childMapping);
         }
+
         return childNode;
       });
     }
@@ -432,18 +477,24 @@ function sanitizeNode(
   // is kept (see the keyword lists above for why).
   for (const keyword of REWRITE_ONLY_SINGLE_KEYWORDS) {
     if (!isJsonSchemaKeywordActive(keyword, location.draft)) continue;
+
     const sub = node[keyword];
+
     if (isPlainObject(sub)) {
       const sanitized = sanitizeSubschema(sub, policy, depth, newAliasLocation(location.draft));
+
       if (sanitized.mapping)
         throw new Error(
           `Cannot restore aliases inside ${keyword}; provide a schema with value-addressable property names`
         );
+
       result[keyword] = sanitized.node;
     }
   }
+
   for (const keyword of REWRITE_ONLY_MAP_KEYWORDS) {
     const sub = node[keyword];
+
     if (isPlainObject(sub)) {
       result[keyword] = sanitizeSchemaMap(sub, policy, depth, location.draft);
     }
@@ -467,6 +518,7 @@ export function sanitizeSchemaPropertyKeys<T extends Record<string, unknown>>(
   policy: KeySanitizationPolicy
 ): { schema: T; mapping: KeyMapping } {
   const { node, mapping } = sanitizeNode(schema, policy);
+
   assertAliasConstraints(node, schema, mapping, policy, jsonSchemaDraft(schema));
   return { schema: node as T, mapping };
 }
@@ -481,10 +533,14 @@ function literalChangesUnderAliases(value: unknown, mapping: KeyMapping): boolea
           ? mapping.items[index]
           : mapping.restItems
         : mapping.items;
+
       return itemMapping ? literalChangesUnderAliases(item, itemMapping) : false;
     });
+
   if (!isPlainObject(value)) return false;
+
   const originals = new Set(Object.values(mapping.renames));
+
   return Object.entries(value).some(
     ([key, child]) =>
       originals.has(key) ||
@@ -504,6 +560,7 @@ function assertAliasConstraints(
   closedNamespace = false
 ): void {
   if (!isPlainObject(node)) return;
+
   // Sanitization preserves each node's shape; use its original required names
   // to distinguish authored aliases from required names rewritten above.
   const original = source as Record<string, unknown>;
@@ -513,10 +570,13 @@ function assertAliasConstraints(
   const originalToAlias = new Map<unknown, string>(
     aliases.map(([alias, original]) => [original, alias])
   );
+
   if (Array.isArray(node.required))
     node.required = node.required.map(name => originalToAlias.get(name) ?? name);
+
   const invalidNames = (names: unknown[]) =>
     names.some(name => typeof name === 'string' && !policy.isValidKey(name));
+
   if (
     (isPlainObject(node.properties) && invalidNames(Object.keys(node.properties))) ||
     (Array.isArray(node.required) && invalidNames(node.required))
@@ -525,12 +585,16 @@ function assertAliasConstraints(
       'Cannot alias names inside dependency assertions or undeclared required fields'
     );
   }
+
   closedNamespace ||= node.additionalProperties === false;
+
   const collidesWithAlias = (names: unknown[]) =>
     names.some(name => typeof name === 'string' && Object.hasOwn(mapping.renames, name));
+
   if (Array.isArray(original.required) && collidesWithAlias(original.required)) {
     throw new Error('Cannot alias undeclared required names that collide with an argument alias');
   }
+
   if (aliases.length) {
     if (
       !closedNamespace &&
@@ -540,34 +604,41 @@ function assertAliasConstraints(
         'Cannot alias an open or schema-valued property namespace without ambiguous argument names'
       );
     }
+
     const patterns = isPlainObject(node.patternProperties)
       ? Object.keys(node.patternProperties)
       : [];
+
     for (const [alias, original] of aliases) {
       for (const pattern of patterns) {
         const predicate = jsonSchemaToZod({ type: 'string', pattern });
+
         if (predicate.safeParse(alias).success) {
           throw new Error(
             'Cannot alias a property namespace that admits the alias as an original dynamic key'
           );
         }
+
         if (predicate.safeParse(original).success) {
           throw new Error(
             'Cannot alias without changing propertyNames or patternProperties constraints'
           );
         }
       }
+
       if (node.propertyNames !== undefined) {
         const parsed = NamePredicateSchema.parse(node.propertyNames);
         const predicate = jsonSchemaToZod(
           typeof parsed === 'boolean' ? parsed : Object.fromEntries(Object.entries(parsed))
         );
+
         if (predicate.safeParse(original).success !== predicate.safeParse(alias).success) {
           throw new Error('Cannot alias without changing propertyNames constraints');
         }
       }
     }
   }
+
   if (
     (Object.hasOwn(node, 'const') && literalChangesUnderAliases(node.const, mapping)) ||
     (Array.isArray(node.enum) &&
@@ -577,9 +648,11 @@ function assertAliasConstraints(
       'Cannot alias object-valued const or enum assertions without changing their literal keys'
     );
   }
+
   for (const keyword of [...COMPOSITION_SINGLE_KEYWORDS, ...COMPOSITION_LIST_KEYWORDS]) {
     const children = node[keyword];
     const sourceChildren = original[keyword];
+
     for (const [index, child] of (Array.isArray(children) ? children : [children]).entries()) {
       assertAliasConstraints(
         child,
@@ -591,11 +664,15 @@ function assertAliasConstraints(
       );
     }
   }
+
   for (const keyword of ['dependencies', 'dependentSchemas', 'dependentRequired']) {
     const dependencies = node[keyword];
+
     if (!isJsonSchemaKeywordActive(keyword, draft) || !isPlainObject(dependencies)) continue;
+
     if (invalidNames(Object.keys(dependencies)) || collidesWithAlias(Object.keys(dependencies)))
       throw new Error('Cannot alias schema dependency names');
+
     for (const [key, dependency] of Object.entries(dependencies)) {
       if (Array.isArray(dependency)) {
         if (invalidNames(dependency) || collidesWithAlias(dependency))
@@ -611,6 +688,7 @@ function assertAliasConstraints(
         );
     }
   }
+
   if (isPlainObject(node.properties)) {
     for (const [key, child] of Object.entries(node.properties)) {
       assertAliasConstraints(
@@ -622,12 +700,14 @@ function assertAliasConstraints(
       );
     }
   }
+
   const prefix =
     isJsonSchemaKeywordActive('prefixItems', draft) && Array.isArray(node.prefixItems)
       ? node.prefixItems
       : undefined;
   const tuple = prefix ?? (Array.isArray(node.items) ? node.items : undefined);
   const sourceTuple = (prefix ? original.prefixItems : original.items) as unknown[];
+
   if (tuple)
     tuple.forEach((child, index) =>
       assertAliasConstraints(
@@ -638,8 +718,10 @@ function assertAliasConstraints(
         draft
       )
     );
+
   const rest = prefix ? node.items : tuple ? node.additionalItems : node.items;
   const sourceRest = prefix ? original.items : tuple ? original.additionalItems : original.items;
+
   assertAliasConstraints(
     rest,
     sourceRest,
@@ -667,17 +749,21 @@ export function restoreOriginalKeys(value: unknown, mapping: KeyMapping, depth =
 
   if (Array.isArray(value)) {
     const { items, restItems } = mapping;
+
     if (Array.isArray(items)) {
       return value.map((item, index) => {
         // Elements inside the tuple use their positional mapping; elements past it
         // use the trailing single-`items` rest mapping (2020-12), if any.
         const itemMapping = index < items.length ? items[index] : restItems;
+
         return itemMapping ? restoreOriginalKeys(item, itemMapping, depth + 1) : item;
       });
     }
+
     if (items) {
       return value.map(item => restoreOriginalKeys(item, items, depth + 1));
     }
+
     return value;
   }
 
@@ -686,19 +772,24 @@ export function restoreOriginalKeys(value: unknown, mapping: KeyMapping, depth =
     // member name (`__proto__`, `constructor`, …) is written as a plain own
     // property rather than reparenting the result or hitting an inherited member.
     const restored: Record<string, unknown> = Object.create(null);
+
     for (const [key, val] of Object.entries(value)) {
       // `renames`/`children` are themselves prototype-free (see `sanitizeNode`),
       // so these lookups return `undefined` for non-own keys instead of an
       // inherited function — no spurious rename and no crash on recursion.
       const originalKey = mapping.renames[key] ?? key;
+
       if (Object.hasOwn(restored, originalKey)) {
         throw new Error(`Cannot restore colliding argument keys to ${JSON.stringify(originalKey)}`);
       }
+
       const childMapping = mapping.children[key];
+
       restored[originalKey] = childMapping
         ? restoreOriginalKeys(val, childMapping, depth + 1)
         : val;
     }
+
     return restored;
   }
 

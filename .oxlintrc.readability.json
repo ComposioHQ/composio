@@ -1,0 +1,148 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "jsPlugins": [
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
+    { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" },
+    { "name": "anti-slop", "specifier": "oxlint-plugin-anti-slop" },
+    {
+      "name": "anti-slop-effect",
+      "specifier": "./node_modules/oxlint-plugin-anti-slop/src/effect/index.ts"
+    }
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/.venv/**",
+    "**/.next/**",
+    "**/dist/**",
+    "**/site-packages/**",
+    "docs/**",
+    "ts/vendor/**",
+    "tools/oxlint/vendor/**",
+    "**/generated/**",
+    "**/.generated/**",
+    "**/_generated/**",
+    "**/*.generated.{ts,tsx,mts,cts}",
+    "node_modules/**",
+    "ts/examples/**/dist-worker/**",
+    "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
+    "**/*.js",
+    "**/*.mjs",
+    "**/*.cjs",
+    "**/*.jsx"
+  ],
+  "rules": {
+    "typescript/no-non-null-assertion": "error",
+    "eslint/no-nested-ternary": "error",
+    "typescript/consistent-type-imports": [
+      "error",
+      { "prefer": "type-imports", "fixStyle": "separate-type-imports" }
+    ],
+    "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "stylistic/no-multiple-empty-lines": ["error", { "max": 1 }],
+    "stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "import", "next": "*" },
+      { "blankLine": "any", "prev": "import", "next": "import" },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": [
+          "if",
+          "for",
+          "while",
+          "do",
+          "switch",
+          "try",
+          "function",
+          {
+            "selector": ":matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type='FunctionDeclaration']"
+          }
+        ]
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "if",
+          "for",
+          "while",
+          "do",
+          "switch",
+          "try",
+          "function",
+          {
+            "selector": ":matches(ExportNamedDeclaration, ExportDefaultDeclaration)[declaration.type='FunctionDeclaration']"
+          }
+        ],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": { "selector": "BlockStatement > VariableDeclaration[kind='const']" },
+        "next": "*"
+      },
+      {
+        "blankLine": "never",
+        "prev": { "selector": "BlockStatement > VariableDeclaration[kind='const']" },
+        "next": "const"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": {
+          "selector": "BlockStatement > VariableDeclaration[kind='const']:has(> VariableDeclarator[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/])"
+        }
+      },
+      {
+        "blankLine": "always",
+        "prev": {
+          "selector": "BlockStatement > VariableDeclaration[kind='const']:has(> VariableDeclarator[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/])"
+        },
+        "next": "*"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["ts/packages/cli/src/**/*.{ts,tsx,mts,cts}"],
+      "excludeFiles": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**",
+        "**/__mocks__/**",
+        "**/fixtures/**"
+      ],
+      "rules": {
+        "anti-slop-effect/no-manual-effect-error-tag": "error",
+        "anti-slop-effect/no-manual-tag-comparison": "error",
+        "anti-slop-effect/no-manual-tagged-construction": "error",
+        "anti-slop-effect/no-service-constructor-imports": "error",
+        "anti-slop-effect/prefer-effect-match": "error",
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ConditionalExpression > :matches(YieldExpression.consequent[delegate=true], YieldExpression.alternate[delegate=true], AwaitExpression.consequent, AwaitExpression.alternate)",
+            "message": "Use if/else when a ternary branch directly awaits or yields an Effect."
+          }
+        ]
+      }
+    }
+  ]
+}

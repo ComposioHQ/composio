@@ -69,6 +69,7 @@ const updatedDependencyRange = (range: string, version: string, type: Bump) =>
     const updated = bounded
       ? yield* boundedRange(comparators, version, type)
       : `${['^', '~', '>=', '<=', '>'].find(prefix => value.startsWith(prefix)) ?? ''}${version}`;
+
     return workspace ? `workspace:${updated}` : updated;
   });
 
@@ -77,10 +78,13 @@ const boundedRange = (comparators: ReadonlyArray<semver.Comparator>, version: st
   Effect.gen(function* () {
     const lower = comparators.find(comparator => comparator.operator.startsWith('>'));
     const upper = comparators.find(comparator => comparator.operator.startsWith('<'));
+
     if (!lower || !upper) return yield* fail('Unsupported SDK dependency range');
+
     const upperBound = semver.satisfies(version, upper.value)
       ? upper.value
       : `<${semver.inc(version, type)}`;
+
     return comparators[0] === lower ? `>=${version} ${upperBound}` : `${upperBound} >=${version}`;
   });
 
@@ -106,6 +110,7 @@ const validateManifest = (before: string, after: string, plan: DiffPlan, path: s
     const old = yield* decodeManifest(before);
     const next: Record<string, unknown> = yield* decodeManifest(after);
     const release = plan.releases.find(candidate => candidate.name === old.name);
+
     if (release) {
       yield* ensure(
         old.version === release.oldVersion && next.version === release.newVersion,
@@ -113,17 +118,22 @@ const validateManifest = (before: string, after: string, plan: DiffPlan, path: s
       );
       next.version = old.version;
     }
+
     for (const field of DEPENDENCY_FIELDS) {
       if (old[field] === undefined && next[field] === undefined) continue;
+
       const previous = yield* Schema.decodeUnknownEffect(Dependencies)(old[field]);
       const updated = { ...(yield* Schema.decodeUnknownEffect(Dependencies)(next[field])) };
+
       yield* ensure(
         JSON.stringify(Object.keys(previous).sort()) ===
           JSON.stringify(Object.keys(updated).sort()),
         `Release changes dependency inventory: ${path}`
       );
+
       for (const [name, range] of Object.entries(previous)) {
         if (updated[name] === range) continue;
+
         const dependency = plan.releases.find(candidate => candidate.name === name);
         const dependencyRange = range.replace(/^workspace:/, '');
         const planned =
@@ -134,11 +144,14 @@ const validateManifest = (before: string, after: string, plan: DiffPlan, path: s
           ) &&
           updated[name] ===
             (yield* updatedDependencyRange(range, dependency.newVersion, dependency.type));
+
         yield* ensure(planned, `Unplanned dependency change: ${path} ${name}`);
         updated[name] = range;
       }
+
       next[field] = updated;
     }
+
     yield* ensure(
       JSON.stringify(old) === JSON.stringify(next),
       `Release changes package behavior: ${path}`
@@ -160,17 +173,23 @@ const pythonRelease = (plan: DiffPlan) =>
 const expectedPythonMetadata = (before: string, plan: DiffPlan, path: string) =>
   Effect.gen(function* () {
     const release = pythonRelease(plan);
+
     if (!release) return before;
+
     const { pattern } =
       PYTHON_VERSION_FILES.find(file => path.endsWith(file.suffix)) ?? PYTHON_VERSION_FILES[2];
     const current = before.match(pattern)?.[3];
+
     yield* ensure(
       current === undefined || current === release.oldVersion,
       `Python baseline changed: ${path}`
     );
     const versioned = withVersion(before, pattern, release.newVersion);
+
     if (!path.startsWith('python/providers/')) return versioned;
+
     const field = path.endsWith('/setup.py') ? 'install_requires' : 'dependencies';
+
     return withCoreRequirement(versioned, field, release.newVersion);
   });
 
@@ -183,12 +202,15 @@ const lockedCoreRequirement = (version: string) =>
 const expectedUvLock = (before: string, plan: DiffPlan) =>
   Effect.gen(function* () {
     const release = pythonRelease(plan);
+
     if (!release) return before;
+
     const blocks = before.split('[[package]]');
     const workspaceVersions = blocks
       .filter(block => WORKSPACE_LOCK_SOURCE.test(block))
       .map(block => block.match(LOCK_VERSION)?.[1])
       .filter(version => version !== undefined);
+
     yield* ensure(
       workspaceVersions.every(version => version === release.oldVersion),
       'Python lock baseline changed'
@@ -196,8 +218,11 @@ const expectedUvLock = (before: string, plan: DiffPlan) =>
     return blocks
       .map(block => {
         const workspace = block.match(WORKSPACE_LOCK_SOURCE);
+
         if (!workspace) return block;
+
         const versioned = block.replace(LOCK_VERSION, `version = "${release.newVersion}"`);
+
         return workspace[1]
           ? versioned.replace(
               lockedCoreRequirement(release.oldVersion),
@@ -232,7 +257,9 @@ const plannedVersionMetadata = (
 ) =>
   files.some(file => {
     if (!file.path.endsWith('/package.json') || file.after === null) return false;
+
     const manifest = Schema.decodeUnknownOption(Manifest)(JSON.parse(file.after));
+
     return (
       manifest._tag === 'Some' &&
       manifest.value.name === release.name &&
@@ -250,23 +277,29 @@ const validateReleaseFile = (
 ) =>
   Effect.gen(function* () {
     const { path, before, after } = file;
+
     if (path === BATCH_PATH) return;
+
     yield* ensure(
       !path.includes('..') && !path.startsWith('/') && !path.includes('\\'),
       'Invalid release path'
     );
+
     if (
       outputs.some(output => path === output || (output.endsWith('/') && path.startsWith(output)))
     )
       return;
+
     if (notes.has(path)) {
       const retained = plan.retainedChangesets.find(note => path === `.changeset/${note.id}.md`);
+
       yield* ensure(
         after === (retained ? retainedNote(retained) : null),
         `Selected release note changed: ${path}`
       );
       return;
     }
+
     if (path === 'uv.lock' || path === 'pnpm-lock.yaml') {
       const unchanged =
         before !== null &&
@@ -274,11 +307,14 @@ const validateReleaseFile = (
         (path === 'uv.lock'
           ? (yield* expectedUvLock(before, plan)) === after
           : normalizePnpmContexts(before, plan) === normalizePnpmContexts(after, plan));
+
       yield* ensure(unchanged, `Release changes dependency resolution: ${path}`);
       return;
     }
+
     if (/^(ts\/packages\/.*|python)\/package\.json$/.test(path) && before && after)
       return yield* validateManifest(before, after, plan, path);
+
     if (selected.has(PYTHON_RELEASE_MARKER) && PYTHON_METADATA_PATH.test(path) && before && after) {
       yield* ensure(
         (yield* expectedPythonMetadata(before, plan, path)) === after,
@@ -286,6 +322,7 @@ const validateReleaseFile = (
       );
       return;
     }
+
     return yield* fail(`Not a planned release output: ${path}`);
   });
 
@@ -321,14 +358,17 @@ export const validateReleaseDiff = (
         plannedVersionMetadata(files, release),
         `Missing planned version metadata: ${release.name}`
       );
+
     for (const note of plan.changesets)
       yield* ensure(
         GENERATED_NOTE.test(note.id) ||
           files.some(file => file.path === `.changeset/${note.id}.md`),
         `Selected release note was not consumed: ${note.id}`
       );
+
     const selected = new Set(plan.releases.map(release => release.name));
     const notes = new Set(plan.changesets.map(note => `.changeset/${note.id}.md`));
+
     for (const file of files) yield* validateReleaseFile(file, plan, outputs, notes, selected);
   });
 
@@ -336,9 +376,11 @@ export const validateReleaseDiff = (
 export const releaseOutputs = (cwd: string, batch: ReleaseBatch) =>
   Effect.gen(function* () {
     if (!channelOf(batch).commitsVersions) return [];
+
     const { packages } = yield* fromPromise(() => getPackages(cwd));
     const names = new Set(batch.plan.releases.map(release => release.name));
     const [year, month, day] = batch.date.split('-');
+
     return [
       ...packages
         .filter(pkg => names.has(pkg.packageJson.name))

@@ -9,7 +9,9 @@ import { apply, ApplyInput, authorize, classify, WorkflowRun } from './workflow.
 const COMMANDS = {
   authorize,
   classify,
-  apply: Effect.flatMap(ApplyInput, ({ classification, numbers }) => apply(classification, numbers)),
+  apply: Effect.flatMap(ApplyInput, ({ classification, numbers }) =>
+    apply(classification, numbers)
+  ),
 };
 
 class UsageError extends Schema.TaggedError<UsageError>()('UsageError', {}) {
@@ -22,15 +24,25 @@ const Command = Schema.Literals(['authorize', 'classify', 'apply']);
 
 const GitHubIssues = Layer.unwrap(
   Effect.map(
-    Config.all({ token: Config.String('GITHUB_TOKEN'), repository: Config.String('GITHUB_REPOSITORY') }),
+    Config.all({
+      token: Config.String('GITHUB_TOKEN'),
+      repository: Config.String('GITHUB_REPOSITORY'),
+    }),
     ({ token, repository }) => Issues.layer(repository).pipe(Layer.provide(GitHub.layer(token)))
   )
 );
 
 const main = Effect.gen(function* () {
   const [name] = yield* (yield* Stdio.Stdio).args;
-  const command = yield* Schema.decodeUnknownEffect(Command)(name).pipe(Effect.mapError(() => new UsageError()));
+  const command = yield* Schema.decodeUnknownEffect(Command)(name).pipe(
+    Effect.mapError(() => new UsageError())
+  );
+
   yield* COMMANDS[command];
-}).pipe(Effect.provide(Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer, Plain.layer)));
+}).pipe(
+  Effect.provide(
+    Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer, Plain.layer)
+  )
+);
 
 if (import.meta.main) runScript(main);

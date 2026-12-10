@@ -1,25 +1,35 @@
 ---
 title: Outbound IP addresses
 description: The IP addresses Composio uses to reach connected services, for apps and integrations that only accept requests from trusted IPs.
-keywords: [ip allowlist, trusted ips, outbound ip, egress ip, static ip, ip restrictions, salesforce, gong, firewall]
+keywords: [ip allowlist, trusted ips, outbound ip, egress ip, static ip, ip restrictions, eu region, salesforce, gong, firewall]
 ---
 
 Some services only accept requests from IP addresses you trust, such as a Salesforce connected app with IP restrictions or a Gong OAuth integration with trusted IPs. If you use your own OAuth app or API credentials with one of these services, add Composio's outbound IP addresses to its allowlist.
 
 ## IP addresses
 
-In Composio Cloud, requests to connected services, including OAuth authorization, token refreshes, and tool calls, come from these addresses:
+Requests to connected services, including OAuth authorization, token refreshes, and tool calls, come from the addresses of the Composio Cloud region your organization is in. Each region has its own addresses.
+
+### US region
 
 - `52.72.72.59/32`
 - `54.243.138.89/32`
 - `54.224.131.195/32`
 - `34.233.50.61/32`
 
-Add all four. Requests can come from any of them, so a partial list makes connections fail intermittently.
+### EU region
+
+The [EU region](/docs/deployment/eu-region) sends requests from these addresses in AWS Frankfurt (`eu-central-1`).
+
+- `18.193.12.236/32`
+- `52.59.29.216/32`
+- `63.183.253.249/32`
+
+Add every address for your region. Requests can come from any of them, so a partial list makes connections fail intermittently. If you use the same OAuth app or credentials in both regions, add both lists.
 
 A [BYOC deployment](/docs/deployment/byoc) or a self-hosted installation sends requests from its own network, not from these addresses. Allowlist that network's egress addresses instead.
 
-If the service keeps separate allowlists, such as one for access tokens and one for refresh tokens, add all four addresses to each. Some services take each address as its own range, with the same start and end IP.
+If the service keeps separate allowlists, such as one for access tokens and one for refresh tokens, add every address to each. Some services take each address as its own range, with the same start and end IP.
 
 ## Symptoms of a missing IP
 

@@ -16,6 +16,7 @@ export class Export<Decl extends AnyDeclarationBuilder> implements BasicBuilder 
     if (this.docComment) {
       writer.write(this.docComment);
     }
+
     writer.write('export ').write(this.declaration);
   }
 }

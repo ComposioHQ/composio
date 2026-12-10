@@ -17,6 +17,7 @@ describe('Logger credential redaction', () => {
     });
 
     const output = String(debug.mock.calls[0]?.[0]);
+
     expect(output).not.toContain('uak_test_secret');
     expect(output).not.toContain('pusher_signature');
     expect(output).not.toContain('correct horse battery staple');
@@ -46,6 +47,7 @@ describe('Logger sink and configure', () => {
     expect(consoleWarn).not.toHaveBeenCalled();
     expect(sink.warn).toHaveBeenCalledTimes(1);
     const output = String(sink.warn.mock.calls[0]?.[0]);
+
     expect(output).not.toContain('uak_test_secret');
     expect(output).toContain('[REDACTED]');
   });

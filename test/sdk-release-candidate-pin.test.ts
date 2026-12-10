@@ -18,6 +18,7 @@ const tarball = 'composio-core-1.0.1.tgz';
 const approvedArchive = async () => {
   const directory = await directories.create();
   const bytes = new TextEncoder().encode('approved tarball bytes');
+
   await writeText(`${directory}/${tarball}`, 'approved tarball bytes');
   await writeText(
     `${directory}/candidate.json`,
@@ -29,10 +30,12 @@ const approvedArchive = async () => {
     })
   );
   const zip = `${directory}/candidate.zip`;
+
   await runRelease(
     run('zip', ['-j', '-q', zip, `${directory}/${tarball}`, `${directory}/candidate.json`])
   );
   const archive = new Uint8Array(await Bun.file(zip).arrayBuffer());
+
   return { zip, digest: `sha256:${await runRelease(sha256Hex(archive))}` };
 };
 
@@ -42,6 +45,7 @@ const pinAttempt = async (
   options: { expired?: boolean; headAuthor?: string } = {}
 ) => {
   const directory = await directories.create();
+
   await writeText(`${directory}/package.json`, JSON.stringify({ name: 'root', private: true }));
   await writeText(`${directory}/pnpm-workspace.yaml`, "packages: ['core']\n");
   await writeText(
@@ -51,6 +55,7 @@ const pinAttempt = async (
   await writeText(`${directory}/.github/sdk-release-plan.json`, JSON.stringify(batch));
   const routes = candidateRoutes(archive.digest, options);
   const preload = `${directory}/fetch.ts`;
+
   await writeText(
     preload,
     `const routes = ${JSON.stringify(routes)};
@@ -65,8 +70,10 @@ globalThis.fetch = async input => {
 `
   );
   const output = `${directory}/output`;
+
   await writeText(output, '');
   const summary = `${directory}/summary`;
+
   await writeText(summary, '');
   const result = await runRelease(
     spawn(
@@ -87,6 +94,7 @@ globalThis.fetch = async input => {
       }
     )
   );
+
   return {
     exitCode: result.exitCode,
     stderr: result.stderr,
@@ -98,6 +106,7 @@ globalThis.fetch = async input => {
 test('the tag run pins the approved release-PR artifact and its languages as job outputs', async () => {
   const archive = await approvedArchive();
   const pinned = await pinAttempt(archive);
+
   expect({ exitCode: pinned.exitCode, stderr: pinned.stderr }).toMatchObject({ exitCode: 0 });
   expect(await pinned.tarball()).toBe('approved tarball bytes');
   expect(pinned.output).toBe(
@@ -113,12 +122,14 @@ test('the tag run pins the approved release-PR artifact and its languages as job
 
 test('a failed adoption still names the request issue, so the publish status reaches it', async () => {
   const pinned = await pinAttempt(await approvedArchive(), { expired: true });
+
   expect(pinned.exitCode).not.toBe(0);
   expect(pinned.output).toBe('issue=8\n');
 });
 
 test('a release tag on a commit the App did not make names no issue for the bot to write to', async () => {
   const pinned = await pinAttempt(await approvedArchive(), { expired: true, headAuthor: 'writer' });
+
   expect(pinned.exitCode).not.toBe(0);
   expect(pinned.output).toBe('');
 });

@@ -153,5 +153,6 @@ export const validateToolkitVersionsImpl = (
     }
 
     const validatedOverrides = new Map(overridesToValidate) as ToolkitVersionOverrides;
+
     return { validatedOverrides, warnings: warnings as ReadonlyArray<string> };
   });

@@ -23,6 +23,7 @@ export const runAgentLogin = ({ composioAgentKey }: AgentLoginParams) =>
       yield* ensureAgentSignupAllowed;
       const identity = yield* fetchAgentWhoami(composioAgentKey);
       const saved = yield* writeStoredAgentIdentity(identity);
+
       yield* completeAgentLogin(saved);
     })
   );

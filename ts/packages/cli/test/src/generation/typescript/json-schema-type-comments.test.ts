@@ -35,6 +35,7 @@ describe('generateTypeFromJsonSchema with comments: false', () => {
           ]).pipe(Effect.map(([withComments, without]) => ({ withComments, without })))
         )
       );
+
       expect(
         printed.filter(({ withComments }) => withComments.includes('/**')).length
       ).toBeGreaterThan(0);

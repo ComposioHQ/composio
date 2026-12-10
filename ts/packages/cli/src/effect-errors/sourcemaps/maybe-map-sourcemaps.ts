@@ -16,8 +16,8 @@ export const maybeMapSourcemaps = (
       const chunks = stackLine.trimStart().split(' ');
       const mapFileReportedPath =
         chunks.length === 2 ? chunks[1] : chunks[chunks.length - 1].slice(1, -1);
-
       const details = yield* getErrorRelatedSources(name, mapFileReportedPath);
+
       if (details === undefined) {
         return MappedSources['stack-entry']({
           runPath: stackLine.replaceAll(stackAtRegex, 'at '),

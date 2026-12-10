@@ -61,6 +61,7 @@ export const relayThroughToolRouter =
       const { session, account, ...call } = Schema.decodeUnknownSync(DashboardProcedureInput)(
         request.body
       ).json;
+
       if (session !== undefined) {
         return dashboardProcedureError({
           code: 'BAD_REQUEST',
@@ -68,6 +69,7 @@ export const relayThroughToolRouter =
           message: "Unrecognized key(s) in object: 'session'",
         });
       }
+
       const created = yield* toolRouter.session.create({ user_id: 'user_resolved_by_dashboard' });
       const response = yield* request.url.endsWith('/executeMeta')
         ? toolRouter.session.executeMeta(created.session_id, {
@@ -79,6 +81,7 @@ export const relayThroughToolRouter =
             arguments: call.arguments,
             ...(account ? { account } : {}),
           });
+
       return dashboardProcedureResult({ ok: true, response });
     }).pipe(
       Effect.catch(error =>
@@ -109,10 +112,12 @@ export const DashboardToolExecutionTest = (params: {
   readonly respond?: DashboardTestResponder;
 }) => {
   const relay = relayThroughToolRouter(params.toolRouter);
+
   const answer = (request: DashboardTestRequest) =>
     params.respond
       ? Effect.tryPromise({ try: async () => params.respond!(request), catch: cause => cause })
       : relay(request);
+
   return Layer.provide(
     DashboardToolExecution.Default,
     Layer.succeed(

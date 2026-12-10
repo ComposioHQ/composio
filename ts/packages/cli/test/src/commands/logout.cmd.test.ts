@@ -19,11 +19,13 @@ import {
 const agentConfigExists = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const cacheDir = yield* setupCacheDir;
+
   return yield* fs.exists(path.join(cacheDir, 'agent.json'));
 });
 
 const setupLoggedInAgent = Effect.gen(function* () {
   const ctx = yield* ComposioUserContext;
+
   yield* writeStoredAgentIdentity({
     status: 'READY',
     slug: 'test-agent',
@@ -59,10 +61,12 @@ describe('CLI: composio logout', () => {
           expect(ctx.data).toMatchObject(expectedUserData);
 
           const args = ['logout'];
+
           yield* cli(args);
 
           const lines = yield* MockConsole.getLines();
           const output = lines.join('\n');
+
           expect(output).toMatchInlineSnapshot(
             `"You are not logged in yet. Please run \`composio login\`."`
           );
@@ -82,6 +86,7 @@ describe('CLI: composio logout', () => {
       it.effect('[Then] it persists user data', () =>
         Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;
+
           expect(ctx.isLoggedIn()).toBeTruthy();
           expect(ctx.data).toMatchObject(
             UserDataWithDefaults.make({
@@ -95,10 +100,12 @@ describe('CLI: composio logout', () => {
           );
 
           const args = ['logout'];
+
           yield* cli(args);
 
           const lines = yield* MockConsole.getLines();
           const output = lines.join('\n');
+
           expect(output).toMatchInlineSnapshot(`"Logged out successfully."`);
           expect(ctx.isLoggedIn()).toBeFalsy();
         })
@@ -132,7 +139,6 @@ describe('CLI: composio logout', () => {
       it.effect('[Then] without a terminal and --yes it fails and removes nothing', () =>
         Effect.gen(function* () {
           const ctx = yield* setupLoggedInAgent;
-
           const failure = yield* cli(['logout']).pipe(Effect.flip);
 
           expect(failure).toMatchObject({
@@ -161,6 +167,7 @@ describe('CLI: composio logout', () => {
             yield* cli(['logout', flag]);
 
             const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
             expect(output).not.toContain('Agent Logout Warning');
             expect(output).toContain('removed stored Composio agent key');
             expect(ctx.isLoggedIn()).toBeFalsy();

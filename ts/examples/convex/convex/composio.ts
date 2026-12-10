@@ -9,6 +9,7 @@ export const composio = new Composio(components.composio, {
   ...(callbackOrigin && { allowedCallbackOrigins: [callbackOrigin] }),
   identify: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
+
     return identity ? { userId: identity.subject } : null;
   },
 });

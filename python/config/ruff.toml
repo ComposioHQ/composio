@@ -4,7 +4,17 @@ indent-width = 4
 
 [lint]
 # Ruff 0.16 expanded its default rule set. Keep the repository's established
-# Pyflakes/pycodestyle baseline explicit; broader migrations should be reviewed
-# independently from dependency updates.
+# Pyflakes and pycodestyle baseline explicit.
 select = [ "E4", "E7", "E9", "F" ]
 ignore = [ "E741" ]
+preview = true
+explicit-preview-rules = true
+extend-select = [
+    "E301", "E302", "E303", "E304", "E305", "E306", # Blank lines around definitions and decorators.
+    "C414", "C417", "PIE804", # Direct collection operations and keyword arguments.
+    "PLC3002", "PLR5501", "RUF034", # Redundant lambdas and branches.
+    "PGH004", # Rule-specific noqa comments.
+]
+
+[format]
+exclude = [ "*.md" ]

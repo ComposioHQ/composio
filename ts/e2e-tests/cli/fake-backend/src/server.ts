@@ -53,17 +53,24 @@ export interface FakeComposio {
 
 const roleOf = (path: string, viaTls: boolean): ServiceRole => {
   if (path.startsWith('/api/cli/trpc/')) return 'dashboard';
+
   if (path.startsWith('/api/v3/') || path.startsWith('/api/v3.1/')) return 'backend';
+
   if (path.startsWith('/api/')) return 'agents';
+
   if (path.startsWith('/repos/')) return 'github-api';
+
   if (path.includes('/releases/download/')) return 'github-download';
+
   if (path.startsWith('/posthog')) return 'posthog';
+
   return viaTls ? 'dashboard' : 'unknown';
 };
 
 const readBody = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
+
     request.on('data', (chunk: Uint8Array) => chunks.push(chunk));
     request.on('end', () => resolve(new TextDecoder().decode(Buffer.concat(chunks))));
     request.on('error', reject);
@@ -71,6 +78,7 @@ const readBody = (request: IncomingMessage): Promise<string> =>
 
 const parseJson = (text: string): unknown => {
   if (text.trim() === '') return undefined;
+
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -81,10 +89,13 @@ const parseJson = (text: string): unknown => {
 
 const toHeaders = (request: IncomingMessage): Headers => {
   const headers = new Headers();
+
   for (const [name, value] of Object.entries(request.headers)) {
     if (value === undefined) continue;
+
     headers.set(name, Array.isArray(value) ? value.join(', ') : value);
   }
+
   return headers;
 };
 
@@ -96,6 +107,7 @@ interface Planned {
 
 const plan = (result: RouteResult): Planned => {
   const status = result.status ?? 200;
+
   if (result.bytes !== undefined) {
     return {
       status,
@@ -103,6 +115,7 @@ const plan = (result: RouteResult): Planned => {
       body: result.bytes,
     };
   }
+
   if (result.text !== undefined) {
     return {
       status,
@@ -110,6 +123,7 @@ const plan = (result: RouteResult): Planned => {
       body: new TextEncoder().encode(result.text),
     };
   }
+
   return {
     status,
     headers: { 'content-type': 'application/json', ...result.headers },
@@ -151,6 +165,7 @@ const distort = async (
       return { planned: plan({ status: 200, text: MALFORMED_JSON_BODY, headers: honest.headers }) };
     case 'schema-drift': {
       const drifted = fault.transform(JSON.parse(new TextDecoder().decode(honest.body)));
+
       return { planned: jsonPlan(honest.status, drifted) };
     }
     case 'html':
@@ -171,10 +186,12 @@ const send = (response: ServerResponse, planned: Planned, cutAfter?: number): vo
     ...planned.headers,
     'content-length': String(planned.body.length),
   });
+
   if (cutAfter === undefined) {
     response.end(planned.body);
     return;
   }
+
   // The declared length is never delivered: the client sees the body end early.
   response.write(planned.body.subarray(0, cutAfter));
   setTimeout(() => response.socket?.destroy(), 50);
@@ -193,7 +210,9 @@ const authorize = (
   const unauthorized = (message: string): { denied: Planned } => ({
     denied: jsonPlan(401, errorEnvelope({ status: 401, message, slug: 'Auth_InvalidApiKey' })),
   });
+
   if (identity.keyClass === 'none') return unauthorized('No API key provided');
+
   if (!identity.keyKnown) return unauthorized('Invalid API key');
 
   if (route.auth === 'key') return { project: labelled(world, identity) };
@@ -238,6 +257,7 @@ export const startFakeComposio = async (
   // Suite-specific routes come first so they can shadow a seeded one.
   const routes = [...(options.routes ?? []), ...ROUTES];
   const tls = tlsMaterial();
+
   let urls: { host: FakeUrls; docker: FakeUrls } | undefined;
 
   const handler = (viaTls: boolean) => (request: IncomingMessage, response: ServerResponse) => {
@@ -252,8 +272,11 @@ export const startFakeComposio = async (
       let params: Record<string, string> = {};
       const route = routes.find(candidate => {
         if (candidate.method !== method) return false;
+
         const captured = matchPath(candidate.path, url.pathname);
+
         if (captured) params = captured;
+
         return captured !== undefined;
       });
 
@@ -261,6 +284,7 @@ export const startFakeComposio = async (
       let effect: RouteResult['effect'];
       let tool: RouteResult['tool'];
       let scoped: SeededProject | undefined;
+
       const honest = (): Planned => {
         if (!route) {
           return jsonPlan(
@@ -272,9 +296,13 @@ export const startFakeComposio = async (
             })
           );
         }
+
         const access = authorize(route, identity, world);
+
         if ('denied' in access) return access.denied;
+
         if (route.auth === 'project') scoped = access.project;
+
         const context: RouteContext = {
           world,
           identity,
@@ -286,6 +314,7 @@ export const startFakeComposio = async (
           project: access.project,
         };
         const result = route.handle(context);
+
         acted = result.acted;
         effect = result.effect;
         tool = result.tool;
@@ -335,6 +364,7 @@ export const startFakeComposio = async (
         request.socket.destroy();
         return;
       }
+
       send(response, outcome.planned, outcome.cutAfter);
     })().catch(error => {
       // A handler bug must fail the test that triggered it, not hang the client.
@@ -361,6 +391,7 @@ export const startFakeComposio = async (
     https: `https://${hostname}:${httpsPort}`,
     posthog: `http://${hostname}:${httpPort}/posthog/i/v0/e/`,
   });
+
   urls = { host: urlsFor('localhost'), docker: urlsFor('host.docker.internal') };
   const docker = urls.docker;
 

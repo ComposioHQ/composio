@@ -157,10 +157,12 @@ let nextUnscopedClient = 0;
  */
 export const clientScopeKey = (client: ComposioClientShape): string => {
   let key = clientScopeKeys.get(client);
+
   if (key === undefined) {
     key = `instance:${nextUnscopedClient++}`;
     clientScopeKeys.set(client, key);
   }
+
   return key;
 };
 
@@ -184,7 +186,6 @@ const makeComposioClientSingleton = (metrics: ClientMetricsCollector) =>
   Effect.gen(function* () {
     const ctx = yield* ComposioUserContext;
     const httpClient = yield* HttpClient.HttpClient;
-
     // Both read from disk once per process, when the first client is built, with the services
     // and the configuration captured here.
     const cachedReadServices =
@@ -225,7 +226,6 @@ const makeComposioClientSingleton = (metrics: ClientMetricsCollector) =>
           credential !== undefined
             ? yield* Effect.promise(() => sha256Hex(new TextEncoder().encode(credential)))
             : '';
-
         const client = yield* Effect.try({
           // A call that passes `decode: true` has its response validated
           // against the client's schema for that operation.
@@ -253,6 +253,7 @@ const makeComposioClientSingleton = (metrics: ClientMetricsCollector) =>
                   cause,
                 }),
         });
+
         clientScopeKeys.set(
           client,
           `${auth.mode}\u0000${credentialFingerprint}\u0000${orgId ?? ''}\u0000${projectId ?? ''}`
@@ -292,6 +293,7 @@ export class ComposioClientSingleton extends Context.Service<
   static readonly Default = Layer.unwrap(
     Effect.sync(() => {
       const metrics = makeClientMetricsCollector();
+
       return Layer.effect(ComposioClientSingleton, makeComposioClientSingleton(metrics)).pipe(
         Layer.provide(
           Layer.fresh(FetchHttpClient.layer).pipe(
@@ -427,11 +429,9 @@ const makeComposioToolkitsRepository = Effect.gen(function* () {
       Effect.gen(function* () {
         // Normalize input slugs to lowercase for comparison
         const normalizedInputSlugs = toolkitSlugs.map(slug => Str.toLowerCase(slug));
-
         // Fetch all available toolkits
         const allToolkits = yield* getToolkits();
         const availableSlugs = allToolkits.map(toolkit => Str.toLowerCase(toolkit.slug));
-
         // Find invalid slugs
         const invalidSlugs = normalizedInputSlugs.filter(slug => !availableSlugs.includes(slug));
 
@@ -456,6 +456,7 @@ const makeComposioToolkitsRepository = Effect.gen(function* () {
       toolkitSlugs: ReadonlyArray<string>
     ): ReadonlyArray<Toolkit> => {
       const normalizedSlugs = new Set(toolkitSlugs.map(slug => Str.toLowerCase(slug)));
+
       return toolkits.filter(toolkit => normalizedSlugs.has(Str.toLowerCase(toolkit.slug)));
     },
     /**

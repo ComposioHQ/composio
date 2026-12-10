@@ -49,11 +49,14 @@ export function createPluginHint(config: PluginHintConfig) {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const stampPath = path.join(config.stateDirectory, `${host}.stamp`);
+
       yield* fs.makeDirectory(config.stateDirectory, { recursive: true });
 
       const stampInfo = yield* Effect.option(fs.stat(stampPath));
+
       if (Option.isSome(stampInfo)) {
         const shownAt = Option.getOrUndefined(stampInfo.value.mtime)?.getTime();
+
         if (
           shownAt !== undefined &&
           Number.isFinite(shownAt) &&
@@ -67,7 +70,9 @@ export function createPluginHint(config: PluginHintConfig) {
         // exclusive create below.
         const retiredPath = `${stampPath}.${crypto.randomUUID()}`;
         const retired = yield* Effect.option(fs.rename(stampPath, retiredPath));
+
         yield* fs.remove(retiredPath, { force: true }).pipe(Effect.ignore);
+
         if (Option.isNone(retired)) return false;
       }
 
@@ -81,28 +86,34 @@ export function createPluginHint(config: PluginHintConfig) {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.remove(path.join(config.stateDirectory, `${host}.stamp`), { force: true });
     }).pipe(Effect.ignore);
 
   // Unreadable or unrecognized plugin state suppresses the acquisition hint.
   const claudePluginAbsent = Effect.gen(function* () {
     const raw = yield* readPluginConfigIfPresent(config.claudeInstalledPluginsFile);
+
     if (Option.isNone(raw)) return true;
+
     const decoded = decodeClaudeInstalledPlugins(raw.value);
+
     if (Option.isNone(decoded)) return false;
+
     const { plugins } = decoded.value;
+
     return (
       !Object.values(plugins).includes(null) &&
       (plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) === 0
     );
   });
-
   const codexPluginAbsent = Effect.gen(function* () {
     const raw = yield* readPluginConfigIfPresent(config.codexConfigFile);
+
     if (Option.isNone(raw)) return true;
+
     return Option.exists(decodeCodexPluginEntry(raw.value), plugin => plugin === undefined);
   });
-
   const pluginAbsentByHost: Readonly<
     Record<AgentHost, Effect.Effect<boolean, unknown, FileSystem.FileSystem>>
   > = {
@@ -116,12 +127,17 @@ export function createPluginHint(config: PluginHintConfig) {
   ) {
     return Effect.gen(function* () {
       const host = config.host;
+
       if (host === undefined || config.invocationOrigin === 'run') {
         return;
       }
+
       if (!(yield* pluginAbsentByHost[host])) return;
+
       if (yield* hasRegisteredAgentHooks(host)) return;
+
       if (!(yield* claimHint(host))) return;
+
       // The stamp must not outlive a failed delivery: if printing the hint
       // does not succeed, release the claim so the next invocation can
       // retry instead of staying muted for the full interval. Tracking
@@ -132,10 +148,12 @@ export function createPluginHint(config: PluginHintConfig) {
           `Tip: running under ${AGENT_HOST_LABELS[host]} without the Composio plugin — 'composio setup --yes' installs it.`
         )
       );
+
       if (Exit.isFailure(printed)) {
         yield* releaseHint(host);
         return;
       }
+
       yield* telemetry.pluginHintShown({
         invocationOrigin: config.invocationOrigin ?? DEFAULT_CLI_INVOCATION_ORIGIN,
         commandPath: config.commandPath,
@@ -155,6 +173,7 @@ export const resolvePluginHintConfig = (commandPath: string) =>
     const env = yield* rawHostEnvironment;
     const claudeConfigDir = yield* hostConfigDirectory('claude');
     const codexConfigDir = yield* hostConfigDirectory('codex');
+
     return {
       stateDirectory: path.join(cacheDir, 'plugin-hints'),
       host: detectPluginHost(env),
@@ -185,10 +204,12 @@ export class PluginHint extends Context.Service<PluginHint, PluginHintShape>()(
       const terminal = yield* TerminalUI;
       const telemetry = yield* CommandLifecycleTelemetry;
       const services = yield* captureServices(FileSystem.FileSystem, Path.Path, NodeOs, TerminalUI);
+
       return PluginHint.of({
         run: ({ identity }) =>
           Effect.gen(function* () {
             const config = yield* resolvePluginHintConfig(commandPathOf(identity));
+
             yield* createPluginHint(config).showPluginHint(terminal, telemetry);
           }).pipe(
             Effect.provideContext(services),

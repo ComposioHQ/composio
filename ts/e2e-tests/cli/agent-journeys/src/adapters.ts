@@ -23,5 +23,6 @@ export const adapterFor =
       maxTokens: MAX_OUTPUT_TOKENS,
       ...inputs,
     };
+
     return provider === 'anthropic' ? anthropicAdapter(options) : openaiAdapter(options);
   };

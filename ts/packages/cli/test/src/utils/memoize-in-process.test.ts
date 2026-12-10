@@ -10,7 +10,6 @@ describe('memoizeInProcess', () => {
         keyOf: (key: string) => key,
         make: key => Effect.sync(() => `${key}:${++calls}`),
       });
-
       const [a, b, c] = yield* Effect.all([load('x'), load('x'), load('y')], {
         concurrency: 'unbounded',
       });
@@ -30,8 +29,8 @@ describe('memoizeInProcess', () => {
         keyOf: (key: string) => key,
         make: () => Effect.suspend(() => outcomes[calls++]),
       });
-
       const first = yield* Effect.flip(load('k'));
+
       expect(first).toEqual(new Error('first call fails'));
 
       expect(yield* load('k')).toBe(2);
@@ -48,8 +47,8 @@ describe('memoizeInProcess', () => {
         keyOf: (key: string) => key,
         make: () => Effect.suspend(() => outcomes[calls++]),
       });
-
       const first = yield* load('k').pipe(Effect.sandbox, Effect.flip);
+
       expect(Cause.squash(first)).toBe('first call dies');
 
       expect(yield* load('k')).toBe(2);
@@ -60,6 +59,7 @@ describe('memoizeInProcess', () => {
   it.effect('an interrupted caller does not take the shared run down with it', () =>
     Effect.gen(function* () {
       const release = yield* Deferred.make<void>();
+
       let calls = 0;
       const load = memoizeInProcess({
         keyOf: (key: string) => key,
@@ -70,9 +70,9 @@ describe('memoizeInProcess', () => {
             return calls;
           }),
       });
-
       const first = yield* Effect.forkChild(load('k'));
       const second = yield* Effect.forkChild(load('k'));
+
       yield* Effect.yieldNow;
 
       yield* Fiber.interrupt(first);
@@ -87,6 +87,7 @@ describe('memoizeInProcess', () => {
   it.effect('a failure reaches every caller already waiting, then is dropped', () =>
     Effect.gen(function* () {
       const release = yield* Deferred.make<void>();
+
       let calls = 0;
       const outcomes = [Effect.fail(new Error('first call fails')), Effect.succeed(2)];
       const load = memoizeInProcess({
@@ -94,13 +95,14 @@ describe('memoizeInProcess', () => {
         make: () =>
           Effect.gen(function* () {
             const outcome = outcomes[calls++];
+
             yield* Deferred.await(release);
             return yield* outcome;
           }),
       });
-
       const first = yield* Effect.forkChild(Effect.flip(load('k')));
       const second = yield* Effect.forkChild(Effect.flip(load('k')));
+
       yield* Effect.yieldNow;
       yield* Deferred.succeed(release, undefined);
 

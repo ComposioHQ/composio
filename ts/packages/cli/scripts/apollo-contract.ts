@@ -65,11 +65,13 @@ export const checkApolloContract = Effect.gen(function* () {
     Config.map(Redacted.make)
   );
   const httpClient = yield* HttpClient.HttpClient;
+
   const clientFor = (auth: Auth) =>
     makeComposioClient(
       { auth, baseURL, maxRetries: 0, timeout: 10_000, schemas: schemaLoaders },
       httpClient
     );
+
   const project = clientFor(Auth.project(projectKey));
   const user = clientFor(Auth.user(userKey));
   const cases: Record<string, Effect.Effect<unknown, ComposioError | ContractSetupError>> = {
@@ -92,11 +94,13 @@ export const checkApolloContract = Effect.gen(function* () {
     'org.project.list (first org)': Effect.gen(function* () {
       const { organizations } = yield* user.org.list({ limit: 1 }, validated);
       const [first] = organizations;
+
       if (first === undefined) {
         return yield* new ContractSetupError({
           message: 'the user key belongs to no organization',
         });
       }
+
       return yield* user.org.project.list(
         { limit: 50 },
         { ...validated, headers: { 'x-org-id': first.id } }
@@ -117,12 +121,15 @@ export const checkApolloContract = Effect.gen(function* () {
                 onFailure: describeFailure,
               })
             );
+
         if (outcome.stop)
           stopReason = `stopped after "${name}" failed with ${outcome.detail.split(':')[0]}`;
+
         return { name, outcome };
       }),
     { concurrency: 1 }
   );
+
   return { baseURL, results };
 });
 
@@ -134,6 +141,7 @@ const escapeCell = (text: string) =>
 
 export const renderReport = ({ baseURL, results }: Effect.Success<typeof checkApolloContract>) => {
   const passed = results.filter(result => result.outcome.status === 'pass').length;
+
   return [
     `### Apollo contract: ${baseURL}`,
     '',
@@ -153,9 +161,12 @@ if (import.meta.main) {
     checkApolloContract.pipe(Effect.provide(FetchHttpClient.layer))
   );
   const report = renderReport(result);
+
   // eslint-disable-next-line no-console -- the report is this script's output
   console.log(report);
+
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+
   process.exitCode = result.results.every(result => result.outcome.status === 'pass') ? 0 : 1;
 }

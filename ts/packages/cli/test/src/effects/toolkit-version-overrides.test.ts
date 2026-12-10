@@ -20,6 +20,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(0);
       })
     );
@@ -30,6 +31,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.get('gmail')).toBe('20250901_00');
         expect(result.size).toBe(1);
       })
@@ -42,6 +44,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.get('gmail')).toBe('20250901_00');
         expect(result.get('slack')).toBe('20250815_00');
         expect(result.size).toBe(2);
@@ -54,6 +57,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.has('gmail')).toBe(true);
         // Cast to bypass type check - we're testing runtime behavior that uppercase keys are not stored
         expect(result.has('GMAIL' as Lowercase<string>)).toBe(false);
@@ -66,6 +70,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(0);
       })
     );
@@ -76,6 +81,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(0);
       })
     );
@@ -86,6 +92,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(0);
       })
     );
@@ -99,6 +106,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(2);
         expect(result.get('gmail')).toBe('20250901_00');
         expect(result.get('notion')).toBe('20250815_00');
@@ -278,6 +286,7 @@ describe('toolkit-version-overrides', () => {
 
     it('should return empty map for empty specs', () => {
       const versionMap = buildVersionMapFromSpecs([]);
+
       expect(versionMap.size).toBe(0);
     });
 
@@ -303,6 +312,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.get('gmail')).toBe('20250901_00');
         expect(result.size).toBe(1);
       })
@@ -314,6 +324,7 @@ describe('toolkit-version-overrides', () => {
         const result = yield* getToolkitVersionOverrides.pipe(
           Effect.provide(ConfigProvider.layer(liveEnvConfigProvider))
         );
+
         expect(result.size).toBe(0);
       })
     );

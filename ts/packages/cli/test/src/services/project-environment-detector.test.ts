@@ -22,6 +22,7 @@ const testLayer = Layer.provideMerge(
 const writeFile = (fs: FileSystem.FileSystem, filePath: string, content: string) =>
   Effect.gen(function* () {
     const dir = path.dirname(filePath);
+
     yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.catch(() => Effect.void));
     yield* fs.writeFileString(filePath, content);
   });
@@ -252,6 +253,7 @@ describe('ProjectEnvironmentDetector', () => {
           const detector = yield* ProjectEnvironmentDetector;
           const tempRoot = tempy.temporaryDirectory();
           const emptyDir = path.join(tempRoot, 'a', 'b', 'c');
+
           yield* fs.makeDirectory(emptyDir, { recursive: true });
 
           const result = yield* detector.detectProjectEnvironment(emptyDir).pipe(Effect.result);
@@ -267,6 +269,7 @@ describe('ProjectEnvironmentDetector', () => {
           const detector = yield* ProjectEnvironmentDetector;
           const parentDir = tempy.temporaryDirectory();
           const childDir = path.join(parentDir, 'subdir');
+
           yield* fs.makeDirectory(childDir, { recursive: true });
 
           yield* writeFile(
@@ -304,6 +307,7 @@ describe('ProjectEnvironmentDetector', () => {
           );
 
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('yarn');
         })
       );
@@ -318,6 +322,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'yarn.lock'), '');
 
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('yarn');
         })
       );
@@ -326,8 +331,8 @@ describe('ProjectEnvironmentDetector', () => {
         Effect.gen(function* () {
           const detector = yield* ProjectEnvironmentDetector;
           const cwd = tempy.temporaryDirectory();
-
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('npm');
         })
       );
@@ -342,6 +347,7 @@ describe('ProjectEnvironmentDetector', () => {
             stubEnv('npm_config_user_agent', 'pnpm/9.15.0 npm/? node/v20.11.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
+
             expect(result).toBe('pnpm');
           })
       );
@@ -356,6 +362,7 @@ describe('ProjectEnvironmentDetector', () => {
             stubEnv('npm_config_user_agent', 'bun/1.1.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
+
             expect(result).toBe('bun');
           })
       );
@@ -375,6 +382,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'uv.lock'), 'version = 1');
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('uv');
         })
       );
@@ -392,6 +400,7 @@ describe('ProjectEnvironmentDetector', () => {
           );
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('uv');
         })
       );
@@ -405,6 +414,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'requirements.txt'), 'composio');
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('pip');
         })
       );

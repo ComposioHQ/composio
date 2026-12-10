@@ -22,12 +22,14 @@ describe('Composio credentials and scope', () => {
 
   const captureFetch = () => {
     const fetchMock = vi.fn(async () => Response.json({}));
+
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
   };
 
   const sentHeaders = (fetchMock: ReturnType<typeof captureFetch>, callIndex = 0) => {
     const call = fetchMock.mock.calls[callIndex] as unknown as [string, { headers: HeadersInit }];
+
     return new Headers(call[1].headers);
   };
 
@@ -205,6 +207,7 @@ describe('Composio credentials and scope', () => {
       await composio.getClient().toolRouter.session.retrieve('trs_1');
 
       const headers = sentHeaders(fetchMock);
+
       expect(credentialHeaders(headers)).toEqual({
         'x-api-key': null,
         'x-user-api-key': 'uak_header',
@@ -310,6 +313,7 @@ describe('Composio credentials and scope', () => {
       vi.stubEnv('COMPOSIO_USER_API_KEY', 'uak_env');
       vi.stubEnv('COMPOSIO_ORG_API_KEY', 'oak_env');
       const composio = new Composio(baseConfig);
+
       expect(composio.getConfig()).toMatchObject({ userApiKey: 'uak_env', orgApiKey: 'oak_env' });
 
       vi.stubEnv('COMPOSIO_USER_API_KEY', '');
@@ -330,8 +334,8 @@ describe('Composio credentials and scope', () => {
         ...baseConfig,
         defaultHeaders: { 'x-user-api-key': 'uak_header' },
       });
-
       const session = composio.createSession({ headers: { 'x-request-id': 'req-2' } });
+
       await session.getClient().toolRouter.session.retrieve('trs_1');
 
       expect(session.getConfig().defaultHeaders).toEqual({ 'x-request-id': 'req-2' });
@@ -345,7 +349,6 @@ describe('Composio credentials and scope', () => {
 
     it('lets a clone header replace the parent user key', () => {
       const composio = new Composio({ ...baseConfig, apiKey: null, userApiKey: 'uak_parent' });
-
       const session = composio.createSession({ headers: { 'x-user-api-key': 'uak_clone' } });
 
       expect(session.getConfig()).toMatchObject({ apiKey: null, userApiKey: 'uak_clone' });
@@ -365,6 +368,7 @@ describe('Composio credentials and scope', () => {
       await composio.getClient().toolkits.retrieve('github');
 
       const headers = sentHeaders(fetchMock);
+
       expect(headers.get('x-org-id')).toBe(orgId);
       expect(headers.get('x-project-id')).toBe(projectId);
     });

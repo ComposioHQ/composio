@@ -44,6 +44,7 @@ describe('TELEMETRY_CONFIG', () => {
         COMPOSIO_POSTHOG_INGEST_URL: 'https://posthog.example.test/i/v0/e/',
         COMPOSIO_POSTHOG_PROJECT_API_KEY: ' phc_test ',
       });
+
       deepStrictEqual(actual.POSTHOG_INGEST_URL, 'https://posthog.example.test/i/v0/e/');
       deepStrictEqual(actual.POSTHOG_PROJECT_API_KEY, 'phc_test');
     })

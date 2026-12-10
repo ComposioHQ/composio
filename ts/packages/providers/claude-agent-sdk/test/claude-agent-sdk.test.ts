@@ -146,6 +146,7 @@ describe('ClaudeAgentSDKProvider', () => {
       provider.wrapTool(mockTool, mockExecuteToolFn);
 
       const schema = (tool as unknown as MockedToolFn).mock.calls[0][2];
+
       expect(schema.safeParse({ to: 'test@example.com', subject: 's', body: 'b' }).success).toBe(
         true
       );
@@ -161,7 +162,6 @@ describe('ClaudeAgentSDKProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutParams,
         mockExecuteToolFn
@@ -181,7 +181,6 @@ describe('ClaudeAgentSDKProvider', () => {
         ...mockTool,
         description: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutDescription,
         mockExecuteToolFn
@@ -201,7 +200,6 @@ describe('ClaudeAgentSDKProvider', () => {
 
       // Extract the handler function from the call to tool()
       const handler = (tool as unknown as MockedToolFn).mock.calls[0][3];
-
       // Test the handler
       const params = { to: 'test@example.com', subject: 'Test', body: 'Hello' };
       const result = await handler(params);
@@ -224,8 +222,8 @@ describe('ClaudeAgentSDKProvider', () => {
     it('should normalize a stringified-JSON input to an object before executing (issue #2406)', async () => {
       provider.wrapTool(mockTool, mockExecuteToolFn);
       const handler = (tool as unknown as MockedToolFn).mock.calls[0][3];
-
       const params = { to: 'test@example.com', subject: 'Test', body: 'Hello' };
+
       await handler(JSON.stringify(params));
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(mockTool.slug, params);
@@ -234,7 +232,6 @@ describe('ClaudeAgentSDKProvider', () => {
     it('should surface a typed error for a malformed-JSON string input (issue #2406)', async () => {
       provider.wrapTool(mockTool, mockExecuteToolFn);
       const handler = (tool as unknown as MockedToolFn).mock.calls[0][3];
-
       const result = await handler('{"to":');
 
       expect(mockExecuteToolFn).not.toHaveBeenCalled();
@@ -277,6 +274,7 @@ describe('ClaudeAgentSDKProvider', () => {
 
     it('should handle errors from tool execution and return formatted error response', async () => {
       const testError = new Error('Test execution error');
+
       mockExecuteToolFn.mockRejectedValueOnce(testError);
       provider.wrapTool(mockTool, mockExecuteToolFn);
 
@@ -287,6 +285,7 @@ describe('ClaudeAgentSDKProvider', () => {
       expect(typeof result.content[0].text).toBe('string');
 
       const errorResponse = JSON.parse(result.content[0].text);
+
       expect(errorResponse.successful).toBe(false);
       expect(errorResponse.error).toBe('Test execution error');
       expect(errorResponse.data).toBe(null);
@@ -302,7 +301,6 @@ describe('ClaudeAgentSDKProvider', () => {
         description: 'Post a message to Slack',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       expect(wrapped).toHaveLength(2);
@@ -311,6 +309,7 @@ describe('ClaudeAgentSDKProvider', () => {
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([], mockExecuteToolFn);
+
       expect(wrapped).toEqual([]);
       expect(tool).not.toHaveBeenCalled();
     });
@@ -322,7 +321,6 @@ describe('ClaudeAgentSDKProvider', () => {
         { url: 'https://example.com/mcp1', name: 'Server 1' },
         { url: 'https://example.com/mcp2', name: 'Server 2' },
       ];
-
       const result = provider.wrapMcpServerResponse(mcpUrlResponse) as Array<{
         url: URL;
         name: string;
@@ -358,7 +356,6 @@ describe('ClaudeAgentSDKProvider', () => {
           required: ['stringProp'],
         },
       };
-
       const wrapped = provider.wrapTool(toolWithVariousTypes, mockExecuteToolFn);
 
       // Verify tool was called (schema conversion happened without error)
@@ -378,7 +375,6 @@ describe('ClaudeAgentSDKProvider', () => {
           required: ['required'],
         },
       };
-
       const wrapped = provider.wrapTool(toolWithOptionalProps, mockExecuteToolFn);
 
       expect(tool).toHaveBeenCalled();

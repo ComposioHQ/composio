@@ -52,11 +52,13 @@ export function generateIndexModule(params: GenerateTypeScriptIndexMapSourcePara
         ? source
         : `${ts.stringify(ts.docComment(params.banner))}
 ${source}`;
+
     const types = `${ts.stringify(ts.docComment('Type declarations'))}
 ${generateToolkitUnionType(index)}
 ${generateToolsByToolkitType()}
 `;
     const indexMap = withBanner(generateTypeScriptIndexMapSource(params)(index));
+
     return {
       typescript: `${indexMap}
 ${types}`,
@@ -75,6 +77,7 @@ const addToolkitImports = (
   index: ToolkitIndex
 ) => {
   if (params.emitSingleFile) return;
+
   for (const [toolkitName, value] of Record.toEntries(index)) {
     file.addImport(ts.moduleImport(`./${value.slug}.${params.importExtension}`).named(toolkitName));
   }
@@ -91,8 +94,8 @@ export function generateTypeScriptIndexMapSource(params: GenerateTypeScriptIndex
       Record.toEntries,
       Arr.map(([_, value]) => value)
     );
-
     const indexMapFile = ts.file();
+
     addToolkitImports(indexMapFile, params, index);
 
     indexMapFile.add(
@@ -114,10 +117,12 @@ export function generateTypeScriptIndexMapSource(params: GenerateTypeScriptIndex
 function generateIndexMapDeclaration(params: GenerateTypeScriptIndexMapSourceParams) {
   return (index: ToolkitIndex): string => {
     const file = ts.file();
+
     addToolkitImports(file, params, index);
     const entries = Record.keys(index).map(key =>
       ts.property(key, ts.typeOfType(ts.namedType(key)))
     );
+
     file.add(
       ts
         .moduleExport(
@@ -135,7 +140,6 @@ export function generateToolkitUnionType(index: ToolkitIndex): string {
     Record.toEntries,
     Arr.map(([key, _]) => key)
   );
-
   const file = ts.file();
   const doc = ts.docComment('Union of all available toolkits.');
 

@@ -30,9 +30,11 @@ async function main() {
   const toolSet = await composio.tools.get(USER_ID, {
     tools: ['HACKERNEWS_GET_USER', 'HACKERNEWS_GET_TOP_STORIES', 'HACKERNEWS_SEARCH_POSTS'],
   });
+
   console.log(`Compiled ${toolSet.tools.length} tools into Jev questions`);
 
   const decision = await provider.decide(toolSet, REQUEST);
+
   console.log('Decision:', JSON.stringify(decision, null, 2));
 
   if (decision.kind === 'abstain') {
@@ -54,6 +56,7 @@ async function main() {
   const result = await provider.execute(USER_ID, decision, {
     arguments: KNOWN_ARGUMENTS[decision.tool] ?? {},
   });
+
   console.log('Result:', result.data);
 }
 

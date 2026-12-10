@@ -21,9 +21,11 @@ export const transformLogSearchParams = (params: LogSearchParams): RawLogSearchP
   cursor: params.cursor,
   filters: params.filters?.map(filter => {
     const { operator } = filter;
+
     if (operator !== '==' && operator !== '!=') {
       throw new ValidationError('Tool log filters support only "==" and "!="');
     }
+
     return { ...filter, operator };
   }),
   time_range: params.timeRange,

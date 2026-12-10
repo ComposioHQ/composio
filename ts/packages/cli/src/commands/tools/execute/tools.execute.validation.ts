@@ -21,6 +21,7 @@ export const checkDryRunArguments = (params: {
 }) =>
   Effect.gen(function* () {
     const { slug, args, verificationDisabled } = params;
+
     if (verificationDisabled && isMetaToolSlug(slug)) return null;
 
     const definition = verificationDisabled
@@ -28,11 +29,13 @@ export const checkDryRunArguments = (params: {
           Effect.catch(() => Effect.succeed(null))
         )
       : yield* getOrFetchToolInputDefinition(slug, params.projectScope);
+
     if (!definition) return null;
 
     if (!verificationDisabled) {
       yield* validateToolInputArgumentsWithDefinition(slug, args, definition);
     }
+
     if (!isMetaToolSlug(slug)) {
       yield* rejectLocalFilesWithoutUpload({
         fs: yield* FileSystem.FileSystem,
@@ -42,5 +45,6 @@ export const checkDryRunArguments = (params: {
         inputSchema: definition.schema,
       });
     }
+
     return verificationDisabled ? null : definition;
   });

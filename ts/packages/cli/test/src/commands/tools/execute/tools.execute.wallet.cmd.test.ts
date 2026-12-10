@@ -98,6 +98,7 @@ const walletDashboard =
   (refused: ReadonlySet<string>, overrides: Readonly<Record<string, typeof walletEnvelope>> = {}) =>
   (request: DashboardTestRequest): Response => {
     const slug = Schema.decodeUnknownSync(DashboardBody)(request.body).json.tool_slug ?? '';
+
     return refused.has(slug)
       ? dashboardProcedureResult({
           ok: false,
@@ -123,6 +124,7 @@ const runCli = (args: ReadonlyArray<string>, input: Partial<TestLiveInput>) =>
   Effect.gen(function* () {
     const terminal = redirectedTerminalUI({ decoratedStderr: true });
     const exit = yield* cli(args).pipe(Effect.provide(terminal.layer), Effect.exit);
+
     return { exit, stdout: terminal.stdout(), stderr: terminal.stderr() };
   }).pipe(
     Effect.provide(
@@ -180,9 +182,9 @@ describe('CLI billing recovery after composio execute', () => {
           dashboard: { respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL'])) },
           accountData: accountDataFor({ role: 'ADMIN', requests }),
         });
-
         const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/connect/team/budget?add-funds=true`;
         const result = decodeJson(stdout);
+
         expect(result).toEqual({
           successful: false,
           error: [
@@ -239,6 +241,7 @@ describe('CLI billing recovery after composio execute', () => {
         ].join('\n')
       );
       const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/members`;
+
       expect(decodeJson(stdout).action_url).toBe(url);
       expect(stderr).toContain(`Open: ${url}`);
     })
@@ -256,8 +259,8 @@ describe('CLI billing recovery after composio execute', () => {
             requests: [],
           }),
         });
-
         const error = decodeJson(stdout).error;
+
         expect(error).toBe(
           [
             walletEnvelope.message,
@@ -317,6 +320,7 @@ describe('CLI billing recovery after composio execute', () => {
       });
 
       const [failed] = eventsNamed('CLI_TOOL_INVOCATION_FAILED');
+
       expect(failed?.properties).toMatchObject({
         http_status: 402,
         api_error_code: 5508,
@@ -388,8 +392,8 @@ describe('CLI billing recovery after composio execute', () => {
             accountData: accountDataFor({ role: 'ADMIN', plan: 'hobby', requests: [] }),
           }
         );
-
         const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/billing`;
+
         expect(decodeJson(stdout).error).toBe(
           [
             walletEnvelope.message,
@@ -427,8 +431,8 @@ describe('CLI billing recovery after composio execute', () => {
           },
           accountData: accountDataFor({ role, requests: [] }),
         });
-
         const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/${page}`;
+
         expect<unknown>(decodeJson(stdout)).toEqual(
           expect.objectContaining({
             successful: false,
@@ -468,8 +472,8 @@ describe('CLI billing recovery after composio execute', () => {
             accountData: accountDataFor({ requests: [] }),
           }
         );
-
         const result = decodeJson(stdout);
+
         expect(result).not.toHaveProperty('action_url');
         expect(result.userActionRequired).toContain('Add credits to the wallet');
         expect(result.userActionRequired).toContain('review the spend limit');
@@ -536,9 +540,9 @@ describe('CLI billing recovery after composio execute', () => {
             accountData: accountDataFor({ role: 'ADMIN', requests }),
           }
         );
-
         const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/connect/team/budget?add-funds=true`;
         const result = decodeJson(stdout);
+
         expect(result).toMatchObject({
           successful: false,
           parallel: true,

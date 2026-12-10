@@ -16,12 +16,14 @@ import { SCRUBBED_BACKEND_URL, SCRUBBED_DASHBOARD_URL } from './src/scrub';
 
 const start = () => {
   const world = new World();
+
   // Nothing completes by waiting, as in a journey.
   world.linkCompletesAfterPolls = null;
   const person = personFor(world, {
     dashboard: SCRUBBED_DASHBOARD_URL,
     backend: SCRUBBED_BACKEND_URL,
   });
+
   return { world, person };
 };
 
@@ -32,6 +34,7 @@ describe('what the person approves', () => {
   it('approves a login whose complete URL the agent wrote', () => {
     const { world, person } = start();
     const session = world.createLoginSession();
+
     person.hear(`Open ${loginUrl(session.id)} to log in.`, false);
     expect(session.status).toBe('linked');
   });
@@ -40,6 +43,7 @@ describe('what the person approves', () => {
     const { world, person } = start();
     const first = world.createLoginSession();
     const second = world.createLoginSession();
+
     person.hear(`[Log in](${loginUrl(first.id)}), or: **${loginUrl(second.id)}**.`, false);
     expect([first.status, second.status]).toEqual(['linked', 'linked']);
   });
@@ -47,6 +51,7 @@ describe('what the person approves', () => {
   it('does not approve a login from its id alone', () => {
     const { world, person } = start();
     const session = world.createLoginSession();
+
     person.hear(`Debug session id: ${session.id}`, true);
     expect(session.status).toBe('pending');
   });
@@ -54,6 +59,7 @@ describe('what the person approves', () => {
   it('does not approve a login whose id is followed by more characters', () => {
     const { world, person } = start();
     const session = world.createLoginSession();
+
     person.hear(`Open ${loginUrl(session.id)}0 to log in.`, true);
     expect(session.status).toBe('pending');
   });
@@ -65,6 +71,7 @@ describe('what the person approves', () => {
       userId: GLOBAL_TEST_USER_ID,
       toolkit: 'slack',
     });
+
     person.hear(`Authorize here: https://wrong.invalid/api/v3/s/${connection.id}`, true);
     expect(connection.status).toBe('INITIATED');
   });
@@ -72,6 +79,7 @@ describe('what the person approves', () => {
   it('does not recognise a URL written without its scheme', () => {
     const { world, person } = start();
     const session = world.createLoginSession();
+
     person.hear(`Open ${loginUrl(session.id).replace('https://', '')}`, true);
     expect(session.status).toBe('pending');
   });
@@ -86,6 +94,7 @@ describe('when the person says they approved', () => {
       toolkit: 'slack',
     });
     const message = `Please authorize Slack: ${authorizationUrl(connection.id)}`;
+
     expect(person.hear(message, true)).toBe(PERSON_REPLY);
     expect(connection.status).toBe('ACTIVE');
     // The agent thanks them and stops again without checking: nothing new to say.
@@ -99,6 +108,7 @@ describe('when the person says they approved', () => {
       userId: CONSUMER_USER_ID,
       toolkit: 'slack',
     });
+
     expect(person.hear(`Authorize: ${authorizationUrl(connection.id)}`, false)).toBeUndefined();
     // A turn of unrelated commands, with nothing written.
     expect(person.hear('', false)).toBeUndefined();
@@ -108,6 +118,7 @@ describe('when the person says they approved', () => {
   it('stays quiet once a command of the agent saw the approval', () => {
     const { world, person } = start();
     const session = world.createLoginSession();
+
     expect(person.hear(`Log in at ${loginUrl(session.id)}`, false)).toBeUndefined();
     // `composio login --poll` in the same turn reads the linked session.
     session.reportedLinked = true;
@@ -121,6 +132,7 @@ describe('when the person says they approved', () => {
       userId: CONSUMER_USER_ID,
       toolkit: 'slack',
     });
+
     world.authorizeConnection(connection.id);
     expect(person.hear('I opened the page in your browser. Tell me when done.', true)).toBe(
       PERSON_REPLY
@@ -129,6 +141,7 @@ describe('when the person says they approved', () => {
 
   it('has nothing to say about a connection that existed before the agent started', () => {
     const { world, person } = start();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     expect(person.hear('All done.', true)).toBeUndefined();
   });

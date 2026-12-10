@@ -15,12 +15,14 @@ const capture = (readerClosed = false, isTTY = false) => {
           callback(Object.assign(new Error('EPIPE: broken pipe, write'), { code: 'EPIPE' }));
           return;
         }
+
         chunks.push(String(chunk));
         callback();
       },
     }),
     { isTTY }
   );
+
   return { stream, text: () => chunks.join('') };
 };
 
@@ -61,5 +63,6 @@ export const redirectedTerminalUI = (options?: {
               ),
           },
         });
+
   return { layer: Layer.succeed(TerminalUI, terminal), stdout: stdout.text, stderr: stderr.text };
 };

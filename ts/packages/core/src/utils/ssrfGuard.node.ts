@@ -88,7 +88,9 @@ const BODY_HEADERS = [
  */
 const redirectRewrite = (status: number, method: string): string | null => {
   if (status === 303) return method === 'HEAD' ? 'HEAD' : 'GET';
+
   if ((status === 301 || status === 302) && method === 'POST') return 'GET';
+
   return null;
 };
 
@@ -110,12 +112,17 @@ const applyRedirectSemantics = (
 ): RequestInit => {
   const method = redirectRewrite(status, (init.method ?? 'GET').toUpperCase());
   const crossOrigin = new URL(fromUrl).origin !== new URL(toUrl).origin;
+
   if (method === null && !crossOrigin) return init;
 
   const headers = new Headers(init.headers);
+
   if (method !== null) for (const name of BODY_HEADERS) headers.delete(name);
+
   if (crossOrigin) for (const name of CREDENTIAL_HEADERS) headers.delete(name);
+
   if (method === null) return { ...init, headers };
+
   return { ...init, method, body: undefined, headers };
 };
 
@@ -133,14 +140,19 @@ const applyRedirectSemantics = (
 const envProxyApplies = (url: URL, isBun: boolean): boolean => {
   const useEnvProxy =
     isBun || ['1', 'true'].includes((process.env.NODE_USE_ENV_PROXY ?? '').toLowerCase());
+
   if (!useEnvProxy) return false;
+
   if ((process.env.NO_PROXY ?? process.env.no_proxy ?? '') === '*') return false;
+
   const schemeVar = url.protocol === 'https:' ? 'HTTPS_PROXY' : 'HTTP_PROXY';
+
   return Boolean(process.env[schemeVar] ?? process.env[schemeVar.toLowerCase()]);
 };
 
 const ipv4ToLong = (ip: string): number => {
   const [a, b, c, d] = ip.split('.').map(Number);
+
   return (((a << 24) >>> 0) | (b << 16) | (c << 8) | d) >>> 0;
 };
 
@@ -168,6 +180,7 @@ const IPV4_BLOCKED_CIDRS: ReadonlyArray<readonly [string, number]> = [
 const isBlockedIpv4Long = (long: number): boolean =>
   IPV4_BLOCKED_CIDRS.some(([base, bits]) => {
     const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+
     return (long & mask) === (ipv4ToLong(base) & mask);
   });
 
@@ -179,36 +192,45 @@ const isBlockedIpv4Long = (long: number): boolean =>
 const expandIpv6 = (ip: string): number[] | null => {
   let addr = ip;
   const v4Match = addr.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+
   if (v4Match) {
     const long = ipv4ToLong(v4Match[2]);
+
     addr = `${v4Match[1]}${((long >>> 16) & 0xffff).toString(16)}:${(long & 0xffff).toString(16)}`;
   }
 
   const halves = addr.split('::');
+
   if (halves.length > 2) return null;
 
   const head = halves[0] ? halves[0].split(':') : [];
   const tail = halves.length === 2 ? (halves[1] ? halves[1].split(':') : []) : [];
 
   let groups: string[];
+
   if (halves.length === 2) {
     const missing = 8 - head.length - tail.length;
+
     if (missing < 0) return null;
+
     groups = [...head, ...Array(missing).fill('0'), ...tail];
   } else {
     groups = head;
   }
 
   if (groups.length !== 8) return null;
+
   return groups.map(g => parseInt(g || '0', 16));
 };
 
 const isBlockedIpv6 = (ip: string): boolean => {
   const h = expandIpv6(ip);
+
   if (!h) return true; // fail closed on anything we cannot parse
 
   // ::  (unspecified) and ::1 (loopback)
   if (h.every(x => x === 0)) return true;
+
   if (h.slice(0, 7).every(x => x === 0) && h[7] === 1) return true;
 
   // Addresses that embed an IPv4 address in their low 32 bits must be validated
@@ -222,6 +244,7 @@ const isBlockedIpv6 = (ip: string): boolean => {
   const isMappedOrCompat = highBitsZero && (h[5] === 0xffff || h[5] === 0);
   const isNat64 =
     h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0;
+
   if (isMappedOrCompat || isNat64) {
     return isBlockedIpv4Long((((h[6] << 16) >>> 0) | h[7]) >>> 0);
   }
@@ -232,14 +255,21 @@ const isBlockedIpv6 = (ip: string): boolean => {
   // Blocking the whole range rather than decoding it matches the Python guard,
   // where `ipaddress.is_global` already rejects all of them.
   if (h[0] === 0x2001 && (h[1] & 0xfe00) === 0) return true; // IETF protocol assignments 2001::/23 (incl. Teredo)
+
   if (h[0] === 0x2001 && h[1] === 0x0db8) return true; // documentation 2001:db8::/32
+
   if (h[0] === 0x2002) return true; // 6to4 2002::/16
+
   if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0x0001) return true; // local-use NAT64 64:ff9b:1::/48
+
   if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true; // discard-only 100::/64
 
   if ((h[0] & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
+
   if ((h[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+
   if ((h[0] & 0xffc0) === 0xfec0) return true; // site-local fec0::/10 (deprecated)
+
   if ((h[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
 
   return false;
@@ -252,8 +282,11 @@ const isBlockedIpv6 = (ip: string): boolean => {
  */
 export const isBlockedIp = (ip: string): boolean => {
   const family = isIP(ip);
+
   if (family === 4) return isBlockedIpv4Long(ipv4ToLong(ip));
+
   if (family === 6) return isBlockedIpv6(ip);
+
   return true;
 };
 
@@ -268,6 +301,7 @@ export const isBlockedIp = (ip: string): boolean => {
  */
 export const assertSafeFetchTarget = async (rawUrl: string): Promise<string[]> => {
   let url: URL;
+
   try {
     url = new URL(rawUrl);
   } catch {
@@ -284,6 +318,7 @@ export const assertSafeFetchTarget = async (rawUrl: string): Promise<string[]> =
   const host = url.hostname.replace(/^\[|\]$/g, '');
 
   let resolved: Array<{ address: string }>;
+
   try {
     resolved = await lookup(host, { all: true, verbatim: true });
   } catch {
@@ -330,6 +365,7 @@ export const ssrfSafeFetch = async (
       ? { maxRedirects: optionsOrMaxRedirects }
       : optionsOrMaxRedirects;
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
+
   let currentUrl = rawUrl;
   // Rebound per hop: a redirect can drop the method and body (see
   // `applyRedirectSemantics`), and the following hops must send what is left.
@@ -338,7 +374,6 @@ export const ssrfSafeFetch = async (
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const addresses = await assertSafeFetchTarget(currentUrl);
     const isBun = typeof process.versions.bun === 'string';
-
     // Pinning replaces the connect target; through a configured route that
     // would dial the validated origin instead of the route's next hop (the
     // proxy), so those hops keep the pre-flight check only.
@@ -359,6 +394,7 @@ export const ssrfSafeFetch = async (
       respectConfiguredRoute || isBun ? undefined : await createPinnedDispatcher(addresses);
 
     let response: Response;
+
     try {
       if (isBun && !respectConfiguredRoute) {
         response = await pinnedHttpFetch(
@@ -379,6 +415,7 @@ export const ssrfSafeFetch = async (
       if (dispatcher !== undefined) {
         await dispatcher.close().catch(() => undefined);
       }
+
       throw error;
     }
 
@@ -390,6 +427,7 @@ export const ssrfSafeFetch = async (
 
     const isRedirect =
       REDIRECT_STATUS_CODES.has(response.status) && response.headers.has('location');
+
     if (!isRedirect) {
       return response;
     }
@@ -399,6 +437,7 @@ export const ssrfSafeFetch = async (
     await response.body?.cancel().catch(() => undefined);
 
     const nextUrl = new URL(response.headers.get('location')!, currentUrl).toString();
+
     currentInit = applyRedirectSemantics(currentInit, response.status, currentUrl, nextUrl);
     currentUrl = nextUrl;
   }

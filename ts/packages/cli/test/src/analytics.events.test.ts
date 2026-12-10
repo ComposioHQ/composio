@@ -62,7 +62,6 @@ describe('CLI analytics execute failure events', () => {
       cliVersion: '0.3.0',
       terminal: { stdoutIsTTY: true, stderrIsTTY: false },
     });
-
     const event = getPrimaryLifecycleInvokedEvent(context);
 
     expect(event?.properties).toMatchObject({
@@ -78,6 +77,7 @@ describe('CLI analytics execute failure events', () => {
       input: { slug: 'GITHUB_GET_ME' },
       cliVersion: '0.4.2',
     });
+
     expect<unknown>(getPrimaryLifecycleSucceededEvent(context)?.properties).toEqual(
       expect.objectContaining({
         client_name: '@composio/cli',
@@ -96,7 +96,6 @@ describe('CLI analytics execute failure events', () => {
       schemaPath: '/tmp/schema.json',
       issues: ['Unknown key "recipient"'],
     });
-
     const event = getToolExecuteValidationFailedEvent({
       toolSlug: 'GMAIL_SEND_EMAIL',
       args: { recipient: 'a@example.com' },
@@ -223,8 +222,10 @@ describe('parsed telemetry options', () => {
       family: 'execute',
       input: { slug: 'GMAIL_SEND_EMAIL', data: Option.some(secret), dryRun: true },
     });
+
     expect(context.flagNames).toEqual(['--data', '--dry-run']);
     const event = getPrimaryLifecycleInvokedEvent(context);
+
     expect(event?.properties).toMatchObject({ has_data: true, dry_run: true });
     expect(JSON.stringify(event)).not.toContain(secret);
     expect(JSON.stringify(context.options)).not.toContain(secret);
@@ -245,6 +246,7 @@ describe('parsed telemetry options', () => {
       }
     );
     const event = getPrimaryLifecycleInvokedEvent(context);
+
     expect(event?.properties).toMatchObject({
       toolkit: 'gmail',
       method: 'POST',
@@ -259,6 +261,7 @@ describe('parsed telemetry options', () => {
       family: 'run',
       input: { args: ['code'], dryRun: false },
     });
+
     expect(getPrimaryLifecycleInvokedEvent(context)?.properties).toMatchObject({ dry_run: false });
   });
 });
@@ -270,7 +273,6 @@ describe('CLI analytics setup and install lifecycle events', () => {
       family: 'setup',
       input: { target: 'codex', uninstall: true, yes: true, ifPresent: false },
     });
-
     const invoked = getPrimaryLifecycleInvokedEvent(context);
     const succeeded = getPrimaryLifecycleSucceededEvent(context);
     const failed = getPrimaryLifecycleFailedEvent(context, new Error('native failure'));
@@ -392,6 +394,7 @@ describe('CLI analytics setup runtime-context events', () => {
       invocationOrigin: DEFAULT_CLI_INVOCATION_ORIGIN,
       cliVersion: APP_VERSION,
     });
+
     expect(missing?.properties).toMatchObject({
       agent_host: 'codex',
       available: false,
@@ -408,6 +411,7 @@ describe('CLI analytics setup runtime-context events', () => {
       invocationOrigin: DEFAULT_CLI_INVOCATION_ORIGIN,
       cliVersion: APP_VERSION,
     });
+
     expect(detected?.properties?.host_config_dir_present).toBeUndefined();
     expect(detected?.properties?.host_binary_in_known_paths).toBeUndefined();
   });
@@ -481,6 +485,7 @@ describe('CLI analytics setup runtime-context events', () => {
       operation: 'setup',
       reasonCode: 'unknown',
     });
+
     expect(getPrimaryLifecycleFailedEvent(context, unknown)?.properties?.failure_reason_code).toBe(
       'unknown'
     );
@@ -495,7 +500,6 @@ describe('CLI analytics setup runtime-context events', () => {
       family: 'run',
       input: {},
     });
-
     const event = getPrimaryLifecycleFailedEvent(context, new ChildProcessExited({ code: 3 }));
 
     expect(event?.name).toBe(CLI_ANALYTICS_EVENTS.CLI_RUN_FAILED);
@@ -534,7 +538,6 @@ describe('CLI analytics setup runtime-context events', () => {
 
   it('tracks a per-host failure without recording its free-form message', () => {
     const error = new Error(`Adding the claude marketplace failed${'x'.repeat(600)}`);
-
     const event = getPluginLifecycleFailedEvent({
       operation: 'setup',
       target: 'claude',
@@ -605,6 +608,7 @@ describe('CLI analytics journey taxonomy', () => {
     invocation: CliInvocationContext = CLI_INVOCATION
   ) => {
     const [name = 'version'] = argv;
+
     return commandContext(argv, {
       path: [name],
       family: name === 'version' ? 'command' : (name as TelemetryFamily),
@@ -685,11 +689,13 @@ describe('CLI analytics journey taxonomy', () => {
   it.effect('uses beta release metadata even when the package version is stable', () => {
     const installDir = tempy.temporaryDirectory();
     const execPath = path.join(installDir, 'composio');
+
     writeFileSync(execPath, 'fake binary');
     writeFileSync(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.3.1-beta.7\n');
 
     return Effect.gen(function* () {
       const resolvedVersion = yield* resolveInstalledCliVersion(execPath, APP_VERSION);
+
       configureCliAnalyticsReleaseVersion(resolvedVersion);
 
       const context = commandContext(['login'], {
@@ -706,6 +712,7 @@ describe('CLI analytics journey taxonomy', () => {
         invocationOrigin: DEFAULT_CLI_INVOCATION_ORIGIN,
         cliVersion: APP_VERSION,
       })?.properties;
+
       expect(inferSkillReleaseChannel(APP_VERSION)).toBe('stable');
       expect(properties?.cli_channel).toBe('beta');
       expect(pluginProperties?.cli_channel).toBe('beta');
@@ -729,6 +736,7 @@ describe('CLI analytics journey taxonomy', () => {
       family: 'run',
       input: {},
     });
+
     expect(run.runId).toEqual(expect.any(String));
     expect(getPrimaryLifecycleInvokedEvent(run)).toMatchObject({
       name: CLI_ANALYTICS_EVENTS.CLI_RUN_INVOKED,
@@ -740,6 +748,7 @@ describe('CLI analytics journey taxonomy', () => {
       family: 'execute',
       input: { slug: 'GMAIL_SEND_EMAIL', data: Option.none() },
     });
+
     expect(getPrimaryLifecycleInvokedEvent(execute)).toMatchObject({
       name: CLI_ANALYTICS_EVENTS.CLI_EXECUTE_INVOKED,
       properties: {
@@ -759,6 +768,7 @@ describe('CLI analytics journey taxonomy', () => {
           input,
         })
       )?.properties;
+
     expect(link({ toolkit: Option.some('gmail'), alias: Option.some('work') })).toMatchObject({
       toolkit: 'gmail',
     });
@@ -774,11 +784,13 @@ describe('CLI analytics journey taxonomy', () => {
       commandPath: ['composio', 'dev', 'triggers', 'list'],
       errors: [new CliError.MissingArgument({ argument: 'toolkit' })],
     });
+
     expect(getPrimaryLifecycleFailedEvent(context, parseError)).toMatchObject({
       name: CLI_ANALYTICS_EVENTS.CLI_COMMAND_FAILED,
       properties: { command_path: 'dev triggers list', failure_reason_code: 'parse_error' },
     });
     const bareGroup = new CliError.ShowHelp({ commandPath: ['composio', 'dev'], errors: [] });
+
     expect(getPrimaryLifecycleFailedEvent(context, bareGroup)?.properties).not.toHaveProperty(
       'failure_reason_code'
     );
@@ -789,6 +801,7 @@ describe('CLI analytics journey taxonomy', () => {
       invocationOrigin: 'run',
       parentRunId: 'run_parent',
     });
+
     expect(context.runId).toBe('run_parent');
     expect(getPrimaryLifecycleInvokedEvent(context)?.properties).toMatchObject({
       invocation_origin: 'run',
@@ -804,7 +817,6 @@ describe('CLI analytics journey taxonomy', () => {
     // Join backslash-continued lines so multi-line invocations match as one logical line.
     const logicalLines = installScript.replace(/\\\n\s*/g, ' ').split('\n');
     const installInvocations = logicalLines.filter(line => line.includes('"$exe" install'));
-
     // The installer may invoke `composio install` only for the `--shell` capability probe
     // and the shell-setup delegation; any other invocation would emit install analytics
     // events without the installer origin attached.
@@ -812,6 +824,7 @@ describe('CLI analytics journey taxonomy', () => {
     const shellDelegations = installInvocations.filter(line =>
       line.includes('"$exe" install --shell')
     );
+
     expect(helpProbes).toHaveLength(1);
     expect(shellDelegations).toHaveLength(1);
     expect(installInvocations).toHaveLength(2);
@@ -825,6 +838,7 @@ describe('CLI analytics journey taxonomy', () => {
         new URL(`../../../../../install/${shell}.sh`, import.meta.url),
         'utf8'
       );
+
       // Variants never invoke the CLI themselves: they re-exec the base installer with the
       // shell pinned, so the base installer's shell-setup delegation stays the only CLI
       // install call.

@@ -20,8 +20,8 @@ describe('WebhookConnectionMetadataSchema', () => {
       project_id: 'pr_koucdrMIwRsf',
       org_id: '4a4ded8f-d3ae-4dea-a229-c30234298b05',
     };
-
     const result = WebhookConnectionMetadataSchema.safeParse(validMetadata);
+
     expect(result.success).toBe(true);
   });
 
@@ -29,8 +29,8 @@ describe('WebhookConnectionMetadataSchema', () => {
     const invalidMetadata = {
       org_id: '4a4ded8f-d3ae-4dea-a229-c30234298b05',
     };
-
     const result = WebhookConnectionMetadataSchema.safeParse(invalidMetadata);
+
     expect(result.success).toBe(false);
   });
 
@@ -38,8 +38,8 @@ describe('WebhookConnectionMetadataSchema', () => {
     const invalidMetadata = {
       project_id: 'pr_koucdrMIwRsf',
     };
-
     const result = WebhookConnectionMetadataSchema.safeParse(invalidMetadata);
+
     expect(result.success).toBe(false);
   });
 
@@ -49,9 +49,10 @@ describe('WebhookConnectionMetadataSchema', () => {
       org_id: '4a4ded8f-d3ae-4dea-a229-c30234298b05',
       some_future_field: 'new_value',
     };
-
     const result = WebhookConnectionMetadataSchema.safeParse(metadata);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.some_future_field).toBe('new_value');
     }
@@ -85,6 +86,7 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
   it('should validate valid connected account data', () => {
     const result =
       SingleConnectedAccountDetailedResponseSchema.safeParse(validConnectedAccountData);
+
     expect(result.success).toBe(true);
   });
 
@@ -93,8 +95,8 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
       ...validConnectedAccountData,
       status_reason: null,
     };
-
     const result = SingleConnectedAccountDetailedResponseSchema.safeParse(data);
+
     expect(result.success).toBe(true);
   });
 
@@ -106,8 +108,8 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
         uuid: 'd9641efa-8007-4864-8a41-3164599d65ec',
       },
     };
-
     const result = SingleConnectedAccountDetailedResponseSchema.safeParse(data);
+
     expect(result.success).toBe(true);
   });
 
@@ -119,8 +121,8 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
         auth_scheme: 'INVALID_SCHEME',
       },
     };
-
     const result = SingleConnectedAccountDetailedResponseSchema.safeParse(data);
+
     expect(result.success).toBe(false);
   });
 
@@ -129,8 +131,8 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
       ...validConnectedAccountData,
       status: 'INVALID_STATUS',
     };
-
     const result = SingleConnectedAccountDetailedResponseSchema.safeParse(data);
+
     expect(result.success).toBe(false);
   });
 
@@ -140,9 +142,10 @@ describe('SingleConnectedAccountDetailedResponseSchema', () => {
       some_future_field: 'future_value',
       another_new_field: 42,
     };
-
     const result = SingleConnectedAccountDetailedResponseSchema.safeParse(data);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.some_future_field).toBe('future_value');
       expect(result.data.another_new_field).toBe(42);
@@ -185,12 +188,15 @@ describe('ConnectionExpiredEventSchema', () => {
 
   it('validates a valid connection expired event', () => {
     const result = ConnectionExpiredEventSchema.safeParse(validPayload);
+
     expect(result.success).toBe(true);
   });
 
   it('extracts typed data from parsed result', () => {
     const result = ConnectionExpiredEventSchema.safeParse(validPayload);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.type).toBe('composio.connected_account.expired');
       expect(result.data.data.id).toBe('ca__IvSeEzEBjVt');
@@ -206,6 +212,7 @@ describe('ConnectionExpiredEventSchema', () => {
       type: 'composio.trigger.message',
     };
     const result = ConnectionExpiredEventSchema.safeParse(payload);
+
     expect(result.success).toBe(false);
   });
 
@@ -215,6 +222,7 @@ describe('ConnectionExpiredEventSchema', () => {
       metadata: { project_id: 'pr_abc' }, // missing org_id
     };
     const result = ConnectionExpiredEventSchema.safeParse(payload);
+
     expect(result.success).toBe(false);
   });
 
@@ -224,6 +232,7 @@ describe('ConnectionExpiredEventSchema', () => {
       data: { toolkit: { slug: 'gmail' } }, // missing required fields
     };
     const result = ConnectionExpiredEventSchema.safeParse(payload);
+
     expect(result.success).toBe(false);
   });
 
@@ -236,7 +245,9 @@ describe('ConnectionExpiredEventSchema', () => {
       },
     };
     const result = ConnectionExpiredEventSchema.safeParse(payload);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.data.status_reason).toBe('Token refresh failed due to revoked access');
     }
@@ -249,7 +260,9 @@ describe('ConnectionExpiredEventSchema', () => {
       source: 'composio-webhook-system',
     };
     const result = ConnectionExpiredEventSchema.safeParse(payload);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.version).toBe('3.1');
       expect(result.data.source).toBe('composio-webhook-system');
@@ -292,7 +305,9 @@ describe('WebhookEventSchema', () => {
 
   it('discriminates by event type for connection expired', () => {
     const result = WebhookEventSchema.safeParse(validConnectionExpiredPayload);
+
     expect(result.success).toBe(true);
+
     if (result.success) {
       expect(result.data.type).toBe('composio.connected_account.expired');
     }
@@ -304,6 +319,7 @@ describe('WebhookEventSchema', () => {
       type: 'composio.unknown.event',
     };
     const result = WebhookEventSchema.safeParse(payload);
+
     expect(result.success).toBe(false);
   });
 });

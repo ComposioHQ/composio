@@ -11,5 +11,6 @@ export const PROJECTS_SWITCH_UNSUPPORTED_MESSAGE =
 export const runProjectsSwitch = () =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* ui.log.info(PROJECTS_SWITCH_UNSUPPORTED_MESSAGE);
   });

@@ -30,6 +30,7 @@ import {
 describe('public schema boundary contracts', () => {
   it.each(loadProviderCases())('preserves $id at schema ingress', testCase => {
     const result = ToolSchema.shape.inputParameters.parse(testCase.schema);
+
     expect(result).toEqual(testCase.schema);
   });
 
@@ -41,6 +42,7 @@ describe('public schema boundary contracts', () => {
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       'x-tool': { const: 1 },
     };
+
     expect(JSONSchemaPropertySchema.parse(schema)).toEqual(schema);
   });
 
@@ -55,6 +57,7 @@ describe('public schema boundary contracts', () => {
       minProperties: 1,
     });
     const exported = zodObjectSchemaToJsonSchema(schema);
+
     expect(exported).toMatchObject({ minProperties: 1, additionalProperties: false });
     expect(isZodObjectSchema(null)).toBe(false);
     expect(isZodObjectSchema(3)).toBe(false);
@@ -66,6 +69,7 @@ describe('public schema boundary contracts', () => {
     // A source `{ type: 'object' }` with only `minProperties` has no `properties` key; the
     // exported object boundary must degrade to an empty property map, not `undefined`.
     const schema = jsonSchemaToZod({ type: 'object', minProperties: 1 });
+
     expect(zodObjectSchemaToJsonSchema(schema)).toEqual({
       type: 'object',
       properties: {},
@@ -81,6 +85,7 @@ describe('public schema boundary contracts', () => {
     };
     const before = structuredClone(source);
     const converted = jsonSchemaToZodSchema(source, { strict: true });
+
     expect(converted.parse({ id: 'a', page: null })).toEqual({ id: 'a', page: null });
     expect(converted.safeParse({ id: 'a' }).success).toBe(false);
     expect(source).toEqual(before);
@@ -134,7 +139,9 @@ describe('public schema boundary contracts', () => {
 
   it('bounds null omission on deeply nested arguments and cyclic reference chains', () => {
     let value: Record<string, unknown> = {};
+
     for (let i = 0; i < 514; i++) value = { child: value };
+
     expect(() => omitNullToolArguments(value, {})).toThrow('maximum nesting depth');
     expect(() => omitNullToolArguments(value, { anyOf: [{}, {}] })).toThrow(
       'maximum nesting depth'
@@ -161,6 +168,7 @@ describe('public schema boundary contracts', () => {
 
   it('preserves nulls in unknown schemas, repeated shared nodes and malformed union branches', () => {
     const shared = { type: ['string', 'null'] };
+
     expect(
       omitNullToolArguments(
         { a: null, b: null, unknown: null },
@@ -201,6 +209,7 @@ describe('public schema boundary contracts', () => {
         },
       },
     };
+
     expect(omitNullToolArguments({ rows: [{ value: null }, { value: null }] }, schema)).toEqual({
       rows: [{ value: null }, { value: null }],
     });
@@ -254,6 +263,7 @@ describe('public schema boundary contracts', () => {
 
   it('bounds cyclic JavaScript arrays independently from JSON ref cycles', () => {
     const cyclic: unknown[] = [];
+
     cyclic.push(cyclic);
     expect(dereferenceJsonSchema({ examples: cyclic })).toEqual({
       examples: [{ type: 'object', additionalProperties: true }],
@@ -273,6 +283,7 @@ describe('public schema boundary contracts', () => {
       required: ['value'],
       $defs: { Choice: { anyOf: [{ type: 'string' }] } },
     };
+
     expect(toStrictJsonSchema(schema).unsupported).toEqual([]);
   });
 
@@ -281,7 +292,9 @@ describe('public schema boundary contracts', () => {
       ensureObjectTypeOnProperties({ anyOf: [{ properties: {} }], examples: [{ properties: {} }] })
     ).toEqual({ anyOf: [{ type: 'object', properties: {} }], examples: [{ properties: {} }] });
     let deep: Record<string, unknown> = {};
+
     for (let i = 0; i < 514; i++) deep = { not: deep };
+
     expect(() => ensureObjectTypeOnProperties(deep)).toThrow('maximum nesting depth');
   });
 
@@ -294,6 +307,7 @@ describe('public schema boundary contracts', () => {
         },
       }
     );
+
     expect(() => jsonSchemaToZodSchema(source)).toThrow(
       'Failed to convert JSON Schema to Zod Schema'
     );
@@ -302,11 +316,13 @@ describe('public schema boundary contracts', () => {
 
 describe('schema-guided file contracts', () => {
   const file = { type: 'string' as const, file_uploadable: true };
+
   it('transforms typeless objects, tuples, booleans, and reserved property names safely', () => {
     const properties = JSON.parse(
       '{"__proto__":{"file_uploadable":true},"nested":{"properties":{"file":{"file_uploadable":true}}},"tuple":{"items":[true,false,{"file_uploadable":true}]}}'
     );
     const transformed = transformProperties(properties);
+
     expect(Object.hasOwn(transformed, '__proto__')).toBe(true);
     expect(transformed.nested).toMatchObject({ properties: { file: { format: 'path' } } });
     expect(transformed.tuple).toMatchObject({ items: [true, false, { format: 'path' }] });
@@ -355,6 +371,7 @@ describe('schema-guided file contracts', () => {
 
   it('uses the corresponding tuple schema and preserves untyped trailing values', async () => {
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(
       await walkFileUploadableLeaves(['a', 'b', 'c'], { type: 'array', items: [file, true] }, leaf)
     ).toEqual(['staged:a', 'b', 'c']);
@@ -364,6 +381,7 @@ describe('schema-guided file contracts', () => {
 
   it('omits an empty file-array while preserving an explicitly allowed string alternative', async () => {
     const array = { type: ['array', 'null'] as ('array' | 'null')[], items: file };
+
     expect(
       await dropEmptyFileUploads(
         { files: '' },

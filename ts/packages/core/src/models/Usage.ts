@@ -69,16 +69,19 @@ export class Usage {
     requestOptions?: ComposioRequestOptions
   ): Promise<UsageSummaryResponse> {
     const parsedParams = UsageSummaryParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse usage summary params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformUsageSummaryParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.project.usage.retrieveSummary(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformUsageSummaryResponse(result);
   }
 
@@ -105,16 +108,19 @@ export class Usage {
     requestOptions?: ComposioRequestOptions
   ): Promise<UsageBreakdownResponse> {
     const parsedParams = UsageBreakdownParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse usage breakdown params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformUsageBreakdownParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.project.usage.retrieve(entityType, body, requestOptions),
       requestOptions?.signal
     );
+
     return transformUsageBreakdownResponse(result);
   }
 }

@@ -287,6 +287,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
       expect(ajv.compile(schema)(value), 'Draft 7 oracle must accept the fixture').toBe(true);
       expect(parsed.safeParse(value).success).toBe(true);
     }
+
     for (const value of [
       [2, 'ready'],
       ['ready', 2, true],
@@ -441,6 +442,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
 
   it('compares decimal multiples by their JSON number spelling', () => {
     const schema: JsonSchema = { type: 'number', multipleOf: 0.1 };
+
     expect(builder.convert(schema).safeParse(0.3).success).toBe(true);
   });
 });

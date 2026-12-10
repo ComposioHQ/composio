@@ -27,10 +27,12 @@ export const normalizeCliError = (error: unknown): unknown => {
       current = current.error;
       continue;
     }
+
     if (Predicate.hasProperty(current, 'cause')) {
       current = current.cause;
       continue;
     }
+
     break;
   }
 
@@ -62,19 +64,23 @@ export const buildNoActiveConnectionMessage = (params: {
   readonly tree?: ConnectionTree;
 }) => {
   const tree = params.tree ?? 'root';
+
   if (params.toolkit) {
     return `No active connection found for toolkit "${params.toolkit}". ${linkStep(params.toolkit, tree)}`;
   }
+
   if (params.toolSlug) {
     // Best-effort fallback for callers that could not resolve the toolkit.
     // `guessToolkitFromToolSlug` returns the whole slug lowercased when there
     // is no underscore, so keep the explicit 'composio' guard for the
     // bare-slug case.
     const toolkit = guessToolkitFromToolSlug(params.toolSlug);
+
     if (toolkit && toolkit !== 'composio') {
       return `No active connection found for toolkit "${toolkit}". ${linkStep(toolkit, tree)}`;
     }
   }
+
   return 'No active connection found for this tool call. Link the required toolkit/app, then retry.';
 };
 
@@ -179,5 +185,6 @@ export const mapOnlyComposioOverrideError = (params: {
   readonly toolSlug?: string;
 }): unknown => {
   const mapped = mapComposioError(params);
+
   return mapped.override ? mapped.normalized : params.error;
 };

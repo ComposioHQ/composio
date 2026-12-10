@@ -65,6 +65,7 @@ export const packageLabel = (name: string) =>
 /** First line of a changeset summary, short enough for one list item. */
 const headline = (summary: string) => {
   const line = summary.trim().split('\n')[0]?.trim() || '(no summary)';
+
   return escapeMarkdown(
     line.length > SUMMARY_LIMIT ? `${line.slice(0, SUMMARY_LIMIT - 1)}…` : line
   );
@@ -75,6 +76,7 @@ const changesetLine = (note: Changeset) => {
     .filter(release => release.type !== 'none')
     .map(release => `${packageLabel(release.name)} ${release.type}`)
     .join(', ');
+
   return `- \`.changeset/${note.id}.md\` (${bumps || 'no version bump'}): ${headline(note.summary)}`;
 };
 
@@ -116,6 +118,7 @@ const packageRows = (plan: Plan) =>
         ? ''
         : ` (recommended ${recommended?.newVersion ?? 'none'})`;
     const notes = release.changesets.map(id => `\`${id}\``).join(', ') || 'maintenance release';
+
     return `| ${packageLabel(release.name)} | ${release.oldVersion} → **${REGISTRY_VERSION[release.language](release.newVersion)}**${override} | ${release.type} | ${notes} |`;
   });
 
@@ -132,7 +135,9 @@ export const releasePullBody = (
   const references = outputs.filter(path =>
     path.startsWith('docs/content/reference/sdk-reference/')
   );
+
   const link = (path: string) => `[\`${path}\`](${fileUrl(branch, path)})`;
+
   const sections = [
     NOTE_EXEMPT,
     copy.summary,
@@ -167,5 +172,6 @@ export const releasePullBody = (
     ].join('\n'),
     `Request: ${issueUrl(batch)}\nPlanning run: ${runUrl(batch.id)}`,
   ];
+
   return sections.join('\n\n');
 };

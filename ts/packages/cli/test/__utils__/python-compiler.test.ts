@@ -10,6 +10,7 @@ def greet(name):
 result = greet("World")
 print(result)
     `;
+
     assertPythonIsValid({ files: { 'main.py': code } });
   });
 
@@ -42,6 +43,7 @@ class Calculator:
 calc = Calculator()
 calc.add(2, 3)
     `;
+
     assertPythonIsValid({ files: { 'calculator.py': code } });
   });
 
@@ -53,6 +55,7 @@ string with "double" and 'single' quotes'''
 formatted = f"Template: {template}"
 print(formatted)
     `;
+
     assertPythonIsValid({ files: { 'strings.py': code } });
   });
 
@@ -61,6 +64,7 @@ print(formatted)
 def broken_function(
   print("This is missing a closing parenthesis"
     `;
+
     expect(() => {
       assertPythonIsValid({ files: { 'broken.py': code } });
     }).toThrowError();
@@ -72,6 +76,7 @@ def invalid_syntax():
   if True
       print("Missing colon")
     `;
+
     expect(() => {
       assertPythonIsValid({ files: { 'syntax_error.py': code } });
     }).toThrowError();
@@ -84,6 +89,7 @@ def bad_indentation():
 y = 2  # Wrong indentation
   return x + y
     `;
+
     expect(() => {
       assertPythonIsValid({ files: { 'indentation_error.py': code } });
     }).toThrowError();
@@ -100,7 +106,6 @@ def main():
 if __name__ == "__main__":
   main()
     `;
-
     const mathUtilsSource = /* python */ `
 def add(x, y):
   return x + y
@@ -129,6 +134,7 @@ def greet(name):
 result = greet("World")
 print(result)
     `;
+
     assertPythonIsValid({ files: { 'decorators.py': code } });
   });
 
@@ -147,6 +153,7 @@ async def main():
 if __name__ == "__main__":
   asyncio.run(main())
     `;
+
     assertPythonIsValid({ files: { 'async_example.py': code } });
   });
 
@@ -164,6 +171,7 @@ def process_items(items: List[str], config: Optional[Dict[str, bool]] = None) ->
 result: str = process_items(["hello", "world"])
 print(result)
     `;
+
     assertPythonIsValid({ files: { 'type_hints.py': code } });
   });
 
@@ -189,6 +197,7 @@ escaped = "This has \\"escaped\\" quotes"
 
 print(f_string)
     `;
+
     assertPythonIsValid({ files: { 'string_literals.py': code } });
   });
 
@@ -197,6 +206,7 @@ print(f_string)
 def test_function():
   return undefined_variable
     `;
+
     assertPythonIsValid({ files: { 'undefined_var.py': code } });
   });
 
@@ -206,6 +216,7 @@ def test_function():
   print("Hello",)  # This trailing comma is valid
   print("Hello",,)  # This double comma is invalid
     `;
+
     expect(() => {
       assertPythonIsValid({ files: { 'function_call_error.py': code } });
     }).toThrowError();

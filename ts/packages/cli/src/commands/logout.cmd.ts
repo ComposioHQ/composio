@@ -44,11 +44,14 @@ export const logoutCmd = Command.make('logout', { yes }, ({ yes }) =>
     }
 
     const loggedInAgent = yield* getCurrentLoggedInAgent;
+
     if (Option.isSome(loggedInAgent) && !yes) {
       const { canPrompt } = yield* ui.capabilities;
+
       if (!canPrompt) {
         return yield* commandInputError('logout')(NEEDS_YES_MESSAGE, '--yes');
       }
+
       yield* ui.note(
         [
           `You are logged in as a Composio agent (${loggedInAgent.value.email ?? loggedInAgent.value.slug ?? 'unknown'}).`,
@@ -62,6 +65,7 @@ export const logoutCmd = Command.make('logout', { yes }, ({ yes }) =>
       const confirmed = yield* ui.confirm('Remove the stored Composio agent key and log out?', {
         defaultValue: false,
       });
+
       if (!confirmed) {
         yield* ui.log.warn('Agent logout cancelled. No credentials were removed.');
         return;

@@ -6,9 +6,12 @@ import { loadReferenceCases } from '../fixtures/json-schema-conversion/corpus';
 describe('canonical reference contracts', () => {
   it.each(loadReferenceCases())('$id', testCase => {
     const source = structuredClone(testCase.schema);
+
     const run = () => dereferenceJsonSchema(source, { onUnresolved: testCase.strategy });
+
     if (testCase.error) expect(run).toThrow(JsonSchemaRefResolutionError);
     else expect(run()).toEqual(testCase.expected);
+
     expect(source).toEqual(testCase.schema);
   });
 });

@@ -26,7 +26,9 @@ const myTools = {
 
 const requireUserId = async (ctx: ActionCtx | MutationCtx): Promise<string> => {
   const identity = await ctx.auth.getUserIdentity();
+
   if (!identity) throw new Error('Not authenticated');
+
   return identity.subject;
 };
 
@@ -36,6 +38,7 @@ export const createThread = mutation({
   handler: async ctx => {
     const userId = await requireUserId(ctx);
     const { threadId } = await agent.createThread(ctx, { userId });
+
     return threadId;
   },
 });
@@ -46,6 +49,7 @@ export const chat = action({
   handler: async (ctx, { threadId, prompt }): Promise<string> => {
     const userId = await requireUserId(ctx);
     const metadata = await getThreadMetadata(ctx, components.agent, { threadId });
+
     if (metadata.userId !== userId) throw new Error('Thread not found');
 
     // Tool Router tools for this user: they search for the right tool, run
@@ -56,7 +60,6 @@ export const chat = action({
     // outlasts an action's time limit. The agent sends the connect link and
     // ends the turn; the next `chat` call picks up the new connection.
     const composioTools = await composio.getTools(ctx, { userId, jsonSchema });
-
     const { thread } = await agent.continueThread(ctx, { threadId, userId });
     const result = await thread.generateText({
       prompt,
@@ -64,6 +67,7 @@ export const chat = action({
       // Leave room for search, connect, and execute steps.
       stopWhen: stepCountIs(8),
     });
+
     return result.text;
   },
 });

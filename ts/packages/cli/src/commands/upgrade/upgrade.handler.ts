@@ -17,8 +17,11 @@ const RELEASE_TAG_PREFIX = '@composio/cli@';
  */
 export const normalizeReleaseTag = (input: string): string => {
   const trimmed = input.trim();
+
   if (trimmed.startsWith(RELEASE_TAG_PREFIX)) return trimmed;
+
   const stripped = trimmed.replace(/^v/, '');
+
   return `${RELEASE_TAG_PREFIX}${stripped}`;
 };
 
@@ -32,6 +35,7 @@ export const runUpgrade = ({ beta, version }: UpgradeParams) =>
     const upgradeBinary = yield* UpgradeBinary;
     const tag = Option.getOrUndefined(Option.map(version, normalizeReleaseTag));
     const newReleaseTag = yield* upgradeBinary.upgrade({ prerelease: beta, tag });
+
     yield* installSkillSafe({
       releaseTag: newReleaseTag ?? tag ?? `${RELEASE_TAG_PREFIX}${APP_VERSION}`,
     });

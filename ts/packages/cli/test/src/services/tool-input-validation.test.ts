@@ -117,6 +117,7 @@ describe('tool input validation', () => {
   it.effect('reads legacy bare-schema cache entries through the Effect decoder', () => {
     const cacheDir = tempy.temporaryDirectory();
     const schemaPath = path.join(cacheDir, 'tool_definitions', 'GMAIL_SEND_EMAIL.json');
+
     fs.mkdirSync(path.dirname(schemaPath), { recursive: true });
     fs.writeFileSync(schemaPath, JSON.stringify(definition.schema));
 
@@ -179,7 +180,6 @@ describe('free-form object tool inputs', () => {
   ).pipe(
     Option.getOrThrowWith(() => new Error('Corpus is missing the nested-free-form-object case'))
   );
-
   const freeFormDefinition = {
     schemaPath: '/tmp/METABASE_POST_API_CARD.json',
     schema: freeFormCase.schema,

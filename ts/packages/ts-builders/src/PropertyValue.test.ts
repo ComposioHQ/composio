@@ -30,7 +30,6 @@ test('optional', () => {
 // Non-identifier names must become quoted computed keys, as Property already does.
 test('a crafted slug cannot break out of the key position', () => {
   const malicious = '["k"]: (() => { globalThis.__PWNED__ = 1; })(), ["SEND"]';
-
   const out = stringify(propertyValue(malicious, stringLiteral('SLACK_SEND').asValue()));
 
   expect(out).toBe(`[${JSON.stringify(malicious)}]: "SLACK_SEND"`);
@@ -39,13 +38,13 @@ test('a crafted slug cannot break out of the key position', () => {
   // evaluating the generated literal does not execute it.
   const context = { __PWNED__: undefined };
   const evaluated = runInNewContext(`({ ${out} })`, context) as Record<string, unknown>;
+
   expect(Object.keys(evaluated)).toEqual([malicious]);
   expect(context.__PWNED__).toBeUndefined();
 });
 
 test('injected slug stays inert inside a generated object literal', () => {
   const malicious = 'a": 1, "__proto__';
-
   const out = stringify(
     objectValue()
       .add(propertyValue(malicious, stringLiteral('v').asValue()))
