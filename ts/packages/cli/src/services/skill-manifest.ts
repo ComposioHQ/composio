@@ -18,7 +18,8 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 export const MAX_SKILL_ZIP_BYTES = 10 * 1024 * 1024;
 const MAX_METADATA_FILE_SIZE = 16 * 1024;
 
-const OFFICIAL_RELEASE_URL_PREFIX = 'https://github.com/ComposioHQ/plugins/releases/download/';
+const OFFICIAL_RELEASE_BUNDLE_PATH =
+  /^\/ComposioHQ\/plugins\/releases\/download\/skills-[a-f0-9]{7}\/[A-Za-z0-9._-]+\.zip$/u;
 
 const SkillManifestVariantSchema = Schema.Struct({
   version: Schema.String,
@@ -62,26 +63,38 @@ const decodeManifest = Schema.decodeUnknownOption(SkillManifestSchema);
 const decodeInstalledMetadata = Schema.decodeUnknownOption(InstalledSkillMetadataSchema);
 
 /**
- * Ensures a manifest bundle URL uses HTTPS and points to the official `ComposioHQ/plugins`
- * releases path (or matches the explicit `COMPOSIO_SKILL_MANIFEST_URL` origin in dev/tests).
+ * Resolves the official bundle and its release manifest, or a same-origin bundle for an
+ * explicit `COMPOSIO_SKILL_MANIFEST_URL` override.
  */
-export const isAllowedSkillBundleUrl = (
+export const resolveSkillBundleSource = (
   bundleUrl: string,
   manifestUrl: string,
   isExplicitManifestOverride: boolean
-): boolean => {
+): { readonly url: string; readonly publishedManifestUrl?: string } | undefined => {
   const parsedBundle = URL.parse(bundleUrl);
-  if (!parsedBundle) return false;
+  if (!parsedBundle || parsedBundle.username || parsedBundle.password) return undefined;
   if (!isExplicitManifestOverride) {
-    return (
-      parsedBundle.protocol === 'https:' &&
-      parsedBundle.href.startsWith(OFFICIAL_RELEASE_URL_PREFIX)
-    );
+    if (
+      parsedBundle.origin !== 'https://github.com' ||
+      !OFFICIAL_RELEASE_BUNDLE_PATH.test(parsedBundle.pathname) ||
+      parsedBundle.search ||
+      parsedBundle.hash
+    ) {
+      return undefined;
+    }
+    return {
+      url: parsedBundle.href,
+      publishedManifestUrl: new URL('manifest.json', parsedBundle).href,
+    };
   }
   const parsedManifest = URL.parse(manifestUrl);
-  if (!parsedManifest) return false;
-  if (parsedBundle.protocol !== 'https:' && parsedBundle.protocol !== 'http:') return false;
-  return parsedBundle.origin === parsedManifest.origin;
+  if (
+    (parsedBundle.protocol !== 'https:' && parsedBundle.protocol !== 'http:') ||
+    parsedBundle.origin !== parsedManifest?.origin
+  ) {
+    return undefined;
+  }
+  return { url: parsedBundle.href };
 };
 
 /**

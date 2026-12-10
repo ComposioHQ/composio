@@ -6,10 +6,10 @@ import { readInstallId } from 'src/analytics/dispatch';
 import { NodeOs } from 'src/services/node-os';
 import {
   fetchSkillManifest,
-  isAllowedSkillBundleUrl,
   MANAGED_SKILL_NAME,
   MAX_SKILL_ZIP_BYTES,
   readInstalledSkillMetadata,
+  resolveSkillBundleSource,
   resolveSkillManifestUrl,
   resolveSkillVariantOverride,
   selectSkillVariant,
@@ -375,6 +375,8 @@ const downloadBoundedZip = (httpClient: HttpClient.HttpClient, url: string) =>
     Effect.orElseSucceed(() => Option.none<Uint8Array>())
   );
 
+type ResolvedManifestSkill = SelectedSkillVariant & { readonly publishedManifestUrl?: string };
+
 const resolveManifestSkill = ({
   bucketKey,
   httpClient,
@@ -392,7 +394,7 @@ const resolveManifestSkill = ({
 }) =>
   Effect.gen(function* () {
     const manifest = yield* fetchSkillManifest(httpClient, manifestUrl);
-    if (Option.isNone(manifest)) return Option.none<SelectedSkillVariant>();
+    if (Option.isNone(manifest)) return Option.none<ResolvedManifestSkill>();
 
     const selected = yield* selectSkillVariant({
       manifest: manifest.value,
@@ -404,10 +406,11 @@ const resolveManifestSkill = ({
 
     const { url, sha256 } = selected.value;
     const digest = readSha256(sha256);
-    if (!digest || !isAllowedSkillBundleUrl(url, manifestUrl, isExplicitManifestOverride)) {
-      return Option.none<SelectedSkillVariant>();
+    const source = resolveSkillBundleSource(url, manifestUrl, isExplicitManifestOverride);
+    if (!digest || !source) {
+      return Option.none<ResolvedManifestSkill>();
     }
-    return Option.some({ ...selected.value, sha256: digest });
+    return Option.some({ ...selected.value, ...source, sha256: digest });
   });
 
 type ManifestSkillBundle = {
@@ -415,8 +418,26 @@ type ManifestSkillBundle = {
   readonly selected: SelectedSkillVariant;
 };
 
-const downloadManifestSkill = (httpClient: HttpClient.HttpClient, selected: SelectedSkillVariant) =>
+const downloadManifestSkill = (
+  httpClient: HttpClient.HttpClient,
+  selected: ResolvedManifestSkill
+) =>
   Effect.gen(function* () {
+    if (selected.publishedManifestUrl !== undefined) {
+      // The live manifest chooses a variant. The release it points to must vouch for the bundle.
+      const published = yield* fetchSkillManifest(httpClient, selected.publishedManifestUrl);
+      const matches = Option.exists(published, manifest => {
+        if (!Object.hasOwn(manifest.variants, selected.variant)) return false;
+        const variant = manifest.variants[selected.variant]!;
+        return (
+          variant.version === selected.version &&
+          variant.url === selected.url &&
+          readSha256(variant.sha256) === selected.sha256
+        );
+      });
+      if (!matches) return Option.none<ManifestSkillBundle>();
+    }
+
     const zipData = yield* downloadBoundedZip(httpClient, selected.url);
     if (Option.isNone(zipData)) return Option.none<ManifestSkillBundle>();
 
@@ -585,7 +606,7 @@ export const installSkill = (options?: SkillInstallOptions) =>
             Option.getOrUndefined
           ),
         })
-      : Option.none<SelectedSkillVariant>();
+      : Option.none<ResolvedManifestSkill>();
 
     const managedCanonical = path.join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
     const managedTarget = resolveTargetSkillPath({

@@ -112,17 +112,17 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     );
   });
 
-/** Installs the Composio skill after a login (including headless sessions), unless skipped. */
+/** Installs the Composio skill after an interactive login, unless skipped. */
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
     if (skip) return;
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
+    if (!canPrompt) return;
     const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
     yield* installSkillSafe({
       channel: inferSkillReleaseChannel(APP_VERSION),
       target,
-      silent: !canPrompt,
     });
   });
 

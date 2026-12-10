@@ -144,15 +144,19 @@ describe('CLI: composio login', () => {
   });
 
   describe('skill install target', () => {
+    const codexLogin = {
+      accountData: { sessionInfo: makeSessionInfo() },
+      baseConfigProvider: ConfigProvider.fromEnv({
+        env: { CLAUDECODE: '', CODEX_THREAD_ID: 'codex-login-test', CODEX_SANDBOX: '' },
+      }),
+    };
     layer(
       TestLive({
-        accountData: { sessionInfo: makeSessionInfo() },
-        baseConfigProvider: ConfigProvider.fromEnv({
-          env: { CLAUDECODE: '', CODEX_THREAD_ID: 'codex-login-test', CODEX_SANDBOX: '' },
-        }),
+        ...codexLogin,
+        terminalUI: terminalUIWithTtyState({ stdin: true, stdout: false, stderr: true }),
       })
     )(it => {
-      it.effect('attempts the Codex skill install after login in a Codex session', () =>
+      it.effect('attempts the Codex skill install after an interactive Codex login', () =>
         Effect.gen(function* () {
           const requests = spyOnFetch().mockResolvedValue(
             mockFetchResponse({ message: 'Not found' }, 404)
@@ -175,6 +179,22 @@ describe('CLI: composio login', () => {
 
           yield* cli(['login', '--user-api-key', 'uak_codex_login', '--no-skill-install']);
 
+          expect(requests).not.toHaveBeenCalled();
+        })
+      );
+    });
+
+    layer(TestLive({ ...codexLogin, terminalUI: headlessStdinUI }))(it => {
+      it.effect('completes a headless Codex login without fetching a skill', () =>
+        Effect.gen(function* () {
+          const requests = spyOnFetch().mockResolvedValue(
+            mockFetchResponse({ message: 'Not found' }, 404)
+          );
+
+          yield* cli(['login', '--user-api-key', 'uak_codex_login']);
+
+          const ctx = yield* ComposioUserContext;
+          expect(ctx.isLoggedIn()).toBe(true);
           expect(requests).not.toHaveBeenCalled();
         })
       );

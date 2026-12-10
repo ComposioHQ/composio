@@ -10,9 +10,9 @@ import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import {
   DEFAULT_SKILL_MANIFEST_URL,
   fetchSkillManifest,
-  isAllowedSkillBundleUrl,
   MANAGED_SKILL_NAME,
   readInstalledSkillMetadata,
+  resolveSkillBundleSource,
   selectSkillVariant,
   SKILL_METADATA_FILENAME,
   type SkillManifest,
@@ -98,42 +98,45 @@ describe('selectSkillVariant', () => {
   );
 });
 
-describe('isAllowedSkillBundleUrl', () => {
+describe('resolveSkillBundleSource', () => {
   it('restricts default manifest bundles to official ComposioHQ/plugins HTTPS releases', () => {
+    const release = 'https://github.com/ComposioHQ/plugins/releases/download/skills-abc1234';
+    const bundle = `${release}/composio-skill-control-abc1234.zip`;
+    expect(resolveSkillBundleSource(bundle, DEFAULT_SKILL_MANIFEST_URL, false)).toEqual({
+      url: bundle,
+      publishedManifestUrl: `${release}/manifest.json`,
+    });
     expect(
-      isAllowedSkillBundleUrl(
-        'https://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/composio-skill-control-abc1234.zip',
+      resolveSkillBundleSource(
+        'https://evil.example/payload.zip',
         DEFAULT_SKILL_MANIFEST_URL,
         false
       )
-    ).toBe(true);
+    ).toBeUndefined();
     expect(
-      isAllowedSkillBundleUrl('https://evil.example/payload.zip', DEFAULT_SKILL_MANIFEST_URL, false)
-    ).toBe(false);
-    expect(
-      isAllowedSkillBundleUrl(
+      resolveSkillBundleSource(
         'http://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/x.zip',
         DEFAULT_SKILL_MANIFEST_URL,
         false
       )
-    ).toBe(false);
+    ).toBeUndefined();
   });
 
   it('allows same-origin URLs when COMPOSIO_SKILL_MANIFEST_URL is explicitly overridden', () => {
     expect(
-      isAllowedSkillBundleUrl(
+      resolveSkillBundleSource(
         'https://skills.example.test/bundle.zip',
         'https://skills.example.test/manifest.json',
         true
       )
-    ).toBe(true);
+    ).toEqual({ url: 'https://skills.example.test/bundle.zip' });
     expect(
-      isAllowedSkillBundleUrl(
+      resolveSkillBundleSource(
         'https://other.example.test/bundle.zip',
         'https://skills.example.test/manifest.json',
         true
       )
-    ).toBe(false);
+    ).toBeUndefined();
   });
 });
 
