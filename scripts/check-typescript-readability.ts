@@ -3,7 +3,7 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Console, Data, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
 import ts from 'typescript6';
 
-import { parseJson, readJson, run, spawn } from './sdk-release/runtime';
+import { parseJson, readJson, run } from './sdk-release/runtime';
 
 export const configFile = '.oxlintrc.readability.json';
 
@@ -47,24 +47,50 @@ const toolManifests = {
 };
 
 const runTool = (tool: keyof typeof toolManifests, args: ReadonlyArray<string>, cwd: string) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    const manifestUrl = toolManifests[tool];
-    const manifest = yield* path.fromFileUrl(new URL(manifestUrl));
-    const { bin } = yield* readJson(PackageManifest, manifest);
-    const entry = typeof bin === 'string' ? bin : bin[tool];
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const manifestUrl = toolManifests[tool];
+      const manifest = yield* path.fromFileUrl(new URL(manifestUrl));
+      const { bin } = yield* readJson(PackageManifest, manifest);
+      const entry = typeof bin === 'string' ? bin : bin[tool];
 
-    if (!entry) return yield* fail(`Missing executable in ${tool}/package.json.`);
+      if (!entry) return yield* fail(`Missing executable in ${tool}/package.json.`);
 
-    const executable = yield* path.fromFileUrl(new URL(entry, manifestUrl));
-    const result = yield* spawn('bun', [executable, ...args], { cwd });
+      const executable = yield* path.fromFileUrl(new URL(entry, manifestUrl));
+      const directory = yield* fs.makeTempDirectoryScoped({
+        prefix: 'typescript-readability-output-',
+      });
+      const stdoutPath = path.join(directory, 'stdout');
+      const stderrPath = path.join(directory, 'stderr');
+      // A Bun child can exit before a large piped report has flushed.
+      const exitCode = yield* Effect.tryPromise({
+        try: signal =>
+          Bun.spawn(['bun', executable, ...args], {
+            cwd,
+            signal,
+            stdin: 'ignore',
+            stdout: Bun.file(stdoutPath),
+            stderr: Bun.file(stderrPath),
+          }).exited,
+        catch: error =>
+          new ReadabilityError({
+            message: `${tool} could not start: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+      });
+      const [stdout, stderr] = yield* Effect.all([
+        fs.readFileString(stdoutPath),
+        fs.readFileString(stderrPath),
+      ]);
 
-    if (result.exitCode !== 0 && result.exitCode !== 1) {
-      return yield* fail(`${tool} failed: ${result.stderr || result.stdout || result.exitCode}`);
-    }
+      if (exitCode !== 0 && exitCode !== 1) {
+        return yield* fail(`${tool} failed: ${stderr || stdout || exitCode}`);
+      }
 
-    return result;
-  });
+      return { exitCode, stdout, stderr };
+    })
+  );
 
 export const copyConfig = (source: string, destination: string) =>
   Effect.gen(function* () {
@@ -130,17 +156,37 @@ function syntaxIdentity(source: ts.SourceFile, start: number, end: number) {
       return;
     }
 
-    if (
-      node.kind === ts.SyntaxKind.SemicolonToken &&
-      node.end === end &&
-      !ts.isEmptyStatement(node.parent)
-    )
-      return;
+    const isSemicolon = node.kind === ts.SyntaxKind.SemicolonToken;
+    const isTypeMemberSeparator =
+      (isSemicolon || node.kind === ts.SyntaxKind.CommaToken) && ts.isTypeElement(node.parent);
+
+    if (isTypeMemberSeparator) return;
+
+    if (isSemicolon && node.end === end && !ts.isEmptyStatement(node.parent)) return;
 
     const children = node.getChildren(source);
 
     if (children.length > 0) {
-      children.forEach(visit);
+      const first = children[0];
+      const last = children.at(-1);
+      const previous = children.at(-2);
+      const trailingComma =
+        node.kind === ts.SyntaxKind.SyntaxList &&
+        last?.kind === ts.SyntaxKind.CommaToken &&
+        previous !== undefined &&
+        previous.kind !== ts.SyntaxKind.OmittedExpression
+          ? last
+          : undefined;
+      const leadingTypeOperator =
+        node.kind === ts.SyntaxKind.SyntaxList &&
+        ((first?.kind === ts.SyntaxKind.BarToken && ts.isUnionTypeNode(node.parent)) ||
+          (first?.kind === ts.SyntaxKind.AmpersandToken && ts.isIntersectionTypeNode(node.parent)))
+          ? first
+          : undefined;
+
+      for (const child of children) {
+        if (child !== leadingTypeOperator && child !== trailingComma) visit(child);
+      }
     } else if (node.getStart(source) < end) {
       tokens.push(ts.isStringLiteral(node) ? JSON.stringify(node.text) : node.getText(source));
     }
@@ -173,9 +219,10 @@ const scan = (cwd: string, files: ReadonlyArray<string>) =>
       result.stdout
     ).pipe(
       Effect.mapError(
-        error =>
+        () =>
           new ReadabilityError({
-            message: result.stderr || result.stdout || error.message,
+            message:
+              result.stderr || `Oxlint returned an invalid JSON report for ${files.length} files.`,
           })
       )
     );

@@ -65,20 +65,47 @@ layer(BunServices.layer)('TypeScript readability', it => {
     'keeps inherited syntax findings through reformatting',
     Effect.fnUntraced(function* () {
       const repo = yield* fixture({
-        'sample.ts': 'export const old =\n  enabled ? ready ? 1 : 2 : 3\n',
+        'sample.ts':
+          'export const old: { value: | number | undefined } = { value: enabled ? ready ? 1 : 2 : 3 }\n',
       });
+      const formattedSource = `export const old: {
+  value: number | undefined;
+} = {
+  value: enabled ? (ready ? 1 : 2) : 3,
+};
+`;
 
-      yield* repo.write('sample.ts', 'export const old = enabled ? (ready ? 1 : 2) : 3;\n');
+      yield* repo.write('sample.ts', formattedSource);
       const formatted = yield* repo.check();
 
       expect(formatted.exitCode, formatted.stderr).toBe(0);
       expect(formatted.stderr).toBe('');
 
-      yield* repo.write('sample.ts', 'export const old = enabled ? (ready ? 4 : 2) : 3;\n');
+      yield* repo.write('sample.ts', formattedSource.replace('? 1 : 2', '? 4 : 2'));
       const edited = yield* repo.check();
 
       expect(edited.exitCode, edited.stderr).toBe(1);
       expect(edited.stderr).toMatch(/no-nested-ternary/);
+    })
+  );
+
+  it.effect(
+    'reads a large JSON report when all findings already exist at the base',
+    Effect.fnUntraced(function* () {
+      const source = 'use(value!);\n'.repeat(120);
+      const files = Object.fromEntries(
+        Array.from({ length: 32 }, (_, index) => [`legacy-${index}.ts`, source])
+      );
+      const repo = yield* fixture(files);
+
+      for (const file of Object.keys(files)) {
+        yield* repo.write(file, `${source}\nexport const checked = true;\n`);
+      }
+
+      const result = yield* repo.check();
+
+      expect(result.exitCode, result.stderr.slice(-1000)).toBe(0);
+      expect(result.stdout).toContain('32 changed files');
     })
   );
 
