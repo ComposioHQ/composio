@@ -39,8 +39,30 @@ export const resolveBackend = (env: EnvBackend, stored: Option.Option<StoredBack
     baseURL: Option.match(login, { onNone: () => env.baseURL, onSome: s => s.baseURL }),
     webURL: env.webURLSet
       ? env.webURL
-      : Option.flatMap(login, s => s.webURL).pipe(Option.getOrElse(() => env.webURL)),
+      : Option.flatMap(login, storedWebURL).pipe(Option.getOrElse(() => env.webURL)),
   };
+};
+
+const isKnownWebURL = (webURL: string) =>
+  KNOWN_BACKENDS.some(
+    known => withoutTrailingSlashes(known.webURL) === withoutTrailingSlashes(webURL).toLowerCase()
+  );
+
+/**
+ * The stored login's Dashboard. Logins recorded before known backends had their own Dashboard
+ * paired an EU backend with the production Dashboard; when the stored Dashboard is a known one
+ * that is not the stored backend's own, the backend's own Dashboard wins. A custom Dashboard
+ * stays as recorded.
+ */
+const storedWebURL = (login: StoredBackend): Option.Option<string> => {
+  const own = knownWebURLFor(login.baseURL);
+  return Option.map(login.webURL, webURL =>
+    own !== undefined &&
+    isKnownWebURL(webURL) &&
+    withoutTrailingSlashes(webURL).toLowerCase() !== withoutTrailingSlashes(own)
+      ? own
+      : webURL
+  );
 };
 
 export interface BackendMismatch {
