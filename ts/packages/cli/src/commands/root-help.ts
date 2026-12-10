@@ -27,7 +27,9 @@ export const helpFormatter = (): CliOutput.Formatter => {
     formatHelpDoc: (doc: Parameters<typeof formatter.formatHelpDoc>[0]) => {
       const text = formatter.formatHelpDoc(doc);
       return Context.get(doc.annotations, RootHelpMarker)
-        ? `${text}\n\nUse \`composio <command> --help\` for command details.\nDocumentation: https://docs.composio.dev`
+        ? `${text}\n\nUse \`composio <command> --help\` for command details.\n` +
+            'Check for CLI updates with `composio version --check`.\n' +
+            'Documentation: https://docs.composio.dev'
         : text;
     },
   });

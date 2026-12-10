@@ -144,7 +144,7 @@ describe('hook opt-outs from CommandMeta', () => {
       name: 'version --check',
       path: ['version'],
       input: { check: true },
-      off: ['backgroundUpdateCheck'],
+      off: ['updateNotice', 'backgroundUpdateCheck'],
     },
     {
       name: 'upgrade',

@@ -294,14 +294,17 @@ describe('showUpdateNotice', () => {
 // ── UpdateNotice (the service the invocation runs) ────────────────────────────
 
 describe('UpdateNotice', () => {
-  /** `UpdateNotice.Default` over a home directory in `tempDir` and a recording, decorating stderr. */
-  const noticeLayer = (output: string[]) =>
+  /** `UpdateNotice.Default` over a home directory in `tempDir` and a recording stderr. */
+  const noticeLayer = (output: string[], tty?: Parameters<typeof makeTerminal>[1]) =>
     Layer.provide(
       UpdateNotice.Default,
       Layer.mergeAll(
         PlatformLayers,
         Layer.succeed(NodeOs, defaultNodeOs({ homedir: tempDir })),
-        Layer.succeed(TerminalUI, TerminalUI.of({ ...terminalUITestImpl, ...makeTerminal(output) }))
+        Layer.succeed(
+          TerminalUI,
+          TerminalUI.of({ ...terminalUITestImpl, ...makeTerminal(output, tty) })
+        )
       )
     );
 
@@ -329,6 +332,32 @@ describe('UpdateNotice', () => {
       expect(output).toEqual([]);
     }).pipe(Effect.provide(noticeLayer(output)));
   });
+
+  it.effect.each([
+    { path: ['version'], showsNotice: true },
+    { path: ['tools', 'list'], showsNotice: false },
+  ])(
+    '[Given] captured stderr [Then] $path shows a cached notice: $showsNotice',
+    ({ path, showsNotice }) => {
+      const output: string[] = [];
+      writeCachedLatest('999.0.0');
+      return Effect.fnUntraced(function* () {
+        const notice = yield* UpdateNotice;
+        yield* notice.run({ identity: commandIdentity(path) });
+        expect(output).toEqual(
+          showsNotice
+            ? [
+                expect.stringMatching(
+                  /^Update available: [\w.+-]+ -> 999\.0\.0\. Run composio upgrade to update\.$/
+                ),
+              ]
+            : []
+        );
+      })().pipe(
+        Effect.provide(noticeLayer(output, { stdin: false, stdout: false, stderr: false }))
+      );
+    }
+  );
 });
 
 // ── getUpdateStatus ─────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ import {
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
 import { APP_VERSION } from '../constants';
+import { commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
 import { resolveBinaryAssetName, resolveRunningCliVersion } from './run-companion-modules';
@@ -226,15 +227,16 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
   });
 
   /**
-   * If a cached newer version is known, print a one-line hint to stderr.
-   * Reads a tiny JSON file and does a semver compare.
+   * Print the cached upgrade hint to stderr. The version command also asks for it
+   * under capture, where agents can read a plain line alongside the version on stdout.
    */
-  function showUpdateNotice(terminal: Pick<TerminalUI, 'capabilities' | 'error'>) {
+  function showUpdateNotice(
+    terminal: Pick<TerminalUI, 'capabilities' | 'error'>,
+    { showWhenCaptured = false } = {}
+  ) {
     return Effect.gen(function* () {
-      // `terminal.error` writes even when stderr is redirected, so gate this
-      // advisory notice explicitly while leaving stdout out of the decision.
       const { canDecorate } = yield* terminal.capabilities;
-      if (!canDecorate) return;
+      if (!canDecorate && !showWhenCaptured) return;
 
       const state = yield* readState;
       const latestVersion = semver.valid(state.latestVersion);
@@ -243,6 +245,13 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
 
       // Only show when the cached version is strictly newer.
       if (!semver.gt(latestVersion, currentVersion)) return;
+
+      if (!canDecorate) {
+        yield* terminal.error(
+          `Update available: ${currentVersion} -> ${latestVersion}. Run composio upgrade to update.`
+        );
+        return;
+      }
 
       const msg =
         `  ${dim('Update available:')} ${dim(config.currentVersion)} ${dim('→')} ${bold(cyanBright(latestVersion))}\n` +
@@ -424,11 +433,13 @@ export class UpdateNotice extends Context.Service<UpdateNotice, UpdateNoticeShap
       const terminal = yield* TerminalUI;
       const services = yield* captureServices(FileSystem.FileSystem, Path.Path, NodeOs);
       return UpdateNotice.of({
-        run: () =>
+        run: ({ identity }) =>
           Effect.gen(function* () {
             const stateFile = yield* defaultStateFile;
             const config = yield* defaultConfig(stateFile);
-            yield* createUpdateChecker(config).showUpdateNotice(terminal);
+            yield* createUpdateChecker(config).showUpdateNotice(terminal, {
+              showWhenCaptured: commandPathOf(identity) === 'version',
+            });
           }).pipe(Effect.provideContext(services)),
       });
     })
