@@ -303,7 +303,7 @@ const stepTitle = (key: string | null): string =>
 
 /**
  * One block per case, readable without the matrix: which variants passed, where each failure
- * stopped and what to look at next, and how many rows never ran and why.
+ * stopped and what to look at next, and how many rows have no verdict and why.
  */
 const byCaseSection = (
   rows: ReadonlyArray<Row>,
@@ -366,7 +366,7 @@ const byCaseSection = (
       ...(passed.length === 0 ? [] : ['', 'Passed: ' + passed.map(details).join(', ') + '.']),
       ...(observed.length === 0
         ? []
-        : ['', 'Observed, not graded: ' + observed.map(details).join(', ') + '.']),
+        : ['', 'Observed, outside the pass and fail counts: ' + observed.map(details).join(', ') + '.']),
       ...(failed.length === 0
         ? []
         : [
@@ -387,14 +387,15 @@ const byCaseSection = (
               })
             ),
           ]),
-      ...(notRan.length === 0 ? [] : ['', 'Did not run:', '', ...notRan]),
+      ...(notRan.length === 0 ? [] : ['', 'No verdict:', '', ...notRan]),
     ].join('\n');
   });
   return [
     '## By case',
     '',
     'For each case, the variants that passed, the first funnel step each failure missed and ' +
-      'where to look next, and the rows that did not run. A variant is a case on one surface ' +
+      'where to look next, and the rows with no verdict. A blocked row may have started and been ' +
+      'cut short. A variant is a case on one surface ' +
       'with one model. The matrix below shows every trial turn by turn, and cost comes after ' +
       'the defects.',
     '',

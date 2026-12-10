@@ -47,10 +47,11 @@ export const nextStepOf = (row: Row): string | null => {
     case 'passed':
       return null;
     case 'failed': {
-      const { step } = failureOf(row);
-      return step === null
-        ? 'Read the case-specific check that failed and its evidence.'
-        : (NEXT_BY_STEP[step] ?? null);
+      const { step, check } = failureOf(row);
+      if (step !== null) return NEXT_BY_STEP[step] ?? null;
+      return check === null
+        ? "No graded check failed, so read the row's detail. A replay that disagrees with its recording fails this way, and its bundle needs a refresh."
+        : 'Read the case-specific check that failed and its evidence.';
     }
     case 'blocked':
       return 'Fix the precondition the reason names, then rerun the row.';

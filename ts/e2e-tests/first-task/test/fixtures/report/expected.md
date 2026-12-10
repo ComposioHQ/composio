@@ -16,13 +16,13 @@ Planned 14 = passed 4 + failed 2 + observed 1 + excluded 1 + blocked 3 + stale 1
 
 ## By case
 
-For each case, the variants that passed, the first funnel step each failure missed and where to look next, and the rows that did not run. A variant is a case on one surface with one model. The matrix below shows every trial turn by turn, and cost comes after the defects.
+For each case, the variants that passed, the first funnel step each failure missed and where to look next, and the rows with no verdict. A blocked row may have started and been cut short. A variant is a case on one surface with one model. The matrix below shows every trial turn by turn, and cost comes after the defects.
 
 ### `example-gmail-auth` (diagnostic)
 
 No row was graded.
 
-Did not run:
+No verdict:
 
 - excluded 1. Nothing. The plan excludes this variant on purpose.
 
@@ -30,7 +30,7 @@ Did not run:
 
 No row was graded.
 
-Observed, not graded: [Claude Code (plugin) / haiku-5.5](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1).
+Observed, outside the pass and fail counts: [Claude Code (plugin) / haiku-5.5](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1).
 
 ### `hn-research` (shared task)
 
@@ -43,7 +43,7 @@ Passed: [SDK typescript / haiku-5.5 t1](#row-hn-research__staging__sdk-typescrip
 | [SDK typescript / haiku-5.5 t2](#row-hn-research__staging__sdk-typescript__haiku-5.5__t2) | Grounded answer | turn 2, grounded-answer | Check the model or the prompt. Read the failed check's evidence and the trace. |
 | [Claude Code (plugin) / haiku-5.5](#row-hn-research__staging__host-claude-plugin__haiku-5.5__t1) | First discovery | turn 1, discovery | Check tool search, and what the session tells the model. |
 
-Did not run:
+No verdict:
 
 - blocked 3 (`model-ambiguous` 1, `model-not-listed` 1, `provider-timeout` 1). Fix the precondition the reason names, then rerun the row.
 - stale 1. Refresh the bundle, or regrade it after a grader-only change.

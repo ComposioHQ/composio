@@ -30,6 +30,7 @@ import { packageRoot } from '../src/hosts/home';
 import { runCaseById } from '../src/run/variants';
 import { settleRecording } from '../src/run/record';
 import { batchProblems, reproducesLiveFailure } from '../src/run/replay';
+import { failureOf, nextStepOf } from '../src/report/next-step';
 import {
   variantOf,
   committedRowIds,
@@ -390,6 +391,8 @@ describe('a bundle recorded from a failed live run', () => {
       expect(row.statusDetail).toContain('passed in the replay');
       expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('false');
       expect(row.turns.every(turn => turn.passed)).toBe(true);
+      expect(failureOf(row)).toEqual({ step: null, turn: null, check: null });
+      expect(nextStepOf(row)).toContain('replay that disagrees with its recording');
       expect(reproducesLiveFailure(row)).toBe(false);
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: [] })).toHaveLength(1);
 
