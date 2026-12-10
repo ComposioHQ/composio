@@ -10,6 +10,8 @@ Run: cd python && uv run --frozen --only-group docs-reference python scripts/gen
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import json
 import re
 import shutil
@@ -518,6 +520,28 @@ def format_method_parameters(parameters: list[dict[str, Any]]) -> str:
     return ", ".join(parts)
 
 
+def async_reference_example(class_name: str, method_name: str, code: str) -> str:
+    """Use an authored counterpart, refusing stale examples after docstring edits."""
+    source = (SCRIPT_DIR / "async-reference-examples.md").read_text()
+    key = f"{class_name}.{method_name}"
+    matches = re.findall(
+        r"^## (\w+\.\w+)\n\n<!-- sync-sha256: ([a-f0-9]+) -->\n\n```python\n([\s\S]*?)\n```",
+        source,
+        re.MULTILINE,
+    )
+    variants = {name: (digest, example) for name, digest, example in matches}
+    if key not in variants:
+        raise ValueError(f"Add {key} to scripts/async-reference-examples.md")
+    digest, example = variants[key]
+    if digest != hashlib.sha256(code.encode()).hexdigest():
+        raise ValueError(
+            f"Review the changed sync example and update {key} in scripts/async-reference-examples.md"
+        )
+    normalized = normalize_example(f"```python\n{example}\n```")["code"]
+    ast.parse(normalized)
+    return normalized
+
+
 def generate_class_mdx(
     info: dict[str, Any], prop_to_class: dict[str, str] | None = None
 ) -> str:
@@ -538,6 +562,18 @@ def generate_class_mdx(
     lines.append(f"description: {escape_yaml_string(desc)}")
     lines.append("---")
     lines.append("")
+
+    if any(method["examples"] for method in info["methods"]):
+        lines.extend(
+            [
+                (
+                    "Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. "
+                    "See the [Python async migration guide](/docs/migration-guide/python-async). "
+                    "Pass your open client or session to partial example functions. Signatures on this page describe this specific class."
+                ),
+                "",
+            ]
+        )
 
     # Class-level deprecation callout (rendered as a fumadocs warning callout).
     deprecated_note = info.get("deprecated")
@@ -565,6 +601,16 @@ def generate_class_mdx(
                             "description": prop["description"],
                         }
                     )
+                elif info["name"] in ADDITIONAL_CLASSES:
+                    # A class page lists its public fields too, not only the
+                    # ones that link to another class page.
+                    property_rows.append(
+                        {
+                            "name": f"`{prop_name}`",
+                            "type": f"`{prop['type']}`",
+                            "description": prop["description"],
+                        }
+                    )
         elif info["name"] in ADDITIONAL_CLASSES:
             for prop in info["properties"]:
                 property_rows.append(
@@ -576,6 +622,15 @@ def generate_class_mdx(
                 )
 
     if property_rows:
+        # A bare `|` in a union type would split the table cell.
+        property_rows = [
+            {
+                **row,
+                "type": row["type"].replace("|", "\\|"),
+                "description": row["description"].replace("|", "\\|"),
+            }
+            for row in property_rows
+        ]
         include_descriptions = any(row["description"] for row in property_rows)
         lines.append("## Properties")
         lines.append("")
@@ -672,9 +727,25 @@ def generate_class_mdx(
                 lines.append("")
                 for ex in method["examples"]:
                     meta = f" {ex['meta']}" if ex["meta"] else ""
-                    lines.append(f"```python{meta}")
-                    lines.append(ex["code"])
-                    lines.append("```")
+                    async_code = async_reference_example(
+                        info["name"], method["name"], ex["code"]
+                    )
+                    lines.extend(
+                        [
+                            "<Tabs groupId=\"python-mode\" items={['Async', 'Sync']} persist>",
+                            '<Tab value="Async">',
+                            f"```python{meta}",
+                            async_code,
+                            "```",
+                            "</Tab>",
+                            '<Tab value="Sync">',
+                            f"```python{meta}",
+                            ex["code"],
+                            "```",
+                            "</Tab>",
+                            "</Tabs>",
+                        ]
+                    )
                 lines.append("")
 
             lines.append("---")
@@ -737,6 +808,8 @@ description: {escape_yaml_string("API reference for the Composio Python SDK")}
 
 Complete API reference for the `composio` Python package.
 
+Prefer `AsyncComposio` for new Python applications. See the [Python async migration guide](/docs/migration-guide/python-async) for client selection and migration steps.
+
 ## Installation
 
 <PackageInstall ecosystem="python" packages="composio" />
@@ -749,7 +822,10 @@ Complete API reference for the `composio` Python package.
 
 ## Quick Start
 
-### Async Python
+Both clients read your API key from the `COMPOSIO_API_KEY` environment variable. Set it before running these examples, or pass `api_key=` to the client.
+
+<Tabs groupId="python-mode" items={{['Async', 'Sync']}} persist>
+<Tab value="Async">
 
 ```python
 import asyncio
@@ -772,7 +848,8 @@ async def main():
 asyncio.run(main())
 ```
 
-### Sync Python
+</Tab>
+<Tab value="Sync">
 
 ```python
 from composio import Composio
@@ -788,6 +865,9 @@ result = composio.tools.execute(
     version="20250909_00",
 )
 ```
+
+</Tab>
+</Tabs>
 
 {dec_section}
 """

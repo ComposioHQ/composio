@@ -46,7 +46,7 @@ async function fixture() {
     fixed: [['@composio/core', '@composio/slim']],
     linked: [],
     privatePackages: { version: true, tag: false },
-    ignore: ['@composio/cli'],
+    ignore: [],
     baseBranch: 'next',
     access: 'public',
     updateInternalDependencies: 'patch',
@@ -225,7 +225,8 @@ describe('SDK release planning', () => {
       '@composio/core': '0.29.0-canary.412',
     });
     // PyPI spells a canary as a PEP 440 dev release, which pip installs only when asked for.
-    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');  });
+    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');
+  });
 
   test('a canary with nothing pending publishes the next patch of every package', async () => {
     const { cwd } = await fixture();
@@ -364,11 +365,28 @@ describe('SDK release planning', () => {
     expect((await discoverPythonPackages(cwd)).every(pkg => pkg.version === '0.31.1')).toBe(true);
   });
 
-  test('ignored CLI and unrelated private package notes cannot enter SDK releases', async () => {
+  test('CLI notes stay pending through an SDK release and never change its plan', async () => {
+    const { cwd, note } = await fixture();
+    await note('core-fix', { '@composio/core': 'patch' });
+    const sdkOnly = await createSdkReleasePlan(cwd);
+    await note('cli-fix', { '@composio/cli': 'minor' }, 'A CLI feature.');
+    const plan = await createSdkReleasePlan(cwd);
+    expect(plan).toEqual(sdkOnly);
+    expect(versions(plan)).toEqual({ '@composio/core': '0.28.1', '@composio/slim': '0.28.1' });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    expect(await exists(`${cwd}/.changeset/core-fix.md`)).toBe(false);
+    expect(await readText(`${cwd}/.changeset/cli-fix.md`)).toBe(
+      '---\n"@composio/cli": minor\n---\n\nA CLI feature.\n'
+    );
+    expect(JSON.parse(await readText(`${cwd}/packages/cli/package.json`)).version).toBe('0.7.0');
+    expect(await exists(`${cwd}/packages/cli/CHANGELOG.md`)).toBe(false);
+  });
+
+  test('mixed CLI and unrelated private package notes cannot enter SDK releases', async () => {
     const { cwd, note, json } = await fixture();
-    await note('cli', { '@composio/cli': 'patch' });
+    await note('mixed', { '@composio/cli': 'patch', '@composio/core': 'patch' });
     await expect(createSdkReleasePlan(cwd)).rejects.toThrow('not an SDK release target');
-    await remove(`${cwd}/.changeset/cli.md`);
+    await remove(`${cwd}/.changeset/mixed.md`);
     await json('packages/example/package.json', {
       name: 'private-example',
       version: '1.0.0',

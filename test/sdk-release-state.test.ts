@@ -11,6 +11,8 @@ import {
   type StateName,
 } from '../scripts/sdk-release/state';
 import { spawn } from '../scripts/sdk-release/runtime';
+import { BATCH_PATH } from '../scripts/sdk-release/source';
+import { batch } from './sdk-release-controller-fixture';
 import {
   readJsonRequestBody,
   fetchInputUrl,
@@ -226,12 +228,13 @@ describe('status on the request issue', () => {
 });
 
 /** The status job as the workflow runs it, with the job outputs GitHub passes. */
-const statusRun = async (env: Record<string, string>) => {
+const statusRun = async (env: Record<string, string>, stage: Stage = 'request') => {
   const directory = await roots.create();
   const summary = `${directory}/summary`;
   await writeText(summary, '');
+  await writeText(`${directory}/${BATCH_PATH}`, JSON.stringify(batch));
   const result = await runRelease(
-    spawn('bun', [await resolvePath('scripts/sdk-release/report.ts'), 'status', 'request'], {
+    spawn('bun', [await resolvePath('scripts/sdk-release/report.ts'), 'status', stage], {
       cwd: directory,
       env: { GITHUB_TOKEN: 'fixture', GITHUB_RUN_ID: '77', GITHUB_STEP_SUMMARY: summary, ...env },
     })
@@ -243,4 +246,26 @@ test('outputs a failed job never wrote arrive empty, and the status still record
   const run = await statusRun({ RESULTS: '{"plan": "failure"}', OUTCOME: '', ISSUE: '' });
   expect({ exitCode: run.exitCode, stderr: run.stderr }).toMatchObject({ exitCode: 0 });
   expect(run.summary).toContain('The request stage failed in: plan.');
+});
+
+test('a failed GitHub Release job leaves a published release published, with a note', async () => {
+  const results = JSON.stringify({
+    candidates: 'success',
+    'publish-npm': 'success',
+    'publish-pypi': 'skipped',
+    docs: 'success',
+  });
+  const failed = await statusRun(
+    { RESULTS: results, GITHUB_RELEASES: 'failure', OUTCOME: '', ISSUE: '' },
+    'publish'
+  );
+  expect({ exitCode: failed.exitCode, stderr: failed.stderr }).toMatchObject({ exitCode: 0 });
+  expect(failed.summary).toStartWith('Published:');
+  expect(failed.summary).toContain('The GitHub Releases for these versions were not all created.');
+  const released = await statusRun(
+    { RESULTS: results, GITHUB_RELEASES: 'success', OUTCOME: '', ISSUE: '' },
+    'publish'
+  );
+  expect(released.summary).toStartWith('Published:');
+  expect(released.summary).not.toContain('GitHub Releases');
 });

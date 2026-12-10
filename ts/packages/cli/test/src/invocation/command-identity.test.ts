@@ -46,6 +46,8 @@ const FAMILIES: Readonly<Record<string, TelemetryFamily>> = {
   setup: 'setup',
 };
 
+const LEGACY_PATHS = Object.keys(RECORDED_BEFORE_IDENTITY);
+
 /**
  * The command paths the argv extractor recorded wrongly (`RECORDED_BEFORE_IDENTITY`): a token
  * missing from its allowlist stopped it early, so these were recorded as `composio`, as their
@@ -72,7 +74,7 @@ const CORRECTED_PATHS = [
   'setup skill',
   'signup',
   // `composio help <command>`, all recorded as `composio`.
-  ...PATHS.filter(({ args }) => args[0] === 'help').map(({ name }) => name),
+  ...LEGACY_PATHS.filter(name => name === 'help' || name.startsWith('help ')),
 ].toSorted();
 
 class StopAtBegin extends Data.TaggedError('test/StopAtBegin') {}
@@ -118,9 +120,11 @@ describe('command identity', () => {
         : before.path !== name || before.family !== (FAMILIES[name] ?? 'command');
     }).map(({ name }) => name);
     expect(changed.toSorted()).toEqual(CORRECTED_PATHS);
-    expect(PATHS.map(({ name }) => name).toSorted()).toEqual(
-      Object.keys(RECORDED_BEFORE_IDENTITY).toSorted()
-    );
+    expect(
+      PATHS.map(({ name }) => name)
+        .filter(name => Object.hasOwn(RECORDED_BEFORE_IDENTITY, name))
+        .toSorted()
+    ).toEqual(LEGACY_PATHS.toSorted());
   });
 });
 
@@ -191,6 +195,16 @@ describe('lifecycle telemetry from the command identity', () => {
           ]
         );
       })
+  );
+
+  it.effect.each([
+    { args: ['internal', 'hook', 'session-start', '--host', 'claude'] },
+    { args: ['internal', 'hook', 'user-prompt-submit', '--host', 'codex'] },
+    { args: ['internal', 'hook', 'session-start'] },
+  ])('[Given] `composio $args` [Then] records no lifecycle event', ({ args }) =>
+    Effect.gen(function* () {
+      expect(yield* lifecycleOf(args)).toEqual([]);
+    })
   );
 
   it.effect('records a typo against the path the parser reached, never the typed token', () =>

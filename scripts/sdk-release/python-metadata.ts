@@ -26,7 +26,7 @@ export const SETUP_VERSION = /(\bversion\s*=\s*)(["'])([^"']+)\2/;
 export const RUNTIME_VERSION = /(^\s*__version__\s*=\s*)(["'])([^"']+)\2/m;
 
 const mirroredVersion = (contents: string, pattern: RegExp) => contents.match(pattern)?.[3];
-const withVersion = (contents: string, pattern: RegExp, version: string) =>
+export const withVersion = (contents: string, pattern: RegExp, version: string) =>
   contents.replace(
     pattern,
     (_match, prefix: string, quote: string) => `${prefix}${quote}${version}${quote}`
@@ -41,7 +41,7 @@ export const pythonCoreRequirement = (coreVersion: string): string =>
   `composio>=${coreVersion},<${Number(coreVersion.split('.')[0]) + 1}`;
 
 /** Rewrite every bare or ranged `composio` entry in a `field = [...]` dependency list. */
-const withCoreRequirement = (
+export const withCoreRequirement = (
   contents: string,
   field: 'install_requires' | 'dependencies',
   coreVersion: string

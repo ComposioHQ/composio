@@ -3,6 +3,8 @@ title: "AuthConfigs"
 description: "Manage authentication configurations."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Methods
 
 ### list()
@@ -46,6 +48,22 @@ def create(toolkit: str, options: Union[auth_config_create_params.AuthConfig, Co
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    toolkit = await composio.toolkits.get("slack")
+    app = next(a for a in toolkit.composio_managed_auth if not a.is_default)
+    await composio.auth_configs.create(
+        "slack",
+        {"type": "use_composio_managed_auth", "managed_app_id": app.managed_app_id},
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 toolkit = composio.toolkits.get("slack")
 app = next(a for a in toolkit.composio_managed_auth if not a.is_default)
@@ -54,6 +72,8 @@ composio.auth_configs.create(
     {"type": "use_composio_managed_auth", "managed_app_id": app.managed_app_id},
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 

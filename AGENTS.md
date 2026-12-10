@@ -106,7 +106,7 @@ make build
 ## Release And Package Notes
 
 - Stable Python and TypeScript SDK releases share Changesets. Public SDK behavior changes need a note for each affected package/language; Python uses the private `@composio/python-sdk` marker. Every merge that changes SDK code also publishes a `canary` to npm and PyPI. See `ts/docs/internal/release.md` for the channels and the shared request/approval/retry process, and use `sdk-release` to operate it.
-- `@composio/cli` is excluded from Changesets; use `cli-release` for CLI binaries and never target that package in a changeset while it remains ignored.
+- User-visible CLI changes need a changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; the stable CLI release's changelog PR files it under the version and deletes it. Use `cli-release` for CLI binaries.
 - Documentation-only and agent-guidance-only changes do not need a changeset.
 - Python release metadata lives in `python/pyproject.toml`, `python/setup.py`, and `uv.lock`.
 - Bumping generated clients is manual. Verify the package version is published before changing pins.

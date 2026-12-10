@@ -84,6 +84,9 @@ const getPostHogConfig = Effect.orDie(
 );
 
 const postHogEnabled = Effect.gen(function* () {
+  if (!constants.POSTHOG_ENABLED) {
+    return false;
+  }
   if (yield* telemetryDisabled) {
     return false;
   }
@@ -535,11 +538,12 @@ const buildPostHogBody = (envelope: AnalyticsEnvelope, projectKey: string) => ({
 
 const captureToPostHog = (envelope: AnalyticsEnvelope) =>
   Effect.gen(function* () {
+    const killed = !constants.POSTHOG_ENABLED;
     const disabled = yield* telemetryDisabled;
     const { ingestUrl, projectKey } = yield* getPostHogConfig;
-    if (disabled || projectKey.length === 0) {
+    if (killed || disabled || projectKey.length === 0) {
       yield* telemetryDebugLog('posthog_delivery_skipped', {
-        reason: disabled ? 'disabled' : 'missing_project_key',
+        reason: killed ? 'posthog_disabled' : disabled ? 'disabled' : 'missing_project_key',
         endpoint: ingestUrl,
         eventName: envelope.event,
       });
@@ -661,6 +665,13 @@ const captureToComposioCodactFailures = (failure: CliCodactFailure) =>
 
 const enqueuePostHogEnvelope = (envelope: AnalyticsEnvelope) =>
   Effect.gen(function* () {
+    if (!constants.POSTHOG_ENABLED) {
+      yield* telemetryDebugLog('enqueue_skipped', {
+        reason: 'posthog_disabled',
+        eventName: envelope.event,
+      });
+      return false;
+    }
     const { projectKey } = yield* getPostHogConfig;
     if (projectKey.length === 0) {
       yield* telemetryDebugLog('enqueue_skipped', {
@@ -688,7 +699,11 @@ export const trackCliEventEffect = (event: TrackEvent) =>
 
     if (!(yield* postHogEnabled)) {
       yield* telemetryDebugLog('skip', {
-        reason: (yield* telemetryDisabled) ? 'disabled' : 'missing_project_key',
+        reason: !constants.POSTHOG_ENABLED
+          ? 'posthog_disabled'
+          : (yield* telemetryDisabled)
+            ? 'disabled'
+            : 'missing_project_key',
         eventName: event.name,
       });
       return;

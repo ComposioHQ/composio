@@ -1,10 +1,13 @@
 import { afterAll, expect, test } from 'bun:test';
-import { adoptApprovedCandidate } from '../scripts/sdk-release/candidates';
+import { Effect } from 'effect';
+import { adoptApprovedCandidate, readUploadedCandidate } from '../scripts/sdk-release/candidates';
+import { GitHub } from '../scripts/sdk-release/github';
 import { formatJson, run, sha256Hex } from '../scripts/sdk-release/runtime';
 import {
   fetchInputUrl,
   json,
   readText,
+  runOnTestClock,
   runRelease,
   temporaryDirectories,
   writeText,
@@ -230,3 +233,44 @@ test('a smoke-only re-run attempt still adopts the candidate its first attempt b
   expect(approved).toEqual({ run: 41, artifactId: 77, digest: archive.digest });
   expect(await readText(`${target}/${wheel}`)).toBe(wheelText);
 });
+
+test('the candidate report waits for the uploaded artifact ID to become visible', async () => {
+  const artifact = {
+    id: 77,
+    name: 'sdk-candidate-python',
+    digest: `sha256:${'a'.repeat(64)}`,
+    expired: false,
+    created_at: '2026-11-03T00:00:00Z',
+    expires_at: '2026-12-03T00:00:00Z',
+    workflow_run: { id: 41, head_sha: head },
+  };
+  const seen: string[] = [];
+  const result = await runOnTestClock(
+    readUploadedCandidate(artifact.id).pipe(Effect.provide(GitHub.layer('fixture'))),
+    () => async input => {
+      seen.push(new URL(fetchInputUrl(input)).pathname);
+      return seen.length < 3 ? json({ message: 'Not Found' }, 404) : json(artifact);
+    }
+  );
+  expect(result).toEqual(artifact);
+  expect(seen).toEqual(Array(3).fill('/repos/ComposioHQ/composio/actions/artifacts/77'));
+});
+
+for (const { status, attempts } of [
+  { status: 404, attempts: 7 },
+  { status: 403, attempts: 1 },
+]) {
+  test(`the candidate report stops after ${attempts} attempt(s) for HTTP ${status}`, async () => {
+    let seen = 0;
+    await expect(
+      runOnTestClock(
+        readUploadedCandidate(77).pipe(Effect.provide(GitHub.layer('fixture'))),
+        () => async () => {
+          seen += 1;
+          return json({ message: 'Artifact unavailable' }, status);
+        }
+      )
+    ).rejects.toThrow(`(${status}): Artifact unavailable`);
+    expect(seen).toBe(attempts);
+  });
+}

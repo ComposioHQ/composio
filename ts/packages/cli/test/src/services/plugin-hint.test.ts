@@ -248,7 +248,7 @@ describe('showPluginHint', () => {
       yield* createPluginHint(claudeConfig).showPluginHint(makeTerminal(output), telemetry);
 
       const codexConfig = makeConfig({ host: 'codex' });
-      writeFileAt(codexConfig.codexConfigFile, '[plugins."composio@composio"]\nenabled = true\n');
+      writeFileAt(codexConfig.codexConfigFile, "[plugins.'composio@composio']\nenabled = false\n");
       yield* createPluginHint(codexConfig).showPluginHint(makeTerminal(output), telemetry);
 
       expect(output).toEqual([]);
@@ -260,11 +260,32 @@ describe('showPluginHint', () => {
     Effect.gen(function* () {
       const config = makeConfig();
       writeFileAt(config.claudeInstalledPluginsFile, 'not json{');
-
       yield* createPluginHint(config).showPluginHint(makeTerminal(output), telemetry);
-
       expect(output).toEqual([]);
     }).pipe(Effect.provide(hintLayers()))
+  );
+
+  it.effect('stays silent once the CLI owns both hooks', () =>
+    Effect.gen(function* () {
+      const group = (event: string) => [
+        { hooks: [{ type: 'command', command: `composio internal hook ${event} --host claude` }] },
+      ];
+      writeFileAt(
+        join(tempDir, '.claude', 'settings.json'),
+        JSON.stringify({
+          hooks: {
+            SessionStart: group('session-start'),
+            UserPromptSubmit: group('user-prompt-submit'),
+          },
+        })
+      );
+      yield* createPluginHint(makeConfig()).showPluginHint(makeTerminal(output), telemetry);
+      expect(output).toEqual([]);
+      expect(shownEvents).toEqual([]);
+    }).pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord({})),
+      Effect.provide(hintLayers())
+    )
   );
 
   // `composio setup` turns the hint off in its `CommandMeta`; see

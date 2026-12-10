@@ -343,6 +343,28 @@ describe('tool permissions', () => {
       }).pipe(Effect.provide(ToolPermissionsTest))
     );
 
+    it.effect('applies the default policy to a user with no connected accounts', () =>
+      Effect.gen(function* () {
+        const stub = permissionsClientLayer({ config: { enhanced_controls: true } });
+
+        const snapshot = yield* refreshConsumerPermissionSnapshot({
+          ...refreshParams,
+          connectedAccountIds: [],
+        }).pipe(Effect.provide(stub.layer));
+
+        // No account means nothing to resolve, but the call is still gated.
+        expect(stub.paths()).toEqual(['GET /api/v3.1/org/consumer/config']);
+        expect(snapshot).toHaveProperty('permissions', { default: 'ask_every_call' });
+        expect(
+          resolveGateState({
+            snapshot,
+            toolSlug: 'GMAIL_SEND_EMAIL',
+            connectedAccountId: 'instant_account',
+          })
+        ).toBe('ask_every_call');
+      }).pipe(Effect.provide(ToolPermissionsTest))
+    );
+
     it.live('fails closed to ask_every_call when the policy call fails', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({ config: { enhanced_controls: true } });

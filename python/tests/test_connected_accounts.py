@@ -476,13 +476,19 @@ class TestConnectedAccounts:
     def connected_accounts(self, mock_client):
         return ConnectedAccounts(client=mock_client)
 
-    def test_constructor_binds_methods(self, connected_accounts, mock_client):
-        assert connected_accounts.get is mock_client.connected_accounts.retrieve
-        assert connected_accounts.list is mock_client.connected_accounts.list
-        assert connected_accounts.delete is mock_client.connected_accounts.delete
-        assert (
-            connected_accounts.update_status
-            is mock_client.connected_accounts.update_status
+    def test_methods_delegate_to_client(self, connected_accounts, mock_client):
+        connected_accounts.get("ca_1")
+        connected_accounts.list(user_ids=["user-1"])
+        connected_accounts.delete("ca_2", revoke_on_delete=True)
+        connected_accounts.update_status("ca_3", enabled=False)
+
+        mock_client.connected_accounts.retrieve.assert_called_once_with("ca_1")
+        mock_client.connected_accounts.list.assert_called_once_with(user_ids=["user-1"])
+        mock_client.connected_accounts.delete.assert_called_once_with(
+            "ca_2", revoke_on_delete=True
+        )
+        mock_client.connected_accounts.update_status.assert_called_once_with(
+            "ca_3", enabled=False
         )
 
     def test_refresh_is_deprecated_and_delegates(self, connected_accounts, mock_client):

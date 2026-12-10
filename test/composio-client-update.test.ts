@@ -45,8 +45,6 @@ const files = {
     "catalog:\n  '@composio/client': 2.0.0\n  effect: ^4.1.0\nminimumReleaseAgeExclude:\n  - '@composio/*'\n  - effect@4.0.3\n",
   'python/pyproject.toml': 'dependencies = [\n  "composio-client==2.0.0",\n]\n',
   'python/setup.py': 'install_requires=["composio-client==2.0.0"],\n',
-  'ts/packages/cli/CHANGELOG.md':
-    '# @composio/cli\n\n## Unreleased\n\n### Patch Changes\n\n- Existing note.\n',
 };
 
 test('only canonical stable versions cross the registry/event boundary', () => {
@@ -137,7 +135,9 @@ test('planning updates owned pins, SDK changeset and CLI release note once', () 
     "'@composio/python-sdk': patch"
   );
   expect(plan.changed['.changeset/composio-client-update.md']).not.toContain("'@composio/cli':");
-  expect(plan.changed['ts/packages/cli/CHANGELOG.md']).toContain('- Existing note.');
+  expect(plan.changed['.changeset/cli-composio-client-update.md']).toBe(
+    "---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to 2.0.1 to include the latest API changes.\n"
+  );
   expect(planUpdates({ ...files, ...plan.changed }, '2.0.1').changed).toEqual({});
   expect(planUpdates(files, '2.0.1').changed).toEqual(plan.changed);
 });
@@ -150,26 +150,6 @@ test('the workspace exempts every first-party package from the release-age wait'
     })
   )(Bun.YAML.parse(await readText(new URL('../pnpm-workspace.yaml', import.meta.url).pathname)));
   expect(workspace.minimumReleaseAgeExclude).toContain('@composio/*');
-});
-
-test('CLI notes create an Unreleased patch section without changing released history', () => {
-  const history = '\n## 0.3.0\n\n### Patch Changes\n\n- A published fix.\n';
-  for (const unreleased of ['\n', '\n### Minor Changes\n\n- An upcoming feature.\n']) {
-    const header = '# @composio/cli\n\n## Unreleased\n';
-    const updated = planUpdates(
-      {
-        ...files,
-        'ts/packages/cli/CHANGELOG.md': `${header}${unreleased}${history}`,
-      },
-      '2.0.1'
-    ).changed['ts/packages/cli/CHANGELOG.md']!;
-    const boundary = updated.indexOf('\n## 0.3.0');
-    expect(updated.slice(boundary)).toBe(history);
-    expect(updated.slice(0, boundary)).toContain(
-      '### Patch Changes\n\n- Update @composio/client to 2.0.1'
-    );
-    expect(updated.slice(0, boundary)).toContain(unreleased);
-  }
 });
 
 test('repeat notifications preserve the open update only when all three pins match', () => {

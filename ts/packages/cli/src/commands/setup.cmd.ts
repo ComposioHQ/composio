@@ -1,5 +1,6 @@
 import { telemetry, withCommandTelemetry } from 'src/analytics/command-input';
 import { setupSkillCmd } from './setup-skill.cmd';
+import { setupHooksCmd } from './setup/hooks/setup.hooks.cmd';
 import { Command, Flag } from 'effect/cli';
 import { Effect, Predicate } from 'effect';
 import { trackCliEventEffect } from 'src/analytics/dispatch';
@@ -363,5 +364,5 @@ export const setupCmd = withCommandTelemetry(setupBaseCmd, input =>
       command: 'composio setup --target all',
     },
   ]),
-  withRegisteredSubcommands([setupSkillCmd], { ownAction: true })
+  withRegisteredSubcommands([setupSkillCmd, setupHooksCmd], { ownAction: true })
 );

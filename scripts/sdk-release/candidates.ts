@@ -1,4 +1,4 @@
-import { Config, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
+import { Config, Effect, FileSystem, Option, Path, Schedule, Schema, Stdio } from 'effect';
 import { getPackages } from '@manypkg/get-packages';
 import { isReleaseAppCommit } from './approval';
 import {
@@ -375,15 +375,23 @@ const ReportEnvironment = Config.all({
   token: Config.schema(Schema.NonEmptyString, 'SDK_READ_TOKEN'),
 });
 
+/** GitHub can return 404 briefly after an upload returns its artifact ID. */
+export const readUploadedCandidate = (artifactId: number) =>
+  request('GET', `${REPOSITORY_PATH}/actions/artifacts/${artifactId}`, ActionArtifact).pipe(
+    Effect.retry({
+      while: error => error._tag === 'GitHubApiError' && error.status === 404,
+      schedule: Schedule.spaced('5 seconds'),
+      times: 6,
+    })
+  );
+
 /** Confirms the uploaded artifact is this run's candidate and records its identity. */
 const reportMode = (language: Language) =>
   Effect.gen(function* () {
     const env = yield* ReportEnvironment;
-    const artifact = yield* request(
-      'GET',
-      `${REPOSITORY_PATH}/actions/artifacts/${env.artifactId}`,
-      ActionArtifact
-    ).pipe(Effect.provide(GitHub.layer(env.token)));
+    const artifact = yield* readUploadedCandidate(env.artifactId).pipe(
+      Effect.provide(GitHub.layer(env.token))
+    );
     yield* reuseCandidate([artifact], candidateArtifactName(language), env.runId, env.sourceSha);
     yield* ensure(
       artifact.digest === (yield* normalizeArtifactDigest(env.artifactDigest)),

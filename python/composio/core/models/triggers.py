@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import functools
 import json
 import logging
 import re
@@ -21,7 +20,12 @@ from pysher.connection import Connection as PusherConnection
 
 from composio import exceptions
 from composio.client import HttpClient
-from composio.client.types import trigger_instance_upsert_response
+from composio.client.types import (
+    manage_delete_response,
+    manage_update_response,
+    trigger_instance_upsert_response,
+    triggers_type_retrieve_enum_response,
+)
 from composio.core.models.base import Resource, credential_headers
 from composio.core.models.internal import Internal
 from composio.core.models.webhooks import (
@@ -1426,12 +1430,6 @@ class _WebhookParser:
 class Triggers(Resource, _WebhookParser):
     """Triggers (instance) class"""
 
-    enable: t.Callable
-    """Enables a trigger given its id"""
-
-    disable: t.Callable
-    """Disables a trigger given its id"""
-
     def __init__(
         self,
         client: HttpClient,
@@ -1445,15 +1443,46 @@ class Triggers(Resource, _WebhookParser):
         """
         self._client = client
         self._toolkit_versions = toolkit_versions
-        self.list_enum = self._client.triggers_types.retrieve_enum
-        self.delete = self._client.trigger_instances.manage.delete
-        self.enable = functools.partial(
-            self._client.trigger_instances.manage.update,
-            status="enable",
+
+    def list_enum(
+        self,
+    ) -> triggers_type_retrieve_enum_response.TriggersTypeRetrieveEnumResponse:
+        """
+        List the slug of every available trigger type.
+
+        :return: The trigger type slugs.
+        """
+        return self._client.triggers_types.retrieve_enum()
+
+    def delete(self, trigger_id: str) -> manage_delete_response.ManageDeleteResponse:
+        """
+        Delete a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The deletion result.
+        """
+        return self._client.trigger_instances.manage.delete(trigger_id=trigger_id)
+
+    def enable(self, trigger_id: str) -> manage_update_response.ManageUpdateResponse:
+        """
+        Enable a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The update result.
+        """
+        return self._client.trigger_instances.manage.update(
+            trigger_id=trigger_id, status="enable"
         )
-        self.disable = functools.partial(
-            self._client.trigger_instances.manage.update,
-            status="disable",
+
+    def disable(self, trigger_id: str) -> manage_update_response.ManageUpdateResponse:
+        """
+        Disable a trigger instance.
+
+        :param trigger_id: The trigger instance ID.
+        :return: The update result.
+        """
+        return self._client.trigger_instances.manage.update(
+            trigger_id=trigger_id, status="disable"
         )
 
     def set_webhook_subscription(

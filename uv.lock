@@ -490,7 +490,7 @@ wheels = [
 
 [[package]]
 name = "composio"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python" }
 dependencies = [
     { name = "certifi" },
@@ -540,7 +540,7 @@ release = [
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
-    { name = "composio-client", specifier = "==2.5.0" },
+    { name = "composio-client", specifier = "==2.6.1" },
     { name = "json-schema-to-pydantic", specifier = ">=0.4.11,<1" },
     { name = "jsonschema", specifier = ">=4.23.0,<5" },
     { name = "openai", specifier = ">=2.48.0,<4" },
@@ -581,7 +581,7 @@ release = [
 
 [[package]]
 name = "composio-anthropic"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/anthropic" }
 dependencies = [
     { name = "anthropic" },
@@ -591,26 +591,26 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=0.120.0,<3" },
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
 ]
 
 [[package]]
 name = "composio-client"
-version = "2.5.0"
+version = "2.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/03/32/1b079d945106e916a96fffa26be0928c70a7153692f78993524347f4c7d9/composio_client-2.5.0.tar.gz", hash = "sha256:b7cae8a89c060eb20be8bcdc8fb8f15ed026dd826a1f44865779aa404cb9b8b6", size = 587712, upload-time = "2026-12-06T22:56:56.582Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/44/ea950d5650a25b7342a81f5a9deec18d1d3d80b5fbf2ec641581c7c9fedc/composio_client-2.6.1.tar.gz", hash = "sha256:346ae26ad7b795995ddfaa0f9653ebd3c0d11f464ae90b77a10d11606d4ec798", size = 589224, upload-time = "2026-12-08T18:04:03.349Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/92/23/ca1125d173efcec4af9c430b8ccf6c1dd9584fac9f0b96245502f2e35d85/composio_client-2.5.0-py3-none-any.whl", hash = "sha256:30008cb8a48a66ba2f933f8b3c687e752c394d380ea0486f5903bdfe31b2bff3", size = 487391, upload-time = "2026-12-06T22:56:54.704Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/ab/9e14c0099d0d91c68ad96ce826acb4bfa66e3d59c1fa0be35737f2e49df4/composio_client-2.6.1-py3-none-any.whl", hash = "sha256:4f97dd1c079f315df6b0c245c87b34e189af3bd15b8b6b93e992eedae875350e", size = 489845, upload-time = "2026-12-08T18:04:01.808Z" },
 ]
 
 [[package]]
 name = "composio-gemini"
-version = "0.35.1"
+version = "0.36.0"
 source = { virtual = "python/providers/gemini" }
 dependencies = [
     { name = "composio" },
@@ -619,13 +619,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "google-genai", specifier = ">=2.34.0,<4" },
 ]
 
 [[package]]
 name = "composio-google"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/google" }
 dependencies = [
     { name = "composio" },
@@ -634,13 +634,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "google-cloud-aiplatform", specifier = ">=1.162.0,<3" },
 ]
 
 [[package]]
 name = "composio-google-adk"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/google_adk" }
 dependencies = [
     { name = "composio" },
@@ -649,13 +649,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "google-adk", specifier = ">=2.5.0,<3" },
 ]
 
 [[package]]
 name = "composio-langchain"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/langchain" }
 dependencies = [
     { name = "composio" },
@@ -664,13 +664,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "langchain", specifier = ">=1.3.14,<2.0.0" },
 ]
 
 [[package]]
 name = "composio-openai"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/openai" }
 dependencies = [
     { name = "composio" },
@@ -679,13 +679,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "openai", specifier = ">=2.48.0,<4" },
 ]
 
 [[package]]
 name = "composio-openai-agents"
-version = "0.35.1"
+version = "0.36.0"
 source = { editable = "python/providers/openai_agents" }
 dependencies = [
     { name = "composio" },
@@ -694,7 +694,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.1,<1" },
+    { name = "composio", specifier = ">=0.36.0,<1" },
     { name = "openai-agents", specifier = ">=0.18.3,<1" },
 ]
 

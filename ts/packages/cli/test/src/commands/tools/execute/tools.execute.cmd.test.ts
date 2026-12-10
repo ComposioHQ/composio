@@ -719,6 +719,71 @@ describe('CLI: composio execute', () => {
         expect(recordedSessionCreateParams).toHaveLength(2);
       })
     );
+
+    it.effect(
+      'sends instant_account as the account instead of matching it against the user accounts',
+      () =>
+        Effect.gen(function* () {
+          yield* cli([
+            'execute',
+            'GMAIL_SEND_EMAIL',
+            '--account',
+            'instant_account',
+            '--skip-connection-check',
+            '-d',
+            '{"recipient":"a"}',
+          ]);
+
+          const sentAccount = recordedExecuteParams[0]?.account;
+          expect(sentAccount).toBe('instant_account');
+        })
+    );
+
+    it.effect('runs on instant_account for a toolkit the user never connected', () =>
+      Effect.gen(function* () {
+        vi.spyOn(
+          consumerShortTermCache,
+          'getFreshConsumerConnectedToolkitsFromCache'
+        ).mockReturnValue(Effect.succeed(Option.some(['github'])));
+
+        yield* cli([
+          'execute',
+          'GMAIL_SEND_EMAIL',
+          '--account',
+          'instant_account',
+          '-d',
+          '{"recipient":"a"}',
+        ]);
+
+        const sentAccount = recordedExecuteParams[0]?.account;
+        expect(sentAccount).toBe('instant_account');
+      })
+    );
+
+    it.effect('applies instant_account to its own parallel tool only', () =>
+      Effect.gen(function* () {
+        yield* cli([
+          'execute',
+          '--parallel',
+          '--skip-checks',
+          'GMAIL_SEND_EMAIL',
+          '-d',
+          '{"recipient":"instant@example.com"}',
+          '--account',
+          'instant_account',
+          'GMAIL_SEND_EMAIL',
+          '-d',
+          '{"recipient":"work@example.com"}',
+          '--account',
+          'forest',
+        ]);
+
+        const sentAccounts = recordedExecuteParams.map(params => params.account);
+        expect(sentAccounts).toEqual(
+          expect.arrayContaining(['instant_account', 'con_gmail_secondary'])
+        );
+      })
+    );
   });
 
   layer(
@@ -3158,6 +3223,58 @@ describe('CLI: composio execute', () => {
       );
     }
   );
+
+  it.effect('keys the permission gate on instant_account, not on the user account', () => {
+    const dashboardCalls: Array<string> = [];
+    // Only the instant account is denied; every other account is allowed.
+    vi.spyOn(toolPermissions, 'getConsumerPermissionSnapshot').mockImplementation(params =>
+      Effect.succeed({
+        orgId: params.orgId,
+        projectId: params.projectId,
+        consumerUserId: params.consumerUserId,
+        enhancedControlsEnabled: true,
+        permissions: {
+          default: 'allow_all' as const,
+          overrides: { '*:instant_account': 'always_deny' as const },
+        },
+        connectedAccountIds: [],
+        fetchedAt: 1_767_225_600_000,
+      })
+    );
+
+    return Effect.gen(function* () {
+      const exit = yield* cli([
+        'execute',
+        'GMAIL_SEND_EMAIL',
+        '--account',
+        'instant_account',
+        '-d',
+        '{"recipient":"a"}',
+      ]).pipe(Effect.exit);
+      const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(lines.join('\n')).toContain('Tool execution denied by permissions');
+      expect(dashboardCalls).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        TestLive({
+          baseConfigProvider: ConfigProvider.fromEnv({
+            env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
+          }),
+          fixture: 'global-test-user-id',
+          stdin: { isTTY: true, data: '' },
+          dashboard: {
+            respond: () => {
+              dashboardCalls.push('execute');
+              return Response.error();
+            },
+          },
+        })
+      ),
+      Effect.scoped
+    );
+  });
 
   // --- Tool Router error path (flows through real ToolsExecutorLive) ---
 

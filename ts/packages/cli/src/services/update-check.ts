@@ -152,6 +152,13 @@ const defaultConfig = (stateFile: string) =>
 
 const attemptFileFor = (stateFile: string) => `${stateFile}.attempt`;
 
+const readUpdateCheckState = (stateFile: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const raw = yield* fs.readFileString(stateFile);
+    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(raw);
+  });
+
 const writeJsonFile = (file: string, value: unknown) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -210,11 +217,7 @@ export function parseLatestVersionFromReleases(
 export function createUpdateChecker(config: UpdateCheckConfig) {
   const attemptFile = attemptFileFor(config.stateFile);
 
-  const readState = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const rawState = yield* fs.readFileString(config.stateFile);
-    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(rawState);
-  });
+  const readState = readUpdateCheckState(config.stateFile);
 
   const readAttempt = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -477,6 +480,19 @@ export const recordLatestStableRelease = (releaseTag: string) =>
         }).pipe(Effect.ignore),
     })
   );
+
+/** Reads the upgrade nudge from the local cache. */
+export const readCachedStableUpgrade = (current: string) =>
+  Effect.gen(function* () {
+    const currentVersion = semver.valid(current);
+    if (currentVersion === null || semver.prerelease(currentVersion)) return Option.none<string>();
+
+    const { latestVersion } = yield* readUpdateCheckState(yield* defaultStateFile);
+    return Option.filter(
+      Option.fromNullishOr(semver.valid(latestVersion)),
+      latest => semver.prerelease(latest) === null && semver.gt(latest, currentVersion)
+    );
+  }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 /**
  * Refresh the release cache if stale and return a machine-readable status.
