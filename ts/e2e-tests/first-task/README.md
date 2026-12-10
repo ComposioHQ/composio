@@ -54,6 +54,7 @@ Replay covers only the variants that someone recorded. A variant with no recordi
   - [Cost per successful task](#cost-per-successful-task)
 - [Controlled runs and real hosts](#controlled-runs-and-real-hosts)
 - [How to reason about a failure](#how-to-reason-about-a-failure)
+- [Architecture overview](#architecture-overview)
 - [Where the rest of the documentation is](#where-the-rest-of-the-documentation-is)
 - [Layout](#layout)
 - [Configuration](#configuration)
@@ -182,6 +183,47 @@ A replayed row that fails on the same checks as its recorded live run reproduces
 failure, and the batch stays green. `defects` groups failed rows that share a check and its
 evidence into one bug, with the command that reproduces it. To follow a row to its trace, see
 [Trace a row from the report to its evidence](docs/RUNBOOK.md#trace-a-row-from-the-report-to-its-evidence).
+
+## Architecture overview
+
+Read this before the planner or the host adapters. One batch moves through five stages, and
+every stage hands the next one plain data.
+
+```text
+first-task.config.ts + src/cases/
+        │
+        ▼
+  plan (src/plan.ts)            cases × surfaces × models → planned variants, some already blocked
+        │
+        ▼
+  run (src/run/batch.ts)        bounded concurrency, budget, wall time; one row per variant
+        │
+        ├─ controlled path      src/run/sdk-variant.ts → src/sdk/ + drivers/ → src/core/agent-loop.ts
+        │                       src/run/cli-direct-variant.ts (no model; installs the published CLI)
+        │                       src/loop/fixed-lookup.ts (no model; one known tool call)
+        │
+        └─ real-host path       src/run/host-variant.ts → src/hosts/runner.ts (clean home, published setup)
+                                src/hosts/descriptors.ts (one descriptor per host) + *-stream.ts parsers
+        │
+        ▼
+  grade (src/graders/, src/judge/)   same graders for every surface; funnel + checks → verdict
+        │
+        ▼
+  rows.jsonl (src/rows.ts) → report (src/report/), defects (src/run/defects.ts), regrade (src/run/regrade.ts)
+```
+
+- **The mode is a choice of endpoints, not a code path.** `sdk-variant.ts` does not know whether
+  it runs live, records, or replays. Live calls the real providers and backend, record puts
+  recorders in front of them, and replay (`src/run/replay.ts`) serves a bundle through AIMock and
+  the backend replayer. Hosts follow the same rule through `src/run/host-recording.ts`.
+- **The two paths meet at the trace.** A controlled variant produces its trace from the suite's
+  own loop. A host variant parses the agent's event stream into the same trace shape, with shell
+  commands as tool events. From there, grading, rows, and the report do not know which path ran.
+- **Recording goes through replay before it counts.** `src/run/record.ts` promotes a recording to
+  `fixtures/` only when replaying it reproduces the live verdict. Anything else stays under
+  `results/<batch>/failed-evidence/`.
+- **The report reads rows only.** `src/report/` renders `matrix.md` from `rows.jsonl` with no
+  clock or environment, so the same rows always render the same report.
 
 ## Where the rest of the documentation is
 
