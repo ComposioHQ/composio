@@ -30,7 +30,8 @@ import {
 const code = (text: string): string => '\u0060' + text.replaceAll('\u0060', "'") + '\u0060';
 
 /** Text that is safe inside a Markdown table and stays on one line. */
-const tableText = (text: string): string => text.replace(/\r?\n/g, ' ').replaceAll('|', '\\|').trim();
+const tableText = (text: string): string =>
+  text.replace(/\r?\n/g, ' ').replaceAll('|', '\\|').trim();
 
 const table = (header: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>): string =>
   [
@@ -53,17 +54,22 @@ const unique = (values: ReadonlyArray<string>): ReadonlyArray<string> => [...new
 
 const surfaceTitle = (config: FirstTaskConfig, surface: Surface): string => {
   if (surface.kind === 'sdk') return 'SDK ' + surface.entryPoint;
+
   if (surface.kind === 'host') {
     const host = config.hosts.find(candidate => candidate.id === surface.host);
+
     return (host?.title ?? surface.host) + ' (' + surface.condition + ')';
   }
+
   if (surface.kind === 'example') return 'Example ' + surface.language;
+
   return surface.kind === 'cli-direct' ? 'CLI direct' : 'REST';
 };
 
 /** The row's status is not the one its live run was graded with. */
 const regradeChangedStatus = (row: Row): boolean => {
   const regraded = regradedOf(row);
+
   return regraded?.liveStatus !== undefined && regraded.liveStatus !== row.status;
 };
 
@@ -73,7 +79,9 @@ const regradeChangedStatus = (row: Row): boolean => {
  */
 const regradedLines = (row: Row): ReadonlyArray<string> => {
   const regraded = regradedOf(row);
+
   if (regraded === null || regraded.changed.length === 0) return [];
+
   return [
     '- Regraded offline on ' +
       regraded.at +
@@ -100,6 +108,7 @@ const turnsOf = (row: Row): string =>
 const exercisedOf = (row: Row): string | null => {
   const a = row.artifacts;
   const parts: Array<string> = [];
+
   if (a.sdkName !== undefined) {
     parts.push(
       'SDK ' +
@@ -112,13 +121,18 @@ const exercisedOf = (row: Row): string | null => {
         (a.sdkRuntime === undefined ? '' : ' on ' + a.sdkRuntime)
     );
   }
+
   if (a.hostVersion !== undefined) {
     parts.push('host ' + (a.host === undefined ? '' : a.host + ' ') + a.hostVersion);
   }
+
   if (a.hostToolDrift !== undefined)
     parts.push('host tool definitions changed: ' + a.hostToolDrift);
+
   if (a.cliVersion !== undefined) parts.push('Composio CLI ' + a.cliVersion);
+
   if (a.permissionMode !== undefined) parts.push('permission mode ' + code(a.permissionMode));
+
   if (a.pluginInstalled !== undefined || a.pluginId !== undefined) {
     parts.push(
       'plugin ' +
@@ -136,8 +150,11 @@ const exercisedOf = (row: Row): string | null => {
                 : '')
     );
   }
+
   if (a.versions !== undefined) parts.push('packages ' + a.versions);
+
   if (a.binary !== undefined) parts.push('binary ' + a.binary);
+
   return parts.length === 0 ? null : tableText(parts.join('; '));
 };
 
@@ -172,6 +189,7 @@ const matrixEntry = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string>)
         .map(row => {
           const label =
             (rows.length > 1 ? 't' + row.trial + ': ' : '') + tableText(outcome(row, observation));
+
           return (
             (row.traceRef === null ? label : link(label, row.traceRef)) +
             ' (' +
@@ -185,8 +203,10 @@ const header = (rows: ReadonlyArray<Row>, title: string): string => {
   const started = rows.map(row => row.startedAt).sort();
   const first = started[0];
   const last = started[started.length - 1];
+
   const list = (values: ReadonlyArray<string>) =>
     values.length === 0 ? 'none' : values.map(code).join(', ');
+
   return [
     '# ' + title,
     '',
@@ -209,6 +229,7 @@ const countsSection = (
   observation: ReadonlySet<string>
 ): string => {
   const counts = countRows(rows, planned, observation);
+
   return [
     '## Counts',
     '',
@@ -273,6 +294,7 @@ const dependenciesSection = (rows: ReadonlyArray<Row>): string => {
     none: 'never real: every executed row used a stand-in',
     unused: 'not used by any executed row',
   };
+
   return [
     '## What was real',
     '',
@@ -312,37 +334,46 @@ const byCaseSection = (
 ): string => {
   const blocks = unique(rows.map(row => row.case.id)).map(caseId => {
     const ofCase = rows.filter(row => row.case.id === caseId);
+
     const trials = (row: Row): number =>
       ofCase.filter(
         other =>
           surfaceKey(other.surface) === surfaceKey(row.surface) &&
           other.model?.label === row.model?.label
       ).length;
+
     const variantOf = (row: Row): string =>
       surfaceTitle(config, row.surface) +
       ' / ' +
       (row.model?.label ?? '(no model)') +
       (trials(row) > 1 ? ' t' + row.trial : '');
+
     const details = (row: Row): string => link(variantOf(row), '#' + rowAnchor(row.rowId));
+
     const withOutcome = (wanted: string): ReadonlyArray<Row> =>
       ofCase.filter(row => outcomeOf(row, observation) === wanted);
+
     const passed = withOutcome('passed');
     const failed = withOutcome('failed');
     const observed = withOutcome('observed');
     const graded = passed.length + failed.length;
     const notRan = (['blocked', 'stale', 'excluded', 'not-run'] as const).flatMap(status => {
       const ofStatus = withOutcome(status);
+
       if (ofStatus.length === 0) return [];
+
       const reasons = [
         ...ofStatus
           .reduce((tally, row) => {
             const reason = row.blocked?.reason;
+
             return reason === undefined ? tally : tally.set(reason, (tally.get(reason) ?? 0) + 1);
           }, new Map<string, number>())
           .entries(),
       ]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([reason, count]) => code(reason) + ' ' + count);
+
       return [
         '- ' +
           status +
@@ -353,6 +384,7 @@ const byCaseSection = (
           (nextStepOf(ofStatus[0]!) ?? ''),
       ];
     });
+
     return [
       '### ' +
         code(caseId) +
@@ -366,7 +398,10 @@ const byCaseSection = (
       ...(passed.length === 0 ? [] : ['', 'Passed: ' + passed.map(details).join(', ') + '.']),
       ...(observed.length === 0
         ? []
-        : ['', 'Observed, outside the pass and fail counts: ' + observed.map(details).join(', ') + '.']),
+        : [
+            '',
+            'Observed, outside the pass and fail counts: ' + observed.map(details).join(', ') + '.',
+          ]),
       ...(failed.length === 0
         ? []
         : [
@@ -378,6 +413,7 @@ const byCaseSection = (
                 const where = [failure.turn === null ? null : 'turn ' + failure.turn, failure.check]
                   .filter(part => part !== null)
                   .join(', ');
+
                 return [
                   details(row),
                   stepTitle(failure.step),
@@ -390,6 +426,7 @@ const byCaseSection = (
       ...(notRan.length === 0 ? [] : ['', 'No verdict:', '', ...notRan]),
     ].join('\n');
   });
+
   return [
     '## By case',
     '',
@@ -412,18 +449,25 @@ const matrixSection = (
   const tables = cases.map(caseId => {
     const ofCase = rows.filter(row => row.case.id === caseId);
     const surfaces = unique(ofCase.map(row => surfaceKey(row.surface)));
+
     const rank = (label: string): number => {
       const index = config.models.findIndex(model => model.label === label);
+
       return label === '' ? Number.MAX_SAFE_INTEGER : index === -1 ? config.models.length : index;
     };
+
     const models = [...unique(ofCase.map(row => row.model?.label ?? ''))].sort(
       (a, b) => rank(a) - rank(b) || a.localeCompare(b)
     );
+
     const modelTitle = (label: string): string => (label === '' ? '(no model)' : tableText(label));
+
     const titleOf = (key: string): string => {
       const sample = ofCase.find(row => surfaceKey(row.surface) === key);
+
       return sample === undefined ? key : surfaceTitle(config, sample.surface);
     };
+
     return [
       '### ' + code(caseId) + ' (' + (ofCase[0]?.case.split ?? '') + ')',
       '',
@@ -450,9 +494,11 @@ const matrixSection = (
             .filter(row => surfaceKey(row.surface) === surface)
             .flatMap(row => {
               const text = exercisedOf(row);
+
               return text === null ? [] : [text];
             })
         );
+
         return (
           '- ' +
           titleOf(surface) +
@@ -464,6 +510,7 @@ const matrixSection = (
       }),
     ].join('\n');
   });
+
   return [
     '## Matrix',
     '',
@@ -620,6 +667,7 @@ const costSection = (
   const bySurfaceCosts = caseCosts(rows, 'surface', config, observation);
   const byModelCosts = caseCosts(rows, 'model', config, observation);
   const outside = ungradedSpend(rows, observation);
+
   return [
     '## Cost per successful task',
     '',
@@ -664,6 +712,7 @@ const costSection = (
 const defectsSection = (rows: ReadonlyArray<Row>, config: FirstTaskConfig): string => {
   const groups = defectGroups(rows, config);
   const { currency } = config.budget;
+
   return [
     '## Defects',
     '',
@@ -719,6 +768,7 @@ const observationsSection = (
   observation: ReadonlySet<string>
 ): string => {
   const observed = rows.filter(row => outcomeOf(row, observation) === 'observed');
+
   return [
     '## Observations',
     '',
@@ -748,7 +798,9 @@ const trialsSection = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string
   const groups = trialGroups(rows, observation).filter(group => group.n > 0);
   const largest = groups.reduce((max, group) => Math.max(max, group.n), 0);
   const intro = ['## Repeated trials', ''];
+
   if (groups.length === 0) return [...intro, 'No row executed, so there is no sample.'].join('\n');
+
   if (largest === 1) {
     return [
       ...intro,
@@ -756,6 +808,7 @@ const trialsSection = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string
         'the variant can pass, a failure shows it can fail, and neither says how often.',
     ].join('\n');
   }
+
   return [
     ...intro,
     'n is the number of executed trials of a variant. "At least one" (pass@n) asks whether the ' +
@@ -806,6 +859,7 @@ const trialsSection = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string
 
 const blockedSection = (rows: ReadonlyArray<Row>): string => {
   const blocked = rows.filter(row => row.status === 'blocked');
+
   return [
     '## Blocked rows',
     '',
@@ -839,6 +893,7 @@ const otherSection = (rows: ReadonlyArray<Row>): string => {
   const crashed = other.filter(
     row => row.status === 'not-run' && (row.statusDetail ?? '').startsWith(RUNNER_FAILURE)
   );
+
   return [
     '## Stale, excluded and not-run rows',
     '',
@@ -875,9 +930,13 @@ const costLine = (row: Row): string => {
   const judge = judgeCostOf(row);
   const { currency } = row.cost;
   const ran = row.status === 'passed' || row.status === 'failed';
+
   if (!ran && row.cost.amount === null && judge === 0) return 'none (the row did not run)';
+
   if (subject === null && judge === 0) return 'unknown';
+
   const basis = row.cost.amount === null && subject !== null ? 'no-model' : row.cost.basis;
+
   return (
     (subject === null ? 'subject unknown' : money(currency, subject) + ' subject (' + basis + ')') +
     (judge === 0 && row.artifacts.judgeCalls === undefined
@@ -968,7 +1027,10 @@ const appendixEntry = (
       : [observed ? '- Observations:' : '- Failed checks:', ...failedChecks]),
     ...(row.blocked === null
       ? []
-      : ['- Blocked: ' + tableText(row.blocked.detail), '- Evidence: ' + tableText(row.blocked.evidence)]),
+      : [
+          '- Blocked: ' + tableText(row.blocked.detail),
+          '- Evidence: ' + tableText(row.blocked.evidence),
+        ]),
     ...(row.status === 'stale' || row.status === 'excluded' || row.status === 'not-run'
       ? ['- Why: ' + tableText(whyNotExecuted(row))]
       : []),
@@ -1009,6 +1071,7 @@ const appendixEntry = (
     '- Rerun: ' + code(row.rerun),
     ...regradedLines(row),
   ];
+
   return lines.join('\n');
 };
 
@@ -1021,6 +1084,7 @@ export const renderMarkdown = (
 ): string => {
   const observation = observationCaseIds(config);
   const surfaces = bySurface(rows, observation).filter(stats => stats.executed > 0);
+
   return (
     [
       header(rows, title),

@@ -64,6 +64,7 @@ const run = (
 ) => {
   const sunk: Array<Row> = [];
   const started: Array<string> = [];
+
   return Effect.runPromise(
     runBatch({
       variants,
@@ -93,16 +94,20 @@ describe('runBatch', () => {
     const { result, sunk, started } = await run(variant => Effect.succeed(passed(variant, 0.01)), {
       concurrency: 4,
     });
+
     expectOneRowPerVariant(result.rows);
     expectOneRowPerVariant(sunk);
     const preassigned = variants.filter(variant => variant.blocked !== null);
+
     for (const variant of preassigned) {
       expect(started).not.toContain(variant.rowId);
       const row = sunk.find(each => each.rowId === variant.rowId);
+
       expect(row?.status).toBe('blocked');
       expect(row?.blocked?.reason).toBe(variant.blocked?.reason);
       expect(spendOf(row as Row)).toBe(0);
     }
+
     expect(started.length).toBe(variants.length - preassigned.length);
   });
 
@@ -111,6 +116,7 @@ describe('runBatch', () => {
       variant => Effect.sleep('10 millis').pipe(Effect.as(passed(variant, 1))),
       { concurrency: 4, maxBatchCost: 12, maxVariantCost: 10 }
     );
+
     expect(started).toHaveLength(3);
     expect(result.spent).toBe(3);
   });
@@ -129,9 +135,13 @@ describe('runBatch', () => {
               : Effect.succeed(passed(variant, 0)),
       { concurrency: 4, variantWallTimeMs: 200 }
     );
+
     expectOneRowPerVariant(result.rows);
     expectOneRowPerVariant(sunk);
-    const rowOf = (variant: PlannedVariant | undefined) => sunk.find(row => row.rowId === variant?.rowId);
+
+    const rowOf = (variant: PlannedVariant | undefined) =>
+      sunk.find(row => row.rowId === variant?.rowId);
+
     expect(rowOf(failing)?.status).toBe('not-run');
     expect(rowOf(failing)?.statusDetail).toContain('scripted failure');
     expect(rowOf(dying)?.status).toBe('not-run');
@@ -148,18 +158,22 @@ describe('runBatch', () => {
     const { result, sunk, started } = await run(variant => Effect.succeed(passed(variant, 0.03)), {
       maxBatchCost: 0.05,
     });
+
     // 0.03 and 0.03 reach the budget; the third runnable variant is the first not to start.
     expect(started).toEqual(runnable.slice(0, 2).map(variant => variant.rowId));
     expect(result.spent).toBeCloseTo(0.06, 6);
     expect(result.unstarted).toEqual(runnable.slice(2).map(variant => variant.rowId));
     expectOneRowPerVariant(sunk);
+
     for (const variant of runnable.slice(2)) {
       const row = sunk.find(each => each.rowId === variant.rowId);
+
       expect(row?.status).toBe('not-run');
       expect(row?.blocked?.reason).toBe('budget-exhausted');
       expect(row?.statusDetail).toContain('not started');
       expect(row?.rerun).toContain(variant.rowId);
     }
+
     // Blocks the plan already knew keep their own reason; the budget does not relabel them.
     for (const variant of variants.filter(each => each.blocked !== null)) {
       expect(sunk.find(row => row.rowId === variant.rowId)?.blocked?.reason).toBe(
@@ -178,6 +192,7 @@ describe('runBatch', () => {
         }),
       { maxBatchCost: 0.05 }
     );
+
     expect(started).toEqual(runnable.slice(0, 1).map(variant => variant.rowId));
   });
 
@@ -190,6 +205,7 @@ describe('runBatch', () => {
       variant => Effect.delay(Effect.succeed(passed(variant, 0.04)), '20 millis'),
       { concurrency: 4, maxBatchCost: 0.1, maxVariantCost: 0.05 }
     );
+
     expect(started).toEqual(runnable.slice(0, 2).map(variant => variant.rowId));
     expect(result.unstarted).toEqual(runnable.slice(2).map(variant => variant.rowId));
     expect(result.spent).toBeCloseTo(0.08, 6);
@@ -203,6 +219,7 @@ describe('runBatch', () => {
       { concurrency: 4, variantWallTimeMs: 100, maxBatchCost: 100, maxVariantCost: 0.05 }
     );
     const row = sunk.find(each => each.rowId === hanging?.rowId);
+
     expect(row?.blocked?.reason).toBe('variant-timeout');
     // The row invents no amount; the batch charge is what keeps the money in the ledger.
     expect(row?.cost).toMatchObject({ amount: null, basis: 'none' });
@@ -224,9 +241,11 @@ describe('runBatch', () => {
         }),
       { concurrency: 4, maxBatchCost: 0.1, maxVariantCost: 0.02 }
     );
+
     expect(started).toEqual(runnable.map(variant => variant.rowId));
     expect(result.unstarted).toEqual([]);
     expect(result.spent).toBe(0);
+
     for (const variant of runnable) {
       expect(spendOfRow(result.rows.find(row => row.rowId === variant.rowId) as Row)).toEqual({
         kind: 'known',
@@ -249,6 +268,7 @@ describe('runBatch', () => {
       { concurrency: 4, maxBatchCost: 100, maxVariantCost: 0.05 }
     );
     const row = sunk.find(each => each.rowId === unmetered?.rowId) as Row;
+
     expect(spendOf(row)).toBe(0);
     expect(spendOfRow(row)).toEqual({ kind: 'unknown', judgeCost: 0 });
     expect(result.spent).toBeCloseTo(0.05, 6);
@@ -277,6 +297,7 @@ describe('runBatch', () => {
           ),
       })
     );
+
     expect(mostOpen).toBe(1);
     expectOneRowPerVariant(result.rows);
     expect([...appended].sort()).toEqual(variants.map(variant => variant.rowId).sort());
@@ -293,6 +314,7 @@ describe('model-less variants and the budget', () => {
 
   const runMixed = (overrides: Partial<BatchBudget>) => {
     const started: Array<string> = [];
+
     return Effect.runPromise(
       runBatch({
         variants: mixed,
@@ -315,25 +337,30 @@ describe('model-less variants and the budget', () => {
 
   test('model-less variants are scheduled first, each group in planned order', () => {
     const order = scheduleOrder(mixed);
+
     expect(order.slice(0, free.length)).toEqual(free);
     expect(order.slice(free.length)).toEqual(mixed.filter(variant => variant.model !== null));
   });
 
   test('a spent budget stops variants with a model and never a model-less variant', async () => {
     const { result, started } = await runMixed({ maxBatchCost: 0.05 });
+
     expect(started.slice(0, free.length)).toEqual(free.map(variant => variant.rowId));
     // 0.03 and 0.03 reach the budget: two variants with a model start, the rest do not.
     expect(started.slice(free.length)).toEqual(paid.slice(0, 2).map(variant => variant.rowId));
     expect(result.unstarted).toEqual(paid.slice(2).map(variant => variant.rowId));
+
     for (const variant of free) {
       expect(result.rows.find(row => row.rowId === variant.rowId)?.status).toBe('passed');
     }
+
     // Rows come back in planned order, whatever order the variants started in.
     expect(result.rows.map(row => row.rowId)).toEqual(mixed.map(variant => variant.rowId));
   });
 
   test('with no budget at all, the free diagnostics still run', async () => {
     const { result, started } = await runMixed({ maxBatchCost: 0 });
+
     expect(started).toEqual(free.map(variant => variant.rowId));
     expect(result.unstarted).toEqual(paid.map(variant => variant.rowId));
     expect(result.spent).toBe(0);
@@ -341,6 +368,7 @@ describe('model-less variants and the budget', () => {
 
   test('--max-cost lowers the cap for one run and never raises the configured one', () => {
     const configured = firstTaskConfig.budget.maxBatchCost;
+
     expect(budgetFromConfig().maxBatchCost).toBe(configured);
     expect(budgetFromConfig(1.5).maxBatchCost).toBe(1.5);
     expect(budgetFromConfig(configured * 10).maxBatchCost).toBe(configured);
@@ -370,6 +398,7 @@ describe('a batch that is cut short', () => {
     const host: SignalHost = {
       on: (signal, handler) => {
         const installed = handlers.get(signal) ?? new Set<() => void>();
+
         installed.add(handler);
         handlers.set(signal, installed);
       },
@@ -380,6 +409,7 @@ describe('a batch that is cut short', () => {
         exits.push(code);
       },
     };
+
     return {
       host,
       exits,
@@ -400,6 +430,7 @@ describe('a batch that is cut short', () => {
     const sunk: Array<Row> = [];
     const started: Array<string> = [];
     const summaries: Array<BatchSummary> = [];
+
     return Effect.runPromise(
       runBatch({
         variants,
@@ -420,9 +451,13 @@ describe('a batch that is cut short', () => {
     // One variant outlasts the whole batch window, so every variant after it is never started.
     const { result, sunk, started, summaries } = await runWatched({
       runVariant: variant =>
-        Effect.delay(Effect.succeed(passed(variant, 0.01)), variant === first ? '80 millis' : '0 millis'),
+        Effect.delay(
+          Effect.succeed(passed(variant, 0.01)),
+          variant === first ? '80 millis' : '0 millis'
+        ),
       overrides: { concurrency: 1, maxBatchCost: 100, batchWallTimeMs: 30 },
     });
+
     expect(first).toBeDefined();
     expect(started).toHaveLength(1);
     expect(started[0]).toBe(first?.rowId);
@@ -435,13 +470,16 @@ describe('a batch that is cut short', () => {
     // Nothing is dropped: every planned variant still has a row, on disk and in the result.
     expectOneRowPerVariant(result.rows);
     expectOneRowPerVariant(sunk);
+
     for (const variant of rest) {
       const row = sunk.find(each => each.rowId === variant.rowId) as Row;
+
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
       expect(row.statusDetail).toContain('deadline');
       expect(row.rerun).toContain(variant.rowId);
     }
+
     // A block the plan already knew is not relabelled by the deadline.
     for (const variant of variants.filter(each => each.blocked !== null)) {
       expect(sunk.find(row => row.rowId === variant.rowId)?.blocked?.reason).toBe(
@@ -452,6 +490,7 @@ describe('a batch that is cut short', () => {
     // The summary says the batch was cut short, and its spend is the ledger's own.
     expect(summaries).toHaveLength(1);
     const summary = summaries[0] as BatchSummary;
+
     expect(summary.batchId).toBe(context.batchId);
     expect(summary.cutShort?.reason).toBe('batch-deadline');
     expect(summary.cutShort?.unstarted).toEqual(rest.map(variant => variant.rowId));
@@ -460,6 +499,7 @@ describe('a batch that is cut short', () => {
     // The one variant that ran is the whole ledger: the unstarted variants cost nothing and reserve nothing.
     expect(result.spent).toBeCloseTo(0.01, 6);
     const printed = renderBatchSummary(summary).join('\n');
+
     expect(printed).toContain('cut short');
     expect(printed).toContain('deadline');
     expect(printed).toContain(`USD ${result.spent.toFixed(4)}`);
@@ -472,6 +512,7 @@ describe('a batch that is cut short', () => {
       runVariant: variant =>
         Effect.sync(() => {
           if (variant.rowId === first?.rowId) watched.send('SIGTERM');
+
           return passed(variant, 0.01);
         }),
       overrides: { concurrency: 1, maxBatchCost: 100 },
@@ -485,12 +526,15 @@ describe('a batch that is cut short', () => {
     expect(result.cutShort?.unstarted).toEqual(rest.map(variant => variant.rowId));
     expectOneRowPerVariant(result.rows);
     expectOneRowPerVariant(sunk);
+
     for (const variant of rest) {
       const row = sunk.find(each => each.rowId === variant.rowId) as Row;
+
       expect(row.status).toBe('not-run');
       expect(row.blocked?.reason).toBe('batch-cut-short');
       expect(row.statusDetail).toContain('SIGTERM');
     }
+
     // The batch wrote its rows and its summary, and only then asked the process to end.
     expect(summaries).toHaveLength(1);
     expect(renderBatchSummary(summaries[0] as BatchSummary).join('\n')).toContain('SIGTERM');
@@ -507,6 +551,7 @@ describe('a batch that is cut short', () => {
       overrides: { concurrency: 4, maxBatchCost: 100 },
       signals: watched.host,
     });
+
     expect(result.cutShort).toBeNull();
     expect(watched.exits).toEqual([]);
     expect(watched.installed()).toBe(0);

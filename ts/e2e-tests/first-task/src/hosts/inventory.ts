@@ -81,6 +81,7 @@ const keysOf = (
         onNone: (): Array<string> => [],
         onSome: value => {
           const inner = value[key];
+
           return Predicate.isObject(inner) ? Object.keys(inner) : [];
         },
       })
@@ -153,8 +154,10 @@ const claudeInventory = (
       `${config}/plugins/installed_plugins.json`,
       ClaudeInstalled
     );
+
     const revisionOf = (id: string): string | null =>
       Option.getOrNull(Option.map(revisions, file => file.plugins[id]?.[0]?.gitCommitSha ?? null));
+
     const hooks = yield* Effect.forEach(installed, plugin =>
       plugin.installPath === undefined
         ? Effect.succeed([])
@@ -165,6 +168,7 @@ const claudeInventory = (
         ? Effect.succeed([])
         : keysOf(fs, `${plugin.installPath}/.mcp.json`, 'mcpServers')
     );
+
     return {
       listed: Option.isSome(listed),
       plugins: installed.map(plugin => ({
@@ -249,6 +253,7 @@ const codexInventory = (
           Effect.map(completed => (completed.exitCode === 0 ? completed.stdout.trim() : null)),
           Effect.orElseSucceed(() => null)
         );
+
         return {
           plugin: {
             id: plugin.pluginId,
@@ -264,6 +269,7 @@ const codexInventory = (
         };
       })
     );
+
     return {
       listed: Option.isSome(listed),
       plugins: facts.map(fact => fact.plugin),
@@ -297,6 +303,7 @@ const plainInventory =
         ],
         directory => entries(fs, directory)
       );
+
       return {
         ...emptyInventory,
         skills: sorted(skills.flat()),
@@ -334,6 +341,7 @@ export const conditionDifferences = (
 ): ReadonlyArray<string> => {
   const added = (kind: string, was: ReadonlyArray<string>, is: ReadonlyArray<string>) =>
     is.filter(name => !was.includes(name)).map(name => `${kind}:${name}`);
+
   return [
     ...added(
       'plugin',
@@ -359,7 +367,9 @@ export const pluginSetupFault = (
   after: HostInventory
 ): { readonly step: PublishedSetupStep; readonly detail: string } | null => {
   if (pluginId === null || !after.listed) return null;
+
   const plugin = after.plugins.find(candidate => candidate.id === pluginId);
+
   if (condition === 'plugin' && (plugin === undefined || !plugin.enabled)) {
     return {
       step: 'plugin-setup',
@@ -368,12 +378,14 @@ export const pluginSetupFault = (
       }`,
     };
   }
+
   if (condition === 'no-plugin' && plugin !== undefined) {
     return {
       step: 'plugin-opt-out',
       detail: `${firstTaskConfig.cli.pluginOptOutEnv}=0 was set for the installer and the host still lists ${pluginId}`,
     };
   }
+
   return null;
 };
 
@@ -383,6 +395,7 @@ export const inventoryArtifacts = (
   pluginId: string | null
 ): Record<string, string> => {
   const plugin = inventory.plugins.find(candidate => candidate.id === pluginId) ?? null;
+
   return {
     pluginId: pluginId ?? 'none',
     pluginInstalled: String(plugin !== null),

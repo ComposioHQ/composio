@@ -68,17 +68,21 @@ export const gradedFieldsOf = (
 /** What went wrong first in the first failed turn, as `turn N: operation`. */
 export const firstFailedOperationOf = (verdict: CaseVerdict): string | null => {
   const failed = verdict.turns.find(turn => !turn.passed);
+
   return failed === undefined ? null : `turn ${failed.turn}: ${failed.firstFailedOperation}`;
 };
 
 /** The first failed decisive check across turns, as `turn N: check-id`. */
 export const firstFailedCheckOf = (verdict: CaseVerdict): string | null => {
   const failed = verdict.turns.find(turn => !turn.passed);
+
   if (failed === undefined) return null;
+
   const check =
     failed.firstFailedCheck ??
     failed.checks.find(each => !each.passed && each.diagnostic !== true)?.id ??
     null;
+
   return `turn ${failed.turn}: ${check}`;
 };
 
@@ -88,12 +92,17 @@ export const firstFailedCheckOf = (verdict: CaseVerdict): string | null => {
  */
 export const firstCorrectAnswerMsOf = (trace: Trace, verdict: CaseVerdict): number | null => {
   const passing = verdict.turns.find(turn => turn.passed);
+
   if (passing === undefined) return null;
+
   let total = 0;
+
   for (const event of trace.events) {
     if (event.turn > passing.turn) break;
+
     if (event.type === 'model' || event.type === 'tool') total += event.ms;
   }
+
   return total;
 };
 
@@ -118,19 +127,24 @@ export const usageOf = (trace: Trace): TraceUsage => {
     toolOutputBytes: 0,
     largestToolResultBytes: 0,
   };
+
   let reportedCost: number | null = null;
+
   for (const event of trace.events) {
     if (event.type === 'model') {
       usage.modelCalls += 1;
       usage.inputTokens += event.inputTokens;
       usage.outputTokens += event.outputTokens;
+
       if (event.reportedCost !== undefined) reportedCost = (reportedCost ?? 0) + event.reportedCost;
     }
+
     if (event.type === 'tool') {
       usage.toolCalls += 1;
       usage.toolOutputBytes += event.resultBytes;
       usage.largestToolResultBytes = Math.max(usage.largestToolResultBytes, event.resultBytes);
     }
   }
+
   return { ...usage, reportedCost };
 };

@@ -69,12 +69,16 @@ const variantOf = (caseId: string): PlannedVariant => {
     filters: { case: [caseId], host: ['pi'] },
   });
   const variant = plan.variants.find(each => each.surface.kind === 'host');
+
   if (variant === undefined) throw new Error(`no pi variant for ${caseId}`);
+
   return variant;
 };
 const variant = variantOf('cli-execute-by-slug');
 const kase = runCaseById(variant.case.id);
+
 if (kase === undefined) throw new Error(`${variant.case.id} is not registered`);
+
 const pi = firstTaskConfig.hosts.find(host => host.id === 'pi');
 /** The pinned Pi: on PATH, or installed into this package's cache by an earlier run. */
 const piInstalled =
@@ -97,26 +101,32 @@ const serveStaging = (request: Request): Response => {
   const url = new URL(request.url);
   const [, origin = '', ...rest] = url.pathname.split('/');
   const path = `/${rest.join('/')}`;
+
   seen.push({
     origin,
     method: request.method,
     path,
     key: request.headers.get('x-user-api-key') ?? request.headers.get('authorization'),
   });
+
   if (origin === 'backend' && path === '/api/v3/org/list') {
     return Response.json({ items: [{ id: ORG_ID, name: 'First task' }] });
   }
+
   // As staging does: a request scoped to an org it does not know is answered as a bad key.
   const org = request.headers.get('x-org-id');
+
   if (org !== null && org !== ORG_ID) {
     return Response.json(
       { error: { code: 902, message: 'Invalid user API key' } },
       { status: 401 }
     );
   }
+
   if (origin === 'backend' && path === '/api/v3/tools/HACKERNEWS_GET_ITEM') {
     return Response.json({ slug: 'HACKERNEWS_GET_ITEM', toolkit: { slug: 'hackernews' } });
   }
+
   if (origin === 'dashboard' && path === '/api/cli/trpc/execute' && request.method === 'POST') {
     return Response.json({
       result: {
@@ -126,6 +136,7 @@ const serveStaging = (request: Request): Response => {
       },
     });
   }
+
   return Response.json({ error: 'not found' }, { status: 404 });
 };
 
@@ -142,6 +153,7 @@ const ChatRequest = (body: unknown) =>
  */
 const serveProvider = async (request: Request): Promise<Response> => {
   const url = new URL(request.url);
+
   seen.push({
     origin: 'provider',
     method: request.method,
@@ -167,12 +179,14 @@ const serveProvider = async (request: Request): Promise<Response> => {
           },
         ],
       };
+
   const chunk = (fields: Record<string, unknown>) => ({
     id: answered ? 'gen-2' : 'gen-1',
     object: 'chat.completion.chunk',
     model: body.model,
     ...fields,
   });
+
   const chunks = [
     chunk({ choices: [{ index: 0, delta, finish_reason: null }] }),
     chunk({
@@ -180,6 +194,7 @@ const serveProvider = async (request: Request): Promise<Response> => {
       usage: { prompt_tokens: answered ? 420 : 380, completion_tokens: 24, total_tokens: 400 },
     }),
   ];
+
   return new Response(
     `${chunks.map(each => `data: ${JSON.stringify(each)}\n\n`).join('')}data: [DONE]\n\n`,
     { headers: { 'content-type': 'text/event-stream' } }
@@ -232,6 +247,7 @@ const standInCli: typeof installCli = ({ layout }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const shim = `${layout.bin}/composio`;
+
     yield* fs.writeFileString(shim, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
     yield* fs.chmod(shim, 0o755);
     return {
@@ -282,6 +298,7 @@ const upstream = Effect.map(HttpClient.HttpClient, client =>
     const url = request.url
       .replace(new URL(composioBaseUrl).origin, `http://127.0.0.1:${port}/backend`)
       .replace(new URL(composioWebUrl).origin, `http://127.0.0.1:${port}/dashboard`);
+
     return HttpClientRequest.setUrl(request, url);
   })
 );
@@ -353,6 +370,7 @@ const keysSince = (offset: number): ReadonlyArray<string> =>
 const filesUnder = (dir: string): ReadonlyArray<string> =>
   readdirSync(dir).flatMap(name => {
     const path = join(dir, name);
+
     return statSync(path).isDirectory() ? filesUnder(path) : [path];
   });
 
@@ -363,6 +381,7 @@ afterAll(async () => {
   await staging?.stop(true);
   await provider?.stop(true);
   rmSync(scratch, { recursive: true, force: true });
+
   for (const root of runRoots) rmSync(root, { recursive: true, force: true });
 });
 
@@ -373,13 +392,18 @@ afterAll(async () => {
  */
 describe('a host bundle whose variant cannot run', () => {
   const rowId = 'cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1';
+
   const unavailable = (fixturesRoot: string): Promise<Row> => {
     const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { case: ['cli-bad-argument'], host: ['claude'] },
     }).variants.find(each => each.rowId === rowId);
+
     if (planned === undefined) throw new Error(`the plan has no variant ${rowId}`);
+
     const plannedCase = runCaseById(planned.case.id);
+
     if (plannedCase === undefined) throw new Error(`${planned.case.id} is not registered`);
+
     return Effect.runPromise(
       replayHostRow({
         variant: planned,
@@ -399,13 +423,16 @@ describe('a host bundle whose variant cannot run', () => {
     async () => {
       const fixturesRoot = mkdtempSync(join(scratch, 'unavailable-host-'));
       const dir = join(fixturesRoot, rowId);
+
       cpSync(join(committedFixtures, rowId), dir, { recursive: true });
       const file = join(dir, MANIFEST_FILE);
       const manifest = readJson<Manifest>(file);
+
       writeFileSync(file, JSON.stringify({ ...manifest, hostPlatform: process.platform }));
       reseal(dir);
 
       const row = await unavailable(fixturesRoot);
+
       expect(row.status).toBe('blocked');
       expect(row.blocked?.reason).toBe('host-not-installed');
       expect(row.statusDetail).toContain('the recording was not exercised');
@@ -417,6 +444,7 @@ describe('a host bundle whose variant cannot run', () => {
       const indexed = await Effect.runPromise(
         committedBundleRowIds(fixturesRoot).pipe(Effect.provide(BunServices.layer))
       );
+
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: indexed })).toContain(
         `${rowId} has a recorded bundle and was blocked (host-not-installed)`
       );
@@ -442,14 +470,18 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
       });
       // The host held AIMock's placeholder; the recorder sent the real key upstream.
       const modelCalls = seen.filter(each => each.origin === 'provider');
+
       expect(modelCalls.length).toBeGreaterThanOrEqual(2);
+
       for (const call of modelCalls) {
         expect(call.key).toBe(`Bearer ${PROVIDER_KEY}`);
         expect(call.key).not.toContain(AIMOCK_PLACEHOLDER_KEY);
       }
+
       // The CLI in the variant reached both origins through the recorders with the real user key.
       // (The replay that decided the promotion gave it the placeholder, and reached no stand-in.)
       const composio = seen.filter(each => each.origin !== 'provider');
+
       expect(composio.map(each => `${each.origin} ${each.method} ${each.path}`)).toEqual([
         'backend GET /api/v3/org/list',
         'backend GET /api/v3/tools/HACKERNEWS_GET_ITEM',
@@ -468,6 +500,7 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
       versions: Record<string, string | null>;
       turns: Record<string, ReadonlyArray<string>>;
     }>(join(dir, MANIFEST_FILE));
+
     expect(manifest.versions).toEqual({
       sdk: null,
       cli: releaseTag,
@@ -479,15 +512,18 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
     expect(manifest.turns.dashboard).toEqual(['dashboard#000']);
 
     const fixture = readFileSync(join(dir, 'llm', 'recording.json'), 'utf8');
+
     expect(JSON.parse(fixture).normalization).toBe(HOST_NORMALIZATION);
     expect(fixture).not.toContain('userMessage');
     // The recorded command names the recording variant's directory by its placeholder.
     expect(fixture).toContain('cd <cell:outside>/work && composio execute');
 
     const username = userInfo().username;
+
     for (const file of filesUnder(dir)) {
       const text = readFileSync(file, 'utf8');
       const where = file.slice(dir.length);
+
       expect({
         where,
         findings: scanFindings(text, {
@@ -498,6 +534,7 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
           home: homedir(),
         }),
       }).toEqual({ where, findings: [] });
+
       for (const local of [
         packageRoot,
         homedir(),
@@ -511,8 +548,10 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
           found: false,
         });
       }
+
       if (username.length >= 4)
         expect({ where, found: text.includes(username) }).toEqual({ where, found: false });
+
       expect(text).not.toContain(AIMOCK_PLACEHOLDER_KEY);
     }
   });
@@ -525,6 +564,7 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
       await provider?.stop(true);
       const before = readFileSync(keyLog, 'utf8').length;
       const row = await replay(fixtures);
+
       expect(row).toMatchObject({
         status: 'passed',
         mode: 'replay',
@@ -537,12 +577,14 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
         'a host turn key drops tool output'
       );
       expect(row.artifacts[UNKEYED_TOOL_RESULTS_ARTIFACT]).toMatch(/1 distinct tool result/);
+
       const verdictOf = (each: Row) =>
         each.turns.map(turn => ({
           turn: turn.turn,
           passed: turn.passed,
           checks: turn.checks.map(check => [check.id, check.passed]),
         }));
+
       expect(verdictOf(row)).toEqual(verdictOf(recorded as Row));
       // The replayed CLI held the placeholder key only.
       expect(new Set(keysSince(before))).toEqual(new Set([PLACEHOLDER_USER_KEY]));
@@ -555,13 +597,16 @@ describe.skipIf(!piInstalled)('a host variant, recorded and replayed', () => {
     async () => {
       expect(recorded?.status).toBe('passed');
       const root = mkdtempSync(join(tmpdir(), 'first-task-host-fixtures-'));
+
       cpSync(fixtures, root, { recursive: true });
       const dir = join(root, variant.rowId);
       const file = join(dir, 'llm', 'recording.json');
       const { normalization: _normalization, ...unkeyed } = readJson<Record<string, unknown>>(file);
+
       writeFileSync(file, `${JSON.stringify(unkeyed, null, 2)}\n`);
       reseal(dir);
       const row = await replay(root);
+
       expect(row.status).toBe('failed');
       expect(row.statusDetail).toContain(
         `keyed with normalization none and this replay normalizes with ${HOST_NORMALIZATION}`

@@ -51,9 +51,14 @@ const variant = planMatrix(describeCases(RUN_CASES).descriptors).variants.find(
     candidate.model !== null &&
     providerOf(candidate.model).wire === 'gemini-generate-content'
 );
-if (variant === undefined || variant.model === null) throw new Error('no Gemini SDK row is planned');
+
+if (variant === undefined || variant.model === null)
+  throw new Error('no Gemini SDK row is planned');
+
 const kase = runCaseById(variant.case.id);
+
 if (kase === undefined) throw new Error(`case ${variant.case.id} is not registered`);
+
 const MODEL = variant.model.catalogId ?? '';
 const TURN = '000-0123456789ab';
 const ANSWER = 'It is "Show HN: First". Write to pg@example.com.';
@@ -167,6 +172,7 @@ const promoted = async (wireCapture: Recording['wireCapture']) => {
       Effect.provide(BunServices.layer)
     )
   );
+
   return { root, dir: written.dir, manifest: written.manifest };
 };
 
@@ -180,6 +186,7 @@ const readError = (root: string) =>
 describe('the wire capture in a bundle', () => {
   test('is a file of its own that the manifest vouches for, scrubbed like the fixture it belongs to', async () => {
     const { root, dir, manifest } = await promoted({ llm: capture(ANSWER) });
+
     expect(readdirSync(dir).sort()).toEqual(
       [
         'backend.cassette.json',
@@ -196,9 +203,11 @@ describe('the wire capture in a bundle', () => {
 
     const bundle = await read(root);
     const stored = bundle.wireCapture.llm;
+
     expect(stored?.version).toBe(WIRE_CAPTURE_VERSION);
     expect(bundle.wireCapture.judge).toBeUndefined();
     const body = JSON.stringify(stored?.turns[0]?.body);
+
     expect(body).toContain('U0lHTkFUVVJFLW9uLXRoZS1maXJzdC1wYXJ0');
     expect(body).toContain('"thoughtsTokenCount":96');
     // The same replacement in both files, so the body is still the fixture's answer.
@@ -209,6 +218,7 @@ describe('the wire capture in a bundle', () => {
 
   test('a bundle recorded on another wire has none, and reads as before', async () => {
     const { root, dir, manifest } = await promoted(undefined);
+
     expect(readdirSync(dir)).not.toContain(WIRE_FILE);
     expect(manifest.files.map(file => file.path)).not.toContain(WIRE_FILE);
     expect((await read(root)).wireCapture).toEqual({});
@@ -216,6 +226,7 @@ describe('the wire capture in a bundle', () => {
 
   test('a capture that is listed and absent, or edited, fails the read', async () => {
     const absent = await promoted({ llm: capture(ANSWER) });
+
     rmSync(join(absent.dir, WIRE_FILE));
     expect(await readError(absent.root)).toMatchObject({
       kind: 'corrupt',
@@ -225,6 +236,7 @@ describe('the wire capture in a bundle', () => {
 
     const edited = await promoted({ llm: capture(ANSWER) });
     const stored = readJson<WireCapture>(join(edited.dir, WIRE_FILE));
+
     writeJson(join(edited.dir, WIRE_FILE), {
       ...stored,
       turns: stored.turns.map(turn =>
@@ -257,9 +269,11 @@ describe('the wire capture in a bundle', () => {
         const error = yield* Effect.flip(
           stageFixtureFiles('llm', { [WIRE_CAPTURE_FILE]: { fixtures: [] } })
         );
+
         return { names: readdirSync(staged).sort(), error };
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
     );
+
     expect(result.names).toEqual(['recording.json', WIRE_CAPTURE_FILE]);
     expect(result.error).toMatchObject({ kind: 'invalid-name' });
   });
@@ -269,6 +283,7 @@ describe('replaying a Gemini row', () => {
   test('a bundle without a wire capture is stale, and says what the capture is needed for', async () => {
     const { root } = await promoted(undefined);
     const row = await replayRow(variant.rowId, root);
+
     expect(row.status).toBe('stale');
     expect(row.blocked).toBeNull();
     expect(row.statusDetail).toContain(`the bundle has no ${WIRE_FILE}`);
@@ -278,25 +293,31 @@ describe('replaying a Gemini row', () => {
 
   test('a capture removed from the bundle, or edited in place, makes the row stale as a corrupt bundle', async () => {
     const absent = await promoted({ llm: capture(ANSWER) });
+
     rmSync(join(absent.dir, WIRE_FILE));
     const missing = await replayRow(variant.rowId, absent.root);
+
     expect(missing.status).toBe('stale');
     expect(missing.statusDetail).toContain(
       `the bundle cannot be read (corrupt in ${WIRE_FILE}): ${WIRE_FILE} is listed in the manifest and absent`
     );
 
     const edited = await promoted({ llm: capture(ANSWER) });
+
     writeJson(join(edited.dir, WIRE_FILE), capture('Another answer.'));
     const changed = await replayRow(variant.rowId, edited.root);
+
     expect(changed.status).toBe('stale');
     expect(changed.statusDetail).toContain(`${WIRE_FILE} differs from the digest in the manifest`);
   });
 
   test('a capture edited and vouched for again fails the row: its body is not the recorded answer', async () => {
     const { root, dir } = await promoted({ llm: capture(ANSWER) });
+
     writeJson(join(dir, WIRE_FILE), capture('Another answer.'));
     reseal(dir);
     const row = await replayRow(variant.rowId, root);
+
     expect(row.status).toBe('failed');
     expect(row.statusDetail).toContain('the recording could not be replayed');
     expect(row.statusDetail).toContain(
@@ -307,9 +328,11 @@ describe('replaying a Gemini row', () => {
 
   test('a capture of a version this suite does not read fails the row and asks for a new recording', async () => {
     const { root, dir } = await promoted({ llm: capture(ANSWER) });
+
     writeJson(join(dir, WIRE_FILE), { ...capture(ANSWER), version: WIRE_CAPTURE_VERSION + 1 });
     reseal(dir);
     const row = await replayRow(variant.rowId, root);
+
     expect(row.status).toBe('failed');
     expect(row.statusDetail).toContain(
       `not the supported version ${WIRE_CAPTURE_VERSION}; record again`
@@ -323,7 +346,9 @@ describe('replaying a Gemini row', () => {
   test('captures and replays streamed Gemini SSE frames while skipping thought parts', () => {
     const sse = [
       `data: ${JSON.stringify({
-        candidates: [{ content: { role: 'model', parts: [{ text: 'thinking...', thought: true }] } }],
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'thinking...', thought: true }] } },
+        ],
       })}`,
       '',
       `data: ${JSON.stringify({
@@ -333,7 +358,10 @@ describe('replaying a Gemini row', () => {
               role: 'model',
               parts: [
                 { text: 'Hello ' },
-                { functionCall: { id: 'fc_1', name: 'bash', args: { command: 'composio whoami' } }, thoughtSignature: 'sig-1' },
+                {
+                  functionCall: { id: 'fc_1', name: 'bash', args: { command: 'composio whoami' } },
+                  thoughtSignature: 'sig-1',
+                },
               ],
             },
           },
@@ -341,14 +369,16 @@ describe('replaying a Gemini row', () => {
       })}`,
       '',
       `data: ${JSON.stringify({
-        candidates: [{ content: { role: 'model', parts: [{ text: 'world.' }] }, finishReason: 'STOP' }],
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'world.' }] }, finishReason: 'STOP' },
+        ],
       })}`,
       '',
       'data: [DONE]',
       '',
     ].join('\n');
-
     const frames = parseSseJsonFrames(sse);
+
     expect(frames).toHaveLength(3);
     expect(capturedAnswerOf('gemini-generate-content', frames)).toEqual({
       text: 'Hello world.',

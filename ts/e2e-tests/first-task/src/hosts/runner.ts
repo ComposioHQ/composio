@@ -112,6 +112,7 @@ const settleTurn = (params: {
     const parsed = descriptor.parse(streamed.lines, turn);
     const reported = finalOf(parsed, turn);
     const ranAModel = parsed.events.some(event => event.type === 'model');
+
     if (streamed.end.by === 'timeout') {
       const final = finalEvent(
         turn,
@@ -119,8 +120,10 @@ const settleTurn = (params: {
         'timeout',
         `variant wall time of ${params.wallSeconds}s ran out`
       );
+
       return { parsed, events: withFinal(parsed, final), final };
     }
+
     if (streamed.end.by === 'stop') {
       const ended = streamed.end.reason === 'budget' ? 'budget' : 'max-model-calls';
       const final = finalEvent(
@@ -129,12 +132,17 @@ const settleTurn = (params: {
         ended,
         `the runner stopped the host: ${streamed.end.reason}`
       );
+
       return { parsed, events: withFinal(parsed, final), final };
     }
+
     const output = `${streamed.stderr}\n${streamed.lines.join('\n')}`;
+
     if (!ranAModel) {
       const waiting = parsed.unattended ?? (NEEDS_A_PERSON.test(output) ? tail(output, 300) : null);
+
       if (waiting !== null) return yield* cannotRunUnattended(descriptor.id, waiting, tail(output));
+
       if (MODEL_REFUSED.test(output)) {
         return yield* modelUnresolved(
           descriptor.id,
@@ -142,6 +150,7 @@ const settleTurn = (params: {
           reported.detail ?? tail(output, 300)
         );
       }
+
       if (streamed.end.exitCode !== 0) {
         return yield* setupFailed(
           descriptor.id,
@@ -150,6 +159,7 @@ const settleTurn = (params: {
           tail(output)
         );
       }
+
       if (
         streamed.lines.length > 0 &&
         parsed.unreadLines === streamed.lines.filter(line => line.trim() !== '').length
@@ -157,6 +167,7 @@ const settleTurn = (params: {
         return yield* malformedOutput(descriptor.id, `turn ${turn}`, tail(output, 300));
       }
     }
+
     return { parsed, events: parsed.events, final: reported };
   });
 
@@ -174,6 +185,7 @@ export const streamStop = (params: {
   let spent = 0;
   return line => {
     if (params.modelCalls(line) > params.maxModelCalls) return 'max-model-calls';
+
     spent += params.meter?.(line) ?? 0;
     return spent > params.remainingBudget ? 'budget' : null;
   };
@@ -205,6 +217,7 @@ export const runHostVariant = (
     const { environment } = firstTaskConfig;
     const budget = { ...firstTaskConfig.budget, ...options.budget };
     const descriptor = HOST_DESCRIPTORS[host.id];
+
     yield* checkHostPlatform(descriptor);
     const endpoints = yield* Endpoints;
     const fs = yield* FileSystem.FileSystem;
@@ -213,6 +226,7 @@ export const runHostVariant = (
     if (!host.conditions.includes(condition)) {
       return yield* setupFailed(host.id, 'condition', `${host.id} has no condition ${condition}`);
     }
+
     if (model.catalogId === null) {
       return yield* modelUnresolved(
         host.id,
@@ -220,9 +234,10 @@ export const runHostVariant = (
         model.unresolved?.note ?? 'the config has no catalog ID for it'
       );
     }
-    const catalogId = model.catalogId;
 
+    const catalogId = model.catalogId;
     const layout = yield* createLayout(host.id, variantNameOf(host.id, condition, model.label));
+
     options.paths?.layout(layout);
     const onPath = onParentPath(host.binary) !== null;
     const allowMise = options.allowMise && descriptor.install.method === 'path-or-mise';
@@ -235,7 +250,6 @@ export const runHostVariant = (
       : onPath
         ? yield* early.pipe(Effect.orElseSucceed(() => null))
         : null;
-
     const credential: NamedSecret = {
       name: descriptor.credentialEnv ?? host.credentialEnv,
       value: yield* endpoints
@@ -252,10 +266,10 @@ export const runHostVariant = (
             ),
           };
     const scrub = scrubber(userKey === null ? [credential] : [credential, userKey]);
-
     // A host that is not on PATH is installed only now, once nothing cheaper blocks the variant.
     const binary =
       linkedEarly ?? (yield* linkHostBinary(layout, host, { ...binaryOptions, allowMise: true }));
+
     options.paths?.hostBinary(binary.path);
 
     const composio: ComposioTarget = {
@@ -265,10 +279,12 @@ export const runHostVariant = (
     };
     const before = yield* takeInventory(layout, host);
     const cli = yield* (options.installCli ?? installCli)({ layout, host, condition, composio });
+
     yield* selectOrg({ layout, host, composio });
     const after = yield* takeInventory(layout, host);
     // The installer exited 0; whether it left the plugin as published is checked before any model is paid for.
     const fault = pluginSetupFault(condition, host.plugin?.id ?? null, after);
+
     if (fault !== null) {
       return yield* publishedSetupFailed(
         host.id,
@@ -294,8 +310,8 @@ export const runHostVariant = (
       host.plugin === null || descriptor.pluginProbe === undefined
         ? null
         : yield* descriptor.pluginProbe({ layout, host, env }, host.plugin.id);
-
     const events: Array<TraceEvent> = [];
+
     let sessionId: string | null = null;
     let sessionFacts: Readonly<Record<string, string>> = {};
     let observedModelId: string | null = null;
@@ -309,18 +325,23 @@ export const runHostVariant = (
     for (const [index, prompt] of variant.userTurns.entries()) {
       const turn = index + 1;
       const wallSeconds = budget.variantWallTimeSeconds - (Date.now() - started) / 1000;
+
       events.push({ type: 'user', turn, text: prompt });
+
       if (wallSeconds <= 1) {
         events.push(finalEvent(turn, '', 'timeout', 'no wall time was left for this turn'));
         break;
       }
+
       const meter = descriptor.lineCost(model);
+
       let turnMetered = 0;
       const trackMeter =
         meter === null
           ? null
           : (line: string): number => {
               const delta = meter(line);
+
               turnMetered += delta;
               return delta;
             };
@@ -353,6 +374,7 @@ export const runHostVariant = (
           setupFailed(host.id, 'host-run', failure.message, causeText(failure.cause))
         )
       );
+
       turnTimings.push({ turn, startedAtMs: turnStartedAtMs, endedAtMs: Date.now() });
       yield* Effect.gen(function* () {
         yield* fs.writeFileString(
@@ -369,13 +391,17 @@ export const runHostVariant = (
         wallSeconds: budget.variantWallTimeSeconds,
         modelLabel: model.label,
       });
+
       turnsRun = turn;
       events.push(...scrubTrace(outcome.events, scrub));
+
       if (turn === 1) sessionFacts = outcome.parsed.facts;
+
       sessionId = outcome.parsed.sessionId ?? sessionId;
       observedModelId = outcome.parsed.observedModelId ?? observedModelId;
       meteredSpent += turnMetered;
       const cost = outcome.parsed.cost;
+
       if (cost !== null) {
         costReported = cost.scope === 'session' ? cost.amount : (costReported ?? 0) + cost.amount;
       } else if (turnMetered > 0) {
@@ -389,8 +415,10 @@ export const runHostVariant = (
       }
 
       if (outcome.final.ended !== 'answered') break;
+
       // The ceiling is charged to a turn nothing could report: another turn would be unmetered too.
       if (unmetered > 0) break;
+
       if (turn < variant.userTurns.length && sessionId === null) {
         return yield* malformedOutput(
           host.id,
@@ -403,6 +431,7 @@ export const runHostVariant = (
     if (sessionId !== null && descriptor.recordedModel !== undefined) {
       observedModelId = (yield* descriptor.recordedModel(layout, sessionId)) ?? observedModelId;
     }
+
     const trace = { events };
     const invocations = composioInvocations(trace);
     const pluginId = host.plugin?.id ?? null;
@@ -488,7 +517,10 @@ export const hostRunnerLayer = (
     HostRunner,
     Effect.gen(function* () {
       const context = yield* Effect.context<Platform | HttpClient.HttpClient | Endpoints>();
-      return HostRunner.of({ run: variant => Effect.provide(runHostVariant(variant, options), context) });
+
+      return HostRunner.of({
+        run: variant => Effect.provide(runHostVariant(variant, options), context),
+      });
     })
   );
 

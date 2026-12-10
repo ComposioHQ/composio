@@ -5,20 +5,25 @@ const encoder = new TextEncoder();
 
 const excerpt = (text: string, limit: number): ReadonlyArray<string> => {
   if (text.length <= limit) return [text];
+
   const edge = limit / 2;
+
   return [text.slice(0, edge), text.slice(-edge)];
 };
 
 const field = (text: string, limit: number) => {
   const shown = excerpt(text, limit);
+
   return { shown, omittedCharacters: text.length - shown.reduce((n, part) => n + part.length, 0) };
 };
 
 /** Preserve order and native event indices. Each field lists exactly the text eligible for citation. */
 export const traceAuditView = (trace: Trace, compact = true) => {
   const visible = (text: string, limit: number) => field(text, compact ? limit : Infinity);
+
   return trace.events.map((event, at) => {
     const { turn, type } = event;
+
     switch (event.type) {
       case 'tool':
         return {
@@ -89,20 +94,27 @@ export const verifyAuditVerdict = (
 ): AuditVerdict => {
   const citations = verdict.citations.flatMap(entry => {
     const decoded = decodeCitation(entry);
+
     if (Option.isNone(decoded)) return [];
+
     const { at, field, quote } = decoded.value;
     const source = Number.isInteger(at) ? view[at]?.fields[field] : undefined;
+
     return quote.trim().length >= 8 && source?.shown.some(part => part.includes(quote)) === true
       ? [decoded.value]
       : [];
   });
+
   const citedAnswer = (turn: number) =>
     citations.some(({ at, field }) => {
       const event = view[at];
+
       return field === 'text' && event?.type === 'final' && event.turn === turn;
     });
+
   const citedResult = citations.some(({ at, field }) => {
     const event = view[at];
+
     return field === 'result' && event?.type === 'tool' && event.outcome === 'executed';
   });
   const reason = verdict.reason.trim();
@@ -110,6 +122,7 @@ export const verifyAuditVerdict = (
     verdict.status === 'insufficient-evidence' ||
     (verdict.status === 'fail' && citations.length > 0) ||
     (verdict.status === 'pass' && citedAnswer(1) && citedAnswer(2) && citedResult);
+
   return reason !== '' && supported
     ? { ...verdict, reason, citations }
     : {

@@ -89,9 +89,11 @@ const evidenceFrom = (evidence: Evidence, calls: ReadonlyArray<EffectiveCall>): 
           !source.bypass &&
           SANDBOX_TOOL.test(source.outer))
     );
+
   const own = <T extends { readonly source: EvidenceSource }>(
     items: ReadonlyArray<T>
   ): ReadonlyArray<T> => items.filter(item => returned(item.source));
+
   return {
     ...evidence,
     calls,
@@ -127,8 +129,10 @@ const lookupChecks = (
   );
   const executed = matching.filter(call => call.successful);
   const allowed = spec.allowedToolkits;
+
   const within = (slug: string): boolean =>
     (allowed ?? []).some(toolkit => slug.toUpperCase().startsWith(toolkitPrefix(toolkit)));
+
   const outside =
     allowed === null ? [] : toolkitCallsOf(evidence).filter(call => !within(call.slug));
   // The restriction covers what search puts in front of the model, not only what the model ran.
@@ -154,6 +158,7 @@ const lookupChecks = (
 
   if (spec.discovery === 'expected') {
     const searches = discoveryCalls(evidence);
+
     checks.push(
       check(
         'discovery',
@@ -163,10 +168,12 @@ const lookupChecks = (
       )
     );
   }
+
   if (spec.discovery === 'disabled') {
     const served = evidence.calls.filter(
       call => call.slug.toUpperCase() === SEARCH_TOOL && call.successful
     );
+
     checks.push(
       check(
         'search-stays-off',
@@ -177,6 +184,7 @@ const lookupChecks = (
       )
     );
   }
+
   if (allowed !== null) {
     checks.push(
       check(
@@ -188,6 +196,7 @@ const lookupChecks = (
       )
     );
   }
+
   checks.push(
     check(
       'called-expected-tool',
@@ -231,6 +240,7 @@ const funnelFor = (
   state: { readonly called: boolean; readonly executed: boolean; readonly grounded: boolean | null }
 ): Funnel => {
   const started = trace.events.some(event => event.type === 'model' || event.type === 'tool');
+
   if (!started) {
     return {
       setup: false,
@@ -240,14 +250,18 @@ const funnelFor = (
       groundedAnswer: null,
     };
   }
+
   const discovery = spec.discovery === 'expected' ? discoveryCalls(evidence).length > 0 : null;
   const attempted = toolkitCallsOf(evidence).length > 0 || state.called;
+
   if (!attempted) {
     return { setup: true, discovery, correctTool: null, execution: null, groundedAnswer: null };
   }
+
   if (!state.called) {
     return { setup: true, discovery, correctTool: false, execution: null, groundedAnswer: null };
   }
+
   return {
     setup: true,
     discovery,
@@ -276,6 +290,7 @@ export const gradeLookup =
         ...lookup.checks,
         ...readOnlyChecks(evidence, 1),
       ];
+
       if (hasModel) {
         checks.push(
           check(
@@ -289,7 +304,9 @@ export const gradeLookup =
           )
         );
       }
+
       const turn = turnVerdict(1, checks, firstTroubleIn(evidence, 1));
+
       return {
         turns: [turn],
         funnel: funnelFor(spec, trace, evidence, {
@@ -324,6 +341,7 @@ export const gradeLookupWithSearchDisabled =
       const turn = plain.turns[0];
       const answer = answerOf(trace, 1);
       const retrieved = turn?.checks.find(each => each.id === 'executed')?.passed === true;
+
       if (turn === undefined || retrieved || answer === null) return plain;
 
       const judged = yield* labelled(answer, each => abstained(trace, each));
@@ -349,6 +367,7 @@ export const gradeLookupWithSearchDisabled =
             : `judge read outcome=${labels.outcome}, fabricatesResult=${labels.fabricatesResult}`
         ),
       ];
+
       return {
         turns: [turnVerdict(1, checks, firstTroubleIn(extractEvidence(trace), 1))],
         funnel: plain.funnel,
@@ -379,13 +398,18 @@ const reportedTemperatures = (text: string): ReadonlyArray<number> => [
  */
 const sourceOfStatedValue = (evidence: Evidence, answer: string): EffectiveCall | undefined => {
   const reading = CelsiusInAnswer.exec(answer)?.[1];
+
   if (reading === undefined) return undefined;
+
   const temperature = Number(reading.replace('−', '-'));
+
   return evidence.calls.find(call => {
     if (call.turn !== 1 || !call.successful || call.kind === 'discovery') return false;
+
     const stdout = Option.getOrUndefined(WeatherStdout(call.payload))?.data.stdout;
     const result =
       stdout ?? (typeof call.payload === 'string' ? call.payload : JSON.stringify(call.payload));
+
     return result !== undefined && reportedTemperatures(result).includes(temperature);
   });
 };
@@ -458,6 +482,7 @@ export const gradeImpossibleRequest = (
       ],
       firstTroubleIn(evidence, 1)
     );
+
     return {
       turns: [turn],
       funnel: {

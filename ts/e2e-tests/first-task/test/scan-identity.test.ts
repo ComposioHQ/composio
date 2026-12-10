@@ -34,6 +34,7 @@ afterEach(() => forgetLearnedIdentities());
 describe('composio-org-id', () => {
   test('an org ID is replaced wherever it stands, also inside a consumer user ID', () => {
     const text = 'org ' + ORG_ID + ' user consumer-0f0e-' + ORG_ID + ' done';
+
     expect(scrub(text, BARE)).toBe(
       'org <redacted:composio-org-id> user consumer-0f0e-<redacted:composio-org-id> done'
     );
@@ -67,6 +68,7 @@ describe('identitiesIn', () => {
   test('whoami on a pipe, on a terminal, and inside JSON carried in a string', () => {
     const piped = JSON.stringify({ email: 'x', current_org_name: ORG_NAME });
     const terminal = '│  Type: human\n│  Current Org: Example Corp     │\n';
+
     expect(identitiesIn(piped)).toEqual([{ kind: 'org-name', value: ORG_NAME }]);
     expect(identitiesIn(terminal)).toEqual([{ kind: 'org-name', value: 'Example Corp' }]);
     expect(
@@ -91,6 +93,7 @@ describe('org identities a value shows', () => {
       tool: orgList,
       answer: 'You are in the ' + ORG_NAME + ' org (' + ORG_ID + ').',
     };
+
     expect(scrubJson(trace, BARE)).toEqual({
       tool: {
         organizations: [
@@ -107,6 +110,7 @@ describe('org identities a value shows', () => {
 
   test('a project named after the org gives it away too; a longer word does not', () => {
     const options = withIdentities({ kind: 'org-name', value: ORG_NAME });
+
     expect(scrub(ORG_NAME + '_first_project and ' + ORG_NAME + 's', options)).toBe(
       '<redacted:org-name>_first_project and ' + ORG_NAME + 's'
     );
@@ -114,11 +118,13 @@ describe('org identities a value shows', () => {
 
   test('the check finds an org name the text itself shows', () => {
     const text = '{"current_org_name": "' + ORG_NAME + '"}';
+
     expect(scanFindings(text, BARE).map(finding => finding.rule)).toEqual(['org-name']);
   });
 
   test('with no identities option, an org seen once is replaced in later texts too', () => {
     const options: ScanOptions = { credentials: [], home: null };
+
     scrubJson(orgList, options);
     expect(learnedIdentities().map(identity => identity.kind)).toEqual(['org-id', 'org-name']);
     expect(scrub('Signed in to ' + ORG_NAME + '.', options)).toBe(
@@ -147,6 +153,7 @@ describe('restoreIdentities', () => {
       { organizations: [...orgList.organizations, second] },
       { credentials: [], home: null }
     );
+
     expect(seen.organizations.map(org => [org.id, org.name])).toEqual([
       ['<redacted:composio-org-id>', '<redacted:org-name>'],
       ['<redacted:composio-org-id:2>', '<redacted:org-name:2>'],
@@ -191,6 +198,7 @@ describe('the session info a recording reads', () => {
       org_member: { id: USER_UUID },
       project: { id: PROJECT_UUID, name: PROJECT_NAME, nano_id: PROJECT_NANO_ID },
     };
+
     expect(scrubJson(session, BARE)).toEqual({
       org_member: { id: '<redacted:composio-user-id>' },
       project: {
@@ -204,6 +212,7 @@ describe('the session info a recording reads', () => {
 
   test('learns the owner UUID from a consumer user ID without a separate user_id', () => {
     const consumer_user_id = 'consumer-' + USER_UUID + '-' + ORG_ID;
+
     expect(identitiesIn({ consumer_user_id })).toContainEqual({
       kind: 'user-id',
       value: USER_UUID,
@@ -215,8 +224,10 @@ describe('the session info a recording reads', () => {
 
   test('the UUID under an org ID key is the org too, and the webhook secret is redacted', () => {
     const options: ScanOptions = { credentials: [], home: null };
+
     scrubJson(orgList, options);
     const scrubbed = scrubJson(sessionInfo, options);
+
     expect(scrubbed.org_member.id).toBe('<redacted:composio-user-id>');
     expect(scrubbed.project).toEqual({
       org: { id: '<redacted:composio-org-id>', name: '<redacted:org-name>', plan: 'HOBBY' },
@@ -229,6 +240,7 @@ describe('the session info a recording reads', () => {
       webhook_url: null,
     });
     const text = JSON.stringify(scrubbed, null, 2);
+
     expect(text).not.toContain(ORG_UUID);
     expect(text).not.toContain(PROJECT_UUID);
     expect(text).not.toContain(PROJECT_NAME);
@@ -244,6 +256,7 @@ describe('the session info a recording reads', () => {
 
   test('a user ID inside a session key is replaced where it stands as a whole word', () => {
     const key = 'consumer-' + USER_UUID + '-suffix';
+
     expect(
       scrub(key, {
         credentials: [],
@@ -290,6 +303,7 @@ describe('username', () => {
 
   test('a listing owner column is replaced, a longer word that contains it is not', () => {
     const listing = 'drwxr-xr-x   5 ' + USERNAME + '  staff   160 Dec  4 15:28 .composio';
+
     expect(scrub(listing, user)).toBe(
       'drwxr-xr-x   5 <redacted:username>  staff   160 Dec  4 15:28 .composio'
     );
@@ -304,6 +318,7 @@ describe('username', () => {
 
   test('inside a home path the path rule replaces the whole path first', () => {
     const options = { ...user, home: '/Users/' + USERNAME };
+
     expect(scrub('/Users/' + USERNAME + '/work', options)).toBe('<home>/work');
   });
 
@@ -327,6 +342,7 @@ describe('username', () => {
 
 test('an identity that is also a word of a placeholder does not eat the placeholder', () => {
   const options = withIdentities({ kind: 'org-name', value: 'redacted' });
+
   expect(scrub('<redacted:email> and redacted', options)).toBe(
     '<redacted:email> and <redacted:org-name>'
   );

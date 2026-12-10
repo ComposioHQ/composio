@@ -34,6 +34,7 @@ export const runFixedLookup = (params: {
       params.guard(params.lookup.slug, params.lookup.arguments),
       params.guard(MULTI_EXECUTE_TOOL, args),
     ].find(decision => !decision.allow);
+
     if (refused !== undefined && !refused.allow) {
       const result = JSON.stringify({
         successful: false,
@@ -48,11 +49,14 @@ export const runFixedLookup = (params: {
         resultBytes: new TextEncoder().encode(result).length,
         ms: 0,
       };
+
       return { events: [event] };
     }
+
     const started = yield* Clock.currentTimeMillis;
     const outcome = yield* Effect.result(params.session.execute(MULTI_EXECUTE_TOOL, args));
     const ms = (yield* Clock.currentTimeMillis) - started;
+
     if (Result.isFailure(outcome)) {
       const error = outcome.failure;
       const final: TraceEvent = {
@@ -62,8 +66,10 @@ export const runFixedLookup = (params: {
         ended: 'error',
         detail: `sdk.execute ${MULTI_EXECUTE_TOOL}: SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`,
       };
+
       return { events: [final] };
     }
+
     const event: TraceEvent = {
       ...base,
       arguments: args,
@@ -72,5 +78,6 @@ export const runFixedLookup = (params: {
       resultBytes: new TextEncoder().encode(outcome.success.content).length,
       ms,
     };
+
     return { events: [event] };
   });

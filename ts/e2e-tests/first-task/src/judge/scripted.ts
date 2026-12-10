@@ -28,10 +28,15 @@ export const ScriptedJudge = (
       label: request =>
         Effect.suspend(() => {
           const position = requests.length;
+
           requests.push(request);
+
           if (typeof script === 'function') return Effect.succeed(script(request, position));
+
           if (!Array.isArray(script)) return Effect.succeed(script as RubricLabels);
+
           const labels: RubricLabels | undefined = script[position];
+
           return labels === undefined
             ? Effect.fail(
                 new JudgeError({

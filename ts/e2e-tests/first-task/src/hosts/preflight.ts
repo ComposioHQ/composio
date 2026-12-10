@@ -5,7 +5,7 @@
  * installed. Run it before a batch so a blocked variant is known before any money is spent.
  */
 import { Effect, Option, Result } from 'effect';
-import * as FileSystem from 'effect/FileSystem';
+import type * as FileSystem from 'effect/FileSystem';
 import type { ChildProcessSpawner } from 'effect/process';
 import {
   firstTaskConfig,
@@ -72,9 +72,11 @@ const checkModels = (probe: Probe): Effect.Effect<ReadonlyArray<ModelPreflight>,
             detail: `${probe.host.binary} has no model listing; an unknown ID fails on the first request`,
           }))
         : yield* descriptor.modelProbe(probe, resolved);
+
     return configured.map(({ label, model }): ModelPreflight => {
       const index = resolved.findIndex(candidate => candidate.label === label);
       const result = checked[index];
+
       return result === undefined || model === undefined
         ? {
             label,
@@ -99,6 +101,7 @@ const checkUnattended = (probe: Probe) =>
       )
     );
     const absent = missing.flat();
+
     return absent.length === 0
       ? { ok: true, detail: descriptor.permissions.description }
       : {
@@ -110,16 +113,20 @@ const checkUnattended = (probe: Probe) =>
 const checkPlugin = (probe: Probe, condition: HostCondition) =>
   Effect.gen(function* () {
     const plugin = probe.host.plugin;
+
     if (plugin === null || condition !== 'plugin') {
       return { installable: null, detail: 'this condition installs no plugin' };
     }
+
     const help = yield* probeOutput(probe, ['plugin', '--help']);
+
     if (help.exitCode !== 0 || !help.text.includes('marketplace')) {
       return {
         installable: false,
         detail: `\`${probe.host.binary} plugin --help\` documents no marketplace command`,
       };
     }
+
     // The published installer adds the plugin's repository as a marketplace; it has to be reachable.
     const remote = yield* runStep(probe.host.id, 'preflight', {
       command: '/usr/bin/git',
@@ -133,6 +140,7 @@ const checkPlugin = (probe: Probe, condition: HostCondition) =>
       onSome: completed =>
         completed.exitCode === 0 ? (completed.stdout.split(/\s/)[0] ?? null) : null,
     });
+
     return head === null || head === ''
       ? { installable: false, detail: `https://github.com/${plugin.repository} is not reachable` }
       : { installable: true, detail: `${plugin.id} from ${plugin.repository} at ${head}` };
@@ -172,6 +180,7 @@ export const preflightHost = (
 ): Effect.Effect<HostPreflight, never, Platform | Endpoints> =>
   Effect.gen(function* () {
     const descriptor = HOST_DESCRIPTORS[host.id];
+
     yield* checkHostPlatform(descriptor);
     const endpoints = yield* Endpoints;
     const provider = modelByLabel(host.models[0] ?? '')?.provider;
@@ -191,7 +200,9 @@ export const preflightHost = (
         enforceVersion: false,
       })
     );
+
     if (Result.isFailure(linked)) return notInstalled(host, condition, linked.failure, present);
+
     const binary: HostBinary = linked.success;
     const probe: Probe = {
       layout,
@@ -216,6 +227,7 @@ export const preflightHost = (
       ...(canRunUnattended.ok ? [] : (['cannot-run-unattended'] as const)),
       ...(plugin.installable === false ? (['setup-failed'] as const) : []),
     ];
+
     return {
       host: host.id,
       condition,

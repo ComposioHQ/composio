@@ -43,11 +43,13 @@ const referenceCheck = (pages: Readonly<Record<string, Page>>) => {
   const client = HttpClient.make((request, url) =>
     Effect.suspend(() => {
       const target = url.toString();
+
       requests.push({ url: target, keyed: carriesCredential(request) });
       const page: Page = pages[target] ?? {
         status: target.startsWith(STAGING) ? 503 : 404,
         body: '',
       };
+
       return page === 'no-answer'
         ? Effect.fail(
             new HttpClientError.HttpClientError({
@@ -62,6 +64,7 @@ const referenceCheck = (pages: Readonly<Record<string, Page>>) => {
           );
     })
   );
+
   return Effect.runPromise(
     runPreflight({ checks: ['reference'] }).pipe(
       Effect.map(report => ({ report, requests })),
@@ -82,6 +85,7 @@ const referenceCheck = (pages: Readonly<Record<string, Page>>) => {
 
 const gateCase = (id: string): GateCase | undefined => {
   const kase = runCaseById(id);
+
   return kase === undefined
     ? undefined
     : {
@@ -101,6 +105,7 @@ const gate = (report: PreflightReport) => gateFor(report, gateCase);
 describe('the independent reference', () => {
   test('the cases that rest on it are the migration decision and its held-out cases', () => {
     const resting = RUN_CASES.filter(restsOnReference).map(kase => kase.id);
+
     expect(resting.length).toBeGreaterThan(0);
     expect(resting.every(id => id.startsWith('migration-decision'))).toBe(true);
     expect(
@@ -116,6 +121,7 @@ describe('the independent reference', () => {
       [`${CLOUDFLARE_MIGRATION_GUIDE_URL}index.md`]: { status: 200, body: GUIDE_PAGE },
     });
     const reference = report.reference.data ?? undefined;
+
     expect(reference?.independent?.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(reference?.independent?.passages).toEqual([
       {
@@ -136,11 +142,13 @@ describe('the independent reference', () => {
     expect(referenceStateOf(reference)).toBe('stated');
     expect(referenceChange(reference)).toBeNull();
     const official = requests.filter(request => !request.url.startsWith(STAGING));
+
     expect(official.length).toBeGreaterThanOrEqual(2);
     expect(official.every(request => !request.keyed)).toBe(true);
     // The docs tools returned nothing here, which is the tools' failure and no reason to block.
     expect(report.reference.status).toBe('failed');
     expect(report.reference.detail).toContain('not found in what the tools returned');
+
     if (migrationVariant !== undefined) expect(gate(report)(migrationVariant)).toBeNull();
   });
 
@@ -153,12 +161,15 @@ describe('the independent reference', () => {
       },
     });
     const reference = report.reference.data ?? undefined;
+
     expect(referenceStateOf(reference)).toBe('not-stated');
     expect(report.reference.status).toBe('failed');
     expect(report.reference.detail).toContain('NO LONGER STATED');
+
     if (migrationVariant === undefined || otherVariant === undefined) return;
 
     const block = gate(report)(migrationVariant);
+
     expect(block?.reason).toBe('reference-changed');
     expect(block?.detail).toContain('migration-guide-nameserver-requirement');
     expect(block?.evidence).toContain(CLOUDFLARE_MIGRATION_GUIDE_URL);
@@ -173,12 +184,15 @@ describe('the independent reference', () => {
       repoSha: 'r',
       caseSourceHash: 'h',
     } as const;
+
     if (block === null) return;
+
     const row = stampReference(
       blockedRow(migrationVariant, context, block),
       runCaseById(migrationVariant.case.id),
       reference
     );
+
     expect(row.artifacts).toMatchObject({
       referenceFetchedAt: reference?.independent?.fetchedAt,
       referenceIndependent: 'not-stated',
@@ -186,6 +200,7 @@ describe('the independent reference', () => {
         'custom-domains-requirement=found,migration-guide-nameserver-requirement=not-found',
     });
     const untouched = blockedRow(otherVariant, context, block);
+
     expect(stampReference(untouched, runCaseById(otherVariant.case.id), reference)).toBe(untouched);
   });
 
@@ -196,10 +211,12 @@ describe('the independent reference', () => {
       [CLOUDFLARE_MIGRATION_GUIDE_URL]: 'no-answer',
     });
     const reference = report.reference.data ?? undefined;
+
     expect(reference?.independent?.passages[1]).toMatchObject({ status: null, found: false });
     expect(referenceStateOf(reference)).toBe('unknown');
     expect(referenceArtifacts(reference).referenceIndependent).toBe('unknown');
     expect(report.reference.detail).toContain('the page did not answer');
+
     if (migrationVariant !== undefined) expect(gate(report)(migrationVariant)).toBeNull();
   });
 
@@ -212,6 +229,7 @@ describe('the independent reference', () => {
       [`${CLOUDFLARE_MIGRATION_GUIDE_URL}index.md`]: { status: 200, body: GUIDE_PAGE },
     });
     const zone = report.reference.data?.independent?.passages[0];
+
     expect(zone).toMatchObject({ status: 200, found: true });
     expect(zone?.passage).not.toContain('<a');
     expect(referenceStateOf(report.reference.data ?? undefined)).toBe('stated');
@@ -222,6 +240,7 @@ describe('the independent reference', () => {
       fetchedAt: '2026-12-03T10:00:00.000Z',
       passages: [{ id: 'p', url: 'u', tool: 't', found: true, passage: 'x' }],
     };
+
     expect(referenceArtifacts(recorded)).toEqual({
       referenceFetchedAt: '2026-12-03T10:00:00.000Z',
       referenceIndependent: 'unknown',

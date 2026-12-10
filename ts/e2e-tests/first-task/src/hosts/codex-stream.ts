@@ -50,20 +50,27 @@ const CodexLine = Schema.fromJsonString(CodexEvent);
 const unquote = (quoted: string): string => {
   let out = '';
   let index = 0;
+
   while (index < quoted.length) {
     const char = quoted[index] ?? '';
+
     if (char === "'") {
       const end = quoted.indexOf("'", index + 1);
+
       if (end === -1) return quoted;
+
       out += quoted.slice(index + 1, end);
       index = end + 1;
     } else if (char === '"') {
       index += 1;
+
       while (index < quoted.length && quoted[index] !== '"') {
         if (quoted[index] === '\\' && /["\\$`]/.test(quoted[index + 1] ?? '')) index += 1;
+
         out += quoted[index] ?? '';
         index += 1;
       }
+
       index += 1;
     } else if (char === '\\') {
       out += quoted[index + 1] ?? '';
@@ -73,12 +80,14 @@ const unquote = (quoted: string): string => {
       index += 1;
     }
   }
+
   return out;
 };
 
 /** Codex runs every command as `/bin/zsh -lc '<script>'`; the script is what the model wrote. */
 export const unwrapShell = (command: string): string => {
   const match = /^(?:\S*\/)?(?:zsh|bash|sh)\s+-l?c\s+([\s\S]+)$/.exec(command.trim());
+
   return match?.[1] === undefined ? command : unquote(match[1]);
 };
 
@@ -90,9 +99,13 @@ const LOGIN = /401|unauthorized|not logged in|codex login|sign in|api key/i;
  */
 export const codexUsageOnLine = (line: string): TokenUsage | null => {
   if (!line.trimStart().startsWith('{')) return null;
+
   const decoded = Schema.decodeUnknownOption(CodexLine)(line);
+
   if (Option.isNone(decoded) || decoded.value.type !== 'turn.completed') return null;
+
   const { input_tokens: input, output_tokens: output } = decoded.value.usage ?? {};
+
   return input === undefined || output === undefined
     ? null
     : { inputTokens: input, outputTokens: output };
@@ -111,23 +124,28 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
     ms: 0,
   });
   const warnings: Array<string> = [];
+
   let lastMessage = '';
   let ended: 'answered' | 'error' | null = null;
   let detail: string | undefined;
 
   for (const event of stream) {
     if (event.type === 'thread.started') accumulated.setSessionId(event.thread_id);
+
     if (event.type === 'item.completed' && event.item !== undefined) {
       const item = event.item;
       const callId = item.id ?? `item-${accumulated.eventCount - 1}`;
+
       if (item.type === 'agent_message' && item.text !== undefined) {
         lastMessage = item.text;
         model.text = model.text === '' ? item.text : `${model.text}\n${item.text}`;
       }
+
       if (item.type === 'command_execution' && item.command !== undefined) {
         const command = unwrapShell(item.command);
         const exitCode = item.exit_code ?? undefined;
         const args = { command, raw: item.command };
+
         model.toolCalls.push({ id: callId, name: SHELL, arguments: args });
         accumulated.addTool({
           callId,
@@ -143,8 +161,10 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
           ms: 0,
         });
       }
+
       if (item.type === 'web_search') {
         const args = { query: item.query ?? '', action: item.action?.type ?? 'other' };
+
         model.toolCalls.push({ id: callId, name: 'web_search', arguments: args });
         accumulated.addTool({
           callId,
@@ -155,9 +175,11 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
           ms: 0,
         });
       }
+
       if (item.type === 'mcp_tool_call' && item.tool !== undefined) {
         const name = `${item.server ?? 'mcp'}.${item.tool}`;
         const args = { arguments: item.arguments ?? null };
+
         model.toolCalls.push({ id: callId, name, arguments: args });
         accumulated.addTool({
           callId,
@@ -168,17 +190,21 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
           ms: 0,
         });
       }
+
       if (item.type === 'error' && item.message !== undefined) warnings.push(item.message);
     }
+
     if (event.type === 'turn.completed') {
       ended = 'answered';
       // Usage counts only when both counts are there. Without it the event keeps zero tokens,
       // which a row reads as usage the host did not report, never as a turn that cost nothing.
       const { input_tokens: input, output_tokens: output } = event.usage ?? {};
       const reported = input !== undefined && output !== undefined;
+
       model.inputTokens = reported ? input : 0;
       model.outputTokens = reported ? output : 0;
     }
+
     if (event.type === 'turn.failed' || event.type === 'error') {
       ended = 'error';
       detail = event.error?.message ?? event.message ?? detail;
@@ -192,9 +218,12 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
       ended === 'error' ? (detail ?? 'codex reported a failed turn') : undefined
     );
   }
+
   if (ended === 'error' && detail !== undefined && LOGIN.test(detail)) {
     accumulated.setUnattended(detail);
   }
+
   if (warnings.length > 0) accumulated.setFact('sessionWarnings', JSON.stringify(warnings));
+
   return accumulated.finish();
 };

@@ -39,7 +39,9 @@ export const costOfPrice = (usage: TokenUsage, price: TokenPrice | null): Cost =
   if (usage.reportedCost !== undefined) {
     return { amount: usage.reportedCost, currency, basis: 'provider-reported' };
   }
+
   if (price === null) return NO_COST;
+
   return {
     amount:
       (usage.inputTokens * price.input + usage.outputTokens * price.output) / TOKENS_PER_PRICE_UNIT,
@@ -54,9 +56,12 @@ export const costOfPrice = (usage: TokenUsage, price: TokenPrice | null): Cost =
  */
 export const sumCosts = (costs: ReadonlyArray<Cost>): Cost => {
   const priced = costs.filter(cost => cost.amount !== null);
+
   if (priced.length === 0) return NO_COST;
+
   const bases = new Set(priced.map(cost => cost.basis));
   const [only] = bases;
+
   return {
     amount: priced.reduce((total, cost) => total + (cost.amount ?? 0), 0),
     currency,
@@ -81,10 +86,14 @@ export interface StalePrice {
 export const stalePrices = (config: FirstTaskConfig, now: Date): ReadonlyArray<StalePrice> =>
   config.models.flatMap(model => {
     const price = model.price;
+
     if (price === null) return [];
+
     const checked = Date.parse(price.checkedOn);
     const ageDays = Number.isNaN(checked) ? null : Math.floor((now.getTime() - checked) / DAY_MS);
+
     if (ageDays !== null && ageDays <= config.prices.maxAgeDays) return [];
+
     return [{ model: model.label, checkedOn: price.checkedOn, ageDays }];
   });
 
@@ -98,6 +107,7 @@ export const priceAgeProblems = (config: FirstTaskConfig, now: Date): ReadonlyAr
       stale.ageDays === null
         ? 'which is not a date'
         : stale.ageDays + ' day' + (stale.ageDays === 1 ? '' : 's') + ' ago';
+
     return (
       stale.model +
       ': the price was checked on ' +

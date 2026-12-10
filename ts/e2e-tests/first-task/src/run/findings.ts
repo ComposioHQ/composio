@@ -162,8 +162,11 @@ const evidenceOf = (row: Row): EvidenceRow => ({
  */
 export const checkOutcome = (row: Row, checkId: string): boolean | null => {
   const seen = row.turns.flatMap(turn => turn.checks.filter(check => check.id === checkId));
+
   if (seen.length === 0) return null;
+
   const decisive = seen.filter(check => check.diagnostic !== true);
+
   return (decisive.length > 0 ? decisive : seen).every(check => check.passed);
 };
 
@@ -186,8 +189,10 @@ const fromChecks = (
   const mine = chosen.filter(row => cases.includes(row.case.id));
   const observed = mine.filter(row => reached(row, rule.checks));
   const failing = observed.filter(row => failedChecksOf(row, rule.checks).length > 0);
+
   if (failing.length > 0) {
     const which = [...new Set(failing.flatMap(row => failedChecksOf(row, rule.checks)))];
+
     return {
       status: 'reproduced',
       evidence: failing.map(evidenceOf),
@@ -201,9 +206,11 @@ const fromChecks = (
         (rule.checks.length === 1 ? 'it' : 'these checks'),
     };
   }
+
   if (observed.length > 0) {
     // A replayed pass shows the graders still accept a recording, not that the product works today.
     const live = observed.filter(row => row.mode !== 'replay');
+
     if (live.length === 0) {
       return {
         status: 'unverified',
@@ -213,6 +220,7 @@ const fromChecks = (
           ' passed on replayed rows only; a live run is needed to say more',
       };
     }
+
     const current = new Set(live.map(row => row.batchId + '\u0000' + row.rowId));
     const liveIds = new Set(live.map(row => row.rowId));
     const earlier = all.filter(
@@ -222,6 +230,7 @@ const fromChecks = (
         !current.has(row.batchId + '\u0000' + row.rowId) &&
         failedChecksOf(row, rule.checks).length > 0
     );
+
     return earlier.length > 0
       ? {
           status: 'fixed-and-reverified',
@@ -245,8 +254,10 @@ const fromChecks = (
             ' and no earlier row of these variants shows it failing',
         };
   }
+
   if (mine.length > 0) {
     const blocked = mine.filter(row => row.status === 'blocked');
+
     return blocked.length === mine.length
       ? {
           status: 'blocked',
@@ -262,6 +273,7 @@ const fromChecks = (
             rule.checks.join(', '),
         };
   }
+
   return {
     status: 'unverified',
     evidence: [],
@@ -274,22 +286,29 @@ const fromChecks = (
 /** Finding 10 per surface: the numbers, with no pass or fail read into them. */
 export const measurementsOf = (rows: ReadonlyArray<Row>): ReadonlyArray<SurfaceMeasurement> => {
   const groups = new Map<string, Array<Row>>();
+
   for (const row of rows) {
     if (row.status !== 'passed' && row.status !== 'failed') continue;
+
     const key = surfaceKey(row.surface);
+
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+
   return [...groups].map(([surface, group]) => {
     const times = group.flatMap(row => {
       const time = row.timing.firstCorrectAnswerMs;
+
       return time !== null && Number.isFinite(time) ? [time] : [];
     });
     const largest = group.flatMap(row => {
       const bytes = Number(row.artifacts.largestToolResultBytes ?? '');
+
       return row.artifacts.largestToolResultBytes !== undefined && Number.isFinite(bytes)
         ? [bytes]
         : [];
     });
+
     return {
       surface,
       rows: group.length,
@@ -326,6 +345,7 @@ const fromMeasurement = (
   const mine = chosen.filter(row => entry.caseIds.includes(row.case.id));
   const measurements = measurementsOf(mine);
   const measured = mine.filter(row => row.status === 'passed' || row.status === 'failed');
+
   if (measurements.length === 0) {
     return {
       status:
@@ -337,6 +357,7 @@ const fromMeasurement = (
         entry.caseIds.join(','),
     };
   }
+
   return {
     status: 'measured',
     evidence: measured.map(evidenceOf),
@@ -350,6 +371,7 @@ const fromMutationTests = (
   outcome: MutationTestOutcome | undefined
 ): Pick<FindingReport, 'status' | 'evidence' | 'detail'> => {
   const command = outcome?.command ?? 'bun test ' + rule.test;
+
   if (outcome === undefined || outcome.passed + outcome.failed === 0) {
     return {
       status: 'unverified',
@@ -361,6 +383,7 @@ const fromMutationTests = (
         command,
     };
   }
+
   return outcome.failed > 0
     ? {
         status: 'reproduced',
@@ -401,6 +424,7 @@ const derive = (
     kind: entry.kind,
     caseIds: entry.caseIds,
   };
+
   if (entry.kind === 'excluded-auth') {
     return {
       ...base,
@@ -410,6 +434,7 @@ const derive = (
       detail: entry.reason ?? '',
     };
   }
+
   if (entry.kind === 'product-decision') {
     return {
       ...base,
@@ -420,7 +445,9 @@ const derive = (
       detail: entry.reason ?? '',
     };
   }
+
   const rule = FINDING_RULES[entry.title];
+
   if (rule === undefined) {
     return {
       ...base,
@@ -430,12 +457,15 @@ const derive = (
       detail: 'no check is registered to decide this finding',
     };
   }
+
   if (rule.kind === 'measurement') {
     return { ...base, decidedBy: [], ...fromMeasurement(entry, chosen) };
   }
+
   if (rule.kind === 'mutation-tests') {
     return { ...base, decidedBy: [rule.test], ...fromMutationTests(rule, options.mutationTests) };
   }
+
   return { ...base, decidedBy: rule.checks, ...fromChecks(entry, rule, chosen, all) };
 };
 
@@ -446,6 +476,7 @@ const derive = (
 export const rowsForFindings = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const live = latestRows(rows.filter(row => row.mode !== 'replay'));
   const ranLive = new Set(live.map(row => row.rowId));
+
   return [
     ...live,
     ...latestRows(rows.filter(row => row.mode === 'replay' && !ranLive.has(row.rowId))),
@@ -462,6 +493,7 @@ export const findingsReport = (
   options: FindingsOptions = {}
 ): ReadonlyArray<FindingReport> => {
   const chosen = rowsForFindings(rows);
+
   return FINDINGS.map(entry => derive(entry, chosen, rows, options));
 };
 

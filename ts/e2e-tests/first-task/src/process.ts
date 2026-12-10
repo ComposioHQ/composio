@@ -6,7 +6,8 @@
  * so a published snippet or a coding agent can only see what the caller handed it.
  */
 import { Data, Duration, Effect, Fiber, Formatter, Option, Stream } from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import type { ChildProcessSpawner } from 'effect/process';
+import { ChildProcess } from 'effect/process';
 import { uuidv7 } from 'uniku/uuid/v7';
 
 export interface CommandSpec {
@@ -37,6 +38,7 @@ export class ProcessFailure extends Data.TaggedError('first-task/ProcessFailure'
 /** A failure's cause as evidence text; empty when the platform reported none. */
 export const causeText = (cause: unknown): string => {
   if (cause === undefined || cause === null) return '';
+
   return typeof cause === 'string' ? cause : Formatter.format(cause);
 };
 
@@ -88,9 +90,11 @@ export const run = (
           [text(handle.stdout), text(handle.stderr), handle.exitCode],
           { concurrency: 'unbounded' }
         );
+
         return { exitCode: Number(exitCode), stdout, stderr };
       })
     ).pipe(Effect.mapError(spawnFailure(spec)), Effect.timeoutOption(spec.timeout));
+
     if (Option.isNone(finished)) {
       return yield* new ProcessFailure({
         command: spec.command,
@@ -98,6 +102,7 @@ export const run = (
         message: `${spec.command} did not exit within ${Duration.format(Duration.fromInputUnsafe(spec.timeout))}`,
       });
     }
+
     return { ...finished.value, ms: Date.now() - started };
   });
 
@@ -112,6 +117,7 @@ export const runLines = (
   Effect.gen(function* () {
     const started = Date.now();
     const lines: Array<string> = [];
+
     let stopReason: string | null = null;
     let stderr = '';
     const finished = yield* Effect.scoped(
@@ -124,6 +130,7 @@ export const runLines = (
             })
           ).pipe(Effect.ignore)
         );
+
         yield* handle.stdout.pipe(
           Stream.decodeText,
           Stream.splitLines,
@@ -134,8 +141,11 @@ export const runLines = (
           }),
           Stream.runDrain
         );
+
         if (stopReason !== null) return null;
+
         const exitCode = yield* handle.exitCode;
+
         yield* Effect.timeoutOption(Fiber.await(readStderr), Duration.seconds(2));
         return Number(exitCode);
       })
@@ -145,6 +155,7 @@ export const runLines = (
       : finished.value === null
         ? { by: 'stop', reason: stopReason ?? 'stopped' }
         : { by: 'exit', exitCode: finished.value };
+
     return { lines, stderr, end, ms: Date.now() - started };
   });
 

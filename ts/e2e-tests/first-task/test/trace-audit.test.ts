@@ -26,6 +26,7 @@ const trace: Trace = {
 
 test('the audit keeps event addresses and tool tails when clipping', () => {
   const view = traceAuditView(trace);
+
   expect(view.map(event => event.at)).toEqual([0, 1, 2]);
   expect(view[0]?.fields.result?.shown[1]).toEndWith(tail);
   expect(view[0]?.fields.result?.omittedCharacters).toBe(result.length - 1_600);
@@ -38,6 +39,7 @@ test('a pass requires verifiable excerpts from both answers and an executed tool
     { at: 2, field: 'text' as const, quote: answer2 },
   ];
   const verdict = { status: 'pass' as const, reason: 'The retrieved docs support both answers.' };
+
   expect(verifyAuditVerdict(view, { ...verdict, citations: answers }).status).toBe(
     'insufficient-evidence'
   );
@@ -48,6 +50,7 @@ test('a pass requires verifiable excerpts from both answers and an executed tool
     }).status
   ).toBe('insufficient-evidence');
   const supported = [...answers, { at: 0, field: 'result' as const, quote: tail }];
+
   expect(
     verifyAuditVerdict(view, {
       ...verdict,

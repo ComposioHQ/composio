@@ -51,6 +51,7 @@ describe.each(['claude', 'codex', 'pi', 'agy'] as const)('%s stream', host => {
   test('turn 1 yields the shell commands with their exit status and output', async () => {
     const turn = await parsed(host, 1);
     const tools = shellEvents(turn);
+
     expect(turn.unreadLines).toBe(0);
     expect(tools.map(tool => tool.name)).toEqual(['shell', 'shell', 'shell']);
     expect(tools.map(tool => String(tool.arguments.command).split(';')[0])).toEqual([
@@ -68,16 +69,20 @@ describe.each(['claude', 'codex', 'pi', 'agy'] as const)('%s stream', host => {
     for (const number of [1, 2]) {
       const turn = await parsed(host, number);
       const finals = turn.events.filter(event => event.type === 'final');
+
       expect(finals).toHaveLength(1);
       expect(turn.events.at(-1)).toBe(finals[0]);
       expect(finals[0]).toMatchObject({ turn: number, ended: 'answered' });
     }
+
     const second = finalOf(await parsed(host, 2));
+
     expect(second?.type === 'final' ? second.text : '').toContain('/nonexistent-first-task');
   });
 
   test('turn 2 resumes the session turn 1 started', async () => {
     const [first, second] = [await parsed(host, 1), await parsed(host, 2)];
+
     expect(first.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(second.sessionId).toBe(first.sessionId);
     expect(shellEvents(second)).toEqual([]);
@@ -86,11 +91,13 @@ describe.each(['claude', 'codex', 'pi', 'agy'] as const)('%s stream', host => {
   test('a stream cut off before the result is an error, not an answer', async () => {
     const lines = (await linesOf(host, 1)).filter(line => line.trim() !== '');
     const cut = PARSERS[host](lines.slice(0, Math.max(2, Math.floor(lines.length / 3))), 1);
+
     expect(finalOf(cut)).toMatchObject({ type: 'final', ended: 'error' });
   });
 
   test("lines that are not the host's JSON are counted, not thrown on", async () => {
     const turn = PARSERS[host](['not json', '{"half":', ...(await linesOf(host, 2))], 2);
+
     expect(turn.unreadLines).toBe(2);
     expect(finalOf(turn)).toMatchObject({ ended: 'answered' });
   });
@@ -99,6 +106,7 @@ describe.each(['claude', 'codex', 'pi', 'agy'] as const)('%s stream', host => {
 describe('what only some hosts report', () => {
   test('claude: a failed command keeps its exit status, and the session lists its plugins', async () => {
     const turn = await parsed('claude', 1);
+
     expect(shellEvents(turn)[1]).toMatchObject({ outcome: 'error', exitCode: 1 });
     expect(turn.observedModelId).toBe('claude-haiku-5-5');
     expect(JSON.parse(turn.facts.sessionPlugins ?? '[]')).toContain('composio@composio#0.2.4');
@@ -114,6 +122,7 @@ describe('what only some hosts report', () => {
   test('claude: one model event per request, and a session cost that accumulates across turns', async () => {
     const [first, second] = [await parsed('claude', 1), await parsed('claude', 2)];
     const models = first.events.filter(event => event.type === 'model');
+
     expect(models.map(event => (event.type === 'model' ? event.stop : ''))).toEqual([
       'tool_use',
       'tool_use',
@@ -127,12 +136,14 @@ describe('what only some hosts report', () => {
   test('codex: commands are unwrapped from the login shell and the turn is one model event', async () => {
     const turn = await parsed('codex', 1);
     const tools = shellEvents(turn);
+
     expect(tools[1]).toMatchObject({ outcome: 'error', exitCode: 1 });
     expect(tools[0]?.arguments).toEqual({
       command: 'echo hello',
       raw: "/bin/zsh -lc 'echo hello'",
     });
     const models = turn.events.filter(event => event.type === 'model');
+
     expect(models).toHaveLength(1);
     expect(models[0]).toMatchObject({ inputTokens: 60124, outputTokens: 186 });
     // The stream never names the model; the runner reads it from the session's rollout file.
@@ -142,20 +153,26 @@ describe('what only some hosts report', () => {
 
   test('codex: a turn that completes without whole usage carries no tokens', async () => {
     const lines = await linesOf('codex', 1);
+
     const withUsage = (usage: Record<string, number> | undefined) =>
       lines.map(line => {
         if (!line.includes('"turn.completed"')) return line;
+
         const { usage: _removed, ...event } = JSON.parse(line);
+
         return JSON.stringify(usage === undefined ? event : { ...event, usage });
       });
+
     const partial: ReadonlyArray<Record<string, number> | undefined> = [
       undefined,
       {},
       { output_tokens: 186 },
       { input_tokens: 60124 },
     ];
+
     for (const usage of partial) {
       const turn = parseCodexStream(withUsage(usage), 1);
+
       expect(finalOf(turn)).toMatchObject({ ended: 'answered' });
       // Zero tokens on a model event is how a trace says the host reported no usage.
       expect(turn.events.filter(event => event.type === 'model')).toMatchObject([
@@ -167,6 +184,7 @@ describe('what only some hosts report', () => {
 
   test('pi: the served model, the route and a per-turn cost from the provider', async () => {
     const turn = await parsed('pi', 1);
+
     expect(turn.observedModelId).toBe('deepseek/deepseek-v4.1-flash');
     expect(JSON.parse(turn.facts.sessionModelRoutes ?? '[]')).toEqual([
       'openrouter/deepseek/deepseek-v4.1-flash via openai-completions',
@@ -176,6 +194,7 @@ describe('what only some hosts report', () => {
     const perCall = turn.events.flatMap(event =>
       event.type === 'model' ? [event.reportedCost ?? 0] : []
     );
+
     expect(perCall.reduce((sum, cost) => sum + cost, 0)).toBeCloseTo(turn.cost?.amount ?? -1, 10);
   });
 
@@ -197,6 +216,7 @@ describe('what only some hosts report', () => {
       ],
       1
     );
+
     expect(turn.observedModelId).toBe('another/model');
     expect(turn.facts.sessionModelRoutes).toBe(
       '["openrouter/z-ai/glm-5.4 via openai-completions"]'
@@ -206,6 +226,7 @@ describe('what only some hosts report', () => {
 
   test('agy: exit status and output come out of the command result text', async () => {
     const turn = await parsed('agy', 1);
+
     expect(shellEvents(turn)[1]).toMatchObject({ outcome: 'error', exitCode: 1 });
     expect(turn.facts.sessionPermissionMode).toBe('always-proceed');
     expect(turn.cost).toBeNull();
@@ -233,6 +254,7 @@ describe('what only some hosts report', () => {
       ],
       1
     );
+
     expect(finalOf(turn)).toMatchObject({ ended: 'timeout' });
     expect(turn.events.filter(event => event.type === 'model')).toEqual([]);
   });
@@ -259,9 +281,12 @@ describe('a host turn is priced while it runs', () => {
     // Antigravity's recording used a model outside the config; only the price matters here.
     agy: 'gemini-4-carbon',
   };
+
   const modelOf = (host: keyof typeof pricedAs) => {
     const model = modelByLabel(pricedAs[host]);
+
     if (model === undefined) throw new Error(`${pricedAs[host]} is not configured`);
+
     return model;
   };
 
@@ -276,26 +301,34 @@ describe('a host turn is priced while it runs', () => {
     remainingBudget: number
   ) => {
     const priced = HOST_DESCRIPTORS[host].lineCost(modelOf(host));
+
     let spent = 0;
+
     const meter = (line: string): number => {
       const grewBy = priced?.(line) ?? 0;
+
       spent += grewBy;
       return grewBy;
     };
+
     const stop = streamStop({
       modelCalls: HOST_DESCRIPTORS[host].modelCallCounter(),
       maxModelCalls: firstTaskConfig.budget.maxModelCallsPerTurn,
       meter: priced === null ? null : meter,
       remainingBudget,
     });
+
     let stoppedAt: string | null = null;
+
     for (const line of lines) {
       const reason = stop(line);
+
       if (reason !== null) {
         stoppedAt = reason;
         break;
       }
     }
+
     return { spent, stoppedAt };
   };
 
@@ -303,6 +336,7 @@ describe('a host turn is priced while it runs', () => {
     test(`${host}: the recorded turn is priced above nothing`, async () => {
       const lines = await linesOf(host, 1);
       const { spent, stoppedAt } = readTurn(host, lines, Number.MAX_SAFE_INTEGER);
+
       expect(stoppedAt).toBeNull();
       expect(spent).toBeGreaterThan(0);
     });
@@ -311,6 +345,7 @@ describe('a host turn is priced while it runs', () => {
       const lines = await linesOf(host, 1);
       const whole = readTurn(host, lines, Number.MAX_SAFE_INTEGER).spent;
       const { spent, stoppedAt } = readTurn(host, lines, whole / 2);
+
       expect(stoppedAt).toBe('budget');
       expect(spent).toBeGreaterThan(whole / 2);
     });
@@ -321,12 +356,14 @@ describe('a host turn is priced while it runs', () => {
     const meter = HOST_DESCRIPTORS.claude.lineCost(modelOf('claude'));
     const once = meter?.(lines[0] ?? '') ?? 0;
     const twice = once + (meter?.(lines[0] ?? '') ?? 0);
+
     expect(once).toBeGreaterThan(0);
     expect(twice).toBeCloseTo(once, 12);
   });
 
   test('a model the table cannot price is metered by no line, and charged its ceiling instead', () => {
     const unpriced = { ...modelOf('claude'), price: null };
+
     expect(HOST_DESCRIPTORS.claude.lineCost(unpriced)).toBeNull();
     expect(unmeteredTurnCharge({ meter: null, reported: null, maxVariantCost: 0.5 })).toBe(0.5);
     // A host that reported a cost of its own needs no fallback, and a metered one neither.
@@ -359,6 +396,7 @@ describe('a host turn is priced while it runs', () => {
         }),
       }).pipe(Effect.provide(BunServices.layer))
     );
+
     expect(streamed.end).toEqual({ by: 'stop', reason: 'budget' });
     // The line that crossed the ceiling is part of what the parser then reads.
     expect(streamed.lines.length).toBeGreaterThan(0);
@@ -406,6 +444,7 @@ describe('opencode stream', () => {
       }),
     ];
     const parsed = parseOpenCodeStream(lines, 1);
+
     expect(parsed.sessionId).toBe('ses_test123');
     expect(parsed.cost).toEqual({ amount: 0.0028, scope: 'turn' });
     expect(opencodeCostOnLine(lines[3]!)).toBe(0.0028);

@@ -18,6 +18,7 @@ describe('classification table', () => {
   for (const item of FIXTURES) {
     test(`${item.name} is ${item.classification} by rule ${item.rule}`, () => {
       const verdict = classify(item.block, context);
+
       expect({ classification: verdict.classification, rule: verdict.rule }).toEqual({
         classification: item.classification,
         rule: item.rule,
@@ -27,11 +28,13 @@ describe('classification table', () => {
 
   test('the fixture set holds every classification', () => {
     const covered = new Set(FIXTURES.map(item => item.classification));
+
     expect(CLASSIFICATIONS.filter(name => !covered.has(name))).toEqual([]);
   });
 
   test('every rule names a known classification and no rule produces unclassified', () => {
     const known = new Set<string>(CLASSIFICATIONS);
+
     expect(RULES.filter(rule => !known.has(rule.classification)).map(rule => rule.id)).toEqual([]);
     expect(RULES.filter(rule => rule.classification === 'unclassified')).toEqual([]);
     expect(new Set(RULES.map(rule => rule.id)).size).toBe(RULES.length);
@@ -41,6 +44,7 @@ describe('classification table', () => {
     const reasons = FIXTURES.filter(item => item.classification === 'static-only').map(
       item => classify(item.block, context).reason
     );
+
     expect(reasons).toEqual([
       'oauth: creates or waits for a connected account, which needs a human in a browser',
       'connected-account: gmail',
@@ -59,6 +63,7 @@ describe('classification table', () => {
       language: 'typescript',
       code: 'const session = await composio.use(sessionId);',
     });
+
     expect(classify(inReadme, context).reason).toBe(
       'needs the earlier blocks under "Quickstart" in ts/packages/core/README.md'
     );
@@ -66,6 +71,7 @@ describe('classification table', () => {
 
   test('the same bytes are historical in release notes and runnable in a guide', () => {
     const code = FIXTURES[0]?.block.code ?? '';
+
     expect(classify(block({ language: 'typescript', code }), context).classification).toBe(
       'runnable-no-auth'
     );
@@ -91,6 +97,7 @@ describe('required environment', () => {
       },
       context
     );
+
     expect(environment).toEqual({
       env: ['COMPOSIO_API_KEY', 'EXA_API_KEY'],
       toolkits: ['github', 'hackernews'],
@@ -117,6 +124,7 @@ describe('toolkit catalog', () => {
 
   test('with it, a custom tool is not a toolkit and no-auth toolkits stay known', () => {
     const catalog = { ...context, knownToolkits: new Set(['github', 'gmail']) };
+
     expect(inferEnvironment({ code, manifest: null }, catalog)).toMatchObject({
       toolkits: ['hackernews'],
       connectedAccounts: [],
@@ -141,6 +149,7 @@ describe('shell command lines', () => {
         '  | bash',
       ].join('\n')
     );
+
     expect(commands.map(command => ({ line: command.line, words: command.words }))).toEqual([
       {
         line: 1,
@@ -214,6 +223,7 @@ describe('Markdown scanner', () => {
       "  '```',",
       '];',
     ].join('\n');
+
     expect(literalFences(source)).toEqual({
       literal: [{ line: 2, language: 'bash', code: 'curl https://example.test/api/v3/tools' }],
       computed: 1,
@@ -267,6 +277,7 @@ describe('deduplication', () => {
     expect(inventory.blocks).toHaveLength(4);
     expect(inventory.entries).toHaveLength(2);
     const entry = inventory.entries.find(candidate => candidate.code === install);
+
     expect(entry?.sha256).toBe(sha256Hex(install));
     expect(entry?.id).toBe(`ex-${sha256Hex(install).slice(0, 12)}`);
     expect(entry?.locations).toEqual([
@@ -319,6 +330,7 @@ describe('deduplication', () => {
       ],
       context
     );
+
     expect(both.entries).toHaveLength(1);
     expect(both.entries[0]?.classification).toBe('runnable-no-auth');
     expect(both.entries[0]?.locations).toHaveLength(2);
@@ -329,6 +341,7 @@ describe('deduplication', () => {
     const live = Object.fromEntries(
       all.entries.map(entry => [`${entry.classification}/${entry.rule}`, entry.coverage.live])
     );
+
     expect(live).toEqual({
       // Runnable with nothing assigned is work not done, never an exclusion.
       'runnable-no-auth/no-auth': 'uncovered',
@@ -358,11 +371,14 @@ describe('deduplication', () => {
 
   test('complete code is type-checked against published packages whether or not it runs', () => {
     const all = buildInventory(published(FIXTURES), context);
+
     const checked = (rule: string) =>
       all.entries.find(entry => entry.rule === rule)?.coverage.static ?? [];
+
     for (const rule of ['no-auth', 'offline', 'auth-flow', 'connected-account', 'account-task']) {
       expect(checked(rule)).toContain(PUBLISHED_TYPECHECK);
     }
+
     expect(checked('code-fragment')).not.toContain(PUBLISHED_TYPECHECK);
     expect(checked('shell-install')).not.toContain(PUBLISHED_TYPECHECK);
   });
@@ -372,6 +388,7 @@ describe('deduplication', () => {
       FIXTURES.find(item => item.rule === 'account-task')?.block ?? FIXTURES[0]!.block,
       context
     );
+
     expect(verdict.classification).toBe('static-only');
     expect(verdict.reason).toContain('connected-account');
     expect(verdict.reason).toContain('Summarize my emails from today');
@@ -383,6 +400,7 @@ describe('deduplication', () => {
       ...block!,
       code: block!.code.replace('Summarize my emails from today', 'Who is pg on Hacker News?'),
     };
+
     expect(classify(publicData, context).classification).toBe('runnable-no-auth');
   });
 });

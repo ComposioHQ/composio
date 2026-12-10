@@ -60,7 +60,6 @@ const smoke = (entryPoint: SdkEntryPointConfig) =>
     const runtime = yield* SdkRuntime;
     const sdk = yield* runtime.start(entryPoint);
     const accountsBefore = yield* sdk.connectedAccountCount(userId);
-
     const direct: Lookups = {
       hackerNews: yield* sdk.executeDirect(userId, HN_ITEM.slug, HN_ITEM.arguments),
       gleif: yield* sdk.executeDirect(userId, GLEIF_RECORD.slug, GLEIF_RECORD.arguments),
@@ -70,7 +69,6 @@ const smoke = (entryPoint: SdkEntryPointConfig) =>
         CLOUDFLARE_GUIDE.arguments
       ),
     };
-
     // search: false also exercises the documented session update that turns search off.
     const session = yield* sdk.openSession({ userId, toolkits: SEED_TOOLKITS, search: false });
     const toolNames = (yield* session.tools).map(tool => tool.name);
@@ -112,6 +110,7 @@ describe.skipIf(projectKey === '')('SDK entry points against staging', () => {
       `${entryPoint.id}: seed lookups, direct and through a session, for a fresh user`,
       async () => {
         const result = await Effect.runPromise(smoke(entryPoint));
+
         console.log(
           `[live] ${entryPoint.id}: ${result.identity.sdkName}@${result.identity.sdkVersion} ` +
             `(${result.identity.artifact}, ${result.identity.runtime}) ` +

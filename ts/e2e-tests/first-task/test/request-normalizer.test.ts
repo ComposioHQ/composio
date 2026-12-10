@@ -55,6 +55,7 @@ const runs: readonly [Run, Run] = [
 
 const normalizerOf = (run: Run): HostNormalizer => {
   const normalizer = hostNormalizer({ packageRoot: PACKAGE, home: HOME });
+
   normalizer.layout({ root: run.root, work: `${run.outside}/work` });
   normalizer.hostBinary(`${HOST_INSTALL}/pi`);
   return normalizer;
@@ -132,15 +133,20 @@ const shapes: Readonly<Record<string, (run: Run) => ReadonlyArray<Message>>> = {
 describe('the host normalization of a turn key', () => {
   test.each(Object.keys(shapes))('two runs of a %s variant reach the same key', host => {
     const shape = shapes[host];
+
     if (shape === undefined) throw new Error(host);
+
     const [first, second] = runs.map(run => ({
       run,
       request: { model: 'm', messages: shape(run) },
     }));
+
     if (first === undefined || second === undefined) throw new Error('two runs');
+
     // As sent, the requests differ: without the normalization the turn is not found again.
     expect(turnKeyOf(first.request)).not.toEqual(turnKeyOf(second.request));
     const firstKey = turnKeyOf(first.request, normalizerOf(first.run).key);
+
     expect(firstKey).toEqual(turnKeyOf(second.request, normalizerOf(second.run).key));
     expect(firstKey.systemSha256).not.toBeNull();
     expect(firstKey.toolResultsSha256).not.toBeNull();
@@ -148,13 +154,19 @@ describe('the host normalization of a turn key', () => {
 
   test('a changed prompt, tool result or system text still changes the key', () => {
     const [run] = runs;
+
     const key = (messages: ReadonlyArray<Message>) =>
       turnKeyOf({ model: 'm', messages }, normalizerOf(run).key);
+
     const pi = shapes.pi;
+
     if (pi === undefined) throw new Error('pi');
+
     const base = pi(run);
+
     const changed = (index: number, content: string) =>
       base.map((message, at) => (at === index ? { ...message, content } : message));
+
     expect(key(changed(1, 'Use Composio to fetch Hacker News item 8864.'))).not.toEqual(key(base));
     expect(key(changed(3, 'another result'))).not.toEqual(key(base));
     expect(key(changed(0, 'You are someone else.'))).not.toEqual(key(base));
@@ -163,13 +175,19 @@ describe('the host normalization of a turn key', () => {
   test('a host turn is keyed on the tool call it answers, not on what the shell printed', () => {
     const [run] = runs;
     const normalizer = normalizerOf(run);
+
     const key = (messages: ReadonlyArray<Message>) =>
       turnKeyOf({ model: 'm', messages }, normalizer.key, normalizer.toolResultKey);
+
     const pi = shapes.pi;
+
     if (pi === undefined) throw new Error('pi');
+
     const base = pi(run);
+
     const changed = (index: number, patch: Partial<Message>) =>
       base.map((message, at) => (at === index ? ({ ...message, ...patch } as Message) : message));
+
     expect(base[3]?.role).toBe('tool');
     expect(key(changed(3, { content: 'drwxr-xr-x  17 user  staff  544 Dec  4 19:22 .' }))).toEqual(
       key(base)
@@ -185,25 +203,32 @@ describe('the host normalization of a turn key', () => {
   test('a changed tool result still hits the recorded answer, and the row says so', () => {
     const [run] = runs;
     const pi = shapes.pi;
+
     if (pi === undefined) throw new Error('pi');
+
     const base = pi(run);
     const changed = base.map((message, at) =>
       at === 3 ? { ...message, content: 'completely different output' } : message
     );
+
     const keyWith = (normalizer: HostNormalizer, messages: ReadonlyArray<Message>) =>
       turnKeyOf({ model: 'm', messages }, normalizer.key, normalizer.toolResultKey);
+
     /** One normalizer per request, as one replay has: the tally is what that turn dropped. */
     const tallyOf = (messages: ReadonlyArray<Message>, of: Run = run) => {
       const normalizer = normalizerOf(of);
+
       keyWith(normalizer, messages);
       return normalizer.unkeyedToolResults();
     };
+
     // The design, unchanged: tool output is not part of a host turn key, so the recorded answer
     // is served whatever the tool returned.
     expect(keyWith(normalizerOf(run), changed)).toEqual(keyWith(normalizerOf(run), base));
     // The consequence is now visible: the results the key dropped, and a digest of them.
     const recorded = tallyOf(base);
     const replayed = tallyOf(changed);
+
     expect(recorded.count).toBe(1);
     expect(recorded.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(replayed.count).toBe(1);
@@ -213,15 +238,20 @@ describe('the host normalization of a turn key', () => {
     expect(unkeyedToolResultsNote(replayed)).not.toBe(unkeyedToolResultsNote(recorded));
     // Two runs of one variant report the same digest, variant paths replaced by placeholders.
     const other = runs[1];
+
     if (other === undefined) throw new Error('two runs');
+
     expect(tallyOf(shapes.pi?.(other) ?? [], other)).toEqual(recorded);
   });
 
   test('without a normalization a key is exactly the one hashed as sent', () => {
     const [run] = runs;
     const pi = shapes.pi;
+
     if (pi === undefined) throw new Error('pi');
+
     const request = { model: 'm', messages: pi(run) };
+
     expect(turnKeyOf(request, text => text)).toEqual(turnKeyOf(request));
   });
 });
@@ -239,6 +269,7 @@ describe('the paths a bundle stores and a replay serves', () => {
       `${PACKAGE}/README.md`,
       `${HOME}/.zshrc`,
     ].join('\n');
+
     expect(normalizer.portable(text).split('\n')).toEqual([
       `cd ${PLACEHOLDERS.variantOutside}/work && ls`,
       `cat ${PLACEHOLDERS.variantOutside}/work/a`,
@@ -260,6 +291,7 @@ describe('the paths a bundle stores and a replay serves', () => {
     const stored = normalizerOf(recording).portable(
       `cd ${recording.outside}/work && cat /tmp/${recording.outside.split('/').at(-1)}/x ${pathSlug(recording.root)}`
     );
+
     expect(normalizerOf(replaying).local(stored)).toBe(
       `cd ${replaying.outside}/work && cat ${replaying.outside}/x ${pathSlug(replaying.root)}`
     );
@@ -275,9 +307,13 @@ describe('the paths a bundle stores and a replay serves', () => {
       done: true,
       none: null,
     };
+
     expect(mapStrings(value, normalizer.portable)).toEqual({
       toolCalls: [
-        { name: 'bash', arguments: JSON.stringify({ command: `ls ${PLACEHOLDERS.variantOutside}` }) },
+        {
+          name: 'bash',
+          arguments: JSON.stringify({ command: `ls ${PLACEHOLDERS.variantOutside}` }),
+        },
       ],
       usage: { prompt_tokens: 3 },
       done: true,
@@ -289,6 +325,7 @@ describe('the paths a bundle stores and a replay serves', () => {
 describe('a fixture file and the normalization it was keyed with', () => {
   const fixtureDir = (normalization: string | undefined): string => {
     const dir = mkdtempSync(join(tmpdir(), 'first-task-normalizer-'));
+
     writeFileSync(
       join(dir, 'recording.json'),
       JSON.stringify({
@@ -298,6 +335,7 @@ describe('a fixture file and the normalization it was keyed with', () => {
     );
     return dir;
   };
+
   const load = (dir: string, normalizer?: HostNormalizer) =>
     Effect.runPromise(
       startReplay({ fixturesDir: dir, ...(normalizer === undefined ? {} : { normalizer }) }).pipe(
@@ -310,6 +348,7 @@ describe('a fixture file and the normalization it was keyed with', () => {
 
   test('loads when both agree, and refuses either mix', async () => {
     const [run] = runs;
+
     expect(await load(fixtureDir(undefined))).toBe('loaded');
     expect(await load(fixtureDir(HOST_NORMALIZATION), normalizerOf(run))).toBe('loaded');
     expect(await load(fixtureDir(HOST_NORMALIZATION))).toContain(

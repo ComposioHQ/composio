@@ -22,7 +22,8 @@
  * `results/<batch>/failed-evidence/<rowId>/`, with `evidence.json` in place of the manifest,
  * and `readBundle` refuses to read it.
  */
-import { Data, Effect, Result, Schema, Semaphore } from 'effect';
+import type { Result } from 'effect';
+import { Data, Effect, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { firstTaskConfig } from '../config';
@@ -167,6 +168,7 @@ export const passed = (verdict: Recording['verdict']): boolean =>
 export const fixturesRoot = (packageRoot: string): Effect.Effect<string, never, Path.Path> =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     return path.join(packageRoot, firstTaskConfig.recording.fixturesDir);
   });
 
@@ -193,15 +195,18 @@ export const briefOf = (verdict: LiveVerdict): Manifest['lastLiveVerdict'] => ({
 const prepare = (recording: Recording, manifestFile: string, options: ScanOptions | undefined) =>
   Effect.gen(function* () {
     const rowId = recording.meta.rowId;
+
     const fail = (
       kind: BundleError['kind'],
       path: string | null,
       message: string,
       cause?: unknown
     ) => new BundleError({ kind, rowId, path, message, cause });
+
     if (!ROW_ID.test(rowId)) {
       return yield* fail('invalid-name', null, 'row ID is not usable as a directory name');
     }
+
     for (const [channel, files] of [
       ['llm', recording.llm],
       ['judge', recording.judge],
@@ -230,25 +235,30 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       },
       options
     );
+
     if (clean.meta.rowId !== rowId) {
       return yield* fail('invalid-name', null, 'row ID contains a value the scanner replaces');
     }
+
     const trace = yield* Schema.decodeUnknownEffect(Trace)(clean.trace).pipe(
       Effect.mapError(cause =>
         fail('malformed', 'trace.json', 'trace is not a Trace: ' + cause.message, cause)
       )
     );
+
     for (const [file, cassette] of [
       [BACKEND_CASSETTE_FILE, clean.backend],
       [DASHBOARD_CASSETTE_FILE, clean.dashboard],
     ] as const) {
       if (cassette === null) continue;
+
       yield* Schema.decodeUnknownEffect(BackendCassetteView)(cassette).pipe(
         Effect.mapError(cause =>
           fail('malformed', file, 'cassette needs interactions with an id: ' + cause.message, cause)
         )
       );
     }
+
     const verdict: LiveVerdict = {
       source: 'live',
       batchId: clean.meta.provenance.batchId,
@@ -259,7 +269,6 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       firstAttempt: clean.verdict.firstAttempt,
       recovered: clean.verdict.recovered,
     };
-
     const body: Array<PreparedFile> = [
       ...Object.keys(clean.llm).map(name => ({
         path: 'llm/' + name,
@@ -271,6 +280,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       })),
       ...AIMOCK_CHANNELS.flatMap(channel => {
         const capture = clean.wireCapture[channel];
+
         return capture === undefined
           ? []
           : [{ path: wireCaptureBundleFile(channel), text: toRecordedJsonText(capture) }];
@@ -282,7 +292,6 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       { path: 'trace.json', text: toRecordedJsonText(trace) },
       { path: VERDICT_FILE, text: toRecordedJsonText(verdict) },
     ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-
     const manifest: Manifest = {
       format: firstTaskConfig.recording.format,
       rowId,
@@ -323,6 +332,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
     );
     const manifestText = toJsonText(encoded);
     const files = [...body, { path: manifestFile, text: manifestText }];
+
     yield* Effect.forEach(
       files,
       file => assertClean(file.text, { ...options, source: file.path }),
@@ -352,9 +362,9 @@ const writeFiles = (
     const path = yield* Path.Path;
     const parent = path.dirname(dir);
     const previous = path.join(parent, '.' + path.basename(dir) + '.previous');
-
     const restore = Effect.gen(function* () {
       if (!(yield* fs.exists(previous))) return;
+
       if (yield* fs.exists(dir)) {
         // Both directories after an interrupted promotion: the index decides whether
         // the new directory made it through the commit point.
@@ -365,18 +375,22 @@ const writeFiles = (
           return;
         }
       }
+
       yield* fs.rename(previous, dir);
     });
+
     yield* changingFixtures.withPermits(1)(Effect.uninterruptible(restore));
     yield* fs.makeDirectory(parent, { recursive: true });
     const staged = yield* fs.makeTempDirectoryScoped({
       directory: parent,
       prefix: '.' + path.basename(dir) + '.staged-',
     });
+
     yield* Effect.forEach(
       files,
       file => {
         const target = path.join(staged, ...file.path.split('/'));
+
         return fs
           .makeDirectory(path.dirname(target), { recursive: true })
           .pipe(Effect.andThen(fs.writeFileString(target, file.text)));
@@ -386,12 +400,15 @@ const writeFiles = (
 
     const swap = Effect.gen(function* () {
       const replaces = yield* fs.exists(dir);
+
       if (replaces) yield* fs.rename(dir, previous);
+
       yield* fs
         .rename(staged, dir)
         .pipe(
           Effect.onError(() => (replaces ? Effect.ignore(fs.rename(previous, dir)) : Effect.void))
         );
+
       if (index !== undefined) {
         yield* index.pipe(
           Effect.onError(() =>
@@ -404,8 +421,10 @@ const writeFiles = (
           )
         );
       }
+
       if (replaces) yield* Effect.ignore(fs.remove(previous, { recursive: true, force: true }));
     });
+
     // Index replacement is the commit point. A failed index write restores the previous bundle.
     yield* changingFixtures.withPermits(1)(Effect.uninterruptible(swap));
   }).pipe(
@@ -452,6 +471,7 @@ export const writeBundle = (
     const path = yield* Path.Path;
     const prepared = yield* prepareGradedBundle(recording, options);
     const dir = path.join(root, recording.meta.rowId);
+
     yield* writeFiles(dir, recording.meta.rowId, prepared.files);
     return { dir, manifest: prepared.manifest };
   });
@@ -464,6 +484,7 @@ export const failedEvidenceDir = (
 ): Effect.Effect<string, never, Path.Path> =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     return path.join(resultsRoot, batchId, FAILED_EVIDENCE_DIR, rowId);
   });
 
@@ -484,6 +505,7 @@ export const writeFailedEvidence = (
       recording.meta.provenance.batchId,
       recording.meta.rowId
     );
+
     yield* writeFiles(dir, recording.meta.rowId, prepared.files);
     return { dir };
   });
@@ -502,16 +524,19 @@ const readRecording = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const fail = (
       kind: BundleError['kind'],
       file: string | null,
       message: string,
       cause?: unknown
     ) => new BundleError({ kind, rowId, path: file, message, cause });
+
     const io = <A>(effect: Effect.Effect<A, { readonly message: string }>, file: string | null) =>
       Effect.mapError(effect, cause => fail('io', file, 'cannot read: ' + cause.message, cause));
 
     if (!ROW_ID.test(rowId)) return yield* fail('invalid-name', null, 'not a row ID');
+
     if (
       verifiedManifest === undefined &&
       !(yield* io(fs.exists(path.join(dir, manifestFile)), manifestFile))
@@ -529,13 +554,16 @@ const readRecording = (
           fail('malformed', file, file + ' is malformed: ' + cause.message, cause)
         )
       );
+
     const parse = (file: string, text: string) => decode(file, Schema.Unknown, text);
+
     const readJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
       file: string,
       schema: S
     ) =>
       Effect.gen(function* () {
         const text = yield* io(fs.readFileString(path.join(dir, ...file.split('/'))), file);
+
         return { text, value: yield* decode(file, schema, text) };
       });
 
@@ -543,6 +571,7 @@ const readRecording = (
       verifiedManifest === undefined
         ? (yield* readJson(manifestFile, Manifest)).value
         : yield* decode(manifestFile, Manifest, verifiedManifest);
+
     if (manifest.rowId !== rowId) {
       return yield* fail('corrupt', manifestFile, 'manifest belongs to ' + manifest.rowId);
     }
@@ -558,6 +587,7 @@ const readRecording = (
               Effect.map(info => info.type !== 'Directory')
             )
     );
+
     if (unlisted[0] !== undefined) {
       return yield* fail(
         'corrupt',
@@ -565,6 +595,7 @@ const readRecording = (
         unlisted.join(', ') + ' is in the bundle directory and not listed in the manifest'
       );
     }
+
     /** Reads a file the manifest lists, and fails unless its content is what was recorded. */
     const readListed = <S extends Schema.Top & { readonly DecodingServices: never }>(
       file: string,
@@ -572,16 +603,21 @@ const readRecording = (
     ) =>
       Effect.gen(function* () {
         const digest = digests.get(file);
+
         if (digest === undefined) {
           return yield* fail('corrupt', file, file + ' is not listed in the manifest');
         }
+
         if (!(yield* io(fs.exists(path.join(dir, ...file.split('/'))), file))) {
           return yield* fail('corrupt', file, file + ' is listed in the manifest and absent');
         }
+
         const read = yield* readJson(file, schema);
+
         if (sha256(read.text) !== digest.sha256) {
           return yield* fail('corrupt', file, file + ' differs from the digest in the manifest');
         }
+
         return read;
       });
 
@@ -594,6 +630,7 @@ const readRecording = (
         // The manifest is read from disk: a name it lists is held to what the writer accepts
         // before it is joined to a path here or in a replay's staging directory.
         const invalid = names.find(file => !isFixtureFileName(file.slice(channel.length + 1)));
+
         if (invalid !== undefined) {
           return yield* fail(
             'invalid-name',
@@ -601,14 +638,17 @@ const readRecording = (
             'fixture file name is not a plain .json name'
           );
         }
+
         const entries = yield* Effect.forEach(names, file =>
           Effect.gen(function* () {
             const read = yield* readListed(file, AimockFixtureFileView);
             // The view proved the shape; the raw value keeps the fields the view does not name.
             const raw = (yield* parse(file, read.text)) as AimockFixtureFile;
+
             return [file.slice(channel.length + 1), raw] as const;
           })
         );
+
         return Object.fromEntries(entries);
       });
 
@@ -617,6 +657,7 @@ const readRecording = (
     // A capture the manifest lists is read like every listed file: absent or edited, it fails.
     const captures = yield* Effect.forEach(AIMOCK_CHANNELS, channel => {
       const file = wireCaptureBundleFile(channel);
+
       return digests.has(file)
         ? Effect.map(readListed(file, WireCapture), read => [[channel, read.value] as const])
         : Effect.succeed([]);
@@ -634,6 +675,7 @@ const readRecording = (
     const trace = (yield* readListed('trace.json', Trace)).value;
     const verdict = (yield* readListed(VERDICT_FILE, LiveVerdict)).value;
     const brief = manifest.lastLiveVerdict;
+
     if (
       (brief.status === 'passed') !== verdict.passed ||
       brief.turns.length !== verdict.turns.length ||
@@ -691,6 +733,7 @@ const readBundleFiles = (
               })
           )
         )));
+
     if (isEvidence) {
       return yield* new BundleError({
         kind: 'failed-evidence',
@@ -699,6 +742,7 @@ const readBundleFiles = (
         message: 'failed live evidence is never replayed',
       });
     }
+
     return yield* readRecording(dir, rowId, MANIFEST_FILE, verifiedManifest);
   });
 
@@ -716,8 +760,11 @@ export const readIndexedBundle = (
 ): Effect.Effect<IndexedBundle, BundleError, Services> =>
   Effect.gen(function* () {
     const checked = yield* indexedManifestOf(root, rowId);
+
     if (checked.state !== 'ok') return checked;
+
     const bundle = yield* Effect.result(readBundleFiles(root, rowId, checked.text));
+
     return { state: 'ok', bundle };
   });
 
@@ -744,6 +791,7 @@ export const prepareBundlePromotion = (recording: Recording, options?: ScanOptio
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const dir = path.join(root, manifest.rowId);
+
           yield* writeFiles(
             dir,
             manifest.rowId,

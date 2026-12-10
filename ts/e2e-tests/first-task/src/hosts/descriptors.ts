@@ -53,21 +53,28 @@ type UsageOnLine = (
  */
 const meterOfUsage = (model: ModelConfig, usageOnLine: UsageOnLine): LineMeter | null => {
   if (model.price === null) return null;
+
   const highest = new Map<string, TokenUsage>();
+
   return line => {
     const found = usageOnLine(line);
+
     if (found === null) return 0;
+
     if (found.key === null) return costOf(found.usage, model).amount ?? 0;
+
     const before = highest.get(found.key) ?? { inputTokens: 0, outputTokens: 0 };
     const now = {
       inputTokens: Math.max(before.inputTokens, found.usage.inputTokens),
       outputTokens: Math.max(before.outputTokens, found.usage.outputTokens),
     };
+
     highest.set(found.key, now);
     const grown = {
       inputTokens: now.inputTokens - before.inputTokens,
       outputTokens: now.outputTokens - before.outputTokens,
     };
+
     return costOf(grown, model).amount ?? 0;
   };
 };
@@ -167,6 +174,7 @@ export const prepareHost = (host: HostDescriptor, context: PrepareContext) =>
         ? { modelId: context.catalogId, extraEnv: {}, extraArgs: [], facts: {} }
         : yield* host.prepare(context);
     const variable = host.providerBaseUrlEnv;
+
     return variable === undefined || context.providerBaseUrl === defaultBaseUrl(context.model)
       ? prepared
       : { ...prepared, extraEnv: { ...prepared.extraEnv, [variable]: context.providerBaseUrl } };
@@ -197,6 +205,7 @@ const countLines = (marks: (line: string) => boolean) => () => {
   let count = 0;
   return (line: string): number => {
     if (marks(line)) count += 1;
+
     return count;
   };
 };
@@ -263,9 +272,11 @@ const claude = {
   modelCallCounter: () => {
     // One message arrives as several `assistant` lines, so each message id counts once.
     const seen = new Set<string>();
+
     return line => {
       if (line.startsWith('{"type":"assistant"'))
         seen.add(/"id":"(msg_[^"]+)"/.exec(line)?.[1] ?? line);
+
       return seen.size;
     };
   },
@@ -346,6 +357,7 @@ const codex = {
   lineCost: model =>
     meterOfUsage(model, line => {
       const usage = codexUsageOnLine(line);
+
       return usage === null ? null : { key: null, usage };
     }),
   costBound:
@@ -356,10 +368,13 @@ const codex = {
       const sessions = `${hostConfigDirectory(layout, 'codex')}/sessions`;
       const files = yield* fs.readDirectory(sessions, { recursive: true });
       const rollout = files.find(file => file.includes(sessionId) && file.endsWith('.jsonl'));
+
       if (rollout === undefined) return null;
+
       const text = yield* fs.readFileString(`${sessions}/${rollout}`);
       // Each turn's context records the model Codex sent it to; the last one is the session's final model.
       const models = [...text.matchAll(/"type":"turn_context"[^\n]*?"model":"([^"]+)"/g)];
+
       return models.at(-1)?.[1] ?? null;
     }).pipe(Effect.orElseSucceed(() => null)),
   pluginProbe: (context, pluginId) =>
@@ -376,6 +391,7 @@ const codex = {
         const skills = [
           ...completed.stdout.matchAll(/- ([A-Za-z0-9_.-]+:[A-Za-z0-9_-]+):/g),
         ].flatMap(match => (match[1]?.startsWith(`${plugin}:`) === true ? [match[1]] : []));
+
         return {
           loaded: skills.length > 0,
           source: `\`${context.host.binary} debug prompt-input\` in the variant, outside the session`,
@@ -450,6 +466,7 @@ const pi = {
         context.catalogId
       );
       const override = context.providerBaseUrl !== defaultBaseUrl(context.model);
+
       if (!builtIn || override) {
         // A model pi's catalog does not know yet is declared here; pi then sends its id unchanged.
         const models = yield* Schema.encodeEffect(PiModels)({
@@ -460,10 +477,12 @@ const pi = {
             },
           },
         }).pipe(Effect.mapError(cause => setupFailed('pi', 'models.json', String(cause))));
+
         yield* fs
           .writeFileString(`${hostConfigDirectory(context.layout, 'pi')}/models.json`, models)
           .pipe(Effect.mapError(cause => setupFailed('pi', 'models.json', String(cause))));
       }
+
       return {
         modelId: `${provider}/${context.catalogId}`,
         extraEnv: {},
@@ -537,6 +556,7 @@ const agy = {
       const settings = yield* Schema.encodeEffect(AgySettings)({ modelProvider: 'gemini' }).pipe(
         Effect.mapError(cause => setupFailed('agy', 'settings.json', String(cause)))
       );
+
       yield* fs
         .writeFileString(`${hostConfigDirectory(context.layout, 'agy')}/settings.json`, settings)
         .pipe(Effect.mapError(cause => setupFailed('agy', 'settings.json', String(cause))));
@@ -550,6 +570,7 @@ const agy = {
       const slugs = listed.stdout.split('\n').flatMap(line => line.split('\t')[0]?.trim() ?? []);
       // `agy models` lists one slug per reasoning effort (`<id>-low`, …); the bare id is accepted too.
       const variants = slugs.filter(slug => slug.startsWith(`${context.catalogId}-`));
+
       if (listed.exitCode !== 0) {
         return yield* setupFailed(
           'agy',
@@ -558,6 +579,7 @@ const agy = {
           tail(listed.stdout + listed.stderr)
         );
       }
+
       return {
         modelId: context.catalogId,
         extraEnv: {},
@@ -572,6 +594,7 @@ const agy = {
   lineCost: model =>
     meterOfUsage(model, line => {
       const usage = agyUsageOnLine(line);
+
       return usage === null ? null : { key: null, usage };
     }),
   costBound:
@@ -635,8 +658,10 @@ const opencode = {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const override = context.providerBaseUrl !== defaultBaseUrl(context.model);
+
       if (override) {
         const configDir = hostConfigDirectory(context.layout, 'opencode');
+
         yield* fs
           .makeDirectory(configDir, { recursive: true })
           .pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
@@ -647,10 +672,12 @@ const opencode = {
             },
           },
         }).pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
+
         yield* fs
           .writeFileString(`${configDir}/opencode.json`, config)
           .pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
       }
+
       return {
         modelId: `${context.model.provider}/${context.catalogId}`,
         extraEnv: {},

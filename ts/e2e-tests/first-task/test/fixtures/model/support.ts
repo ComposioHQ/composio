@@ -35,13 +35,17 @@ export const modelOf = (provider: Provider): ModelConfig => {
   const model = firstTaskConfig.models.find(
     candidate => candidate.provider === provider && candidate.catalogId !== null
   );
+
   if (model === undefined) throw new Error(`no resolvable ${provider} model in the config`);
+
   return model;
 };
 
 export const modelLabelled = (label: string): ModelConfig => {
   const model = modelByLabel(label);
+
   if (model === undefined) throw new Error(`no model labelled ${label} in the config`);
+
   return model;
 };
 
@@ -65,7 +69,9 @@ export interface Sent {
 
 const bodyText = (body: unknown): string => {
   if (typeof body === 'string') return body;
+
   if (body instanceof Uint8Array) return new TextDecoder().decode(body);
+
   return '';
 };
 
@@ -73,6 +79,7 @@ const bodyText = (body: unknown): string => {
 export const capturingHttp = (sent: Array<Sent>): Layer.Layer<HttpClient.HttpClient> => {
   const capture = (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const text = bodyText(init?.body);
+
     sent.push({
       url: input instanceof Request ? input.url : String(input),
       headers: Object.fromEntries(new Headers(init?.headers).entries()),
@@ -80,6 +87,7 @@ export const capturingHttp = (sent: Array<Sent>): Layer.Layer<HttpClient.HttpCli
     });
     return fetch(input, init);
   };
+
   return FetchHttpClient.layer.pipe(
     Layer.provide(
       Layer.succeed(FetchHttpClient.Fetch, Object.assign(capture, { preconnect: fetch.preconnect }))
@@ -152,10 +160,12 @@ export const startStub = (
         headers: incoming.headers,
         body: text === '' ? undefined : JSON.parse(text),
       };
+
       requests.push(request);
       return respond(request, requests.length - 1);
     },
   });
+
   return {
     url: `http://127.0.0.1:${server.port}`,
     requests,
@@ -201,6 +211,7 @@ export const parseSse = (
         .map(line => line.slice('data:'.length).trim())
         .join('\n'),
     }));
+
   return {
     done: frames.some(frame => frame.data === '[DONE]'),
     events: frames

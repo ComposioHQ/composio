@@ -38,19 +38,23 @@ const surface = CliSurface.layerFixture(
 
 const check = async (line: string) => {
   const [command] = composioCommands(line);
+
   if (command === undefined) throw new Error(`no composio command in: ${line}`);
+
   return Effect.runPromise(checkCommand(command).pipe(Effect.provide(surface)));
 };
 
 describe('help page parser', () => {
   test('reads subcommands, flags with their aliases, and whether a flag takes a value', () => {
     const root = parseHelp(help('root'));
+
     expect(root.subcommands).toContain('link');
     expect(root.subcommands).toContain('dev');
     expect(root.subcommands).not.toContain('composio');
     expect(root.takesArguments).toBe(false);
 
     const link = parseHelp(help('link'));
+
     expect(link.subcommands).toEqual([]);
     expect(link.takesArguments).toBe(true);
     expect(link.flags).toEqual([
@@ -67,6 +71,7 @@ describe('help page parser', () => {
 
   test('does not read the EXAMPLES section as subcommands or flags', () => {
     const run = parseHelp(help('run'));
+
     expect(run.subcommands).toEqual([]);
     expect(run.flags.map(flag => flag.names[0])).toEqual([
       '--file',
@@ -95,6 +100,7 @@ describe('documented command check', () => {
 
   test('flags a made-up flag', async () => {
     const result = await check('composio link gmail --made-up-flag');
+
     expect(result.problems).toEqual([
       {
         kind: 'unknown-flag',
@@ -106,6 +112,7 @@ describe('documented command check', () => {
 
   test('flags a flag that exists on another command only', async () => {
     const result = await check('composio link gmail --get-schema');
+
     expect(result.problems.map(problem => [problem.kind, problem.token])).toEqual([
       ['unknown-flag', '--get-schema'],
     ]);
@@ -131,6 +138,7 @@ describe('documented command check', () => {
 
   test('resolves nested subcommands and accepts flags inherited from a parent', async () => {
     const result = await check('composio dev toolkits list --user-id first-task-reader --limit 5');
+
     expect(result.path).toEqual(['dev', 'toolkits', 'list']);
     expect(result.problems).toEqual([]);
   });
@@ -139,6 +147,7 @@ describe('documented command check', () => {
     const result = await check(
       'composio execute GMAIL_SEND_EMAIL -d \'{ "body": "--not-a-flag" }\''
     );
+
     expect(result.path).toEqual(['execute']);
     expect(result.problems).toEqual([]);
   });
@@ -147,6 +156,7 @@ describe('documented command check', () => {
     const result = await check(
       'composio run --dry-run \'\nconst me = await execute("X", { a: "--b" });\n\''
     );
+
     expect(result.problems).toEqual([]);
     expect(
       (await check("composio run --dryrun 'console.log(1)'")).problems.map(problem => problem.token)
@@ -163,7 +173,9 @@ describe('documented command check', () => {
 describe('what can be executed without a login', () => {
   const liveness = (line: string) => {
     const [command] = composioCommands(line);
+
     if (command === undefined) throw new Error(`no composio command in: ${line}`);
+
     return livenessOf(command);
   };
 

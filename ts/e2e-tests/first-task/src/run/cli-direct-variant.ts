@@ -4,7 +4,8 @@
  * carries the same case ID as the host rows of that operation, so a host that fails can be read
  * beside what the CLI does when driven correctly.
  */
-import { Clock, Effect, FileSystem, Path, Result } from 'effect';
+import type { FileSystem, Path } from 'effect';
+import { Clock, Effect, Result } from 'effect';
 import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { cliOperationOfCase } from '../cases/cli-operations';
@@ -81,6 +82,7 @@ export const rowOfCliOperation = (params: {
   const operation = `operation:${result.id}`;
   const commandMs = result.attempts.reduce((sum, attempt) => sum + attempt.ms, 0);
   const last = result.attempts.at(-1);
+
   return {
     ...notRunRow(variant, params.rowContext),
     status: passed ? 'passed' : 'failed',
@@ -195,12 +197,16 @@ export const driveCliDirectWith =
       // The control needs a home laid out for some host; the first configured one is used,
       // without its plugin, because no host runs here.
       const host = firstTaskConfig.hosts[0];
+
       if (host === undefined) return yield* Effect.die(new Error('the config has no host'));
+
       const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'no-skills';
       const layout = yield* createLayout(host.id, options.variant ?? `cli-direct-${operation}`);
       const installed = yield* install({ layout, host, condition, composio });
+
       yield* selectOrg({ layout, host, composio });
       const report = yield* runCliDirect({ layout, host: host.id, composio, only: [operation] });
+
       return { report, artifacts: { ...installed, homeLayoutOf: host.id } };
     }).pipe(Effect.scoped);
 
@@ -222,6 +228,7 @@ export const cliOperationOfVariant = (
   rowContext: RowContext
 ): Result.Result<CliOperationId, Row> => {
   const operation = cliOperationOfCase(variant.case.id);
+
   return variant.surface.kind !== 'cli-direct' || operation === undefined
     ? Result.fail({
         ...notRunRow(variant, rowContext),
@@ -239,6 +246,7 @@ export const cliUserKeyOf = (
   Effect.gen(function* () {
     const { userKeyEnv, projectKeyEnv } = firstTaskConfig.environment;
     const userKey = yield* Effect.result((yield* Endpoints).composioUserKey);
+
     return Result.isSuccess(userKey)
       ? Result.succeed(userKey.success)
       : Result.fail(
@@ -274,8 +282,10 @@ export const runCliDirectOperation = (
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const started = yield* Clock.currentTimeMillis;
     const ran = yield* Effect.result((input.drive ?? driveCliDirect)(operation, composio));
+
     if (Result.isFailure(ran)) {
       const setup = publishedSetupFailureOf(ran.failure);
+
       return setup === null
         ? { row: blockedRow(variant, rowContext, blockFromHostError(ran.failure)), trace: null }
         : {
@@ -290,7 +300,9 @@ export const runCliDirectOperation = (
             trace: { events: [] },
           };
     }
+
     const result = ran.success.report.operations.find(each => each.id === operation);
+
     if (result === undefined) {
       return {
         row: {
@@ -300,6 +312,7 @@ export const runCliDirectOperation = (
         trace: null,
       };
     }
+
     const trace = traceOfCliOperation(result);
     const traceRef = options.writeTrace
       ? yield* writeTraceFile({
@@ -324,6 +337,7 @@ export const runCliDirectOperation = (
       },
       traceRef: Result.isSuccess(traceRef) ? traceRef.success : null,
     });
+
     return { row, trace };
   });
 
@@ -334,9 +348,13 @@ export const runCliDirectRow = (
   Effect.gen(function* () {
     const rowContext = rowContextOf(input.context, input.caseSourceHash);
     const operation = cliOperationOfVariant(input.variant, rowContext);
+
     if (Result.isFailure(operation)) return operation.failure;
+
     const userKey = yield* cliUserKeyOf(input.variant, rowContext, operation.success);
+
     if (Result.isFailure(userKey)) return userKey.failure;
+
     const endpoints = yield* Endpoints;
     const ran = yield* runCliDirectOperation(
       input,
@@ -348,5 +366,6 @@ export const runCliDirectRow = (
       },
       { writeTrace: true }
     );
+
     return ran.row;
   });

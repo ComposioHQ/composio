@@ -60,9 +60,11 @@ const readIndexSummary = (
   fixturesDir: string
 ): { readonly bundles: number; readonly recordedAtRange: readonly [string, string] | null } => {
   const indexPath = join(fixturesDir, INDEX_FILE);
+
   if (!existsSync(indexPath)) {
     throw new Error(`${indexPath} is missing; rebuild the fixture index before packing`);
   }
+
   const parsed = Schema.decodeUnknownSync(IndexSummaryJson)(readFileSync(indexPath, 'utf8'));
   const bundles = parsed.bundles ?? [];
   const timestamps = bundles
@@ -71,6 +73,7 @@ const readIndexSummary = (
     .sort((left, right) => left.localeCompare(right));
   const first = timestamps[0];
   const last = timestamps.at(-1);
+
   return {
     bundles: bundles.length,
     recordedAtRange: first === undefined || last === undefined ? null : [first, last],
@@ -119,6 +122,7 @@ export const packFixtureArchive = (
       const fixturesDir = resolve(options.fixturesDir);
       const outPath = resolve(options.outPath);
       const summary = readIndexSummary(fixturesDir);
+
       mkdirSync(dirname(outPath), { recursive: true });
       execFileSync('tar', ['-czf', outPath, '-C', dirname(fixturesDir), basename(fixturesDir)], {
         env: { ...process.env, COPYFILE_DISABLE: '1' },
@@ -138,6 +142,7 @@ export const packFixtureArchive = (
         bundles: summary.bundles,
         recordedAtRange: summary.recordedAtRange,
       };
+
       writeFileSync(options.lockPath, `${JSON.stringify(lock, null, 2)}\n`, 'utf8');
       return lock;
     },
@@ -184,15 +189,18 @@ export const fetchFixtureArchive = (
 
     const override = options.archiveOverride ?? process.env.FIRST_TASK_FIXTURES_ARCHIVE;
     const stagingParent = dirname(fixturesDir);
+
     mkdirSync(stagingParent, { recursive: true });
     const workDir = mkdtempSync(join(stagingParent, '.fixtures-fetch-'));
 
     try {
       let archivePath: string;
       let source: string;
+
       if (override !== undefined && override !== '') {
         archivePath = resolve(override);
         source = archivePath;
+
         if (!existsSync(archivePath)) {
           return yield* new FixtureArchiveError({
             operation: 'read-archive',
@@ -205,10 +213,13 @@ export const fetchFixtureArchive = (
         yield* Effect.tryPromise({
           try: async () => {
             const response = await fetch(lock.url, { redirect: 'follow' });
+
             if (!response.ok) {
               throw new Error(`HTTP ${response.status} fetching ${lock.url}`);
             }
+
             const bytes = new Uint8Array(await response.arrayBuffer());
+
             writeFileSync(archivePath, bytes);
           },
           catch: cause =>
@@ -221,6 +232,7 @@ export const fetchFixtureArchive = (
       }
 
       const actualSha256 = sha256OfFile(archivePath);
+
       if (actualSha256 !== lock.sha256) {
         return yield* new FixtureArchiveError({
           operation: 'verify',
@@ -229,6 +241,7 @@ export const fetchFixtureArchive = (
       }
 
       const extractDir = join(workDir, 'extract');
+
       mkdirSync(extractDir, { recursive: true });
       yield* Effect.try({
         try: () => {
@@ -243,6 +256,7 @@ export const fetchFixtureArchive = (
       });
 
       const extracted = join(extractDir, basename(fixturesDir));
+
       if (!existsSync(join(extracted, INDEX_FILE))) {
         return yield* new FixtureArchiveError({
           operation: 'extract',
@@ -251,13 +265,17 @@ export const fetchFixtureArchive = (
       }
 
       const backup = `${fixturesDir}.previous-${process.pid}`;
+
       rmSync(backup, { recursive: true, force: true });
+
       if (existsSync(fixturesDir)) renameSync(fixturesDir, backup);
+
       try {
         renameSync(extracted, fixturesDir);
         rmSync(backup, { recursive: true, force: true });
       } catch (cause) {
         if (!existsSync(fixturesDir) && existsSync(backup)) renameSync(backup, fixturesDir);
+
         return yield* new FixtureArchiveError({
           operation: 'swap',
           message: `cannot move hydrated fixtures into ${fixturesDir}`,

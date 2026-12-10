@@ -46,8 +46,10 @@ export const countRows = (
 ): Counts => {
   const of = (outcome: Outcome) =>
     rows.filter(row => outcomeOf(row, observation) === outcome).length;
+
   const passed = of('passed');
   const failed = of('failed');
+
   return {
     planned,
     executed: passed + failed,
@@ -81,32 +83,42 @@ export const reconciliationProblems = (
     counts.blocked +
     counts.stale +
     counts.notRun;
+
   if (sum !== counts.planned) {
     problems.push('planned is ' + counts.planned + ' and the statuses sum to ' + sum);
   }
+
   if (counts.executed !== counts.passed + counts.failed) {
     problems.push('executed is ' + counts.executed + ' and passed + failed is not');
   }
+
   const seen = new Set<string>();
+
   for (const row of rows) {
     if (seen.has(row.rowId)) problems.push('row ' + row.rowId + ' appears more than once');
+
     seen.add(row.rowId);
   }
+
   if (plannedRowIds !== undefined) {
     const planned = new Set(plannedRowIds);
+
     for (const rowId of plannedRowIds) {
       if (!seen.has(rowId)) problems.push('planned row ' + rowId + ' has no row');
     }
+
     for (const rowId of seen) {
       if (!planned.has(rowId)) problems.push('row ' + rowId + ' is not in the plan');
     }
   }
+
   return problems;
 };
 
 /** Median of usable measurements, or null when the sample contains none. */
 export const median = (values: ReadonlyArray<number>): number | null => {
   const finite = values.filter(Number.isFinite);
+
   return finite.length === 0 ? null : sampleMedian(finite);
 };
 
@@ -115,12 +127,14 @@ const gradedWith =
   (observation: ReadonlySet<string>) =>
   (row: Row): boolean => {
     const outcome = outcomeOf(row, observation);
+
     return outcome === 'passed' || outcome === 'failed';
   };
 
 /** What the judge cost for a row. It is kept apart from the subject's cost in `row.cost`. */
 export const judgeCostOf = (row: Row): number => {
   const judge = Number(row.artifacts[JUDGE_COST_ARTIFACT] ?? '0');
+
   return Number.isFinite(judge) ? judge : 0;
 };
 
@@ -156,6 +170,7 @@ export const funnelOf = (
   observation: ReadonlySet<string> = observationCaseIds()
 ): ReadonlyArray<FunnelStep> => {
   const graded = rows.filter(gradedWith(observation));
+
   return FUNNEL_STEPS.map(step => ({
     ...step,
     passed: graded.filter(row => row.funnel[step.key] === true).length,
@@ -200,8 +215,10 @@ export const surfaceStats = (
   const knownCost = ran.reduce((sum, row) => sum + spendOf(row), 0);
   const firstAttemptTimes = passedRows.flatMap(row => {
     const time = row.timing.firstCorrectAnswerMs;
+
     return row.firstAttempt && time !== null && Number.isFinite(time) ? [time] : [];
   });
+
   return {
     surface,
     executed: ran.length,
@@ -225,10 +242,13 @@ export const bySurface = (
   observation: ReadonlySet<string> = observationCaseIds()
 ): ReadonlyArray<SurfaceStats> => {
   const groups = new Map<string, Array<Row>>();
+
   for (const row of rows) {
     const key = surfaceKey(row.surface);
+
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+
   return [...groups].map(([key, group]) => surfaceStats(key, group, observation));
 };
 
@@ -265,13 +285,16 @@ export const caseCosts = (
   observation: ReadonlySet<string> = observationCaseIds(config)
 ): ReadonlyArray<CaseCost> => {
   const groups = new Map<string, { caseId: string; key: string; rows: Array<Row> }>();
+
   for (const row of rows.filter(gradedWith(observation))) {
     const key = by === 'surface' ? surfaceKey(row.surface) : (row.model?.label ?? NO_MODEL_KEY);
     const id = row.case.id + '\u0000' + key;
     const group = groups.get(id) ?? { caseId: row.case.id, key, rows: [] };
+
     group.rows.push(row);
     groups.set(id, group);
   }
+
   return [...groups.values()]
     .map((group, index) => ({ group, index }))
     .sort(
@@ -286,6 +309,7 @@ export const caseCosts = (
       const subjectCost = priced.reduce((sum, row) => sum + (subjectCostOf(row) ?? 0), 0);
       const judgeCost = group.rows.reduce((sum, row) => sum + judgeCostOf(row), 0);
       const rowsWithoutCost = group.rows.length - priced.length;
+
       return {
         caseId: group.caseId,
         key: group.key,
@@ -335,15 +359,19 @@ export const trialGroups = (
 ): ReadonlyArray<TrialGroup> => {
   const executed = gradedWith(observation);
   const groups = new Map<string, Array<Row>>();
+
   for (const row of rows) {
     const key = [row.case.id, surfaceKey(row.surface), row.model?.label ?? ''].join('\u0000');
+
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+
   return [...groups.values()].map(group => {
     const first = group[0];
     const ran = group.filter(executed);
     const passes = ran.filter(row => row.status === 'passed').length;
     const n = ran.length;
+
     return {
       caseId: first?.case.id ?? '',
       surface: first === undefined ? '' : surfaceKey(first.surface),
@@ -369,15 +397,19 @@ export interface DependencyTally {
 export const dependencyTallies = (rows: ReadonlyArray<Row>): ReadonlyArray<DependencyTally> =>
   (['model', 'backend', 'judge'] as const).map(dependency => {
     const kinds: Record<string, number> = {};
+
     // An observed row ran against real or stand-in services too, so it is tallied here.
     for (const row of rows.filter(row => row.status === 'passed' || row.status === 'failed')) {
       const kind = row.dependencies[dependency];
+
       kinds[kind] = (kinds[kind] ?? 0) + 1;
     }
+
     const real = kinds['real'] ?? 0;
     const used = Object.entries(kinds)
       .filter(([kind]) => kind !== 'none')
       .reduce((sum, [, count]) => sum + count, 0);
+
     return {
       dependency,
       kinds,

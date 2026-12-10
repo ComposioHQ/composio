@@ -45,6 +45,7 @@ const run = <A>(
   overrides: Partial<EndpointSource> = {}
 ) => {
   const started = startStub(respond);
+
   stub = started;
   return Effect.runPromise(
     effect(started).pipe(
@@ -79,22 +80,28 @@ const CATALOGS: Readonly<Record<string, unknown>> = {
 
 const catalog = (request: StubRequest): Response => {
   if (request.path === '/api/v1/models') return json(CATALOGS.openrouter);
+
   if (request.path === '/v1beta/models') {
     return request.search.includes('pageToken=second')
       ? json({ models: [{ name: 'models/gemini-4-neon' }] })
       : json({ models: [{ name: 'models/gemini-4-carbon' }], nextPageToken: 'second' });
   }
+
   if (request.path === '/v1/models') {
     return json(request.headers.has('x-api-key') ? CATALOGS.anthropic : CATALOGS.openai);
   }
+
   return json({ error: { message: 'no such route' } }, 404);
 };
 
 describe('resolveModel', () => {
   test('a listed model is advertised under exactly its catalog ID', async () => {
     const result = await run(() => resolveModel(modelOf('anthropic')), catalog);
+
     expect(result._tag).toBe('Success');
+
     if (result._tag !== 'Success') return;
+
     expect(result.success).toMatchObject({
       advertised: true,
       advertisedId: modelOf('anthropic').catalogId,
@@ -107,7 +114,9 @@ describe('resolveModel', () => {
   test('an unlisted model is reported unlisted, with look-alikes and no substitute', async () => {
     const terra = UNLISTED_TERRA;
     const result = await run(() => resolveModel(terra), catalog);
+
     if (result._tag !== 'Success') throw new Error('expected a resolution');
+
     expect(result.success.advertised).toBe(false);
     expect(result.success.advertisedId).toBeNull();
     expect(result.success.lookedUp).toBe(terra.requestedId);
@@ -117,7 +126,9 @@ describe('resolveModel', () => {
 
   test('OpenRouter is listed under its /api prefix and an unresolved Kimi 3.1 stays ambiguous', async () => {
     const result = await run(() => resolveModel(AMBIGUOUS_KIMI), catalog);
+
     if (result._tag !== 'Success') throw new Error('expected a resolution');
+
     expect(stub?.requests[0]?.path).toBe('/api/v1/models');
     expect(result.success.advertised).toBe(false);
     expect(result.success.nearest[0]).toBe('moonshotai/kimi-k3.1-pro');
@@ -125,7 +136,9 @@ describe('resolveModel', () => {
 
   test('Gemini pages are followed and the models/ prefix is dropped', async () => {
     const result = await run(() => resolveModel(modelLabelled('gemini-4-neon')), catalog);
+
     if (result._tag !== 'Success') throw new Error('expected a resolution');
+
     expect(stub?.requests).toHaveLength(2);
     expect(result.success).toMatchObject({
       advertised: true,
@@ -146,7 +159,9 @@ describe('resolveModel', () => {
           })
         ),
     });
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('missing-credential');
     expect(stub?.requests).toHaveLength(0);
   });
@@ -156,13 +171,16 @@ describe('resolveModel', () => {
       () => resolveModel(modelOf('openai')),
       () => json({ error: { message: 'Incorrect API key provided', code: 'invalid_api_key' } }, 401)
     );
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('missing-credential');
     expect(result.failure.status).toBe(401);
   });
 
   test('a config that names the catalog ID is looked up by that, not by its label', () => {
     const haiku = modelOf('anthropic');
+
     expect(resolveAgainst(haiku, [haiku.requestedId]).advertised).toBe(false);
     expect(resolveAgainst(haiku, [haiku.catalogId ?? '']).advertised).toBe(true);
   });
@@ -188,7 +206,9 @@ describe('probeToolCalling', () => {
   test('a tool call from the requested model', async () => {
     const haiku = modelOf('anthropic');
     const result = await probe(request => json(toolUse(request.body.model)));
+
     if (result._tag !== 'Success') throw new Error('expected a probe');
+
     expect(result.success).toEqual({
       status: 200,
       toolCall: true,
@@ -204,13 +224,17 @@ describe('probeToolCalling', () => {
 
   test('a dated snapshot of the requested ID is the same model', async () => {
     const result = await probe(request => json(toolUse(`${request.body.model}-20261101`)));
+
     if (result._tag !== 'Success') throw new Error('expected a probe');
+
     expect(result.success.matchesRequested).toBe(true);
   });
 
   test('another model answering is a silent fallback', async () => {
     const result = await probe(() => json(toolUse('claude-haiku-4-5')));
+
     if (result._tag !== 'Success') throw new Error('expected a probe');
+
     expect(result.success.matchesRequested).toBe(false);
     expect(result.success.observedModelId).toBe('claude-haiku-4-5');
   });
@@ -223,7 +247,9 @@ describe('probeToolCalling', () => {
         stop_reason: 'end_turn',
       })
     );
+
     if (result._tag !== 'Success') throw new Error('expected a probe');
+
     expect(result.success.toolCall).toBe(false);
     expect(result.success.stop).toBe('end');
   });
@@ -243,7 +269,9 @@ describe('probeToolCalling', () => {
         ),
       modelLabelled('gemini-4-carbon')
     );
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('model-not-found');
     expect(result.failure.status).toBe(404);
   });
@@ -257,14 +285,18 @@ describe('probeToolCalling', () => {
       modelLabelled('gemini-4-neon'),
       { timeout: '100 millis' }
     );
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('timeout');
     expect(stub?.requests).toHaveLength(1);
   });
 
   test('a model with no catalog ID is not probed under any ID', async () => {
     const result = await probe(request => json(toolUse(request.body.model)), UNLISTED_TERRA);
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('model-not-found');
     expect(stub?.requests).toHaveLength(0);
   });
@@ -283,7 +315,9 @@ describe('probeToolCalling', () => {
       terra,
       { modelId: literalId }
     );
+
     if (result._tag !== 'Failure') throw new Error('expected a failure');
+
     expect(result.failure.kind).toBe('model-not-found');
     expect(stub?.requests[0]?.body.model).toBe(literalId);
   });

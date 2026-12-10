@@ -113,6 +113,7 @@ const mergeFlips = (
       const checks = [...new Set([...before, ...after])].filter(
         id => before.has(id) !== after.has(id)
       );
+
       return checks.length === 0 ? [] : [{ turn, checks }];
     });
 
@@ -153,10 +154,15 @@ type NotRegraded =
 
 const notRegradedReason = (row: Row, observation: ReadonlySet<string>): NotRegraded | null => {
   if (row.status !== 'passed' && row.status !== 'failed') return 'ungraded';
+
   if (observation.has(row.case.id)) return 'observation';
+
   if (row.traceRef === null) return 'no-trace';
+
   if (row.mode === 'replay') return 'replayed';
+
   if (row.surface.kind !== 'sdk' && row.surface.kind !== 'host') return 'surface';
+
   return runCaseById(row.case.id) === undefined ? 'unregistered-case' : null;
 };
 
@@ -175,6 +181,7 @@ export const flippedChecks = (
       const then = failedIn(before.find(each => each.turn === turn));
       const now = failedIn(after.find(each => each.turn === turn));
       const checks = [...new Set([...then, ...now])].filter(id => then.has(id) !== now.has(id));
+
       return checks.length === 0 ? [] : [{ turn, checks }];
     });
 
@@ -227,25 +234,33 @@ export const recordedInputsProblem = (
   stored: Pick<StoredTraceFile, 'trace' | 'storedCase'>
 ): string | null => {
   const session = Option.getOrNull(decodeRecordedSession(stored.storedCase.session));
+
   if (session === null) return 'the trace file does not record the session the subject ran in';
+
   const opened = scrubJson({ toolkits: kase.session.toolkits, search: kase.session.search });
+
   if (stableStringify(session) !== stableStringify(opened)) {
     return `the subject ran in the session ${stableStringify(session)} and the case now opens ${stableStringify(opened)}`;
   }
+
   const { events } = stored.trace;
 
   if (row.model === null) {
     // A run with no model sends the case's fixed lookup as the one entry of the batch tool's `tools`.
     const call = events.flatMap(event => (event.type === 'tool' ? [event] : []))[0];
+
     if (kase.fixedLookup === undefined) {
       return 'the row ran a fixed lookup with no model and the case no longer has one';
     }
+
     if (call === undefined) {
       return 'the stored trace holds no tool call, so the lookup the run executed cannot be established';
     }
+
     const fixed = scrubJson([
       { tool_slug: kase.fixedLookup.slug, arguments: kase.fixedLookup.arguments },
     ]);
+
     return stableStringify(call.arguments.tools) === stableStringify(fixed)
       ? null
       : `the run executed the lookup ${stableStringify(call.arguments.tools)} and the case's fixed lookup is now ${stableStringify(fixed)}`;
@@ -253,23 +268,29 @@ export const recordedInputsProblem = (
 
   const sent = events.flatMap(event => (event.type === 'user' ? [event] : []));
   const turns = scrubJson(kase.userTurns);
+
   if (sent.length === 0) {
     return 'the stored trace holds no user message, so what the subject was asked cannot be established';
   }
+
   if (sent.length > turns.length) {
     return `the subject was sent ${sent.length} user turn(s) and the case now has ${turns.length}`;
   }
+
   const moved = sent.findIndex(
     (event, index) => event.turn !== index + 1 || event.text !== turns[index]
   );
+
   if (moved !== -1) {
     return `user turn ${moved + 1} as the subject was sent it is not user turn ${moved + 1} of the case as it stands`;
   }
+
   // A run that a limit or an error stopped was never sent the later turns. A run that
   // answered its last turn was sent every turn the case had then.
   const ending = events
     .flatMap(event => (event.type === 'final' && event.turn === sent.length ? [event] : []))
     .at(-1);
+
   return sent.length < turns.length && ending?.ended === 'answered'
     ? `the subject answered the ${sent.length} user turn(s) it was sent and the case now has ${turns.length}`
     : null;
@@ -288,6 +309,7 @@ const traceFileProblem = (row: Row, file: StoredTraceFile): string | null => {
     ['case.id', file.storedCase.id, row.case.id],
   ];
   const differing = held.filter(([, stored, own]) => stored !== own).map(([name]) => name);
+
   return differing.length === 0
     ? null
     : `the trace file is not the trace of this row's run: ${differing.join(', ')} not the row's`;
@@ -321,44 +343,58 @@ const locateRecording = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const storedTrace = stableStringify(trace);
+
     const holdsTheRun = (recording: Bundle): boolean =>
       stableStringify(recording.trace) === storedTrace;
+
     const broken = (cause: { readonly message: string }) =>
       new RegradeError({ rowId: row.rowId, message: cause.message, cause });
+
     const state = yield* indexStateOf(input.fixturesRoot, row.rowId).pipe(Effect.mapError(broken));
+
     if (state !== 'ok' && state !== 'absent') {
       return Result.fail(
         `${path.basename(input.fixturesRoot)}/${row.rowId} is not the bundle ${INDEX_FILE} lists (${state}): record the row again, or restore ${input.fixturesRoot} from the pinned release (for the package's own fixtures/, bun run fixtures:fetch --force, which replaces all of it and drops bundles recorded since)`
       );
     }
+
     let otherRun = false;
+
     if (state === 'ok') {
       const read = yield* Effect.result(readBundle(input.fixturesRoot, row.rowId));
+
       if (Result.isFailure(read)) {
         return Result.fail(
           `the bundle cannot be read (${read.failure.kind}): ${read.failure.message}`
         );
       }
+
       if (read.success.manifest.provenance.batchId === row.batchId) {
         if (holdsTheRun(read.success)) {
           return Result.succeed({ kind: 'bundle', bundle: read.success });
         }
+
         otherRun = true;
       }
     }
+
     const batchId = path.basename(input.batchDir);
     const evidence = path.join(input.batchDir, FAILED_EVIDENCE_DIR, row.rowId, EVIDENCE_FILE);
+
     if (!(yield* fs.exists(evidence).pipe(Effect.mapError(broken)))) {
       return Result.succeed({ kind: 'none', otherRun });
     }
+
     const kept = yield* Effect.result(
       readFailedEvidence(path.dirname(input.batchDir), batchId, row.rowId)
     );
+
     if (Result.isFailure(kept)) {
       return Result.fail(
         `the failed evidence cannot be read (${kept.failure.kind}): ${kept.failure.message}`
       );
     }
+
     return Result.succeed(
       holdsTheRun(kept.success)
         ? { kind: 'evidence', bundle: kept.success }
@@ -393,6 +429,7 @@ const gradeOffline = (
       Effect.mapError(error => `JudgeError for rubric ${error.rubric}: ${error.message}`),
       Effect.result
     );
+
     return { graded, judge: yield* replay.report };
   }).pipe(
     Effect.scoped,
@@ -424,15 +461,20 @@ const judgeProblem = (
         : recording.otherRun
           ? 'the recording this batch holds for the row is of another run than the stored trace'
           : 'no judge exchange was kept for this row';
+
     return `${judge.unmatched.length} judge request(s) have no recorded exchange (${why}): ${judge.unmatched.join('; ')}`;
   }
+
   if (Result.isFailure(graded)) {
     return `the judge could not label the stored answer offline: ${graded.failure}`;
   }
+
   if (judge.toolDrift.length > 0) {
     return `the label tool the judge is given differs from the recorded one (${judge.toolDrift.join(', ')})`;
   }
+
   if (recording.kind !== 'bundle') return null;
+
   const { bundle } = recording;
   const issues = replayIssues(
     {
@@ -444,6 +486,7 @@ const judgeProblem = (
     },
     { judge: aimockChannelReport(bundle.present.judge, judge) }
   );
+
   return issues.length === 0
     ? null
     : `the bundle would no longer replay: ${issues.map(issue => `${issue.kind} judge turn ${issue.turn}`).join('; ')}`;
@@ -457,7 +500,9 @@ const judgeProblem = (
  */
 const firstCorrectAnswerMsAfter = (row: Row, trace: Trace, verdict: CaseVerdict): number | null => {
   if (row.timing.timingBasis !== 'turn-wall-clock') return firstCorrectAnswerMsOf(trace, verdict);
+
   const firstPassing = (turns: ReadonlyArray<TurnVerdict>) => turns.find(turn => turn.passed)?.turn;
+
   return firstPassing(row.turns) === firstPassing(verdict.turns)
     ? row.timing.firstCorrectAnswerMs
     : null;
@@ -492,20 +537,31 @@ const regradeRow = (
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const { rowId } = row;
+
     const rerun = (reason: string): Outcome => ({ kind: 'needs-live-rerun', rowId, reason });
+
     const traceFile = path.join(input.batchDir, ...(row.traceRef ?? '').split('/'));
     const stored = yield* Effect.result(readTraceFile(traceFile));
+
     if (Result.isFailure(stored)) return rerun(stored.failure);
+
     const foreign = traceFileProblem(row, stored.success);
+
     if (foreign !== null) return rerun(foreign);
+
     const inputs = recordedInputsProblem(kase, row, stored.success);
+
     if (inputs !== null) {
       return rerun(`the recorded run is not a run of the case as it stands: ${inputs}`);
     }
+
     const located = yield* locateRecording(input, row, stored.success.trace);
+
     if (Result.isFailure(located)) return rerun(located.failure);
+
     const recording = located.success;
     const promptRevision = promptRevisionDigestOf(kase);
+
     if (
       recording.kind !== 'none' &&
       recording.bundle.manifest.promptRevisionDigest !== promptRevision
@@ -524,6 +580,7 @@ const regradeRow = (
       recording.kind === 'none' ? undefined : recording.bundle.wireCapture.judge
     );
     const problem = judgeProblem(recording, graded, judge);
+
     if (problem !== null || Result.isFailure(graded)) return rerun(problem ?? 'not graded');
 
     const verdict = graded.success;
@@ -543,6 +600,7 @@ const regradeRow = (
           { ...promoted.verdict, status: promoted.verdict.passed ? 'passed' : 'failed' },
           now
         ));
+
     if (rowStands && bundleStands) return { kind: 'unchanged', rowId };
 
     const flipped = flippedChecks(row.turns, now.turns);
@@ -570,6 +628,7 @@ const regradeRow = (
     // any row is touched.
     const prepared = yield* Effect.gen(function* () {
       if (!rowStands) yield* rowLine(ROWS_FILE, next);
+
       return {
         traceText: rowStands
           ? null
@@ -588,10 +647,13 @@ const regradeRow = (
               }),
       };
     }).pipe(Effect.result);
+
     if (Result.isFailure(prepared)) {
       return rerun(`the regraded row cannot be stored: ${prepared.failure.message}`);
     }
+
     const { traceText, bundle } = prepared.success;
+
     return {
       kind: 'regraded',
       rowId,
@@ -650,6 +712,7 @@ const writePending = (
       ),
     };
     const file = path.join(input.batchDir, PENDING_FILE);
+
     yield* fs.writeFileString(`${file}.writing`, `${JSON.stringify(pending)}\n`);
     yield* fs.rename(`${file}.writing`, file);
   }).pipe(Effect.mapError(failed));
@@ -669,7 +732,9 @@ const restoreInterrupted = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const file = path.join(input.batchDir, PENDING_FILE);
+
     if (!(yield* fs.exists(file))) return;
+
     const pending = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PendingRegrade))(
       yield* fs.readFileString(file)
     );
@@ -678,8 +743,11 @@ const restoreInterrupted = (
       Effect.gen(function* () {
         const listed = index.bundles.find(entry => entry.rowId === bundle.rowId);
         const before = bundle.files.find(each => each.path === MANIFEST_FILE);
+
         if (listed === undefined || before === undefined) return [];
+
         if (sha256(before.text) !== listed.manifestSha256) return [];
+
         const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
           before.text
         );
@@ -690,7 +758,9 @@ const restoreInterrupted = (
               digest => digest.path === each.path && digest.sha256 === sha256(each.text)
             )
         );
+
         if (!vouchedFor) return [];
+
         yield* Effect.forEach(
           bundle.files,
           each =>
@@ -703,6 +773,7 @@ const restoreInterrupted = (
         return [bundle.rowId];
       })
     );
+
     yield* fs.remove(file);
     input.progress(
       `regrade ${path.basename(input.batchDir)}: an earlier regrade (${pending.at}) was cut off; ${restored.flat().length} of ${pending.bundles.length} bundle(s) put back as ${INDEX_FILE} lists them`
@@ -725,9 +796,12 @@ export const regradeBatch = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const failed = (rowId: string | null) => (cause: { readonly message: string }) =>
       new RegradeError({ rowId, message: cause.message, cause });
+
     const rowsFile = path.join(input.batchDir, ROWS_FILE);
+
     yield* restoreInterrupted(input, failed(null));
     const rows = latestRows(yield* readRows(rowsFile).pipe(Effect.mapError(failed(null))));
     const observation = observationCaseIds();
@@ -742,12 +816,15 @@ export const regradeBatch = (
     const graded = rows.flatMap(row => {
       const reason = notRegradedReason(row, observation);
       const kase = runCaseById(row.case.id);
+
       if (reason !== null || kase === undefined) {
         notRegraded[reason ?? 'unregistered-case'] += 1;
         return [];
       }
+
       return [{ row, kase }];
     });
+
     input.progress(
       `regrade ${path.basename(input.batchDir)}: ${graded.length} graded row(s) of ${rows.length}`
     );
@@ -771,8 +848,8 @@ export const regradeBatch = (
       { concurrency: CONCURRENCY }
     );
     const regraded = outcomes.flatMap(outcome => (outcome.kind === 'regraded' ? [outcome] : []));
-
     const bundles = regraded.flatMap(outcome => (outcome.bundle === null ? [] : [outcome.bundle]));
+
     if (bundles.length > 0) {
       yield* writePending(input, bundles, failed(null));
       yield* Effect.forEach(bundles, writeRegrade, { discard: true }).pipe(
@@ -784,10 +861,13 @@ export const regradeBatch = (
       ).pipe(Effect.mapError(failed(null)));
       yield* fs.remove(path.join(input.batchDir, PENDING_FILE)).pipe(Effect.mapError(failed(null)));
     }
+
     const stored = regraded.flatMap(outcome => (outcome.row === null ? [] : [outcome.row]));
+
     yield* Effect.forEach(stored, each => fs.writeFileString(each.traceFile, each.traceText), {
       discard: true,
     }).pipe(Effect.mapError(failed(null)));
+
     if (stored.length > 0) {
       yield* replaceRows(
         rowsFile,

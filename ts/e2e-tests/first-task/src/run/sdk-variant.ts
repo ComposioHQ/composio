@@ -6,7 +6,8 @@
  * Nothing here knows the mode. Live, record and replay differ only in the `Endpoints`,
  * `JudgeEndpoints`, `Capture` and `HttpClient` the caller provides.
  */
-import { Clock, Effect, FileSystem, Path, Result } from 'effect';
+import type { FileSystem, Path } from 'effect';
+import { Clock, Effect, Result } from 'effect';
 import { HttpClient } from 'effect/http';
 import { Judge, JudgeError, type CaseVerdict, type JudgeShape } from '../case';
 import type { FirstTaskCase } from '../cases/types';
@@ -95,6 +96,7 @@ const scrubbed = (conversation: ModelConversation): ModelConversation => {
         arguments: scrubJson(call.arguments),
       })),
     }));
+
   return {
     user: text => clean(conversation.user(text)),
     toolResults: results => clean(conversation.toolResults(results)),
@@ -109,11 +111,14 @@ const runSubject = (
     const endpoints = yield* Endpoints;
     const runtime = yield* SdkRuntime;
     const http = yield* HttpClient.HttpClient;
+
     if (variant.surface.kind !== 'sdk') {
       return yield* Effect.die(new Error(`${variant.rowId} is not an SDK variant`));
     }
+
     const entryPointId = variant.surface.entryPoint;
     const entryPoint = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === entryPointId);
+
     if (entryPoint === undefined) {
       return yield* Effect.die(new Error(`the config has no SDK entry point ${entryPointId}`));
     }
@@ -122,6 +127,7 @@ const runSubject = (
     const connectedAccountsBefore = yield* sdk
       .connectedAccountCount(userId)
       .pipe(Effect.mapError(blockFromSdkError));
+
     if (connectedAccountsBefore !== 0) {
       return yield* new VariantBlocked({
         block: {
@@ -133,10 +139,12 @@ const runSubject = (
         retryable: false,
       });
     }
+
     const session = yield* sdk
       .openSession({ userId, toolkits: kase.session.toolkits, search: kase.session.search })
       .pipe(Effect.mapError(blockFromSdkError));
     const tools = yield* session.tools.pipe(Effect.mapError(blockFromSdkError));
+
     if (tools.length === 0) {
       return yield* new VariantBlocked({
         block: {
@@ -147,6 +155,7 @@ const runSubject = (
         retryable: false,
       });
     }
+
     const base = { identity: sdk.identity, session: session.info, tools, connectedAccountsBefore };
 
     if (variant.model === null) {
@@ -155,7 +164,9 @@ const runSubject = (
           new Error(`${kase.id} has no fixed lookup to run without a model`)
         );
       }
+
       const trace = yield* runFixedLookup({ session, lookup: kase.fixedLookup, guard: kase.guard });
+
       return { ...base, trace };
     }
 
@@ -182,6 +193,7 @@ const runSubject = (
       costOf: usage => costOf(usage, model).amount,
       limits: limitsFromConfig(),
     });
+
     return { ...base, trace };
   }).pipe(Effect.scoped);
 
@@ -197,6 +209,7 @@ export const meteredJudge = (
   const usages: Array<TokenUsage> = [];
   const model = modelByLabel(firstTaskConfig.judge.model) ?? null;
   const transport = makeTransport(http, policy);
+
   const metered = (conversation: ModelConversation): ModelConversation => ({
     user: text =>
       Effect.tap(conversation.user(text), turn => Effect.sync(() => usages.push(turn.usage))),
@@ -205,6 +218,7 @@ export const meteredJudge = (
         Effect.sync(() => usages.push(turn.usage))
       ),
   });
+
   const client: ModelClientShape = {
     open: params =>
       openConversation(transport, params).pipe(
@@ -224,6 +238,7 @@ export const meteredJudge = (
             ),
         }
       : makeModelJudge(client, { model, maxOutputTokens: firstTaskConfig.judge.maxOutputTokens });
+
   return { judge, use: () => ({ model, usages: [...usages] }) };
 };
 
@@ -242,6 +257,7 @@ export const executeSdkVariant = (
     const capture = yield* Capture;
     const http = yield* HttpClient.HttpClient;
     const started = yield* Clock.currentTimeMillis;
+
     let attempts = 0;
 
     const once = Effect.suspend(() => {
@@ -249,6 +265,7 @@ export const executeSdkVariant = (
       return runSubject(input).pipe(
         Effect.flatMap(subject => {
           const infra = endpoints.mode === 'replay' ? null : blockFromTrace(subject.trace);
+
           return infra === null ? Effect.succeed(subject) : Effect.fail(infra);
         }),
         Effect.provide(SdkDriverLive)
@@ -260,7 +277,6 @@ export const executeSdkVariant = (
         while: error => error.retryable,
       })
     );
-
     const { judge, use } = meteredJudge(http, judgeEndpoints);
     const graded = yield* input.kase.grade(subject.trace).pipe(
       Effect.provideService(Judge, judge),
@@ -273,6 +289,7 @@ export const executeSdkVariant = (
         Effect.succeed<Captured>({ mode: 'unfinished', message: error.message })
       )
     );
+
     return {
       subject,
       graded,
@@ -342,6 +359,7 @@ export const rowOfExecuted = (input: SdkVariantInput, executed: Executed, parts:
           )
         );
   const judgeCost = judgeCostOf(judge);
+
   return {
     rowId: variant.rowId,
     batchId: context.batchId,
@@ -422,9 +440,12 @@ export const outcomeOf = (
     variant.model === null || context.mode === 'replay'
       ? null
       : silentFallbackOf(variant.model, executed.subject.trace);
+
   if (fallback !== null) return { status: 'blocked', blocked: fallback };
+
   if (Result.isFailure(executed.graded)) {
     const message = executed.graded.failure;
+
     if (context.mode === 'replay') {
       return {
         status: 'failed',
@@ -432,7 +453,9 @@ export const outcomeOf = (
         statusDetail: `the judge could not label the replayed answer: ${message}`,
       };
     }
+
     const failure = modelFailureIn(message);
+
     return {
       status: 'blocked',
       blocked:
@@ -445,5 +468,6 @@ export const outcomeOf = (
           : blockFromModelFailure(failure, 'judge'),
     };
   }
+
   return { status: casePassed(executed.graded.success) ? 'passed' : 'failed', blocked: null };
 };

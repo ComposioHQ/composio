@@ -31,12 +31,14 @@ export const labelTool = (rubric: Rubric): ToolDefinition => {
       description: 'One or two sentences quoting what in the answer decides the labels.',
     },
   };
+
   for (const [name, field] of Object.entries(rubric.fields)) {
     properties[name] =
       field.type === 'boolean'
         ? { type: 'boolean', description: field.description }
         : { type: 'string', enum: [...field.values], description: field.description };
   }
+
   return {
     name: LABEL_TOOL_NAME,
     description: `Record the labels for the answer under the "${rubric.id}" rubric.`,
@@ -102,5 +104,6 @@ export const labelAnswer = (params: {
   Effect.gen(function* () {
     const judge = yield* Judge;
     const labels = yield* judge.label(params);
+
     return yield* decodeLabels(params.rubric, labels);
   });

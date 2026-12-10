@@ -42,6 +42,7 @@ export const recordingOf = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { variant, context } = input;
+
     if (executed.captured.mode !== 'record') {
       return yield* Effect.fail(
         executed.captured.mode === 'unfinished'
@@ -49,6 +50,7 @@ export const recordingOf = (
           : 'the variant did not run in record mode'
       );
     }
+
     const { captured } = executed;
     const cassette = yield* fs
       .readFileString(path.join(directory, CASSETTE_FILE))
@@ -58,6 +60,7 @@ export const recordingOf = (
     const observed = trace.events.flatMap(event =>
       event.type === 'model' && event.observedModelId !== '' ? [event.observedModelId] : []
     )[0];
+
     return {
       meta: {
         rowId: variant.rowId,
@@ -107,19 +110,24 @@ export interface Settled {
 /** Why a recording of a graded run still cannot be accepted, or null when it can be tried. */
 const unacceptable = (executed: Pick<Executed, 'captured' | 'attempts'>): string | null => {
   if (executed.captured.mode !== 'record') return 'not a recording';
+
   const upstream = [
     ...(executed.captured.llm?.upstreamErrors ?? []),
     ...(executed.captured.judge?.upstreamErrors ?? []),
   ];
+
   if (upstream.length > 0) {
     return `${upstream.length} upstream model failure(s) were answered from the recorder's memory; record again`;
   }
+
   if (executed.captured.backend.unmatched.length > 0) {
     return `${executed.captured.backend.unmatched.length} backend request(s) got no upstream answer`;
   }
+
   if (executed.attempts > 1) {
     return `the variant needed ${executed.attempts} attempts, so the cassette holds requests of a failed one`;
   }
+
   return null;
 };
 
@@ -137,6 +145,7 @@ export const settleRecording = (params: {
   readonly status: Row['status'];
 }): Effect.Effect<Settled, never, FileSystem.FileSystem | Path.Path> => {
   const { input, kase, recording } = params;
+
   return settleRecordingWith({
     context: input.context,
     recording,
@@ -172,6 +181,7 @@ export const settleRecordingWith = <R>(params: {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { context, recording } = params;
+
     const relative = (target: string) => path.relative(context.packageRoot, target);
 
     const keepAsEvidence = (why: string) =>
@@ -190,33 +200,42 @@ export const settleRecordingWith = <R>(params: {
         `kept as failed evidence: the live run was ${params.status}, not graded`
       );
     }
+
     if (recording.verdict.turns.length === 0) {
       return yield* keepAsEvidence('kept as failed evidence: the live run has no graded turn');
     }
+
     const refused = params.refused;
+
     if (refused !== null) return yield* keepAsEvidence(`not promoted: ${refused}`);
 
     const prepared = yield* Effect.result(prepareBundlePromotion(recording));
+
     if (Result.isFailure(prepared)) {
       return yield* keepAsEvidence(`not promoted: ${prepared.failure.message}`);
     }
+
     const promote = prepared.success;
     // The candidate is replayed from a scratch fixtures directory, exactly as a pull request
     // would replay the committed one, before it may replace anything.
     const verified = yield* Effect.gen(function* () {
       const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-candidate-' });
+
       // Promoted into the scratch directory, so the candidate is indexed there as it will be.
       yield* promote(scratch);
       return yield* params.replay({ ...context, mode: 'replay', fixturesRoot: scratch });
     }).pipe(Effect.scoped, Effect.result);
+
     if (Result.isFailure(verified)) {
       return yield* keepAsEvidence(`not promoted: ${verified.failure.message}`);
     }
+
     const replayRow = verified.success;
     const reproduced =
       replayRow.status === params.status &&
       replayRow.artifacts[REPRODUCED_ARTIFACT] === 'true' &&
       replayRow.artifacts.replayIssues === '0';
+
     if (!reproduced) {
       return yield* keepAsEvidence(
         `not promoted: the live run ${params.status} and the fresh recording replays as ${replayRow.status}${
@@ -224,6 +243,7 @@ export const settleRecordingWith = <R>(params: {
         }${replayRow.blocked === null ? '' : ` (${replayRow.blocked.reason}: ${replayRow.blocked.detail})`}`
       );
     }
+
     return yield* promote(context.fixturesRoot).pipe(
       Effect.map(written => ({
         recording:

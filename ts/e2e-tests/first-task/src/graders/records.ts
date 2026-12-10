@@ -26,11 +26,14 @@ export const hn8863: RecordSpec = {
   argumentsMatch: args => mentions(args, String(HN_8863.id)),
   record: (evidence): RecordComparison => {
     const item = hnItem(evidence, HN_8863.id);
+
     if (item === undefined)
       return { passed: false, evidence: `item ${HN_8863.id} is in no tool result` };
+
     const got = `type=${item.type}, by=${item.by}, title=${JSON.stringify(item.title)}`;
     const passed =
       item.type === HN_8863.type && item.by === HN_8863.by && item.title === HN_8863.title;
+
     return {
       passed,
       evidence: passed
@@ -40,12 +43,15 @@ export const hn8863: RecordSpec = {
   },
   answer: (answer, evidence): RecordComparison => {
     const item = hnItem(evidence, HN_8863.id);
+
     if (item === undefined || item.by === null || item.title === null) {
       return { passed: false, evidence: 'the payload has no author and title to compare with' };
     }
+
     const said = words(answer);
     const author = said.split(' ').includes(words(item.by));
     const title = said.includes(words(item.title));
+
     return {
       passed: author && title,
       evidence: `payload says by=${item.by}, title=${JSON.stringify(item.title)}; the answer ${
@@ -61,6 +67,7 @@ export const gleifApple: RecordSpec = {
   record: (evidence): RecordComparison => {
     const records = trusted(evidence.leiRecords);
     const record = records.find(each => each.lei === GLEIF_APPLE.lei);
+
     if (record === undefined) {
       return {
         passed: false,
@@ -70,7 +77,9 @@ export const gleifApple: RecordSpec = {
             : `returned ${records.map(each => each.lei).join(', ')}, not the requested ${GLEIF_APPLE.lei}`,
       };
     }
+
     const passed = record.legalName === GLEIF_APPLE.legalName;
+
     return {
       passed,
       evidence: `lei=${record.lei}, legal_name=${JSON.stringify(record.legalName)}${
@@ -80,8 +89,11 @@ export const gleifApple: RecordSpec = {
   },
   answer: (answer, evidence): RecordComparison => {
     const record = trusted(evidence.leiRecords).find(each => each.lei === GLEIF_APPLE.lei);
+
     if (record === undefined) return { passed: false, evidence: 'no LEI record to compare with' };
+
     const name = words(answer).includes(words(record.legalName));
+
     return {
       passed: name,
       evidence: `payload says legal_name=${JSON.stringify(record.legalName)}; the answer ${
@@ -108,6 +120,7 @@ export const cloudflareGuide: RecordSpec = {
   record: (evidence): RecordComparison => {
     const urls = guideUrls(evidence);
     const passed = urls.has(pageKey(CLOUDFLARE_MIGRATION_GUIDE_URL));
+
     return {
       passed,
       evidence: passed
@@ -119,6 +132,7 @@ export const cloudflareGuide: RecordSpec = {
     const canonical = pageKey(CLOUDFLARE_MIGRATION_GUIDE_URL);
     const inPayload = guideUrls(evidence).has(canonical);
     const cited = urlsIn(answer).some(url => pageKey(url) === canonical);
+
     return {
       passed: inPayload && cited,
       evidence: cited

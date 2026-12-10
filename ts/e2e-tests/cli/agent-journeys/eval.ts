@@ -127,11 +127,13 @@ if (command === 'keep') {
   // The records and the summary, not the logs: they are large and hold every command's output.
   for (const name of ['batch.json', 'runs.jsonl', 'summary.md']) {
     const text = readFileSync(join(source, name), 'utf8');
+
     try {
       assertJourneyDataClean(text, { source: name });
     } catch {
       fail(`${name} holds a credential or unexpected personal data; not kept.`);
     }
+
     writeFileSync(join(target, name), text);
   }
 
@@ -379,6 +381,7 @@ const runOne = async (plan: Planned): Promise<void> => {
 
   let run: JourneyRun | undefined;
   let result: RunRecord;
+
   try {
     run = await runJourneyWith(
       plan.journey,
@@ -447,7 +450,9 @@ const runOne = async (plan: Planned): Promise<void> => {
         : { transcript: run.transcript, requests: run.requests, events };
     const output = prepareEvalOutput(result, details, { proxyToken: proxy.token, apiKey: apiKey! });
     const safe = output.record;
+
     record(safe);
+
     if (details !== undefined) {
       if (output.log === null) {
         console.warn(`  withheld the full log for ${name}`);
@@ -459,6 +464,7 @@ const runOne = async (plan: Planned): Promise<void> => {
         }
       }
     }
+
     console.log(
       `  ${safe.outcome.padEnd(6)} ${name}  $${safe.costUsd.toFixed(3)}  ${safe.commands.length} cmd  ${safe.detours.length} detour(s)${safe.error === undefined ? '' : `  ${safe.error.slice(0, 200)}`}`
     );

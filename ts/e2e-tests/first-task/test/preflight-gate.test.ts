@@ -36,6 +36,7 @@ const healthy: PreflightReport = {
 
 const caseOf = (id: string): GateCase | undefined => {
   const kase = runCaseById(id);
+
   return kase === undefined
     ? undefined
     : {
@@ -64,6 +65,7 @@ const modelCheck = (label: string, block: ModelCheck['block']): ModelCheck => ({
 describe('gateFor', () => {
   test('a preflight that found nothing wrong blocks nothing', () => {
     const gate = gateFor(healthy, caseOf);
+
     expect(variants.filter(variant => gate(variant) !== null)).toEqual([]);
   });
 
@@ -94,9 +96,11 @@ describe('gateFor', () => {
       caseOf
     );
     const blocked = variants.filter(variant => gate(variant) !== null);
+
     expect(blocked.length).toBeGreaterThan(0);
     expect(blocked.every(variant => gate(variant)?.reason === 'tool-catalog-missing')).toBe(true);
     const blockedCases = new Set(blocked.map(variant => variant.case.id));
+
     expect(blockedCases.has('seed-gleif-apple')).toBe(true);
     expect(blockedCases.has('seed-hn-8863')).toBe(false);
     expect(blockedCases.has('seed-cloudflare-guide')).toBe(false);
@@ -115,9 +119,12 @@ describe('gateFor', () => {
       caseOf
     );
     const blocked = variants.filter(variant => byModel(variant) !== null);
+
     expect(blocked.length).toBeGreaterThan(0);
     expect(blocked.every(variant => variant.model?.label === 'haiku-5.5')).toBe(true);
-    expect(blocked.every(variant => byModel(variant)?.reason === 'model-silent-fallback')).toBe(true);
+    expect(blocked.every(variant => byModel(variant)?.reason === 'model-silent-fallback')).toBe(
+      true
+    );
 
     const timeout = { reason: 'provider-timeout', detail: 'd', evidence: 'e' } as const;
     const byJudge = gateFor(
@@ -132,6 +139,7 @@ describe('gateFor', () => {
       caseOf
     );
     const judged = variants.filter(variant => byJudge(variant) !== null);
+
     expect(judged.some(variant => variant.case.id === 'migration-decision')).toBe(true);
     expect(judged.some(variant => variant.case.id.startsWith('seed-'))).toBe(false);
     expect(
@@ -164,8 +172,10 @@ describe('gateFor', () => {
       },
       caseOf
     );
+
     for (const variant of variants) {
       const needsBackend = variant.case.id !== 'first-run-without-login';
+
       expect(gate(variant)?.reason ?? null).toBe(needsBackend ? 'missing-credential' : null);
     }
   });

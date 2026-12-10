@@ -27,6 +27,8 @@ const decodeRegraded = Schema.decodeUnknownOption(RegradedArtifact);
 
 export const regradedOf = (row: Row): typeof RegradedArtifact.Type | null => {
   const text = row.artifacts[REGRADED_ARTIFACT];
+
   if (text === undefined) return null;
+
   return Option.getOrNull(Option.flatMap(parseJson(text), decodeRegraded));
 };

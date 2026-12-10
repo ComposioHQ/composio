@@ -8,7 +8,8 @@
 import { fileURLToPath } from 'node:url';
 import { Clock, Effect, Option, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
-import { HttpClient, HttpClientResponse } from 'effect/http';
+import type { HttpClientResponse } from 'effect/http';
+import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import type * as Scope from 'effect/Scope';
 import { cachePath, privateCacheDirectory } from '../cache-paths';
@@ -30,15 +31,8 @@ import {
   type HostLayout,
   SYSTEM_PATH,
 } from './environment';
-import {
-  causeText,
-  type Completed,
-  type CommandSpec,
-  ProcessFailure,
-  run,
-  shellQuote,
-  tail,
-} from '../process';
+import type { ProcessFailure } from '../process';
+import { causeText, type Completed, type CommandSpec, run, shellQuote, tail } from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
@@ -83,6 +77,7 @@ export const runStep = (
   spec: Omit<CommandSpec, 'timeout'> & { readonly timeoutSeconds?: number }
 ): Effect.Effect<Completed, HostError, ChildProcessSpawner.ChildProcessSpawner> => {
   const seconds = spec.timeoutSeconds ?? SETUP_TIMEOUT_SECONDS;
+
   return run({ ...spec, timeout: `${seconds} seconds` }).pipe(
     Effect.mapError((failure: ProcessFailure) =>
       failure.reason === 'timeout'
@@ -135,6 +130,7 @@ export const createLayout = (
       orSetupFailure(host, 'host-cache')
     );
     const runs = `${cache}/${variant}`;
+
     yield* fs.makeDirectory(runs, { recursive: true });
     const kept = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
     // Removed with everything in it when the scope closes, after the logs are copied out below.
@@ -151,11 +147,13 @@ export const createLayout = (
       work: `${outside}/work`,
       tmp: `${outside}/tmp`,
     };
+
     yield* Effect.addFinalizer(() =>
       Effect.ignore(fs.copy(layout.logs, `${kept}/logs`, { overwrite: true }))
     );
     // Codex refuses to start while CODEX_HOME names a directory that does not exist yet.
     const config = hostConfigDirectory(layout, host);
+
     for (const directory of [
       layout.home,
       layout.bin,
@@ -166,6 +164,7 @@ export const createLayout = (
     ]) {
       yield* fs.makeDirectory(directory, { recursive: true });
     }
+
     yield* fs.makeDirectory(`${layout.home}/.composio`, { recursive: true });
     yield* fs.writeFileString(
       `${layout.home}/.composio/update-check.json`,
@@ -174,6 +173,7 @@ export const createLayout = (
         latestVersion: pinnedCliVersion(),
       })
     );
+
     // `composio link`, `composio login` and a tool that needs a connection open a browser, and an
     // agent may do the same. A variant runs as the developer, so that page would open on their
     // screen and ask them for an account. The variant's `open` records the request and opens nothing.
@@ -184,6 +184,7 @@ export const createLayout = (
       );
       yield* fs.chmod(`${layout.bin}/${opener}`, 0o755);
     }
+
     return layout;
   }).pipe(orSetupFailure(host, 'clean-home'));
 
@@ -226,6 +227,7 @@ const locateWithMise = (
 ): Effect.Effect<LocatedBinary, HostError, Platform> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     yield* Effect.gen(function* () {
       yield* fs.makeDirectory(`${toolsRoot}/mise-home`, { recursive: true });
       yield* fs.makeDirectory(`${toolsRoot}/mise-config`, { recursive: true });
@@ -239,6 +241,7 @@ const locateWithMise = (
       timeoutSeconds: 600,
     });
     const path = located.stdout.trim().split('\n').at(-1) ?? '';
+
     if (located.exitCode !== 0 || !path.startsWith('/')) {
       return yield* binaryNotInstalled(
         host.id,
@@ -246,6 +249,7 @@ const locateWithMise = (
         `not on PATH, and \`mise x ${host.binary}@${host.version}\` failed: ${tail(located.stderr, 300)}`
       );
     }
+
     return {
       path: yield* fs.realPath(path).pipe(orSetupFailure(host.id, 'mise-install')),
       source: 'mise',
@@ -269,11 +273,14 @@ export const locateHostBinary = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const onPath = options.skipPath === true ? null : onParentPath(host.binary);
+
     if (onPath !== null) {
       // A mise shim is mise itself under the tool's name. Resolve the real binary through
       // `mise which` so a developer's installed version works inside a clean variant home.
       const real = yield* fs.realPath(onPath).pipe(Effect.orElseSucceed(() => onPath));
+
       if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
+
       const resolved = yield* runStep(host.id, 'mise-which', {
         command: real,
         args: ['which', host.binary],
@@ -282,29 +289,36 @@ export const locateHostBinary = (
         timeoutSeconds: 15,
       }).pipe(Effect.orElseSucceed(() => null));
       const target = resolved !== null && resolved.exitCode === 0 ? resolved.stdout.trim() : '';
+
       if (target !== '' && !/(^|\/)mise$/.test(target)) {
         return { path: target, source: 'path' as const };
       }
     }
+
     if (options.method === 'path') {
       return yield* binaryNotInstalled(host.id, host.binary, 'not on PATH');
     }
+
     // An earlier run's mise install is reused without starting mise again.
     const toolsRoot = yield* privateCacheDirectory(hostToolsRoot).pipe(
       orSetupFailure(host.id, 'host-tools-cache')
     );
     const installed = `${toolsRoot}/mise-data/installs/${host.binary}/${host.version}`;
+
     for (const candidate of [`${installed}/${host.binary}`, `${installed}/bin/${host.binary}`]) {
       // On Linux, mise's npm layout has a directory named after the tool next to `bin/`.
       const isFile = yield* fs.stat(candidate).pipe(
         Effect.map(info => info.type === 'File'),
         Effect.orElseSucceed(() => false)
       );
+
       if (isFile) {
         return { path: candidate, source: 'mise' as const };
       }
     }
+
     const mise = onParentPath('mise');
+
     if (!options.allowMise || mise === null) {
       return yield* binaryNotInstalled(
         host.id,
@@ -312,6 +326,7 @@ export const locateHostBinary = (
         mise === null ? 'not on PATH, and mise is not available to install it' : 'not on PATH'
       );
     }
+
     return yield* locateWithMise(host, mise, toolsRoot);
   });
 
@@ -330,6 +345,7 @@ const writeShim = (
 ): Effect.Effect<void, unknown> =>
   Effect.gen(function* () {
     const shim = `${directory}/${name}`;
+
     yield* fs.writeFileString(shim, `#!/bin/sh\nexec ${shellQuote(target)} "$@"\n`);
     yield* fs.chmod(shim, 0o755);
   });
@@ -359,9 +375,11 @@ export const linkHostBinary = (
             yield* locateHostBinary(host, { ...options, skipPath: true })
           )
         : first;
+
     if (options.enforceVersion && linked.version !== host.version) {
       return yield* versionMismatch(host.id, host.version, linked.version);
     }
+
     return linked;
   });
 
@@ -376,7 +394,9 @@ const linkLocated = (
       yield* writeShim(fs, layout.bin, host.binary, located.path);
       const head = new TextDecoder().decode((yield* fs.readFile(located.path)).slice(0, 2));
       const node = head === '#!' ? onParentPath('node') : null;
+
       if (node === null) return [];
+
       yield* writeShim(fs, layout.bin, 'node', node);
       return ['node'];
     }).pipe(orSetupFailure(host.id, 'host-shim'));
@@ -388,6 +408,7 @@ const linkLocated = (
       timeoutSeconds: 60,
     });
     const version = versionIn(reported.stdout) ?? versionIn(reported.stderr);
+
     if (reported.exitCode !== 0 || version === null) {
       return yield* binaryNotInstalled(
         host.id,
@@ -395,6 +416,7 @@ const linkLocated = (
         `\`${host.binary} --version\` exited ${reported.exitCode}: ${tail(reported.stderr || reported.stdout, 300)}`
       );
     }
+
     return { ...located, name: host.binary, version, interpreters };
   });
 
@@ -414,6 +436,7 @@ export type ReleaseFacts = typeof ReleaseFacts.Type;
 
 export const releaseArchiveName = (): string => {
   const arch = process.arch === 'arm64' ? 'aarch64' : 'x64';
+
   return `composio-${process.platform === 'darwin' ? 'darwin' : 'linux'}-${arch}.zip`;
 };
 
@@ -449,15 +472,19 @@ export const releaseFacts = (
     const directory = `${root}/release/${tag.replace(/[^0-9A-Za-z.-]+/g, '_')}`;
     const cached = `${directory}/facts.json`;
     const archiveName = releaseArchiveName();
+
     if (yield* fs.exists(cached)) {
       const facts = yield* Effect.option(
         Effect.flatMap(fs.readFileString(cached), Schema.decodeUnknownEffect(ReleaseFactsJson))
       );
+
       if (Option.isSome(facts) && facts.value.archiveName === archiveName) return facts.value;
     }
+
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
     const checksums = yield* Effect.flatMap(client.get(releaseAsset('checksums.txt')), r => r.text);
     const checksumLine = checksumLineFor(checksums, archiveName);
+
     if (checksumLine === null) {
       return yield* publishedSetupFailed(
         host,
@@ -466,14 +493,17 @@ export const releaseFacts = (
         tail(checksums, 300)
       );
     }
+
     const archive = new Uint8Array(
       yield* Effect.flatMap(client.get(releaseAsset(archiveName)), r => r.arrayBuffer)
     );
     const archiveSha256 = sha256Hex(archive);
+
     // The archive is unpacked in a directory of this call's own, removed when the call ends:
     // another process checking the same release shares no file with it.
     yield* fs.makeDirectory(directory, { recursive: true });
     const scratch = yield* fs.makeTempDirectoryScoped({ directory, prefix: 'checking-' });
+
     yield* fs.makeDirectory(`${scratch}/bundle`);
     yield* fs.writeFile(`${scratch}/${archiveName}`, archive);
     const unzip = yield* run({
@@ -483,7 +513,9 @@ export const releaseFacts = (
       cwd: scratch,
       timeout: '120 seconds',
     });
+
     if (unzip.exitCode !== 0) return yield* Effect.fail(`unzip failed: ${tail(unzip.stderr)}`);
+
     const binary = `${scratch}/bundle/${archiveName.replace(/\.zip$/, '')}/composio`;
     const facts: ReleaseFacts = {
       releaseTag: tag,
@@ -493,6 +525,7 @@ export const releaseFacts = (
       archiveMatchesChecksum: checksumLine.split(/\s+/)[0] === archiveSha256,
       binarySha256: sha256Hex(yield* fs.readFile(binary)),
     };
+
     // The facts take their cached name in one rename, so a reader finds the whole file or none.
     yield* fs.writeFileString(
       `${scratch}/facts.json`,
@@ -537,6 +570,7 @@ export const publishedInstallCommand = (condition: HostCondition): string => {
   const { installer, pluginOptOutEnv, releaseTag } = firstTaskConfig.cli;
   const shell =
     condition === 'no-plugin' || condition === 'no-skills' ? `${pluginOptOutEnv}=0 sh` : 'sh';
+
   return `curl -fsSL ${installer} | ${shell} -s -- ${releaseTag}`;
 };
 
@@ -563,7 +597,9 @@ export const selectOrg = (params: {
 }): Effect.Effect<string | null, HostError, Platform> =>
   Effect.gen(function* () {
     const { layout, host, composio } = params;
+
     if (composio.userKey === null) return null;
+
     const env = { ...baseEnvironment(layout, host.id), ...composioEnvironment(composio) };
     const listed = yield* runStep(host.id, 'composio-orgs-list', {
       command: 'composio',
@@ -574,6 +610,7 @@ export const selectOrg = (params: {
     });
     const json = listed.stdout.split('\n').find(line => line.trimStart().startsWith('[')) ?? '';
     const orgs = yield* Effect.option(Schema.decodeUnknownEffect(OrgList)(json));
+
     if (listed.exitCode !== 0 || Option.isNone(orgs)) {
       return yield* setupFailed(
         host.id,
@@ -582,7 +619,9 @@ export const selectOrg = (params: {
         tail(listed.stderr || listed.stdout, 300)
       );
     }
+
     const [only, ...others] = orgs.value;
+
     if (only === undefined || others.length > 0) {
       return yield* setupFailed(
         host.id,
@@ -590,6 +629,7 @@ export const selectOrg = (params: {
         `the user key belongs to ${orgs.value.length} organisations; the variant needs exactly one to choose without a person`
       );
     }
+
     const switched = yield* runStep(host.id, 'composio-orgs-switch', {
       command: 'composio',
       args: ['orgs', 'switch', '--org-id', only.id],
@@ -597,6 +637,7 @@ export const selectOrg = (params: {
       cwd: layout.work,
       timeoutSeconds: 60,
     });
+
     if (switched.exitCode !== 0) {
       return yield* setupFailed(
         host.id,
@@ -605,6 +646,7 @@ export const selectOrg = (params: {
         tail(switched.stderr || switched.stdout, 300)
       );
     }
+
     return only.id;
   });
 
@@ -621,6 +663,7 @@ export const installCli = (params: {
     const fs = yield* FileSystem.FileSystem;
     const { installer, pluginOptOutEnv, releaseTag } = firstTaskConfig.cli;
     const release = yield* releaseFacts(host.id, params.releaseCacheRoot);
+
     if (!release.archiveMatchesChecksum) {
       return yield* publishedSetupFailed(
         host.id,
@@ -628,6 +671,7 @@ export const installCli = (params: {
         `${release.archiveName} hashes to ${release.archiveSha256}, the release publishes ${release.checksumLine}`
       );
     }
+
     const script = yield* (yield* HttpClient.HttpClient)
       .pipe(HttpClient.filterStatusOk)
       .get(installer)
@@ -649,15 +693,18 @@ export const installCli = (params: {
       cwd: layout.work,
       timeoutSeconds: 600,
     });
+
     yield* fs
       .writeFileString(
         `${layout.logs}/composio-installer.log`,
         `${installed.stdout}\n--- stderr ---\n${installed.stderr}`
       )
       .pipe(orSetupFailure(host.id, 'installer-log'));
+
     if (installed.exitCode !== 0) {
       const output = tail(installed.stderr || installed.stdout);
       const printed = `${installed.stderr}\n${installed.stdout}`;
+
       // The installer downloads the release itself: when it could not reach it, the network failed, not the setup.
       return yield* INSTALLER_OFFLINE.test(printed)
         ? setupFailed(
@@ -680,6 +727,7 @@ export const installCli = (params: {
               output
             );
     }
+
     const binaryPath = `${layout.home}/.composio/composio`;
     const binarySha256 = yield* fs.readFile(binaryPath).pipe(
       Effect.map(sha256Hex),
@@ -692,6 +740,7 @@ export const installCli = (params: {
         )
       )
     );
+
     if (binarySha256 !== release.binarySha256) {
       return yield* publishedSetupFailed(
         host.id,
@@ -699,6 +748,7 @@ export const installCli = (params: {
         `the installed executable hashes to ${binarySha256}; ${release.archiveName} of the release holds ${release.binarySha256}`
       );
     }
+
     const env = {
       ...baseEnvironment(layout, host.id),
       ...composioEnvironment({ ...params.composio, userKey: null }),
@@ -708,6 +758,7 @@ export const installCli = (params: {
       entryPoint === null
         ? null
         : yield* fs.realPath(entryPoint).pipe(Effect.orElseSucceed(() => null));
+
     if (entryPoint !== `${layout.home}/.local/bin/composio` || resolved !== binaryPath) {
       return yield* publishedSetupFailed(
         host.id,
@@ -715,6 +766,7 @@ export const installCli = (params: {
         'composio on the variant PATH must resolve from ~/.local/bin/composio to the verified ~/.composio/composio'
       );
     }
+
     const reported = yield* runStep(host.id, 'composio-version', {
       command: entryPoint,
       args: ['--version'],
@@ -733,6 +785,7 @@ export const installCli = (params: {
       )
     );
     const version = versionIn(reported.stdout);
+
     if (reported.exitCode !== 0 || version === null) {
       return yield* publishedSetupFailed(
         host.id,
@@ -741,6 +794,7 @@ export const installCli = (params: {
         tail(reported.stderr || reported.stdout)
       );
     }
+
     if (`@composio/cli@${version}` !== releaseTag) {
       return yield* publishedSetupFailed(
         host.id,
@@ -749,6 +803,7 @@ export const installCli = (params: {
         tail(reported.stdout)
       );
     }
+
     if (optOut) {
       // Ensure no standalone Composio skill leaks into `no-plugin` or `no-skills` variants.
       for (const skillPath of [
@@ -758,6 +813,7 @@ export const installCli = (params: {
         yield* fs.remove(skillPath, { recursive: true, force: true }).pipe(Effect.ignore);
       }
     }
+
     return {
       releaseTag,
       version,

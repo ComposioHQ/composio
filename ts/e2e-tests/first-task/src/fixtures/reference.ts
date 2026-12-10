@@ -23,7 +23,9 @@ export type ReferenceState = 'stated' | 'not-stated' | 'unknown';
 
 export const referenceStateOf = (reference: Reference | undefined): ReferenceState => {
   const passages = reference?.independent?.passages ?? [];
+
   if (passages.some(passage => passage.status === 200 && !passage.found)) return 'not-stated';
+
   return passages.length > 0 && passages.every(passage => passage.status === 200 && passage.found)
     ? 'stated'
     : 'unknown';
@@ -34,8 +36,11 @@ export const referenceChange = (
   reference: Reference | undefined
 ): { readonly detail: string; readonly evidence: string } | null => {
   const independent = reference?.independent;
+
   if (independent === undefined || referenceStateOf(reference) !== 'not-stated') return null;
+
   const gone = independent.passages.filter(passage => passage.status === 200 && !passage.found);
+
   return {
     detail:
       'the official reference no longer states the requirement the expected verdicts rest on (' +
@@ -54,7 +59,9 @@ export const referenceArtifacts = (
   reference: Reference | undefined
 ): Readonly<Record<string, string>> => {
   if (reference === undefined) return {};
+
   const viaTools = reference.passages.filter(passage => !passage.found).map(passage => passage.id);
+
   return {
     referenceFetchedAt: reference.independent?.fetchedAt ?? reference.fetchedAt,
     referenceIndependent: referenceStateOf(reference),

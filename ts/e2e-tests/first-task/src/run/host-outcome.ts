@@ -38,6 +38,7 @@ export const setupFailedRow = (params: {
   const step = block.step ?? 'setup';
   const operation = setupOperationOf(step);
   const condition = variant.surface.kind === 'host' ? variant.surface.condition : 'no-plugin';
+
   return {
     ...notRunRow(variant, params.rowContext),
     status: 'failed',
@@ -98,8 +99,11 @@ export const firstCorrectAnswerWallMs = (
   verdict: CaseVerdict
 ): number | null => {
   const passing = verdict.turns.find(turn => turn.passed);
+
   if (passing === undefined || turnTimings === undefined) return null;
+
   const first = turnTimings.find(timing => timing.turn === 1);
   const last = turnTimings.find(timing => timing.turn === passing.turn);
+
   return first === undefined || last === undefined ? null : last.endedAtMs - first.startedAtMs;
 };

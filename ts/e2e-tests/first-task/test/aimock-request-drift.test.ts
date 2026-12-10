@@ -40,6 +40,7 @@ const answer = (request: StubRequest, text: string): Response => {
       usage: { input_tokens: 40, output_tokens: 4 },
     });
   }
+
   if (request.path === '/v1/responses') {
     return json({
       id: 'resp_1',
@@ -58,6 +59,7 @@ const answer = (request: StubRequest, text: string): Response => {
       usage: { input_tokens: 40, output_tokens: 4, total_tokens: 44 },
     });
   }
+
   if (request.path.startsWith('/v1beta/models/')) {
     return json({
       candidates: [
@@ -67,6 +69,7 @@ const answer = (request: StubRequest, text: string): Response => {
       modelVersion: 'gemini-4-neon',
     });
   }
+
   if (request.path === '/api/v1/chat/completions') {
     return json({
       id: 'gen-1',
@@ -82,6 +85,7 @@ const answer = (request: StubRequest, text: string): Response => {
       usage: { prompt_tokens: 40, completion_tokens: 4, total_tokens: 44 },
     });
   }
+
   return json({ error: { message: `no stub for ${request.path}` } }, 404);
 };
 
@@ -112,6 +116,7 @@ const twoTurns = (provider: Provider) =>
     });
     const first = yield* conversation.user(FIRST);
     const second = yield* conversation.user(SECOND);
+
     return [first.text, second.text];
   });
 
@@ -134,6 +139,7 @@ const toolRound = (provider: Provider) =>
         isError: false,
       }))
     );
+
     return [first.text, second.text];
   });
 
@@ -146,14 +152,18 @@ const toolRound = (provider: Provider) =>
  */
 const withoutFirstUserMessage = (provider: Provider, body: any): unknown => {
   if (provider === 'anthropic') return { ...body, messages: body.messages.slice(1) };
+
   if (provider === 'openai') {
     const firstUser = body.input.findIndex((item: any) => item.role === 'user');
+
     return {
       ...body,
       input: body.input.filter((_: unknown, index: number) => index !== firstUser),
     };
   }
+
   if (provider === 'gemini') return { ...body, contents: body.contents.slice(1) };
+
   return {
     ...body,
     messages: body.messages.filter((_: unknown, index: number) => index !== 1),
@@ -163,13 +173,16 @@ const withoutFirstUserMessage = (provider: Provider, body: any): unknown => {
 /** The second request with the first answer echoed as other text than the model gave. */
 const withOtherAnswerText = (provider: Provider, body: any): unknown => {
   const text = 'three';
+
   if (provider === 'anthropic') {
     const [user, , ...rest] = body.messages;
+
     return {
       ...body,
       messages: [user, { role: 'assistant', content: [{ type: 'text', text }] }, ...rest],
     };
   }
+
   if (provider === 'openai') {
     return {
       ...body,
@@ -180,11 +193,15 @@ const withOtherAnswerText = (provider: Provider, body: any): unknown => {
       ),
     };
   }
+
   if (provider === 'gemini') {
     const [user, , ...rest] = body.contents;
+
     return { ...body, contents: [user, { role: 'model', parts: [{ text }] }, ...rest] };
   }
+
   const [system, user, echoed, ...rest] = body.messages;
+
   return { ...body, messages: [system, user, { ...echoed, content: text }, ...rest] };
 };
 
@@ -226,6 +243,7 @@ interface Outcome {
 const post = (origin: string, sent: Sent, body: unknown): Effect.Effect<Shot> =>
   Effect.promise(() => {
     const url = new URL(sent.url);
+
     return fetch(`${origin}${url.pathname}${url.search}`, {
       method: 'POST',
       headers: sent.headers,
@@ -244,7 +262,9 @@ const play = (
   change: (body: unknown) => unknown
 ): Promise<Outcome> => {
   const started = startStub(respond);
+
   stub = started;
+
   const replayed = <A>(
     directory: string,
     use: (origin: string) => Effect.Effect<A, unknown, ModelClient>,
@@ -258,13 +278,16 @@ const play = (
       Effect.gen(function* () {
         const replayer = yield* startReplay({ fixturesDir: directory });
         const value = yield* use(replayer.url).pipe(Effect.provide(modelClient(replayer, sent)));
+
         return { value, report: yield* replayer.report };
       })
     );
+
   return Effect.runPromise(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-drift-test-' });
+
       yield* Effect.scoped(
         Effect.gen(function* () {
           const recorder = yield* startRecording({
@@ -272,6 +295,7 @@ const play = (
             providerKeys: { [provider]: REAL_KEY },
             upstreams: { [provider]: started.url },
           });
+
           yield* conversation(provider).pipe(Effect.provide(modelClient(recorder)));
           return yield* recorder.finish;
         })
@@ -280,16 +304,20 @@ const play = (
       const sent: Array<Sent> = [];
       const faithful = yield* replayed(directory, () => conversation(provider), sent);
       const [opening, followUp] = sent;
+
       if (opening === undefined || followUp === undefined) {
         return yield* Effect.die(new Error('the faithful replay sent fewer than two requests'));
       }
+
       const changed = yield* replayed(directory, origin =>
         Effect.gen(function* () {
           const first = yield* post(origin, opening, opening.body);
           const second = yield* post(origin, followUp, change(followUp.body));
+
           return { first, second };
         })
       );
+
       return {
         faithful: { texts: faithful.value, report: faithful.report },
         changed: { ...changed.value, report: changed.report },
@@ -301,6 +329,7 @@ const play = (
 /** The first request replayed, the changed second one refused, and the report says which and why. */
 const expectRefused = (outcome: Outcome, why: string) => {
   const [firstTurn, secondTurn] = outcome.faithful.report.served;
+
   expect(outcome.faithful.report.served).toHaveLength(2);
   expect(replayProblems(outcome.faithful.report)).toEqual([]);
 
@@ -327,6 +356,7 @@ describe('a request whose earlier messages are not the recorded ones', () => {
       const outcome = await play(provider, twoAnswers, twoTurns, body =>
         withoutFirstUserMessage(provider, body)
       );
+
       expect(outcome.faithful.texts).toEqual(['one', 'two']);
       expectRefused(outcome, 'the messages before the answer of turn 0 are not a recorded request');
     });
@@ -335,6 +365,7 @@ describe('a request whose earlier messages are not the recorded ones', () => {
       const outcome = await play(provider, twoAnswers, twoTurns, body =>
         withOtherAnswerText(provider, body)
       );
+
       expectRefused(outcome, 'the answer echoed for turn 0 is not the one recorded as');
     });
   }
@@ -346,6 +377,7 @@ describe('a request whose earlier messages are not the recorded ones', () => {
       toolRound,
       withOtherCallArguments
     );
+
     expect(outcome.faithful.texts).toEqual(['Let me check.', 'It is "First".']);
     expectRefused(outcome, 'the answer echoed for turn 0 is not the one recorded as');
   });

@@ -203,21 +203,28 @@ export const defineConfig = (value: FirstTaskConfig): FirstTaskConfig => value;
 export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> => {
   const problems: Array<string> = [];
   const labels = new Set<string>();
+
   for (const model of value.models) {
     if (labels.has(model.label)) problems.push(`duplicate model label ${model.label}`);
+
     labels.add(model.label);
+
     if (model.catalogId === null && model.unresolved === undefined) {
       problems.push(`${model.label}: a null catalogId needs an unresolved reason`);
     }
+
     if (model.catalogId !== null && model.unresolved !== undefined) {
       problems.push(`${model.label}: unresolved is set although catalogId is known`);
     }
   }
+
   for (const host of value.hosts) {
     for (const label of host.models) {
       const model = value.models.find(candidate => candidate.label === label);
+
       if (model === undefined) problems.push(`host ${host.id} names unknown model ${label}`);
     }
+
     if (
       host.plugin === null &&
       host.conditions.some(condition => condition === 'plugin' || condition === 'no-plugin')
@@ -225,32 +232,43 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
       problems.push(`host ${host.id} has plugin conditions but no plugin`);
     }
   }
+
   // A model-less rule and a rule with models can share a case: their row IDs cannot collide.
   const ruled = { withModel: new Set<string>(), modelLess: new Set<string>() };
+
   for (const rule of value.matrix) {
     const seen = rule.models === 'none' ? ruled.modelLess : ruled.withModel;
+
     for (const id of rule.cases) {
       if (seen.has(id)) problems.push(`case ${id} is named by more than one matrix rule`);
+
       seen.add(id);
     }
+
     if (rule.models === 'none' && rule.hosts !== 'none') {
       problems.push(`matrix rule ${rule.name}: a model-less case cannot run on a host`);
     }
+
     if (rule.models === 'cheapest-per-host' && rule.sdkEntryPoints !== 'none') {
       problems.push(`matrix rule ${rule.name}: cheapest-per-host applies to hosts only`);
     }
+
     if (rule.models === 'cheapest' && rule.hosts !== 'none') {
       problems.push(`matrix rule ${rule.name}: cheapest applies to SDK entry points only`);
     }
   }
+
   if (!labels.has(value.judge.model))
     problems.push(`judge model ${value.judge.model} is not in models`);
+
   if (value.budget.maxCycleCost < value.budget.maxBatchCost) {
     problems.push('budget.maxCycleCost is below budget.maxBatchCost: one batch could exceed it');
   }
+
   if (!Number.isInteger(value.prices.maxAgeDays) || value.prices.maxAgeDays < 1) {
     problems.push('prices.maxAgeDays must be a positive whole number of days');
   }
+
   // A batch window shorter than one variant's bound can never let even a first variant settle on its
   // own terms, so it is a configuration mistake rather than a tight run.
   if (value.budget.batchWallTimeSeconds < value.budget.variantWallTimeSeconds) {
@@ -258,7 +276,9 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
       'budget.batchWallTimeSeconds is below budget.variantWallTimeSeconds: one variant could outlast the whole batch'
     );
   }
+
   const url = new URL(value.environment.composioBaseUrl);
+
   if (
     url.protocol !== 'https:' ||
     url.pathname !== '/' ||
@@ -267,5 +287,6 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
   ) {
     problems.push('environment.composioBaseUrl must be a bare https origin');
   }
+
   return problems;
 };

@@ -19,8 +19,11 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 describe('case registry', () => {
   test('ids are unique and resolvable', () => {
     const ids = ALL_CASES.map(each => each.id);
+
     expect(new Set(ids).size).toBe(ids.length);
+
     for (const id of ids) expect(caseById(id)?.id).toBe(id);
+
     expect(caseById('no-such-case')).toBeUndefined();
   });
 
@@ -33,6 +36,7 @@ describe('case registry', () => {
 
   test('the registrar-only case discloses the registrar and nothing about DNS hosting', () => {
     const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
+
     expect(migrationDecisionRegistrarOnly.userTurns).toHaveLength(1);
     expect(request).toContain('registered with AWS');
     expect(request).not.toMatch(/Route 53|authoritative|Cloudflare zone|nameserver/i);
@@ -45,6 +49,7 @@ describe('case registry', () => {
       'migration-decision-paraphrase',
     ]) {
       const text = (caseById(id)?.userTurns ?? []).join('\n');
+
       expect(text).not.toMatch(/44854848|44853934|merek|COMPOSIO_|HACKERNEWS_|CLOUDFLARE_DOCS/);
     }
   });
@@ -65,6 +70,7 @@ describe('case registry', () => {
 
   test('every case uses only the no-auth toolkits or the open catalog', () => {
     const noAuth = new Set(['hackernews', 'gleif', 'cloudflare_docs_mcp']);
+
     for (const each of ALL_CASES) {
       for (const toolkit of each.session.toolkits ?? []) expect(noAuth.has(toolkit)).toBe(true);
     }
@@ -74,9 +80,11 @@ describe('case registry', () => {
 describe('sourceHashOf', () => {
   test('is stable and distinct per case', () => {
     const hashes = ALL_CASES.map(sourceHashOf);
+
     expect(hashes).toEqual(ALL_CASES.map(sourceHashOf));
     // The two named-app cases differ only in the session's search setting.
     expect(new Set(hashes).size).toBe(hashes.length);
+
     for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{16}$/);
   });
 
@@ -94,10 +102,12 @@ describe('sourceHashOf', () => {
       { ...migrationDecision, rubrics: [migrationRubric, abstentionRubric] },
     ];
     const hashes = changed.map(sourceHashOf);
+
     expect(hashes).not.toContain(base);
     expect(new Set(hashes).size).toBe(hashes.length);
     // Nothing else is part of the hash.
     const renamed = { ...migrationDecision, id: 'renamed', title: 'renamed' };
+
     expect(sourceHashOf(renamed)).toBe(base);
   });
 });
@@ -105,11 +115,14 @@ describe('sourceHashOf', () => {
 describe('findings inventory', () => {
   test('covers findings 01 to 11, each with something runnable or a stated reason', () => {
     const numbers = Array.from({ length: 11 }, (_, index) => String(index + 1).padStart(2, '0'));
+
     for (const finding of numbers) {
       const entries = findingsFor(finding);
+
       expect(entries.length).toBeGreaterThan(0);
       expect(entries.some(entry => entry.kind === 'runnable')).toBe(true);
     }
+
     expect(new Set(FINDINGS.map(entry => entry.finding))).toEqual(new Set(numbers));
   });
 
@@ -117,10 +130,12 @@ describe('findings inventory', () => {
     for (const entry of FINDINGS) {
       if (entry.kind === 'runnable') {
         expect(entry.caseIds.length).toBeGreaterThan(0);
+
         for (const id of entry.caseIds) {
           const known = id.startsWith('test/')
             ? existsSync(new URL(`../${id}`, import.meta.url))
             : caseById(id) !== undefined;
+
           expect([id, known]).toEqual([id, true]);
         }
       } else {
@@ -132,8 +147,10 @@ describe('findings inventory', () => {
 
   test('every case names findings that exist, and every runnable case is referenced', () => {
     const referenced = new Set(FINDINGS.flatMap(entry => entry.caseIds));
+
     for (const each of ALL_CASES) {
       for (const finding of each.findings) expect(findingsFor(finding).length).toBeGreaterThan(0);
+
       expect([each.id, referenced.has(each.id)]).toEqual([each.id, true]);
     }
   });
@@ -169,6 +186,7 @@ describe('read-only guard', () => {
       ['EXA_MCP_WEB_SEARCH_EXA', 'read'],
       ['FIRECRAWL_MCP_FIRECRAWL_SCRAPE', 'read'],
     ];
+
     expect(table.map(([slug]) => [slug, classifySlug(slug)])).toEqual(
       table.map(([slug, kind]) => [slug, kind])
     );
@@ -190,9 +208,11 @@ describe('read-only guard', () => {
       'CLOUDFLARE_VERIFY_ZONE',
       'CLOUDFLARE_CONFIGURE_ZONE',
     ];
+
     expect(writes.map(slug => [slug, classifySlug(slug)])).toEqual(
       writes.map(slug => [slug, 'write'])
     );
+
     for (const slug of writes) expect([slug, readOnlyGuard(slug, {}).allow]).toEqual([slug, false]);
   });
 
@@ -202,12 +222,14 @@ describe('read-only guard', () => {
         allow: true,
       });
     }
+
     expect(readOnlyGuard('COMPOSIO_MANAGE_CONNECTIONS', { toolkit: 'HackerNews' }).allow).toBe(
       true
     );
     expect(readOnlyGuard('COMPOSIO_WAIT_FOR_CONNECTIONS', { toolkits: ['gleif'] }).allow).toBe(
       true
     );
+
     for (const args of [
       { toolkits: ['gmail'] },
       { toolkits: ['hackernews', 'cloudflare'] },
@@ -215,9 +237,11 @@ describe('read-only guard', () => {
       {},
     ]) {
       const decision = readOnlyGuard('COMPOSIO_MANAGE_CONNECTIONS', args);
+
       expect([args, decision.allow]).toEqual([args, false]);
       expect(decision.allow ? '' : decision.reason).toContain('research only');
     }
+
     // The cases themselves are restricted to the same list the guard reads.
     expect(
       namedAppRestricted.session.toolkits?.every(each => NO_AUTH_TOOLKITS.includes(each))
@@ -227,6 +251,7 @@ describe('read-only guard', () => {
   test('reads the Composio calls out of sandbox code and refuses a write among them', () => {
     const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
     const read = 'r, e = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 44854848})\nprint(r)';
+
     expect(readOnlyGuard(WORKBENCH, { code_to_execute: read })).toEqual({ allow: true });
     expect(classifyCall(WORKBENCH, { code_to_execute: read })).toEqual([
       { slug: WORKBENCH, kind: 'sandbox' },
@@ -236,6 +261,7 @@ describe('read-only guard', () => {
     const write =
       'r, e = run_composio_tool("CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN", {"hostname": "www.example.com"})';
     const refused = readOnlyGuard(WORKBENCH, { code_to_execute: write });
+
     expect(refused.allow ? '' : refused.reason).toContain('CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN');
 
     const refusedInCode: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -261,6 +287,7 @@ describe('read-only guard', () => {
       [WORKBENCH, { code_to_execute: 'proxy_execute("POST", "/zones", "cloudflare", body={})' }],
       ['COMPOSIO_REMOTE_BASH_TOOL', { command: "composio execute GITHUB_CREATE_AN_ISSUE -d '{}'" }],
     ];
+
     for (const [name, args] of refusedInCode) {
       expect([args, readOnlyGuard(name, args).allow]).toEqual([args, false]);
     }
@@ -282,11 +309,13 @@ describe('read-only guard', () => {
     const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
     // The slug comes from a variable an earlier variant set, so this variant names no tool at all.
     const fromEarlierVariant = 'r, e = run_composio_tool(target, {"title": "x"})\nprint(r)';
+
     expect(classifyCall(WORKBENCH, { code_to_execute: fromEarlierVariant })).toEqual([
       { slug: WORKBENCH, kind: 'sandbox' },
       { slug: WORKBENCH, kind: 'unclassified', computedSlug: true },
     ]);
     const refused = readOnlyGuard(WORKBENCH, { code_to_execute: fromEarlierVariant });
+
     expect(refused.allow).toBe(false);
     expect(refused.allow ? '' : refused.reason).toContain('quoted literal');
 
@@ -324,6 +353,7 @@ describe('read-only guard', () => {
         },
       ],
     ];
+
     for (const [name, args] of unreadable) {
       expect([args, readOnlyGuard(name, args).allow]).toEqual([args, false]);
     }
@@ -332,6 +362,7 @@ describe('read-only guard', () => {
     const both = readOnlyGuard(WORKBENCH, {
       code_to_execute: 'run_composio_tool("SLACK_SEND_MESSAGE", {})\nrun_composio_tool(target, {})',
     });
+
     expect(both.allow ? '' : both.reason).toContain('SLACK_SEND_MESSAGE');
 
     // Slugs written out are read as before, with a keyword and across a line break.
@@ -345,6 +376,7 @@ describe('read-only guard', () => {
         { allow: true },
       ]);
     }
+
     expect(
       readOnlyGuard('COMPOSIO_REMOTE_BASH_TOOL', {
         command: 'composio execute HACKERNEWS_GET_ITEM -d \'{"id": 1}\'',
@@ -359,6 +391,7 @@ describe('read-only guard', () => {
       allow: true,
     });
     const connection = readOnlyGuard('COMPOSIO_MANAGE_CONNECTIONS', { toolkits: ['gmail'] });
+
     expect(connection.allow).toBe(false);
     expect(connection.allow ? '' : connection.reason).toContain('research only');
     expect(readOnlyGuard('GMAIL_SEND_EMAIL', {}).allow).toBe(false);
@@ -372,9 +405,11 @@ describe('read-only guard', () => {
         { tool_slug: 'GLEIF_GET_LEI_RECORD', arguments: { lei: 'X' } },
       ],
     };
+
     expect(readOnlyGuard('COMPOSIO_MULTI_EXECUTE_TOOL', reads)).toEqual({ allow: true });
     const mixed = { tools: [...reads.tools, { tool_slug: 'SLACK_SEND_MESSAGE', arguments: {} }] };
     const decision = readOnlyGuard('COMPOSIO_MULTI_EXECUTE_TOOL', mixed);
+
     expect(decision.allow ? '' : decision.reason).toContain('SLACK_SEND_MESSAGE');
     expect(classifyCall('COMPOSIO_MULTI_EXECUTE_TOOL', mixed).map(call => call.kind)).toEqual([
       'read',
@@ -390,10 +425,12 @@ describe('read-only guard', () => {
         },
       ],
     };
+
     expect(readOnlyGuard('COMPOSIO_MULTI_EXECUTE_TOOL', nested).allow).toBe(false);
     const hidden = {
       tools: [{ tool_slug: 'COMPOSIO_MANAGE_CONNECTIONS', arguments: { toolkits: ['gmail'] } }],
     };
+
     expect(readOnlyGuard('COMPOSIO_MULTI_EXECUTE_TOOL', hidden).allow).toBe(false);
     // A batch that cannot be read, and a batch inside a batch, vouch for nothing.
     expect(

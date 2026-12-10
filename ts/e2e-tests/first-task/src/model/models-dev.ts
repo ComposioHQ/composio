@@ -35,7 +35,9 @@ const snapshot: ModelsDevSnapshot = modelsDevSnapshot;
 
 export const priceFromModelsDev = (catalogId: string): ModelPrice | null => {
   const entry = snapshot.models[catalogId];
+
   if (entry === undefined) return null;
+
   return {
     input: entry.input,
     output: entry.output,
@@ -56,20 +58,26 @@ export const syncModelsDevPrices = (
   Effect.tryPromise({
     try: async () => {
       const response = await fetch(url);
+
       if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+
       const catalog = (await response.json()) as Record<
         string,
         { models?: Record<string, { cost?: { input?: number; output?: number } }> }
       >;
       const updated: Record<string, ModelsDevPriceEntry> = {};
+
       for (const model of models) {
         if (model.catalogId === null) continue;
+
         const providerKey = MODELS_DEV_PROVIDER[model.provider];
         const cost = catalog[providerKey]?.models?.[model.catalogId]?.cost;
+
         if (typeof cost?.input === 'number' && typeof cost?.output === 'number') {
           updated[model.catalogId] = { input: cost.input, output: cost.output };
         } else if (snapshot.models[model.catalogId] !== undefined) {
           const carried = snapshot.models[model.catalogId]!;
+
           updated[model.catalogId] = {
             input: carried.input,
             output: carried.output,
@@ -77,11 +85,13 @@ export const syncModelsDevPrices = (
           };
         }
       }
+
       const next: ModelsDevSnapshot = {
         source: url,
         checkedOn: new Date().toISOString().slice(0, 10),
         models: updated,
       };
+
       writeFileSync(outPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
       return next;
     },

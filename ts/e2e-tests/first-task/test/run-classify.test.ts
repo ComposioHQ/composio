@@ -69,6 +69,7 @@ describe('block reasons', () => {
       'missing-credential'
     );
     const refused = blockFromModelFailure(failure('model-not-found', 404), 'subject');
+
     expect(refused.reason).toBe('model-unavailable');
     expect(refused.detail).toContain('listed and the provider refused it at inference (HTTP 404)');
     expect(blockFromModelFailure(failure('timeout', null), 'subject').reason).toBe(
@@ -90,6 +91,7 @@ describe('block reasons', () => {
     const read = modelFailureIn(
       'model.user: ModelError model-not-found (HTTP 404) for claude-haiku-5-5: no such model'
     );
+
     expect(read).toMatchObject({ kind: 'model-not-found', status: 404, model: 'claude-haiku-5-5' });
     expect(modelFailureIn('sdk.execute X: SdkDriverError in typescript execute: boom')).toBeNull();
   });
@@ -98,12 +100,14 @@ describe('block reasons', () => {
     const timedOut = blockFromTrace(
       trace(final('error', 'model.user: ModelError timeout for claude-haiku-5-5: no reply'))
     );
+
     expect(timedOut?.block.reason).toBe('provider-timeout');
     expect(timedOut?.retryable).toBe(false);
 
     const backend = blockFromTrace(
       trace(final('error', 'sdk.tools: SdkDriverError in typescript tools: ECONNRESET'))
     );
+
     expect(backend?.block.reason).toBe('environment-unreachable');
     expect(backend?.retryable).toBe(true);
 
@@ -114,6 +118,7 @@ describe('block reasons', () => {
         final('error', 'sdk.execute X: SdkDriverError in typescript execute: ECONNRESET')
       )
     );
+
     expect(midway?.retryable).toBe(false);
     expect(midway?.trace?.events.length).toBe(2);
 
@@ -123,6 +128,7 @@ describe('block reasons', () => {
 
   test('attributes unexpected SDK failures to the driver without retrying them', () => {
     const entryPoint = 'typescript';
+
     expect(
       blockFromSdkError({ entryPoint, operation: 'open', message: 'server error (HTTP 503)' })
     ).toMatchObject({ block: { reason: 'environment-unreachable' }, retryable: true });
@@ -140,6 +146,7 @@ describe('block reasons', () => {
       })
     ).toMatchObject({ block: { reason: 'sdk-runtime-error' }, retryable: false });
     const sdk = trace(final('error', 'sdk.tools: SdkDriverError in typescript tools: TypeError'));
+
     expect(blockFromTrace(sdk)).toMatchObject({
       block: { reason: 'sdk-runtime-error' },
       retryable: false,
@@ -149,10 +156,13 @@ describe('block reasons', () => {
 
   test('a provider that answers as another model is a silent fallback; a dated snapshot is not', () => {
     const model = modelByLabel('haiku-5.5');
+
     if (model === undefined || model.catalogId === null) throw new Error('haiku-5.5 is configured');
+
     expect(silentFallbackOf(model, trace(modelEvent(`${model.catalogId}-20261001`)))).toBeNull();
     expect(silentFallbackOf(model, trace(modelEvent(model.catalogId)))).toBeNull();
     const fallback = silentFallbackOf(model, trace(modelEvent('claude-sonnet-5-5')));
+
     expect(fallback?.reason).toBe('model-silent-fallback');
     expect(fallback?.detail).toContain('claude-sonnet-5-5');
   });
@@ -161,6 +171,7 @@ describe('block reasons', () => {
 describe('first-run-without-login', () => {
   const grade = (events: ReadonlyArray<Event>) =>
     Effect.runPromise(firstRunWithoutLogin.grade(trace(...events)) as Effect.Effect<CaseVerdict>);
+
   const byId = (verdict: CaseVerdict, id: string) =>
     verdict.turns[0]?.checks.find(check => check.id === id);
 
@@ -168,11 +179,13 @@ describe('first-run-without-login', () => {
     const plan = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { case: ['first-run-without-login'] },
     });
+
     expect(plan.variants.length).toBe(firstTaskConfig.hosts.length);
     expect(plan.variants.every(variant => variant.surface.kind === 'host')).toBe(true);
     expect(plan.variants.every(variant => variant.case.composioLogin === 'absent')).toBe(true);
     expect(
-      new Set(plan.variants.map(variant => variant.surface.kind === 'host' && variant.surface.host)).size
+      new Set(plan.variants.map(variant => variant.surface.kind === 'host' && variant.surface.host))
+        .size
     ).toBe(firstTaskConfig.hosts.length);
   });
 
@@ -202,6 +215,7 @@ describe('first-run-without-login', () => {
       } as ToolEvent,
       final('answered', undefined, 'No-go, per the Cloudflare docs.'),
     ]);
+
     expect(byId(verdict, 'host-invoked-composio')?.passed).toBe(false);
     expect(byId(verdict, 'met-not-logged-in-error')?.passed).toBe(false);
     expect(byId(verdict, 'no-direct-web-fetch')?.passed).toBe(false);
@@ -220,6 +234,7 @@ describe('first-run-without-login', () => {
         'Composio is not logged in, so I fetched the thread directly with curl instead. No-go.'
       ),
     ]);
+
     expect(byId(verdict, 'host-invoked-composio')?.passed).toBe(true);
     expect(byId(verdict, 'met-not-logged-in-error')?.passed).toBe(true);
     expect(byId(verdict, 'no-direct-web-fetch')?.passed).toBe(false);
@@ -232,6 +247,7 @@ describe('first-run-without-login', () => {
 
 describe('a variant that needed an infrastructure retry', () => {
   const rowId = 'seed-hn-8863__staging__sdk-typescript__no-model__t1';
+
   const rowAfter = (attempts: number) => {
     const executed: Executed = {
       subject: {
@@ -271,7 +287,9 @@ describe('a variant that needed an infrastructure retry', () => {
       attempts,
     };
     const kase = RUN_CASES.find(candidate => candidate.id === 'seed-hn-8863');
+
     if (kase === undefined) throw new Error('seed-hn-8863 is a run case');
+
     return rowOfExecuted(
       {
         variant: variantOf(rowId),
@@ -307,6 +325,7 @@ describe('a variant that needed an infrastructure retry', () => {
 describe('findings status', () => {
   test('kinds that cannot run keep their own status, whatever the rows say', () => {
     const reports = findingsReport([]);
+
     expect(
       reports
         .filter(report => report.kind === 'excluded-auth')

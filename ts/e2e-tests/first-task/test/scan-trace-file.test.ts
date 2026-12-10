@@ -29,7 +29,9 @@ const filler = (length: number): string => 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7'.repeat(
 
 describe('writeTraceFile', () => {
   test('writes a trace whose tool output dumps request headers, with the values redacted', async () => {
-    if (variant === undefined || kase === undefined) throw new Error('no pi variant for cli-identity');
+    if (variant === undefined || kase === undefined)
+      throw new Error('no pi variant for cli-identity');
+
     const key = 'ua' + 'k_' + filler(20);
     const cookie = filler(24);
     // `grep` over the bundled CLI: a JS string literal with written \n line breaks.
@@ -75,6 +77,7 @@ describe('writeTraceFile', () => {
       aimockVersion: 'test',
       progress: () => undefined,
     };
+
     try {
       const written = await Effect.runPromise(
         writeTraceFile({
@@ -86,6 +89,7 @@ describe('writeTraceFile', () => {
           verdict: null,
         }).pipe(Effect.provide(BunServices.layer))
       );
+
       expect(Result.isSuccess(written) ? written.success : written.failure).toBe(
         `traces/${variant.rowId}.json`
       );
@@ -93,6 +97,7 @@ describe('writeTraceFile', () => {
         join(resultsRoot, context.batchId, 'traces', `${variant.rowId}.json`),
         'utf8'
       );
+
       expect(text).not.toContain(key);
       expect(text).not.toContain(cookie);
       expect(text).toContain('< date: Fri, 04 Dec 2026');

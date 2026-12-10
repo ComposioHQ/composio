@@ -30,6 +30,7 @@ export const classifyContext: ClassifyContext = {
 
 const published = (id: SdkEntryPointId) => {
   const artifact = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === id)?.artifact;
+
   return artifact?.kind === 'published'
     ? { package: artifact.package, version: artifact.version }
     : null;
@@ -59,6 +60,7 @@ export const runTarget: RunTarget = {
 
 const fromEnv = (name: string): string | null => {
   const value = process.env[name];
+
   return value === undefined || value === '' ? null : value;
 };
 
@@ -76,6 +78,7 @@ export const EndpointsFromEnv: Layer.Layer<Endpoints> = Layer.succeed(
     providerCredential: provider => {
       const name = firstTaskConfig.providers[provider].credentialEnv;
       const value = fromEnv(name);
+
       return value === null
         ? Effect.fail(
             new ModelError({
@@ -90,6 +93,7 @@ export const EndpointsFromEnv: Layer.Layer<Endpoints> = Layer.succeed(
     composioProjectKey: Effect.suspend(() => {
       const name = firstTaskConfig.environment.projectKeyEnv;
       const value = fromEnv(name);
+
       return value === null
         ? Effect.fail(
             new SdkDriverError({
@@ -103,6 +107,7 @@ export const EndpointsFromEnv: Layer.Layer<Endpoints> = Layer.succeed(
     composioUserKey: Effect.suspend(() => {
       const name = firstTaskConfig.environment.userKeyEnv;
       const value = fromEnv(name);
+
       return value === null
         ? Effect.fail(
             new HostError({
@@ -120,6 +125,7 @@ export const EndpointsFromEnv: Layer.Layer<Endpoints> = Layer.succeed(
 export const examplePaths = Effect.gen(function* () {
   const path = yield* Path.Path;
   const packageRoot = path.resolve(import.meta.dirname, '..');
+
   return {
     lock: path.join(packageRoot, 'examples', 'inventory.lock.json'),
     coverage: path.join(packageRoot, 'examples', 'coverage.md'),
@@ -199,10 +205,12 @@ export const runSuiteExamples = (
       maxCostUsd: limits.maxCostUsd ?? firstTaskConfig.budget.maxBatchCost,
     });
     const rowsFile = path.join(files.results, batchId, 'rows.jsonl');
+
     yield* writeExampleRows(rowsFile, rows);
     const checked =
       only === undefined || only.includes(STATIC_GROUP)
         ? yield* typecheckPublished(loaded.inventory, { target: runTarget, cacheDir })
         : null;
+
     return { rows, batchId, repoSha, ranAt, rowsFile, checked };
   });

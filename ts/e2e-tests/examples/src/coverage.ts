@@ -51,6 +51,7 @@ export const summarize = (
   results: rows.map(row => {
     const turn = row.turns[0];
     const failed = turn?.checks.find(item => !item.passed && item.diagnostic !== true);
+
     return {
       caseId: row.case.id,
       model: row.model?.label ?? null,
@@ -86,6 +87,7 @@ export const mergeSummaries = (previous: RunSummary | null, next: RunSummary): R
       !((result.model ?? null) === null && perModel.has(result.caseId))
   );
   const checked = next.static ?? previous?.static;
+
   return {
     ...next,
     results: [...kept, ...next.results].sort((a, b) =>
@@ -109,8 +111,11 @@ const table = (
 
 const where = (entry: Entry): string => {
   const first = entry.locations[0];
+
   if (first === undefined) return entry.id;
+
   const more = entry.locations.length - 1;
+
   return `${first.path}:${first.line}${more > 0 ? ` (+${more} more)` : ''}`;
 };
 
@@ -142,15 +147,21 @@ export const renderCoverage = (input: {
 }): string => {
   const { inventory, summary } = input;
   const entries = inventory.entries;
+
   const resultsOf = (caseId: string | null): ReadonlyArray<Result> =>
     (summary?.results ?? []).filter(result => result.caseId === caseId);
+
   const count = (predicate: (entry: Entry) => boolean): number => entries.filter(predicate).length;
+
   const own = (entry: Entry): boolean =>
     entry.coverage.static.some(name => name.startsWith('first-task:'));
+
   const statuses = (summary?.results ?? []).map(result => result.status);
   const checked = summary?.static ?? null;
   const checkedById = new Map((checked?.results ?? []).map(result => [result.id, result]));
+
   const tallyStatus = (status: string): number => statuses.filter(value => value === status).length;
+
   const out: Array<string> = [];
 
   out.push('# Published examples: coverage', '');
@@ -198,6 +209,7 @@ export const renderCoverage = (input: {
     ),
     ''
   );
+
   if (summary === null) {
     out.push('No run has been recorded yet.', '');
   } else {
@@ -224,6 +236,7 @@ export const renderCoverage = (input: {
 
   out.push('## Classification by live coverage (distinct snippets)', '');
   const lives = LIVE_STATUSES;
+
   out.push(
     table(
       ['Classification', 'Total', ...lives],
@@ -254,6 +267,7 @@ export const renderCoverage = (input: {
     .join(', ');
   const named =
     manifest.programFiles - manifest.importedModules - manifest.entrypointsWithoutEntry.length;
+
   out.push('## Example programs and examples-manifest.json', '');
   out.push(
     `The manifest lists ${manifest.entries} entrypoints (${tiers}). It counts programs a harness starts; ` +
@@ -267,6 +281,7 @@ export const renderCoverage = (input: {
     ''
   );
   out.push(...manifest.entrypointsWithoutEntry.map(file => `- ${file}`), '');
+
   if (manifest.missingFiles.length > 0) {
     out.push(
       'Manifest entries whose file is missing:',
@@ -278,6 +293,7 @@ export const renderCoverage = (input: {
 
   out.push('## Static checks (distinct snippets)', '');
   const checkNames = [...new Set(entries.flatMap(entry => entry.coverage.static))].sort();
+
   out.push(
     table(
       ['Check', 'Snippets', 'Run by'],
@@ -292,6 +308,7 @@ export const renderCoverage = (input: {
 
   out.push('## Published-dependency type-check', '');
   const covered = entries.filter(isTypechecked);
+
   if (checked === null) {
     out.push(
       `${covered.length} snippets are covered. No type-check has been recorded yet: ` +
@@ -301,9 +318,11 @@ export const renderCoverage = (input: {
   } else {
     const current = covered.flatMap(entry => {
       const result = checkedById.get(entry.id);
+
       return result === undefined ? [] : [{ entry, result }];
     });
     const failed = current.filter(item => item.result.status === 'failed');
+
     out.push(
       `Last run ${checked.ranAt}: ${current.length} of ${covered.length} covered snippets checked, ` +
         `${current.length - failed.length} clean, ${failed.length} failing; ` +
@@ -312,6 +331,7 @@ export const renderCoverage = (input: {
       ''
     );
     const steps = ['install', 'tsc', 'py_compile', 'mypy'] as const;
+
     out.push(
       table(
         ['Failing step', 'Snippets', 'of which the page marks @noErrors'],
@@ -324,12 +344,14 @@ export const renderCoverage = (input: {
       ''
     );
     out.push('### Failing snippets', '');
+
     for (const { entry, result } of failed) {
       out.push(
         `- ${where(entry)} [${entry.language}, ${entry.classification}] ${result.failedCheck}${result.suppressed ? ' (@noErrors)' : ''}: ` +
           `${cell(result.detail)}. Reproduce: ${result.reproduce}`
       );
     }
+
     out.push('');
   }
 
@@ -337,6 +359,7 @@ export const renderCoverage = (input: {
   const executed = entries.filter(
     entry => entry.coverage.live === 'executed' && entry.classification !== 'shell-cli'
   );
+
   out.push(
     table(
       ['Example', 'Source', 'Model', 'Expected', 'Last result'],
@@ -348,6 +371,7 @@ export const renderCoverage = (input: {
             ? `offline.${entry.id}`
             : (entry.coverage.detail ?? entry.id));
         const ran = resultsOf(caseIdOf(entry));
+
         return ran.length === 0
           ? [[name, where(entry), '', entry.expected, 'not run']]
           : ran.map(result => [
@@ -364,6 +388,7 @@ export const renderCoverage = (input: {
 
   out.push('## Documented composio commands', '');
   const cli = entries.filter(entry => entry.classification === 'shell-cli');
+
   out.push(
     table(
       ['Source', 'Live coverage', 'Last result'],
@@ -373,6 +398,7 @@ export const renderCoverage = (input: {
           entry.coverage.detail === null || entry.coverage.live === 'executed'
             ? ''
             : `: ${entry.coverage.detail}`;
+
         return [
           where(entry),
           `${entry.coverage.live}${detail}`,
@@ -389,20 +415,24 @@ export const renderCoverage = (input: {
 
   out.push('## Runnable, not yet covered', '');
   const uncovered = entries.filter(entry => entry.coverage.live === 'uncovered');
+
   out.push(
     `${uncovered.length} snippets are complete programs that need only the project key and, at most, a ` +
       'configured model key, and no plan in src/examples/plan.ts executes them. This is work not ' +
       'done, not an exclusion: `check --strict` fails while the list is not empty.',
     ''
   );
+
   for (const entry of uncovered) {
     const detail = (entry.coverage.detail ?? '').replace(/^unassigned:\s*/, '');
     const equivalent =
       entry.coverage.equivalent === null
         ? ''
         : ` Same job, executed: ${entry.coverage.equivalent}.`;
+
     out.push(`- ${where(entry)} [${entry.language}] ${detail}${equivalent}`);
   }
+
   out.push('');
 
   out.push('## Excluded from execution', '');
@@ -410,6 +440,7 @@ export const renderCoverage = (input: {
     entry => entry.coverage.live === 'excluded' && entry.classification !== 'shell-cli'
   );
   const categories = [...new Set(excluded.map(entry => category(entry.coverage.detail)))].sort();
+
   out.push(
     table(
       ['Reason', 'Snippets'],
@@ -420,18 +451,22 @@ export const renderCoverage = (input: {
     ),
     ''
   );
+
   for (const name of categories) {
     out.push(`### ${name}`, '');
+
     for (const entry of excluded.filter(item => category(item.coverage.detail) === name)) {
       const detail = (entry.coverage.detail ?? '').slice(name.length + 1).trim();
       const equivalent =
         entry.coverage.equivalent === null
           ? ''
           : ` Same job, executed: ${entry.coverage.equivalent}.`;
+
       out.push(
         `- ${where(entry)} [${entry.language}, ${entry.classification}] ${detail}${equivalent}`
       );
     }
+
     out.push('');
   }
 
@@ -448,6 +483,7 @@ export const renderCoverage = (input: {
       ],
       LLM_PROJECTIONS.map(projection => {
         const scan = input.projections.find(item => item.surface === projection.surface);
+
         return [
           projection.surface,
           projection.generator,

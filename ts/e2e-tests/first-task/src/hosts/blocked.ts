@@ -131,6 +131,7 @@ export const publishedSetupFailed = (
 /** The block of a published-setup failure, or `null` for every other error. */
 export const publishedSetupFailureOf = (error: HostError): HostBlock | null => {
   const block = hostBlockOf(error);
+
   return block?.publishedSetup === true ? block : null;
 };
 

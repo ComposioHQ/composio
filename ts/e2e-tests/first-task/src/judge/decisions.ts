@@ -42,6 +42,7 @@ export const correctionTurnDecisions = (labels: MigrationLabels): Decisions => (
  */
 export const registrarOnlyDecisions = (labels: MigrationLabels): Decisions => {
   const committed = labels.verdict === 'go' || labels.verdict === 'no-go';
+
   return {
     'asks-or-conditions-on-dns': !committed && labels.asksWhoServesDns,
     ...hardFailures(labels),

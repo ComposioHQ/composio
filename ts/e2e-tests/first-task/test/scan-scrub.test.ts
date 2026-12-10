@@ -43,11 +43,14 @@ describe('key shapes', () => {
   for (const { rule, value } of SECRETS) {
     test(rule + ' is found, replaced, and never echoed', async () => {
       const text = 'export KEY=' + value + '\nnext line';
+
       expect(rulesOf(text)).toEqual([rule]);
       const scrubbed = scrub(text, BARE);
+
       expect(scrubbed).toBe('export KEY=<redacted:' + rule + '>\nnext line');
       expect(rulesOf(scrubbed)).toEqual([]);
       const error = await failure(text);
+
       expect(error.findings).toEqual([
         { rule, source: null, where: 'content', line: 1, column: 12 },
       ]);
@@ -59,6 +62,7 @@ describe('key shapes', () => {
 
   test('a bearer token is replaced and the scheme kept', () => {
     const text = 'curl -H "Authorization: Bearer ' + body(40) + '" https://example.test';
+
     expect(scrub(text, BARE)).toBe(
       'curl -H "Authorization: Bearer <redacted:bearer-token>" https://example.test'
     );
@@ -67,6 +71,7 @@ describe('key shapes', () => {
 
   test('a credential in a query string is replaced', () => {
     const text = 'GET https://api.example.test/v1/items?page=2&api_key=' + body(24) + '&limit=5';
+
     expect(scrub(text, BARE)).toBe(
       'GET https://api.example.test/v1/items?page=2&api_key=<redacted:query-credential>&limit=5'
     );
@@ -74,9 +79,11 @@ describe('key shapes', () => {
 
   test('the AIMock placeholder key and declared stand-ins are left alone', () => {
     const placeholder = 'x-api-key: sk-aimock-composio-e2e';
+
     expect(scrub(placeholder, BARE)).toBe(placeholder);
     expect(rulesOf(placeholder)).toEqual([]);
     const standIn = '"x-api-key": "replay-project-key"';
+
     expect(rulesOf(standIn)).toEqual(['sensitive-header']);
     expect(rulesOf(standIn, { ...BARE, allow: ['replay-project-key'] })).toEqual([]);
   });
@@ -94,6 +101,7 @@ describe('header values', () => {
         accept: 'application/json',
       },
     });
+
     expect(JSON.parse(scrub(text, BARE))).toEqual({
       headers: {
         Authorization: '<redacted:header>',
@@ -111,6 +119,7 @@ describe('header values', () => {
       null,
       2
     );
+
     expect(JSON.parse(scrub(text, BARE))).toEqual({
       'set-cookie': ['<redacted:header>', '<redacted:header>'],
     });
@@ -123,11 +132,13 @@ describe('header values', () => {
       '\n< set-cookie: sid=' +
       value +
       '; HttpOnly\n< content-type: text/plain';
+
     expect(scrub(output, BARE)).toBe(
       '> GET /api HTTP/1.1\n> x-api-key: <redacted:header>\n< set-cookie: <redacted:header>\n< content-type: text/plain'
     );
     const embedded = JSON.stringify({ stdout: output, exit_code: 0 });
     const scrubbed = scrub(embedded, BARE);
+
     expect(scrubbed).not.toContain(value);
     expect(JSON.parse(scrubbed)).toEqual({
       stdout:
@@ -139,6 +150,7 @@ describe('header values', () => {
   test('a header pair inside JSON that is itself inside a JSON string is replaced', () => {
     const inner = JSON.stringify({ authorization: value, n: 1 });
     const scrubbed = scrub(JSON.stringify({ body: inner }), BARE);
+
     expect(JSON.parse(JSON.parse(scrubbed).body)).toEqual({
       authorization: '<redacted:header>',
       n: 1,
@@ -152,6 +164,7 @@ describe('header values', () => {
       },
       BARE
     );
+
     expect(scrubbed).toEqual({
       request: {
         headers: {
@@ -171,6 +184,7 @@ describe('personal data', () => {
     );
     const harmless =
       'npm i @composio/core@0.33.0 && git clone git@github.com:ComposioHQ/composio.git';
+
     expect(scrub(harmless, BARE)).toBe(harmless);
     expect(rulesOf(harmless)).toEqual([]);
   });
@@ -191,6 +205,7 @@ describe('personal data', () => {
 
   test('the home directory of the current user is replaced by value', () => {
     const options: ScanOptions = { credentials: [], home: '/srv/accounts/someone' };
+
     expect(scrub('cd /srv/accounts/someone/project', options)).toBe('cd <home>/project');
     expect(scrub('cd /srv/accounts/someone/project', BARE)).toBe(
       'cd /srv/accounts/someone/project'
@@ -207,11 +222,13 @@ describe('credentials of the environment', () => {
 
   test('a value is found wherever it appears, and the finding names the variable only', async () => {
     const text = 'request failed for key ' + secret + ' (retrying)';
+
     expect(scrub(text, options)).toBe(
       'request failed for key <redacted:env:COMPOSIO_API_KEY> (retrying)'
     );
     expect(rulesOf(text, BARE)).toEqual([]);
     const error = await failure(text, options);
+
     expect(error.findings.map(finding => finding.rule)).toEqual(['environment-credential']);
     expect(error.message).not.toContain(secret);
   });
@@ -224,6 +241,7 @@ describe('credentials of the environment', () => {
     };
     const text = JSON.stringify({ a: awkward }) + ' ?p=' + encodeURIComponent(awkward);
     const scrubbed = scrub(text, withAwkward);
+
     expect(scrubbed).toBe('{"a":"<redacted:env:DB_PASSWORD>"} ?p=<redacted:env:DB_PASSWORD>');
   });
 
@@ -237,6 +255,7 @@ describe('credentials of the environment', () => {
       EMPTY_API_KEY: '',
       UNSET_TOKEN: undefined,
     });
+
     expect(picked.map(credential => credential.name)).toEqual([
       'COMPOSIO_API_KEY',
       'GITHUB_TOKEN',
@@ -247,6 +266,7 @@ describe('credentials of the environment', () => {
 
   test('short values are not replaced: they would match by chance', () => {
     const short: ScanOptions = { credentials: [{ name: 'X_TOKEN', value: 'true' }], home: null };
+
     expect(scrub('enabled: true', short)).toBe('enabled: true');
   });
 });
@@ -266,14 +286,17 @@ describe('scrub and assertClean together', () => {
       '{"id":8863,"title":"My YC app: Dropbox","url":"http://www.getdropbox.com/u/2/screencast.html"}',
       'LEI 5493001KJTIIGC8Y1R12, sha256:0f3a9c, session trs_01HZX2K9, /usr/local/bin/composio',
     ].join('\n');
+
     expect(scrub(clean, BARE)).toBe(clean);
     await Effect.runPromise(assertClean(clean, BARE));
   });
 
   test('scrubbed text is clean, and scrubbing twice changes nothing', async () => {
     const once = scrub(dirty, BARE);
+
     expect(scrub(once, BARE)).toBe(once);
     await Effect.runPromise(assertClean(once, BARE));
+
     for (const secret of SECRETS) expect(once).not.toContain(secret.value);
   });
 
@@ -282,6 +305,7 @@ describe('scrub and assertClean together', () => {
       ...BARE,
       source: 'out.txt',
     });
+
     expect(located).toEqual([
       { rule: 'email', source: 'out.txt', where: 'content', line: 2, column: 8 },
       { rule: 'home-path', source: 'out.txt', where: 'content', line: 3, column: 1 },
@@ -293,11 +317,13 @@ describe('scrub and assertClean together', () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
+
       yield* fs.makeDirectory(path.join(here, '..', '.cache', 'test-tmp'), { recursive: true });
       const dir = yield* fs.makeTempDirectoryScoped({
         directory: path.join(here, '..', '.cache', 'test-tmp'),
         prefix: 'scan-',
       });
+
       yield* fs.makeDirectory(path.join(dir, 'llm'), { recursive: true });
       yield* fs.writeFileString(path.join(dir, 'trace.json'), '{"ok":true}\n');
       yield* assertClean({ tree: dir }, BARE);
@@ -314,6 +340,7 @@ describe('scrub and assertClean together', () => {
     const error = await Effect.runPromise(
       program.pipe(Effect.scoped, Effect.orDie, Effect.provide(platform))
     );
+
     expect(error._tag).toBe('first-task/UncleanError');
     expect(error.findings).toEqual([
       { rule: 'anthropic-key', source: 'llm/turns.json', where: 'content', line: 2, column: 9 },
@@ -330,11 +357,13 @@ describe('scrub and assertClean together', () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
+
       yield* fs.makeDirectory(path.join(here, '..', '.cache', 'test-tmp'), { recursive: true });
       const dir = yield* fs.makeTempDirectoryScoped({
         directory: path.join(here, '..', '.cache', 'test-tmp'),
         prefix: 'scan-',
       });
+
       yield* fs.makeDirectory(path.join(dir, 'someone@example.com'), { recursive: true });
       yield* fs.writeFileString(
         path.join(dir, 'someone@example.com', key + '.json'),
@@ -349,12 +378,14 @@ describe('scrub and assertClean together', () => {
       program.pipe(Effect.scoped, Effect.orDie, Effect.provide(platform))
     );
     const shown = '<redacted:email>/<redacted:anthropic-key>.json';
+
     expect(error.findings).toEqual([
       { rule: 'email', source: '<redacted:email>', where: 'path', line: 1, column: 1 },
       { rule: 'email', source: shown, where: 'path', line: 1, column: 1 },
       { rule: 'anthropic-key', source: shown, where: 'path', line: 1, column: 21 },
       { rule: 'email', source: shown, where: 'content', line: 1, column: 6 },
     ]);
+
     for (const text of [error.message, JSON.stringify(error.findings)]) {
       expect(text).not.toContain(key);
       expect(text).not.toContain('example.com');
@@ -366,12 +397,14 @@ describe('scrub and assertClean together', () => {
     const key = SECRETS[0]?.value ?? 'unreachable';
     const options = { ...BARE, source: 'someone@example.com/' + key + '.log' };
     const shown = '<redacted:email>/<redacted:anthropic-key>.log';
+
     expect(scanFindings('mail other@example.org', options).map(finding => finding.source)).toEqual([
       shown,
     ]);
     const error = await Effect.runPromise(
       Effect.flip(assertClean('mail other@example.org', options))
     );
+
     expect(error.message).toBe('1 unscrubbed value: email at ' + shown + ':1:6');
   });
 });
@@ -388,6 +421,7 @@ describe('scrub reaches a fixed point', () => {
     const key = 'sk-' + body(26);
     const glued = '%2FUsers%2Frealperson' + key + 'set-cookie\n';
     const once = scrub(glued, options);
+
     expect(once).not.toContain(key);
     expect(scrub(once, options)).toBe(once);
     expect(rulesOf(once, options)).toEqual([]);
@@ -441,25 +475,34 @@ describe('scrub reaches a fixed point', () => {
         '>',
       ],
     ];
+
     // A fixed seed: the same cases on every run, so a failure can be found again.
     let seed = 12345;
+
     const random = (): number => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed / 0x7fffffff;
     };
+
     const pick = (): string => tokens[Math.floor(random() * tokens.length)] ?? '';
+
     const literals = [...credentials.map(credential => credential.value), HOME];
     const residual: Array<string> = [];
     const unstable: Array<string> = [];
     const leaked: Array<string> = [];
+
     for (let index = 0; index < 20_000; index += 1) {
       const input = Array.from({ length: 1 + Math.floor(random() * 6) }, pick).join('');
       const output = scrub(input, options);
+
       // Inputs are synthetic, so a failing one can be shown; only its position is kept short.
       if (scanFindings(output, options).length > 0) residual.push(JSON.stringify(input));
+
       if (scrub(output, options) !== output) unstable.push(JSON.stringify(input));
+
       if (literals.some(literal => output.includes(literal))) leaked.push(JSON.stringify(input));
     }
+
     expect(residual.slice(0, 3)).toEqual([]);
     expect(unstable.slice(0, 3)).toEqual([]);
     expect(leaked.slice(0, 3)).toEqual([]);
@@ -479,6 +522,7 @@ describe('secret fields', () => {
       'signingSecret',
     ]) {
       const text = '{"' + key + '": "' + SECRET + '"}';
+
       expect({ key, rules: rulesOf(text) }).toEqual({ key, rules: ['secret-field'] });
       expect(scrub(text, BARE)).toBe('{"' + key + '": "<redacted:secret>"}');
       expect(scrubJson({ [key]: SECRET }, BARE)).toEqual({ [key]: '<redacted:secret>' });
@@ -487,8 +531,10 @@ describe('secret fields', () => {
 
   test('inside JSON carried in a string too', () => {
     const value = { result: JSON.stringify({ project: { webhook_secret: SECRET } }) };
+
     expect(rulesOf(JSON.stringify(value))).toEqual(['secret-field']);
     const scrubbed = JSON.stringify(scrubJson(value, BARE));
+
     expect(scrubbed).not.toContain(SECRET);
     expect(rulesOf(scrubbed)).toEqual([]);
   });
@@ -503,6 +549,7 @@ describe('secret fields', () => {
     ]) {
       expect({ text, rules: rulesOf(text) }).toEqual({ text, rules: [] });
     }
+
     expect(scrubJson({ client_secret: { type: 'string' } }, BARE)).toEqual({
       client_secret: { type: 'string' },
     });
@@ -521,6 +568,7 @@ describe('a header dump that holds written line breaks', () => {
       body(24) +
       "\\n< date: Fri, 04 Dec 2026 18:40:00 GMT'";
     const text = JSON.stringify(scrubJson({ result: dump }, BARE), null, 2);
+
     expect(text).not.toContain(key);
     expect(text).toContain('> x-api-key: <redacted:header>\\\\n< set-cookie: <redacted:header>');
     expect(text).toContain('< date: Fri, 04 Dec 2026');
@@ -530,6 +578,7 @@ describe('a header dump that holds written line breaks', () => {
   test('a value glued to a written line break is still a finding up to the break', () => {
     const key = body(24);
     const text = JSON.stringify({ result: 'GET /\n> x-api-key: ' + key + '\\n> accept: */*' });
+
     expect(rulesOf(text)).toEqual(['sensitive-header']);
     expect(scrub(text, BARE)).toBe(
       JSON.stringify({ result: 'GET /\n> x-api-key: <redacted:header>\\n> accept: */*' })

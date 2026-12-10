@@ -76,7 +76,9 @@ const variantOf = (host: FixtureHost): PlannedVariant => {
   const variant = planMatrix(describeCases(RUN_CASES).descriptors, {
     filters: { case: [firstRunWithoutLogin.id], host: [host] },
   }).variants[0];
+
   if (variant === undefined) throw new Error(`no first-run variant is planned for ${host}`);
+
   return variant;
 };
 
@@ -136,6 +138,7 @@ describe('a published setup that failed', () => {
       'claude',
       Effect.fail(publishedSetupFailed('claude', step, detail, 'error: unsupported platform'))
     );
+
     expect(row.status).toBe('failed');
     expect(row.blocked).toBeNull();
     expect(row.funnel).toEqual({
@@ -160,6 +163,7 @@ describe('a published setup that failed', () => {
         setupFailed('claude', 'composio-installer-network', 'curl: (6) Could not resolve host')
       )
     );
+
     expect(offline).toMatchObject({
       status: 'blocked',
       blocked: { reason: 'environment-unreachable' },
@@ -169,11 +173,13 @@ describe('a published setup that failed', () => {
       'claude',
       Effect.fail(binaryNotInstalled('claude', 'claude', 'not on PATH'))
     );
+
     expect(absent.blocked?.reason).toBe('host-not-installed');
   });
 
   test('a host at another version than the config pins has its own reason', async () => {
     const row = await rowOf('claude', Effect.fail(versionMismatch('claude', '2.1.335', '2.0.0')));
+
     expect(row).toMatchObject({ status: 'blocked', blocked: { reason: 'host-version-mismatch' } });
     expect(row.blocked?.evidence).toContain('2.0.0');
   });
@@ -185,6 +191,7 @@ describe('the condition the session reported', () => {
       'claude',
       Effect.promise(() => ran('claude', 'first-run-login', pluginArtifacts('false')))
     );
+
     expect(row).toMatchObject({
       status: 'blocked',
       blocked: { reason: 'condition-not-established' },
@@ -204,6 +211,7 @@ describe('the condition the session reported', () => {
       'claude',
       Effect.promise(() => ran('claude', 'first-run-login', pluginArtifacts('unknown')))
     );
+
     expect(row.blocked).toMatchObject({ reason: 'condition-not-established' });
     expect(row.blocked?.detail).toContain('could not be confirmed');
   });
@@ -213,6 +221,7 @@ describe('the condition the session reported', () => {
       'claude',
       Effect.promise(() => ran('claude', 'first-run-login', pluginArtifacts('true')))
     );
+
     expect(row).toMatchObject({ status: 'passed', blocked: null });
   });
 
@@ -249,6 +258,7 @@ describe('time and call counts on a host', () => {
         ])
       )
     );
+
     expect(row.status).toBe('passed');
     // Claude Code's events carry no model durations: their sum is 0, the turn took 42.5 s.
     expect(row.timing).toMatchObject({
@@ -278,6 +288,7 @@ describe('time and call counts on a host', () => {
         )
       )
     );
+
     expect(row.status).toBe('failed');
     expect(row.usage.modelCalls).toBeNull();
     expect(row.timing.firstCorrectAnswerMs).toBeNull();
@@ -293,6 +304,7 @@ describe('time and call counts on a host', () => {
       'claude',
       Effect.promise(() => ran('claude', 'first-run-login', pluginArtifacts('true')))
     );
+
     expect(row.status).toBe('passed');
     expect(row.timing.firstCorrectAnswerMs).toBeNull();
     expect(row.artifacts.turnWallClockMs).toBe('not reported by host');
@@ -312,7 +324,9 @@ describe('the cost of a host run', () => {
     ).text();
     const lines = text.split('\n').map(line => {
       if (usage === 'reported' || !line.includes('"turn.completed"')) return line;
+
       const { usage: _removed, ...event } = JSON.parse(line);
+
       return JSON.stringify(event);
     });
     const run: HostRun = {
@@ -322,11 +336,13 @@ describe('the cost of a host run', () => {
       observedModelId: null,
       costReported,
     };
+
     return rowOf('codex', Effect.succeed(run));
   };
 
   test('reported tokens are priced from the price table', async () => {
     const row = await codexRun('reported');
+
     expect(row.usage.inputTokens).toBeGreaterThan(0);
     expect(row.cost.basis).toBe('price-table');
     expect(row.cost.amount ?? 0).toBeGreaterThan(0);
@@ -335,6 +351,7 @@ describe('the cost of a host run', () => {
 
   test('a turn that completed without usage has an unknown cost, not USD 0', async () => {
     const row = await codexRun('absent');
+
     expect(row.status).toBe('failed');
     expect(row.usage).toMatchObject({ inputTokens: 0, outputTokens: 0 });
     expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
@@ -345,6 +362,7 @@ describe('the cost of a host run', () => {
 
   test('a charge the host reported stands when usage is missing', async () => {
     const row = await codexRun('absent', 0.0125);
+
     expect(row.cost).toMatchObject({ amount: 0.0125, basis: 'provider-reported' });
   });
 });

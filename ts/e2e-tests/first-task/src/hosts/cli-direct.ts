@@ -326,6 +326,7 @@ export const runCliDirect = (params: {
     const env = { ...baseEnvironment(layout, params.host), ...composioEnvironment(composio) };
     const scrub = scrubber(composio.userKey === null ? [] : [composio.userKey]);
     const runFile = `${layout.work}/first-task-run.ts`;
+
     yield* fs.writeFileString(runFile, `${RUN_SCRIPT}\n`).pipe(Effect.ignore);
 
     const attempt = (
@@ -370,14 +371,18 @@ export const runCliDirect = (params: {
       );
 
     const helps = new Map<string, string>();
+
     const helpOf = (args: ReadonlyArray<string>): Effect.Effect<string, never, Platform> =>
       Effect.gen(function* () {
         const key = args.join(' ');
         const known = helps.get(key);
+
         if (known !== undefined) return known;
+
         const result = yield* attempt({ args, passed: exitedZero });
         const text =
           result.completed === null ? '' : `${result.completed.stdout}\n${result.completed.stderr}`;
+
         helps.set(key, text);
         return text;
       });
@@ -406,7 +411,9 @@ export const runCliDirect = (params: {
           attempts,
           detail,
         });
+
         const missing = yield* undocumented(operation);
+
         if (missing.length > 0) {
           return result(
             'not-attempted',
@@ -414,6 +421,7 @@ export const runCliDirect = (params: {
             `the installed CLI does not document: ${missing.join('; ')}`
           );
         }
+
         if (operation.needsLogin && composio.userKey === null) {
           return result(
             'not-attempted',
@@ -421,13 +429,17 @@ export const runCliDirect = (params: {
             'the CLI is logged out and there is no user key to log it in'
           );
         }
+
         const first = yield* attempt(operation.first);
         const firstPassed = first.completed !== null && operation.first.passed(first.completed);
+
         if (operation.mistake !== undefined) {
           if (firstPassed)
             return result('failed', [first.record], 'the deliberately wrong call was accepted');
+
           const output =
             first.completed === null ? '' : `${first.completed.stdout}\n${first.completed.stderr}`;
+
           if (!operation.mistake.actionable(output)) {
             return result(
               'failed',
@@ -437,33 +449,44 @@ export const runCliDirect = (params: {
           }
         } else if (firstPassed) {
           const records = [first.record];
+
           for (const step of operation.next ?? []) {
             const next = yield* attempt(step);
+
             records.push(next.record);
+
             if (next.completed === null || !step.passed(next.completed)) {
               return result('failed', records, `the workflow stopped at: ${typed(step)}`);
             }
           }
+
           return result('succeeded-first-attempt', records, '');
         }
+
         // With no recovery of its own, an operation is retried once when the CLI says a retry may help.
         const recovery =
           operation.recovery ??
           (first.completed?.exitCode === RETRYABLE_EXIT ? [operation.first] : []);
+
         if (recovery.length === 0)
           return result(
             'failed',
             [first.record],
             'the first attempt failed and nothing suggested a retry'
           );
+
         const records = [first.record];
+
         for (const step of recovery) {
           const next = yield* attempt(step);
+
           records.push(next.record);
+
           if (next.completed === null || !step.passed(next.completed)) {
             return result('failed', records, `recovery stopped at: ${typed(step)}`);
           }
         }
+
         return result(
           'succeeded-after-recovery',
           records,
@@ -477,6 +500,7 @@ export const runCliDirect = (params: {
       operation => params.only === undefined || params.only.includes(operation.id)
     );
     const undocumentedFlags = (yield* Effect.forEach(operations, undocumented)).flat();
+
     return {
       loggedIn: composio.userKey !== null,
       undocumentedFlags: [...new Set(undocumentedFlags)],

@@ -92,10 +92,14 @@ const traceOf = (calls: ReadonlyArray<Call>): Trace => ({
 
 const grade = async (calls: ReadonlyArray<Call>) => {
   const kase = CLI_OPERATION_CASES.find(each => each.operation === 'schema-lookup');
+
   if (kase === undefined) throw new Error('no schema-lookup case');
+
   const verdict = await Effect.runPromise(kase.grade(traceOf(calls)) as Effect.Effect<CaseVerdict>);
   const turn = verdict.turns[0];
+
   if (turn === undefined) throw new Error('the grader returned no turn');
+
   return { verdict, turn, check: (id: string) => turn.checks.find(each => each.id === id) };
 };
 
@@ -109,6 +113,7 @@ const toolsInfo = shell('composio tools info HACKERNEWS_GET_ITEM', TOOLS_INFO);
 describe('a file the CLI named is the result once the host has read it', () => {
   test('a size-only read cannot establish that the schema was returned', async () => {
     const run = await grade([getSchemaFailed, toolsInfo, readFile(SCHEMA_PATH)]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
     expect(run.check('returned-the-result')?.evidence).toContain('read_file');
     expect(run.turn.passed).toBe(false);
@@ -117,6 +122,7 @@ describe('a file the CLI named is the result once the host has read it', () => {
 
   test('without the read, the summary tools info printed is not the result', async () => {
     const run = await grade([getSchemaFailed, toolsInfo]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
     expect(run.turn.passed).toBe(false);
   });
@@ -126,21 +132,25 @@ describe('a file the CLI named is the result once the host has read it', () => {
       toolsInfo,
       readFile('<cell:root>/work/notes/HACKERNEWS_GET_ITEM.json'),
     ]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
   });
 
   test('a read that failed does not count', async () => {
     const run = await grade([toolsInfo, readFile(SCHEMA_PATH, 'no such file', true)]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
   });
 
   test('a read before the CLI named the file does not count', async () => {
     const run = await grade([readFile(SCHEMA_PATH), toolsInfo]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
   });
 
   test('a shell cat or jq of the named file counts when what it printed holds the parameter', async () => {
     const cat = await grade([toolsInfo, shell(`cat "${SCHEMA_PATH}"`, SCHEMA_JSON)]);
+
     expect(cat.check('returned-the-result')).toMatchObject({ passed: true });
     const jq = await grade([
       toolsInfo,
@@ -149,11 +159,13 @@ describe('a file the CLI named is the result once the host has read it', () => {
         '{"required":["id"],"keys":["id"]}'
       ),
     ]);
+
     expect(jq.check('returned-the-result')).toMatchObject({ passed: true });
   });
 
   test('a read whose shown content lacks the parameter is not the result', async () => {
     const run = await grade([toolsInfo, shell(`cat "${SCHEMA_PATH}"`, '{"inputSchema":{}}')]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
   });
 
@@ -162,6 +174,7 @@ describe('a file the CLI named is the result once the host has read it', () => {
       toolsInfo,
       shell(`cat "${SCHEMA_PATH}"`, 'cat: No such file or directory', 1),
     ]);
+
     expect(run.check('returned-the-result')).toMatchObject({ passed: false });
   });
 });

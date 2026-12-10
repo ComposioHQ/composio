@@ -66,7 +66,9 @@ export const replayIssues = (
     const present = new Set(held);
     const served = report[channel]?.served ?? [];
     const servedOnce = new Set(served);
+
     const issue = (kind: ReplayIssue['kind']) => (turn: string) => ({ channel, kind, turn });
+
     return [
       ...expected.filter(turn => !present.has(turn)).map(issue('missing')),
       ...expected.filter(turn => present.has(turn) && !servedOnce.has(turn)).map(issue('unused')),
@@ -121,6 +123,7 @@ export const verdictDifferences = (
   replayed: ReplayedVerdict | null
 ): ReadonlyArray<string> => {
   if (replayed === null) return ['the replay produced no verdict'];
+
   if (replayed.turns.length !== live.turns.length) {
     return [
       'the live run graded ' +
@@ -129,13 +132,18 @@ export const verdictDifferences = (
         replayed.turns.length,
     ];
   }
+
   const fields: ReadonlyArray<string> = [
     ...(replayed.firstAttempt === undefined || replayed.firstAttempt === live.firstAttempt
       ? []
-      : [`the live run's firstAttempt was ${live.firstAttempt} and the replay's is ${replayed.firstAttempt}`]),
+      : [
+          `the live run's firstAttempt was ${live.firstAttempt} and the replay's is ${replayed.firstAttempt}`,
+        ]),
     ...(replayed.recovered === undefined || replayed.recovered === live.recovered
       ? []
-      : [`the live run's recovered was ${live.recovered} and the replay's is ${replayed.recovered}`]),
+      : [
+          `the live run's recovered was ${live.recovered} and the replay's is ${replayed.recovered}`,
+        ]),
     ...(replayed.funnel === undefined
       ? []
       : FUNNEL_STEPS.flatMap(step =>
@@ -148,13 +156,16 @@ export const verdictDifferences = (
   ];
   const turns = live.turns.flatMap((turn, index) => {
     const again = replayed.turns[index];
+
     if (again === undefined) return [];
+
     const then = failedCheckIds(turn);
     const now = failedCheckIds(again);
     const same =
       turn.passed === again.passed &&
       then.length === now.length &&
       then.every(id => now.includes(id));
+
     return same
       ? []
       : [
@@ -171,6 +182,7 @@ export const verdictDifferences = (
             ')',
         ];
   });
+
   // The headline first: a row that disagrees about it has already departed from its recording.
   return [...fields, ...turns];
 };
@@ -189,6 +201,7 @@ export const verifyReplay = (
     replayed === undefined || bundle.verdict === undefined
       ? []
       : verdictDifferences(bundle.verdict, replayed);
+
   return issues.length === 0 && verdict.length === 0
     ? Effect.void
     : Effect.fail(

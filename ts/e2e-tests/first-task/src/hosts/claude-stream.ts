@@ -85,7 +85,9 @@ const ClaudeLine = Schema.fromJsonString(ClaudeEvent);
 /** A tool result's content is a string, or a list of blocks of which the text ones matter. */
 const resultText = (content: unknown): string => {
   if (typeof content === 'string') return content;
+
   if (!Array.isArray(content)) return '';
+
   return content
     .map(block => Schema.decodeUnknownOption(ContentBlock)(block))
     .flatMap(block =>
@@ -100,7 +102,9 @@ const resultText = (content: unknown): string => {
  */
 const bashExitCode = (text: string, isError: boolean): number | undefined => {
   if (!isError) return 0;
+
   const match = /^Exit code (\d+)/.exec(text.trimStart());
+
   return match?.[1] === undefined ? undefined : Number(match[1]);
 };
 
@@ -126,11 +130,16 @@ export const claudeUsageOnLine = (
   line: string
 ): { readonly key: string; readonly usage: TokenUsage } | null => {
   if (!line.trimStart().startsWith('{')) return null;
+
   const decoded = Schema.decodeUnknownOption(ClaudeLine)(line);
+
   if (Option.isNone(decoded)) return null;
+
   const event = decoded.value;
   const usage = event.message?.usage;
+
   if (event.type !== 'assistant' || usage === undefined) return null;
+
   return {
     key: event.message?.id ?? 'message-without-an-id',
     usage: { inputTokens: inputTokens(usage), outputTokens: usage.output_tokens ?? 0 },
@@ -149,6 +158,7 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
   const models = new Map<string, ModelDraft>();
   const pending = new Map<string, PendingCall>();
   const hooks = new Set<string>();
+
   let denied = new Set<string>();
 
   const timeOf = (event: ClaudeEvent): number | null =>
@@ -156,6 +166,7 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
 
   for (const event of stream) {
     accumulated.setSessionId(event.session_id);
+
     if (event.type === 'system' && event.subtype === 'init') {
       accumulated.setObservedModelId(event.model);
       accumulated.setFact(
@@ -180,14 +191,18 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
       accumulated.setFact('sessionHostVersion', event.claude_code_version ?? 'unknown');
       continue;
     }
+
     if (event.type === 'system' && event.hook_event !== undefined) {
       hooks.add(`${event.hook_event}:${event.hook_name ?? ''}`);
       continue;
     }
+
     if (event.type === 'assistant' && event.message !== undefined) {
       const id = event.message.id ?? `message-${models.size}`;
+
       accumulated.setObservedModelId(event.message.model);
       let model = models.get(id);
+
       if (model === undefined) {
         model = accumulated.addModel({
           text: '',
@@ -200,16 +215,20 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
         });
         models.set(id, model);
       }
+
       // Every event of one message repeats its usage; the last one seen is the fullest.
       model.inputTokens = inputTokens(event.message.usage);
       model.outputTokens = event.message.usage?.output_tokens ?? model.outputTokens;
       const blocks = typeof event.message.content === 'string' ? [] : (event.message.content ?? []);
+
       for (const block of blocks) {
         if (block.type === 'text' && block.text !== undefined) {
           model.text = model.text === '' ? block.text : `${model.text}\n${block.text}`;
         }
+
         if (block.type === 'tool_use' && block.id !== undefined && block.name !== undefined) {
           const input = block.input ?? {};
+
           model.toolCalls.push({
             id: block.id,
             name: block.name === 'Bash' ? SHELL : block.name,
@@ -219,8 +238,10 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
           pending.set(block.id, { name: block.name, input, at: timeOf(event) });
         }
       }
+
       continue;
     }
+
     if (
       event.type === 'user' &&
       event.message !== undefined &&
@@ -228,14 +249,18 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
     ) {
       for (const block of event.message.content ?? []) {
         if (block.type !== 'tool_result' || block.tool_use_id === undefined) continue;
+
         const call = pending.get(block.tool_use_id);
+
         if (call === undefined) continue;
+
         pending.delete(block.tool_use_id);
         const text = resultText(block.content);
         const isError = block.is_error === true;
         const isShell = call.name === 'Bash';
         const exitCode = isShell ? bashExitCode(text, isError) : undefined;
         const finishedAt = timeOf(event);
+
         accumulated.addTool({
           callId: block.tool_use_id,
           name: isShell ? SHELL : call.name,
@@ -246,8 +271,10 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
           ms: call.at === null || finishedAt === null ? 0 : finishedAt - call.at,
         });
       }
+
       continue;
     }
+
     if (event.type === 'result') {
       denied = new Set(
         (event.permission_denials ?? []).flatMap(denial => denial.tool_use_id ?? [])
@@ -258,7 +285,9 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
         event.is_error === true && event.subtype === 'success'
           ? 'error'
           : (ENDED[event.subtype ?? ''] ?? 'error');
+
       if (event.is_error === true && LOGIN.test(text)) accumulated.setUnattended(text);
+
       accumulated.setFinal(
         text,
         ended,
@@ -267,10 +296,12 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
       // The per-message usage is a snapshot taken while the message streams, so the turn's
       // total output is settled on the last model call from the result's own count.
       const last = [...models.values()].at(-1);
+
       if (last !== undefined && event.usage?.output_tokens !== undefined) {
         const others = [...models.values()]
           .slice(0, -1)
           .reduce((sum, model) => sum + model.outputTokens, 0);
+
         last.outputTokens = Math.max(last.outputTokens, event.usage.output_tokens - others);
       }
     }
@@ -287,13 +318,18 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
       ms: 0,
     });
   }
+
   if (hooks.size > 0) accumulated.setFact('sessionHookEvents', names([...hooks]));
+
   const parsed = accumulated.finish();
+
   if (denied.size === 0) return parsed;
+
   const settled = parsed.events.map(event =>
     event.type === 'tool' && denied.has(event.callId)
       ? { ...event, outcome: 'blocked' as const }
       : event
   );
+
   return { ...parsed, events: settled };
 };

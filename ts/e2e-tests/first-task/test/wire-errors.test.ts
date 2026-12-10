@@ -45,6 +45,7 @@ const ask = (
 ) => {
   stub = startStub(respond);
   const source = stubSource(baseUrl ?? stub.url);
+
   return Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* ModelClient;
@@ -54,6 +55,7 @@ const ask = (
         tools: [lookupTool],
         maxOutputTokens: 64,
       });
+
       return yield* conversation.user('hello');
     }).pipe(Effect.result, Effect.provide(modelClient(source, [], policy)))
   );
@@ -63,7 +65,9 @@ const failure = async (
   ...args: Parameters<typeof ask>
 ): Promise<{ readonly error: ModelError; readonly attempts: number }> => {
   const result = await ask(...args);
+
   if (result._tag !== 'Failure') throw new Error('expected the request to fail');
+
   return { error: result.failure, attempts: stub?.requests.length ?? 0 };
 };
 
@@ -85,6 +89,7 @@ describe('status mapping', () => {
     [409, { error: { message: 'conflict' } }, 'provider-error'],
   ] as const)('%i %j is %s and is not retried', async (status, body, kind) => {
     const { error, attempts } = await failure(() => json(body, status), { retries: 2 });
+
     expect(error.kind).toBe(kind);
     expect(error.status).toBe(status);
     expect(attempts).toBe(1);
@@ -97,6 +102,7 @@ describe('status mapping', () => {
         retries: 2,
       }
     );
+
     expect(error.kind).toBe('rate-limited');
     expect(attempts).toBe(3);
   });
@@ -106,6 +112,7 @@ describe('status mapping', () => {
       (_, index) => (index < 2 ? json({ error: { message: 'overloaded' } }, 529) : json(OK)),
       { retries: 2 }
     );
+
     expect(result._tag).toBe('Success');
     expect(stub?.requests).toHaveLength(3);
     // The retried request is the same request: the user message is not duplicated.
@@ -117,6 +124,7 @@ describe('status mapping', () => {
     const { error, attempts } = await failure(() => json({ error: { message: 'down' } }, 500), {
       retries: 1,
     });
+
     expect(error.kind).toBe('provider-error');
     expect(error.status).toBe(500);
     expect(attempts).toBe(2);
@@ -130,6 +138,7 @@ describe('status mapping', () => {
       },
       { requestTimeout: '100 millis', retries: 2 }
     );
+
     expect(error.kind).toBe('timeout');
     expect(error.status).toBeNull();
     expect(attempts).toBe(1);
@@ -143,6 +152,7 @@ describe('status mapping', () => {
       modelOf('anthropic'),
       'http://127.0.0.1:1'
     );
+
     expect(error.kind).toBe('provider-error');
     expect(error.status).toBeNull();
     expect(isRetryable(error)).toBe(true);
@@ -156,14 +166,17 @@ describe('status mapping', () => {
     const { error, attempts } = await failure(() => new Response(body, { status: 200 }), {
       retries: 2,
     });
+
     expect(error.kind).toBe(kind);
     expect(attempts).toBe(1);
   });
 
   test('a model with no catalog ID is model-not-found and nothing is sent', async () => {
     const unresolved = UNLISTED_TERRA;
+
     expect(unresolved.catalogId).toBeNull();
     const { error, attempts } = await failure(() => json(OK), {}, unresolved);
+
     expect(error.kind).toBe('model-not-found');
     expect(error.status).toBeNull();
     expect(attempts).toBe(0);
@@ -175,6 +188,7 @@ describe('status mapping', () => {
       {},
       modelOf('openrouter')
     );
+
     expect(error.kind).toBe('rate-limited');
   });
 });
@@ -208,6 +222,7 @@ describe('AIMock answers', () => {
 
   test("the recorder's 502 keeps the meaning of the upstream error it relays", () => {
     const relay = (body: unknown) => classifyFailure('m', 502, JSON.stringify(body)).kind;
+
     expect(relay({ type: 'error', error: { type: 'not_found_error', message: 'model: x' } })).toBe(
       'model-not-found'
     );

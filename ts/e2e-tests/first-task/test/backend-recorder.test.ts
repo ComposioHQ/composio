@@ -61,6 +61,7 @@ const send = (
     const json = yield* Schema.decodeUnknownEffect(JsonText)(text).pipe(
       Effect.catch(() => Effect.succeed(null))
     );
+
     return { status: response.status, headers: response.headers, text, json } satisfies Reply;
   });
 
@@ -73,9 +74,11 @@ describe('replay', () => {
           json: { toolkits: { enable: ['hackernews'] }, user_id: 'first-task-hand-written' },
           headers: { 'x-api-key': 'ak_not_in_the_cassette_0123456789' },
         });
+
         return { reply, report: yield* recorder.finish() };
       })
     );
+
     expect(reply.status).toBe(201);
     expect(reply.json).toEqual({ session_id: 'trs_handwritten' });
     expect(reply.headers['content-type']).toContain('application/json');
@@ -91,9 +94,11 @@ describe('replay', () => {
           json: { arguments: { id: 8863 }, tool_slug: 'HACKERNEWS_GET_ITEM' },
         });
         const replies = [yield* execute, yield* execute, yield* execute];
+
         return { replies, report: yield* recorder.finish() };
       })
     );
+
     expect(replies.map(reply => reply.status)).toEqual([200, 200, REPLAY_MISS_STATUS]);
     expect(replies[0]?.json).toMatchObject({ data: { attempt: 1 } });
     expect(replies[1]?.json).toMatchObject({ data: { attempt: 2 } });
@@ -126,9 +131,11 @@ describe('replay', () => {
             `${base}${SESSION}/trs_handwritten/tools?limit=500&cursor=abc`
           )).status,
         };
+
         return { statuses, report: yield* recorder.finish() };
       })
     );
+
     expect(statuses).toEqual({
       otherBody: REPLAY_MISS_STATUS,
       otherPath: REPLAY_MISS_STATUS,
@@ -150,11 +157,13 @@ describe('replay', () => {
       Effect.gen(function* () {
         const recorder = yield* replayBackend({ mode: 'replay', cassette: HAND_WRITTEN });
         const health = yield* send('GET', `${recorder.baseUrl}/health`);
+
         expect(health.text).toBe('ok');
         expect(health.headers['content-type']).toContain('text/plain');
         return yield* recorder.finish();
       })
     );
+
     expect(report.exchanges).toBe(1);
     expect(report.unused).toHaveLength(6);
     expect(report.unused.at(-1)).toMatchObject({
@@ -175,9 +184,11 @@ describe('replay', () => {
             arguments: { note: 'token sk-test-abcdefghijklmnopqrstuvwx' },
           },
         });
+
         return { reply, report: yield* recorder.finish() };
       })
     );
+
     expect(reply.status).toBe(200);
     expect(report.unmatched).toEqual([]);
   });
@@ -195,6 +206,7 @@ describe('replay', () => {
         },
       }).pipe(Effect.flip)
     );
+
     expect(error._tag).toBe('first-task/BackendRecorderError');
     expect(error.operation).toBe('load-cassette');
   });
@@ -210,6 +222,7 @@ describe('repeatable reads', () => {
     responseHeaders: { 'content-type': 'application/json' },
     responseBody: { json: body },
   });
+
   const cassette = {
     format: CASSETTE_FORMAT,
     origin: 'https://staging-backend.composio.dev',
@@ -227,6 +240,7 @@ describe('repeatable reads', () => {
 
   test('collapsing keeps one copy of a GET answered the same way, and every other exchange', () => {
     const collapsed = collapseRepeatedReads(cassette);
+
     expect(
       collapsed.exchanges.map(each => `${each.method} ${JSON.stringify(each.responseBody)}`)
     ).toEqual([
@@ -244,11 +258,13 @@ describe('repeatable reads', () => {
         const url = `${recorder.baseUrl}/api/v3.1/toolkits?limit=1000`;
         const first = yield* send('GET', url);
         const second = yield* send('GET', url);
+
         expect([first.json, second.json]).toEqual([{ items: ['a'] }, { items: ['a'] }]);
         yield* send('POST', `${recorder.baseUrl}/api/v3.1/tools/execute`, { json: {} });
         return yield* recorder.finish();
       })
     );
+
     expect(report.unmatched).toEqual([]);
     // An identical GET can be skipped. The second POST and distinct GET answer must be served.
     expect(report.unused.map(each => `${each.index} ${each.method}`)).toEqual(['4 POST', '5 GET']);
@@ -262,13 +278,16 @@ describe('repeatable reads', () => {
           cassette: collapseRepeatedReads(cassette),
         });
         const url = `${recorder.baseUrl}/api/v3.1/toolkits?limit=1000`;
+
         yield* send('GET', url);
         yield* send('GET', url);
         const third = yield* send('GET', url);
+
         expect(third.status).toBe(599);
         return yield* recorder.finish();
       })
     );
+
     expect(report.unmatched).toHaveLength(1);
   });
 });
@@ -284,7 +303,6 @@ describe('record', () => {
     b: 2,
     a: 1,
   };
-
   const recordOnce = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -325,11 +343,13 @@ describe('record', () => {
     const report = yield* recorder.finish();
     const text = yield* fs.readFileString(cassettePath);
     const cassette = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Cassette))(text);
+
     return { reply, report, text, cassette, seen };
   });
 
   test('forwards to the configured staging origin with the caller credentials', async () => {
     const { reply, seen } = await run(recordOnce);
+
     expect(seen).toHaveLength(1);
     expect(seen[0]?.url).toBe(`${firstTaskConfig.environment.composioBaseUrl}${SESSION}?b=2&a=1`);
     expect(seen[0]?.headers['x-api-key']).toBe(PROJECT_KEY);
@@ -360,17 +380,21 @@ describe('record', () => {
           projectCredentials: { clientKey, upstreamKey: PROJECT_KEY },
         }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
         const url = `${recorder.baseUrl}${SESSION}`;
+
         expect((yield* send('GET', url)).status).toBe(401);
         expect((yield* send('GET', url, { headers: { 'x-api-key': clientKey } })).status).toBe(200);
         return seen;
       })
     );
+
     expect(forwarded).toEqual([PROJECT_KEY]);
   });
 
   test('never persists a credential header and scrubs key-shaped strings from bodies', async () => {
     const { report, text, cassette } = await run(recordOnce);
+
     expect(report).toEqual({ exchanges: 1, unmatched: [], unused: [] });
+
     for (const leaked of [
       PROJECT_KEY,
       'x-api-key',
@@ -385,7 +409,9 @@ describe('record', () => {
     ]) {
       expect(text).not.toContain(leaked);
     }
+
     const exchange = cassette.exchanges[0];
+
     expect(exchange).toMatchObject({
       method: 'POST',
       path: SESSION,
@@ -420,9 +446,11 @@ describe('record', () => {
         const again = yield* send('POST', `${replay.baseUrl}${SESSION}?a=1&b=2`, {
           json: { token_hint: PROJECT_KEY, password: 'another', user_id: 'first-task-record-test' },
         });
+
         return { text, status: again.status };
       })
     );
+
     expect(text).toBe(stableStringify(JSON.parse(text)));
     expect(text.indexOf('"exchanges"')).toBeLessThan(text.indexOf('"format"'));
     expect(status).toBe(201);
@@ -440,6 +468,7 @@ describe('scrubSecrets', () => {
     ).toBe('[REDACTED]');
     const ordinary =
       'My YC app: Dropbox - Throw away your USB drive (trs_FAK4ATl-_i4j, log_FDzTYoxoNX7Q)';
+
     expect(scrubSecrets(ordinary)).toBe(ordinary);
   });
 });
@@ -469,6 +498,7 @@ describe('record through the suite scanner', () => {
       }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
       const reply = yield* send('GET', `${recorder.baseUrl}${path}`);
       const finished = yield* Effect.result(recorder.finish());
+
       return {
         reply,
         finished,
@@ -482,6 +512,7 @@ describe('record through the suite scanner', () => {
         description: 'mail test@gmail.com from /home/user/project',
       })
     );
+
     expect(finished._tag).toBe('Success');
     expect(written).not.toBeNull();
     expect(written).not.toContain('test@gmail.com');
@@ -495,6 +526,7 @@ describe('record through the suite scanner', () => {
     const orgId = 'ok_ExampleOrg123';
     const userId = 'consumer-0f0e-' + orgId;
     const sentUpstream: Array<{ readonly query: string; readonly body: string | null }> = [];
+
     forgetLearnedIdentities();
     const { replies, written, replayed } = await run(
       Effect.gen(function* () {
@@ -518,6 +550,7 @@ describe('record through the suite scanner', () => {
           const body = request.url.endsWith('/org/list')
             ? { organizations: [{ id: orgId, name: 'example_workspace' }], user_id: userId }
             : { ok: true };
+
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               request,
@@ -539,6 +572,7 @@ describe('record through the suite scanner', () => {
         const session = yield* send('POST', `${recorder.baseUrl}${SESSION}${query}`, {
           json: { user_id: echoed },
         });
+
         yield* recorder.finish();
         const written = yield* fs.readFileString(cassettePath);
         const replay = yield* replayBackend({
@@ -549,9 +583,11 @@ describe('record through the suite scanner', () => {
         const again = yield* send('POST', `${replay.baseUrl}${SESSION}${query}`, {
           json: { user_id: echoed },
         });
+
         return { replies: [list, session], written, replayed: again };
       })
     );
+
     forgetLearnedIdentities();
     expect(replies[0]?.json).toEqual({
       organizations: [{ id: '<redacted:composio-org-id>', name: '<redacted:org-name>' }],
@@ -576,6 +612,7 @@ describe('record through the suite scanner', () => {
     ];
     const realIds = new Set(orgs.map(org => org.id));
     const sentUpstream: Array<{ readonly path: string; readonly orgHeader: string | null }> = [];
+
     forgetLearnedIdentities();
     const { replies, written } = await run(
       Effect.gen(function* () {
@@ -587,6 +624,7 @@ describe('record through the suite scanner', () => {
         const upstream = HttpClient.make(request => {
           const path = new URL(request.url).pathname;
           const orgHeader = request.headers['x-org-id'] ?? null;
+
           sentUpstream.push({ path, orgHeader });
           const pathOrg = /\/org\/([^/]+)\/members$/.exec(path)?.[1];
           const unknownOrg =
@@ -597,6 +635,7 @@ describe('record through the suite scanner', () => {
             : unknownOrg
               ? [401, { error: { code: 902, message: 'Invalid user API key' } }]
               : [200, { ok: true }];
+
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               request,
@@ -622,10 +661,12 @@ describe('record through the suite scanner', () => {
           'GET',
           `${recorder.baseUrl}/api/v3.1/org/${encodeURIComponent(String(first?.id))}/members`
         );
+
         yield* recorder.finish();
         return { replies: [list, info, members], written: yield* fs.readFileString(cassettePath) };
       })
     );
+
     forgetLearnedIdentities();
     expect(replies[0]?.json).toEqual({
       organizations: [
@@ -638,11 +679,13 @@ describe('record through the suite scanner', () => {
       { path: '/api/v3.1/auth/session/info', orgHeader: 'ok_SecondOrg4567' },
       { path: '/api/v3.1/org/ok_ExampleOrg123/members', orgHeader: null },
     ]);
+
     // The cassette keeps the request as the subject sent it, and no request header at all.
     for (const org of orgs) {
       expect(written).not.toContain(org.id);
       expect(written).not.toContain(org.name);
     }
+
     expect(written).not.toContain('x-org-id');
     expect(written).toContain(
       `"path": "/api/v3.1/org/${encodeURIComponent('<redacted:composio-org-id>')}/members"`
@@ -654,9 +697,12 @@ describe('record through the suite scanner', () => {
     const { finished, written } = await run(
       recordWith('/api/v3.1/users/someone@example.org/accounts', { ok: true })
     );
+
     expect(written).toBeNull();
     expect(finished._tag).toBe('Failure');
+
     if (finished._tag !== 'Failure') return;
+
     expect(finished.failure.operation).toBe('write-cassette');
     expect(finished.failure.message).toContain('the scanner refused the cassette');
     expect(finished.failure.message).toContain('email');

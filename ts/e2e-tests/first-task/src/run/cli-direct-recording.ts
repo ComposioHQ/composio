@@ -29,12 +29,14 @@
  * modes), and the CLI's background release check, which asks GitHub's API for the latest
  * release and only writes `~/.composio/update-check.json`, which no graded output reads.
  */
-import { Clock, Effect, FileSystem, Path, Result } from 'effect';
+import type { Path } from 'effect';
+import { Clock, Effect, FileSystem, Result } from 'effect';
 import type { HttpClient } from 'effect/http';
 import type { BackendRecorderError } from '../backend/recorder';
 import { firstTaskConfig } from '../config';
 import type { Row, Trace } from '../domain';
-import { BundleError, type Recording } from '../fixtures/bundle';
+import type { BundleError } from '../fixtures/bundle';
+import { type Recording } from '../fixtures/bundle';
 import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
 import { backendChannelReport, CASSETTE_FILES } from '../fixtures/reports';
@@ -96,8 +98,11 @@ export const recordCliDirectRow = (
     const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const operation = cliOperationOfVariant(variant, rowContext);
+
     if (Result.isFailure(operation)) return operation.failure;
+
     const userKey = yield* cliUserKeyOf(variant, rowContext, operation.success);
+
     if (Result.isFailure(userKey)) return userKey.failure;
 
     const fs = yield* FileSystem.FileSystem;
@@ -114,6 +119,7 @@ export const recordCliDirectRow = (
         upstream: input.upstream,
       })
     );
+
     if (Result.isFailure(started)) {
       return blockedRow(variant, rowContext, {
         reason: 'environment-unreachable',
@@ -121,6 +127,7 @@ export const recordCliDirectRow = (
         evidence: `start: ${started.failure.message}`,
       });
     }
+
     const recorders = started.success;
     const ran = yield* runCliDirectOperation(
       input,
@@ -132,6 +139,7 @@ export const recordCliDirectRow = (
       ...ran.row,
       dependencies: { model: 'none', backend: 'real', judge: 'none' },
     };
+
     const recorded = (recording: string, location: string | null = null): Row => ({
       ...live,
       artifacts: {
@@ -140,19 +148,25 @@ export const recordCliDirectRow = (
         ...(location === null ? {} : { recordingLocation: location }),
       },
     });
+
     const finished = yield* Effect.result(finishCliCassettes(recorders));
+
     if (Result.isFailure(finished)) {
       return recorded(`not assembled: ${finished.failure.message}`);
     }
+
     if (ran.trace === null) {
       // Nothing was graded: the variant was blocked or did not run, as the row says.
       return recorded(`not recorded: the live run was ${live.status}`);
     }
+
     const recordedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const recording = yield* Effect.result(
       cliRecordingOf(input, ran.trace, cliRecordingVerdict(live), directory, recordedAt)
     );
+
     if (Result.isFailure(recording)) return recorded(`not assembled: ${recording.failure}`);
+
     const settled = yield* settleRecordingWith({
       context,
       recording: recording.success,
@@ -166,6 +180,7 @@ export const recordCliDirectRow = (
           now: new Date(recordedAt),
         }),
     });
+
     return recorded(settled.recording, settled.location);
   }).pipe(
     Effect.scoped,
@@ -190,6 +205,7 @@ const cliRecordingOf = (
 ): Effect.Effect<Recording, string, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const { variant, kase, context } = input;
+
     return {
       meta: {
         rowId: variant.rowId,
@@ -230,17 +246,24 @@ export const replayCliDirectRow = (
     const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const operation = cliOperationOfVariant(variant, rowContext);
+
     if (Result.isFailure(operation)) return operation.failure;
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
+    const loaded = yield* Effect.result(
+      loadReplayBundle(context.fixturesRoot, variant, rowContext)
+    );
+
     if (Result.isFailure(loaded)) return loaded.failure;
+
     const bundle = loaded.success;
     const { manifest } = bundle;
+
     if (bundle.dashboard === null) {
       return staleRow(variant, rowContext, [
         `the bundle has no ${CASSETTE_FILES.dashboard}: \`composio execute\` goes through the dashboard, so a CLI recording replays only with its exchanges; record the row again`,
       ]);
     }
+
     const freshness = checkBundle(manifest, {
       now: input.now,
       caseSourceHash: input.caseSourceHash,
@@ -250,6 +273,7 @@ export const replayCliDirectRow = (
       cliVersion: firstTaskConfig.cli.releaseTag,
       promptRevisionDigest: promptRevisionDigestOf(kase),
     });
+
     if (freshness.status === 'stale') {
       return staleRow(
         variant,
@@ -276,10 +300,13 @@ export const replayCliDirectRow = (
         targetOf(replayers, PLACEHOLDER_USER_KEY),
         { writeTrace: input.writeTrace, traceArtifacts: recordingFacts }
       );
+
       return { ran, reports: yield* finishCliCassettes(replayers) };
     }).pipe(Effect.scoped, Effect.result);
+
     if (Result.isFailure(replayed)) {
       const error: BundleError | BackendRecorderError = replayed.failure;
+
       return {
         ...staleRow(variant, rowContext, []),
         status: 'failed',
@@ -288,12 +315,15 @@ export const replayCliDirectRow = (
         dependencies,
       };
     }
+
     const { ran, reports } = replayed.success;
     const row = ran.row;
+
     if (row.status !== 'passed' && row.status !== 'failed') {
       // The CLI could not be installed or did not run: there is no verdict to compare.
       return { ...row, artifacts: { ...row.artifacts, ...recordingFacts }, dependencies };
     }
+
     const issues = replayIssues(bundle, {
       backend: backendChannelReport(bundle.present.backend, reports.backend),
       dashboard: backendChannelReport(bundle.present.dashboard ?? [], reports.dashboard),
@@ -327,6 +357,7 @@ export const replayCliDirectRow = (
         : undefined;
     const status: Row['status'] = mismatch !== null || diverged !== null ? 'failed' : row.status;
     const statusDetail = mismatch ?? diverged ?? reproducedFailure ?? row.statusDetail;
+
     return {
       ...row,
       status,

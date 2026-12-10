@@ -35,7 +35,9 @@ export const committedRowIds = (): ReadonlyArray<string> =>
 export const variantOf = (rowId: string): PlannedVariant => {
   const plan = planMatrix(describeCases(RUN_CASES).descriptors, { filters: { row: rowId } });
   const variant = plan.variants[0];
+
   if (variant === undefined) throw new Error(`${rowId} is not a planned row`);
+
   return variant;
 };
 
@@ -77,6 +79,7 @@ export const reindex = (root: string): void => {
     .map(name => {
       const text = readFileSync(join(root, name, MANIFEST_FILE), 'utf8');
       const manifest = JSON.parse(text);
+
       return {
         rowId: manifest.rowId,
         caseId: manifest.case.id,
@@ -88,6 +91,7 @@ export const reindex = (root: string): void => {
         files: manifest.files.length,
       };
     });
+
   writeJson(join(root, INDEX_FILE), { format: firstTaskConfig.recording.format, bundles });
 };
 
@@ -98,6 +102,7 @@ export const reindex = (root: string): void => {
 export const copyBundle = (rowId: string): { readonly root: string; readonly dir: string } => {
   const root = mkdtempSync(join(tmpdir(), 'first-task-fixtures-'));
   const dir = join(root, rowId);
+
   cpSync(join(committedFixtures, rowId), dir, { recursive: true });
   reindex(root);
   return { root, dir };
@@ -119,8 +124,10 @@ export const reseal = (dir: string): void => {
   const manifest = readJson<{ files: Array<{ path: string; sha256: string; bytes: number }> }>(
     manifestFile
   );
+
   manifest.files = manifest.files.map(file => {
     const bytes = readFileSync(join(dir, ...file.path.split('/')));
+
     return {
       path: file.path,
       sha256: createHash('sha256').update(bytes).digest('hex'),

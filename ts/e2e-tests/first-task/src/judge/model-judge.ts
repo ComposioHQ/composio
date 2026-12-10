@@ -72,13 +72,16 @@ export const makeModelJudge = (client: ModelClientShape, settings: JudgeSettings
         .user(judgePrompt(params))
         .pipe(Effect.mapError(fromModelError(rubric, 'request')));
       const [call, ...extra] = turn.toolCalls;
+
       if (call === undefined || extra.length > 0 || call.name !== LABEL_TOOL_NAME) {
         return yield* new JudgeError({
           rubric: rubric.id,
           message: `judge must call ${LABEL_TOOL_NAME} exactly once; got ${turn.toolCalls.length} call(s) [${turn.toolCalls.map(each => each.name).join(', ')}], stop=${turn.stop}`,
         });
       }
+
       const { [RATIONALE_FIELD]: _rationale, ...labels } = call.arguments;
+
       return yield* decodeLabels(rubric, labels);
     }),
 });

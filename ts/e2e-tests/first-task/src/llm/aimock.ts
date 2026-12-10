@@ -171,8 +171,11 @@ const isTextPart = Schema.is(TextPart);
 /** The text AIMock itself matches on: a string, or the joined text parts of an array. */
 const textOf = (content: unknown): string | null => {
   if (typeof content === 'string') return content;
+
   if (!Array.isArray(content)) return null;
+
   const texts = content.filter(isTextPart).map(part => part.text);
+
   return texts.length === 0 ? null : texts.join('');
 };
 
@@ -219,6 +222,7 @@ export const turnKeyOf = (
     .filter(message => message.role === 'system')
     .flatMap(message => textOf(message.content) ?? [])
     .map(normalize);
+
   return {
     model: request.model ?? null,
     turnIndex: messages.filter(message => message.role === 'assistant').length,
@@ -230,6 +234,7 @@ export const turnKeyOf = (
             JSON.stringify(
               sinceAssistant.map(message => {
                 const text = textOf(message.content);
+
                 return [message.tool_call_id ?? null, text === null ? null : toolResult(text)];
               })
             )
@@ -266,7 +271,9 @@ const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknow
 
 const sortedKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortedKeys);
+
   if (value === null || typeof value !== 'object') return value;
+
   return Object.fromEntries(
     Object.entries(value)
       .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
@@ -277,8 +284,10 @@ const sortedKeys = (value: unknown): unknown => {
 /** Arguments arrive as a JSON string or as the parsed object; no arguments is `{}`. */
 const canonicalArguments = (value: unknown): string => {
   if (value === undefined || value === null || value === '') return '{}';
+
   const parsed =
     typeof value === 'string' ? Option.getOrElse(parseJson(value), () => value) : value;
+
   return JSON.stringify(sortedKeys(parsed));
 };
 
@@ -349,6 +358,7 @@ const sameAnswer = (recorded: Answer, echoed: Answer): boolean =>
   recorded.calls.length === echoed.calls.length &&
   recorded.calls.every((call, index) => {
     const other = echoed.calls[index];
+
     return (
       other !== undefined &&
       (call.id === null || call.id === other.id) &&
@@ -359,6 +369,7 @@ const sameAnswer = (recorded: Answer, echoed: Answer): boolean =>
   recorded.custom.length === echoed.custom.length &&
   recorded.custom.every((call, index) => {
     const other = echoed.custom[index];
+
     return (
       other !== undefined &&
       (call.id === null || call.id === other.id) &&
@@ -410,10 +421,13 @@ const historyProblem = (
   normalizer?: RequestNormalizer
 ): string | null => {
   const { messages } = request;
+
   const isAssistant = (index: number): boolean => messages[index]?.role === 'assistant';
+
   const starts = messages.flatMap((_, index) =>
     isAssistant(index) && !isAssistant(index - 1) ? [index] : []
   );
+
   for (const start of starts) {
     const after = messages.findIndex((_, index) => index > start && !isAssistant(index));
     const end = after === -1 ? messages.length : after;
@@ -424,14 +438,18 @@ const historyProblem = (
     );
     const asked = turns.filter(turn => sameKey(turn.key, key));
     const [first] = asked;
+
     if (first === undefined) {
       return `the messages before the answer of turn ${key.turnIndex} are not a recorded request`;
     }
+
     const echoed = portableAnswer(answerOfMessages(messages.slice(start, end)), normalizer);
+
     if (!asked.some(turn => turn.answer === null || sameAnswer(turn.answer, echoed))) {
       return `the answer echoed for turn ${key.turnIndex} is not the one recorded as ${first.id}`;
     }
   }
+
   return null;
 };
 
@@ -580,6 +598,7 @@ const describeRequest = (
       const found = turnKeyOf(request, normalizer?.key, normalizer?.toolResultKey);
       const keyed = turns.find(turn => sameKey(turn.key, found));
       const history = keyed === undefined ? null : historyProblem(request, turns, normalizer);
+
       return (
         `${entry.method} ${entry.path} -> ${entry.response.status} ` +
         `(model ${found.model ?? '?'}, turn ${found.turnIndex}, ` +
@@ -607,27 +626,35 @@ const CaptureFile = Schema.fromJsonString(WireCapture);
 const loadCapture = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     const refuse = (message: string, cause?: unknown) =>
       new AimockError({ operation: 'load-fixtures', message, cause });
+
     const text = yield* fs
       .readFileString(file)
       .pipe(Effect.mapError(cause => refuse(`cannot read ${WIRE_CAPTURE_FILE}`, cause)));
     const capture = yield* Schema.decodeUnknownEffect(CaptureFile)(text).pipe(
       Effect.mapError(cause => refuse(`${WIRE_CAPTURE_FILE} is not a wire capture`, cause))
     );
+
     if (capture.version !== WIRE_CAPTURE_VERSION) {
       return yield* refuse(
         `${WIRE_CAPTURE_FILE} has version ${capture.version}, not the supported version ${WIRE_CAPTURE_VERSION}; record again`
       );
     }
+
     const { wire } = capture;
+
     if (!isCapturedWire(wire)) {
       return yield* refuse(`${WIRE_CAPTURE_FILE} is for the wire ${wire}, which has no capture`);
     }
+
     const bodies = new Map(capture.turns.map(turn => [turn.id, turn.body]));
+
     if (bodies.size !== capture.turns.length) {
       return yield* refuse(`${WIRE_CAPTURE_FILE} holds more than one body for a turn`);
     }
+
     return { version: capture.version, wire, bodies };
   });
 
@@ -638,6 +665,7 @@ export const startReplay = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { normalizer } = options;
+
     const loadFailure = (message: string) => (cause: unknown) =>
       new AimockError({ operation: 'load-fixtures', message, cause });
 
@@ -668,11 +696,11 @@ export const startReplay = (
         }),
       catch: loadFailure('AIMock rejected its options'),
     });
-
     const turns: Array<LoadedTurn> = [];
     // Every keyed turn of the directory, complete before the first request arrives.
     const keyed: Array<KeyedTurn> = [];
     const toolsSeen = new Map<string, string | null>();
+
     for (const name of files) {
       const text = yield* fs
         .readFileString(path.join(options.fixturesDir, name))
@@ -680,6 +708,7 @@ export const startReplay = (
       const file = yield* Schema.decodeUnknownEffect(FixtureFile)(text).pipe(
         Effect.mapError(loadFailure(`${name} is not a fixture file`))
       );
+
       // Keys made with another normalization than this replay's could never match, or could
       // match requests they were not recorded from.
       if (file.normalization !== normalizer?.id) {
@@ -688,13 +717,16 @@ export const startReplay = (
           message: `${name} was keyed with normalization ${file.normalization ?? 'none'} and this replay normalizes with ${normalizer?.id ?? 'none'}`,
         });
       }
+
       const before = mock.getFixtures().length;
       // With a capture, every turn is answered with the provider's body, which must be the
       // answer the fixture recorded: the keys and the history check are read from the fixture.
       const entries = yield* Effect.forEach(file.fixtures, ({ firstTask, ...entry }) => {
         if (capture === null) return Effect.succeed(entry);
+
         const id = firstTask?.id;
         const body = id === undefined ? undefined : capture.bodies.get(id);
+
         if (id === undefined || body === undefined) {
           return Effect.fail(
             new AimockError({
@@ -703,8 +735,10 @@ export const startReplay = (
             })
           );
         }
+
         const recorded = answerOfResponse(entry.response);
         const captured = capturedAnswerOf(capture.wire, body);
+
         if (
           captured === null ||
           (recorded !== null && !sameAnswer(recorded, answerOfCapture(captured)))
@@ -716,31 +750,38 @@ export const startReplay = (
             })
           );
         }
+
         fromCapture.add(id);
         return Effect.succeed({ ...entry, response: passthroughResponse(capture.wire, body) });
       });
+
       yield* Effect.try({
         try: () => mock.addFixturesFromJSON(JSON.stringify(entries)),
         catch: loadFailure(`AIMock rejected ${name}`),
       });
       const added = mock.getFixtures().slice(before);
+
       if (added.length !== file.fixtures.length) {
         return yield* new AimockError({
           operation: 'load-fixtures',
           message: `${name}: ${file.fixtures.length} entries loaded as ${added.length} fixtures`,
         });
       }
+
       file.fixtures.forEach((entry, index) => {
         const recorded = entry.firstTask ?? null;
         const fixture = added[index];
+
         if (fixture !== undefined && normalizer !== undefined) {
           // The fixture holds placeholders; the request that gets it is answered with this
           // run's paths, read when it is served.
           const stored = fixture.response;
+
           if (typeof stored !== 'function') {
             fixture.response = () => mapStrings(stored, normalizer.local);
           }
         }
+
         if (recorded !== null && fixture !== undefined) {
           keyed.push({
             id: recorded.id,
@@ -754,16 +795,21 @@ export const startReplay = (
                   recorded.key,
                   turnKeyOf(decoded, normalizer?.key, normalizer?.toolResultKey)
                 ) && historyProblem(decoded, keyed, normalizer) === null;
+
               // The journal drops bodies over 64 KB, so the tools are read while the request is whole.
               if (same) toolsSeen.set(recorded.id, toolsDigest(decoded, normalizer?.key));
+
               return same;
             });
         }
+
         turns.push({ id: recorded?.id ?? `${name}#${index}`, file: name, recorded });
       });
     }
+
     const foreign =
       capture === null ? [] : [...capture.bodies.keys()].filter(id => !fromCapture.has(id));
+
     if (foreign.length > 0) {
       return yield* new AimockError({
         operation: 'load-fixtures',
@@ -773,29 +819,35 @@ export const startReplay = (
 
     const fixtures = mock.getFixtures();
     const url = yield* start(mock);
-
     const report = Effect.sync((): ReplayReport => {
       const served: Array<string> = [];
       const unmatched: Array<string> = [];
       const toolDrift = new Set<string>();
+
       for (const entry of mock.getRequests()) {
         const turn =
           entry.response.fixture === null
             ? undefined
             : turns[fixtures.indexOf(entry.response.fixture)];
+
         if (turn === undefined) {
           if (entry.response.status >= 400) {
             unmatched.push(describeRequest(entry, keyed, normalizer));
           }
+
           continue;
         }
+
         served.push(turn.id);
         const recordedTools = turn.recorded?.toolsSha256 ?? null;
+
         if (turn.recorded !== null && recordedTools !== (toolsSeen.get(turn.id) ?? null)) {
           toolDrift.add(turn.id);
         }
       }
+
       const present = turns.map(turn => turn.id);
+
       return {
         present,
         served,
@@ -874,6 +926,7 @@ const withCallIds = (
       ...response,
       toolCalls: recorded.map((call, index) => {
         const answered = calls[index];
+
         return call.id === undefined &&
           answered !== undefined &&
           answered.name === call.name &&
@@ -890,12 +943,14 @@ export const startRecording = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const failure = (message: string) => (cause: unknown) =>
       new AimockError({ operation: 'finish-recording', message, cause });
 
     const recorderCredentials = [
       ...PROVIDERS.flatMap(provider => {
         const value = options.providerKeys[provider];
+
         return value === undefined
           ? []
           : [{ name: firstTaskConfig.providers[provider].credentialEnv, value }];
@@ -907,6 +962,7 @@ export const startRecording = (
     const scanOptions = {
       credentials: [...recorderCredentials, ...credentialsFromEnv(process.env)],
     };
+
     const clean = <A>(value: A): A => scrubJson(value, scanOptions);
 
     // AIMock writes one mode-0600 file per answered request. The private directory is scoped
@@ -919,7 +975,6 @@ export const startRecording = (
             new AimockError({ operation: 'start', message: 'no directory to record into', cause })
         )
       );
-
     const requestTimeoutMs = Duration.toMillis(
       Duration.seconds(firstTaskConfig.budget.modelRequestTimeoutSeconds)
     );
@@ -928,16 +983,21 @@ export const startRecording = (
     // request whole, so the requests are read there; the hook changes nothing.
     const proxied: Array<Proxied> = [];
     const known = new WeakSet<object>();
+
     const observe = <Request extends object>(body: Request): Request => {
       // AIMock keeps every turn it records and serves it to a later request with the same
       // match before proxying. A recording must send every request to the provider, so no
       // fixture may match. This hook runs before each match.
       for (const fixture of mock.getFixtures()) fixture.match.predicate = () => false;
+
       const request = Option.getOrUndefined(decodeMatchRequest(body));
+
       if (known.has(body) || request === undefined) return body;
+
       known.add(body);
       const lastUser = request.messages[lastIndexOfRole(request.messages, 'user')];
       const lastAssistant = lastIndexOfRole(request.messages, 'assistant');
+
       proxied.push({
         order: proxied.length,
         key: turnKeyOf(request, options.normalizer?.key, options.normalizer?.toolResultKey),
@@ -961,9 +1021,12 @@ export const startRecording = (
       Provider,
       { readonly wire: CapturedWire; readonly proxy: CaptureProxy }
     >();
+
     for (const provider of PROVIDERS) {
       const { wire, baseUrl } = firstTaskConfig.providers[provider];
+
       if (!isCapturedWire(wire)) continue;
+
       const proxy = yield* startCaptureProxy({
         upstream: options.upstreams?.[provider] ?? new URL(baseUrl).origin,
         timeout: Duration.millis(requestTimeoutMs),
@@ -972,6 +1035,7 @@ export const startRecording = (
           cause => new AimockError({ operation: 'start', message: cause.message, cause })
         )
       );
+
       captures.set(provider, { wire, proxy });
     }
 
@@ -1009,14 +1073,12 @@ export const startRecording = (
         new AimockError({ operation: 'start', message: 'AIMock rejected its options', cause }),
     });
     const url = yield* start(mock);
-
     const finish = Effect.gen(function* () {
       const names = yield* fs
         .readDirectory(rawDirectory, { recursive: true })
         .pipe(Effect.mapError(failure('cannot read what AIMock recorded')));
       // File names start with the provider and an ISO timestamp, so sorting is chronological.
       const rawFiles = names.filter(name => name.endsWith('.json')).sort();
-
       const claimed = new Set<number>();
       const paired: Array<{
         readonly request: Proxied;
@@ -1024,6 +1086,7 @@ export const startRecording = (
         readonly provider: string;
       }> = [];
       const upstreamErrors: Array<RecordingSummary['upstreamErrors'][number]> = [];
+
       for (const name of rawFiles) {
         const provider = path.basename(name).split('-')[0] ?? '';
         const text = yield* fs
@@ -1032,6 +1095,7 @@ export const startRecording = (
         const file = yield* Schema.decodeUnknownEffect(FixtureFile)(text).pipe(
           Effect.mapError(failure(`${name} is not a fixture file`))
         );
+
         for (const entry of file.fixtures) {
           // The recorder keyed the turn on model, turn index and last user text; the same
           // three find the request it came from.
@@ -1043,24 +1107,29 @@ export const startRecording = (
               (entry.match.userMessage === undefined ||
                 candidate.userText === entry.match.userMessage)
           );
+
           if (request === undefined) {
             const describe = (userText: unknown): string =>
               typeof userText === 'string'
                 ? `${userText.length} chars ${sha256(userText).slice(0, 8)}`
                 : 'none';
+
             const open = proxied
               .filter(candidate => !claimed.has(candidate.order))
               .map(
                 candidate =>
                   `#${candidate.order} turn ${candidate.key.turnIndex} of ${candidate.key.model} (user text ${describe(candidate.userText)})`
               );
+
             return yield* new AimockError({
               operation: 'finish-recording',
               message: `${name}: no request matches the recorded turn ${String(entry.match.turnIndex)} of ${String(entry.match.model)} (user text ${describe(entry.match.userMessage)}); unclaimed requests: ${open.join('; ') || 'none'} of ${proxied.length}`,
             });
           }
+
           claimed.add(request.order);
           const upstreamError = decodeErrorResponse(entry.response);
+
           if (Option.isSome(upstreamError)) {
             upstreamErrors.push({
               provider,
@@ -1073,15 +1142,18 @@ export const startRecording = (
                 .validateResponse(JSON.stringify(entry.response))
                 .pipe(Effect.mapError(cause => failure(cause.message)(cause)));
             }
+
             paired.push({ request, entry, provider });
           }
         }
       }
+
       // Every request the recorder saw must have reached the provider and been saved as a
       // turn. AIMock relays a stream without saving it when the client leaves before the
       // stream ends, or when the relay fails; such a recording cannot replay.
       const unsaved = proxied.filter(request => !claimed.has(request.order)).length;
       const fromMemory = mock.getRequests().filter(entry => entry.response.fixture !== null).length;
+
       if (unsaved > 0 || fromMemory > 0) {
         return yield* new AimockError({
           operation: 'finish-recording',
@@ -1091,6 +1163,7 @@ export const startRecording = (
               : `${fromMemory} of ${proxied.length} model request(s) were answered from the recorder's memory instead of the provider; record again`,
         });
       }
+
       if (paired.length === 0 && upstreamErrors.length > 0) {
         return yield* new AimockError({
           operation: 'finish-recording',
@@ -1099,6 +1172,7 @@ export const startRecording = (
             .join('; ')}`,
         });
       }
+
       if (paired.length === 0) {
         return yield* new AimockError({
           operation: 'finish-recording',
@@ -1131,8 +1205,8 @@ export const startRecording = (
           toolsSha256: request.toolsSha256,
         } satisfies RecordedKey,
       }));
-
       const { normalizer } = options;
+
       const portable = <A>(value: A): A =>
         normalizer === undefined ? value : mapStrings(value, normalizer.portable);
 
@@ -1146,7 +1220,6 @@ export const startRecording = (
             fixtures: portable(fixtures),
           })
         ) + '\n';
-
       // Each body a capture proxy kept goes to the turn it answered: the first one not yet
       // taken that carries the text and the function calls AIMock recorded for the turn. A
       // turn left without a body is not in the capture, and a replay then refuses the capture.
@@ -1155,29 +1228,38 @@ export const startRecording = (
         readonly id: string;
         readonly body: CapturedBody;
       }> = [];
+
       for (const [provider, { wire, proxy }] of captures) {
         const open = [...proxy.exchanges()];
+
         paired.forEach((turn, ordinal) => {
           const fixture = fixtures[ordinal];
+
           if (turn.provider !== provider || fixture === undefined) return;
+
           const recorded = answerOfResponse(fixture.response);
           const at = open.findIndex(exchange => {
             const answer = capturedAnswerOf(wire, exchange.body);
+
             return (
               recorded !== null && answer !== null && sameAnswer(recorded, answerOfCapture(answer))
             );
           });
           const body = at === -1 ? undefined : open.splice(at, 1)[0]?.body;
+
           if (body !== undefined) captured.push({ wire, id: fixture.firstTask.id, body });
         });
       }
+
       const [firstCaptured] = captured;
+
       if (captured.some(turn => turn.wire !== firstCaptured?.wire)) {
         return yield* new AimockError({
           operation: 'finish-recording',
           message: 'the recording holds turns of more than one captured wire',
         });
       }
+
       const captureOutput =
         firstCaptured === undefined
           ? null
@@ -1195,6 +1277,7 @@ export const startRecording = (
         [WIRE_CAPTURE_FILE, captureOutput],
       ] as const) {
         if (text === null) continue;
+
         // Short credentials cannot be safely substituted by the scanner. Refuse the bytes.
         if (recorderCredentials.some(({ value }) => value !== '' && text.includes(value))) {
           return yield* new AimockError({
@@ -1202,12 +1285,14 @@ export const startRecording = (
             message: 'refusing to write: a recorder credential survived redaction',
           });
         }
+
         yield* assertClean(text, { ...scanOptions, source: name }).pipe(
           Effect.mapError(cause => failure(cause.message)(cause))
         );
       }
 
       const target = path.join(options.fixturesDir, options.fileName ?? DEFAULT_FIXTURE_FILE);
+
       yield* fs
         .makeDirectory(options.fixturesDir, { recursive: true })
         .pipe(Effect.mapError(failure(`cannot create ${options.fixturesDir}`)));
@@ -1215,6 +1300,7 @@ export const startRecording = (
         .writeFileString(target, output)
         .pipe(Effect.mapError(failure(`cannot write ${target}`)));
       const captureTarget = path.join(options.fixturesDir, WIRE_CAPTURE_FILE);
+
       if (captureOutput !== null) {
         yield* fs
           .writeFileString(captureTarget, captureOutput)

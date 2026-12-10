@@ -57,39 +57,54 @@ const OPERATORS = new Set([';', '|', '||', '&', '&&']);
  */
 export const shellCommands = (code: string): ReadonlyArray<ShellCommand> => {
   const commands: Array<ShellCommand> = [];
+
   let words: Array<string> = [];
   let current = '';
   let started = false;
   let quote: string | null = null;
   let line = 1;
   let commandLine = 1;
+
   const pushWord = () => {
     if (started) {
       if (words.length === 0) commandLine = line;
+
       words.push(current);
     }
+
     current = '';
     started = false;
   };
+
   const pushCommand = () => {
     pushWord();
+
     if (words[0] === '$') words.shift();
+
     while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? '')) words.shift();
+
     if (words.length > 0) commands.push({ line: commandLine, words });
+
     words = [];
   };
+
   for (let index = 0; index < code.length; index++) {
     const char = code[index] ?? '';
+
     if (quote !== null) {
       if (char === quote) quote = null;
       else if (char === '\\' && quote === '"' && index + 1 < code.length)
         current += code[++index] ?? '';
       else current += char;
+
       if (char === '\n') line++;
+
       continue;
     }
+
     if (char === '"' || char === "'") {
       if (!started && words.length === 0) commandLine = line;
+
       quote = char;
       started = true;
     } else if (char === '\\' && code[index + 1] === '\n') {
@@ -108,13 +123,16 @@ export const shellCommands = (code: string): ReadonlyArray<ShellCommand> => {
       pushWord();
     } else if (char === ';' || char === '|' || char === '&') {
       if (code[index + 1] === char && char !== ';') index++;
+
       pushCommand();
     } else {
       if (!started && words.length === 0) commandLine = line;
+
       current += char;
       started = true;
     }
   }
+
   pushCommand();
   return commands;
 };
@@ -210,38 +228,52 @@ export const inferEnvironment = (
 ): RequiredEnvironment => {
   const code = block.code;
   const env = new Set<string>();
+
   for (const match of code.matchAll(/process\.env(?:\.|\[['"])([A-Z][A-Z0-9_]*)/g))
     env.add(match[1] ?? '');
+
   for (const match of code.matchAll(
     /os\.(?:environ(?:\.get)?|getenv)\s*[[(]\s*['"]([A-Z][A-Z0-9_]*)/g
   )) {
     env.add(match[1] ?? '');
   }
+
   for (const match of code.matchAll(/\$\{?([A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET))\b/g))
     env.add(match[1] ?? '');
+
   for (const [pattern, name] of IMPLIED_KEYS) if (pattern.test(code)) env.add(name);
+
   if (/new Composio\s*\(|\bComposio\s*\(|\bAsyncComposio\s*\(|x-api-key/.test(code)) {
     env.add(context.projectKeyEnv);
   }
+
   for (const name of block.manifest?.env ?? []) env.add(name);
+
   for (const name of block.manifest?.ids ?? []) env.add(name);
 
   const toolkits = new Set<string>();
+
   for (const match of code.matchAll(SLUG)) {
     const prefix = match[1] ?? '';
+
     if (NOT_A_TOOLKIT.has(prefix) || CREDENTIAL_SUFFIX.test(match[0]) || env.has(match[0]))
       continue;
+
     if (/_(URL|ID|ENV|DIR|PATH|MODEL|VERSION|PORT|HOST|ORIGIN|MODE)$/.test(match[0])) continue;
+
     toolkits.add(prefix);
   }
+
   for (const match of code.matchAll(
     /\btoolkits?(?:_slug|Slug|_slugs|Slugs)?['"]?\s*[:=]\s*(\[[^\]]*\]|['"][\w-]+['"])/g
   )) {
     for (const name of (match[1] ?? '').matchAll(/['"]([A-Za-z][\w-]*)['"]/g))
       toolkits.add(name[1] ?? '');
   }
+
   for (const match of code.matchAll(/\b(?:authorize|link)\(\s*['"]([a-z][\w-]*)['"]/g))
     toolkits.add(match[1] ?? '');
+
   for (const name of block.manifest?.toolkits ?? []) toolkits.add(name);
 
   const supplied = new Set(context.suppliedEnv);
@@ -249,6 +281,7 @@ export const inferEnvironment = (
   const allToolkits = lower(toolkits).filter(
     name => known === undefined || known.has(name) || NO_AUTH_TOOLKITS.includes(name)
   );
+
   return {
     env: [...env].filter(name => name !== '').sort(),
     toolkits: allToolkits,
@@ -295,8 +328,10 @@ const ACCOUNT_TASKS: ReadonlyArray<RegExp> = [
 const accountTaskIn = (code: string): string | null => {
   for (const literal of code.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.){12,300})\1/g)) {
     const text = literal[2] ?? '';
+
     if (ACCOUNT_TASKS.some(pattern => pattern.test(text))) return text;
   }
+
   return null;
 };
 
@@ -305,15 +340,20 @@ const INSTALL_VERBS = /^(install|i|add|sync|ci|create|init|dlx|skills|tool)$/;
 
 const isInstall = (command: ShellCommand): boolean => {
   const [head = '', ...rest] = command.words;
+
   if (INSTALLERS.test(head)) {
     return (
       rest.some(word => INSTALL_VERBS.test(word)) || (head === 'npx' && rest.includes('skills'))
     );
   }
+
   if (head === 'irm' || head === 'iwr') return true;
+
   if ((head === 'claude' || head === 'codex') && rest[0] === 'plugin') return true;
+
   // `python -m pip install …`
   const pip = rest.findIndex(word => word === 'pip' || word === 'pip3');
+
   return pip >= 0 && rest[pip + 1] === 'install';
 };
 
@@ -328,6 +368,7 @@ export const factsOf = (block: Block, context: ClassifyContext): Facts => {
     .map(line => line.trim())
     .filter(line => line !== '' && !line.startsWith('#'));
   const shellLike = family === 'shell' || family === 'text';
+
   return {
     block,
     family,
@@ -594,6 +635,7 @@ export const RULES: ReadonlyArray<Rule> = [
 export const classify = (block: Block, context: ClassifyContext): Verdict => {
   const facts = factsOf(block, context);
   const rule = RULES.find(candidate => candidate.when(facts));
+
   return rule === undefined
     ? { classification: 'unclassified', rule: 'none', reason: null, environment: facts.environment }
     : {

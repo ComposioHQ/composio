@@ -171,7 +171,9 @@ export const classifyDriverFailure = (failure: DriverFailure): 'tool-error' | 'i
       ? 'infrastructure'
       : 'tool-error';
   }
+
   const refused = failure.status >= 400 && failure.status < 500;
+
   return refused && ![401, 407, 408, 429].includes(failure.status)
     ? 'tool-error'
     : 'infrastructure';
@@ -195,6 +197,7 @@ const sdkError = (entryPoint: string, operation: string, message: string, cause?
 const locations = Effect.gen(function* () {
   const path = yield* Path.Path;
   const packageRoot = path.resolve(import.meta.dirname, '..', '..');
+
   return {
     packageRoot,
     repoRoot: path.resolve(packageRoot, '..', '..', '..'),
@@ -205,6 +208,7 @@ const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
   Effect.gen(function* () {
     const resolved = effectiveSdkEntryPoint(entryPoint);
     const artifact = resolved.artifact;
+
     if (artifact.kind === 'published') {
       return {
         entryPoint: resolved.id,
@@ -214,6 +218,7 @@ const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
         source: artifact.registry,
       } satisfies SdkArtifactLabel;
     }
+
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { repoRoot } = yield* locations;
@@ -227,11 +232,13 @@ const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
         : yield* fs.readFileString(path.join(root, 'pyproject.toml')).pipe(
             Effect.flatMap(text => {
               const declared = /^version\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+
               return declared === undefined
                 ? Effect.fail('pyproject.toml declares no version')
                 : Effect.succeed(declared);
             })
           );
+
     return {
       entryPoint: resolved.id,
       kind: artifact.kind,
@@ -275,6 +282,7 @@ const inheritedEnv = Effect.sync(() =>
   Object.fromEntries(
     INHERITED_ENV.flatMap(name => {
       const value = process.env[name];
+
       return value === undefined ? [] : [[name, value] as const];
     })
   )
@@ -316,6 +324,7 @@ const make = Effect.gen(function* () {
       );
       const output = yield* handle.all.pipe(Stream.decodeText(), Stream.mkString);
       const exitCode = yield* handle.exitCode;
+
       if (exitCode !== 0) {
         return yield* Effect.fail(`exit code ${exitCode}: ${output.trim().slice(-2000)}`);
       }
@@ -341,12 +350,16 @@ const make = Effect.gen(function* () {
           Effect.map(manifest => manifest.version === version),
           Effect.catch(() => Effect.succeed(false))
         );
+
       if (installed) return target;
+
       const parent = path.dirname(target);
+
       yield* fs.makeDirectory(parent, { recursive: true });
       // Installed next to the target and renamed into place, so a half-finished install is
       // never mistaken for a usable one.
       const staging = yield* fs.makeTempDirectory({ directory: parent, prefix: '.installing-' });
+
       yield* fs.writeFileString(
         path.join(staging, 'package.json'),
         JSON.stringify({ private: true, dependencies: { [name]: version } })
@@ -392,6 +405,7 @@ const make = Effect.gen(function* () {
       if (entryPoint.id === 'typescript') {
         // The SDK falls back to a user config file under HOME; an empty one keeps it out of reach.
         const home = path.join(cacheRoot, 'home');
+
         yield* fs
           .makeDirectory(home, { recursive: true })
           .pipe(
@@ -399,6 +413,7 @@ const make = Effect.gen(function* () {
               sdkError(entryPoint.id, 'provision', 'cannot create HOME', cause)
             )
           );
+
         if (artifact.kind === 'checkout') {
           return {
             command: 'node',
@@ -408,6 +423,7 @@ const make = Effect.gen(function* () {
             warmUp: null,
           };
         }
+
         if (artifact.registry !== 'npm') {
           return yield* sdkError(
             entryPoint.id,
@@ -415,12 +431,14 @@ const make = Effect.gen(function* () {
             `the typescript entry point needs an npm artifact, not ${artifact.registry}`
           );
         }
+
         const installation = yield* installNpm(
           cacheRoot,
           entryPoint.id,
           artifact.package,
           artifact.version
         );
+
         return {
           command: 'node',
           args: [script],
@@ -431,6 +449,7 @@ const make = Effect.gen(function* () {
       }
 
       const python = { ...common, PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1' };
+
       if (artifact.kind === 'checkout') {
         const uv = [
           'run',
@@ -442,6 +461,7 @@ const make = Effect.gen(function* () {
           PYTHON_VERSION,
           'python',
         ];
+
         return {
           command: 'uv',
           args: [...uv, script],
@@ -455,6 +475,7 @@ const make = Effect.gen(function* () {
           warmUp: [...uv, '-c', `import ${artifact.package}`],
         };
       }
+
       if (artifact.registry !== 'pypi') {
         return yield* sdkError(
           entryPoint.id,
@@ -462,6 +483,7 @@ const make = Effect.gen(function* () {
           `the ${entryPoint.id} entry point needs a pypi artifact, not ${artifact.registry}`
         );
       }
+
       const uv = [
         'run',
         '--no-project',
@@ -474,6 +496,7 @@ const make = Effect.gen(function* () {
         `${artifact.package}==${artifact.version}`,
         'python',
       ];
+
       return {
         command: 'uv',
         args: [...uv, script],
@@ -488,9 +511,11 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const launch = yield* plan(entryPoint, baseUrl);
       const key = JSON.stringify(entryPoint.artifact);
+
       if (launch.warmUp !== null && !provisioned.has(key)) {
         yield* runSetup(entryPoint.id, launch.command, launch.warmUp, launch);
       }
+
       provisioned.add(key);
       return launch;
     }).pipe(provisioning.withPermits(1));
@@ -499,6 +524,7 @@ const make = Effect.gen(function* () {
     Effect.try({
       try: () => {
         const actual = new URL(reported);
+
         return actual.origin === new URL(expected).origin && actual.pathname === '/';
       },
       catch: () => false,
@@ -522,18 +548,23 @@ const make = Effect.gen(function* () {
       const baseUrl = endpoints.composioBaseUrl;
       const projectKey = yield* endpoints.composioProjectKey;
       const launch = yield* provision(entryPoint, baseUrl);
+
       const redact = (text: string) =>
         projectKey.length < 4 ? text : text.split(projectKey).join('[REDACTED]');
 
       const requests = yield* Queue.unbounded<Uint8Array>();
       const pending = new Map<number, Deferred.Deferred<DriverReply, SdkDriverError>>();
       const stderrTail = arrayDeque<string>({ capacity: STDERR_TAIL_LINES });
+
       const remember = (line: string) => {
         stderrTail.pushBack(redact(line));
       };
+
       let exited: SdkDriverError | null = null;
+
       // Read through a function: the reader fiber assigns `exited` while a request is suspended.
       const exitFailure = (): SdkDriverError | null => exited;
+
       let nextId = 0;
 
       const handle = yield* spawner
@@ -568,6 +599,7 @@ const make = Effect.gen(function* () {
           Schema.decodeUnknownEffect(DriverReply)(line).pipe(
             Effect.flatMap(reply => {
               const waiting = pending.get(reply.id);
+
               return waiting === undefined ? Effect.void : Deferred.succeed(waiting, reply);
             }),
             Effect.catch(() => Effect.sync(() => remember(`[stdout] ${line}`)))
@@ -584,6 +616,7 @@ const make = Effect.gen(function* () {
               stderrTail.size === 0 ? '' : `:\n${[...stderrTail].join('\n')}`
             }`
           );
+
           exited = failure;
           return Effect.forEach([...pending.values()], waiting => Deferred.fail(waiting, failure), {
             discard: true,
@@ -602,18 +635,24 @@ const make = Effect.gen(function* () {
       ) =>
         Effect.gen(function* () {
           const gone = exitFailure();
+
           if (gone !== null) return yield* gone;
+
           nextId += 1;
           const requestId = nextId;
           const reply = yield* Deferred.make<DriverReply, SdkDriverError>();
+
           pending.set(requestId, reply);
           // The process may have exited between the check above and this registration.
           const goneSince = exitFailure();
+
           if (goneSince !== null) {
             pending.delete(requestId);
             return yield* goneSince;
           }
+
           const line = `${JSON.stringify({ id: requestId, op: operation, ...payload })}\n`;
+
           yield* Queue.offer(requests, new TextEncoder().encode(line));
           return yield* Deferred.await(reply).pipe(
             Effect.timeoutOrElse({
@@ -663,6 +702,7 @@ const make = Effect.gen(function* () {
                 )
               );
             }
+
             return classifyDriverFailure(reply.error) === 'tool-error'
               ? Effect.succeed({
                   content: JSON.stringify({ error: reply.error }),
@@ -684,7 +724,9 @@ const make = Effect.gen(function* () {
       );
 
       const hello = yield* call('hello', {}, HelloResult);
+
       yield* sameOrigin(id, 'hello', hello.effectiveBaseUrl, baseUrl);
+
       if (hello.artifact !== entryPoint.artifact.kind) {
         return yield* sdkError(
           id,
@@ -692,6 +734,7 @@ const make = Effect.gen(function* () {
           `configured a ${entryPoint.artifact.kind} artifact, but the SDK was loaded from ${hello.modulePath} (${hello.artifact})`
         );
       }
+
       if (
         entryPoint.artifact.kind === 'published' &&
         hello.sdkVersion !== entryPoint.artifact.version
@@ -714,6 +757,7 @@ const make = Effect.gen(function* () {
             },
             OpenResult
           );
+
           yield* sameOrigin(id, 'open', opened.effectiveBaseUrl, baseUrl);
           const info: SdkSessionInfo = opened;
           const tools: Effect.Effect<ReadonlyArray<ToolDefinition>, SdkDriverError> = call(
@@ -721,6 +765,7 @@ const make = Effect.gen(function* () {
             {},
             ToolsResult
           );
+
           return {
             info,
             tools,
@@ -749,6 +794,7 @@ const SdkDriverFromRuntime = Layer.effect(
   SdkDriver,
   Effect.gen(function* () {
     const runtime = yield* SdkRuntime;
+
     return SdkDriver.of({
       open: (entryPoint, options) =>
         Effect.flatMap(runtime.start(entryPoint), sdk => sdk.openSession(options)),

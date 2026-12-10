@@ -65,14 +65,18 @@ const legacyNightly = workflow('ts.examples-nightly.yml');
 
 const jobOf = (name: string): Job => {
   const job = live.jobs[name];
+
   if (job === undefined) throw new Error('the live workflow has no job ' + name);
+
   return job;
 };
 
 /** A step of a job of the live workflow, by its name or its id. */
 const stepOf = (job: string, name: string): Step => {
   const step = (jobOf(job).steps ?? []).find(each => each.name === name || each.id === name);
+
   if (step === undefined) throw new Error('job ' + job + ' has no step ' + name);
+
   return step;
 };
 
@@ -89,9 +93,12 @@ const jq = Bun.which('jq');
 /** The version of the bash on PATH, as [major, minor]. macOS ships 3.2. */
 const bashVersion = (): readonly [number, number] => {
   const bash = Bun.which('bash');
+
   if (bash === null) return [0, 0];
+
   const ran = Bun.spawnSync([bash, '-c', 'echo "$BASH_VERSION"']);
   const [major, minor] = ran.stdout.toString().trim().split('.').map(Number);
+
   return [major ?? 0, minor ?? 0];
 };
 const [bashMajor, bashMinor] = bashVersion();
@@ -110,7 +117,9 @@ const runStep = (
     GITHUB_ENV: join(dir, 'env'),
     GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
   };
+
   for (const file of Object.values(files)) writeFileSync(file, '');
+
   const ran = Bun.spawnSync(['bash', '-c', script], {
     cwd,
     env: {
@@ -123,6 +132,7 @@ const runStep = (
     stdout: 'pipe',
     stderr: 'pipe',
   });
+
   const pairs = (file: string): Record<string, string> =>
     Object.fromEntries(
       readFileSync(file, 'utf8')
@@ -130,6 +140,7 @@ const runStep = (
         .filter(line => line.includes('='))
         .map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
     );
+
   return {
     exitCode: ran.exitCode,
     output: ran.stdout.toString() + ran.stderr.toString(),
@@ -140,9 +151,11 @@ const runStep = (
 
 describe('the gate on a finished live batch', () => {
   const planned = ['a__t1', 'b__t1', 'c__t1'];
+
   const rowsOf = (statuses: ReadonlyArray<string>): string =>
     statuses.map((status, index) => JSON.stringify({ rowId: planned[index], status })).join('\n') +
     '\n';
+
   const summaryOf = (fields: Readonly<Record<string, unknown>>): string =>
     JSON.stringify({
       batchId: 'sdk-1',
@@ -159,6 +172,7 @@ describe('the gate on a finished live batch', () => {
     readonly allowMissingUserKey?: boolean;
   }): { exitCode: number; faults: ReadonlyArray<string> } => {
     const dir = scratch();
+
     writeFileSync(join(dir, 'run.json'), batch.summary);
     writeFileSync(join(dir, 'rows.jsonl'), batch.rows);
     writeFileSync(
@@ -179,6 +193,7 @@ describe('the gate on a finished live batch', () => {
       ],
       { stdout: 'pipe', stderr: 'pipe' }
     );
+
     return {
       exitCode: ran.exitCode,
       faults: ran.stdout
@@ -206,6 +221,7 @@ describe('the gate on a finished live batch', () => {
   test.skipIf(jq === null)('fails a runner that stopped after its first row', () => {
     // The crash the old check let through: rows.jsonl is not empty and nothing was printed.
     const crashed = faultsOf({ code: 1, summary: '', rows: rowsOf(['passed']) });
+
     expect(crashed.exitCode).toBe(0);
     expect(crashed.faults).toEqual([
       'the runner printed no final summary for sdk-1',
@@ -219,6 +235,7 @@ describe('the gate on a finished live batch', () => {
       summary: summaryOf({ problems: ['no row was executed: 3 planned, 3 blocked, 0 excluded'] }),
       rows: rowsOf(['blocked', 'blocked', 'blocked']),
     });
+
     expect(blocked.faults).toEqual([
       'no row ran to a verdict: every variant is blocked, excluded or not run',
     ]);
@@ -226,6 +243,7 @@ describe('the gate on a finished live batch', () => {
 
   test.skipIf(jq === null)('fails an exit status the summary does not explain', () => {
     const rows = rowsOf(['passed', 'passed', 'passed']);
+
     expect(faultsOf({ code: 1, summary: summaryOf({}), rows }).faults).toEqual([
       'the runner exited 1 and its summary lists no problem',
     ]);
@@ -252,7 +270,9 @@ describe('the gate on a finished live batch', () => {
       status: 'blocked',
       blocked: { reason: 'missing-credential', detail: 'COMPOSIO_USER_API_KEY is not set.' },
     }));
+
     const encode = () => rows.map(row => JSON.stringify(row)).join('\n') + '\n';
+
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([]);
     rows[0]!.blocked = { reason: 'missing-credential', detail: 'OPENAI_API_KEY is not set.' };
     expect(faultsOf({ ...batch, rows: encode() }).faults).toEqual([
@@ -267,6 +287,7 @@ describe('the gate on a finished live batch', () => {
       summary: '',
       rows: rowsOf(['passed', 'passed']) + '{"rowId":"c__t1","sta',
     });
+
     expect(cut.exitCode).not.toBe(0);
   });
 
@@ -308,11 +329,13 @@ describe('the gate on a finished live batch', () => {
         },
         scratch()
       );
+
     expect(runBatch(summaryOf({ spent: { amount: 0 } })).outputs).toMatchObject({
       spent: '0',
       'spent-upper': '0',
     });
     const incomplete = runBatch('');
+
     expect(incomplete.exitCode).not.toBe(0);
     expect(incomplete.output).toContain('the batch wrote no summary');
   });
@@ -321,6 +344,7 @@ describe('the gate on a finished live batch', () => {
 describe('the plan step of the live workflow', () => {
   const totals = planMatrix(describeCases(RUN_CASES).descriptors).totals;
   const script = stepOf('plan', 'flags').run ?? '';
+
   const plan = (inputs: Readonly<Record<string, string>>) =>
     runStep(script, {
       MODE: 'live',
@@ -339,12 +363,14 @@ describe('the plan step of the live workflow', () => {
       HOST_VARIANTS_VAR: '',
       ...inputs,
     });
+
   const runnable = jq !== null && modernBash;
 
   test('rejects incompatible live manifest dispatches before calling the planner', () => {
     const liveSweep = { INPUT_MANIFEST_SWEEP: 'true', INPUT_MANIFEST_LLM: 'live' };
     const limited = plan({ ...liveSweep, INPUT_MAX_COST: '0' });
     const candidate = plan({ ...liveSweep, INPUT_MANIFEST_CLIENT: 'candidate' });
+
     expect(limited.exitCode).toBe(1);
     expect(limited.output).toContain('A live manifest sweep cannot be included in max_cost');
     expect(candidate.exitCode).toBe(1);
@@ -357,6 +383,7 @@ describe('the plan step of the live workflow', () => {
     'leaves host variants out of a run that did not opt in, and says how many',
     () => {
       const ran = plan({});
+
       expect(ran.exitCode).toBe(0);
       expect(ran.outputs['host-agents']).toBe('false');
       expect(ran.outputs['host-args']).toStartWith('--surface cli-direct');
@@ -376,8 +403,10 @@ describe('the plan step of the live workflow', () => {
         { HOST_VARIANTS_VAR: 'enabled' },
         { INPUT_HOST_VARIANTS: 'true' },
       ];
+
       for (const optIn of optIns) {
         const ran = plan(optIn);
+
         expect(ran.exitCode).toBe(0);
         expect(ran.outputs['host-agents']).toBe('true');
         expect(ran.outputs['host-runner']).toBe('macos-latest');
@@ -386,6 +415,7 @@ describe('the plan step of the live workflow', () => {
         expect(ran.outputs['host-variants-not-enabled']).toBe('0');
         expect(ran.summary).not.toContain('will not run');
       }
+
       // Any other value of the variable is not consent.
       expect(plan({ HOST_VARIANTS_VAR: 'true' }).outputs['host-agents']).toBe('false');
     },
@@ -396,6 +426,7 @@ describe('the plan step of the live workflow', () => {
     'refuses a selection of host variants alone when they are not enabled',
     () => {
       const ran = plan({ INPUT_HOST: firstTaskConfig.hosts[0]?.id ?? 'claude' });
+
       expect(ran.exitCode).toBe(1);
       expect(ran.output).toContain('FIRST_TASK_HOST_VARIANTS');
     },
@@ -411,6 +442,7 @@ describe('the plan step of the live workflow', () => {
         INPUT_MAX_COST: '0',
         INPUT_HOST_VARIANTS: 'true',
       });
+
       expect(ran.exitCode).toBe(0);
       expect(ran.outputs['sdk-variants']).toBe('0');
       expect(ran.outputs['host-variants']).toBe(String(totals.other));
@@ -422,8 +454,11 @@ describe('the plan step of the live workflow', () => {
 
   test('the standalone preflight has no provider keys or host execution flags', () => {
     const env = jobOf('preflight').env ?? {};
+
     for (const name of providerKeys) expect(env[name]).toBeUndefined();
+
     const script = stepOf('preflight', 'Run preflight').run ?? '';
+
     expect(script).toContain('--skip-models');
     expect(script).not.toContain('--allow-host-variants');
   });
@@ -432,11 +467,13 @@ describe('the plan step of the live workflow', () => {
 describe('what each job of the live workflow holds', () => {
   test('the host job holds a provider key only when host variants are enabled', () => {
     const hosts = jobOf('hosts');
+
     for (const name of providerKeys) {
       expect(hosts.env?.[name]).toBe(
         expression("needs.plan.outputs.host-agents == 'true' && secrets." + name + " || ''")
       );
     }
+
     expect(stepOf('hosts', 'Install the pinned host CLIs').if).toBe(
       expression("needs.plan.outputs.host-agents == 'true'")
     );
@@ -444,6 +481,7 @@ describe('what each job of the live workflow holds', () => {
 
   test('the report says which host variants were left out', () => {
     const render = stepOf('report', 'Render the merged matrix, the findings and the defects');
+
     expect(render.env?.HOST_VARIANTS_NOT_ENABLED).toBe(
       expression('needs.plan.outputs.host-variants-not-enabled')
     );
@@ -452,12 +490,15 @@ describe('what each job of the live workflow holds', () => {
 
   test('the examples job gives its keys to the run and the scan, and to no install', () => {
     const examples = jobOf('examples');
+
     expect(holdsSecret(examples.env)).toBe(false);
     const holders = (examples.steps ?? []).filter(step => holdsSecret(step.env));
+
     expect(holders.map(step => step.name)).toEqual([
       'Run the published examples',
       'Scan the files to upload',
     ]);
+
     // Every provider an example can address, not only the two the job started with.
     for (const step of holders) {
       for (const name of [firstTaskConfig.environment.projectKeyEnv, ...providerKeys]) {
@@ -469,6 +510,7 @@ describe('what each job of the live workflow holds', () => {
   test('the examples job installs the CLI with the installer of the checkout', () => {
     const install =
       stepOf('examples', 'Install the Composio CLI release the config pins').run ?? '';
+
     expect(install).toContain('sh "$GITHUB_WORKSPACE/install.sh" "$tag"');
     expect(install).not.toContain('curl');
     expect(install).not.toContain('config.cli.installer');
@@ -488,8 +530,10 @@ describe('what each job of the live workflow holds', () => {
   test('the host steps opt into host variants, and the planner never sees the flag', () => {
     // Without the flag a live or record run writes every host variant as a blocked row.
     const run = stepOf('hosts', 'Run the host variants and the CLI control rows');
+
     expect(run.env?.HOST_AGENTS).toBe(expression('needs.plan.outputs.host-agents'));
     const script = run.run ?? '';
+
     expect(script).toContain('flags+=(--allow-host-variants)');
     expect(script).toContain(
       '"$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"'
@@ -500,12 +544,14 @@ describe('what each job of the live workflow holds', () => {
       readFileSync(join(packageRoot, batchRunner), 'utf8')
         .split('\n')
         .find(line => line.includes('src/bin.ts plan')) ?? '';
+
     expect(plan).toContain('plan "${args[@]}"');
     expect(plan).not.toContain('allow-host-variants');
   });
 
   test('the host job scans the bundles a record run may have promoted', () => {
     const scan = stepOf('hosts', 'Scan rows, traces and bundles before they are uploaded');
+
     expect(scan.run).toContain('bun src/scan/workflow.ts "results/hosts-$RUN"');
     expect(scan.run).toContain('bash -euo pipefail -c "$STAGE_RECORDINGS"');
     expect(live.env?.STAGE_RECORDINGS).toContain('for manifest in fixtures/*/manifest.json; do');
@@ -522,17 +568,22 @@ describe('what each job of the live workflow holds', () => {
     'refresh merges SDK and host artifacts without replacing untouched bundles',
     () => {
       const workspace = scratch();
+
       const fixture = (root: string, row: string) => {
         const dir = join(workspace, root, row);
+
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ rowId: row }));
         return dir;
       };
+
       const sdk = 'updated-sdk__t1';
       const host = 'updated-host__t1';
       const unchanged = 'unchanged__t1';
+
       writeFileSync(join(fixture('fixtures', sdk), 'obsolete.txt'), 'previous contents');
       const untouchedFile = join(fixture('fixtures', unchanged), 'original.txt');
+
       writeFileSync(untouchedFile, 'keep this');
       fixture(join('fixture-artifacts', 'sdk-matrix'), sdk);
       fixture(join('fixture-artifacts', 'hosts'), host);
@@ -545,6 +596,7 @@ describe('what each job of the live workflow holds', () => {
       }
     `;
       const ran = runStep(stub + script, { RUNNER_TEMP: workspace }, workspace);
+
       expect(ran.exitCode).toBe(0);
       expect(ran.output.trim().split('\n').sort()).toEqual(['rebuilt', sdk, host].sort());
       expect(existsSync(join(workspace, 'fixtures', sdk, 'obsolete.txt'))).toBe(false);
@@ -555,12 +607,14 @@ describe('what each job of the live workflow holds', () => {
 
   test('the report job scans the tree it assembles before it uploads it', () => {
     const scan = stepOf('report', 'Scan the merged matrix and the batches it links to');
+
     expect(scan.id).toBe('scan');
     expect(scan.if).toBe(expression('always()'));
     expect(scan.run).toContain('bun src/scan/workflow.ts results');
     const upload = (jobOf('report').steps ?? []).find(step =>
       step.uses?.startsWith('actions/upload-artifact')
     );
+
     expect(upload?.with?.name).toBe('first-task-report');
     expect(upload?.with?.path).toContain('ts/e2e-tests/first-task/results/');
     expect(upload?.if).toBe(expression("always() && steps.scan.outcome == 'success'"));
@@ -570,25 +624,30 @@ describe('what each job of the live workflow holds', () => {
 describe('the scan on the pull-request path', () => {
   const stepIn = (job: string, name: string): Step => {
     const step = (replay.jobs[job]?.steps ?? []).find(each => each.name === name);
+
     if (step === undefined) throw new Error(job + ' has no step ' + name);
+
     return step;
   };
 
   test('the replay job builds @composio/core, fetches fixtures, and replays checkout SDKs plus cli-direct', () => {
     const build = stepIn('replay', 'Build @composio/core');
+
     expect(build.run).toContain("pnpm --filter '@composio/core...' build");
     const fetch = stepIn('replay', 'Fetch replay fixtures');
+
     expect(fetch.run).toContain('bun run src/bin.ts fixtures fetch');
     const names = (replay.jobs.replay?.steps ?? []).map(step => step.name ?? '');
+
     expect(names.indexOf('Fetch replay fixtures')).toBeLessThan(names.indexOf('Keyless tests'));
-    expect(names.indexOf('Fetch replay fixtures')).toBeLessThan(
-      names.indexOf('Replay the matrix')
-    );
+    expect(names.indexOf('Fetch replay fixtures')).toBeLessThan(names.indexOf('Replay the matrix'));
     const keyless = stepIn('replay', 'Keyless tests');
+
     expect(keyless.env?.FIRST_TASK_SDK_SOURCE).toBe('checkout');
     expect(keyless.env?.FIRST_TASK_REPLAY_CLI).toBe('1');
     expect(keyless.env?.FIRST_TASK_WARN_STALE_AGE).toBe('1');
     const matrix = stepIn('replay', 'Replay the matrix');
+
     expect(matrix.env?.FIRST_TASK_SDK_SOURCE).toBe('checkout');
     expect(matrix.env?.FIRST_TASK_REPLAY_CLI).toBe('1');
     expect(matrix.env?.FIRST_TASK_WARN_STALE_AGE).toBe('1');
@@ -599,15 +658,18 @@ describe('the scan on the pull-request path', () => {
     const tree = scratch();
     const file = join(tree, 'row.json');
     const secret = 'workflow-test-project-key-4f4ae9ea';
+
     const scan = () =>
       runStep('bun src/scan/workflow.ts "$SCAN_DIR"', {
         SCAN_DIR: tree,
         COMPOSIO_API_KEY: secret,
       });
+
     writeFileSync(file, JSON.stringify({ status: 'passed' }));
     expect(scan().exitCode).toBe(0);
     writeFileSync(file, JSON.stringify({ key: secret }));
     const rejected = scan();
+
     expect(rejected.exitCode).not.toBe(0);
     expect(rejected.output).toContain('row.json');
     expect(rejected.output).not.toContain(secret);
@@ -615,7 +677,9 @@ describe('the scan on the pull-request path', () => {
 
   test('the host bundles replay on macOS, keyless, on a schedule and on demand only', () => {
     const job = replay.jobs['host-bundles'];
+
     if (job === undefined) throw new Error('the replay workflow has no host-bundles job');
+
     // One committed host bundle is failing its own replay today, so a pull-request trigger
     // would be red for a reason reviewers already know.
     expect(job.if ?? '').toContain("github.ref == 'refs/heads/next'");
@@ -624,16 +688,20 @@ describe('the scan on the pull-request path', () => {
     expect(job['runs-on']).toBe('macos-latest');
     expect(job['timeout-minutes']).toBeGreaterThan(0);
     expect(holdsSecret(job.env)).toBe(false);
+
     for (const step of job.steps ?? []) expect(holdsSecret(step.env)).toBe(false);
+
     // One bundle per host, not the whole matrix.
     const run = (job.steps ?? []).find(
       step => step.name === 'Replay the CLI controls and one recorded bundle per host'
     );
+
     expect(run?.run).toBe("bun test test/replay.test.ts -t '__host-|__cli-direct__'");
     expect(run?.env?.FIRST_TASK_REPLAY_HOSTS).toBe('1');
     expect(run?.env?.FIRST_TASK_REPLAY_CLI).toBe('1');
     // The Linux job keeps its pull-request triggers; the schedule only brings the macOS one.
     expect(replay.jobs.replay?.if).toBe(expression("github.event_name != 'schedule'"));
+
     for (const event of ['push', 'pull_request']) {
       expect(replay.on[event]?.paths ?? []).toContain('ts/e2e-tests/first-task/**');
     }
@@ -643,6 +711,7 @@ describe('the scan on the pull-request path', () => {
 describe('the consolidated provider and manifest coverage', () => {
   test('the manifest sweep runs weekly and defaults on for dispatch', () => {
     const sweep = jobOf('manifest-sweep');
+
     expect(live.on.workflow_dispatch?.inputs?.manifest_sweep?.default).toBe(true);
     expect(sweep.needs).toBe('plan');
     expect(sweep.if).toBe(
@@ -658,6 +727,7 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('the manifest dispatch inputs preserve the legacy defaults', () => {
     const inputs = live.on.workflow_dispatch?.inputs;
+
     expect(inputs?.manifest_lang?.default).toBe('all');
     expect(inputs?.manifest_client?.default).toBe('baseline');
     expect(inputs?.manifest_ids?.default).toBe('');
@@ -669,6 +739,7 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('the schedule forces a baseline mock sweep and excludes Drive', () => {
     const sweep = jobOf('manifest-sweep');
+
     expect(sweep.env?.MANIFEST_LANG).toBe(expression("inputs.manifest_lang || 'all'"));
     expect(sweep.env?.MANIFEST_CLIENT).toBe(
       expression(
@@ -694,10 +765,12 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('the selected manifest uses provisioned ids and the requested filters', () => {
     const selftest = stepOf('manifest-sweep', 'Harness selftest');
+
     expect(selftest.env?.EXAMPLES_MANIFEST_ARGS).toBe('["selftest"]');
     expect(selftest.run).toBe('bun test test/ci.workflow.test.ts');
     expect(stepOf('manifest-sweep', 'Build SDK packages').run).toBe('pnpm run build:packages');
     const provision = stepOf('manifest-sweep', 'Provision selected example resources');
+
     expect(provision.id).toBe('provision');
     expect(provision.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(provision.run).toContain(
@@ -709,6 +782,7 @@ describe('the consolidated provider and manifest coverage', () => {
       'node "$GITHUB_WORKSPACE/scripts/examples-provision.mjs" "${ARGS[@]}" > "$RUNNER_TEMP/examples-provision.env"'
     );
     const run = stepOf('manifest-sweep', 'Run the selected manifest');
+
     expect(run.if).toBe(expression("steps.provision.outcome == 'success'"));
     expect(run.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(run.run).toContain('source "$RUNNER_TEMP/examples-provision.env"');
@@ -722,6 +796,7 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('candidate artifacts are fetched only for the selected candidate languages', () => {
     const fetch = stepOf('manifest-sweep', 'Fetch candidate client artifacts');
+
     expect(fetch.if).toBe(
       expression("github.event_name != 'schedule' && inputs.manifest_client == 'candidate'")
     );
@@ -766,9 +841,11 @@ describe('the consolidated provider and manifest coverage', () => {
           .toUpperCase(),
       };
       const approved = runStep(script, env, scratch());
+
       expect(approved.exitCode, approved.output).toBe(0);
       expect(approved.outputs.COMPOSIO_CLIENT_TARBALL).toEndWith('/composio-client.tgz');
       const refused = runStep(script, { ...env, CLIENT_TARBALL_SHA256: '0'.repeat(64) }, scratch());
+
       expect(refused.exitCode).not.toBe(0);
       expect(refused.outputs.COMPOSIO_CLIENT_TARBALL).toBeUndefined();
     }
@@ -778,13 +855,16 @@ describe('the consolidated provider and manifest coverage', () => {
     const sweep = jobOf('manifest-sweep');
     const requireLive = stepOf('manifest-sweep', 'Require live model credentials');
     const liveOnly = "github.event_name != 'schedule' && inputs.manifest_llm == 'live'";
+
     expect(requireLive.if).toBe(expression(liveOnly));
     expect(requireLive.run).toContain(
       'if [ -z "${OPENAI_API_KEY:-}" ] || [ -z "${ANTHROPIC_API_KEY:-}" ]'
     );
+
     for (const name of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) {
       expect(sweep.env?.[name]).toBeUndefined();
       expect(requireLive.env?.[name]).toBe(expression('secrets.' + name));
+
       for (const stepName of [
         'Run the selected manifest',
         'Scan manifest sweep artifacts before upload',
@@ -793,6 +873,7 @@ describe('the consolidated provider and manifest coverage', () => {
           expression(liveOnly + ' && secrets.' + name + " || ''")
         );
       }
+
       for (const step of sweep.steps ?? []) {
         if (
           step.name === 'Require live model credentials' ||
@@ -801,6 +882,7 @@ describe('the consolidated provider and manifest coverage', () => {
         ) {
           continue;
         }
+
         expect(step.env?.[name]).toBeUndefined();
       }
     }
@@ -808,6 +890,7 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('the manifest artifacts are scanned with the project key before upload', () => {
     const scan = stepOf('manifest-sweep', 'Scan manifest sweep artifacts before upload');
+
     expect(scan.id).toBe('scan');
     expect(scan.if).toBe(expression('always()'));
     expect(scan['working-directory']).toBe('ts/e2e-tests/first-task');
@@ -818,10 +901,12 @@ describe('the consolidated provider and manifest coverage', () => {
     const upload = (jobOf('manifest-sweep').steps ?? []).find(step =>
       step.uses?.startsWith('actions/upload-artifact')
     );
+
     expect(upload?.with?.name).toBe('first-task-manifest-sweep');
     expect(upload?.with?.path).toBe('.artifacts/examples-parity/');
     expect(upload?.if).toBe(expression("always() && steps.scan.outcome == 'success'"));
     const names = (jobOf('manifest-sweep').steps ?? []).map(step => step.name ?? '');
+
     expect(names.indexOf('Scan manifest sweep artifacts before upload')).toBeLessThan(
       names.indexOf('Upload manifest sweep results and traces')
     );
@@ -831,6 +916,7 @@ describe('the consolidated provider and manifest coverage', () => {
     const manifest = JSON.parse(
       readFileSync(join(repoRoot, 'ts/e2e-tests/examples/package.json'), 'utf8')
     ) as { readonly scripts: Readonly<Record<string, string>> };
+
     expect(manifest.scripts['sweep']).toBe('node ../../../harness/run.mjs sweep');
     expect(manifest.scripts['provision']).toBe('node ../../../scripts/examples-provision.mjs');
     expect(manifest.scripts['harness:selftest']).toBe('node ../../../harness/run.mjs selftest');
@@ -838,9 +924,11 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('source examples build the workspace SDKs before they run', () => {
     const build = stepOf('examples', 'Build SDK packages');
+
     expect(build['working-directory']).toBe(expression('github.workspace'));
     expect(build.run).toBe('pnpm run build:packages');
     const names = (jobOf('examples').steps ?? []).map(step => step.name ?? '');
+
     expect(names.indexOf('Build SDK packages')).toBeLessThan(
       names.indexOf('Run the published examples')
     );
@@ -848,7 +936,9 @@ describe('the consolidated provider and manifest coverage', () => {
 
   test('provider smoke requires a staging key and never runs for a fork pull request', () => {
     const smoke = tsExamples.jobs['provider-smoke'];
+
     if (smoke === undefined) throw new Error('ts.examples.yml has no provider-smoke job');
+
     expect(smoke.if).toBe(
       expression(
         "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
@@ -859,11 +949,14 @@ describe('the consolidated provider and manifest coverage', () => {
     expect(smoke.env?.COMPOSIO_BASE_URL).toBe('https://staging-backend.composio.dev');
     expect(smoke.env?.COMPOSIO_API_KEY).toBeUndefined();
     const install = (smoke.steps ?? []).find(step => step.name === 'Install Dependencies');
+
     expect(install?.run).toBe('pnpm install --frozen-lockfile --ignore-scripts');
     const run = (smoke.steps ?? []).find(step => step.name?.endsWith('provider smoke'));
+
     expect(run?.env?.EXAMPLES_SMOKE_PROVIDER).toBe(expression('matrix.provider'));
     expect(run?.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(run?.run).toBe('bun test test/ci.workflow.test.ts');
+
     for (const name of providerKeys) expect(smoke.env?.[name]).toBeUndefined();
   });
 
@@ -877,6 +970,7 @@ describe('the consolidated provider and manifest coverage', () => {
 
 describe('a dispatch limit and the examples', () => {
   const settle = stepOf('examples', 'Work out what the dispatch limit leaves for the examples');
+
   const left = (env: Readonly<Record<string, string>>) =>
     runStep(settle.run ?? '', {
       LIMIT: '',
@@ -893,6 +987,7 @@ describe('a dispatch limit and the examples', () => {
 
   test('the examples run after both batches and pass on what is left', () => {
     const examples = jobOf('examples');
+
     expect(examples.needs).toEqual(['plan', 'sdk-matrix', 'hosts']);
     expect(examples.if ?? '').toContain('!cancelled()');
     expect(settle.env).toEqual({
@@ -907,12 +1002,14 @@ describe('a dispatch limit and the examples', () => {
       HOST_SHARE: expression('needs.plan.outputs.host-max-cost'),
     });
     const run = stepOf('examples', 'Run the published examples');
+
     expect(run.env?.EXAMPLES_RUN_PUBLISHED).toBe('1');
     expect(run.run).toContain('bun test test/ci.workflow.test.ts');
   });
 
   test.skipIf(jq === null)('no limit leaves the cap of the config in place', () => {
     const ran = left({ SDK_SPENT: '12.5' });
+
     expect(ran.exitCode).toBe(0);
     expect(ran.outputs.EXAMPLES_MAX_COST).toBeUndefined();
   });
@@ -959,6 +1056,7 @@ describe('a dispatch limit and the examples', () => {
 
   test.skipIf(jq === null)('a batch with no readable bound is named in a warning', () => {
     const ran = left({ LIMIT: '5', SDK_SPENT: '1.5', HOST_RESULT: 'skipped' });
+
     expect(ran.output).toContain('::warning::the SDK batch wrote no readable upper bound');
     expect(ran.summary).toContain('The SDK batch wrote no readable bound');
   });
@@ -966,8 +1064,10 @@ describe('a dispatch limit and the examples', () => {
 
 describe('the upper bound a batch reports instead of its total', () => {
   const ceiling = firstTaskConfig.budget.maxVariantCost;
+
   const boundOf = (rows: ReadonlyArray<unknown>) => {
     const dir = scratch();
+
     writeFileSync(join(dir, 'rows.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
     const ran = Bun.spawnSync(
       [
@@ -979,6 +1079,7 @@ describe('the upper bound a batch reports instead of its total', () => {
       ],
       { stdout: 'pipe', stderr: 'pipe' }
     );
+
     return {
       exitCode: ran.exitCode,
       bound: JSON.parse(ran.stdout.toString() || 'null') as { upper: number; unknown: number },
@@ -1002,6 +1103,7 @@ describe('the upper bound a batch reports instead of its total', () => {
       const free = { cost: { amount: 0, currency: 'USD', basis: 'no-model' }, model: null };
       // A row with no cost field at all is an unknown cost too, not a zero.
       const bare = { model: { label: 'm' } };
+
       expect(boundOf([priced, unpriced, unmetered, free]).bound).toEqual({
         upper: 0.28 + ceiling,
         unknown: 1,
@@ -1030,6 +1132,7 @@ describe('what starts the replay workflow', () => {
   test('a change to the root uv workspace does, on a push and on a pull request', () => {
     for (const event of ['push', 'pull_request']) {
       const paths = replay.on[event]?.paths ?? [];
+
       expect(paths).toContain('uv.lock');
       expect(paths).toContain('pyproject.toml');
     }

@@ -19,7 +19,8 @@
  * `LoopbackOnlyHttpClient` follows no redirect at all, so neither a key nor a replay can be
  * carried to another host by a `Location` header.
  */
-import { Context, Data, Effect, FileSystem, Layer, Path, Schema, type Scope } from 'effect';
+import type { FileSystem } from 'effect';
+import { Context, Data, Effect, Layer, Path, Schema, type Scope } from 'effect';
 import {
   FetchHttpClient,
   HttpClient,
@@ -86,6 +87,7 @@ export const PLACEHOLDER_PROJECT_KEY = 'first-task-replay-placeholder';
 
 const fromEnv = (name: string): string | null => {
   const value = process.env[name];
+
   return value === undefined || value === '' ? null : value;
 };
 
@@ -136,6 +138,7 @@ export const proveComposioOrigin: Effect.Effect<OriginProof, never, HttpClient.H
         }),
         Effect.result
       );
+
     if (answered._tag === 'Failure') {
       return {
         origin,
@@ -144,8 +147,10 @@ export const proveComposioOrigin: Effect.Effect<OriginProof, never, HttpClient.H
         detail: `GET ${origin}${KEYLESS_PROBE_PATH} without a key got no answer: ${String(answered.failure)}`,
       };
     }
+
     const status = answered.success;
     const redirected = status >= 300 && status < 400;
+
     return {
       origin,
       proven: status < 500 && !redirected,
@@ -164,22 +169,28 @@ const liveShape = (proof: Effect.Effect<OriginProof>): EndpointsShape => ({
   providerCredential: provider =>
     Effect.suspend(() => {
       const value = fromEnv(firstTaskConfig.providers[provider].credentialEnv);
+
       return value === null ? Effect.fail(missingProviderKey(provider)) : Effect.succeed(value);
     }),
   composioProjectKey: Effect.gen(function* () {
     const name = firstTaskConfig.environment.projectKeyEnv;
     const value = fromEnv(name);
+
     if (value === null) return yield* noProjectKey(`${name} is not set`);
+
     const proved = yield* proof;
+
     if (!proved.proven) {
       return yield* noProjectKey(
         `the Composio origin is not proven, so ${name} is not sent: ${proved.detail}`
       );
     }
+
     return value;
   }),
   composioUserKey: Effect.suspend(() => {
     const value = fromEnv(firstTaskConfig.environment.userKeyEnv);
+
     return value === null ? Effect.fail(noUserKey('is not set')) : Effect.succeed(value);
   }),
 });
@@ -198,6 +209,7 @@ export const EndpointsLive: Layer.Layer<
       proveComposioOrigin.pipe(Effect.provideService(HttpClient.HttpClient, client))
     );
     const shape = liveShape(proof);
+
     return Context.make(Endpoints, shape).pipe(
       Context.add(JudgeEndpoints, shape),
       Context.add(Capture, liveCapture)
@@ -214,6 +226,7 @@ export const cassetteSanitizer: BodySanitizer = {
   text: text => scrub(text),
   refuse: text => {
     const found = scanFindings(text);
+
     return found.length === 0
       ? null
       : `${found.length} unscrubbed value(s): ${[...new Set(found.map(finding => finding.rule))].join(', ')}`;
@@ -268,24 +281,31 @@ export const endpointsRecord = (
       const path = yield* Path.Path;
       const projectKeyName = firstTaskConfig.environment.projectKeyEnv;
       const projectKey = fromEnv(projectKeyName);
+
       if (projectKey === null) {
         return yield* new EndpointsError({
           operation: 'start-recorders',
           message: `${projectKeyName} is not set`,
         });
       }
+
       const proof = yield* proveComposioOrigin;
+
       if (!proof.proven) {
         return yield* new EndpointsError({ operation: 'prove-origin', message: proof.detail });
       }
+
       const providerKeys = Object.fromEntries(
         PROVIDERS.flatMap(provider => {
           const value = fromEnv(firstTaskConfig.providers[provider].credentialEnv);
+
           return value === null ? [] : [[provider, value] as const];
         })
       );
+
       const starting = (cause: { readonly message: string }) =>
         new EndpointsError({ operation: 'start-recorders', message: cause.message, cause });
+
       const clientApiKey = localProxyKey('sk-aimock-');
       const clientProjectKey = localProxyKey('ak_firsttask_');
       const llm = yield* startRecording({
@@ -314,6 +334,7 @@ export const endpointsRecord = (
         provider in providerKeys
           ? llm.providerCredential(provider)
           : Effect.fail(missingProviderKey(provider));
+
       const subject = {
         ...standInShape({
           mode: 'record',
@@ -327,8 +348,10 @@ export const endpointsRecord = (
         ...subject,
         providerBaseUrl: judge.providerBaseUrl,
       };
+
       const finishing = (cause: { readonly message: string }) =>
         new EndpointsError({ operation: 'finish', message: cause.message, cause });
+
       /** A recorder that proxied nothing has nothing to write; that is not a failure here. */
       const summaryOf = (channel: string, finish: typeof llm.finish) =>
         finish.pipe(
@@ -339,8 +362,10 @@ export const endpointsRecord = (
           ),
           Effect.mapError(error => finishing({ message: `${channel} recorder: ${error.message}` }))
         );
+
       const finish = Effect.gen(function* () {
         const report = yield* backend.finish().pipe(Effect.mapError(finishing));
+
         return {
           mode: 'record',
           llm: yield* summaryOf('subject', llm.finish),
@@ -348,6 +373,7 @@ export const endpointsRecord = (
           backend: report,
         } as const;
       });
+
       return Context.make(Endpoints, subject).pipe(
         Context.add(JudgeEndpoints, judgeShape),
         Context.add(Capture, Capture.of({ finish }))
@@ -384,6 +410,7 @@ export const startJudgeReplay = (
         cause => new EndpointsError({ operation: 'start-replay', message: cause.message, cause })
       )
     );
+
     return {
       endpoints: standInShape({
         mode: 'replay',
@@ -408,6 +435,7 @@ export const endpointsReplay = (
     Effect.gen(function* () {
       const starting = (cause: { readonly message: string }) =>
         new EndpointsError({ operation: 'start-replay', message: cause.message, cause });
+
       const llm = yield* startReplay({ fixturesDir: options.llmDirectory }).pipe(
         Effect.mapError(starting)
       );
@@ -441,6 +469,7 @@ export const endpointsReplay = (
             ),
         } as const;
       });
+
       return Context.make(Endpoints, subject).pipe(
         Context.add(JudgeEndpoints, judgeShape),
         Context.add(Capture, Capture.of({ finish }))
@@ -455,6 +484,7 @@ const parseUrl = Schema.decodeUnknownOption(Schema.URLFromString);
 /** True for a URL on the loopback interface. Anything unparseable is not. */
 export const isLoopbackUrl = (url: string): boolean => {
   const parsed = parseUrl(url);
+
   return parsed._tag === 'Some' && LOOPBACK_HOSTS.has(parsed.value.hostname);
 };
 
@@ -525,16 +555,19 @@ export const ProvenOrigin: Layer.Layer<Endpoints, never, Endpoints | HttpClient.
       const proof = yield* Effect.cached(
         proveComposioOrigin.pipe(Effect.provideService(HttpClient.HttpClient, client))
       );
+
       return Endpoints.of({
         ...inner,
         composioProjectKey: Effect.gen(function* () {
           const key = yield* inner.composioProjectKey;
           const proved = yield* proof;
+
           if (!proved.proven) {
             return yield* noProjectKey(
               `the Composio origin is not proven, so ${firstTaskConfig.environment.projectKeyEnv} is not sent: ${proved.detail}`
             );
           }
+
           return key;
         }),
       });
@@ -554,6 +587,7 @@ export const LoopbackOnlyHttpClient: Layer.Layer<HttpClient.HttpClient> = Layer.
       () => true,
       'replay follows no redirect'
     );
+
     return HttpClient.mapRequestEffect(client, request =>
       isLoopbackUrl(request.url)
         ? Effect.succeed(request)

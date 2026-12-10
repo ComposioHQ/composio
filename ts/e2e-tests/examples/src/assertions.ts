@@ -11,6 +11,7 @@ import type { CapturedExchange } from './proxy';
 
 const quote = (value: unknown, limit = 160): string => {
   const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+
   return text.length <= limit ? text : `${text.slice(0, limit)}…`;
 };
 
@@ -20,8 +21,11 @@ const check = (id: string, passed: boolean, evidence: string, diagnostic?: boole
 /** Every value stored under `key` anywhere inside `value`. */
 export const valuesAt = (value: unknown, key: string, depth = 0): ReadonlyArray<unknown> => {
   if (depth > 8) return [];
+
   if (Array.isArray(value)) return value.flatMap(item => valuesAt(item, key, depth + 1));
+
   if (!Predicate.isObject(value)) return [];
+
   return Object.entries(value).flatMap(([name, item]) => [
     ...(name === key ? [item] : []),
     ...valuesAt(item, key, depth + 1),
@@ -74,6 +78,7 @@ const userProfile = (username: string, evidence: Evidence): Array<Check> => {
   const exchange = evidence.backend.find(
     item => item.method === 'POST' && item.path.endsWith(route)
   );
+
   if (exchange === undefined) {
     return [
       check(
@@ -83,12 +88,15 @@ const userProfile = (username: string, evidence: Evidence): Array<Check> => {
       ),
     ];
   }
+
   const decoded = Schema.decodeUnknownOption(ToolExecuteResponse)(exchange.response);
+
   if (exchange.status !== 200 || Option.isNone(decoded)) {
     return [
       check('tool-response', false, `HTTP ${exchange.status}: ${quote(exchange.responseText)}`),
     ];
   }
+
   const response = decoded.value;
   const checks = [
     check(
@@ -100,10 +108,12 @@ const userProfile = (username: string, evidence: Evidence): Array<Check> => {
   const names = [...valuesAt(response.data, 'username'), ...valuesAt(response.data, 'id')];
   const about = valuesAt(response.data, 'about').filter(value => typeof value === 'string');
   const karma = valuesAt(response.data, 'karma').filter(value => typeof value === 'number');
+
   checks.push(
     check('profile-identity', names.includes(username), `username/id in tool data: ${quote(names)}`)
   );
   const source = evidence.hackerNews;
+
   if (source === null || typeof source === 'string') {
     checks.push(
       check('independent-source', false, source ?? 'the public Hacker News record was not fetched')
@@ -116,6 +126,7 @@ const userProfile = (username: string, evidence: Evidence): Array<Check> => {
     );
     const sourceAbout = plainText(source.about ?? '');
     const sameAbout = sourceAbout === '' || about.some(value => plainText(value) === sourceAbout);
+
     checks.push(
       check(
         'independent-source',
@@ -125,7 +136,9 @@ const userProfile = (username: string, evidence: Evidence): Array<Check> => {
       )
     );
   }
+
   const printed = karma.find(value => evidence.stdout.includes(String(value)));
+
   checks.push(
     check(
       'stdout-agrees',
@@ -163,6 +176,7 @@ const rawTool = (slug: string, toolkit: string, evidence: Evidence): Array<Check
   const backend = Option.flatMap(Option.fromNullishOr(exchange), item =>
     Schema.decodeUnknownOption(BackendTool)(item.response)
   );
+
   if (exchange === undefined || Option.isNone(backend)) {
     return [
       check(
@@ -174,6 +188,7 @@ const rawTool = (slug: string, toolkit: string, evidence: Evidence): Array<Check
       ),
     ];
   }
+
   const checks = [
     check(
       'tool-response',
@@ -184,6 +199,7 @@ const rawTool = (slug: string, toolkit: string, evidence: Evidence): Array<Check
     ),
   ];
   const printed = Schema.decodeUnknownOption(PrintedTool)(evidence.stdout.trim());
+
   if (Option.isNone(printed)) {
     checks.push(
       check(
@@ -194,10 +210,12 @@ const rawTool = (slug: string, toolkit: string, evidence: Evidence): Array<Check
     );
     return checks;
   }
+
   const expected = Object.keys(backend.value.input_parameters.properties).sort();
   const shown = Object.keys(
     (printed.value.inputParameters ?? printed.value.input_parameters)?.properties ?? {}
   ).sort();
+
   checks.push(
     check(
       'stdout-agrees',
@@ -346,47 +364,65 @@ export const transcriptOf = (
   const observedModels: Array<string> = [];
   const toolCalls: Array<{ name: string; arguments: unknown }> = [];
   const toolPayloads: Array<string> = [];
+
   let finalAnswer = '';
   let inputTokens = 0;
   let outputTokens = 0;
   let reportedCost: number | null = null;
   const completed = exchanges.filter(item => item.method === 'POST');
+
   for (const exchange of completed) {
     const requested = Schema.decodeUnknownOption(RequestModel)(exchange.request);
+
     if (Option.isSome(requested)) requestedModels.push(requested.value.model);
+
     if (provider === 'gemini') {
       const inPath = geminiModelIn(exchange.path);
+
       if (inPath !== null) requestedModels.push(inPath);
+
       for (const sent of valuesAt(exchange.request, 'functionResponse')) {
         toolPayloads.push(textOf(Predicate.isObject(sent) ? sent.response : sent));
       }
+
       const response = Schema.decodeUnknownOption(GeminiResponse)(exchange.response);
+
       if (Option.isNone(response)) continue;
+
       observedModels.push(response.value.modelVersion ?? inPath ?? '');
       inputTokens += response.value.usageMetadata?.promptTokenCount ?? 0;
       outputTokens += response.value.usageMetadata?.candidatesTokenCount ?? 0;
       const parts = response.value.candidates.flatMap(candidate => candidate.content?.parts ?? []);
+
       for (const part of parts) {
         if (part.functionCall !== undefined) {
           toolCalls.push({ name: part.functionCall.name, arguments: part.functionCall.args ?? {} });
         }
       }
+
       finalAnswer = parts.map(part => part.text ?? '').join('');
       continue;
     }
+
     if (provider === 'openai-chat') {
       for (const message of collectRole(exchange.request, 'tool')) {
         toolPayloads.push(textOf(message.content));
       }
+
       const response = Schema.decodeUnknownOption(ChatResponse)(exchange.response);
+
       if (Option.isNone(response)) continue;
+
       observedModels.push(response.value.model);
       inputTokens += response.value.usage?.prompt_tokens ?? 0;
       outputTokens += response.value.usage?.completion_tokens ?? 0;
+
       if (response.value.usage?.cost !== undefined) {
         reportedCost = (reportedCost ?? 0) + response.value.usage.cost;
       }
+
       const message = response.value.choices[0]?.message;
+
       for (const call of message?.tool_calls ?? []) {
         toolCalls.push({
           name: call.function.name,
@@ -396,35 +432,46 @@ export const transcriptOf = (
           ),
         });
       }
+
       finalAnswer = message?.content ?? '';
       continue;
     }
+
     const payloadType = provider === 'anthropic' ? 'tool_result' : 'function_call_output';
+
     for (const item of valuesAt(exchange.request, 'type').length > 0
       ? collect(exchange.request, payloadType)
       : []) {
       toolPayloads.push(textOf(provider === 'anthropic' ? item.content : item.output));
     }
+
     if (provider === 'anthropic') {
       const response = Schema.decodeUnknownOption(AnthropicResponse)(exchange.response);
+
       if (Option.isNone(response)) continue;
+
       observedModels.push(response.value.model);
       inputTokens += response.value.usage?.input_tokens ?? 0;
       outputTokens += response.value.usage?.output_tokens ?? 0;
+
       for (const block of response.value.content) {
         if (block.type === 'tool_use' && block.name !== undefined) {
           toolCalls.push({ name: block.name, arguments: block.input ?? {} });
         }
       }
+
       finalAnswer = response.value.content
         .map(block => (block.type === 'text' ? (block.text ?? '') : ''))
         .join('');
     } else {
       const response = Schema.decodeUnknownOption(OpenAiResponse)(exchange.response);
+
       if (Option.isNone(response)) continue;
+
       observedModels.push(response.value.model);
       inputTokens += response.value.usage?.input_tokens ?? 0;
       outputTokens += response.value.usage?.output_tokens ?? 0;
+
       for (const item of response.value.output) {
         if (item.type === 'function_call' && item.name !== undefined) {
           toolCalls.push({
@@ -433,12 +480,14 @@ export const transcriptOf = (
           });
         }
       }
+
       finalAnswer = response.value.output
         .flatMap(item => (item.type === 'message' ? (item.content ?? []) : []))
         .map(part => part.text ?? '')
         .join('');
     }
   }
+
   return {
     requestedModels,
     observedModels,
@@ -459,8 +508,11 @@ const collect = (
   depth = 0
 ): Array<Readonly<Record<string, unknown>>> => {
   if (depth > 8) return [];
+
   if (Array.isArray(value)) return value.flatMap(item => collect(item, type, depth + 1));
+
   if (!Predicate.isObject(value)) return [];
+
   return [
     ...(value.type === type ? [value] : []),
     ...Object.values(value).flatMap(item => collect(item, type, depth + 1)),
@@ -470,6 +522,7 @@ const collect = (
 /** Chat messages anywhere in `value` whose `role` is `role`. */
 const collectRole = (value: unknown, role: string): Array<Readonly<Record<string, unknown>>> => {
   const messages = Predicate.isObject(value) && Array.isArray(value.messages) ? value.messages : [];
+
   return messages.filter(
     (item): item is Readonly<Record<string, unknown>> =>
       Predicate.isObject(item) && item.role === role
@@ -489,10 +542,14 @@ export const figuresIn = (text: string): ReadonlyArray<number> =>
  */
 export const unsupportedFigures = (answer: string, payload: string): ReadonlyArray<number> => {
   const known = [...payload.matchAll(/\d{3,}/g)].map(match => Number(match[0]));
+
   return figuresIn(answer).filter(figure => {
     if (figure >= 1900 && figure <= 2100) return false;
+
     if (known.includes(figure)) return false;
+
     const rounded = figure % 100 === 0;
+
     return !(rounded && known.some(value => value > 0 && Math.abs(value - figure) / value <= 0.01));
   });
 };
@@ -510,21 +567,28 @@ const modelToolCall = (
     checks: [check('model-call', false, evidenceText)],
     transcript: null,
   });
+
   if (evidence.provider === null) return none('the plan names no model provider');
+
   const transcript = transcriptOf(evidence.provider, evidence.model);
+
   if (transcript.calls === 0) {
     return none('the example sent no model request through the provider base URL');
   }
+
   const failed = evidence.model.find(item => item.status >= 400);
+
   if (failed !== undefined) {
     return none(`HTTP ${failed.status} from the provider: ${quote(failed.responseText, 240)}`);
   }
+
   const call = transcript.toolCalls.find(item => item.name === assertion.tool);
   const wanted = Object.entries(assertion.arguments);
   const argumentsMatch =
     call !== undefined &&
     Predicate.isObject(call.arguments) &&
     wanted.every(([name, value]) => (call.arguments as Record<string, unknown>)[name] === value);
+
   return {
     transcript,
     checks: [
@@ -581,9 +645,11 @@ const executionShown = (
   payloads: ReadonlyArray<string>
 ): { readonly passed: boolean; readonly evidence: string } => {
   const executed = evidence.backend.filter(item => item.path.includes('/execute'));
+
   if (executed.length === 0) {
     return { passed: false, evidence: 'no tool execution reached the backend' };
   }
+
   const responses = executed.map(item => ({
     item,
     successful: Option.map(
@@ -601,16 +667,19 @@ const executionShown = (
   const refused = responses.find(
     ({ item, successful }) => item.status !== 200 || !Option.getOrElse(successful, () => false)
   );
+
   if (refused !== undefined) {
     return {
       passed: false,
       evidence: `${sent}; an execution did not report successful=true: ${quote(refused.item.responseText)}`,
     };
   }
+
   const route = `/tools/execute/${assertion.tool}`;
   const wanted = Object.entries(assertion.arguments);
   const records = executed.flatMap(item => {
     const given = Predicate.isObject(item.request) ? item.request.arguments : undefined;
+
     return item.method === 'POST' &&
       item.path.endsWith(route) &&
       Predicate.isObject(given) &&
@@ -619,13 +688,16 @@ const executionShown = (
       ? [item.response.data]
       : [];
   });
+
   if (records.length === 0) {
     return {
       passed: false,
       evidence: `${sent}; none is POST …${route} with ${JSON.stringify(assertion.arguments)}`,
     };
   }
+
   const shown = records.some(record => payloads.some(payload => showsRecord(payload, record)));
+
   return {
     passed: shown,
     evidence: shown
@@ -639,10 +711,13 @@ const agreement = (
   evidence: Evidence
 ): Array<Check> => {
   const { checks, transcript } = modelToolCall(assertion, evidence);
+
   if (transcript === null) return checks;
+
   const wanted = Object.entries(assertion.arguments);
   const payload = transcript.toolPayloads.join('\n');
   const execution = executionShown(assertion, evidence, transcript.toolPayloads);
+
   checks.push(
     check(
       'tool-result',
@@ -655,6 +730,7 @@ const agreement = (
   const figures = figuresIn(transcript.finalAnswer).filter(
     figure => figure < 1900 || figure > 2100
   );
+
   checks.push(
     check(
       'answer-agrees',
@@ -682,9 +758,11 @@ const agreement = (
  */
 const toolRouterAnswer = (evidence: Evidence): Array<Check> => {
   const provider = evidence.provider;
+
   if (provider === null) {
     return [check('model-call', false, 'the plan names no model provider')];
   }
+
   const successfulExchanges = evidence.model.filter(
     item => item.method === 'POST' && item.status >= 200 && item.status < 300
   );
@@ -697,6 +775,7 @@ const toolRouterAnswer = (evidence: Evidence): Array<Check> => {
   );
   const successfulExecutions = executions.filter(item => item.status >= 200 && item.status < 300);
   const answer = transcript.finalAnswer.trim();
+
   return [
     check(
       'model-call',
@@ -741,7 +820,9 @@ const toolRecord = (
   evidence: Evidence
 ): Array<Check> => {
   const { checks, transcript } = modelToolCall(assertion, evidence);
+
   if (transcript === null) return checks;
+
   return [...checks, ...userProfile(assertion.username, evidence)];
 };
 
@@ -750,8 +831,11 @@ const SessionCreated = Schema.Struct({ session_id: Schema.String });
 /** Tool definitions anywhere in a response: objects with a slug, a description and an input schema. */
 const toolDefinitionsIn = (value: unknown, depth = 0): ReadonlyArray<string> => {
   if (depth > 8) return [];
+
   if (Array.isArray(value)) return value.flatMap(item => toolDefinitionsIn(item, depth + 1));
+
   if (!Predicate.isObject(value)) return [];
+
   const schema = value.input_parameters ?? value.inputParameters;
   const complete =
     typeof value.slug === 'string' &&
@@ -759,6 +843,7 @@ const toolDefinitionsIn = (value: unknown, depth = 0): ReadonlyArray<string> => 
     value.description !== '' &&
     Predicate.isObject(schema) &&
     Predicate.isObject(schema.properties);
+
   return [
     ...(complete && typeof value.slug === 'string' ? [value.slug] : []),
     ...Object.values(value).flatMap(item => toolDefinitionsIn(item, depth + 1)),
@@ -772,6 +857,7 @@ const sessionMetaTools = (
   const created = evidence.backend.find(
     item => item.method === 'POST' && /\/tool_router\/session\/?$/.test(item.path)
   );
+
   if (created === undefined) {
     return [
       check(
@@ -781,6 +867,7 @@ const sessionMetaTools = (
       ),
     ];
   }
+
   const session = Schema.decodeUnknownOption(SessionCreated)(created.response);
   const users = valuesAt(created.request, 'user_id');
   const supplied = evidence.suppliedUserId ?? null;
@@ -807,6 +894,7 @@ const sessionMetaTools = (
     ...new Set(evidence.backend.flatMap(item => toolDefinitionsIn(item.response))),
   ].sort();
   const missing = assertion.tools.filter(slug => !returned.includes(slug));
+
   checks.push(
     check(
       'tool-response',
@@ -853,9 +941,11 @@ const offlineRun = (evidence: Evidence): Array<Check> => {
     ),
   ];
   const documented = documentedOutput(evidence.code ?? '');
+
   if (documented.length > 0) {
     const printed = loose(evidence.stdout);
     const absent = documented.filter(text => !printed.includes(loose(text)));
+
     checks.push(
       check(
         'stdout-agrees',
@@ -866,6 +956,7 @@ const offlineRun = (evidence: Evidence): Array<Check> => {
       )
     );
   }
+
   return checks;
 };
 

@@ -67,6 +67,7 @@ export const runFixtureJourney = (
       'COMPOSIO_MULTI_EXECUTE_TOOL',
       FIXTURE_MULTI_EXECUTE_ARGUMENTS
     );
+
     return { info: session.info, tools, search, multiExecute };
   });
 
@@ -82,11 +83,15 @@ const isItem = Schema.is(HackerNewsItem);
 
 const findItem = (value: unknown, id: number, depth: number): HackerNewsItem | null => {
   if (depth > 12 || value === null || typeof value !== 'object') return null;
+
   if (isItem(value) && value.id === id) return value;
+
   for (const child of Array.isArray(value) ? value : Object.values(value)) {
     const found = findItem(child, id, depth + 1);
+
     if (found !== null) return found;
   }
+
   return null;
 };
 

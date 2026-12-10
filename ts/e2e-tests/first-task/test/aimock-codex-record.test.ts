@@ -62,6 +62,7 @@ const codexTurn = (n: number, answer: boolean): ReadonlyArray<Event> => {
         input: `composio tools list --page ${n}`,
         status: 'completed',
       };
+
   return [
     {
       type: 'response.created',
@@ -119,11 +120,15 @@ const stream = (events: ReadonlyArray<Event>, tailMs = 0, pauseAfterFirstMs = 0)
     new ReadableStream<Uint8Array>({
       async start(controller) {
         const encoder = new TextEncoder();
+
         for (const [index, event] of events.entries()) {
           controller.enqueue(encoder.encode(frame(event)));
+
           if (index === 0 && pauseAfterFirstMs > 0) await Bun.sleep(pauseAfterFirstMs);
         }
+
         if (tailMs > 0) await Bun.sleep(tailMs);
+
         controller.close();
       },
     }),
@@ -158,18 +163,26 @@ const post = async (
     }),
   });
   const reader = response.body?.getReader();
+
   if (reader === undefined) throw new Error('no body');
+
   const decoder = new TextDecoder();
+
   let text = '';
+
   for (;;) {
     const { value, done } = await reader.read();
+
     if (done) break;
+
     text += decoder.decode(value, { stream: true });
+
     if (text.includes(`"type":"${stopAt}"`)) {
       abort.abort();
       break;
     }
   }
+
   return text
     .split('\n')
     .filter(line => line.startsWith('data:'))
@@ -184,17 +197,22 @@ const codexConversation = async (origin: string): Promise<ReadonlyArray<Readonly
     { type: 'message', role: 'user', content: [{ type: 'input_text', text: PROMPT }] },
   ];
   const served: Array<ReadonlyArray<Item>> = [];
+
   for (let request = 0; request < 3; request += 1) {
     const items = await post(origin, history);
+
     served.push(items);
     history.push(...items);
+
     for (const item of items) {
       if (item.type === 'custom_tool_call') {
         history.push({ type: 'custom_tool_call_output', call_id: item.call_id, output: 'exec' });
       }
     }
+
     if (items.some(item => item.type === 'message')) break;
   }
+
   return served;
 };
 
@@ -214,9 +232,11 @@ const record = <A>(use: (origin: string) => Promise<A>) =>
       upstreams: { openai: stub?.url ?? '' },
     });
     const used = yield* Effect.promise(() => use(recorder.url));
+
     // AIMock saves a turn once the upstream stream ends, after the client has gone.
     yield* Effect.promise(() => Bun.sleep(400));
     const finished = yield* Effect.result(recorder.finish);
+
     return { directory, used, finished };
   });
 
@@ -227,28 +247,35 @@ describe('a Codex conversation on the Responses wire', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const recorded = yield* record(codexConversation);
+
         if (recorded.finished._tag !== 'Success') throw recorded.finished.failure;
+
         const file = JSON.parse(yield* fs.readFileString(recorded.finished.success.file));
         const replayed = yield* Effect.scoped(
           Effect.gen(function* () {
             const replayer = yield* startReplay({ fixturesDir: recorded.directory });
             const served = yield* Effect.promise(() => codexConversation(replayer.url));
+
             return { served, report: yield* replayer.report };
           })
         );
+
         return { recorded, file, replayed };
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
 
     // Each request went upstream with the real key, and Codex got the provider's reasoning.
     expect(stub.requests).toHaveLength(3);
+
     for (const request of stub.requests) {
       expect(request.headers.get('authorization')).toBe(`Bearer ${REAL_KEY}`);
     }
+
     const servedLive = outcome.recorded.used.flat();
     const encrypted = servedLive.flatMap(item =>
       typeof item.encrypted_content === 'string' ? [item.encrypted_content] : []
     );
+
     expect(encrypted).toEqual(['gAAAA_real_1', 'gAAAA_real_2', 'gAAAA_real_3']);
     expect(servedLive.find(item => item.type === 'message')).toBeDefined();
 
@@ -257,6 +284,7 @@ describe('a Codex conversation on the Responses wire', () => {
       match: { turnIndex: number; hasToolResult?: boolean };
       response: { customToolCalls?: ReadonlyArray<{ name: string; input: string }> };
     }> = outcome.file.fixtures;
+
     expect(fixtures.map(fixture => fixture.match.turnIndex)).toEqual([0, 1, 2]);
     expect(fixtures.map(fixture => fixture.response.customToolCalls?.[0]?.input)).toEqual([
       'composio tools list --page 1',
@@ -271,6 +299,7 @@ describe('a Codex conversation on the Responses wire', () => {
       .flat()
       .filter(item => item.type === 'custom_tool_call')
       .map(item => item.input);
+
     expect(replayedCalls).toEqual(['composio tools list --page 1', 'composio tools list --page 2']);
   });
 
@@ -283,8 +312,11 @@ describe('a Codex conversation on the Responses wire', () => {
         ])
       ).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     expect(stub.requests).toHaveLength(1);
+
     if (outcome.finished._tag !== 'Success') throw outcome.finished.failure;
+
     expect(outcome.finished.success.turns).toHaveLength(1);
   });
 
@@ -300,7 +332,9 @@ describe('a Codex conversation on the Responses wire', () => {
         )
       ).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     if (outcome.finished._tag !== 'Failure') throw new Error('the recording was accepted');
+
     expect(outcome.finished.failure.operation).toBe('finish-recording');
     expect(outcome.finished.failure.message).toBe(
       '1 of 1 model request(s) were relayed but not recorded; record again'
@@ -322,7 +356,9 @@ describe('a Codex conversation on the Responses wire', () => {
         ])
       ).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     if (outcome.finished._tag !== 'Failure') throw new Error('the recording was accepted');
+
     expect(outcome.finished.failure.message).toBe(
       'all 1 model request(s) failed upstream: openai 429 Rate limited'
     );

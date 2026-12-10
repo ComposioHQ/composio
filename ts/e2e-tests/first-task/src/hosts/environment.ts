@@ -90,6 +90,7 @@ export const hostConfigDirectory = (layout: HostLayout, host: HostId): string =>
 /** PATH, HOME and the other variables every command of a variant gets, with no credential. */
 export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string, string> => {
   const variable = HOST_CONFIG_DIRECTORY[host].variable;
+
   return {
     HOME: layout.home,
     // `~/.local/bin` is where the published installer puts the `composio` entry point.
@@ -133,6 +134,7 @@ export const allowedVariables = (params: {
   readonly extraNames?: ReadonlyArray<string>;
 }): ReadonlySet<string> => {
   const variable = HOST_CONFIG_DIRECTORY[params.host].variable;
+
   return new Set<string>([
     ...BASE_VARIABLES,
     ...COMPOSIO_VARIABLES,
@@ -150,6 +152,7 @@ export const allowedVariables = (params: {
  */
 export const scrubber = (secrets: ReadonlyArray<NamedSecret>) => {
   const live = secrets.filter(secret => secret.value.length >= 6);
+
   return (text: string): string =>
     live.reduce((scrubbed, secret) => scrubbed.split(secret.value).join(`<${secret.name}>`), text);
 };

@@ -45,8 +45,10 @@ const inTempDir = <A, E>(
       const path = yield* Path.Path;
       const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
       const parent = path.join(here, '..', '.cache', 'test-tmp');
+
       yield* fs.makeDirectory(parent, { recursive: true });
       const dir = yield* fs.makeTempDirectoryScoped({ directory: parent, prefix: 'rows-' });
+
       return yield* use(dir);
     }).pipe(Effect.scoped, Effect.provide(platform))
   );
@@ -58,12 +60,14 @@ describe('rows.jsonl', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const file = path.join(dir, 'nested', 'rows.jsonl');
+
         yield* Effect.forEach([...rows].reverse(), row => appendRow(file, row, BARE), {
           discard: true,
         });
         return yield* readRows(file);
       })
     );
+
     expect(read).toEqual([...sortRows(rows)]);
     expect(read.map(row => row.rowId).slice(0, 4)).toEqual([
       'example-gmail-auth__staging__example-ts__no-model__t1',
@@ -80,14 +84,17 @@ describe('rows.jsonl', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const file = path.join(dir, 'rows.jsonl');
+
         if (first === undefined || second === undefined)
           return yield* Effect.die('fixture too small');
+
         yield* appendRow(file, first, BARE);
         yield* fs.writeFileString(file, '{"rowId":"x","status":"passed"}\n', { flag: 'a' });
         yield* appendRow(file, second, BARE);
         return yield* Effect.flip(readRows(file));
       })
     );
+
     expect(error._tag).toBe('first-task/RowsError');
     expect(error.line).toBe(2);
     expect(error.message).toContain('rows.jsonl:2 is not a valid row');
@@ -99,6 +106,7 @@ describe('rows.jsonl', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const file = path.join(dir, 'rows.jsonl');
+
         yield* fs.writeFileString(file, '\n{not json\n');
         return {
           malformed: yield* Effect.flip(readRows(file)),
@@ -106,6 +114,7 @@ describe('rows.jsonl', () => {
         };
       })
     );
+
     expect(errors.malformed.line).toBe(2);
     expect(errors.missing.line).toBeNull();
     expect(errors.missing.message).toContain('cannot read');
@@ -119,7 +128,9 @@ describe('rows.jsonl', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const file = path.join(dir, 'rows.jsonl');
+
         if (row === undefined) return yield* Effect.die('fixture too small');
+
         yield* appendRow(
           file,
           { ...row, artifacts: { note: 'ran as someone@example.com with ' + secret } },
@@ -128,6 +139,7 @@ describe('rows.jsonl', () => {
         return { text: yield* fs.readFileString(file), rows: yield* readRows(file) };
       })
     );
+
     expect(read.text).not.toContain(secret);
     expect(read.rows[0]?.artifacts).toEqual({
       note: 'ran as <redacted:email> with <redacted:anthropic-key>',
@@ -136,8 +148,11 @@ describe('rows.jsonl', () => {
 
   test('latestRows keeps the newest row of each row ID', () => {
     const [first, second] = fixtureRows();
+
     if (first === undefined || second === undefined) throw new Error('fixture too small');
+
     const rerun = { ...first, batchId: 'later' };
+
     expect(latestRows([first, second, rerun])).toEqual([second, rerun]);
   });
 });
@@ -149,10 +164,13 @@ describe('rows for variants that did not execute', () => {
   });
   const runnable = plan.variants.find(variant => variant.blocked === null);
   const blocked = plan.variants.find(variant => variant.model?.label === 'kimi-3.1');
-  if (runnable === undefined || blocked === undefined) throw new Error('the plan lacks the variants');
+
+  if (runnable === undefined || blocked === undefined)
+    throw new Error('the plan lacks the variants');
 
   test('a variant the plan blocks becomes a blocked row with the plan reason', () => {
     const row = plannedRow(blocked, CONTEXT);
+
     expect(row).toMatchObject({
       rowId: blocked.rowId,
       status: 'blocked',
@@ -177,6 +195,7 @@ describe('rows for variants that did not execute', () => {
       detail: 'no bundle for this row',
       evidence: 'fixtures/' + runnable.rowId + '/manifest.json is absent',
     });
+
     expect(noRecording).toMatchObject({ status: 'blocked', blocked: { reason: 'no-recording' } });
     expect(staleRow(runnable, CONTEXT, ['a', 'b'])).toMatchObject({
       status: 'stale',
@@ -191,13 +210,16 @@ describe('rows for variants that did not execute', () => {
 
 describe('one report from several batches', () => {
   const [first] = fixtureRows();
+
   if (first === undefined) throw new Error('fixture too small');
+
   const at = (row: Row, batchId: string, startedAt: string, status = row.status): Row => ({
     ...row,
     batchId,
     startedAt,
     status,
   });
+
   /** A row as the examples runner writes it: its own surface, case ID, model label and rerun. */
   const example: Row = {
     ...first,
@@ -226,14 +248,17 @@ describe('one report from several batches', () => {
   test('the row that started last speaks for its row ID, whatever order the batches are given in', () => {
     const full = at(first, 'full', '2026-12-03T10:00:00.000Z', 'failed');
     const rerun = at(first, 'scoped-rerun', '2026-12-03T12:00:00.000Z', 'passed');
+
     for (const batches of [
       [[full], [rerun]],
       [[rerun], [full]],
     ]) {
       const merged = mergeRows(batches);
+
       expect(merged).toHaveLength(1);
       expect(merged[0]).toMatchObject({ batchId: 'scoped-rerun', status: 'passed' });
     }
+
     // Two rows that started together: the batch given later wins.
     expect(mergeRows([[full], [at(first, 'same-time', full.startedAt)]])[0]?.batchId).toBe(
       'same-time'
@@ -243,10 +268,12 @@ describe('one report from several batches', () => {
   test('SDK, host and example rows from separate jobs make one reconciled report', async () => {
     const sdkAndHosts = fixtureRows();
     const merged = mergeRows([sdkAndHosts, [example]]);
+
     expect(merged).toHaveLength(sdkAndHosts.length + 1);
     const markdown = await inTempDir(dir =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         return yield* writeReport(
           path.join(dir, 'merged', 'matrix.md'),
           { rows: merged, title: 'merged' },
@@ -254,6 +281,7 @@ describe('one report from several batches', () => {
         );
       })
     );
+
     expect(markdown).toContain(
       '- Batch: \u00602026-12-03-fixture\u0060, \u0060examples-2026-12-03T17-07-39-256Z\u0060'
     );
@@ -271,10 +299,12 @@ describe('one report from several batches', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const file = path.join(dir, 'examples', 'rows.jsonl');
+
         yield* appendRow(file, example, BARE);
         return yield* readRows(file);
       })
     );
+
     expect(read).toEqual([example]);
   });
 });

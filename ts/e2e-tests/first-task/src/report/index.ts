@@ -48,6 +48,7 @@ export const renderReport = (input: ReportInput): Effect.Effect<string, ReportEr
     input.plannedRowIds,
     observationCaseIds(config)
   );
+
   return problems.length > 0
     ? Effect.fail(
         new ReportError({
@@ -79,6 +80,7 @@ export const writeReport = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const markdown = yield* renderReport(input);
+
     yield* assertClean(markdown, { ...options, source: path.basename(file) });
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(file, markdown);

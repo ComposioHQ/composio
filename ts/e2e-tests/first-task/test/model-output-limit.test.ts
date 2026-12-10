@@ -76,6 +76,7 @@ const cases: ReadonlyArray<readonly [Provider, unknown]> = [
 for (const [provider, response] of cases) {
   test(`${provider} reports the output limit even when the response contains a tool call`, async () => {
     const stub = startStub(() => json(response));
+
     try {
       const turn = await Effect.runPromise(
         Effect.gen(function* () {
@@ -86,9 +87,11 @@ for (const [provider, response] of cases) {
             tools: [lookupTool],
             maxOutputTokens: 32,
           });
+
           return yield* conversation.user('Look up the first story');
         }).pipe(Effect.provide(modelClient(stubSource(stub.url))))
       );
+
       expect(turn.stop).toBe('max_tokens');
     } finally {
       await stub.stop();

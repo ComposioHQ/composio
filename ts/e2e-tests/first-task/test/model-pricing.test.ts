@@ -15,6 +15,7 @@ import { UNLISTED_TERRA } from './unresolved-models';
 describe('costOf', () => {
   test('a reported cost wins over the price table', () => {
     const model = modelOf('openrouter');
+
     expect(costOf({ inputTokens: 303, outputTokens: 40, reportedCost: 0.00006945 }, model)).toEqual(
       {
         amount: 0.00006945,
@@ -33,14 +34,18 @@ describe('costOf', () => {
   test('without a reported cost the tokens are priced per million from the config', () => {
     const model = modelOf('anthropic');
     const price = model.price;
+
     if (price === null) throw new Error('the test model needs a price');
+
     const cost = costOf({ inputTokens: 2_000_000, outputTokens: 500_000 }, model);
+
     expect(cost.basis).toBe('price-table');
     expect(cost.amount).toBeCloseTo(2 * price.input + 0.5 * price.output, 10);
   });
 
   test('a model with no price has no cost', () => {
     const model = UNLISTED_TERRA;
+
     expect(model.price).toBeNull();
     expect(costOf({ inputTokens: 1000, outputTokens: 1000 }, model)).toEqual(NO_COST);
   });
@@ -73,6 +78,7 @@ describe('costOfPrice', () => {
     // The examples runner holds a variant's price and never a ModelConfig. A reported cost is
     // the provider's word, so it wins over the table exactly as it does through `costOf`.
     const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, reportedCost: 0.125 };
+
     expect(costOfPrice(usage, price)).toEqual({
       amount: 0.125,
       currency: firstTaskConfig.budget.currency,
@@ -102,9 +108,11 @@ describe('priceAgeProblems', () => {
   test('a price older than prices.maxAgeDays is named, with its date and never its amount', () => {
     const config = withCheckedOn('2026-01-01');
     const problems = priceAgeProblems(config, new Date('2026-06-01T00:00:00Z'));
+
     expect(problems).toHaveLength(config.models.filter(model => model.price !== null).length);
     const first = problems[0] ?? '';
     const priced = config.models.filter(model => model.price !== null);
+
     expect(first).toContain(priced[0]?.label ?? 'none');
     expect(first).toContain('2026-01-01');
     expect(first).toContain(`older than prices.maxAgeDays (${firstTaskConfig.prices.maxAgeDays})`);
@@ -115,8 +123,10 @@ describe('priceAgeProblems', () => {
 
   test('a price inside the threshold is fresh, and the live table is fresh today', () => {
     const written = firstTaskConfig.models.find(model => model.price !== null)?.price?.checkedOn;
+
     expect(written).toBeDefined();
     const dayAfter = new Date(`${written}T12:00:00Z`);
+
     expect(stalePrices(firstTaskConfig, dayAfter)).toEqual([]);
     expect(priceAgeProblems(firstTaskConfig, dayAfter)).toEqual([]);
     // One day past the threshold, everything priced is stale.
@@ -124,11 +134,13 @@ describe('priceAgeProblems', () => {
       new Date(`${written}T00:00:00Z`).getTime() +
         (firstTaskConfig.prices.maxAgeDays + 1) * 86_400_000
     );
+
     expect(priceAgeProblems(firstTaskConfig, late).length).toBeGreaterThan(0);
   });
 
   test('a checkedOn that is not a date is a problem of its own', () => {
     const problems = priceAgeProblems(withCheckedOn('recently'), new Date('2026-12-06T00:00:00Z'));
+
     expect(problems[0]).toContain('which is not a date');
   });
 });

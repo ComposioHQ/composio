@@ -202,6 +202,7 @@ export const rowIdOf = (parts: {
         : parts.surface.kind === 'example'
           ? `example-${parts.surface.language}`
           : parts.surface.kind;
+
   return [
     parts.caseId,
     parts.environment,

@@ -3,7 +3,8 @@
  * Blocks the plan or the preflight already know cost nothing; everything else runs through
  * the surface's runner in the batch's mode.
  */
-import { Clock, Effect, FileSystem, Path, Result, type Context } from 'effect';
+import type { Path } from 'effect';
+import { Clock, Effect, FileSystem, Result, type Context } from 'effect';
 import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { HOST_ONLY_CASES } from '../cases/first-run';
@@ -79,7 +80,9 @@ const blockedAfterStart = (
     const { variant, kase, context } = input;
     const row = blockedRow(variant, rowContextOf(context, input.caseSourceHash), blockOf(error));
     const trace = error._tag === 'first-task/VariantBlocked' ? error.trace : undefined;
+
     if (trace === undefined) return row;
+
     const usage = usageOf(trace);
     const model = variant.model;
     const traceRef = yield* writeTraceFile({
@@ -90,6 +93,7 @@ const blockedAfterStart = (
       trace,
       verdict: null,
     });
+
     return {
       ...row,
       usage: {
@@ -132,7 +136,9 @@ const runSdkLive = (
   Effect.gen(function* () {
     const { variant, kase, context } = input;
     const executed = yield* executeSdkVariant(input).pipe(Effect.provide(live), Effect.result);
+
     if (Result.isFailure(executed)) return yield* blockedAfterStart(input, executed.failure);
+
     const ran = executed.success;
     const outcome = outcomeOf(input, ran);
     const verdict = Result.isSuccess(ran.graded) ? ran.graded.success : null;
@@ -145,6 +151,7 @@ const runSdkLive = (
       verdict,
       tools: ran.subject.tools,
     });
+
     return rowOfExecuted(input, ran, {
       ...outcome,
       dependencies: liveDependencies(input, ran.judge.usages.length),
@@ -173,7 +180,9 @@ const runSdkRecord = (
       Effect.provide(live),
       Effect.result
     );
+
     if (Result.isFailure(executed)) return yield* blockedAfterStart(input, executed.failure);
+
     const ran = executed.success;
     const outcome = outcomeOf(input, ran);
     const verdict = Result.isSuccess(ran.graded) ? ran.graded.success : null;
@@ -197,6 +206,7 @@ const runSdkRecord = (
       verdict,
       tools: ran.subject.tools,
     });
+
     return rowOfExecuted(input, ran, {
       ...outcome,
       dependencies: liveDependencies(input, ran.judge.usages.length),
@@ -233,15 +243,18 @@ export const runPlannedVariant = (
   Effect.gen(function* () {
     const { context, live } = runner;
     const kase = runCaseById(variant.case.id);
+
     if (kase === undefined) {
       return {
         ...notRunRow(variant, rowContextOf(context, '')),
         statusDetail: `case ${variant.case.id} is planned and not registered`,
       };
     }
+
     const caseSourceHash = sourceHashOf(kase);
     const rowContext = rowContextOf(context, caseSourceHash);
     const block = executableBlockOf(variant, context.mode, runner);
+
     if (block !== null) return blockedRow(variant, rowContext, block);
 
     if (context.mode === 'replay') {
@@ -251,6 +264,7 @@ export const runPlannedVariant = (
         const { replayCliDirectRow } = yield* Effect.promise(
           () => import('./cli-direct-recording')
         );
+
         return yield* replayCliDirectRow({
           variant,
           kase,
@@ -260,10 +274,12 @@ export const runPlannedVariant = (
           now: new Date(yield* Clock.currentTimeMillis),
         }).pipe(Effect.provide(LiveHttpClient));
       }
+
       if (variant.surface.kind === 'host') {
         // The pinned host and CLI are installed again, so this replay reaches the network for
         // them; the model, the judge, the backend and the dashboard are the recording.
         const { replayHostRow } = yield* Effect.promise(() => import('./host-recording'));
+
         return yield* replayHostRow({
           variant,
           kase,
@@ -273,6 +289,7 @@ export const runPlannedVariant = (
           now: new Date(yield* Clock.currentTimeMillis),
         }).pipe(Effect.provide(LiveHttpClient));
       }
+
       const replayed = yield* replayVariant({
         variant,
         kase,
@@ -281,6 +298,7 @@ export const runPlannedVariant = (
         writeTrace: true,
         now: new Date(yield* Clock.currentTimeMillis),
       });
+
       return {
         ...replayed,
         artifacts: { ...replayed.artifacts, aimockVersion: context.aimockVersion },
@@ -288,36 +306,50 @@ export const runPlannedVariant = (
     }
 
     const gated = context.gate(variant);
+
     if (gated !== null) return blockedRow(variant, rowContext, gated);
+
     if (live === null) {
       return yield* Effect.die(new Error(`${context.mode} mode needs the live services`));
     }
+
     if (variant.surface.kind === 'host') {
       const input = { variant, kase, context, caseSourceHash };
+
       if (context.mode === 'record') {
         const { recordHostRow } = yield* Effect.promise(() => import('./host-recording'));
+
         return yield* recordHostRow(input).pipe(Effect.provide(live));
       }
+
       const { runHostRow } = yield* Effect.promise(() => import('./host-variant'));
+
       return yield* runHostRow(input).pipe(Effect.provide(live));
     }
+
     if (variant.surface.kind === 'cli-direct') {
       const input = { variant, kase, context, caseSourceHash };
+
       if (context.mode === 'record') {
         const { recordCliDirectRow } = yield* Effect.promise(
           () => import('./cli-direct-recording')
         );
+
         return yield* recordCliDirectRow(input).pipe(Effect.provide(live));
       }
+
       const { runCliDirectRow } = yield* Effect.promise(() => import('./cli-direct-variant'));
+
       return yield* runCliDirectRow(input).pipe(Effect.provide(live));
     }
+
     if (variant.surface.kind !== 'sdk') {
       return {
         ...notRunRow(variant, rowContext),
         statusDetail: `the batch runner has no runner for surface ${variant.surface.kind}`,
       };
     }
+
     const input: SdkVariantInput = {
       variant,
       kase,
@@ -325,11 +357,13 @@ export const runPlannedVariant = (
       userId: userIdOf(context.batchId, variant.rowId),
       caseSourceHash,
     };
+
     return yield* context.mode === 'record' ? runSdkRecord(input, live) : runSdkLive(input, live);
   });
 
 /** The source hash a row records for a planned variant, or an empty string for an unregistered case. */
 export const caseSourceHashOf = (variant: PlannedVariant): string => {
   const kase = runCaseById(variant.case.id);
+
   return kase === undefined ? '' : sourceHashOf(kase);
 };

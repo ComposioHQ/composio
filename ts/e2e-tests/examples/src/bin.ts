@@ -85,6 +85,7 @@ const run = Command.make(
       onNone: () => ({}),
       onSome: maxCostUsd => ({ maxCostUsd }),
     });
+
     yield* exitWith(
       yield* examplesRun(listOf(flags.only), {
         ...limits,

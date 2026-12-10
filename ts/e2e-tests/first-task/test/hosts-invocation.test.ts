@@ -88,6 +88,7 @@ for (const { id, args, stdin, resumeAt, resumeArgs } of cases) {
     const descriptor = HOST_DESCRIPTORS[id];
     const first = turnCommand(descriptor, { ...request, sessionId: null });
     const resumed = turnCommand(descriptor, { ...request, sessionId: session });
+
     expect(first.args).toEqual(args);
     expect(first.stdin).toBe(stdin);
     expect(resumed.args).toEqual([
@@ -101,14 +102,17 @@ for (const { id, args, stdin, resumeAt, resumeArgs } of cases) {
 
 test('platform admission uses the supported operating systems and architectures', async () => {
   const host = HOST_DESCRIPTORS.claude;
+
   await Effect.runPromise(checkHostPlatform(host, 'darwin', 'arm64'));
   await Effect.runPromise(checkHostPlatform(host, 'linux', 'x64'));
   const unsupportedOs = await Effect.runPromise(
     Effect.flip(checkHostPlatform(host, 'win32', 'x64'))
   );
+
   expect(unsupportedOs.message).toContain('unsupported platform win32/x64');
   const unsupportedArch = await Effect.runPromise(
     Effect.flip(checkHostPlatform(host, 'linux', 'ia32'))
   );
+
   expect(unsupportedArch.message).toContain('unsupported platform linux/ia32');
 });

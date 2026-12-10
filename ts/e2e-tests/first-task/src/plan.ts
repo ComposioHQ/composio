@@ -121,6 +121,7 @@ export const surfaceKey = (surface: Surface): string =>
 /** The trial a row ID names (`…__t2` is 2), or null for text that does not end like a row ID. */
 const trialOfRowId = (rowId: string): number | null => {
   const match = /__t([1-9]\d*)$/.exec(rowId.toLowerCase());
+
   return match?.[1] === undefined ? null : Number(match[1]);
 };
 
@@ -138,8 +139,10 @@ export const rerunCommand = (rowId: string, mode: Row['mode'], option = ''): str
 
 const blockOf = (model: ModelConfig): BlockInfo | null => {
   if (model.catalogId !== null) return null;
+
   const reason = model.unresolved?.reason === 'ambiguous' ? 'model-ambiguous' : 'model-not-listed';
   const nearest = model.unresolved?.nearest ?? [];
+
   return {
     reason,
     detail:
@@ -159,10 +162,13 @@ const defaultSurfaces = (config: FirstTaskConfig, needsModel: boolean): Readonly
     kind: 'sdk',
     entryPoint: entryPoint.id,
   }));
+
   if (!needsModel) return sdk;
+
   const hosts: ReadonlyArray<Surface> = config.hosts.flatMap(host =>
     host.conditions.map(condition => ({ kind: 'host', host: host.id, condition }))
   );
+
   return [...sdk, ...hosts];
 };
 
@@ -174,34 +180,46 @@ const modelsFor = (
   diagnostics: Array<string>
 ): ReadonlyArray<ModelConfig | null> => {
   if (!kase.needsModel) return [null];
+
   if (surface.kind === 'sdk') {
     const labels = kase.sdkModels;
+
     return labels === undefined
       ? config.models
       : config.models.filter(model => labels.includes(model.label));
   }
+
   if (surface.kind !== 'host') return [null];
+
   const host = config.hosts.find(candidate => candidate.id === surface.host);
+
   if (host === undefined) {
     diagnostics.push(
       'case ' + kase.id + ' names host ' + surface.host + ', which the config lacks'
     );
     return [];
   }
+
   return (kase.hostModels?.[surface.host] ?? host.models).flatMap(label => {
     const model = config.models.find(candidate => candidate.label === label);
+
     return model === undefined ? [] : [model];
   });
 };
 
 const matches = (variant: PlannedVariant, filters: PlanFilters): boolean => {
   const { surface } = variant;
+
   if (filters.row !== undefined && variant.rowId !== filters.row.toLowerCase()) return false;
+
   if (filters.case !== undefined && !filters.case.includes(variant.case.id)) return false;
+
   if (filters.trial !== undefined && !filters.trial.includes(variant.trial)) return false;
+
   if (filters.model !== undefined) {
     if (variant.model === null || !filters.model.includes(variant.model.label)) return false;
   }
+
   if (
     filters.surface !== undefined &&
     !filters.surface.includes(surface.kind) &&
@@ -209,18 +227,25 @@ const matches = (variant: PlannedVariant, filters: PlanFilters): boolean => {
   ) {
     return false;
   }
+
   const hostFiltered = filters.host !== undefined || filters.condition !== undefined;
+
   if (surface.kind === 'sdk') {
     if (filters.entryPoint !== undefined) return filters.entryPoint.includes(surface.entryPoint);
+
     return !hostFiltered;
   }
+
   if (surface.kind === 'host') {
     if (filters.host !== undefined && !filters.host.includes(surface.host)) return false;
+
     if (filters.condition !== undefined && !filters.condition.includes(surface.condition)) {
       return false;
     }
+
     return hostFiltered || filters.entryPoint === undefined;
   }
+
   return !hostFiltered && filters.entryPoint === undefined;
 };
 
@@ -236,16 +261,20 @@ const unmatchedFilters = (
     entryPoint: new Set(
       all.flatMap(variant => (variant.surface.kind === 'sdk' ? [variant.surface.entryPoint] : []))
     ),
-    host: new Set(all.flatMap(variant => (variant.surface.kind === 'host' ? [variant.surface.host] : []))),
+    host: new Set(
+      all.flatMap(variant => (variant.surface.kind === 'host' ? [variant.surface.host] : []))
+    ),
     condition: new Set(
       all.flatMap(variant => (variant.surface.kind === 'host' ? [variant.surface.condition] : []))
     ),
     trial: new Set(all.map(variant => String(variant.trial))),
   };
+
   const check = (flag: string, values: ReadonlyArray<string> | undefined, known: Set<string>) =>
     (values ?? [])
       .filter(value => !known.has(value))
       .map(value => '--' + flag + ' ' + value + ' matches no planned variant');
+
   return [
     ...check('case', filters.case, seen.case),
     ...check('model', filters.model, seen.model),
@@ -254,7 +283,8 @@ const unmatchedFilters = (
     ...check('host', filters.host, seen.host),
     ...check('condition', filters.condition, seen.condition),
     ...check('trial', filters.trial?.map(String), seen.trial),
-    ...(filters.row !== undefined && !all.some(variant => variant.rowId === filters.row?.toLowerCase())
+    ...(filters.row !== undefined &&
+    !all.some(variant => variant.rowId === filters.row?.toLowerCase())
       ? ['--row ' + filters.row + ' matches no planned variant']
       : []),
   ];
@@ -272,6 +302,7 @@ const cheapestModelOf = (config: FirstTaskConfig, host: HostConfig): string | un
   const priced = host.models
     .flatMap(label => {
       const model = config.models.find(candidate => candidate.label === label);
+
       return model === undefined || model.catalogId === null ? [] : [model];
     })
     .map(model => ({
@@ -280,6 +311,7 @@ const cheapestModelOf = (config: FirstTaskConfig, host: HostConfig): string | un
         model.price === null ? Number.POSITIVE_INFINITY : model.price.input + model.price.output,
     }))
     .sort((a, b) => a.price - b.price);
+
   return priced[0]?.label ?? host.models[0];
 };
 
@@ -310,6 +342,7 @@ export const journeyRankOf = (
   config: FirstTaskConfig = firstTaskConfig
 ): number => {
   const index = config.matrix.findIndex(rule => rule.cases.includes(caseId));
+
   return index === -1 ? config.matrix.length : index;
 };
 
@@ -337,6 +370,7 @@ export const describeCases = (
   const diagnostics: Array<string> = [];
   const descriptors: Array<CaseDescriptor> = [];
   const ruled = new Set<string>();
+
   for (const rule of config.matrix) {
     const entryPoints =
       rule.sdkEntryPoints === 'all'
@@ -364,11 +398,13 @@ export const describeCases = (
         ? Object.fromEntries(
             hosts.flatMap(host => {
               const label = cheapestModelOf(config, host);
+
               return label === undefined ? [] : [[host.id, [label]] as const];
             })
           )
         : undefined;
     const cheapest = rule.models === 'cheapest' ? cheapestRunnableModel(config) : undefined;
+
     if (rule.models === 'cheapest' && cheapest === undefined) {
       diagnostics.push(
         'matrix rule ' +
@@ -376,15 +412,18 @@ export const describeCases = (
           ' asks for the cheapest model and none has a catalog ID and a price'
       );
     }
+
     for (const id of rule.cases) {
       ruled.add(id);
       const found = cases.find(candidate => candidate.id === id);
+
       if (found === undefined) {
         diagnostics.push(
           'matrix rule ' + rule.name + ' names case ' + id + ', which is not registered'
         );
         continue;
       }
+
       descriptors.push({
         id: found.id,
         split: found.split,
@@ -399,11 +438,13 @@ export const describeCases = (
       });
     }
   }
+
   for (const each of cases) {
     if (!ruled.has(each.id)) {
       diagnostics.push('case ' + each.id + ' is in no matrix rule and is not planned');
     }
   }
+
   return { descriptors, diagnostics };
 };
 
@@ -423,14 +464,18 @@ export const planMatrix = (
   const trials = options.trials ?? config.budget.trials;
   const diagnostics: Array<string> = [...configProblems(config)];
   const trialNumbers: Array<number> = [];
+
   if (!Number.isInteger(trials) || trials < 1) {
     diagnostics.push('trials must be a positive integer, got ' + trials + '; nothing is planned');
   } else {
     for (let trial = 1; trial <= trials; trial += 1) trialNumbers.push(trial);
+
     // A row of a later trial was recorded with a higher count than this plan was given.
     const rowTrial = options.filters?.row === undefined ? null : trialOfRowId(options.filters.row);
+
     if (rowTrial !== null && rowTrial > trials) trialNumbers.push(rowTrial);
   }
+
   for (const model of config.models) {
     if (model.catalogId === null) {
       diagnostics.push(
@@ -443,7 +488,9 @@ export const planMatrix = (
       );
     }
   }
+
   const all: Array<PlannedVariant> = [];
+
   for (const kase of cases) {
     for (const surface of kase.surfaces ?? defaultSurfaces(config, kase.needsModel)) {
       for (const model of modelsFor(config, kase, surface, diagnostics)) {
@@ -455,6 +502,7 @@ export const planMatrix = (
             modelLabel: model?.label ?? null,
           };
           const rowId = rowIdOf({ ...identity, trial });
+
           all.push({
             rowId,
             variantKey: rowId.slice(0, rowId.lastIndexOf('__')),
@@ -469,16 +517,22 @@ export const planMatrix = (
       }
     }
   }
+
   const duplicates = all.filter(
     (variant, index) => all.findIndex(c => c.rowId === variant.rowId) < index
   );
-  for (const variant of duplicates) diagnostics.push('row ID ' + variant.rowId + ' is planned twice');
+
+  for (const variant of duplicates)
+    diagnostics.push('row ID ' + variant.rowId + ' is planned twice');
+
   const filters = options.filters ?? {};
+
   diagnostics.push(...unmatchedFilters(all, filters));
   const variants = all.filter(variant => matches(variant, filters));
   const blocked = variants.filter(variant => variant.blocked !== null).length;
   const sdk = variants.filter(variant => variant.surface.kind === 'sdk').length;
   const host = variants.filter(variant => variant.surface.kind === 'host').length;
+
   return {
     variants,
     totals: {
@@ -646,6 +700,7 @@ export const variantTokens = (
 ): { modelCalls: number; inputTokens: number; outputTokens: number } => {
   // A measured median can be fractional per turn; a variant makes whole calls.
   const modelCalls = Math.ceil(assumptions.modelCallsPerTurn * userTurns);
+
   return {
     modelCalls,
     inputTokens:
@@ -677,10 +732,10 @@ export const estimateCost = (
   const assumptions = options.assumptions ?? DEFAULT_COST_ASSUMPTIONS;
   const judgeModel = config.models.find(model => model.label === config.judge.model);
   const notes: Array<string> = [];
-
   const variants: Array<VariantEstimate> = [];
   const unpriced: Array<CostEstimate['unpriced'][number]> = [];
   const blocked: Array<string> = [];
+
   let withoutModel = 0;
   let judgeCost = 0;
   let gradedVariants = 0;
@@ -705,23 +760,32 @@ export const estimateCost = (
             },
             judgeModel
           );
+
     if (variant.model === null) {
       withoutModel += 1;
       continue;
     }
+
     if (variant.blocked === null) {
       gradedVariants += 1;
       judgeCost += judgeOfVariant;
     }
+
     if (variant.model.price === null) {
-      unpriced.push({ rowId: variant.rowId, model: variant.model.label, blocked: variant.blocked !== null });
+      unpriced.push({
+        rowId: variant.rowId,
+        model: variant.model.label,
+        blocked: variant.blocked !== null,
+      });
       oneTrial.set(variant.variantKey, judgeOfVariant);
       continue;
     }
+
     if (variant.blocked !== null) {
       blocked.push(variant.rowId);
       continue;
     }
+
     const tokens = variantTokens(
       variant.surface.kind === 'host' ? assumptions.host : assumptions.sdk,
       userTurns
@@ -730,6 +794,7 @@ export const estimateCost = (
       { inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens },
       variant.model
     );
+
     variants.push({
       rowId: variant.rowId,
       provider: variant.model.provider,
@@ -743,6 +808,7 @@ export const estimateCost = (
   const providers = [...new Set(variants.map(variant => variant.provider))].sort();
   const perProvider = providers.map(provider => {
     const own = variants.filter(variant => variant.provider === provider);
+
     return {
       provider,
       variants: own.length,
@@ -761,9 +827,11 @@ export const estimateCost = (
       'The judge model ' + config.judge.model + ' has no price; its cost is not in the total.'
     );
   }
+
   if (unpriced.some(variant => !variant.blocked)) {
     notes.push('Some runnable variants have no price; the total is a lower bound.');
   }
+
   for (const [kind, surface] of [
     ['sdk', assumptions.sdk],
     ['host', assumptions.host],
@@ -777,6 +845,7 @@ export const estimateCost = (
           ' model calls per turn exceeds budget.maxModelCallsPerTurn.'
       );
     }
+
     if (surface.outputTokensPerCall > config.budget.maxOutputTokensPerCall) {
       notes.push(
         'The ' +
@@ -831,6 +900,7 @@ export const estimateCost = (
 export const cycleProblems = (estimate: CostEstimate): ReadonlyArray<string> => {
   const { currency, budget } = estimate;
   const problems: Array<string> = [];
+
   if (budget.cycleEstimate > budget.maxCycleCost) {
     problems.push(
       'the cycle is estimated at ' +
@@ -840,6 +910,7 @@ export const cycleProblems = (estimate: CostEstimate): ReadonlyArray<string> => 
         ')'
     );
   }
+
   if (budget.cycleCeiling > budget.maxCycleCost) {
     problems.push(
       'the ceilings of the cycle add up to ' +
@@ -849,6 +920,7 @@ export const cycleProblems = (estimate: CostEstimate): ReadonlyArray<string> => 
         ')'
     );
   }
+
   return problems;
 };
 
@@ -868,6 +940,7 @@ const variantLine = (
   const amount = priced.get(variant.rowId);
   const cost =
     amount !== undefined ? money(currency, amount) : unpriced.has(variant.rowId) ? 'unpriced' : '-';
+
   return '    ' + status.padEnd(8) + ' ' + variant.rowId + '  ' + cost;
 };
 
@@ -880,12 +953,15 @@ const renderVariants = (plan: Plan, estimate: CostEstimate): ReadonlyArray<strin
   const priced = new Map(estimate.variants.map(variant => [variant.rowId, variant.cost]));
   const unpriced = new Set(estimate.unpriced.map(variant => variant.rowId));
   const groups = new Map<string, Array<string>>();
+
   for (const variant of plan.variants) {
     const key = surfaceKey(variant.surface);
     const lines = groups.get(key) ?? [];
+
     lines.push(variantLine(variant, estimate.currency, priced, unpriced));
     groups.set(key, lines);
   }
+
   return [
     'Variants, by surface (status rowId cost):',
     ...[...groups].flatMap(([key, lines]) => ['  ' + key + ' (' + lines.length + ')', ...lines]),
@@ -980,6 +1056,7 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
     ...estimate.notes.map(note => 'Note: ' + note),
     ...plan.diagnostics.map(diagnostic => 'Diagnostic: ' + diagnostic),
   ];
+
   return lines.join('\n');
 };
 
@@ -1000,6 +1077,7 @@ export const executableBlockOf = (
   options: ExecutableOptions
 ): BlockInfo | null => {
   if (variant.blocked !== null) return variant.blocked;
+
   if (variant.surface.kind === 'host' && options.allowHostVariants !== true) {
     return {
       reason: HOST_VARIANTS_REASON,
@@ -1008,13 +1086,19 @@ export const executableBlockOf = (
       evidence: rerunCommand(variant.rowId, mode, '--allow-host-variants'),
     };
   }
-  if (variant.surface.kind === 'cli-direct' && mode === 'replay' && options.allowCliReplay !== true) {
+
+  if (
+    variant.surface.kind === 'cli-direct' &&
+    mode === 'replay' &&
+    options.allowCliReplay !== true
+  ) {
     return {
       reason: CLI_REPLAY_REASON,
       detail: 'a CLI replay installs and runs the standalone Composio CLI; pass --allow-cli-replay',
       evidence: rerunCommand(variant.rowId, mode, '--allow-cli-replay'),
     };
   }
+
   return null;
 };
 
@@ -1029,6 +1113,7 @@ export const gateExecutableVariants = (
     blocked: executableBlockOf(variant, mode, options),
   }));
   const blocked = variants.filter(variant => variant.blocked !== null).length;
+
   return {
     ...plan,
     variants,

@@ -49,6 +49,7 @@ describe('githubApiQuota', () => {
         )
       )
     );
+
     expect(requested).toEqual(['https://api.github.com/rate_limit']);
     expect(quota).toEqual({
       limit: 60,
@@ -61,14 +62,17 @@ describe('githubApiQuota', () => {
     const quota = await Effect.runPromise(
       githubApiQuota.pipe(Effect.provide(answering(503, 'unavailable')))
     );
+
     expect(quota).toBeNull();
   });
 });
 
 describe('the gate', () => {
   const skipped = <D>(): Checked<D> => ({ status: 'skipped', detail: 'not checked', data: null });
+
   const reportWith = (githubApi: GithubApiQuota | null): PreflightReport => {
     const hosts: HostsData = { hosts: [], plugins: [], githubApi };
+
     return {
       generatedAt: '2026-12-04T00:00:00.000Z',
       scope: 'run',
@@ -84,6 +88,7 @@ describe('the gate', () => {
       hosts: { status: 'ok', detail: '', data: hosts },
     };
   };
+
   const hostVariants = planMatrix(describeCases(RUN_CASES).descriptors).variants.filter(
     (variant): variant is PlannedVariant & { surface: { kind: 'host' } } =>
       variant.blocked === null && variant.surface.kind === 'host'
@@ -92,6 +97,7 @@ describe('the gate', () => {
     variant => variant.surface.host === 'claude' && variant.surface.condition === 'plugin'
   );
   const others = hostVariants.filter(variant => !claudePlugin.includes(variant));
+
   const quota = (remaining: number): GithubApiQuota => ({
     limit: 60,
     remaining,
@@ -102,7 +108,9 @@ describe('the gate', () => {
     expect(claudePlugin.length).toBeGreaterThan(2);
     const gate = gateFor(reportWith(quota(GITHUB_API_MARGIN + 2)), () => undefined);
     const blocks = claudePlugin.map(gate);
+
     expect(blocks.slice(0, 2)).toEqual([null, null]);
+
     for (const block of blocks.slice(2)) {
       expect(block).toMatchObject({ reason: 'environment-unreachable' });
       expect(block?.detail).toContain('GitHub');
@@ -113,11 +121,13 @@ describe('the gate', () => {
   test('never blocks a variant whose setup spends no GitHub quota', () => {
     expect(others.length).toBeGreaterThan(0);
     const gate = gateFor(reportWith(quota(0)), () => undefined);
+
     for (const variant of others) expect(gate(variant)).toBeNull();
   });
 
   test('blocks nothing when the quota is unknown', () => {
     const gate = gateFor(reportWith(null), () => undefined);
+
     for (const variant of claudePlugin) expect(gate(variant)).toBeNull();
   });
 });

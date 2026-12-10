@@ -19,6 +19,7 @@ import type { StaticResult } from './typecheck';
 const readSummary = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     return yield* fs
       .readFileString(file)
       .pipe(
@@ -50,12 +51,16 @@ export const examplesCheck = (strict: boolean) =>
     const lock = yield* fs.readFileString(files.lock).pipe(Effect.flatMap(decodeLock));
     const problems = checkLock(lock, loaded.inventory);
     const failures = problems.filter(problem => strict || isFailure(problem));
+
     for (const problem of problems) yield* Console.log(describeProblem(problem));
+
     yield* Console.log(
       `${loaded.inventory.blocks.length} blocks, ${loaded.inventory.entries.length} distinct; ` +
         `${failures.length} failure(s), ${problems.length - failures.length} notice(s)`
     );
+
     if (failures.length === 0) return 0;
+
     yield* Console.log('Run `bun run src/bin.ts update` once the differences are intended.');
     return 1;
   });
@@ -63,6 +68,7 @@ export const examplesCheck = (strict: boolean) =>
 const writeOutputs = (loaded: LoadedInventory, summary: RunSummary | null) =>
   Effect.gen(function* () {
     const files = yield* examplePaths;
+
     yield* scrubbedWrite(files.lock, serializeLock(toLock(loaded)));
     yield* scrubbedWrite(files.coverage, renderCoverage({ ...loaded, summary }));
     yield* scrubbedWrite(files.existingChecks, renderExistingChecks());
@@ -71,12 +77,15 @@ const writeOutputs = (loaded: LoadedInventory, summary: RunSummary | null) =>
 export const examplesUpdate = Effect.gen(function* () {
   const files = yield* examplePaths;
   const loaded = yield* loadSuiteInventory;
+
   yield* writeOutputs(loaded, yield* readSummary(files.summary));
   yield* report(loaded);
   const unclassified = loaded.inventory.counts.byClassification.unclassified ?? 0;
+
   if (unclassified > 0) {
     yield* Console.log(`${unclassified} unclassified snippet(s): add a rule in classify.ts`);
   }
+
   return unclassified > 0 ? 1 : 0;
 });
 
@@ -98,6 +107,7 @@ export const runExitCode = (
   const failedRow = rows.some(row => row.status === 'failed');
   const failedCheck =
     !staticReportOnly && (checked ?? []).some(result => result.status === 'failed');
+
   return failedRow || failedCheck ? 1 : 0;
 };
 
@@ -119,22 +129,28 @@ export const examplesRun = (
       yield* readSummary(files.summary),
       checked === null ? ran : { ...ran, static: { ranAt, results: checked } }
     );
+
     yield* scrubbedWrite(files.summary, { json: summary });
     yield* writeOutputs(loaded, summary);
+
     if (checked !== null) {
       const failed = checked.filter(result => result.status === 'failed');
       const note =
         failed.length > 0 && staticReportOnly ? ' (reported only, not in the exit code)' : '';
+
       yield* Console.log(
         `published-dependency type-check: ${checked.length} snippets, ${failed.length} failing${note}`
       );
     }
+
     for (const row of rows) {
       const failed = row.turns[0]?.checks.find(item => !item.passed && item.diagnostic !== true);
       const why = failed === undefined ? '' : `  [${failed.id}] ${failed.evidence.slice(0, 300)}`;
       const blocked = row.blocked === null ? '' : `  ${row.blocked.detail}`;
+
       yield* Console.log(`${row.status.padEnd(8)} ${row.case.id}${why}${blocked}`);
     }
+
     yield* Console.log(`rows: ${rowsFile}`);
     return runExitCode(rows, checked, staticReportOnly);
   }).pipe(

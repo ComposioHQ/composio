@@ -56,11 +56,14 @@ const variantOf = (caseId: string): PlannedVariant => {
     filters: { case: [caseId], surface: ['cli-direct'] },
   });
   const variant = plan.variants[0];
+
   if (variant === undefined) throw new Error(`no cli-direct variant for ${caseId}`);
+
   return variant;
 };
 const variant = variantOf('cli-execute-by-slug');
 const kase = runCaseById(variant.case.id);
+
 if (kase === undefined) throw new Error(`${variant.case.id} is not registered`);
 
 /** Every request that reached the stand-in staging, with the credential it carried. */
@@ -78,15 +81,18 @@ const serve = (request: Request): Response => {
   const url = new URL(request.url);
   const [, origin = '', ...rest] = url.pathname.split('/');
   const path = `/${rest.join('/')}`;
+
   seen.push({
     origin,
     method: request.method,
     path,
     key: request.headers.get('x-user-api-key') ?? request.headers.get('authorization'),
   });
+
   if (origin === 'backend' && path === '/api/v3/org/list') {
     return Response.json({ items: [{ id: ORG_ID, name: 'First task' }] });
   }
+
   if (origin === 'backend' && path === '/api/v3/tools/HACKERNEWS_GET_ITEM') {
     // Echoes the key back, as some staging answers do: the cassette must not keep it.
     return Response.json({
@@ -95,6 +101,7 @@ const serve = (request: Request): Response => {
       api_key: USER_KEY,
     });
   }
+
   if (origin === 'dashboard' && path === '/api/cli/trpc/execute' && request.method === 'POST') {
     return Response.json({
       result: {
@@ -107,6 +114,7 @@ const serve = (request: Request): Response => {
       },
     });
   }
+
   return Response.json({ error: 'not found' }, { status: 404 });
 };
 
@@ -164,6 +172,7 @@ const standIn: CliInstaller = ({ layout }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const shim = `${layout.bin}/composio`;
+
     yield* fs.writeFileString(shim, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
     yield* fs.chmod(shim, 0o755);
     return { cliReleaseTag: firstTaskConfig.cli.releaseTag, cliVersion: 'stand-in' };
@@ -185,6 +194,7 @@ const upstream = (dashboardPort?: number) =>
           new URL(composioWebUrl).origin,
           `http://127.0.0.1:${dashboardPort ?? port}/dashboard`
         );
+
       return HttpClientRequest.setUrl(request, url);
     })
   );
@@ -246,6 +256,7 @@ const replay = (fixturesRoot: string) =>
 /** A copy of the recorded fixtures directory, for one test to tamper with. */
 const copyFixtures = (): { readonly root: string; readonly dir: string } => {
   const root = mkdtempSync(join(tmpdir(), 'first-task-cli-fixtures-'));
+
   cpSync(fixtures, root, { recursive: true });
   return { root, dir: join(root, variant.rowId) };
 };
@@ -300,6 +311,7 @@ describe('recording a cli-direct variant', () => {
       turns: Record<string, ReadonlyArray<string>>;
       files: ReadonlyArray<{ path: string }>;
     }>(join(dir, MANIFEST_FILE));
+
     expect(manifest.model).toBeNull();
     expect(manifest.versions).toEqual({
       sdk: null,
@@ -319,12 +331,15 @@ describe('recording a cli-direct variant', () => {
       'trace.json',
       'verdict.json',
     ]);
+
     for (const file of [BACKEND_CASSETTE_FILE, DASHBOARD_CASSETTE_FILE, 'trace.json']) {
       expect(readFileSync(join(dir, file), 'utf8')).not.toContain(USER_KEY);
     }
+
     const dashboard = readJson<{ origin: string; interactions: ReadonlyArray<unknown> }>(
       join(dir, DASHBOARD_CASSETTE_FILE)
     );
+
     expect(dashboard.origin).toBe(new URL(composioWebUrl).origin);
     expect(dashboard.interactions[0]).toMatchObject({
       method: 'POST',
@@ -336,6 +351,7 @@ describe('recording a cli-direct variant', () => {
     const bundle = await Effect.runPromise(
       readBundle(fixtures, variant.rowId).pipe(Effect.provide(BunServices.layer))
     );
+
     expect(bundle.present.dashboard).toEqual(['dashboard#000']);
     expect(bundle.verdict.passed).toBe(true);
   });
@@ -344,6 +360,7 @@ describe('recording a cli-direct variant', () => {
     const elsewhere = mkdtempSync(join(tmpdir(), 'first-task-cli-unpromoted-'));
     // Nothing listens on port 9: the dashboard cannot be reached.
     const row = await record(elsewhere, 9);
+
     expect(row.status).toBe('failed');
     expect(row.artifacts.recording).toContain(
       'not promoted: 1 dashboard request(s) got no upstream answer'
@@ -358,6 +375,7 @@ describe('replaying a cli-direct variant', () => {
     await server?.stop(true);
     const before = readFileSync(keyLog, 'utf8').length;
     const row = await replay(fixtures);
+
     expect(row).toMatchObject({
       status: 'passed',
       mode: 'replay',
@@ -366,14 +384,17 @@ describe('replaying a cli-direct variant', () => {
     });
     expect(row.artifacts[CLI_REPLAY_DEPENDENCIES_ARTIFACT]).toContain('recorded cassettes');
     const keys = keysSince(before);
+
     expect(keys.length).toBeGreaterThan(0);
     expect(new Set(keys)).toEqual(new Set([PLACEHOLDER_USER_KEY]));
   });
 
   test('a missing cassette leaves the row stale', async () => {
     const { dir } = copyFixtures();
+
     rmSync(join(dir, DASHBOARD_CASSETTE_FILE));
     const row = await replay(join(dir, '..'));
+
     expect(row.status).toBe('stale');
     expect(row.statusDetail).toContain(
       `${DASHBOARD_CASSETTE_FILE} is listed in the manifest and absent`
@@ -382,6 +403,7 @@ describe('replaying a cli-direct variant', () => {
 
   test('a bundle recorded without a dashboard cassette is stale, not replayed against nothing', async () => {
     const { root, dir } = copyFixtures();
+
     rmSync(join(dir, DASHBOARD_CASSETTE_FILE));
     const manifestFile = join(dir, MANIFEST_FILE);
     const manifest = readJson<{
@@ -389,6 +411,7 @@ describe('replaying a cli-direct variant', () => {
       files: ReadonlyArray<{ path: string }>;
     }>(manifestFile);
     const { dashboard: _dropped, ...turns } = manifest.turns;
+
     writeJson(manifestFile, {
       ...manifest,
       turns,
@@ -396,6 +419,7 @@ describe('replaying a cli-direct variant', () => {
     });
     reindex(root);
     const row = await replay(root);
+
     expect(row.status).toBe('stale');
     expect(row.statusDetail).toContain(`the bundle has no ${DASHBOARD_CASSETTE_FILE}`);
   });
@@ -403,8 +427,10 @@ describe('replaying a cli-direct variant', () => {
   test('an edited cassette is refused before anything runs', async () => {
     const { root, dir } = copyFixtures();
     const file = join(dir, DASHBOARD_CASSETTE_FILE);
+
     writeFileSync(file, readFileSync(file, 'utf8').replace('dhouston', 'mallory'));
     const row = await replay(root);
+
     expect(row.status).toBe('stale');
     expect(row.statusDetail).toContain(
       `${DASHBOARD_CASSETTE_FILE} differs from the digest in the manifest`
@@ -418,9 +444,11 @@ describe('replaying a cli-direct variant', () => {
     // The request comes first in an interaction and keeps its ID; the answer is the last one.
     const text = readFileSync(file, 'utf8');
     const answer = text.lastIndexOf('"id":8863');
+
     writeFileSync(file, `${text.slice(0, answer)}"id":1${text.slice(answer + '"id":8863'.length)}`);
     reseal(dir);
     const row = await replay(root);
+
     expect(row.status).toBe('failed');
     expect(row.artifacts[REPRODUCED_ARTIFACT]).toBe('false');
     expect(row.statusDetail).toContain('the replayed verdict differs from the last live verdict');
@@ -429,10 +457,12 @@ describe('replaying a cli-direct variant', () => {
   test('a request no exchange answers fails the row and names the channel', async () => {
     const { root, dir } = copyFixtures();
     const file = join(dir, DASHBOARD_CASSETTE_FILE);
+
     // The recorded request asked for another item than the CLI does.
     writeFileSync(file, readFileSync(file, 'utf8').replace('"id":8863', '"id":8864'));
     reseal(dir);
     const row = await replay(root);
+
     expect(row.status).toBe('failed');
     expect(row.artifacts.replayIssues).toBe('2');
     expect(row.statusDetail).toContain('unmatched dashboard turn POST /api/cli/trpc/execute');
@@ -442,8 +472,10 @@ describe('replaying a cli-direct variant', () => {
   test('a cli-direct row with no bundle is blocked as no-recording, before anything is installed', async () => {
     const empty = mkdtempSync(join(tmpdir(), 'first-task-cli-empty-'));
     const disabled = await replayRow(variant.rowId, empty);
+
     expect(disabled.blocked?.reason).toBe('cli-replay-not-enabled');
     const row = await replayRow(variant.rowId, empty, { allowCliReplay: true });
+
     expect(row).toMatchObject({ status: 'blocked', blocked: { reason: 'no-recording' } });
   });
 });
@@ -451,12 +483,15 @@ describe('replaying a cli-direct variant', () => {
 describe('bundles without a dashboard cassette', () => {
   test('a committed SDK bundle reads as it did: no dashboard, no dashboard turns', async () => {
     const rowId = committedRowIds().find(id => id.includes('__sdk-'));
+
     if (rowId === undefined) return;
+
     const bundle = await Effect.runPromise(
       readBundle(join(packageRoot, firstTaskConfig.recording.fixturesDir), rowId).pipe(
         Effect.provide(BunServices.layer)
       )
     );
+
     expect(bundle.dashboard).toBeNull();
     expect(bundle.present.dashboard).toBeUndefined();
     expect(bundle.manifest.turns.dashboard).toBeUndefined();
@@ -472,6 +507,7 @@ describe('the recorder', () => {
         cassettePath: join(tmpdir(), 'never-written.json'),
       }).pipe(Effect.flip, Effect.scoped, Effect.provide(services))
     );
+
     expect(error).toMatchObject({ operation: 'start' });
     expect(error.message).toContain('only the configured backend and dashboard origins');
   });

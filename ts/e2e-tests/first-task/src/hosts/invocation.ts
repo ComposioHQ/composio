@@ -62,5 +62,6 @@ export const turnCommand = (
     timeout: [`${Math.max(1, Math.floor(request.wallSeconds))}s`],
   };
   const args = invocation.args.flatMap(arg => (typeof arg === 'string' ? [arg] : values[arg.slot]));
+
   return invocation.prompt === 'stdin' ? { args, stdin: request.prompt } : { args };
 };

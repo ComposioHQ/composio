@@ -10,7 +10,8 @@
  * bundle names keeps the replayer's own ID, which no manifest lists.
  */
 import { Effect, Schema } from 'effect';
-import { Cassette, Exchange, type RecorderReport } from '../backend/recorder';
+import type { Cassette } from '../backend/recorder';
+import { Exchange, type RecorderReport } from '../backend/recorder';
 import type { ReplayReport as AimockReplayReport } from '../llm/aimock';
 import {
   BACKEND_CASSETTE_FILE,
@@ -94,6 +95,7 @@ export const aimockChannelReport = (
   report: AimockReplayReport
 ): ChannelReport => {
   const named = (id: string): string => present[report.present.indexOf(id)] ?? id;
+
   return {
     served: report.served.map(named),
     unmatched: report.unmatched,
@@ -107,6 +109,7 @@ export const backendChannelReport = (
   report: RecorderReport
 ): ChannelReport => {
   const unused = new Set(report.unused.map(exchange => exchange.index));
+
   return {
     loaded: present,
     served: present.filter((_, index) => !unused.has(index)),

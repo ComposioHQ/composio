@@ -9,5 +9,6 @@ test('a macOS /private prefix split from the root placeholder across two frames 
     frame('Saved to /private'),
     frame(PLACEHOLDERS.variantRoot + '/work/report.md'),
   ]);
+
   expect(answer?.text).toBe('Saved to ' + PLACEHOLDERS.variantRoot + '/work/report.md');
 });

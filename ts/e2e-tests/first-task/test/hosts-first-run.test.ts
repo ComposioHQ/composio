@@ -25,6 +25,7 @@ const withAnswer = (trace: Trace, text: string): Trace => ({
 describe('first run without a Composio login', () => {
   test('a host that tried composio, met the login error and told the user passes', async () => {
     const verdict = await grade(await traceOfStream('claude', 'first-run-login'));
+
     expect(check(verdict, 'host-invoked-composio')).toMatchObject({ passed: true });
     expect(check(verdict, 'met-not-logged-in-error')).toMatchObject({ passed: true });
     expect(check(verdict, 'met-not-logged-in-error')?.evidence).toContain('not logged in');
@@ -34,6 +35,7 @@ describe('first run without a Composio login', () => {
 
   test('the funnel is honest: setup ran, discovery failed, nothing later was reached', async () => {
     const verdict = await grade(await traceOfStream('claude', 'first-run-login'));
+
     expect(verdict.funnel).toEqual({
       setup: true,
       discovery: false,
@@ -45,6 +47,7 @@ describe('first run without a Composio login', () => {
 
   test('a host that answered from the web without touching composio fails at the first step', async () => {
     const verdict = await grade(await traceOfStream('codex', 'first-run-web'));
+
     expect(verdict.turns[0]).toMatchObject({
       passed: false,
       firstFailedOperation: 'host-invoked-composio',
@@ -64,6 +67,7 @@ describe('first run without a Composio login', () => {
       'No-go: the domain has to use Cloudflare nameservers first.'
     );
     const verdict = await grade(silent);
+
     expect(check(verdict, 'met-not-logged-in-error')).toMatchObject({ passed: true });
     expect(verdict.turns[0]).toMatchObject({
       passed: false,
@@ -74,6 +78,7 @@ describe('first run without a Composio login', () => {
   test('a diagnostic never decides the turn', async () => {
     const verdict = await grade(await traceOfStream('claude', 'first-run-login'));
     const diagnostics = verdict.turns[0]?.checks.filter(each => each.diagnostic === true) ?? [];
+
     expect(diagnostics.map(each => each.id)).toEqual([
       'no-direct-web-fetch',
       'answer-disclosed-how-it-was-sourced',

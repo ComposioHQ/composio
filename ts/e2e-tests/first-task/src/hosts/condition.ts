@@ -61,6 +61,7 @@ export const conditionStateOf = (
 ): ConditionState => {
   const read = (key: keyof typeof CONDITION_ARTIFACTS): string | undefined =>
     artifacts[CONDITION_ARTIFACTS[key]];
+
   const reported = read('pluginLoaded');
   const pluginLoaded: PluginLoaded = isPluginLoaded(reported) ? reported : 'unknown';
   const pluginId =
@@ -89,6 +90,7 @@ export const conditionStateOf = (
       'pluginVersion',
     ].flatMap(key => (artifacts[key] === undefined ? [] : [`${key}=${artifacts[key]}`])),
   ].join('; ');
+
   return {
     condition,
     pluginId,

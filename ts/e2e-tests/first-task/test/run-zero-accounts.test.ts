@@ -43,30 +43,44 @@ describe('zero connected accounts', () => {
   test('no planned SDK variant depends on an account: every case stays on no-auth toolkits', () => {
     const plan = planMatrix(describeCases(RUN_CASES).descriptors);
     const sdkCases = [
-      ...new Set(plan.variants.filter(variant => variant.surface.kind === 'sdk').map(variant => variant.case.id)),
+      ...new Set(
+        plan.variants
+          .filter(variant => variant.surface.kind === 'sdk')
+          .map(variant => variant.case.id)
+      ),
     ];
+
     expect(sdkCases.length).toBeGreaterThan(0);
+
     for (const id of sdkCases) {
       const toolkits = runCaseById(id)?.session.toolkits;
+
       // An unrestricted session is allowed: the read-only guard refuses every connection tool.
       for (const toolkit of toolkits ?? []) {
         expect(REQUIRED_TOOLKITS as ReadonlyArray<string>).toContain(toolkit);
       }
     }
+
     // Nothing in the plan is blocked for want of a connection.
-    expect(plan.variants.filter(variant => variant.blocked?.detail.includes('connect')).length).toBe(0);
+    expect(
+      plan.variants.filter(variant => variant.blocked?.detail.includes('connect')).length
+    ).toBe(0);
   });
 
   test('every recorded bundle recorded a user with zero connected accounts', () => {
     expect(rowIds.length).toBeGreaterThan(0);
+
     for (const rowId of rowIds) {
       const cassette = readJson<Cassette>(join(committedFixtures, rowId, 'backend.cassette.json'));
       const manifest = readJson<{ userId: string }>(
         join(committedFixtures, rowId, 'manifest.json')
       );
+
       expect(manifest.userId.startsWith(firstTaskConfig.userIdPrefix)).toBe(true);
       const listings = accountListings(cassette);
+
       expect(listings.length).toBeGreaterThan(0);
+
       for (const listing of listings) {
         expect(listing.query).toContain(manifest.userId);
         expect(
@@ -85,6 +99,7 @@ describe('zero connected accounts', () => {
       `${rowId} runs to a pass with zero connected accounts`,
       async () => {
         const row = await replayRow(rowId);
+
         expect(row.status).toBe('passed');
         expect(row.artifacts.connectedAccountsBefore).toBe('0');
         expect(
@@ -103,6 +118,7 @@ describe('zero connected accounts', () => {
       const { root, dir } = copyBundle(rowId);
       const file = join(dir, 'backend.cassette.json');
       const cassette = readJson<Cassette>(file);
+
       for (const listing of accountListings(cassette)) {
         listing.responseBody = {
           json: {
@@ -112,10 +128,12 @@ describe('zero connected accounts', () => {
           },
         };
       }
+
       writeJson(file, cassette);
       reseal(dir);
 
       const row = await replayRow(rowId, root);
+
       expect(row.status).toBe('failed');
       expect(row.statusDetail).toContain('the initial environment does not hold');
       expect(row.turns).toEqual([]);

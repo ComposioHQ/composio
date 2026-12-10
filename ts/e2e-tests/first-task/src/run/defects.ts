@@ -161,10 +161,13 @@ export const DEFECT_REGISTRY: Readonly<Record<string, DefectRegistryEntry>> = {
 
 const ownerOfSurface = (row: Row): string => {
   const { surface } = row;
+
   if (surface.kind === 'sdk') {
     return surface.entryPoint === 'typescript' ? 'SDK TypeScript' : 'SDK Python';
   }
+
   if (surface.kind === 'host' || surface.kind === 'cli-direct') return 'CLI';
+
   return surface.kind === 'example' ? 'Docs' : 'API';
 };
 
@@ -176,7 +179,9 @@ const TOOL_SLUG = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
  */
 export const decisivePayloadOf = (evidence: string): string => {
   const slugs = [...new Set(evidence.match(TOOL_SLUG) ?? [])].sort();
+
   if (slugs.length > 0) return slugs.slice(0, 4).join(', ') + (slugs.length > 4 ? ', …' : '');
+
   // A parenthesis or a clause after a semicolon says how one run got there (what it found
   // elsewhere, which other records it read); the bug is what comes before.
   const text = evidence
@@ -185,6 +190,7 @@ export const decisivePayloadOf = (evidence: string): string => {
     .replace(/;.*$/s, '')
     .replace(/\s+/g, ' ')
     .trim();
+
   return text.length > 120 ? text.slice(0, 120) + '…' : text;
 };
 
@@ -199,6 +205,7 @@ export const firstFailureOf = (
 ): { readonly operation: string; readonly turn: number | null; readonly evidence: string } => {
   for (const turn of row.turns) {
     if (turn.passed) continue;
+
     const decisive = turn.checks.filter(check => !check.passed && check.diagnostic !== true);
     const named = decisive.find(candidate => candidate.id === turn.firstFailedCheck);
     const check =
@@ -206,10 +213,12 @@ export const firstFailureOf = (
       decisive.find(candidate => candidate.id === turn.firstFailedOperation) ??
       decisive[0];
     const operation = named?.id ?? turn.firstFailedOperation ?? check?.id;
+
     if (operation !== undefined) {
       return { operation, turn: turn.turn, evidence: check?.evidence ?? '' };
     }
   }
+
   return {
     operation: 'no-graded-turn',
     turn: null,
@@ -247,7 +256,9 @@ const medianAttemptCost = (rows: ReadonlyArray<Row>): number | null => {
     .sort((a, b) => a - b);
   const middle = Math.floor(costs.length / 2);
   const upper = costs[middle];
+
   if (upper === undefined) return null;
+
   return costs.length % 2 === 1 ? upper : ((costs[middle - 1] ?? 0) + upper) / 2;
 };
 
@@ -266,8 +277,10 @@ export const defectGroups = (
     string,
     { operation: string; payload: string; evidence: string; rows: Array<Row> }
   >();
+
   for (const row of rows) {
     if (row.status !== 'failed' || observation.has(row.case.id)) continue;
+
     const failure = firstFailureOf(row);
     const payload = decisivePayloadOf(failure.evidence);
     const key = failure.operation + '\u0000' + payload;
@@ -277,9 +290,11 @@ export const defectGroups = (
       evidence: failure.evidence,
       rows: [],
     };
+
     group.rows.push(row);
     groups.set(key, group);
   }
+
   return [...groups.values()]
     .map(group => {
       const first = group.rows[0];
@@ -291,6 +306,7 @@ export const defectGroups = (
         (a, b) => journeyRankOf(a, config) - journeyRankOf(b, config) || a.localeCompare(b)
       );
       const verifyRow = cheapest?.rowId ?? '';
+
       return {
         operation: group.operation,
         decisivePayload: group.payload,
@@ -334,8 +350,11 @@ export const activationNote = (
   config: FirstTaskConfig = firstTaskConfig
 ): string => {
   const top = groups[0];
+
   if (top === undefined) return 'No failed row, so there is no defect to prioritise.';
+
   const shared = [...sharedTaskCaseIds(config)].join(', ');
+
   return (
     'Highest priority: #1, ' +
     top.operation +

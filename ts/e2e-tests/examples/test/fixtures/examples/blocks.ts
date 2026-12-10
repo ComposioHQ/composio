@@ -284,8 +284,10 @@ export const FIXTURES: ReadonlyArray<ClassifiedFixture> = [
 /** The fixtures at distinct positions of one file per source group, as an extraction would yield them. */
 export const published = (fixtures: ReadonlyArray<ClassifiedFixture>): ReadonlyArray<Block> => {
   const next = new Map<string, number>();
+
   return fixtures.map(fixture => {
     const index = next.get(fixture.block.path) ?? 0;
+
     next.set(fixture.block.path, index + 1);
     return { ...fixture.block, index, line: 10 * (index + 1) };
   });

@@ -20,12 +20,16 @@ const flagColumn = (
   line: string
 ): { readonly names: ReadonlyArray<string>; readonly takesValue: boolean } | null => {
   if (!/^\s{2}-/.test(line)) return null;
+
   const [column = ''] = line.trim().split(/\s{2,}/);
   const parts = column.split(',').map(part => part.trim());
   const [lastName = '', value, ...rest] = (parts.at(-1) ?? '').split(' ');
   const names = [...parts.slice(0, -1), lastName];
+
   if (rest.length > 0 || !names.every(name => FLAG_NAME.test(name))) return null;
+
   if (value !== undefined && !VALUE_NAME.test(value)) return null;
+
   return { names, takesValue: value !== undefined };
 };
 
@@ -46,26 +50,35 @@ const FLAG_SECTIONS = new Set(['FLAGS', 'INHERITED FLAGS', 'GLOBAL FLAGS']);
 export const parseHelp = (text: string): HelpPage => {
   const subcommands: Array<string> = [];
   const flags: Array<HelpFlag> = [];
+
   let takesArguments = false;
   let section = '';
+
   for (const line of text.split('\n')) {
     if (/^[A-Z][A-Z ]+$/.test(line.trim()) && !line.startsWith(' ')) {
       section = line.trim();
+
       if (section === 'ARGUMENTS') takesArguments = true;
+
       continue;
     }
+
     if (FLAG_SECTIONS.has(section)) {
       const parsed = flagColumn(line);
+
       if (parsed === null) continue;
+
       flags.push({
         names: parsed.names,
         takesValue: parsed.takesValue,
       });
     } else if (section === 'SUBCOMMANDS') {
       const match = /^\s{2}([a-z][\w-]*)\s{2,}\S/.exec(line);
+
       if (match !== null) subcommands.push(match[1] ?? '');
     }
   }
+
   return { subcommands, flags, takesArguments };
 };
 
@@ -96,6 +109,7 @@ export class CliSurface extends Context.Service<CliSurface, CliSurfaceShape>()(
       Effect.gen(function* () {
         const context = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>();
         const pages = new Map<string, HelpPage | null>();
+
         const invoke = (args: ReadonlyArray<string>) =>
           run({
             command: options.binary,
@@ -113,14 +127,18 @@ export class CliSurface extends Context.Service<CliSurface, CliSurfaceShape>()(
             ),
             Effect.provide(context)
           );
+
         return CliSurface.of({
           help: path =>
             Effect.gen(function* () {
               const key = path.join(' ');
               const known = pages.get(key);
+
               if (known !== undefined) return known;
+
               const result = yield* invoke([...path, '--help']);
               const page = result.exitCode === 0 ? parseHelp(result.stdout) : null;
+
               pages.set(key, page);
               return page;
             }),
@@ -139,6 +157,7 @@ export class CliSurface extends Context.Service<CliSurface, CliSurfaceShape>()(
       CliSurface.of({
         help: path => {
           const text = pages[path.join(' ')];
+
           return Effect.succeed(text === undefined ? null : parseHelp(text));
         },
         version: Effect.succeed(version),
@@ -177,27 +196,40 @@ export const checkCommand = (
     const problems: Array<CommandProblem> = [];
     const path: Array<string> = [];
     const flags: Array<string> = [];
+
     let page = yield* surface.help([]);
+
     if (page === null) {
       return yield* new CliSurfaceError({ message: 'the binary printed no root help page' });
     }
+
     let resolving = true;
+
     for (let index = 0; index < words.length; index++) {
       const word = words[index] ?? '';
+
       if (word === '--') break;
+
       if (word.startsWith('-') && word.length > 1 && !/^-\d/.test(word)) {
         const name = word.split('=')[0] ?? word;
+
         flags.push(name);
+
         if (!word.includes('=') && findFlag(page, name)?.takesValue === true) index++;
+
         continue;
       }
+
       if (!resolving) continue;
+
       if (isPlaceholder(word)) {
         resolving = false;
         continue;
       }
+
       if (page.subcommands.includes(word)) {
         const next: HelpPage | null = yield* surface.help([...path, word]);
+
         if (next === null) {
           problems.push({
             kind: 'unknown-subcommand',
@@ -207,10 +239,12 @@ export const checkCommand = (
           resolving = false;
           continue;
         }
+
         path.push(word);
         page = next;
         continue;
       }
+
       if (page.subcommands.length > 0 && !page.takesArguments) {
         problems.push({
           kind: 'unknown-subcommand',
@@ -218,8 +252,10 @@ export const checkCommand = (
           detail: `\`composio${path.length > 0 ? ' ' + path.join(' ') : ''}\` has no subcommand "${word}"`,
         });
       }
+
       resolving = false;
     }
+
     // Flags are judged against the final command: a parent's own flags reach it as inherited flags.
     for (const name of flags) {
       if (findFlag(page, name) === undefined) {
@@ -233,6 +269,7 @@ export const checkCommand = (
         });
       }
     }
+
     return {
       command: command.words.join(' '),
       line: command.line,
@@ -254,21 +291,30 @@ const HOST_MUTATING = new Set(['setup', 'install', 'upgrade', 'config', 'logout'
 
 export const livenessOf = (command: ShellCommand): Liveness => {
   const words = command.words.slice(1);
+
   if (words.some(isPlaceholder)) return 'needs-login';
+
   if (words.includes('--help') || words.includes('-h')) return 'safe';
+
   const head = words.find(word => !word.startsWith('-'));
+
   if (head === undefined)
     return words.includes('--version') || words.includes('-v') ? 'safe' : 'needs-login';
+
   if (head === 'version' || head === 'help') return 'safe';
+
   if (HOST_MUTATING.has(head)) return 'mutates-host';
+
   if (head === 'run') {
     const inline = words.filter(word => !word.startsWith('-') && word !== 'run');
     const usesFile = words.includes('-f') || words.includes('--file');
     const callsHelpers = inline.some(word =>
       /\b(execute|search|proxy|experimental_subAgent)\s*\(/.test(word)
     );
+
     return !usesFile && inline.length > 0 && !callsHelpers ? 'safe' : 'needs-login';
   }
+
   return 'needs-login';
 };
 
@@ -282,6 +328,7 @@ export const blockLiveness = (
 ): { readonly liveness: Liveness; readonly commands: ReadonlyArray<ShellCommand> } => {
   const commands = composioCommands(code);
   const all = commands.map(livenessOf);
+
   return {
     commands,
     liveness: all.includes('mutates-host')

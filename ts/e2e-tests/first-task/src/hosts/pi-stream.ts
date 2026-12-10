@@ -3,14 +3,7 @@
  */
 import { Schema } from 'effect';
 import type { StopReason, TraceEvent } from '../domain';
-import {
-  decodeLines,
-  names,
-  type ParsedTurn,
-  SHELL,
-  shellOutcome,
-  turnAccumulator,
-} from './trace';
+import { decodeLines, names, type ParsedTurn, SHELL, shellOutcome, turnAccumulator } from './trace';
 
 const ContentBlock = Schema.Struct({
   type: Schema.String,
@@ -103,14 +96,17 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
 
   for (const event of stream) {
     if (event.type === 'session') acc.setSessionId(event.id);
+
     if (event.type === 'tool_execution_start' && event.toolCallId !== undefined) {
       started.set(event.toolCallId, event.args ?? {});
     }
+
     if (event.type === 'tool_execution_end' && event.toolCallId !== undefined) {
       const isShell = event.toolName === 'bash';
       const exitCode = isShell
         ? (event.result?.structuredContent?.exit_code ?? undefined)
         : undefined;
+
       acc.addTool({
         callId: event.toolCallId,
         name: isShell ? SHELL : (event.toolName ?? 'unknown'),
@@ -121,14 +117,19 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
         ms: event.durationMs ?? 0,
       });
     }
+
     if (event.type !== 'message_end' || event.message === undefined) continue;
+
     const message = event.message;
+
     if (message.role === 'system') {
       acc.setFact('sessionSkills', names(skillNames(message.sections?.skills)));
       acc.setFact('sessionTools', names((message.toolsAdded ?? []).map(tool => tool.name)));
       continue;
     }
+
     if (message.role !== 'assistant') continue;
+
     const blocks = typeof message.content === 'string' ? [] : (message.content ?? []);
     const toolCalls = blocks.flatMap(block =>
       block.type === 'toolCall' && block.id !== undefined && block.name !== undefined
@@ -143,14 +144,19 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
     );
     const text = textOf(message.content);
     const total = message.usage?.cost?.total;
+
     acc.addCost(total, 'turn');
     const served = message.responseModel ?? message.model;
+
     acc.setObservedModelId(served);
+
     if (total !== undefined)
       costSources.add(message.usage?.cost?.totalFromProvider === true ? 'provider' : 'pi-estimate');
+
     if (message.provider !== undefined && message.model !== undefined) {
       routes.add(`${message.provider}/${message.model} via ${message.api ?? 'unknown'}`);
     }
+
     acc.addModel({
       text,
       toolCalls,
@@ -164,9 +170,11 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
       ...(total === undefined ? {} : { reportedCost: total }),
       ms: message.durationMs ?? 0,
     });
+
     if (toolCalls.length === 0) {
       if (message.stopReason === 'stop') acc.setFinal(text, 'answered');
-      else if (message.stopReason === 'length') acc.setFinal(text, 'max-tokens', 'pi stopReason: length');
+      else if (message.stopReason === 'length')
+        acc.setFinal(text, 'max-tokens', 'pi stopReason: length');
       else
         acc.setFinal(
           text,
@@ -179,6 +187,8 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
   }
 
   if (routes.size > 0) acc.setFact('sessionModelRoutes', names([...routes]));
+
   if (costSources.size > 0) acc.setFact('sessionCostSource', names([...costSources]));
+
   return acc.finish();
 };

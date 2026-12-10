@@ -75,6 +75,7 @@ describe('lock check', () => {
         code: 'fn main() {}',
       }),
     ]);
+
     expect(problems).toEqual([
       { kind: 'unclassified', location: `${README}#2 (line 20)`, language: 'rust' },
     ]);
@@ -96,6 +97,7 @@ describe('lock check', () => {
         code: 'pnpm add @composio/core',
       }),
     ]);
+
     expect(problems).toEqual([
       { kind: 'added', location: `${README}#2`, classification: 'shell-install' },
     ]);
@@ -104,6 +106,7 @@ describe('lock check', () => {
 
   test('a block that is no longer published fails', () => {
     const problems = problemsFor(baseline.filter(item => item.code !== 'Connected: gmail'));
+
     expect(problems).toEqual([
       { kind: 'disappeared', id: idOf('Connected: gmail'), location: `${README}#1` },
     ]);
@@ -115,6 +118,7 @@ describe('lock check', () => {
       item.code === 'Connected: gmail' ? { ...item, code: 'Connected: gmail (ca_1)' } : item
     );
     const problems = problemsFor(edited);
+
     expect(problems).toEqual([
       {
         kind: 'hash-changed',
@@ -130,6 +134,7 @@ describe('lock check', () => {
 
   test('a source group that yields no block fails as a zero-match extraction', () => {
     const problems = problemsFor(baseline.filter(item => item.group !== 'docs-llm-text'));
+
     expect(problems.map(problem => problem.kind)).toEqual(['zero-match-group', 'disappeared']);
     expect(problems[0]).toEqual({ kind: 'zero-match-group', group: 'docs-llm-text' });
     expect(problems.slice(0, 1).map(describeProblem)).toEqual([
@@ -142,6 +147,7 @@ describe('lock check', () => {
       ...ONE_EACH,
       'docs-guides': 5,
     });
+
     expect(problems).toEqual([
       { kind: 'below-minimum', group: 'docs-guides', count: 1, minimum: 5 },
     ]);
@@ -168,6 +174,7 @@ describe('lock check', () => {
       ),
     ];
     const problems = problemsFor(shifted);
+
     expect(problems.map(problem => problem.kind)).toEqual(['added']);
     expect(problems.filter(isFailure)).toEqual([]);
   });
@@ -187,6 +194,7 @@ describe('lock check', () => {
         code,
       }),
     ];
+
     expect(checkLock(lockOf(before), buildInventory(after, context), ONE_EACH)).toEqual([
       {
         kind: 'classification-changed',
@@ -207,6 +215,7 @@ describe('lock check', () => {
         code: 'npm install @composio/core',
       }),
     ];
+
     expect(checkLock(lockOf(twice), buildInventory(baseline, context), ONE_EACH)).toEqual([
       { kind: 'disappeared', id: idOf('npm install @composio/core'), location: 'README.md#0' },
     ]);
@@ -248,6 +257,7 @@ describe('runnable snippets nothing executes', () => {
     const entry = buildInventory(withRunnable, context).entries.find(
       item => item.sha256 === sha256Hex(runnable.code)
     );
+
     expect(entry?.coverage.live).toBe('uncovered');
   });
 });
@@ -255,18 +265,21 @@ describe('runnable snippets nothing executes', () => {
 describe('lock file', () => {
   test('survives a round trip through its serialized form', async () => {
     const decoded = await Effect.runPromise(decodeLock(serializeLock(locked)));
+
     expect(decoded).toEqual(locked);
   });
 
   test('writes one entry per line so a changed snippet is a one-line diff', () => {
     const text = serializeLock(locked);
     const entryLines = text.split('\n').filter(line => line.startsWith('    "ex-'));
+
     expect(entryLines).toHaveLength(Object.keys(locked.entries).length);
     expect(text.endsWith('}\n')).toBe(true);
   });
 
   test('holds locations, language, hash, classification, required environment, expected result and coverage for every entry', () => {
     const entry = locked.entries[idOf('npm install @composio/core')];
+
     expect(entry).toEqual({
       language: 'bash',
       sha256: sha256Hex('npm install @composio/core'),
@@ -292,6 +305,7 @@ describe('lock file', () => {
     const withAuth = lockOf([...baseline, block({ language: 'python', code })]);
     const decoded = await Effect.runPromise(decodeLock(serializeLock(withAuth)));
     const entry = decoded.entries[idOf(code)];
+
     expect(entry?.coverage.live).toBe('excluded');
     expect(entry?.environment).toEqual({
       env: ['COMPOSIO_API_KEY'],
@@ -304,16 +318,20 @@ describe('lock file', () => {
 
   test('rejects a lock written before entries carried environment and expected', async () => {
     const old = JSON.parse(serializeLock(locked));
+
     for (const entry of Object.values<Record<string, unknown>>(old.entries)) {
       delete entry.environment;
       delete entry.expected;
     }
+
     const result = await Effect.runPromise(Effect.result(decodeLock(JSON.stringify(old))));
+
     expect(Result.isFailure(result)).toBe(true);
   });
 
   test('rejects a file that is not a lock', async () => {
     const result = await Effect.runPromise(Effect.result(decodeLock('{"format":1,"entries":[]}')));
+
     expect(Result.isFailure(result)).toBe(true);
   });
 });

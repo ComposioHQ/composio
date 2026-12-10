@@ -132,7 +132,9 @@ export interface BatchResult {
  * The order variants start in: model-less variants first, each group in planned order. The cheap
  * diagnostics then always run, whatever the variants with a model go on to spend.
  */
-export const scheduleOrder = (variants: ReadonlyArray<PlannedVariant>): ReadonlyArray<PlannedVariant> => [
+export const scheduleOrder = (
+  variants: ReadonlyArray<PlannedVariant>
+): ReadonlyArray<PlannedVariant> => [
   ...variants.filter(variant => variant.model === null),
   ...variants.filter(variant => variant.model !== null),
 ];
@@ -154,6 +156,7 @@ export type RowSpend =
 /** The judge's cost as the row records it, or zero when it recorded none. */
 const judgeCostOfRow = (row: Row): number => {
   const judge = Number(row.artifacts[JUDGE_COST_ARTIFACT] ?? '0');
+
   return Number.isFinite(judge) ? judge : 0;
 };
 
@@ -163,6 +166,7 @@ export const spendOfRow = (row: Row): RowSpend => {
   const subject = row.mode === 'replay' ? 0 : (row.cost.amount ?? null);
   // `no-model` is the row saying it ran without a model: a known zero, not an unknown one.
   const reported = subject ?? (row.cost.basis === 'no-model' ? 0 : null);
+
   return reported === null
     ? { kind: 'unknown', judgeCost: judgeCostOfRow(row) }
     : { kind: 'known', amount: reported + judgeCostOfRow(row) };
@@ -174,6 +178,7 @@ export const spendOfRow = (row: Row): RowSpend => {
  */
 export const spendOf = (row: Row): number => {
   const spend = spendOfRow(row);
+
   return spend.kind === 'known' ? spend.amount : 0;
 };
 
@@ -205,6 +210,7 @@ const cutShortRow = (
   budget: BatchBudget
 ): Row => {
   const detail = `not started: ${cutShortCause(stop, budget)} before this variant could start`;
+
   return {
     ...notRunRow(variant, context),
     statusDetail: detail,
@@ -240,7 +246,9 @@ export const renderBatchSummary = (summary: BatchSummary): ReadonlyArray<string>
   const verdict = summary.cutShort === null ? 'finished' : 'was cut short';
   const head = `batch ${summary.batchId} (${summary.mode}) ${verdict}: ${summary.planned} planned, ${summary.written} written: ${statuses.join(', ')}; spent ${money(summary.spent.amount)}`;
   const cut = summary.cutShort;
+
   if (cut === null) return [head];
+
   return [
     head,
     `cut short: ${cut.detail}`,
@@ -266,6 +274,7 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
   Effect.gen(function* () {
     const { budget } = params;
     const signals = yield* installBatchSignals(params.signals ?? processSignals);
+
     let spent = 0;
     /** The variants the batch never started because it was cut short. */
     const cutShortIds: Array<string> = [];
@@ -277,16 +286,18 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
      * settles, whatever the variant did.
      */
     const reserved = new Map<string, number>();
+
     let budgetChanged = yield* Deferred.make<void>();
+
     const inFlight = (): number =>
       [...reserved.values()].reduce((total, ceiling) => total + ceiling, 0);
+
     /**
      * One append at a time. `appendRow` writes a whole line with a single write in append mode,
      * and serialising the calls keeps two variants from ever writing at the same moment on top of
      * that: a row read back is a row, never half of one and half of another.
      */
     const appends = yield* Semaphore.make(1);
-
     const startedAtMs = yield* Clock.currentTimeMillis;
     const deadlineMs = startedAtMs + budget.batchWallTimeMs;
 
@@ -294,23 +305,30 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
     const stopOf = (): Effect.Effect<Stop | null> =>
       Effect.gen(function* () {
         const received = yield* signals.received;
+
         if (Option.isSome(received)) {
           const stop: Stop = { kind: 'signal', signal: received.value };
+
           return stop;
         }
+
         const now = yield* Clock.currentTimeMillis;
+
         return now < deadlineMs ? null : ({ kind: 'deadline', passedAtMs: now } as const);
       });
 
     const settle = (variant: PlannedVariant): Effect.Effect<Row, never, R> =>
       Effect.gen(function* () {
         const context = params.rowContext(variant);
+
         // A block the plan already knows costs nothing and does not wait for budget.
         if (variant.blocked !== null) return blockedRow(variant, context, variant.blocked);
+
         // Money already committed is not recovered by starting another variant once the batch has
         // stopped, and a row that never started is the honest record of what was left.
         let stop = yield* stopOf();
         const ceiling = budget.maxVariantCost;
+
         // Wait if only the reservations held by running variants keep this one from fitting.
         while (
           stop === null &&
@@ -321,16 +339,19 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
           yield* Deferred.await(budgetChanged);
           stop = yield* stopOf();
         }
+
         if (stop !== null) {
           stopSeen.current ??= stop;
           cutShortIds.push(variant.rowId);
           return cutShortRow(variant, context, stop, budget);
         }
+
         if (variant.model !== null) {
           // Worst case: this variant may spend its whole ceiling. Checking that against the variants
           // already in flight is what keeps a batch at concurrency 4 from crossing the cap by three.
           if (spent + ceiling > budget.maxBatchCost) {
             const detail = `not started: the batch has spent ${money(spent)} and committed ${money(inFlight())} of its ${money(budget.maxBatchCost)} to variants still running, leaving no room for this variant's ${money(ceiling)} ceiling`;
+
             return {
               ...notRunRow(variant, context),
               statusDetail: detail,
@@ -341,13 +362,16 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
               },
             } satisfies Row;
           }
+
           reserved.set(variant.rowId, ceiling);
         }
+
         return yield* params.runVariant(variant).pipe(
           Effect.timeoutOption(budget.variantWallTimeMs),
           Effect.map(
             Option.getOrElse((): Row => {
               const timeout = `the variant was cut off after ${Math.round(budget.variantWallTimeMs / 1000)} s of wall time`;
+
               return {
                 ...blockedRow(variant, context, {
                   reason: 'variant-timeout',
@@ -379,11 +403,14 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
           const row = yield* settle(variant);
           const nextBudgetChange = yield* Deferred.make<void>();
           const held = reserved.get(variant.rowId) ?? 0;
+
           reserved.delete(variant.rowId);
           const spend = spendOfRow(row);
+
           // A variant that reported nothing keeps its reservation: the batch may have spent it.
           spent += spend.kind === 'known' ? spend.amount : held + spend.judgeCost;
           const ready = budgetChanged;
+
           budgetChanged = nextBudgetChange;
           yield* Deferred.succeed(ready, undefined);
           yield* appends.withPermits(1)(params.sink(row));
@@ -395,6 +422,7 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
     const byId = new Map(settled.map(row => [row.rowId, row]));
     const rows = params.variants.flatMap(variant => {
       const row = byId.get(variant.rowId);
+
       return row === undefined ? [] : [row];
     });
     const unstarted = rows
@@ -402,7 +430,8 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
       .map(row => row.rowId);
     // The identity comes from the first variant's row context. A batch with no variants is never cut
     // short, so its summary is never printed.
-    const identity = params.variants[0] === undefined ? null : params.rowContext(params.variants[0]);
+    const identity =
+      params.variants[0] === undefined ? null : params.rowContext(params.variants[0]);
     const stopped = stopSeen.current;
     const cutShort: BatchCutShort | null =
       stopped === null
@@ -424,7 +453,9 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
       unstartedForBudget: [...unstarted],
       cutShort,
     };
+
     if (cutShort !== null) yield* (params.report ?? reportToStderr)(summary);
+
     // The summary is out, so a signal that arrived may end the process now: non-zero, and with
     // the status a shell reports for the signal rather than a success it did not earn.
     yield* signals.conclude;

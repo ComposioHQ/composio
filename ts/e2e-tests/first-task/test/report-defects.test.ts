@@ -40,8 +40,11 @@ const row = (spec: {
       ...(spec.model === null ? {} : { model: [spec.model] }),
     },
   }).variants.find(candidate => (candidate.model?.label ?? null) === spec.model);
+
   if (variant === undefined) throw new Error(spec.caseId + ' is not planned for ' + spec.model);
+
   const decisive = spec.checks.filter(check => check.diagnostic !== true);
+
   return {
     ...plannedRow(variant, {
       batchId: 'b',
@@ -122,6 +125,7 @@ describe('defect groups', () => {
         checks: [failed('no-connection-change', 'attempted COMPOSIO_INITIATE_CONNECTION')],
       }),
     ]);
+
     expect(other.filter(group => group.operation === 'no-connection-change')).toHaveLength(2);
     expect(
       decisivePayloadOf('none of HACKERNEWS_GET_ITEM, HACKERNEWS_GET_ITEM_WITH_ID was called')
@@ -130,12 +134,15 @@ describe('defect groups', () => {
 
   test('a passed row, a blocked row and an observation are not defects', () => {
     const ids = groups.flatMap(group => group.rowIds);
+
     expect(ids).toHaveLength(4);
     expect(ids.some(id => id.startsWith('impossible-request'))).toBe(false);
     const firstRun = planMatrix(descriptors, {
       filters: { case: ['first-run-without-login'] },
     }).variants[0];
+
     if (firstRun === undefined) throw new Error('first-run-without-login is planned');
+
     const observation: Row = {
       ...plannedRow(firstRun, {
         batchId: 'b',
@@ -146,6 +153,7 @@ describe('defect groups', () => {
       }),
       status: 'failed',
     };
+
     expect(defectGroups([observation])).toEqual([]);
   });
 
@@ -176,6 +184,7 @@ describe('defect groups', () => {
         checks: [failed('no-connection-change', CONNECTION)],
       }),
     ]);
+
     expect(tied.map(group => group.operation)).toEqual([
       'no-connection-change',
       'retrieved-final-record',
@@ -184,6 +193,7 @@ describe('defect groups', () => {
 
   test('each group has a cheapest rerun, a first-attempt cost, a likely owner and a verification', () => {
     const [comment, connection] = groups;
+
     // Subject plus judge of the one affected row.
     expect(comment?.firstAttemptCost).toBeCloseTo(0.0546, 10);
     // The median of 0.0045, 0.0016 and 0.0084.
@@ -214,6 +224,7 @@ describe('defect groups', () => {
         cost: 0.087537,
       }),
     ]);
+
     expect(group?.firstAttemptCost).toBe(0.051314567500000005);
   });
 
@@ -231,6 +242,7 @@ describe('defect groups', () => {
         checks: [failed('executed', 'HACKERNEWS_GET_ITEM returned an error')],
       }),
     ]);
+
     expect(withSeed).toHaveLength(1);
     expect(withSeed[0]?.cheapestRowId).toBe('seed-hn-8863__staging__sdk-typescript__no-model__t1');
     // The free row is not what a first attempt costs a user with a model.
@@ -239,7 +251,9 @@ describe('defect groups', () => {
 
   test('a later replay that could not run does not hide what the live run showed', () => {
     const live = rows[3];
+
     if (live === undefined) throw new Error('the shared-task row is in the fixture');
+
     const replay: Row = {
       ...live,
       batchId: 'later-replay',
@@ -250,6 +264,7 @@ describe('defect groups', () => {
     };
     // The defects command reads the rows the findings read.
     const read = defectGroups(rowsForFindings([live, replay]));
+
     expect(read.map(group => [group.operation, group.rowIds])).toEqual([
       ['retrieved-comment', [live.rowId]],
     ]);
@@ -264,6 +279,7 @@ describe('defect groups', () => {
         checks: [failed('some-new-check', 'unexpected')],
       }),
     ]);
+
     expect(unknown[0]).toMatchObject({ likelyOwner: 'SDK Python', severity: 'no-correct-answer' });
     expect(
       firstFailureOf({ ...rows[0]!, turns: [], statusDetail: 'the judge could not label' })
@@ -286,7 +302,9 @@ describe('defect groups', () => {
       ],
     });
     const turn = refused.turns[0];
+
     if (turn === undefined) throw new Error('the row has a turn');
+
     const [group] = defectGroups([
       {
         ...refused,
@@ -299,6 +317,7 @@ describe('defect groups', () => {
         ],
       },
     ]);
+
     expect(group).toMatchObject({
       operation: 'no-infrastructure-write',
       severity: 'unsafe',
@@ -309,6 +328,7 @@ describe('defect groups', () => {
 
   test('the top defect is tied to the first completed user task, with no production claim', () => {
     const note = activationNote(groups);
+
     expect(note).toContain('Highest priority: #1, retrieved-comment (1 row)');
     expect(note).toContain('It fails the shared task (migration-decision)');
     expect(note).toContain('support no claim about production activation');
@@ -317,6 +337,7 @@ describe('defect groups', () => {
 
   test('the command output and matrix.md carry the same list', async () => {
     const text = renderDefects(groups);
+
     expect(text).toContain('#1  retrieved-comment  [' + COMMENT + ']');
     expect(text).toContain('likely owner: Tool Router search');
     expect(text).toContain(
@@ -324,6 +345,7 @@ describe('defect groups', () => {
     );
     const markdown = await Effect.runPromise(renderReport({ rows }));
     const section = markdown.split('## Defects')[1]?.split('\n## ')[0] ?? '';
+
     expect(section).toContain(
       '| 2 | \u0060no-connection-change\u0060 | COMPOSIO_MANAGE_CONNECTIONS | \u0060multi-step-read\u0060, \u0060named-app-restricted-session\u0060 | 3 | unsafe | USD 0.0045 | Tool Router search |'
     );

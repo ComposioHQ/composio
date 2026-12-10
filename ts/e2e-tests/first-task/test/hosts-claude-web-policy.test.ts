@@ -19,6 +19,7 @@ const command = turnCommand(HOST_DESCRIPTORS.claude, {
 describe('Claude Code runs with its web tools allowed', () => {
   test('the turn allows Bash, WebSearch and WebFetch without asking', () => {
     const args = command.args;
+
     expect(
       args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2)
     ).toEqual(['--permission-mode', 'dontAsk']);

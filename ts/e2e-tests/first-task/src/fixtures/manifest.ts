@@ -213,11 +213,15 @@ export const sdkVersionMatches = (
   allowCheckoutVersionDrift = process.env.FIRST_TASK_SDK_SOURCE === 'checkout'
 ): boolean => {
   if (recorded === current) return true;
+
   if (recorded === null || current === null) return false;
+
   if (recorded.startsWith('checkout:') && current.startsWith('checkout:')) return true;
+
   if (allowCheckoutVersionDrift && current.startsWith('checkout:')) {
     return recorded.startsWith('published:') || recorded.startsWith('checkout:');
   }
+
   return (
     recorded.startsWith('published:') &&
     current.startsWith('checkout:') &&
@@ -231,6 +235,7 @@ export const sdkVersionMatches = (
  */
 export const checkBundle = (manifest: Manifest, current: CurrentState): Freshness => {
   const reasons: Array<StaleReason> = [];
+
   const differs = (
     code: StaleCode,
     what: string,
@@ -263,6 +268,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
     manifest.toolSchemaDigest,
     current.toolSchemaDigest
   );
+
   if (!sdkVersionMatches(manifest.versions.sdk, current.sdkVersion)) {
     reasons.push({
       code: 'sdk-version-changed',
@@ -274,18 +280,22 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
         ' now',
     });
   }
+
   differs(
     'model-id-changed',
     'advertised model ID',
     manifest.model?.advertisedId ?? null,
     current.modelAdvertisedId
   );
+
   if (current.cliVersion !== undefined) {
     differs('cli-version-changed', 'CLI version', manifest.versions.cli, current.cliVersion);
   }
+
   if (current.hostVersion !== undefined) {
     differs('host-version-changed', 'host version', manifest.versions.host, current.hostVersion);
   }
+
   if (current.pluginVersion !== undefined) {
     differs(
       'plugin-version-changed',
@@ -294,6 +304,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
       current.pluginVersion
     );
   }
+
   if (current.promptRevisionDigest !== undefined) {
     differs(
       'prompt-revision-changed',
@@ -307,6 +318,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
   const recordedAt = Date.parse(manifest.recordedAt);
   const now = typeof current.now === 'string' ? Date.parse(current.now) : current.now.getTime();
   const allowExpired = current.allowExpired ?? process.env.FIRST_TASK_WARN_STALE_AGE === '1';
+
   if (Number.isNaN(recordedAt) || Number.isNaN(now)) {
     reasons.push({
       code: 'too-old',

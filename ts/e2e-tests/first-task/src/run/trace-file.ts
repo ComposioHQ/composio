@@ -34,7 +34,12 @@ export const writeTraceFile = (
     const path = yield* Path.Path;
     const { variant, context } = input;
     const reference = `${TRACES_DIR}/${variant.rowId}.json`;
-    const file = path.join(context.resultsRoot, context.batchId, TRACES_DIR, `${variant.rowId}.json`);
+    const file = path.join(
+      context.resultsRoot,
+      context.batchId,
+      TRACES_DIR,
+      `${variant.rowId}.json`
+    );
     const text = `${JSON.stringify(
       scrubJson({
         rowId: variant.rowId,
@@ -48,7 +53,10 @@ export const writeTraceFile = (
           session: input.kase.session,
         },
         surface: variant.surface,
-        model: variant.model === null ? null : { label: variant.model.label, id: variant.model.catalogId },
+        model:
+          variant.model === null
+            ? null
+            : { label: variant.model.label, id: variant.model.catalogId },
         sessionTools: (input.tools ?? []).map(tool => tool.name),
         artifacts: input.artifacts ?? {},
         trace: input.trace,
@@ -57,6 +65,7 @@ export const writeTraceFile = (
       null,
       2
     )}\n`;
+
     yield* assertClean(text, { source: reference });
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(file, text);
@@ -86,6 +95,7 @@ export const readTraceFile = (
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(file);
     const stored = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(StoredObject))(text);
+
     return {
       trace: yield* Schema.decodeUnknownEffect(Trace)(stored.trace),
       stored,
@@ -112,5 +122,6 @@ export const regradedTraceText = (
     null,
     2
   )}\n`;
+
   return Effect.as(assertClean(text, { source }), text);
 };

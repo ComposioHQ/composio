@@ -24,7 +24,7 @@
  * each of its AIMock files names the normalization its turns were keyed with.
  */
 import { Clock, Effect, FileSystem, Path, Result } from 'effect';
-import { HttpClient } from 'effect/http';
+import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { localProxyKey } from '../process';
 import { firstTaskConfig, providerOf, type Provider } from '../config';
@@ -143,6 +143,7 @@ const drivenWith = (
   ran: { current: HostRun | null }
 ): typeof runHostVariant => {
   const drive = input.drive ?? runHostVariant;
+
   return (variant, options) =>
     drive(variant, { ...(options ?? defaultHostRunOptions), paths: normalizer }).pipe(
       Effect.tap(run =>
@@ -176,6 +177,7 @@ const unacceptable = (models: ModelSummaries, reports: CliRecorderReports): stri
       : [`${upstream.length} upstream model failure(s) were recorded; record again`]),
     ...unansweredCliRequests(reports),
   ];
+
   return failed.length === 0 ? null : failed.join('; ');
 };
 
@@ -209,14 +211,15 @@ export const recordHostRow = (
           Result.isSuccess(key) ? [[provider, key.success] as const] : []
         )
       ).pipe(Effect.map(found => Object.fromEntries(found.flat())));
+
     const providerKeys = { ...(yield* keysOf(judgeEndpoints)), ...(yield* keysOf(endpoints)) };
     const userKey = yield* Effect.result(endpoints.composioUserKey);
-
     // The recordings are written here before they become a bundle; they live only as long as
     // this variant, and they hold the variant's paths until the bundle is assembled.
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-host-recording-' });
     const normalizer = newNormalizer();
     const clientApiKey = localProxyKey('sk-aimock-');
+
     const recordModels = (channel: 'llm' | 'judge') =>
       startRecording({
         fixturesDir: path.join(directory, channel),
@@ -226,6 +229,7 @@ export const recordHostRow = (
         normalizer,
         ...(input.modelUpstreams === undefined ? {} : { upstreams: input.modelUpstreams }),
       });
+
     const started = yield* Effect.result(
       Effect.all({
         llm: recordModels('llm'),
@@ -240,6 +244,7 @@ export const recordHostRow = (
         }),
       })
     );
+
     if (Result.isFailure(started)) {
       return blockedRow(variant, rowContext, {
         reason: 'environment-unreachable',
@@ -247,6 +252,7 @@ export const recordHostRow = (
         evidence: `start: ${started.failure.message}`,
       });
     }
+
     const { llm, judge, recorders } = started.success;
     const ran = { current: null as HostRun | null };
     const live = yield* runHostRow({ ...input, drive: drivenWith(input, normalizer, ran) }).pipe(
@@ -271,6 +277,7 @@ export const recordHostRow = (
         })
       )
     );
+
     const recorded = (recording: string, location: string | null = null): Row => ({
       ...live,
       artifacts: {
@@ -280,6 +287,7 @@ export const recordHostRow = (
         ...(location === null ? {} : { recordingLocation: location }),
       },
     });
+
     const finished = yield* Effect.result(
       Effect.all({
         llm: summaryOf('subject', llm.finish),
@@ -287,9 +295,13 @@ export const recordHostRow = (
         cassettes: finishCliCassettes(recorders).pipe(Effect.mapError(error => error.message)),
       })
     );
+
     if (Result.isFailure(finished)) return recorded(`not assembled: ${finished.failure}`);
+
     const run = ran.current;
+
     if (run === null) return recorded(`not recorded: the live run was ${live.status}`);
+
     const recordedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const recording = yield* Effect.result(
       hostRecordingOf({
@@ -302,7 +314,9 @@ export const recordHostRow = (
         models: finished.success,
       })
     );
+
     if (Result.isFailure(recording)) return recorded(`not assembled: ${recording.failure}`);
+
     const settled = yield* settleRecordingWith({
       context,
       recording: recording.success,
@@ -316,6 +330,7 @@ export const recordHostRow = (
           now: new Date(recordedAt),
         }),
     });
+
     return recorded(settled.recording, settled.location);
   }).pipe(
     Effect.scoped,
@@ -348,9 +363,11 @@ const hostRecordingOf = (params: {
       surface.kind === 'host'
         ? firstTaskConfig.hosts.find(candidate => candidate.id === surface.host)
         : undefined;
+
     if (host === undefined || variant.model === null) {
       return yield* Effect.fail(`${variant.rowId} is not a host variant with a model`);
     }
+
     return {
       meta: {
         rowId: variant.rowId,
@@ -412,17 +429,25 @@ export const replayHostRow = (
       surface.kind === 'host'
         ? firstTaskConfig.hosts.find(candidate => candidate.id === surface.host)
         : undefined;
+
     if (host === undefined || model === null) {
       return yield* Effect.die(new Error(`${variant.rowId} is not a host variant with a model`));
     }
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
+    const loaded = yield* Effect.result(
+      loadReplayBundle(context.fixturesRoot, variant, rowContext)
+    );
+
     if (Result.isFailure(loaded)) return loaded.failure;
+
     const bundle = loaded.success;
     const { manifest } = bundle;
     const platformBlock = hostPlatformBlock(variant, process.platform, manifest.hostPlatform);
+
     if (platformBlock !== null) return blockedRow(variant, rowContext, platformBlock);
+
     const wire = providerOf(model).wire;
+
     if (
       isCapturedWire(wire) &&
       bundle.present.llm.length > 0 &&
@@ -432,12 +457,15 @@ export const replayHostRow = (
         `the bundle has no ${wireCaptureBundleFile('llm')}: a recording on the ${wire} wire replays only with the provider's own response bodies; record the row again`,
       ]);
     }
+
     const dashboard = bundle.dashboard;
+
     if (dashboard === null) {
       return staleRow(variant, rowContext, [
         `the bundle has no ${CASSETTE_FILES.dashboard}: a host recording replays only with the exchanges of both Composio origins; record the row again`,
       ]);
     }
+
     const freshness = checkBundle(manifest, {
       now: input.now,
       caseSourceHash: input.caseSourceHash,
@@ -448,6 +476,7 @@ export const replayHostRow = (
       hostVersion: host.version,
       promptRevisionDigest: promptRevisionDigestOf(input.kase),
     });
+
     if (freshness.status === 'stale') {
       return staleRow(
         variant,
@@ -476,6 +505,7 @@ export const replayHostRow = (
           stageFixtureFiles(channel, bundle[channel], bundle.wireCapture[channel]),
           fixturesDir => startReplay({ fixturesDir, normalizer })
         );
+
       const llm = yield* replayModels('llm');
       const judge = yield* replayModels('judge');
       const recorders = yield* replayCliCassettes(variant.rowId, bundle.backend, dashboard);
@@ -493,12 +523,14 @@ export const replayHostRow = (
           standIns({ mode: 'replay', real: null, models: judge, recorders, userKey })
         )
       );
+
       return {
         row,
         models: { llm: yield* llm.report, judge: yield* judge.report },
         cassettes: yield* finishCliCassettes(recorders),
       };
     }).pipe(Effect.scoped, Effect.result);
+
     if (Result.isFailure(replayed)) {
       return {
         ...staleRow(variant, rowContext, []),
@@ -508,6 +540,7 @@ export const replayHostRow = (
         dependencies,
       };
     }
+
     const { row, models, cassettes } = replayed.success;
     const issues = replayIssues(bundle, {
       llm: aimockChannelReport(bundle.present.llm, models.llm),
@@ -522,6 +555,7 @@ export const replayHostRow = (
           issues.map(issue => `${issue.kind} ${issue.channel} turn ${issue.turn}`).join('; ');
     const graded = row.status === 'passed' || row.status === 'failed';
     const { [JUDGE_COST_ARTIFACT]: _judgeCost, ...ranArtifacts } = row.artifacts;
+
     // Nothing a replay recorded ran (the host or the CLI could not be installed, say): there is
     // no verdict to compare, so the row keeps its own status and block, and the recording is
     // not exercised. That is the normal path for an unusable recording, not a mismatch: every
@@ -532,12 +566,14 @@ export const replayHostRow = (
     if (!graded) {
       const unused = (['llm', 'judge', 'backend', 'dashboard'] as const).flatMap(channel => {
         const count = issues.filter(issue => issue.channel === channel).length;
+
         return count === 0 ? [] : [`${count} ${channel}`];
       });
       const statusDetail =
         unused.length === 0
           ? row.statusDetail
           : `${row.statusDetail === undefined ? '' : row.statusDetail + '; '}the recording was not exercised: ${unused.join(', ')} recorded turn(s) unused`;
+
       return {
         ...row,
         ...(statusDetail === undefined ? {} : { statusDetail }),
@@ -552,6 +588,7 @@ export const replayHostRow = (
         dependencies,
       };
     }
+
     // The tools a host offers its model are the host's own, and its prompts describe the
     // platform it runs on (Claude Code's tool text differs between macOS and Linux). The pinned
     // host version is what guards them, so a drift is noted on the row and does not make the
@@ -583,6 +620,7 @@ export const replayHostRow = (
       mismatch !== null ? 'failed' : diverged !== null ? 'failed' : row.status;
     const statusDetail =
       mismatch === null ? (diverged ?? reproducedFailure ?? row.statusDetail) : mismatch;
+
     return {
       ...row,
       status,

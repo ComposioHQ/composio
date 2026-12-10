@@ -38,6 +38,7 @@ export class InventoryError extends Data.TaggedError('first-task/examples/Invent
 /** The repository root, found from this file: ts/e2e-tests/examples/src. */
 export const repoRoot: Effect.Effect<string, never, Path.Path> = Effect.gen(function* () {
   const path = yield* Path.Path;
+
   return path.resolve(import.meta.dirname, '../../../..');
 });
 
@@ -67,15 +68,19 @@ const walk = (root: string, directory: string): Collect<ReadonlyArray<string>> =
       .readDirectory(path.join(root, directory))
       .pipe(Effect.mapError(failure(directory, 'cannot list directory')));
     const files: Array<string> = [];
+
     for (const name of [...names].sort()) {
       if (SKIPPED_DIRECTORIES.has(name)) continue;
+
       const relative = `${directory}/${name}`;
       const info = yield* fs
         .stat(path.join(root, relative))
         .pipe(Effect.mapError(failure(relative, 'cannot stat')));
+
       if (info.type === 'Directory') files.push(...(yield* walk(root, relative)));
       else if (info.type === 'File') files.push(relative);
     }
+
     return files;
   });
 
@@ -87,6 +92,7 @@ const children = (root: string, directory: string): Collect<ReadonlyArray<string
     const names = yield* fs
       .readDirectory(path.join(root, directory))
       .pipe(Effect.mapError(failure(directory, 'cannot list directory')));
+
     return [...names].filter(name => !SKIPPED_DIRECTORIES.has(name)).sort();
   });
 
@@ -94,6 +100,7 @@ const readText = (root: string, relative: string): Collect<string> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* fs
       .readFileString(path.join(root, relative))
       .pipe(Effect.mapError(failure(relative, 'cannot read file')));
@@ -107,12 +114,15 @@ const existing = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const found: Array<string> = [];
+
     for (const candidate of candidates) {
       const present = yield* fs
         .exists(path.join(root, candidate))
         .pipe(Effect.orElseSucceed(() => false));
+
       if (present) found.push(candidate);
     }
+
     return found;
   });
 
@@ -123,8 +133,10 @@ const readmeBlocks = (
 ): Collect<Array<Block>> =>
   Effect.gen(function* () {
     const blocks: Array<Block> = [];
+
     for (const file of files) {
       const scan = scanMarkdown(yield* readText(root, file));
+
       for (const fence of scan.fences) {
         blocks.push({
           group,
@@ -143,6 +155,7 @@ const readmeBlocks = (
         });
       }
     }
+
     return blocks;
   });
 
@@ -160,6 +173,7 @@ const readmes = (root: string): Collect<Array<Block>> =>
     const exampleReadmes = (yield* walk(root, 'ts/examples')).filter(file =>
       file.endsWith('/README.md')
     );
+
     return [
       ...(yield* readmeBlocks(root, 'readme-root', [
         'README.md',
@@ -186,7 +200,9 @@ const readmes = (root: string): Collect<Array<Block>> =>
 const installer = (root: string): Collect<Array<Block>> =>
   Effect.gen(function* () {
     const usage = installerUsage(yield* readText(root, 'install.sh'));
+
     if (usage === null) return [];
+
     return [
       {
         group: 'install-script',
@@ -209,66 +225,89 @@ const installer = (root: string): Collect<Array<Block>> =>
 /** Relative imports of a TypeScript or Python example file, resolved against the file list. */
 const importsOf = (file: string, code: string, known: ReadonlySet<string>): Array<string> => {
   const directory = file.slice(0, file.lastIndexOf('/'));
+
   const resolve = (specifier: string): string => {
     const parts = directory.split('/');
+
     for (const part of specifier.split('/')) {
       if (part === '.' || part === '') continue;
+
       if (part === '..') parts.pop();
       else parts.push(part);
     }
+
     return parts.join('/');
   };
+
   const found: Array<string> = [];
+
   for (const match of code.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
     const base = resolve(match[1] ?? '').replace(/\.(js|mjs|ts|tsx)$/, '');
+
     for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}.js`]) {
       if (known.has(candidate)) found.push(candidate);
     }
   }
+
   for (const match of code.matchAll(/^from\s+\.(\w+)\s+import|^import\s+(\w+)$/gm)) {
     const candidate = `${directory}/${match[1] ?? match[2] ?? ''}.py`;
+
     if (known.has(candidate) && candidate !== file) found.push(candidate);
   }
+
   return found;
 };
 
 const programs = (root: string, manifest: ReadonlyArray<ManifestEntry>): Collect<Array<Block>> =>
   Effect.gen(function* () {
     const typescript: Array<string> = [];
+
     for (const name of yield* children(root, 'ts/examples')) {
       const hasSource = yield* existing(root, [`ts/examples/${name}/src`]);
+
       if (hasSource.length === 0) continue;
+
       typescript.push(
         ...(yield* walk(root, `ts/examples/${name}/src`)).filter(file =>
           /\.(ts|tsx|mts|js|mjs)$/.test(file)
         )
       );
     }
+
     const python = (yield* walk(root, 'python/examples')).filter(file => file.endsWith('.py'));
+
     for (const name of yield* children(root, 'python/providers')) {
       const files = yield* children(root, `python/providers/${name}`).pipe(
         Effect.orElseSucceed(() => [])
       );
+
       python.push(
         ...files
           .filter(file => file.endsWith('_demo.py'))
           .map(file => `python/providers/${name}/${file}`)
       );
     }
+
     const files = [...typescript, ...python];
     const known = new Set(files);
     const sources = new Map<string, string>();
+
     for (const file of files) sources.set(file, yield* readText(root, file));
+
     const importedBy = new Map<string, string>();
+
     for (const [file, code] of sources) {
       for (const imported of importsOf(file, code, known)) {
         if (!importedBy.has(imported)) importedBy.set(imported, file);
       }
     }
+
     const byFile = new Map(manifest.map(entry => [entry.file, entry]));
+
     return files.map((file): Block => {
       const isPython = file.endsWith('.py');
       const entry = byFile.get(file) ?? null;
+
       return {
         group: isPython ? 'program-python' : 'program-typescript',
         path: file,
@@ -375,6 +414,7 @@ const docs = (
       cwd: docsRoot,
       timeout: '3 minutes',
     }).pipe(Effect.mapError(failure('docs', 'could not start the docs extractor')));
+
     if (result.exitCode !== 0) {
       return yield* new InventoryError({
         source: 'docs',
@@ -383,25 +423,31 @@ const docs = (
           `\`bun install --frozen-lockfile\` in docs/. stderr: ${result.stderr.slice(-600)}`,
       });
     }
+
     const output = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(DocsOutput))(
       result.stdout
     ).pipe(Effect.mapError(failure('docs', 'the docs extractor printed an unexpected document')));
     const headings = new Map<string, ReturnType<typeof scanMarkdown>['headings']>();
     const indexes = new Map<string, number>();
     const blocks: Array<Block> = [];
+
     for (const block of output.blocks) {
       const file = `docs/${block.path}`;
+
       if (!headings.has(file)) {
         headings.set(
           file,
           file.includes('#') ? [] : scanMarkdown(yield* readText(root, file)).headings
         );
       }
+
       const index = indexes.get(file) ?? 0;
+
       indexes.set(file, index + 1);
       const tabs = block.tabs
         .filter(tab => tab.value !== null)
         .map(tab => `${tab.groupId ?? 'tabs'}=${tab.value}`);
+
       blocks.push({
         group: docsGroup(file),
         path: file,
@@ -418,9 +464,11 @@ const docs = (
         importedBy: null,
       });
     }
+
     for (const source of output.frameworkSources) {
       const file = `docs/${source.path}`;
       const extension = source.file.slice(source.file.lastIndexOf('.') + 1).toLowerCase();
+
       blocks.push({
         group: 'docs-framework-source',
         path: file,
@@ -437,6 +485,7 @@ const docs = (
         importedBy: null,
       });
     }
+
     return {
       blocks,
       surface: {
@@ -515,14 +564,17 @@ const projections = (
   Effect.gen(function* () {
     const scans: Array<ProjectionScan> = [];
     const blocks: Array<Block> = [];
+
     for (const projection of LLM_PROJECTIONS) {
       const found = literalFences(yield* readText(root, projection.generator));
+
       scans.push({
         surface: projection.surface,
         generator: projection.generator,
         literalFences: found.literal.length,
         computedFences: found.computed,
       });
+
       for (const [index, fence] of found.literal.entries()) {
         blocks.push({
           group: 'docs-llm-text',
@@ -541,6 +593,7 @@ const projections = (
         });
       }
     }
+
     return { scans, blocks };
   });
 
@@ -567,6 +620,7 @@ export const collectBlocks: Effect.Effect<
   );
   const fromDocs = yield* docs(root);
   const fromRoutes = yield* projections(root);
+
   return {
     blocks: [
       ...(yield* readmes(root)),
@@ -606,23 +660,30 @@ const attributedChecks = (block: Block): Array<string> => {
       : ['typescript', 'javascript', 'tsx'].includes(block.language)
         ? 'typescript'
         : block.language;
+
   if (block.group === 'program-typescript') return ['repo:typecheck:examples'];
+
   if (block.docsValidation === 'maintained') {
     if (family === 'python') return ['docs:check-python-snippets'];
+
     if (family === 'typescript') {
       const standalone =
         block.path.endsWith('.md') ||
         block.path.startsWith('docs/api-overviews/') ||
         block.path.startsWith('docs/content/reference/');
+
       return [standalone ? 'docs:check-typescript-snippets' : 'docs:twoslash-build'];
     }
+
     if (family === 'bash' && /\bcurl\b/.test(block.code)) return ['docs:check-api-snippets'];
   }
+
   if (block.docsValidation === 'workspace-checked') {
     return [
       family === 'python' ? 'docs:check-python-snippets --reference' : 'repo:check-docs-reference',
     ];
   }
+
   return [];
 };
 
@@ -632,20 +693,26 @@ const HARD_CODED_USER =
 /** Why a runnable example has no run plan yet, from what its code shows. */
 const unplannedDetail = (block: Block): string => {
   const reasons: Array<string> = [];
+
   if (block.manifest?.tier === 'X')
     reasons.push(
       `examples-manifest.json excludes it (${block.manifest.reason ?? 'no reason given'})`
     );
+
   if (block.manifest?.tier === '3')
     reasons.push('long-running: the manifest passes it at a readiness line and then kills it');
+
   const user = HARD_CODED_USER.exec(block.code);
+
   if (user !== null && /\.create\(|sessions\.create|tool_router/.test(block.code)) {
     reasons.push(
       `creates a session for the hard-coded user "${user[1] ?? user[2]}", which a plan must have the proxy replace`
     );
   }
+
   if (/createInterface|readline|\binput\(/.test(block.code))
     reasons.push('reads a prompt from stdin');
+
   reasons.push('no behavioral assertion is assigned in src/examples/plan.ts');
   return `unassigned: ${reasons.join('; ')}`;
 };
@@ -667,28 +734,34 @@ export const isTypechecked = (entry: Pick<Entry, 'classification' | 'language'>)
 const coverageOf = (blocks: ReadonlyArray<Block>, verdict: Verdict): Coverage => {
   const first = blocks[0];
   const checks = new Set(blocks.flatMap(attributedChecks));
+
   if (
     first !== undefined &&
     isTypechecked({ classification: verdict.classification, language: first.language })
   ) {
     checks.add(PUBLISHED_TYPECHECK);
   }
+
   const plan = RUN_PLANS.find(candidate =>
     candidate.blocks.some(selector => blocks.some(block => selects(selector, block)))
   );
   const equivalent =
     EQUIVALENTS.find(candidate => blocks.some(block => selects(candidate, block)))?.plan ?? null;
+
   const done = (live: Coverage['live'], detail: string | null): Coverage => ({
     static: [...checks].sort(),
     live,
     detail,
     equivalent,
   });
+
   if (first === undefined) return done('none', null);
+
   if (plan !== undefined) {
     checks.add(PUBLISHED_TYPECHECK);
     return done('executed', plan.id);
   }
+
   switch (verdict.classification) {
     case 'shell-cli': {
       checks.add('first-task:cli-surface');
@@ -703,9 +776,12 @@ const coverageOf = (blocks: ReadonlyArray<Block>, verdict: Verdict): Coverage =>
           )
         ),
       ].join(', ');
+
       if (liveness === 'safe') return done('executed', 'cli-literal');
+
       if (liveness === 'mutates-host')
         return done('excluded', `mutates-host: installs or reconfigures the machine (${names})`);
+
       return done(
         'blocked',
         `user-key: needs a logged-in CLI, which takes only a user key (${names})`
@@ -716,6 +792,7 @@ const coverageOf = (blocks: ReadonlyArray<Block>, verdict: Verdict): Coverage =>
         checks.add('first-task:installer-help');
         return done('executed', 'installer-help');
       }
+
       return done('none', null);
     case 'static-only':
       return done('excluded', verdict.reason);
@@ -786,8 +863,11 @@ const tally = <A>(
   seed: ReadonlyArray<string> = []
 ) => {
   const counts: Record<string, number> = {};
+
   for (const name of seed) counts[name] = 0;
+
   for (const item of items) counts[key(item)] = (counts[key(item)] ?? 0) + 1;
+
   return counts;
 };
 
@@ -803,20 +883,28 @@ export const buildInventory = (
     verdict: classify(block, context),
   }));
   const bySha = new Map<string, Array<ClassifiedBlock>>();
+
   for (const item of classified) {
     const group = bySha.get(item.sha256);
+
     if (group === undefined) bySha.set(item.sha256, [item]);
     else group.push(item);
   }
+
   const shas = [...bySha.keys()].sort();
+
   const idOf = (sha: string): string => {
     for (let length = 12; length < sha.length; length += 4) {
       const prefix = sha.slice(0, length);
+
       if (shas.filter(other => other.startsWith(prefix)).length === 1) return `ex-${prefix}`;
     }
+
     return `ex-${sha}`;
   };
+
   const nextInFile = new Map<string, ClassifiedBlock>();
+
   for (const item of classified) nextInFile.set(`${item.block.path}#${item.block.index - 1}`, item);
 
   const entries = shas.map((sha): Entry => {
@@ -829,7 +917,9 @@ export const buildInventory = (
         a.block.index - b.block.index
     );
     const lead = ranked[0];
+
     if (lead === undefined) throw new Error(`no block for ${sha}`);
+
     const sameClass = ranked.filter(
       item => item.verdict.classification === lead.verdict.classification
     );
@@ -853,6 +943,7 @@ export const buildInventory = (
         heading: item.block.heading,
         tab: item.block.tab,
       }));
+
     return {
       id: idOf(sha),
       sha256: sha,
@@ -870,9 +961,9 @@ export const buildInventory = (
       code: lead.block.code,
     };
   });
-
   const programBlocks = blocks.filter(block => block.kind === 'program');
   const programFiles = new Set(programBlocks.map(block => block.path));
+
   return {
     blocks: classified,
     entries,
@@ -911,6 +1002,7 @@ const knownToolkits: Collect<ReadonlySet<string>> = Effect.gen(function* () {
   const list = yield* Schema.decodeUnknownEffect(ToolkitList)(text).pipe(
     Effect.mapError(failure(TOOLKIT_LIST, 'is not a list of toolkits'))
   );
+
   return new Set(list.map(toolkit => toolkit.slug.toLowerCase()));
 });
 
@@ -919,6 +1011,7 @@ export const loadInventory = (context: ClassifyContext) =>
   Effect.gen(function* () {
     const collected = yield* collectBlocks;
     const toolkits = context.knownToolkits ?? (yield* knownToolkits);
+
     return {
       ...collected,
       inventory: buildInventory(

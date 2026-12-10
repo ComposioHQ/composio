@@ -69,6 +69,7 @@ export const commandOutput = (
 ): { readonly exitCode: number | undefined; readonly text: string } => {
   const code = /Command exited with code (-?\d+)\./.exec(output)?.[1];
   const marker = output.indexOf('Command output:\n');
+
   return {
     exitCode: code === undefined ? undefined : Number(code),
     text: (marker === -1 ? output : output.slice(marker + 'Command output:\n'.length)).replaceAll(
@@ -86,12 +87,17 @@ const LOGIN = /authentication required|sign in|log ?in|GEMINI_API_KEY|unauthenti
  */
 export const agyUsageOnLine = (line: string): TokenUsage | null => {
   if (!line.trimStart().startsWith('{')) return null;
+
   const decoded = Schema.decodeUnknownOption(AgyLine)(line);
+
   if (Option.isNone(decoded)) return null;
+
   const step = decoded.value.step_update;
+
   if (step === undefined || step.step_type !== 'agent_response' || step.state !== 'DONE') {
     return null;
   }
+
   return step.usage === undefined
     ? null
     : {
@@ -104,19 +110,24 @@ export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): Pars
   const { events: stream, unread } = decodeLines(AgyLine, lines);
   const accumulated = turnAccumulator(turn, 'agy', unread);
   const models = new Map<number, ModelDraft>();
+
   let lastModel: ModelDraft | null = null;
 
   for (const event of stream) {
     accumulated.setSessionId(event.conversation_id ?? event.result?.conversation_id);
+
     if (event.event === 'init' && event.init !== undefined) {
       accumulated.setObservedModelId(event.init.model);
       accumulated.setFact('sessionPermissionMode', event.init.permission_mode ?? 'unknown');
       accumulated.setFact('sessionTools', names(event.init.tools ?? []));
     }
+
     const step = event.step_update;
+
     if (event.event === 'step_update' && step !== undefined) {
       if (step.step_type === 'agent_response') {
         let model = models.get(step.step_index);
+
         if (model === undefined) {
           model = accumulated.addModel({
             text: '',
@@ -129,15 +140,19 @@ export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): Pars
           });
           models.set(step.step_index, model);
         }
+
         model.text += step.text_delta ?? '';
+
         if (step.state === 'DONE') {
           model.inputTokens =
             (step.usage?.input_tokens ?? 0) + (step.usage?.cache_read_tokens ?? 0);
           model.outputTokens = step.usage?.output_tokens ?? 0;
           model.ms = Math.round((step.duration_seconds ?? 0) * 1000);
         }
+
         lastModel = model;
       }
+
       if (step.step_type === 'tool' && step.state !== 'ACTIVE' && step.tool_name !== undefined) {
         const callId = `step-${step.step_index}`;
         const parameters = step.tool_info?.parameters ?? {};
@@ -150,11 +165,14 @@ export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): Pars
             }
           : parameters;
         const name = isShell ? SHELL : step.tool_name;
+
         if (lastModel !== null) {
           lastModel.toolCalls.push({ id: callId, name, arguments: args });
           lastModel.stop = 'tool_use';
         }
+
         const failed = step.state !== 'DONE' || step.tool_info?.error !== undefined;
+
         accumulated.addTool({
           callId,
           name,
@@ -166,13 +184,16 @@ export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): Pars
         });
       }
     }
+
     if (event.event === 'result' && event.result !== undefined) {
       const result = event.result;
       const failure = result.error ?? result.finished_reason ?? 'agy reported an error';
+
       if (result.status === 'SUCCESS') accumulated.setFinal(result.response ?? '', 'answered');
       else if (result.finished_reason === 'print_timeout')
         accumulated.setFinal(result.response ?? '', 'timeout', failure);
       else accumulated.setFinal(result.response ?? '', 'error', failure);
+
       if (result.status !== 'SUCCESS' && LOGIN.test(failure)) accumulated.setUnattended(failure);
     }
   }

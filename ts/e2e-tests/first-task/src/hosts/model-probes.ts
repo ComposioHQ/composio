@@ -17,6 +17,7 @@ export interface ModelAvailability {
 export const piListsModel = (listing: string, provider: string, id: string): boolean =>
   listing.split('\n').some(line => {
     const variants = line.trim().split(/\s+/);
+
     return variants[0] === provider && variants[1] === id;
   });
 
@@ -105,7 +106,9 @@ export const probeAgyModels: ModelProbe = (probe, models) =>
     if (!probe.credentialPresent) {
       return models.map(() => ({ resolvable: null, detail: needsCredential(probe) }));
     }
+
     const fs = yield* FileSystem.FileSystem;
+
     yield* fs
       .writeFileString(
         `${hostConfigDirectory(probe.layout, 'agy')}/settings.json`,
@@ -114,8 +117,10 @@ export const probeAgyModels: ModelProbe = (probe, models) =>
       .pipe(Effect.ignore);
     const listing = yield* probeOutput(probe, ['models'], 90);
     const slugs = listing.text.split('\n').flatMap(line => line.split('\t')[0]?.trim() ?? []);
+
     return models.map(model => {
       const variants = slugs.filter(slug => slug.startsWith(`${model.catalogId}-`));
+
       return listing.exitCode !== 0
         ? { resolvable: null, detail: `\`agy models\` exited ${listing.exitCode}` }
         : slugs.includes(model.catalogId)

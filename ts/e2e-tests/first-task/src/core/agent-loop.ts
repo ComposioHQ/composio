@@ -63,12 +63,34 @@ type ToolStep =
   | { readonly kind: 'stop'; readonly ended: Ended; readonly detail: string };
 
 type ModelOutcome =
-  | { readonly kind: 'done'; readonly turn: number; readonly text: string; readonly ended: Ended; readonly detail?: string }
-  | { readonly kind: 'answered'; readonly turn: number; readonly text: string; readonly spent: number }
-  | { readonly kind: 'tools'; readonly turn: number; readonly response: ModelTurn; readonly spent: number };
+  | {
+      readonly kind: 'done';
+      readonly turn: number;
+      readonly text: string;
+      readonly ended: Ended;
+      readonly detail?: string;
+    }
+  | {
+      readonly kind: 'answered';
+      readonly turn: number;
+      readonly text: string;
+      readonly spent: number;
+    }
+  | {
+      readonly kind: 'tools';
+      readonly turn: number;
+      readonly response: ModelTurn;
+      readonly spent: number;
+    };
 
 type ToolsOutcome =
-  | { readonly kind: 'done'; readonly turn: number; readonly text: string; readonly ended: Ended; readonly detail: string }
+  | {
+      readonly kind: 'done';
+      readonly turn: number;
+      readonly text: string;
+      readonly ended: Ended;
+      readonly detail: string;
+    }
   | { readonly kind: 'results'; readonly results: ReadonlyArray<ToolResult> };
 
 interface JourneyContext {
@@ -108,12 +130,16 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
       Effect.gen(function* () {
         const started = yield* Clock.currentTimeMillis;
         const remaining = deadline - started;
+
         if (remaining <= 0) return { kind: 'timeout' } as const;
+
         const outcome = yield* operation.pipe(Effect.timeoutOption(remaining), Effect.result);
         const ms = (yield* Clock.currentTimeMillis) - started;
+
         if (Result.isFailure(outcome)) {
           return { kind: 'failed', error: outcome.failure, ms } as const;
         }
+
         return Option.match(outcome.success, {
           onNone: (): Bounded<A, E> => ({ kind: 'timeout' }),
           onSome: (value): Bounded<A, E> => ({ kind: 'ok', value, ms }),
@@ -129,7 +155,6 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
               SdkDriverError
             >),
     });
-
     const callModel = createEffectLogic({
       effect: ({
         input,
@@ -146,13 +171,17 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
       }): Effect.Effect<ModelOutcome> =>
         Effect.gen(function* () {
           const isUserTurn = input.toolResults === null;
-          if (isUserTurn) input.events.push({ type: 'user', turn: input.turn, text: input.userText });
+
+          if (isUserTurn)
+            input.events.push({ type: 'user', turn: input.turn, text: input.userText });
+
           const operation = isUserTurn ? 'model.user' : 'model.toolResults';
           const step = yield* bounded(
             isUserTurn
               ? params.conversation.user(input.userText)
               : params.conversation.toolResults(input.toolResults)
           );
+
           if (step.kind === 'timeout') {
             return {
               kind: 'done',
@@ -162,6 +191,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
               detail: timedOut(operation),
             };
           }
+
           if (step.kind === 'failed') {
             return {
               kind: 'done',
@@ -171,7 +201,9 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
               detail: describeModelError(operation, step.error),
             };
           }
+
           const response = step.value;
+
           input.events.push({
             type: 'model',
             turn: input.turn,
@@ -192,9 +224,11 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             ms: step.ms,
           });
           const spent = input.spent + (params.costOf(response.usage) ?? 0);
+
           if (response.stop === 'max_tokens') {
             return { kind: 'done', turn: input.turn, text: response.text, ended: 'max-tokens' };
           }
+
           if (spent > limits.maxVariantCost) {
             return {
               kind: 'done',
@@ -204,9 +238,11 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
               detail: `spent ${spent}; the variant ceiling is ${limits.maxVariantCost}`,
             };
           }
+
           if (response.toolCalls.length === 0) {
             return { kind: 'answered', turn: input.turn, text: response.text, spent };
           }
+
           if (input.callIndex + 1 >= limits.maxModelCallsPerTurn) {
             return {
               kind: 'done',
@@ -216,10 +252,10 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
               detail: `still calling tools after ${limits.maxModelCallsPerTurn} model calls`,
             };
           }
+
           return { kind: 'tools', turn: input.turn, response, spent };
         }),
     });
-
     const executeTools = createEffectLogic({
       effect: ({
         input,
@@ -236,7 +272,12 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
           const runOne = (call: ToolCall): Effect.Effect<ToolStep> =>
             Effect.gen(function* () {
               const args: unknown = call.arguments;
-              const answered = (outcome: 'blocked' | 'error', content: string, ms = 0): ToolStep => {
+
+              const answered = (
+                outcome: 'blocked' | 'error',
+                content: string,
+                ms = 0
+              ): ToolStep => {
                 input.events.push({
                   type: 'tool',
                   turn: input.turn,
@@ -262,6 +303,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   })
                 );
               }
+
               if (!isJsonObject(args) || UNPARSED_ARGUMENTS_KEY in args) {
                 return answered(
                   'error',
@@ -270,13 +312,16 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   })
                 );
               }
+
               const shape = callShapeOf(call.name, args);
+
               if (shape.kind === 'malformed-batch') {
                 return answered(
                   'error',
                   refusal({ error: `Invalid arguments for ${call.name}: ${shape.reason}.` })
                 );
               }
+
               const candidates =
                 shape.kind === 'batch'
                   ? [
@@ -284,8 +329,10 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                       { name: call.name, args },
                     ]
                   : [{ name: call.name, args }];
+
               for (const candidate of candidates) {
                 const decision = params.guard(candidate.name, candidate.args);
+
                 if (!decision.allow) {
                   return answered(
                     'blocked',
@@ -299,9 +346,11 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
 
               const operation = `sdk.execute ${call.name}`;
               const executed = yield* bounded(params.session.execute(call.name, args));
+
               if (executed.kind === 'timeout') {
                 return { kind: 'stop', ended: 'timeout', detail: timedOut(operation) };
               }
+
               if (executed.kind === 'failed') {
                 return {
                   kind: 'stop',
@@ -309,7 +358,9 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   detail: describeSdkError(operation, executed.error),
                 };
               }
+
               const outcome = executed.value;
+
               input.events.push({
                 type: 'tool',
                 turn: input.turn,
@@ -333,8 +384,10 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             });
 
           const results: Array<ToolResult> = [];
+
           for (const call of input.calls) {
             const step = yield* runOne(call);
+
             if (step.kind === 'stop') {
               return {
                 kind: 'done',
@@ -344,8 +397,10 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                 detail: step.detail,
               };
             }
+
             results.push(step.result);
           }
+
           return { kind: 'results', results };
         }),
     });
@@ -388,6 +443,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             src: 'resolveTools',
             onDone: ({ context, event }) => {
               const resolved = event.output;
+
               if (resolved.kind === 'timeout') {
                 return {
                   target: 'done',
@@ -397,6 +453,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   },
                 };
               }
+
               if (resolved.kind === 'failed') {
                 return {
                   target: 'done',
@@ -412,6 +469,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   },
                 };
               }
+
               return {
                 target: params.userTurns.length === 0 ? 'done' : 'callingModel',
                 context: {
@@ -436,6 +494,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             }),
             onDone: ({ context, event }) => {
               const outcome = event.output;
+
               if (outcome.kind === 'done') {
                 return {
                   target: 'done',
@@ -451,9 +510,11 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   },
                 };
               }
+
               if (outcome.kind === 'answered') {
                 pushFinal(context.events, outcome.turn, outcome.text, 'answered');
                 const nextTurn = context.turnIndex + 1;
+
                 return {
                   target: nextTurn >= params.userTurns.length ? 'done' : 'callingModel',
                   reenter: nextTurn < params.userTurns.length,
@@ -468,6 +529,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   },
                 };
               }
+
               return {
                 target: 'executingTools',
                 context: {
@@ -493,6 +555,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             }),
             onDone: ({ context, event }) => {
               const outcome = event.output;
+
               if (outcome.kind === 'done') {
                 return {
                   target: 'done',
@@ -508,6 +571,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
                   },
                 };
               }
+
               return {
                 target: 'callingModel',
                 context: {
@@ -526,8 +590,8 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
         },
       },
     });
-
     const actor = yield* createEffectActor(machine);
     const trace = yield* join(actor);
+
     return trace ?? { events: [] };
   }).pipe(Effect.scoped, Effect.orDie);

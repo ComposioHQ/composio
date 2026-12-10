@@ -17,6 +17,7 @@ export interface Failure {
 
 export const failureOf = (row: Row): Failure => {
   const failure = firstFailureOf(row);
+
   return {
     step: FUNNEL_STEPS.find(step => row.funnel[step.key] === false)?.key ?? null,
     turn: failure.turn,
@@ -27,6 +28,7 @@ export const failureOf = (row: Row): Failure => {
 /** `correctTool / turn 2 / pick-search`: the failure in one short line. */
 export const describeFailure = (row: Row): string => {
   const { step, turn, check } = failureOf(row);
+
   return [step, turn === null ? null : `turn ${turn}`, check]
     .filter(part => part !== null)
     .join(' / ');
@@ -57,8 +59,11 @@ export const nextStepOf = (row: Row): string | null => {
       if (replayDisagrees(row)) {
         return "The replay disagrees with its recording. Read the row's detail, and refresh the bundle if the recording is out of date.";
       }
+
       const { step, check } = failureOf(row);
+
       if (step !== null) return NEXT_BY_STEP[step] ?? null;
+
       return check === null
         ? "No graded check failed. Read the row's detail."
         : 'Read the case-specific check that failed and its evidence.';

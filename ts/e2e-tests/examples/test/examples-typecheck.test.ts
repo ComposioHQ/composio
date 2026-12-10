@@ -27,6 +27,7 @@ describe('packages a snippet needs', () => {
       "const sdk = await import('@anthropic-ai/sdk');",
       "const legacy = require('express');",
     ].join('\n');
+
     expect(typescriptPackages(code)).toEqual([
       '@anthropic-ai/sdk',
       '@composio/core',
@@ -49,6 +50,7 @@ describe('packages a snippet needs', () => {
       'from .local import thing',
       'import vertexai',
     ].join('\n');
+
     expect(pythonModules(code)).toEqual([
       'agents',
       'composio',
@@ -88,6 +90,7 @@ describe('what the type-check covers', () => {
 
   test('no fragment, shell block, data block or output block', () => {
     const covered = new Set(targets.map(item => item.entry.classification));
+
     expect([...covered].sort()).toEqual([
       'runnable-no-auth',
       'runnable-offline-fixture',
@@ -97,10 +100,12 @@ describe('what the type-check covers', () => {
 
   test('each snippet gets its own file and the packages it imports besides the SDK', () => {
     const account = targets.find(item => item.entry.rule === 'account-task');
+
     expect(account?.runtime).toBe('python');
     expect(account?.packages).toEqual(['openai-agents']);
     expect(account?.file).toMatch(/^snippets\/ex_[0-9a-f]+\.py$/);
     const runnable = targets.find(item => item.entry.rule === 'no-auth');
+
     expect(runnable?.packages).toEqual([]);
     expect(runnable?.file).toMatch(/^snippets\/ex-[0-9a-f]+\.ts$/);
     expect(new Set(targets.map(item => item.file)).size).toBe(targets.length);
@@ -120,6 +125,7 @@ describe('compiler output', () => {
       'snippets/ex-bbb.ts',
       'snippets/ex-ccc.ts',
     ]);
+
     expect(errors.get('snippets/ex-aaa.ts')).toHaveLength(2);
     expect(errors.get('snippets/ex-bbb.ts')?.[0]).toContain("Cannot find module 'eve'");
     expect(errors.has('snippets/ex-ccc.ts')).toBe(false);
@@ -131,6 +137,7 @@ describe('compiler output', () => {
       'snippets/ex_aaa.py:3: note: maybe "Composio"?',
     ].join('\n');
     const errors = errorsByFile(output, ['snippets/ex_aaa.py']);
+
     expect(errors.get('snippets/ex_aaa.py')).toEqual([
       'line 3: error: Module "composio" has no attribute "AsyncComposio"  [attr-defined]',
     ]);

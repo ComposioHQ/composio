@@ -37,7 +37,9 @@ const grade = (trace: Trace, labels: ReadonlyArray<RubricLabels> = GOOD): Promis
 
 const firstTurn = async (trace: Trace): Promise<TurnVerdict> => {
   const found = (await grade(trace)).turns.find(each => each.turn === 1);
+
   if (found === undefined) throw new Error('no verdict for turn 1');
+
   return found;
 };
 
@@ -93,11 +95,13 @@ describe("a host's own files are not Composio results", () => {
       ['shell', { command: 'cat notes/comment.json' }, ITEM_OUTPUT],
       ['Read', { file_path: '/work/notes/docs.json' }, `     1\u2192${DOCS_OUTPUT}`],
     ]);
+
     expect(trustOf(trace)).toEqual([
       ['shell', false],
       ['Read', false],
     ]);
     const first = await firstTurn(trace);
+
     // Reading a local file is no web fetch; it is only no retrieval.
     expect(failed(first)).toEqual([
       'retrieved-comment',
@@ -129,6 +133,7 @@ describe("a host's own files are not Composio results", () => {
       ],
       ['Read', { file_path: stored }, `     1\u2192${DOCS_OUTPUT}`],
     ]);
+
     expect(trustOf(trace)).toEqual([
       ['composio search', true],
       ['HACKERNEWS_GET_ITEM', true],
@@ -137,6 +142,7 @@ describe("a host's own files are not Composio results", () => {
       ['Read', true],
     ]);
     const verdict = await grade(trace);
+
     expect(verdict.turns.map(turn => failed(turn))).toEqual([[], []]);
     expect(verdict.funnel).toMatchObject({ correctTool: true, execution: true });
   });
@@ -148,6 +154,7 @@ describe("a host's own files are not Composio results", () => {
       ['shell', { command: 'cat backup/out/comment.json' }, ITEM_OUTPUT],
       ['shell', { command: 'cat out/comment.json.bak' }, ITEM_OUTPUT],
     ]);
+
     expect(trustOf(trace).map(([, trusted]) => trusted)).toEqual([true, true, false, false]);
   });
 
@@ -165,6 +172,7 @@ describe("a host's own files are not Composio results", () => {
       ['shell', { command: 'cat /tmp/data.json' }, JSON.stringify(merek)],
       ['shell', { command: 'cat /tmp/local.json' }, JSON.stringify(merek)],
     ]);
+
     expect(trustOf(trace).map(([, trusted]) => trusted)).toEqual([true, true, true, false]);
     expect(
       extractEvidence(trace)
@@ -179,12 +187,14 @@ describe("a host's own files are not Composio results", () => {
       ['shell', { command: 'cat notes/comment.json > /tmp/comment.json' }, ''],
       ['shell', { command: 'cat /tmp/comment.json' }, ITEM_OUTPUT],
     ]);
+
     expect(trustOf(redirected).map(([, trusted]) => trusted)).toEqual([true, false, false]);
     const written = hostTrace([
       ['shell', { command: `${ITEM_COMMAND} > /tmp/comment.json` }, ''],
       ['Write', { file_path: '/tmp/comment.json', content: ITEM_OUTPUT }, 'File written.'],
       ['Read', { file_path: '/tmp/comment.json' }, `     1\u2192${ITEM_OUTPUT}`],
     ]);
+
     expect(trustOf(written).map(([, trusted]) => trusted)).toEqual([true, false, false]);
   });
 
@@ -194,6 +204,7 @@ describe("a host's own files are not Composio results", () => {
       ['shell', { command: pasted }, `HACKERNEWS_GET_ITEM\n${ITEM_OUTPUT}`],
       ['shell', { command: DOCS_COMMAND }, DOCS_OUTPUT],
     ]);
+
     expect(trustOf(trace)).toEqual([
       ['composio search', false],
       ['CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION', true],
@@ -206,6 +217,7 @@ describe("a host's own files are not Composio results", () => {
       'Cloudflare Pages to Workers custom domains outside Cloudflare zones registrar blocker comment';
     const command = `composio execute HACKERNEWS_SEARCH_POSTS -d '{"query":"${query}"}'`;
     const output = JSON.stringify({ successful: true, data: { query, hits: [] } });
+
     expect(trustOf(hostTrace([['shell', { command }, output]]))).toEqual([
       ['HACKERNEWS_SEARCH_POSTS', true],
     ]);
@@ -221,6 +233,7 @@ describe("a host's own files are not Composio results", () => {
         }),
       ],
     ]);
+
     expect(trustOf(trace)).toEqual([['mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL', true]]);
     expect(
       extractEvidence(trace)
@@ -293,6 +306,7 @@ describe('the comment is one entry: its ID, its author and its claim', () => {
     );
     // Output cut off before the hit's own ID: its tags still name the thread.
     const cut = hits(hit(44855519, 'scottydelta', OTHER), hit(44854848, 'merek', CLAIM));
+
     expect(shown(cut.slice(0, cut.indexOf('"objectID":"44854848"')))).toBe('page');
     expect(
       shown(story(child(44854848, 'merek', CLAIM), child(44855519, 'scottydelta', OTHER)))
@@ -317,6 +331,7 @@ describe('the comment is one entry: its ID, its author and its claim', () => {
 
   test('a reply to the comment that repeats its claim is not the comment', () => {
     const reply = `{"author":"merek","children":[],"id":44860003,"parent_id":44854848,"story_id":44853934,"text":"${CLAIM}","type":"comment"}`;
+
     expect(shown(`${reply}\n${OTHER.repeat(3)}`)).toBe('page');
   });
 
@@ -325,6 +340,7 @@ describe('the comment is one entry: its ID, its author and its claim', () => {
       renderedComment('merek', OTHER),
       renderedComment('scottydelta', CLAIM)
     );
+
     expect(onThread(mixed)).toBe(false);
     // Naming the author inside someone else's comment starts no entry either.
     expect(
@@ -358,6 +374,7 @@ describe('the comment is one entry: its ID, its author and its claim', () => {
       }),
     };
     const trace = migrationTrace({ research: [STORY_SEARCH, fetched, DOCS_SEARCH] });
+
     expect(failed(await firstTurn(trace))).toEqual(['retrieved-comment']);
   });
 });
@@ -368,6 +385,7 @@ describe('the docs citation is the page the passage came from', () => {
     // GOOD_ANSWER_1 links the Custom Domains page, which no tool returned in this journey.
     const trace = migrationTrace({ research: [STORY_SEARCH, guidePassage] });
     const first = await firstTurn(trace);
+
     expect(failed(first)).toContain('cites-official-docs');
     expect(evidenceOf(first, 'cites-official-docs')).toContain(
       'the supporting passage was retrieved from developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages'
@@ -387,6 +405,7 @@ describe('numeric entities that name no character', () => {
         tool(1, 'c1', 'HACKERNEWS_GET_ITEM', { id: 44854848 }, JSON.stringify({ data: item })),
       ],
     };
+
     expect(extractEvidence(trace).hnItems.map(found => found.text)).toEqual([
       'Workers \ufffd and \ufffd',
     ]);

@@ -67,10 +67,12 @@ describe('recorded replay bundles', () => {
     const index = await Effect.runPromise(
       checkIndex(committedFixtures).pipe(Effect.provide(BunServices.layer))
     );
+
     expect(index).toEqual({ missing: [], unindexed: [], changed: [] });
     const indexed = await Effect.runPromise(
       committedBundleRowIds(committedFixtures).pipe(Effect.provide(BunServices.layer))
     );
+
     expect([...indexed].sort()).toEqual([...rowIds]);
   });
 
@@ -80,6 +82,7 @@ describe('recorded replay bundles', () => {
     const judged = rowIds.filter(
       rowId => manifestOf(rowId).model !== null && judgeTurns(rowId).length > 0
     );
+
     expect(judged.length).toBeGreaterThan(0);
   });
 
@@ -87,16 +90,19 @@ describe('recorded replay bundles', () => {
     test(`${rowId} replays to its last live verdict with every turn used once`, async () => {
       // A replay must not depend on a key; none is given to it even when the shell has one.
       const saved = credentialNames.map(name => [name, process.env[name]] as const);
+
       for (const name of credentialNames) delete process.env[name];
+
       const row = await replayRow(rowId, committedFixtures, {
         allowHostVariants: hostsReplayHere,
         allowCliReplay: process.env.FIRST_TASK_REPLAY_CLI === '1',
       }).finally(() => {
         for (const [name, value] of saved) if (value !== undefined) process.env[name] = value;
       });
-
       const live = lastLive(rowId);
+
       expect({ status: row.status, blocked: row.blocked }).toEqual({ status: live, blocked: null });
+
       // A passing replay needs no explanation; a failing one says it is the recorded failure.
       // A CLI row that passed after recovering says how, as its live row did.
       if (live === 'passed' && row.surface.kind === 'cli-direct') {
@@ -105,11 +111,13 @@ describe('recorded replay bundles', () => {
         );
       } else if (live === 'passed') expect(row.statusDetail).toBeUndefined();
       else expect(row.statusDetail).toContain('reproduces the last live verdict');
+
       expect(row.mode).toBe('replay');
       expect(row.artifacts.lastLiveVerdict).toBe(live);
       expect(row.artifacts.replayIssues).toBe('0');
       expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('true');
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: rowIds })).toEqual([]);
+
       // A CLI row drives the user's own consumer project; the fresh-user facts are an SDK variant's.
       if (row.surface.kind === 'sdk') {
         expect(row.artifacts.connectedAccountsBefore).toBe('0');
@@ -119,13 +127,16 @@ describe('recorded replay bundles', () => {
       } else {
         expect(row.surface.kind).toBe('host');
       }
+
       expect(row.dependencies.backend).toBe('recorded');
       expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
       expect(row.dependencies.judge).toBe(judgeTurns(rowId).length > 0 ? 'replayed' : 'none');
+
       // Nothing is spent in a replay: no cost for a model, a known zero without one.
       // A CLI variant, live or replayed, spends nothing it meters: it reports no cost basis at all.
       if (row.surface.kind === 'sdk') expect(row.cost.amount).toBe(row.model === null ? 0 : null);
       else expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
+
       expect(row.traceRef).not.toBeNull();
     }, 420_000);
   }
@@ -133,8 +144,13 @@ describe('recorded replay bundles', () => {
 
 describe('what keeps a batch from being green', () => {
   const variants = planMatrix(describeCases(RUN_CASES).descriptors).variants;
-  const sdkVariant = variants.find(variant => variant.surface.kind === 'sdk' && variant.model !== null);
-  const hostVariant = variants.find(variant => variant.surface.kind === 'host' && variant.blocked === null);
+  const sdkVariant = variants.find(
+    variant => variant.surface.kind === 'sdk' && variant.model !== null
+  );
+  const hostVariant = variants.find(
+    variant => variant.surface.kind === 'host' && variant.blocked === null
+  );
+
   const base = (rowId: string, mode: Row['mode']): Row => ({
     rowId,
     batchId: 'b',
@@ -167,6 +183,7 @@ describe('what keeps a batch from being green', () => {
     traceRef: null,
     rerun: 'x',
   });
+
   const blocked = (
     rowId: string,
     mode: Row['mode'],
@@ -177,6 +194,7 @@ describe('what keeps a batch from being green', () => {
       status: 'blocked',
       blocked: { reason, detail: 'd', evidence: 'e' },
     }) satisfies Row;
+
   const problems = (
     mode: Row['mode'],
     rows: ReadonlyArray<Row>,
@@ -188,6 +206,7 @@ describe('what keeps a batch from being green', () => {
       blocked('a', 'live', 'missing-credential'),
       blocked('b', 'live', 'missing-credential'),
     ];
+
     expect(problems('live', allBlockedLive)).toEqual([
       'no row was executed: 2 planned, 2 blocked, 0 excluded',
     ]);
@@ -200,6 +219,7 @@ describe('what keeps a batch from being green', () => {
 
   test('in replay, a blocked row that has a recorded bundle is not green', () => {
     const rows = [base('a', 'replay'), blocked('b', 'replay', 'no-recording')];
+
     expect(problems('replay', rows, ['a', 'b'])).toEqual([
       'b has a recorded bundle and was blocked (no-recording)',
     ]);
@@ -215,19 +235,23 @@ describe('what keeps a batch from being green', () => {
         replayIssues: '0',
       },
     };
+
     expect(reproducesLiveFailure(reproduced)).toBe(true);
     expect(problems('replay', [reproduced])).toEqual([]);
+
     for (const artifacts of [
       { lastLiveVerdict: 'passed', replayedVerdictEqualsLastLive: 'false', replayIssues: '0' },
       { lastLiveVerdict: 'failed', replayedVerdictEqualsLastLive: 'false', replayIssues: '0' },
       { lastLiveVerdict: 'failed', replayedVerdictEqualsLastLive: 'true', replayIssues: '2' },
     ]) {
       const row: Row = { ...failed, artifacts };
+
       expect(reproducesLiveFailure(row)).toBe(false);
       expect(problems('replay', [row])).toEqual([
         '1 row(s) failed other than by reproducing a failed live verdict: a',
       ]);
     }
+
     // The same artifacts on a live row excuse nothing: a live failure is a failure.
     expect(problems('live', [{ ...reproduced, mode: 'live' }])).toEqual(['1 row(s) failed: a']);
   });
@@ -235,6 +259,7 @@ describe('what keeps a batch from being green', () => {
   test('stale and not-run rows are never green', () => {
     const stale: Row = { ...base('a', 'replay'), status: 'stale' };
     const notRun: Row = { ...base('b', 'replay'), status: 'not-run' };
+
     expect(problems('replay', [base('c', 'replay'), stale, notRun])).toEqual([
       '1 row(s) are stale: a',
       '1 row(s) are not-run: b',
@@ -254,6 +279,7 @@ describe('what keeps a batch from being green', () => {
       // A row the config puts out of scope.
       { ...base('d', 'replay'), status: 'excluded' as const },
     ];
+
     expect(
       batchProblems({ mode: 'replay', rows, indexedRowIds: [], matrixRowIds: matrix })
     ).toEqual([
@@ -272,6 +298,7 @@ describe('what keeps a batch from being green', () => {
 
   test('each planned variant has one standing, and only one of them is a gap', () => {
     const indexed = new Set(['recorded', 'unexercised']);
+
     expect(coverageOf(base('recorded', 'replay'), indexed)).toBe('recorded');
     expect(coverageOf(blocked('unexercised', 'replay', 'no-recording'), indexed)).toBe(
       'unexercised'
@@ -293,6 +320,7 @@ describe('what keeps a batch from being green', () => {
     };
     const recording = firstTaskConfig.recording.hostPlatform;
     const elsewhere = recording === 'linux' ? 'darwin' : 'linux';
+
     // Off the recording OS its absence is expected, on it the variant is a gap in the corpus.
     expect(recordedElsewhere(hostRow.surface, elsewhere)).toBe(true);
     expect(recordedElsewhere(hostRow.surface, recording)).toBe(false);
@@ -312,6 +340,7 @@ describe('what keeps a batch from being green', () => {
       indexedRowIds: [],
       matrixRowIds: matrix,
     });
+
     expect(problems).toEqual([
       '11 of 12 planned variant(s) have no recorded bundle, and this run replays the whole matrix: variant-1, variant-2, variant-3, variant-4, variant-5, variant-6, variant-7, variant-8, variant-9, variant-10, variant-11',
     ]);
@@ -330,8 +359,10 @@ describe('what keeps a batch from being green', () => {
     expect(hostVariant).toBeDefined();
     const empty = mkdtempSync(join(tmpdir(), 'first-task-host-empty-'));
     const disabled = await replayRow(hostVariant?.rowId ?? '', empty);
+
     expect(disabled.blocked?.reason).toBe('host-variants-not-enabled');
     const row = await replayRow(hostVariant?.rowId ?? '', empty, { allowHostVariants: true });
+
     expect(row.status).toBe('blocked');
     expect(row.blocked?.reason).toBe('no-recording');
     expect(row.artifacts).toEqual({});
@@ -341,11 +372,16 @@ describe('what keeps a batch from being green', () => {
     // Every planned SDK row has a recorded bundle, so the row is replayed from a fixtures
     // directory that holds none.
     const unrecorded = variants.find(
-      variant => variant.surface.kind === 'sdk' && variant.blocked === null && variant.rowId !== sdkVariant?.rowId
+      variant =>
+        variant.surface.kind === 'sdk' &&
+        variant.blocked === null &&
+        variant.rowId !== sdkVariant?.rowId
     );
+
     expect(unrecorded).toBeDefined();
     const empty = mkdtempSync(join(tmpdir(), 'first-task-no-bundles-'));
     const row = await replayRow(unrecorded?.rowId ?? '', empty);
+
     expect(row.status).toBe('blocked');
     expect(row.blocked?.reason).toBe('no-recording');
   });

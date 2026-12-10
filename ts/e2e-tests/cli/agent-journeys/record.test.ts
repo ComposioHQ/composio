@@ -70,9 +70,11 @@ const commandThenAnswer = (request: StubRequest, command = COMMAND): Response =>
   if (request.path !== '/v1/chat/completions') {
     return json({ error: { message: `unexpected path ${request.path}` } }, 404);
   }
+
   if (request.body.messages.at(-1)?.role === 'tool') {
     return textAnswer(request, 'Done.');
   }
+
   return completion(
     request,
     {
@@ -97,6 +99,7 @@ const temporaryDirectories: Array<string> = [];
 
 const temporaryDirectory = (): string => {
   const directory = mkdtempSync(join(tmpdir(), 'agent-journeys-record-test-'));
+
   temporaryDirectories.push(directory);
   return directory;
 };
@@ -104,6 +107,7 @@ const temporaryDirectory = (): string => {
 afterEach(async () => {
   await stub?.stop();
   stub = undefined;
+
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -112,6 +116,7 @@ afterEach(async () => {
 describe('journey recording', () => {
   it('only forwards requests authenticated with the recording key', async () => {
     const upstream = startStub(request => textAnswer(request, 'Done.'));
+
     stub = upstream;
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -122,6 +127,7 @@ describe('journey recording', () => {
           providerKeys: { openai: REAL_KEY },
           upstreams: { openai: upstream.url },
         });
+
         const request = (key?: string) =>
           fetch(`${recorder.url}/v1/chat/completions`, {
             method: 'POST',
@@ -131,13 +137,17 @@ describe('journey recording', () => {
             },
             body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: 'Hello' }] }),
           });
+
         for (const key of [undefined, PLACEHOLDER_API_KEY]) {
           const denied = yield* Effect.promise(() => request(key));
+
           expect(denied.status).toBe(401);
         }
+
         expect(upstream.requests).toHaveLength(0);
         const key = yield* recorder.providerCredential('openai');
         const response = yield* Effect.promise(() => request(key));
+
         expect(response.status).toBe(200);
         expect(upstream.requests[0]?.headers.get('authorization')).toBe(`Bearer ${REAL_KEY}`);
       }).pipe(Effect.scoped, Effect.provide(platform))
@@ -150,6 +160,7 @@ describe('journey recording', () => {
       stub = startStub(request => commandThenAnswer(request));
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
+
       writeFileSync(target, 'old fixture that a passing run must replace\n');
 
       const recording = await recordJourney({
@@ -168,12 +179,14 @@ describe('journey recording', () => {
       expect(recording.summary.upstreamErrors).toEqual([]);
       expect(recording.summary.turns).toHaveLength(2);
       expect(stub.requests).toHaveLength(2);
+
       for (const request of stub.requests) {
         expect(request.headers.get('authorization')).toContain(REAL_KEY);
         expect(request.headers.get('authorization')).not.toContain(PLACEHOLDER_API_KEY);
       }
 
       const written = readFileSync(target, 'utf8');
+
       expect(written).not.toBe('old fixture that a passing run must replace\n');
       expect(written).not.toContain(REAL_KEY);
       expect(written).not.toContain(PLACEHOLDER_API_KEY);
@@ -203,6 +216,7 @@ describe('journey recording', () => {
             try: () => runJourney(journey, adapterFor('openai', MODEL, replay.url)),
             catch: cause => new Error('the promoted loopback fixture did not replay', { cause }),
           });
+
           yield* Effect.addFinalizer(() => Effect.promise(() => run.rig.stop()));
           return {
             report: yield* replay.report,
@@ -224,6 +238,7 @@ describe('journey recording', () => {
     'retains a clean transcript when the recorder rejects hidden provider reasoning',
     async () => {
       const unexpected = 'sk-ant-' + 'loopbackHiddenReasoning123';
+
       stub = startStub(request =>
         completion(
           request,
@@ -234,9 +249,9 @@ describe('journey recording', () => {
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
       const existing = '{"fixture":"keep-me"}\n';
+
       writeFileSync(target, existing);
       const transcriptDirectory = join(directory, 'transcripts');
-
       const failure = await recordJourney({
         journey,
         provider: 'openai',
@@ -247,12 +262,14 @@ describe('journey recording', () => {
         fixtureTarget: target,
         transcriptDirectory,
       }).catch((error: unknown) => error);
+
       expect(failure).toBeInstanceOf(Error);
       expect(failure).toHaveProperty(
         'message',
         expect.stringMatching(/recording contains a credential/)
       );
       const transcript = readFileSync(join(transcriptDirectory, basename(target)), 'utf8');
+
       expect(transcript).toContain('Clean answer.');
       expect(transcript).not.toContain(unexpected);
       expect(readFileSync(target, 'utf8')).toBe(existing);
@@ -266,7 +283,6 @@ describe('journey recording', () => {
       stub = startStub(() => json({ error: { message: 'Provider unavailable' } }, 503));
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
-
       const failure = await recordJourney({
         journey,
         provider: 'openai',
@@ -277,6 +293,7 @@ describe('journey recording', () => {
         fixtureTarget: target,
         transcriptDirectory: directory,
       }).catch((error: unknown) => error);
+
       expect(failure).toBeInstanceOf(Error);
       expect(failure).toHaveProperty(
         'message',
@@ -298,6 +315,7 @@ describe('journey recording', () => {
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
       const existing = '{"fixture":"keep-me"}\n';
+
       writeFileSync(target, existing);
 
       const recording = await recordJourney({
@@ -330,6 +348,7 @@ describe('journey recording', () => {
     'rejects a credential in the transcript without writing it or exposing its value',
     async () => {
       const credential = 'sk-ant-' + 'loopbackCredential123';
+
       // The cassette sees only the shell fragments; the complete key appears in command output.
       stub = startStub(request =>
         commandThenAnswer(request, `printf '%s%s\\n' 'sk-' 'ant-loopbackCredential123'`)
@@ -337,9 +356,9 @@ describe('journey recording', () => {
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
       const existing = '{"fixture":"keep-me"}\n';
+
       writeFileSync(target, existing);
       const transcriptDirectory = join(directory, 'transcripts');
-
       const error = await recordJourney({
         journey,
         provider: 'openai',
@@ -376,9 +395,9 @@ describe('journey recording', () => {
         '/home/journey',
         'a@b.com',
       ];
+
       stub = startStub(request => textAnswer(request, fakeValues.join(' ')));
       const directory = temporaryDirectory();
-
       const recording = await recordJourney({
         journey,
         provider: 'openai',
@@ -388,8 +407,8 @@ describe('journey recording', () => {
         upstream: stub.url,
         transcriptDirectory: join(directory, 'transcripts'),
       });
-
       const transcript = readFileSync(recording.transcriptPath, 'utf8');
+
       for (const value of fakeValues) expect(transcript).toContain(value);
     },
     TIMEOUT_MS

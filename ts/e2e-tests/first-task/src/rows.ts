@@ -45,6 +45,7 @@ export const rowLine = (
           })
       )
     );
+
     yield* assertClean(line, { ...options, source: row.rowId });
     return line;
   });
@@ -59,6 +60,7 @@ export const appendRow = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const line = yield* rowLine(file, row, options);
+
     yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
       Effect.andThen(fs.writeFileString(file, line + '\n', { flag: 'a' })),
       Effect.mapError(
@@ -89,10 +91,13 @@ export const replaceRows = (
 ): Effect.Effect<void, RowsError | UncleanError, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     const io = (what: string) => (cause: { readonly message: string }) =>
       new RowsError({ file, line: null, message: 'cannot ' + what + ': ' + cause.message, cause });
+
     const lines = (yield* fs.readFileString(file).pipe(Effect.mapError(io('read')))).split('\n');
     const last = new Map<string, number>();
+
     yield* Effect.forEach(
       lines,
       (text, index) =>
@@ -104,8 +109,10 @@ export const replaceRows = (
             ),
       { discard: true }
     );
+
     for (const row of rows) {
       const index = last.get(row.rowId);
+
       if (index === undefined) {
         return yield* new RowsError({
           file,
@@ -113,9 +120,12 @@ export const replaceRows = (
           message: 'row ' + row.rowId + ' is not in ' + file + ', so it cannot be replaced',
         });
       }
+
       lines[index] = yield* rowLine(file, row, options);
     }
+
     const scratch = file + '.replacing';
+
     yield* fs
       .writeFileString(scratch, lines.join('\n'))
       .pipe(Effect.andThen(fs.rename(scratch, file)), Effect.mapError(io('replace rows')));
@@ -123,22 +133,29 @@ export const replaceRows = (
 
 const surfaceRank = (config: FirstTaskConfig, row: Row): number => {
   const { surface } = row;
+
   if (surface.kind === 'sdk') {
     const index = config.sdkEntryPoints.findIndex(entry => entry.id === surface.entryPoint);
+
     return index === -1 ? 99 : index;
   }
+
   if (surface.kind === 'host') {
     const index = config.hosts.findIndex(host => host.id === surface.host);
     const host = config.hosts[index];
     const condition = host?.conditions.indexOf(surface.condition) ?? -1;
+
     return 100 + (index === -1 ? 90 : index) * 10 + (condition === -1 ? 9 : condition);
   }
+
   return surface.kind === 'cli-direct' ? 1000 : surface.kind === 'rest' ? 1001 : 1002;
 };
 
 const modelRank = (config: FirstTaskConfig, row: Row): number => {
   if (row.model === null) return Number.MAX_SAFE_INTEGER;
+
   const index = config.models.findIndex(model => model.label === row.model?.label);
+
   return index === -1 ? config.models.length : index;
 };
 
@@ -187,12 +204,14 @@ export const readRows = (
           Effect.mapError(cause => invalidLine(file, index, cause))
         )
     );
+
     return sortRows(rows, config);
   });
 
 /** One row per row ID: the last one appended. The order of the survivors is kept. */
 export const latestRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const last = new Map<string, number>();
+
   rows.forEach((row, index) => last.set(row.rowId, index));
   return rows.filter((row, index) => last.get(row.rowId) === index);
 };
@@ -204,10 +223,13 @@ export const latestRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
  */
 export const mergeRows = (batches: ReadonlyArray<ReadonlyArray<Row>>): ReadonlyArray<Row> => {
   const latest = new Map<string, Row>();
+
   for (const row of batches.flat()) {
     const held = latest.get(row.rowId);
+
     if (held === undefined || row.startedAt >= held.startedAt) latest.set(row.rowId, row);
   }
+
   return [...latest.values()];
 };
 
@@ -294,4 +316,6 @@ export const excludedRow = (variant: PlannedVariant, context: RowContext, rule: 
  * cannot run, not-run otherwise.
  */
 export const plannedRow = (variant: PlannedVariant, context: RowContext): Row =>
-  variant.blocked === null ? notRunRow(variant, context) : blockedRow(variant, context, variant.blocked);
+  variant.blocked === null
+    ? notRunRow(variant, context)
+    : blockedRow(variant, context, variant.blocked);

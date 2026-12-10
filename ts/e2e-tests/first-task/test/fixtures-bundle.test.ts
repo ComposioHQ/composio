@@ -132,8 +132,10 @@ const inTempDir = <A, E>(
       const path = yield* Path.Path;
       const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
       const parent = path.join(here, '..', '.cache', 'test-tmp');
+
       yield* fs.makeDirectory(parent, { recursive: true });
       const dir = yield* fs.makeTempDirectoryScoped({ directory: parent, prefix: 'bundle-' });
+
       return yield* use(dir);
     }).pipe(Effect.scoped, Effect.provide(platform))
   );
@@ -148,9 +150,11 @@ describe('the bundle on disk', () => {
         const fs = yield* FileSystem.FileSystem;
         const written = yield* writeBundle(dir, recording(), BARE);
         const files = (yield* fs.readDirectory(written.dir, { recursive: true })).sort();
+
         return { written, files, bundle: yield* readBundle(dir, ROW_ID) };
       })
     );
+
     expect(result.files).toEqual([
       'backend.cassette.json',
       'judge',
@@ -162,6 +166,7 @@ describe('the bundle on disk', () => {
       'verdict.json',
     ]);
     const { manifest } = result.bundle;
+
     expect(manifest).toEqual(result.written.manifest);
     expect(manifest).toMatchObject({
       format: firstTaskConfig.recording.format,
@@ -252,10 +257,12 @@ describe('the bundle on disk', () => {
     const result = await inTempDir(dir =>
       Effect.gen(function* () {
         const written = yield* writeBundle(dir, dirty, BARE);
+
         yield* assertClean({ tree: written.dir }, BARE);
         return yield* readBundle(dir, ROW_ID);
       })
     );
+
     expect(JSON.stringify(result)).not.toContain(key);
     expect(result.backend.interactions[0]).toEqual({
       id: 'b0',
@@ -278,6 +285,7 @@ describe('the bundle on disk', () => {
     const result = await inTempDir(dir =>
       Effect.gen(function* () {
         const written = yield* promoteRecording(dir, failing, BARE);
+
         return {
           manifest: written.manifest,
           bundle: yield* readBundle(dir, ROW_ID),
@@ -285,6 +293,7 @@ describe('the bundle on disk', () => {
         };
       })
     );
+
     expect(result.manifest.lastLiveVerdict).toEqual({
       status: 'failed',
       turns: [
@@ -307,11 +316,13 @@ describe('the bundle on disk', () => {
         const written = yield* writeBundle(dir, recording(), BARE);
         const file = path.join(written.dir, 'manifest.json');
         const manifest = JSON.parse(yield* fs.readFileString(file));
+
         manifest.lastLiveVerdict.status = 'failed';
         yield* fs.writeFileString(file, JSON.stringify(manifest, null, 2) + '\n');
         return yield* Effect.flip(readBundle(dir, ROW_ID));
       })
     );
+
     expect(error).toMatchObject({ kind: 'corrupt', path: 'manifest.json' });
     expect(error.message).toContain('disagrees with verdict.json');
   });
@@ -324,14 +335,18 @@ describe('the bundle on disk', () => {
         const written = yield* writeBundle(dir, recording(), BARE);
         // A fixture file AIMock would load before the listed one, and serve in its place.
         const shadow = path.join(written.dir, 'judge', 'aaa-shadow.json');
+
         yield* fs.writeFileString(shadow, JSON.stringify({ fixtures: [] }));
         const inChannel = yield* Effect.flip(readBundle(dir, ROW_ID));
+
         yield* fs.remove(shadow);
         yield* fs.writeFileString(path.join(written.dir, 'notes.txt'), 'x');
         const atTop = yield* Effect.flip(readBundle(dir, ROW_ID));
+
         return { inChannel, atTop };
       })
     );
+
     expect(result.inChannel).toMatchObject({ kind: 'corrupt', path: 'judge/aaa-shadow.json' });
     expect(result.inChannel.message).toContain('not listed in the manifest');
     expect(result.atTop).toMatchObject({ kind: 'corrupt', path: 'notes.txt' });
@@ -351,6 +366,7 @@ describe('the bundle on disk', () => {
         const promoted = yield* Effect.flip(promoteRecording(fixtures, failing, BARE));
         const evidence = yield* writeFailedEvidence(results, failing, BARE);
         const expectedDir = yield* failedEvidenceDir(results, 'batch-live-1', ROW_ID);
+
         return {
           refused,
           promoted,
@@ -365,6 +381,7 @@ describe('the bundle on disk', () => {
         };
       })
     );
+
     expect(result.refused).toMatchObject({ _tag: 'first-task/BundleError', kind: 'not-graded' });
     expect(result.promoted).toMatchObject({ kind: 'not-graded' });
     expect(result.fixturesExists).toBe(false);
@@ -390,16 +407,21 @@ describe('the bundle on disk', () => {
         const written = yield* writeBundle(dir, recording(), BARE);
         const turns = path.join(written.dir, 'llm', 'turns.json');
         const original = yield* fs.readFileString(turns);
+
         yield* fs.writeFileString(turns, original.replace('Story 8863', 'Story 1'));
         const edited = yield* Effect.flip(readBundle(dir, ROW_ID));
+
         yield* fs.remove(turns);
         const removed = yield* Effect.flip(readBundle(dir, ROW_ID));
+
         yield* fs.writeFileString(turns, original);
         yield* fs.writeFileString(path.join(written.dir, 'manifest.json'), '{"format":1}');
         const malformed = yield* Effect.flip(readBundle(dir, ROW_ID));
+
         return { edited, removed, malformed };
       })
     );
+
     expect(result.edited).toMatchObject({ kind: 'corrupt', path: 'llm/turns.json' });
     expect(result.removed).toMatchObject({ kind: 'corrupt', path: 'llm/turns.json' });
     expect(result.malformed).toMatchObject({ kind: 'malformed', path: 'manifest.json' });
@@ -415,9 +437,11 @@ describe('the bundle on disk', () => {
           writeBundle(dir, recording({ meta: { ...recording().meta, rowId: '../other' } }), BARE)
         );
         const read = yield* Effect.flip(readBundle(dir, '..'));
+
         return { outside, badRow, read };
       })
     );
+
     expect(result.outside).toMatchObject({ kind: 'invalid-name', path: 'llm/../escape.json' });
     expect(result.badRow).toMatchObject({ kind: 'invalid-name' });
     expect(result.read.kind).toBe('invalid-name');
@@ -432,6 +456,7 @@ describe('the index', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const empty = yield* readIndex(dir);
+
         yield* promoteRecording(dir, recording(), BARE);
         yield* promoteRecording(
           dir,
@@ -440,9 +465,11 @@ describe('the index', () => {
         );
         const index = yield* readIndex(dir);
         const intact = yield* checkIndex(dir);
+
         // A cache eviction or a partial checkout: one bundle is gone, one appeared unindexed.
         yield* fs.remove(path.join(dir, second), { recursive: true });
         const third = ROW_ID.replace('__t1', '__t3');
+
         yield* writeBundle(dir, recording({ meta: { ...recording().meta, rowId: third } }), BARE);
         yield* writeBundle(
           dir,
@@ -451,9 +478,11 @@ describe('the index', () => {
         );
         const damaged = yield* checkIndex(dir);
         const rebuilt = yield* rebuildIndex(dir);
+
         return { empty, index, intact, damaged, rebuilt, third, after: yield* checkIndex(dir) };
       })
     );
+
     expect(result.empty.bundles).toEqual([]);
     expect(result.index.format).toBe(firstTaskConfig.recording.format);
     expect(result.index.bundles.map(entry => entry.rowId)).toEqual([ROW_ID, second]);
@@ -496,20 +525,26 @@ describe('the index', () => {
                 ),
           })
         );
+
         return { checked, stateAfterEdit: yield* indexStateOf(root, ROW_ID), manifest };
       })
     );
 
     expect(result.stateAfterEdit).toBe('changed');
     expect(result.checked.state).toBe('ok');
+
     if (result.checked.state !== 'ok') throw new Error('expected an indexed bundle');
+
     expect(Result.isSuccess(result.checked.bundle)).toBe(true);
+
     if (Result.isFailure(result.checked.bundle)) throw result.checked.bundle.failure;
+
     expect(result.checked.bundle.success.manifest).toEqual(result.manifest);
   });
 
   test('the fixtures directory comes from the config', async () => {
     const root = await Effect.runPromise(fixturesRoot('/pkg').pipe(Effect.provide(platform)));
+
     expect(root).toBe('/pkg/' + firstTaskConfig.recording.fixturesDir);
   });
 });
@@ -524,13 +559,16 @@ describe('checkBundle', () => {
     allowExpired: false,
     ...overrides,
   });
+
   const codes = (manifest: Manifest, overrides: Partial<CurrentState>): ReadonlyArray<string> => {
     const result = checkBundle(manifest, current(manifest, overrides));
+
     return result.status === 'fresh' ? [] : result.reasons.map(reason => reason.code);
   };
 
   test('a bundle whose sources are unchanged is fresh', async () => {
     const manifest = await writtenManifest();
+
     expect(checkBundle(manifest, current(manifest))).toEqual({ status: 'fresh' });
     expect(
       checkBundle(manifest, current(manifest, { now: new Date('2026-12-22T08:59:59.000Z') }))
@@ -541,6 +579,7 @@ describe('checkBundle', () => {
 
   test('each change makes it stale, with its own reason', async () => {
     const manifest = await writtenManifest();
+
     expect(codes(manifest, { format: manifest.format + 1 })).toEqual(['format-changed']);
     expect(codes(manifest, { caseSourceHash: 'sha256:other' })).toEqual(['case-source-changed']);
     expect(codes(manifest, { toolSchemaDigest: 'sha256:other' })).toEqual(['tool-schema-changed']);
@@ -559,17 +598,21 @@ describe('checkBundle', () => {
 
   test('a recording dated ahead of the clock is stale instead of never ageing out', async () => {
     const manifest = { ...(await writtenManifest()), recordedAt: '2099-01-01T00:00:00.000Z' };
+
     expect(codes(manifest, {})).toEqual(['recorded-in-future']);
     // A few minutes of clock skew between the recorder and the replayer are not the future.
     const skewed = { ...manifest, recordedAt: '2026-12-03T09:04:00.000Z' };
+
     expect(codes(skewed, {})).toEqual([]);
   });
 
   test('the age limit is the one in the config', async () => {
     const manifest = await writtenManifest();
     const days = firstTaskConfig.recording.maxAgeDays;
+
     const at = (offsetMs: number) =>
       new Date(Date.parse(manifest.recordedAt) + days * 24 * 60 * 60 * 1000 + offsetMs);
+
     expect(codes(manifest, { now: at(0) })).toEqual([]);
     expect(codes(manifest, { now: at(1) })).toEqual(['too-old']);
     expect(codes(manifest, { now: 'not a date' })).toEqual(['too-old']);
@@ -588,8 +631,11 @@ describe('checkBundle', () => {
         now: '2027-06-01T00:00:00.000Z',
       })
     );
+
     expect(result.status).toBe('stale');
+
     if (result.status !== 'stale') return;
+
     expect(result.reasons.map(reason => reason.code)).toEqual([
       'format-changed',
       'case-source-changed',
@@ -610,10 +656,14 @@ describe('checkBundle', () => {
       ...SOURCE,
       userTurns: ['Find the story about Dropbox', 'Check the year'],
     });
+
     expect(edited).not.toBe(manifest.case.sourceHash);
     const result = checkBundle(manifest, current(manifest, { caseSourceHash: edited }));
+
     expect(result.status).toBe('stale');
+
     if (result.status !== 'stale') return;
+
     expect(result.reasons).toEqual([
       {
         code: 'case-source-changed',
@@ -627,10 +677,12 @@ describe('checkBundle', () => {
     ]);
     // The recorded live verdict passed; the row the replay batch writes for it does not.
     expect(manifest.lastLiveVerdict.status).toBe('passed');
-    const variant = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }]).variants.find(
-      candidate => candidate.rowId === ROW_ID
-    );
+    const variant = planMatrix([
+      { id: 'hn-research', split: 'dev', needsModel: true },
+    ]).variants.find(candidate => candidate.rowId === ROW_ID);
+
     if (variant === undefined) throw new Error('the plan lacks the recorded variant');
+
     const row = staleRow(
       variant,
       {
@@ -642,6 +694,7 @@ describe('checkBundle', () => {
       },
       result.reasons.map(reason => reason.detail)
     );
+
     expect(row.status).toBe('stale');
     expect(countRows([row])).toMatchObject({ planned: 1, passed: 0, executed: 0, stale: 1 });
   });
@@ -659,10 +712,12 @@ describe('checkBundle', () => {
         inputSchema: { properties: { q: { type: 'string' } }, type: 'object' },
       },
     ];
+
     expect(toolSchemaDigest(reordered)).toBe(toolSchemaDigest(TOOLS));
     const changed = TOOLS.map(tool =>
       tool.name === 'COMPOSIO_SEARCH_TOOLS' ? { ...tool, description: 'Find tools quickly' } : tool
     );
+
     expect(toolSchemaDigest(changed)).not.toBe(toolSchemaDigest(TOOLS));
     expect(caseSourceHash({ ...SOURCE, scorerRevision: 2 })).not.toBe(caseSourceHash(SOURCE));
   });
@@ -689,6 +744,7 @@ describe('verifyReplay', () => {
     backend: { served: ['b0', 'b1'], unmatched: [] },
     judge: { served: ['judge/verdict.json#0'], unmatched: [] },
   };
+
   const fails = (report: ReplayReport, bundle = expectation) =>
     Effect.runPromise(Effect.flip(verifyReplay(bundle, report)));
 
@@ -699,6 +755,7 @@ describe('verifyReplay', () => {
 
   test('an unused turn fails', async () => {
     const error = await fails({ ...exact, llm: { served: ['llm/turns.json#0'], unmatched: [] } });
+
     expect(error._tag).toBe('first-task/ReplayMismatch');
     expect(error.issues).toEqual([{ channel: 'llm', kind: 'unused', turn: 'llm/turns.json#1' }]);
     expect(error.message).toContain('unused llm turn llm/turns.json#1');
@@ -709,6 +766,7 @@ describe('verifyReplay', () => {
       ...exact,
       backend: { served: ['b0', 'b1'], unmatched: ['POST /api/v3/tools/execute (third call)'] },
     });
+
     expect(error.issues).toEqual([
       { channel: 'backend', kind: 'unmatched', turn: 'POST /api/v3/tools/execute (third call)' },
     ]);
@@ -717,6 +775,7 @@ describe('verifyReplay', () => {
   test('a turn the manifest lists and the files lack is missing', async () => {
     const truncated = { ...expectation, present: { ...expectation.present, judge: [] } };
     const error = await fails({ ...exact, judge: { served: [], unmatched: [] } }, truncated);
+
     expect(error.issues).toEqual([
       { channel: 'judge', kind: 'missing', turn: 'judge/verdict.json#0' },
     ]);
@@ -724,6 +783,7 @@ describe('verifyReplay', () => {
 
   test('a replayer that reports nothing leaves every turn unused', async () => {
     const error = await fails({});
+
     expect(error.issues.map(issue => issue.kind)).toEqual([
       'unused',
       'unused',
@@ -741,6 +801,7 @@ describe('verifyReplay', () => {
         unmatched: [],
       },
     });
+
     expect(error.issues).toEqual([
       { channel: 'llm', kind: 'duplicate', turn: 'llm/turns.json#1' },
       { channel: 'llm', kind: 'foreign', turn: 'llm/other.json#0' },
@@ -752,6 +813,7 @@ describe('verifyReplay', () => {
       ...expectation,
       present: { ...expectation.present, llm: [...expectation.present.llm, 'llm/turns.json#2'] },
     };
+
     expect((await fails(exact, extraInFile)).issues).toEqual([
       { channel: 'llm', kind: 'unlisted', turn: 'llm/turns.json#2' },
     ]);
@@ -763,6 +825,7 @@ describe('verifyReplay', () => {
         loaded: ['judge/verdict.json#0', '000-shadow'],
       },
     });
+
     expect(loadedByReplayer.issues).toEqual([
       { channel: 'judge', kind: 'unlisted', turn: '000-shadow' },
     ]);
@@ -785,11 +848,13 @@ describe('verifyReplay', () => {
       funnel,
     };
     const bundle = { ...expectation, verdict: live };
+
     expect(verdictDifferences(live, live)).toEqual([]);
     await Effect.runPromise(verifyReplay(bundle, exact, live));
 
     const nowPasses = { turns: [turnVerdict(1, true), turnVerdict(2, true)] };
     const error = await Effect.runPromise(Effect.flip(verifyReplay(bundle, exact, nowPasses)));
+
     expect(error.issues).toEqual([]);
     expect(error.verdict).toEqual([
       'turn 2 failed live (grounded-answer) and passed in the replay (no failed check)',
@@ -804,6 +869,7 @@ describe('verifyReplay', () => {
         },
       ],
     };
+
     expect(verdictDifferences(live, otherCheck)).toEqual([
       'turn 2 failed live (grounded-answer) and failed in the replay (cites-comment)',
     ]);
@@ -817,6 +883,7 @@ describe('verifyReplay', () => {
         turnVerdict(2, false),
       ],
     };
+
     expect(verdictDifferences(live, withDiagnostic)).toEqual([]);
     expect(verdictDifferences(live, null)).toEqual(['the replay produced no verdict']);
     expect(verdictDifferences(live, { turns: [turnVerdict(1, true)] })).toEqual([
@@ -838,6 +905,7 @@ describe('verifyReplay', () => {
         groundedAnswer: true,
       },
     };
+
     // Same per-turn verdicts, different headline: this is what the replay path used to ignore.
     expect(
       verdictDifferences(live, {
@@ -860,6 +928,7 @@ describe('verifyReplay', () => {
       Effect.gen(function* () {
         yield* writeBundle(dir, recording(), BARE);
         const bundle = yield* readBundle(dir, ROW_ID);
+
         yield* verifyReplay(bundle, exact);
         return yield* Effect.flip(
           verifyReplay(bundle, {
@@ -869,6 +938,7 @@ describe('verifyReplay', () => {
         );
       })
     );
+
     expect(error.issues).toEqual([
       { channel: 'judge', kind: 'unused', turn: 'judge/verdict.json#0' },
       { channel: 'judge', kind: 'unmatched', turn: 'POST /v1/messages (judge)' },

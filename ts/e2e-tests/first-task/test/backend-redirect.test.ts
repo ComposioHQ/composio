@@ -54,6 +54,7 @@ const get = (path: string, layer: Layer.Layer<HttpClient.HttpClient>, keyed: boo
       const response = yield* client.execute(
         keyed ? request.pipe(HttpClientRequest.setHeader('x-api-key', KEY)) : request
       );
+
       return { status: response.status, body: yield* response.text };
     }).pipe(
       Effect.catch(error => Effect.succeed({ refused: error.message })),
@@ -64,12 +65,14 @@ const get = (path: string, layer: Layer.Layer<HttpClient.HttpClient>, keyed: boo
 describe('redirects and credentials', () => {
   test('the plain fetch client is the hazard: it forwards the key to the other origin', async () => {
     const answer = await get('/plain', FetchHttpClient.layer, true);
+
     expect(answer).toMatchObject({ status: 200 });
     expect(seen.find(request => request.path === '/plain')?.key).toBe(KEY);
   });
 
   test('the live client fails a redirected request that carries a credential', async () => {
     const answer = await get('/live-keyed', LiveHttpClient, true);
+
     expect(answer).toHaveProperty('refused');
     expect(JSON.stringify(answer)).toContain(
       'a request that carries a credential is not redirected'
@@ -80,6 +83,7 @@ describe('redirects and credentials', () => {
 
   test('the live client still follows a redirect for a request without a credential', async () => {
     const answer = await get('/live-keyless', LiveHttpClient, false);
+
     expect(answer).toEqual({ status: 200, body: '{"at":"elsewhere"}' });
     expect(seen.find(request => request.path === '/live-keyless')?.key).toBeNull();
   });
@@ -90,6 +94,7 @@ describe('redirects and credentials', () => {
       ['/replay-keyless', false],
     ] as const) {
       const answer = await get(path, LoopbackOnlyHttpClient, keyed);
+
       expect(JSON.stringify(answer)).toContain('replay follows no redirect');
       expect(seen.some(request => request.path === path)).toBe(false);
     }
@@ -99,6 +104,7 @@ describe('redirects and credentials', () => {
     const answer = await Effect.runPromise(
       Effect.gen(function* () {
         const client = yield* HttpClient.HttpClient;
+
         return yield* client.execute(HttpClientRequest.get('https://example.invalid/x'));
       }).pipe(
         Effect.map(response => String(response.status)),
@@ -106,13 +112,16 @@ describe('redirects and credentials', () => {
         Effect.provide(LoopbackOnlyHttpClient)
       )
     );
+
     expect(answer).toContain('replay refuses every host but the loopback interface');
   });
 
   test('every credential header binds a request, and a request without one is not bound', () => {
     const base = HttpClientRequest.get('http://127.0.0.1/x');
+
     expect(carriesCredential(base)).toBe(false);
     expect(carriesCredential(base.pipe(HttpClientRequest.setHeader('accept', '*/*')))).toBe(false);
+
     for (const name of ['x-api-key', 'authorization', 'x-goog-api-key', 'cookie']) {
       expect(carriesCredential(base.pipe(HttpClientRequest.setHeader(name, 'v')))).toBe(true);
     }
@@ -122,6 +131,7 @@ describe('redirects and credentials', () => {
     const answer = await Effect.runPromise(
       Effect.gen(function* () {
         const client = credentialBound(yield* HttpClient.HttpClient);
+
         return yield* client.execute(
           HttpClientRequest.get(`http://127.0.0.1:${redirecting.port}/wrapped`).pipe(
             HttpClientRequest.setHeader('authorization', `Bearer ${KEY}`)
@@ -133,6 +143,7 @@ describe('redirects and credentials', () => {
         Effect.provide(FetchHttpClient.layer)
       )
     );
+
     expect(answer).toContain('is not redirected');
     expect(seen.some(request => request.path === '/wrapped')).toBe(false);
   });
@@ -140,6 +151,7 @@ describe('redirects and credentials', () => {
 
 describe('the project key waits for the origin proof', () => {
   const origin = new URL(firstTaskConfig.environment.composioBaseUrl).origin;
+
   /** Endpoints built without a proof, as the examples build theirs, behind a canned origin. */
   const keyThrough = (status: number, headers: Record<string, string> = {}) => {
     const probes: Array<{ url: string; keyed: boolean }> = [];
@@ -155,11 +167,13 @@ describe('the project key waits for the origin proof', () => {
       ),
       Layer.provide(Layer.succeed(HttpClient.HttpClient, client))
     );
+
     return Effect.runPromise(
       Effect.gen(function* () {
         const endpoints = yield* Endpoints;
         const first = yield* Effect.result(endpoints.composioProjectKey);
         const second = yield* Effect.result(endpoints.composioProjectKey);
+
         return { first, second, probes };
       }).pipe(Effect.provide(layer))
     );
@@ -167,6 +181,7 @@ describe('the project key waits for the origin proof', () => {
 
   test('an origin that answers a keyless request itself gets the key, after one probe', async () => {
     const { first, second, probes } = await keyThrough(401);
+
     expect(first).toMatchObject({ _tag: 'Success', success: KEY });
     expect(second).toMatchObject({ _tag: 'Success', success: KEY });
     expect(probes).toHaveLength(1);
@@ -176,8 +191,11 @@ describe('the project key waits for the origin proof', () => {
 
   test('an origin that redirects the keyless probe never gets the key', async () => {
     const { first, probes } = await keyThrough(307, { location: 'https://elsewhere.example/' });
+
     expect(first._tag).toBe('Failure');
+
     if (first._tag !== 'Failure') return;
+
     expect(first.failure.message).toContain('the Composio origin is not proven');
     expect(first.failure.message).not.toContain(KEY);
     expect(probes.every(probe => !probe.keyed)).toBe(true);

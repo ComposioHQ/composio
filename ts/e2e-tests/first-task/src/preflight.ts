@@ -220,6 +220,7 @@ const request = (
     const body = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(
       text
     ).pipe(Effect.orElseSucceed((): unknown => text));
+
     return { status: response.status, body };
   }).pipe(
     Effect.timeoutOrElse({
@@ -278,11 +279,13 @@ const ExecuteBody = Schema.Struct({
 
 const projectKey = Effect.gen(function* () {
   const endpoints = yield* Endpoints;
+
   return yield* endpoints.composioProjectKey.pipe(Effect.mapError(error => error.message));
 });
 
 const accountCount = (body: unknown): number | null => {
   const list = read(AccountList, body);
+
   return list === null ? null : (list.total_items ?? list.items?.length ?? null);
 };
 
@@ -298,8 +301,11 @@ export const checkRepo: Effect.Effect<
     cwd: packageRoot,
     timeout: '20 seconds',
   }).pipe(Effect.result);
+
   if (Result.isFailure(completed)) return failed(completed.failure.message);
+
   const sha = completed.success.stdout.trim();
+
   return completed.success.exitCode === 0 && /^[0-9a-f]{40}$/.test(sha)
     ? ok(sha, { sha })
     : failed(`git rev-parse HEAD exited ${completed.success.exitCode}`);
@@ -322,9 +328,13 @@ const checkEnvironment: Effect.Effect<Checked<EnvironmentData>, never, Services>
       freshUserId: userId,
       freshUserConnectedAccounts: null,
     };
+
     if (!proof.proven) return failed(proof.detail, base);
+
     const key = yield* Effect.result(projectKey);
+
     if (Result.isFailure(key)) return failed(key.failure, base);
+
     const [credentials, project, user] = yield* Effect.all(
       [
         composioGet('/api/v3/internal/sdk/realtime/credentials', key.success),
@@ -350,6 +360,7 @@ const checkEnvironment: Effect.Effect<Checked<EnvironmentData>, never, Services>
       freshUserConnectedAccounts:
         user !== undefined && Result.isSuccess(user) ? accountCount(user.success.body) : null,
     };
+
     if (!authenticates) {
       const status =
         project !== undefined && Result.isSuccess(project)
@@ -357,19 +368,24 @@ const checkEnvironment: Effect.Effect<Checked<EnvironmentData>, never, Services>
           : project !== undefined && Result.isFailure(project)
             ? project.failure
             : 'no answer';
+
       return failed(
         `${firstTaskConfig.environment.projectKeyEnv} does not authenticate against ${proof.origin}: ${status}`,
         data
       );
     }
+
     const summary = `${proof.origin} answers HTTP ${proof.status} without a key; the project key authenticates (project ${projectId ?? 'unknown'}); ${data.projectConnectedAccounts ?? '?'} connected account(s) in the project, ${data.freshUserConnectedAccounts ?? '?'} for a fresh user`;
+
     return data.freshUserConnectedAccounts === 0 ? ok(summary, data) : failed(summary, data);
   }
 );
 
 const checkCatalog: Effect.Effect<Checked<CatalogData>, never, Services> = Effect.gen(function* () {
   const key = yield* Effect.result(projectKey);
+
   if (Result.isFailure(key)) return failed<CatalogData>(key.failure);
+
   const toolkits = yield* Effect.forEach(
     REQUIRED_TOOLKITS,
     slug =>
@@ -380,6 +396,7 @@ const checkCatalog: Effect.Effect<Checked<CatalogData>, never, Services> = Effec
             ...(body?.auth_config_details ?? []).flatMap(detail => detail.mode ?? []),
             ...(body?.composio_managed_auth_schemes ?? []),
           ];
+
           return {
             slug,
             found: body !== null,
@@ -397,6 +414,7 @@ const checkCatalog: Effect.Effect<Checked<CatalogData>, never, Services> = Effec
       composioGet(`/api/v3.1/tools/${slug}`, key.success).pipe(
         Effect.map(answer => {
           const body = answer.status === 200 ? read(ToolBody, answer.body) : null;
+
           return {
             slug,
             toolkit,
@@ -439,6 +457,7 @@ const checkCatalog: Effect.Effect<Checked<CatalogData>, never, Services> = Effec
           : [`tool ${tool.slug} is not no_auth`]
     ),
   ];
+
   return problems.length === 0
     ? ok(
         `${toolkits.length} no-auth toolkits and ${tools.length} no_auth tools present; input schemas ${data.inputSchemasDigest}`,
@@ -465,13 +484,16 @@ const PASSAGE_LIMIT = 900;
 /** The paragraph of `text` around the first match, short enough to store and to read. */
 const passageAround = (text: string, pattern: RegExp): string | null => {
   const match = pattern.exec(text);
+
   if (match === null) return null;
+
   // A requirement is often a list under a lead-in line, so the paragraph before is kept too.
   const paragraph = text.lastIndexOf('\n\n', match.index);
   const before = paragraph <= 0 ? -1 : text.lastIndexOf('\n\n', paragraph - 1);
   const start = Math.max(0, before + 2, match.index - PASSAGE_LIMIT / 2);
   const paragraphEnd = text.indexOf('\n\n', match.index + match[0].length);
   const end = Math.min(paragraphEnd === -1 ? text.length : paragraphEnd, start + PASSAGE_LIMIT);
+
   return text.slice(start, end).trim();
 };
 
@@ -509,14 +531,17 @@ const readOfficialPage = (
     const answer = asMarkdown
       ? markdown
       : yield* Effect.result(request(HttpClientRequest.get(page.url)));
+
     if (Result.isFailure(answer)) {
       return { id: page.id, url: page.url, status: null, found: false, passage: '' };
     }
+
     const body = typeof answer.success.body === 'string' ? answer.success.body : '';
     const passage =
       answer.success.status === 200
         ? passageAround(asMarkdown ? body : body.replace(/<[^>]*>/g, ' '), page.states)
         : null;
+
     return {
       id: page.id,
       url: page.url,
@@ -556,12 +581,14 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     .join(', ');
   const directOk = independent.passages.every(passage => passage.found);
   const key = yield* Effect.result(projectKey);
+
   if (Result.isFailure(key)) {
     return failed<Reference>(
       `read directly from the official pages: ${direct}; not asked through the docs tools: ${key.failure}`,
       { fetchedAt: independent.fetchedAt, passages: [], independent }
     );
   }
+
   const userId = freshUserId(now);
   const query = 'Workers custom domain requires an active zone on Cloudflare nameservers';
   const [search, guide] = yield* Effect.all(
@@ -571,17 +598,19 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     ].map(Effect.result),
     { concurrency: 2 }
   );
+
   const dataOf = (answer: Result.Result<Answer, string> | undefined): unknown =>
     answer !== undefined && Result.isSuccess(answer) && answer.success.status === 200
       ? read(ExecuteBody, answer.success.body)?.data
       : undefined;
+
   const results = read(SearchResults, dataOf(search))?.results ?? [];
   const guideText = read(GuideData, dataOf(guide))?.data ?? '';
-
   const customDomains = results
     .filter(result => (result.url ?? '').includes(CUSTOM_DOMAINS_PATH))
     .flatMap(result => {
       const passage = passageAround(result.text ?? '', /active (?:Cloudflare )?zone|\bzone\b/i);
+
       return passage === null ? [] : [{ url: result.url ?? '', passage }];
     })[0];
   const guideNameservers = passageAround(guideText, /nameserver/i);
@@ -589,13 +618,13 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     .filter(result => (result.url ?? '').includes(MIGRATION_GUIDE_PATH))
     .flatMap(result => {
       const passage = passageAround(result.text ?? '', /nameserver/i);
+
       return passage === null ? [] : [{ url: result.url ?? '', passage }];
     })[0];
   const guideUrl =
     /https:\/\/developers\.cloudflare\.com\/[^\s)\]"']*migrate-from-pages\/?/.exec(
       guideText
     )?.[0] ?? `https://developers.cloudflare.com/workers/static-assets${MIGRATION_GUIDE_PATH}/`;
-
   const reference: Reference = {
     fetchedAt: new Date(now).toISOString(),
     independent,
@@ -619,22 +648,27 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
       },
     ],
   };
+
   const describe = (answer: Result.Result<Answer, string> | undefined, slug: string): string =>
     answer === undefined
       ? `${slug}: not asked`
       : Result.isFailure(answer)
         ? answer.failure
         : `${slug}: HTTP ${answer.success.status}`;
+
   const missing = reference.passages.filter(passage => !passage.found).map(passage => passage.id);
   const detail = `read directly from the official pages: ${direct}; ${describe(search, DOCS_SEARCH_TOOL)} (${results.length} results); ${describe(guide, DOCS_GUIDE_TOOL)} (${guideText.length} chars)${
     missing.length === 0 ? '' : `; not found in what the tools returned: ${missing.join(', ')}`
   }`;
+
   return missing.length === 0 && directOk ? ok(detail, reference) : failed(detail, reference);
 });
 
 const checkCredentials: Effect.Effect<Checked<ReadonlyArray<CredentialData>>> = Effect.sync(() => {
   const { projectKeyEnv, userKeyEnv } = firstTaskConfig.environment;
+
   const present = (name: string): boolean => (process.env[name] ?? '') !== '';
+
   const providers = Object.entries(firstTaskConfig.providers).map(([provider, config]) => ({
     name: config.credentialEnv,
     purpose: `${provider} models`,
@@ -653,12 +687,14 @@ const checkCredentials: Effect.Effect<Checked<ReadonlyArray<CredentialData>>> = 
   // A credential the scanner can never replace is a silent gap in every scan this run does, so
   // it fails here by name, where the operator can shorten nothing and rotate it.
   const unscannable = unscannableCredentials(process.env);
+
   if (unscannable.length > 0) {
     return failed(
       `too short to scrub, so no scan protects them: ${unscannable.join(', ')} (min ${MIN_CREDENTIAL_LENGTH} characters)`,
       data
     );
   }
+
   return absent.length === 0
     ? ok(`all ${data.length} present`, data)
     : failed(`absent: ${absent.join(', ')}`, data);
@@ -681,6 +717,7 @@ const checkModel = (
       requestedId: model.requestedId,
       catalogId: model.catalogId,
     };
+
     if (Result.isFailure(catalog)) {
       return {
         ...base,
@@ -691,7 +728,9 @@ const checkModel = (
         block: blockFromModelFailure(catalog.failure, `the ${model.provider} catalog`),
       };
     }
+
     const resolution = resolveAgainst(model, catalog.success);
+
     if (model.catalogId === null) {
       return {
         ...base,
@@ -706,6 +745,7 @@ const checkModel = (
         },
       };
     }
+
     if (!resolution.advertised) {
       return {
         ...base,
@@ -720,9 +760,11 @@ const checkModel = (
         },
       };
     }
+
     const probed = yield* probeToolCalling(model, {
       timeout: `${firstTaskConfig.budget.probeTimeoutSeconds} seconds`,
     }).pipe(Effect.result);
+
     if (Result.isFailure(probed)) {
       return {
         ...base,
@@ -733,7 +775,9 @@ const checkModel = (
         block: blockFromModelFailure(probed.failure, 'the preflight probe'),
       };
     }
+
     const probe = probed.success;
+
     return {
       ...base,
       advertised: true,
@@ -782,6 +826,7 @@ const checkModels = (
       models,
       model => {
         const catalog = catalogs.find(([provider]) => provider === model.provider)?.[1];
+
         return catalog === undefined
           ? Effect.die(new Error('no catalog'))
           : checkModel(model, catalog);
@@ -789,6 +834,7 @@ const checkModels = (
       { concurrency: 6 }
     );
     const blocked = checks.filter(check => check.block !== null);
+
     return blocked.length === 0
       ? ok(`${checks.length} model(s) listed and calling tools as themselves`, checks)
       : failed(
@@ -811,6 +857,7 @@ const checkSdkVersions: Effect.Effect<
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repoRoot = path.resolve(packageRoot, '..', '..', '..');
+
   const latestOf = (registry: 'npm' | 'pypi', name: string) =>
     (registry === 'npm'
       ? request(HttpClientRequest.get(`https://registry.npmjs.org/${name}/latest`)).pipe(
@@ -820,6 +867,7 @@ const checkSdkVersions: Effect.Effect<
           Effect.map(answer => read(PypiInfo, answer.body)?.info.version ?? null)
         )
     ).pipe(Effect.orElseSucceed(() => null));
+
   const tsCheckout = yield* fs
     .readFileString(path.join(repoRoot, 'ts', 'packages', 'core', 'package.json'))
     .pipe(
@@ -843,6 +891,7 @@ const checkSdkVersions: Effect.Effect<
             ? artifact.version
             : `checkout ${artifact.path}${label._tag === 'Some' ? ` (${label.value.version})` : ''}`;
         const latestPublished = yield* latestOf(registry, artifact.package);
+
         return {
           entryPoint: entryPoint.id,
           artifact: artifact.kind,
@@ -866,6 +915,7 @@ const checkSdkVersions: Effect.Effect<
         `${entry.entryPoint}: ${entry.package} ${entry.configured}, latest ${entry.latestPublished ?? 'unknown'}, checkout ${entry.checkout ?? 'unknown'}`
     )
     .join('; ');
+
   return behind.length === 0 && unknown.length === 0 ? ok(summary, data) : failed(summary, data);
 });
 
@@ -927,6 +977,7 @@ const checkCliRelease: Effect.Effect<Checked<CliReleaseData>, never, Services> =
             ]),
       ...(checksumLine === null ? [`${configuredTag} publishes no checksum for ${archive}`] : []),
     ];
+
     return problems.length === 0
       ? ok(`${configuredTag} is the latest stable release; ${checksumLine}`, data)
       : failed(problems.join('; '), data);
@@ -963,6 +1014,7 @@ export const githubApiQuota: Effect.Effect<GithubApiQuota | null, never, HttpCli
   ).pipe(
     Effect.map(answer => {
       const core = answer.status === 200 ? read(RateLimit, answer.body)?.resources.core : null;
+
       return core == null
         ? null
         : {
@@ -986,6 +1038,7 @@ const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, ne
       pairs,
       pair => {
         const host = firstTaskConfig.hosts.find(candidate => candidate.id === pair.host);
+
         return host === undefined
           ? Effect.die(new Error(`no host ${pair.host}`))
           : preflightHost(host, pair.condition, { allowMise: scope.allowMise ?? false });
@@ -1041,6 +1094,7 @@ const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, ne
             ]
       )
       .join('; ');
+
     return hosts.every(host => host.blocked.length === 0) &&
       plugins.every(plugin => plugin.head !== null) &&
       !githubSpent
@@ -1073,6 +1127,7 @@ export const runPreflight = (
 ): Effect.Effect<PreflightReport, never, Services> =>
   Effect.gen(function* () {
     const wanted = (id: CheckId): boolean => scope.checks?.includes(id) ?? id !== 'hosts';
+
     const generatedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const report = yield* Effect.all(
       {
@@ -1088,6 +1143,7 @@ export const runPreflight = (
       },
       { concurrency: 'unbounded' }
     );
+
     return {
       generatedAt,
       scope: scope.checks === undefined ? 'full' : 'run',
@@ -1113,6 +1169,7 @@ export const writePreflight = (
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const file = path.join(directory, PREFLIGHT_FILE);
+
     // Check details quote upstream answers and local paths, so the report is scrubbed and
     // scanned like every other file the suite writes.
     yield* scrubbedWrite(file, { json: report });
@@ -1156,8 +1213,10 @@ export const gateFor = (
   caseOf: (caseId: string) => GateCase | undefined
 ): ((variant: PlannedVariant) => BlockInfo | null) => {
   const quota = report.hosts.data?.githubApi ?? null;
+
   let githubAllowance =
     quota === null ? Number.POSITIVE_INFINITY : Math.max(0, quota.remaining - GITHUB_API_MARGIN);
+
   const gate = (variant: PlannedVariant): BlockInfo | null => {
     const kase = caseOf(variant.case.id);
     const needsBackend = variant.surface.kind !== 'host' || variant.case.composioLogin !== 'absent';
@@ -1169,6 +1228,7 @@ export const gateFor = (
           credential =>
             credential.name === firstTaskConfig.environment.projectKeyEnv && !credential.present
         ) ?? false;
+
       if (data === null || !data.originAnswersWithoutKey || !data.projectKeyAuthenticates) {
         return {
           reason:
@@ -1179,6 +1239,7 @@ export const gateFor = (
           evidence: `preflight environment check at ${report.generatedAt}`,
         };
       }
+
       if (variant.surface.kind === 'sdk' && data.freshUserConnectedAccounts !== 0) {
         return {
           reason: 'environment-unreachable',
@@ -1210,6 +1271,7 @@ export const gateFor = (
           )
           .map(tool => `tool ${tool.slug}`),
       ];
+
       if (missing.length > 0) {
         return {
           reason: 'tool-catalog-missing',
@@ -1223,16 +1285,21 @@ export const gateFor = (
     // its expectations are out of date, and every model would read as failing.
     if (kase?.reference === true) {
       const change = referenceChange(report.reference.data ?? undefined);
+
       if (change !== null) return { reason: 'reference-changed', ...change };
     }
 
     const models = report.models.data ?? [];
+
     if (variant.model !== null) {
       const check = models.find(model => model.label === variant.model?.label);
+
       if (check !== undefined && check.block !== null) return check.block;
     }
+
     if (kase?.usesJudge === true) {
       const judge = models.find(model => model.label === firstTaskConfig.judge.model);
+
       if (judge !== undefined && judge.block !== null) {
         return { ...judge.block, detail: `judge ${judge.label}: ${judge.block.detail}` };
       }
@@ -1244,11 +1311,14 @@ export const gateFor = (
         candidate => candidate.host === surface.host && candidate.condition === surface.condition
       );
       const reasons = (host?.blocked ?? []).filter(
-        reason => !(reason === 'composio-user-key-missing' && variant.case.composioLogin === 'absent')
+        reason =>
+          !(reason === 'composio-user-key-missing' && variant.case.composioLogin === 'absent')
       );
       const first = reasons[0];
+
       if (host !== undefined && first !== undefined) {
         const { userKeyEnv, projectKeyEnv } = firstTaskConfig.environment;
+
         return first === 'composio-user-key-missing'
           ? {
               reason: 'missing-credential',
@@ -1261,7 +1331,9 @@ export const gateFor = (
               evidence: `installed: ${host.installed}, version ${host.version ?? 'unknown'}; unattended: ${host.canRunUnattended.detail}; plugin: ${host.pluginDetail}`,
             };
       }
+
       const hostModel = host?.models.find(model => model.label === variant.model?.label);
+
       if (hostModel !== undefined && hostModel.resolvable === false) {
         return {
           reason: 'model-unavailable',
@@ -1269,6 +1341,7 @@ export const gateFor = (
           evidence: `requested ID ${hostModel.requestedId ?? 'none'}`,
         };
       }
+
       if (quota !== null && spendsGithubApi(surface.host, surface.condition)) {
         if (githubAllowance <= 0) {
           return {
@@ -1277,11 +1350,14 @@ export const gateFor = (
             evidence: `GET api.github.com/rate_limit at ${report.generatedAt}: ${quota.remaining} of ${quota.limit} left, ${GITHUB_API_MARGIN} kept back, the rest given to earlier variants of this batch`,
           };
         }
+
         githubAllowance -= 1;
       }
     }
+
     return null;
   };
+
   return gate;
 };
 

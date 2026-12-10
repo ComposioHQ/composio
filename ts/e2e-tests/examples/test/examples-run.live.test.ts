@@ -30,6 +30,7 @@ const runPlans = (plans: ReadonlyArray<RunPlan>): Promise<ReadonlyArray<Row>> =>
         loaded,
         plans.map(plan => plan.id)
       );
+
       return rows;
     }).pipe(
       Effect.provide(EndpointsFromEnv),
@@ -44,6 +45,7 @@ const report = (row: Row): string => {
     item =>
       `    ${item.passed ? 'ok  ' : item.diagnostic === true ? 'note' : 'FAIL'} ${item.id}: ${item.evidence.slice(0, 300)}`
   );
+
   return [
     `${row.status.padEnd(7)} ${row.case.id} (${row.artifacts.versions ?? ''})`,
     ...lines,
@@ -69,7 +71,9 @@ describe.skipIf(!present(runTarget.projectKeyEnv))(
       'documented TypeScript and Python examples that need only the project key',
       async () => {
         const rows = await runPlans(documented);
+
         for (const row of rows) console.log(report(row));
+
         expect(rows.map(row => row.case.id).sort()).toEqual(
           documented.map(plan => `example.${plan.id}`).sort()
         );
@@ -77,6 +81,7 @@ describe.skipIf(!present(runTarget.projectKeyEnv))(
           new Set(rows.map(row => (row.surface.kind === 'example' ? row.surface.language : '')))
         ).toEqual(new Set(['typescript', 'python']));
         expect(failures(rows)).toEqual([]);
+
         for (const row of rows) {
           expect(row.status).toBe('passed');
           expect(row.artifacts.effectiveBackend).toBe(firstTaskConfig.environment.composioBaseUrl);
@@ -89,17 +94,20 @@ describe.skipIf(!present(runTarget.projectKeyEnv))(
 
     for (const plan of RUN_PLANS) {
       if (plan.model?.kind !== 'provider-specific') continue;
+
       const provider = plan.model.provider;
       // One execution per example here: the cheapest configured model of its provider.
       const cheapest = variantsOf(plan, runTarget.models)
         .flatMap(variant => (variant === null || variant.price === null ? [] : [variant]))
         .sort((a, b) => (a.price?.input ?? 0) - (b.price?.input ?? 0))[0];
+
       test.skipIf(!present(runTarget.providerKeyEnv(provider)) || cheapest === undefined)(
         `${plan.title}: the model's tool call and the tool result agree with what was printed`,
         async () => {
           const rows = await Effect.runPromise(
             Effect.gen(function* () {
               const loaded = yield* loadSuiteInventory;
+
               return (yield* runSuiteExamples(loaded, [variantId(plan, cheapest ?? null)], {
                 maxCostUsd: 1,
               })).rows;
@@ -109,7 +117,9 @@ describe.skipIf(!present(runTarget.projectKeyEnv))(
               Effect.provide(BunServices.layer)
             )
           );
+
           for (const row of rows) console.log(report(row));
+
           expect(rows).toHaveLength(1);
           expect(failures(rows)).toEqual([]);
           expect(rows[0]?.status).toBe('passed');

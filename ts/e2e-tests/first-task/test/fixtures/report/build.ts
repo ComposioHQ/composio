@@ -120,6 +120,7 @@ export const fixtureRows = (): ReadonlyArray<Row> => {
     trials: 1,
     config: UNRESOLVED_CONFIG,
   }).variants;
+
   const find = (
     variants: ReadonlyArray<PlannedVariant>,
     surface: Surface,
@@ -134,9 +135,12 @@ export const fixtureRows = (): ReadonlyArray<Row> => {
         (candidate.model?.label ?? null) === model &&
         candidate.trial === trial
     );
+
     if (variant === undefined) throw new Error('the plan has no such variant');
+
     return variant;
   };
+
   const typescript: Surface = { kind: 'sdk', entryPoint: 'typescript' };
   const claudePlugin: Surface = { kind: 'host', host: 'claude', condition: 'plugin' };
 
@@ -341,6 +345,7 @@ const write = Effect.gen(function* () {
   const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
   const rowsFile = path.join(here, 'rows.jsonl');
   const rows = fixtureRows();
+
   yield* fs.remove(rowsFile, { force: true });
   yield* Effect.forEach(rows, row => appendRow(rowsFile, row, { credentials: [], home: null }), {
     discard: true,
@@ -353,5 +358,6 @@ if (import.meta.main) {
   const count = await Effect.runPromise(
     write.pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer)))
   );
+
   console.log('wrote ' + count + ' rows and expected.md');
 }

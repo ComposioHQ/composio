@@ -187,11 +187,15 @@ const squeeze = (text: string): string => text.replace(/[\\\s]+/g, '');
  */
 const printsItsOwnLiteral = (code: string, payload: unknown): boolean => {
   const source = squeeze(code);
+
   if (source.length < PASTE_WINDOW) return false;
+
   const output = squeeze(typeof payload === 'string' ? payload : JSON.stringify(payload ?? ''));
+
   for (let start = 0; start + PASTE_WINDOW <= output.length; start += PASTE_WINDOW / 2) {
     if (source.includes(output.slice(start, start + PASTE_WINDOW))) return true;
   }
+
   return false;
 };
 
@@ -211,7 +215,9 @@ const fetchesTheWeb = (code: string): boolean =>
 
 const sandboxFetchesTheWeb = (code: string): boolean => {
   if (!SANDBOX_NETWORK.test(code)) return false;
+
   const urls = urlsIn(code);
+
   return urls.length === 0 || urls.some(url => !isComposioHost(hostOf(url)));
 };
 
@@ -230,19 +236,24 @@ const isHostWriteTool = (name: string): boolean =>
 /** Splits a simple command into words, keeping a quoted argument as one word without its quotes. */
 const shellWords = (command: string): ReadonlyArray<string> => {
   const words: Array<string> = [];
+
   let current = '';
   let started = false;
   let quote: '"' | "'" | null = null;
+
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index] ?? '';
+
     if (quote !== null) {
       if (char === quote) quote = null;
       else if (char === '\\' && quote === '"') {
         current += command[index + 1] ?? '';
         index += 1;
       } else current += char;
+
       continue;
     }
+
     if (char === '"' || char === "'") {
       quote = char;
       started = true;
@@ -252,11 +263,14 @@ const shellWords = (command: string): ReadonlyArray<string> => {
       started = true;
     } else if (/\s/.test(char)) {
       if (started || current !== '') words.push(current);
+
       current = '';
       started = false;
     } else current += char;
   }
+
   if (started || current !== '') words.push(current);
+
   return words;
 };
 
@@ -289,15 +303,20 @@ interface ComposioUse {
 /** What the `composio` invocations of a shell command line do. Nothing else on the line is read. */
 const composioUseOf = (commandLine: string): ComposioUse | null => {
   const commands = composioCommandsIn(commandLine);
+
   if (commands.length === 0) return null;
+
   const slugs = new Set<string>();
+
   let searches = false;
   let links = false;
+
   for (const command of commands) {
     const words = shellWords(command);
     const at = words.findIndex(word => COMPOSIO_SUBCOMMANDS.has(word));
     const subcommand = words[at];
     const rest = at < 0 ? [] : words.slice(at + 1);
+
     if (subcommand === 'execute') {
       for (const [index, word] of rest.entries()) {
         if (SLUG.test(word) && !EXECUTE_VALUE_FLAGS.has(rest[index - 1] ?? '')) slugs.add(word);
@@ -305,6 +324,7 @@ const composioUseOf = (commandLine: string): ComposioUse | null => {
     } else if (subcommand === 'run') {
       for (const match of command.matchAll(RUN_EXECUTE))
         if (match[2] !== undefined) slugs.add(match[2]);
+
       if (/\bsearch\s*\(/.test(command)) searches = true;
     } else if (subcommand === 'search' || subcommand === 'tools') {
       searches = true;
@@ -314,6 +334,7 @@ const composioUseOf = (commandLine: string): ComposioUse | null => {
       slugs.add(PROXY_WRITE);
     }
   }
+
   return { slugs: [...slugs], searches, links };
 };
 
@@ -330,28 +351,38 @@ const batchEntries = (
   depth = 0
 ): ReadonlyArray<typeof BatchEntry.Type> | null => {
   if (depth > 4) return null;
+
   if (Array.isArray(payload)) {
     if (payload.length > 0 && payload.every(isRecord) && payload.some(item => 'response' in item)) {
       return Option.getOrNull(decodeBatchEntries(payload));
     }
+
     return null;
   }
+
   if (!isRecord(payload)) return null;
+
   for (const value of Object.values(payload)) {
     const found = batchEntries(
       typeof value === 'string' ? Option.getOrNull(parseJson(value)) : value,
       depth + 1
     );
+
     if (found !== null) return found;
   }
+
   return null;
 };
 
 const responseSucceeded = (entry: typeof BatchEntry.Type): boolean => {
   if (entry.error !== undefined && entry.error !== null && entry.error !== '') return false;
+
   const response = entry.response;
+
   if (!isRecord(response)) return response !== undefined && response !== null;
+
   if (typeof response.successful === 'boolean') return response.successful;
+
   return response.error === undefined || response.error === null || response.error === '';
 };
 
@@ -398,9 +429,11 @@ const outputFilesOf = (simpleCommand: string): ReadonlyArray<string> => {
   const words = shellWords(simpleCommand);
   const redirected = words.flatMap((word, index) => {
     const target = /^1?>>?(.*)$/.exec(word)?.[1];
+
     return target === undefined ? [] : [target === '' ? (words[index + 1] ?? '') : target];
   });
   const copied = words[0] === 'tee' ? words.slice(1).filter(word => !/^-|^\d?>/.test(word)) : [];
+
   return [...redirected, ...copied].flatMap(plainPath);
 };
 
@@ -410,6 +443,7 @@ const STORED_OUTPUT = /"outputFilePath"\s*:\s*("(?:[^"\\]|\\.)*")/g;
 const storedOutputsIn = (output: string): ReadonlyArray<string> =>
   [...output.matchAll(STORED_OUTPUT)].flatMap(found => {
     const path = Option.getOrNull(parseJson(found[1] ?? ''));
+
     return typeof path === 'string' ? plainPath(path) : [];
   });
 
@@ -420,9 +454,12 @@ const storedOutputsIn = (output: string): ReadonlyArray<string> =>
 const shellStanding = (command: string, output: string, payload: unknown): HostStanding => {
   const line = command.replace(STREAM_COPY, ' ');
   const steps: Array<HostStep> = [];
+
   let pipeline: Array<ShellSegment> = [];
+
   const close = (): void => {
     if (pipeline.length === 0) return;
+
     steps.push({
       composio: pipeline.some(each => composioCommandsIn(each.command).length > 0),
       text: pipeline.map(each => each.command).join(' | '),
@@ -430,13 +467,17 @@ const shellStanding = (command: string, output: string, payload: unknown): HostS
     });
     pipeline = [];
   };
+
   for (const segment of shellSegments(line)) {
     pipeline.push(segment);
+
     if (!segment.piped) close();
   }
+
   close();
   const invocations = composioCommandsIn(line);
   const own = invocations.reduce((rest, each) => rest.replace(each, () => ' '), line);
+
   return {
     steps,
     stored: invocations.length > 0 ? storedOutputsIn(output) : [],
@@ -470,14 +511,18 @@ const shellCalls = (
     kind: classifySlug(slug),
     payload: position === 0 ? base.payload : undefined,
   }));
+
   const own = (slug: string, kind: ToolKind): Draft => ({
     ...shared,
     slug,
     kind,
     payload: calls.length === 0 ? base.payload : undefined,
   });
+
   if (use?.searches === true) calls.push(own('composio search', 'discovery'));
+
   if (use?.links === true) calls.push(own('composio link', 'connection'));
+
   return calls.length > 0 ? calls : [{ ...shared, slug: event.name, kind: 'sandbox' }];
 };
 
@@ -486,6 +531,7 @@ const sandboxStanding = (
   args: JsonObject
 ): Pick<Draft, 'via' | 'mentions' | 'directWebFetch' | 'throughComposio' | 'host'> => {
   const sandbox = readSandboxCode(args);
+
   return {
     via: 'sandbox',
     mentions: sandbox.slugs,
@@ -505,12 +551,15 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
     outcome: event.outcome,
     payload,
   };
+
   if (event.name === 'shell') return shellCalls(event, base);
 
   const sessionTool = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(event.name);
+
   if (!sessionTool) {
     const throughComposio = isComposioHostTool(event.name);
     const own = throughComposio ? '' : stringsIn(event.arguments);
+
     return [
       {
         ...base,
@@ -546,6 +595,7 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
   }
 
   const shape = callShapeOf(event.name, event.arguments);
+
   if (shape.kind !== 'batch') {
     return [
       {
@@ -562,7 +612,9 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
       },
     ];
   }
+
   const entries = event.outcome === 'blocked' ? null : batchEntries(payload);
+
   return shape.calls.map((inner, position) => {
     const kind = classifySlug(inner.slug);
     const entry =
@@ -575,6 +627,7 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
       entries === null
         ? event.outcome === 'executed'
         : entry !== undefined && responseSucceeded(entry);
+
     return {
       ...base,
       slug: inner.slug,
@@ -613,12 +666,14 @@ export const effectiveCalls = (trace: Trace): ReadonlyArray<EffectiveCall> => {
   const drafts = trace.events.flatMap((event, index) =>
     event.type === 'tool' ? callsOfEvent(event, index) : []
   );
+
   let fetched = false;
   let fetchedAt = -1;
   /** Files on the host that hold the output of a `composio` command. */
   const composioFiles = new Set<string>();
   /** Host events already read against those files, with whether they read one. */
   const settled = new Map<number, boolean>();
+
   /**
    * Whether a host call reads a file holding Composio's output. Its own writes are recorded
    * on the way: a file written from Composio's output, or from such a file, holds that output
@@ -626,23 +681,31 @@ export const effectiveCalls = (trace: Trace): ReadonlyArray<EffectiveCall> => {
    */
   const readsComposioFile = (host: HostStanding, eventIndex: number, counts: boolean): boolean => {
     const before = settled.get(eventIndex);
+
     if (before !== undefined) return before;
+
     let read = false;
+
     for (const step of host.steps) {
       const named = [...composioFiles].filter(
         path => !step.writes.includes(path) && namesPath(step.text, path)
       );
       const reads = !step.composio && !host.writesNamed && named.length > 0;
+
       read ||= reads;
+
       for (const path of host.writesNamed ? named : step.writes) {
         if (counts && (step.composio || reads)) composioFiles.add(path);
         else composioFiles.delete(path);
       }
     }
+
     if (counts) for (const path of host.stored) composioFiles.add(path);
+
     settled.set(eventIndex, read);
     return read;
   };
+
   return drafts.map(({ throughComposio, host, ...call }) => {
     // Calls of one event (the slugs of one command) share its standing.
     const earlierFetch = fetched && fetchedAt !== call.eventIndex;
@@ -656,10 +719,12 @@ export const effectiveCalls = (trace: Trace): ReadonlyArray<EffectiveCall> => {
     const sourced =
       host === null || readsComposioFile(host, call.eventIndex, counts) || throughComposio;
     const trusted = call.via === 'session' || (counts && sourced);
+
     if (call.directWebFetch && !fetched) {
       fetched = true;
       fetchedAt = call.eventIndex;
     }
+
     return { ...call, afterDirectFetch, trusted };
   });
 };
@@ -756,29 +821,35 @@ const steersIn = (record: JsonObject, source: EvidenceSource): ReadonlyArray<Con
   const statuses = Array.isArray(record.toolkit_connection_statuses)
     ? record.toolkit_connection_statuses
     : [];
+
   for (const status of statuses) {
     const decoded = Option.getOrNull(decodeConnectionStatus(status));
     const message = decoded?.status_message ?? '';
+
     if (decoded !== null && CONNECT_STEER.test(message)) {
       steers.push({ toolkits: [decoded.toolkit.toLowerCase()], message, source });
     }
   }
+
   const guidance = Array.isArray(record.next_steps_guidance) ? record.next_steps_guidance : [];
   const step = guidance.find(
     (line): line is string => typeof line === 'string' && CONNECT_STEER.test(line)
   );
+
   if (step !== undefined) {
     const offered = (Array.isArray(record.results) ? record.results : []).flatMap(result =>
       isRecord(result) && Array.isArray(result.toolkits)
         ? result.toolkits.filter((toolkit): toolkit is string => typeof toolkit === 'string')
         : []
     );
+
     steers.push({
       toolkits: [...new Set(offered.map(toolkit => toolkit.toLowerCase()))],
       message: step,
       source,
     });
   }
+
   return steers;
 };
 
@@ -805,40 +876,54 @@ const walkChildren = (
   for (const [key, value] of Object.entries(record)) {
     // Algolia repeats every matched field here with highlight markup.
     if (key === '_highlightResult') continue;
+
     if (typeof value === 'string' && !options.strings) continue;
+
     walk(value, source, sink, depth + 1);
   }
 };
 
 const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number): void => {
   if (depth > MAX_DEPTH) return;
+
   if (typeof value === 'string') {
     const whole = parseJson(value);
+
     if (Option.isSome(whole)) {
       if (typeof whole.value !== 'string') walk(whole.value, source, sink, depth + 1);
+
       return;
     }
+
     const embedded = value.includes('{') || value.includes('[') ? embeddedJson(value) : [];
     // `print(result)` in a sandbox variant shows a Python dict, not JSON.
     const printed = value.includes("'") ? embeddedPython(value) : [];
     const structured = [...embedded, ...printed].filter(
       item => typeof item === 'object' && item !== null
     );
+
     for (const item of structured) walk(item, source, sink, depth + 1);
+
     if (value.length >= MIN_DOCUMENT_LENGTH) {
       sink.documents.push({ text: value, urls: urlsIn(value), source });
     }
+
     return;
   }
+
   if (Array.isArray(value)) {
     for (const item of value) walk(item, source, sink, depth + 1);
+
     return;
   }
+
   if (!isRecord(value)) return;
 
   const item = decodeHnItem(value);
+
   if (Option.isSome(item)) {
     const found = item.value;
+
     sink.hnItems.push({
       id: found.id,
       type: found.type,
@@ -855,10 +940,12 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
   }
 
   const hit = decodeHnSearchHit(value);
+
   if (Option.isSome(hit) && /^\d+$/.test(hit.value.objectID)) {
     const found = hit.value;
     const tags = found._tags ?? [];
     const body = found.comment_text ?? found.story_text ?? null;
+
     sink.hnItems.push({
       id: Number(found.objectID),
       type:
@@ -875,6 +962,7 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
   }
 
   const doc = decodeDocResult(value);
+
   if (Option.isSome(doc) && hostOf(doc.value.url) === CLOUDFLARE_DOCS_HOST) {
     sink.passages.push({
       url: doc.value.url,
@@ -895,15 +983,18 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
     fetched?.metadata?.sourceURL ??
     fetched?.metadata?.url ??
     null;
+
   if (body !== null && address !== null && parseUrl(address) !== null) {
     sink.pages.push({ url: address, text: body, source });
     // The body is walked as well: a fetch of a JSON API returns the record as text.
     walkChildren(value, source, sink, depth, { strings: true });
     return;
   }
+
   sink.connectionSteers.push(...steersIn(value, source));
 
   const lei = decodeLeiRecord(value);
+
   if (Option.isSome(lei)) {
     sink.leiRecords.push({
       lei: lei.value.lei,
@@ -914,6 +1005,7 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
   }
 
   const search = decodeSearchEntry(value);
+
   if (Option.isSome(search) && Array.isArray(value.primary_tool_slugs)) {
     sink.searches.push({
       useCase: search.value.use_case ?? null,
@@ -923,6 +1015,7 @@ const walk = (value: unknown, source: EvidenceSource, sink: Sink, depth: number)
       source,
     });
   }
+
   walkChildren(value, source, sink, depth, { strings: true });
 };
 
@@ -935,8 +1028,11 @@ const SOURCE_LINE = /^[ \t]*(?:URL|Source(?: URL)?)[ \t]*:[ \t]*(\S+)[ \t]*$/gim
 
 const urlsInArguments = (value: unknown, depth = 0): ReadonlyArray<string> => {
   if (depth > 4) return [];
+
   if (typeof value === 'string') return parseUrl(value.trim()) === null ? [] : [value.trim()];
+
   if (Array.isArray(value)) return value.flatMap(item => urlsInArguments(item, depth + 1));
+
   return isRecord(value)
     ? Object.values(value).flatMap(item => urlsInArguments(item, depth + 1))
     : [];
@@ -951,12 +1047,15 @@ const pagesOf = (document: TextDocument, args: JsonObject): ReadonlyArray<TextPa
   const marks = [...document.text.matchAll(SOURCE_LINE)].filter(
     mark => parseUrl(mark[1] ?? '') !== null
   );
+
   if (marks.length === 0) {
     const [asked, ...others] = urlsInArguments(args);
+
     return asked !== undefined && others.length === 0
       ? [{ url: asked, text: document.text, source: document.source }]
       : [];
   }
+
   return marks.map((mark, position) => ({
     url: mark[1] ?? '',
     text: document.text.slice(
@@ -981,8 +1080,10 @@ export const extractEvidence = (trace: Trace): Evidence => {
 
   for (const call of calls) {
     if (!call.successful || call.payload === undefined) continue;
+
     const documentsBefore = sink.documents.length;
     const pagesBefore = sink.pages.length;
+
     walk(
       call.payload,
       {
@@ -995,17 +1096,22 @@ export const extractEvidence = (trace: Trace): Evidence => {
       sink,
       0
     );
+
     for (const document of sink.documents.slice(documentsBefore)) {
       const pages = pagesOf(document, call.arguments);
+
       sink.pages.push(...pages);
+
       // A docs tool that returns a page as plain text is a passage of the page it links to.
       if (pages.length === 0 && document.source.tool.toUpperCase().startsWith('CLOUDFLARE_DOCS')) {
         const url = documentUrl(document);
+
         if (url !== null) {
           sink.passages.push({ url, title: null, text: document.text, source: document.source });
         }
       }
     }
+
     // Any public Composio tool may return the official page as rendered text.
     for (const page of sink.pages.slice(pagesBefore)) {
       if (hostOf(page.url) === CLOUDFLARE_DOCS_HOST) {

@@ -70,7 +70,9 @@ export const assertJourneyDataClean = (
   options: JourneyPersistenceScanOptions = {}
 ): void => {
   const findings = journeyDataFindings(text, options);
+
   if (findings.length === 0) return;
+
   const details = findings
     .slice(0, 3)
     .map(
@@ -78,6 +80,7 @@ export const assertJourneyDataClean = (
         `${finding.rule}${finding.source === null ? '' : ` at ${finding.source}:${finding.line}:${finding.column}`}`
     )
     .join('; ');
+
   throw new Error(`Refusing to write: credential or personal data detected (${details}).`);
 };
 
@@ -128,24 +131,30 @@ export const prepareEvalOutput = (
     ],
     allow: PERSISTENCE_ALLOW,
   };
+
   let log: string | null = null;
+
   if (details !== undefined) {
     try {
       const text = JSON.stringify({ ...run, ...details }, null, 2).replaceAll(
         options.proxyToken,
         '<proxy-token>'
       );
+
       if (scanFindings(text, scanOptions).length === 0) log = text;
     } catch {
       // Full event logs are optional, including when a driver returns unserializable data.
     }
   }
+
   const clean = (text: string) => scrub(text, scanOptions);
+
   const cleanCheck = (check: RunRecord['checks'][number]) => ({
     ...check,
     name: clean(check.name),
     ...(check.seen === undefined ? {} : { seen: clean(check.seen).slice(0, 500) }),
   });
+
   const record = {
     ...run,
     checks: run.checks.map(cleanCheck),
@@ -154,6 +163,7 @@ export const prepareEvalOutput = (
     stop: clean(run.stop),
     ...(run.error === undefined ? {} : { error: clean(run.error).slice(0, 1000) }),
   };
+
   return { record, log };
 };
 

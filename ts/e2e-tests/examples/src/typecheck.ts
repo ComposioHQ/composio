@@ -64,8 +64,11 @@ const isProgram = (entry: Entry): boolean =>
 /** Programs keep their repository path, so their relative imports resolve; fences get one file each. */
 const fileOf = (entry: Entry): string => {
   const first = entry.locations[0];
+
   if (isProgram(entry) && first !== undefined) return `programs/${first.path}`;
+
   if (runtimeOf(entry) === 'python') return `snippets/${entry.id.replaceAll('-', '_')}.py`;
+
   return `snippets/${entry.id}.${entry.language === 'tsx' || entry.language === 'jsx' ? 'tsx' : 'ts'}`;
 };
 
@@ -78,6 +81,7 @@ export const typecheckTargets = (
   inventory.entries.filter(isTypechecked).map(entry => {
     const runtime = runtimeOf(entry);
     const sdk = runtime === 'python' ? target.python : target.typescript;
+
     return {
       entry,
       runtime,
@@ -88,6 +92,7 @@ export const typecheckTargets = (
 
 const sourceOf = (entry: Entry): string => {
   const first = entry.locations[0];
+
   return first === undefined ? entry.id : `${first.path}:${first.line}`;
 };
 
@@ -96,6 +101,7 @@ const reproduceOf = (item: Target, target: WorkspaceTarget): string => {
   const pinned =
     sdk === null ? '' : `${sdk.package}${item.runtime === 'python' ? '==' : '@'}${sdk.version}`;
   const packages = [pinned, ...item.packages].filter(name => name !== '').join(' ');
+
   return item.runtime === 'python'
     ? `save the block at ${sourceOf(item.entry)} as snippet.py; uv venv --python ${target.pythonVersion} && ` +
         `uv pip install ${packages} mypy && .venv/bin/python -m mypy --ignore-missing-imports snippet.py`
@@ -127,16 +133,22 @@ export const errorsByFile = (
   files: ReadonlyArray<string>
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
   const byFile = new Map<string, Array<string>>();
+
   for (const line of output.split('\n')) {
     if (!/\berror\b/.test(line)) continue;
+
     const file = files.find(
       candidate => line.startsWith(`${candidate}(`) || line.startsWith(`${candidate}:`)
     );
+
     if (file === undefined) continue;
+
     const list = byFile.get(file) ?? [];
+
     list.push(line.slice(file.length).replace(/^[(:]/, match => (match === '(' ? '(' : 'line ')));
     byFile.set(file, list);
   }
+
   return byFile;
 };
 
@@ -171,17 +183,23 @@ const checkGroup = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const lead = group[0];
+
     if (lead === undefined) return [];
+
     const { target } = options;
+
     const all = (failedCheck: StaticResult['failedCheck'], detail: string) =>
       group.map(item => resultOf(item, target, failedCheck, detail));
+
     const prepared = yield* Effect.result(
       workspace(
         { id: 'published-typecheck', runtime: lead.runtime, packages: lead.packages },
         options
       )
     );
+
     if (Result.isFailure(prepared)) return all('install', tail(prepared.failure.message, 500));
+
     const space = prepared.success;
     const versions = Object.entries(space.versions)
       .map(([name, version]) => `${name}@${version}`)
@@ -199,18 +217,23 @@ const checkGroup = (
     const layout = Effect.gen(function* () {
       yield* fs.remove(directory, { recursive: true, force: true });
       const staged = new Map<string, string>();
+
       for (const { block } of siblings) {
         staged.set(path.join(directory, 'programs', block.path), block.code);
       }
+
       for (const item of group) {
         staged.set(path.join(directory, item.file), item.entry.code);
       }
+
       for (const parent of new Set(Array.from(staged.keys(), file => path.dirname(file)))) {
         yield* fs.makeDirectory(parent, { recursive: true });
       }
+
       for (const [file, code] of staged) {
         yield* fs.writeFileString(file, code);
       }
+
       if (lead.runtime === 'typescript') {
         yield* fs.writeFileString(
           path.join(directory, 'tsconfig.json'),
@@ -236,8 +259,10 @@ const checkGroup = (
       }
     });
     const laidOut = yield* Effect.result(layout);
+
     if (Result.isFailure(laidOut))
       return all('install', `cannot write the snippets: ${laidOut.failure.message}`);
+
     const tool = (command: string, args: ReadonlyArray<string>) =>
       run({
         command,
@@ -250,14 +275,19 @@ const checkGroup = (
     if (lead.runtime === 'typescript') {
       const tsc = path.resolve(import.meta.dirname, '../node_modules/.bin/tsc');
       const typed = yield* tool(tsc, ['-p', 'tsconfig.json', '--pretty', 'false']);
+
       if (Result.isFailure(typed)) return all('tsc', typed.failure.message);
+
       const errors = errorsByFile(typed.success.stdout, files);
+
       // An error tsc attributes to no snippet (a bad tsconfig, a missing type root) fails them all.
       if (typed.success.exitCode !== 0 && errors.size === 0) {
         return all('tsc', tail(typed.success.stdout || typed.success.stderr, 500));
       }
+
       return group.map(item => {
         const found = errors.get(item.file);
+
         return found === undefined
           ? resultOf(item, target, null, versions)
           : resultOf(item, target, 'tsc', firstErrors(found));
@@ -269,12 +299,14 @@ const checkGroup = (
     const syntax = Result.isSuccess(compiled)
       ? Schema.decodeUnknownOption(CompileFailures)(compiled.success.stdout.trim())
       : null;
+
     if (syntax === null || syntax._tag === 'None') {
       return all(
         'py_compile',
         Result.isFailure(compiled) ? compiled.failure.message : tail(compiled.success.stderr, 500)
       );
     }
+
     // mypy stops at the first file it cannot parse, so only files that compile are passed on.
     const parsed = files.filter(file => syntax.value[file] === undefined);
     const typed =
@@ -293,7 +325,9 @@ const checkGroup = (
             '--no-color-output',
             ...parsed,
           ]);
+
     if (typed !== null && Result.isFailure(typed)) return all('mypy', typed.failure.message);
+
     const errors =
       typed === null
         ? new Map<string, ReadonlyArray<string>>()
@@ -302,11 +336,16 @@ const checkGroup = (
       typed !== null && typed.success.exitCode !== 0 && errors.size === 0
         ? tail(typed.success.stdout || typed.success.stderr, 500)
         : null;
+
     return group.map(item => {
       const broken = syntax.value[item.file];
+
       if (broken !== undefined) return resultOf(item, target, 'py_compile', broken);
+
       if (unattributed !== null) return resultOf(item, target, 'mypy', unattributed);
+
       const found = errors.get(item.file);
+
       return found === undefined
         ? resultOf(item, target, null, versions)
         : resultOf(item, target, 'mypy', firstErrors(found));
@@ -321,16 +360,20 @@ export const typecheckPublished = (
   Effect.gen(function* () {
     const stdlib = yield* pythonStdlib(options.target);
     const groups = new Map<string, Array<Target>>();
+
     for (const item of typecheckTargets(inventory, options.target, stdlib)) {
       const key = `${item.runtime}:${item.packages.join(',')}`;
       const list = groups.get(key) ?? [];
+
       list.push(item);
       groups.set(key, list);
     }
+
     const results = yield* Effect.forEach(
       [...groups.values()],
       group => checkGroup(group, inventory, options),
       { concurrency: options.concurrency ?? 4 }
     );
+
     return results.flat().sort((a, b) => a.id.localeCompare(b.id));
   });

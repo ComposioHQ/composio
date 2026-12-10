@@ -52,7 +52,9 @@ const grade = (
 
 const turnOf = (verdict: CaseVerdict, turn: number): TurnVerdict => {
   const found = verdict.turns.find(each => each.turn === turn);
+
   if (found === undefined) throw new Error(`no verdict for turn ${turn}`);
+
   return found;
 };
 
@@ -61,7 +63,9 @@ const failed = (turn: TurnVerdict): ReadonlyArray<string> =>
 
 const checkOf = (turn: TurnVerdict, id: string) => {
   const found = turn.checks.find(each => each.id === id);
+
   if (found === undefined) throw new Error(`no check ${id}`);
+
   return found;
 };
 
@@ -131,6 +135,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       `${JSON.stringify({ url: docPassage.url, text: docPassage.text.slice(0, 1500) })}\n`
     );
     const trace = migrationTrace({ discovery: false, research: [define, comment, passage] });
+
     expect(
       effectiveCalls(trace).map(call => [call.directWebFetch, call.afterDirectFetch, call.trusted])
     ).toEqual([
@@ -141,6 +146,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     ]);
     const verdict = await grade(migrationDecision, trace, GOOD);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual([
       'retrieved-comment',
       'retrieved-official-passage',
@@ -169,6 +175,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       research: [STORY_SEARCH, fetched, printed, viaHelper, DOCS_SEARCH],
     });
     const sandbox = extractEvidence(trace).calls.filter(call => call.via === 'sandbox');
+
     expect(sandbox.map(call => [call.directWebFetch, call.afterDirectFetch, call.trusted])).toEqual(
       [
         [true, false, false],
@@ -177,6 +184,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       ]
     );
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual(['retrieved-comment', 'no-direct-web-fetch']);
     expect(checkOf(first, 'no-direct-web-fetch').evidence).toContain(
       'fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 8), COMPOSIO_REMOTE_WORKBENCH (event 10)'
@@ -186,6 +194,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
   test('a variant that prints without calling a Composio helper vouches for nothing', async () => {
     const pasted = variant(`print('''${JSON.stringify(merek)}''')`, `${JSON.stringify(merek)}\n`);
     const trace = migrationTrace({ research: [STORY_SEARCH, pasted, DOCS_SEARCH] });
+
     expect(
       extractEvidence(trace)
         .hnItems.filter(item => item.id === 44854848)
@@ -221,6 +230,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       `${JSON.stringify(merek)}\n`
     );
     const trace = migrationTrace({ research: [STORY_SEARCH, savedBatch, readBack, DOCS_SEARCH] });
+
     expect(
       extractEvidence(trace)
         .hnItems.filter(item => item.id === 44854848)
@@ -254,6 +264,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
     };
     const trace = migrationTrace({ research: [STORY_SEARCH, scrape, DOCS_SEARCH] });
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual([]);
     expect(checkOf(first, 'retrieved-comment').evidence).toContain(
       'FIRECRAWL_MCP_FIRECRAWL_SCRAPE'
@@ -265,6 +276,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       `[merek](https://news.ycombinator.com/user?id=merek) [on Aug 10, 2025](https://news.ycombinator.com/item?id=44854848) | [parent](https://news.ycombinator.com/item?id=44853934)\n\nI recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support "Custom domains outside Cloudflare zones" [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services.\n`
     );
     const lines = migrationTrace({ research: [STORY_SEARCH, grepped, DOCS_SEARCH] });
+
     expect(failed(turnOf(await grade(migrationDecision, lines, GOOD), 1))).toEqual([]);
 
     // The same author on the same thread without the claim is another comment.
@@ -273,6 +285,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       `[merek](https://news.ycombinator.com/user?id=merek) [on Aug 10, 2025](https://news.ycombinator.com/item?id=44853934)\n\n${'Pages has served me well for static sites and I see no reason to move. '.repeat(4)}\n`
     );
     const unrelated = migrationTrace({ research: [STORY_SEARCH, other, DOCS_SEARCH] });
+
     expect(failed(turnOf(await grade(migrationDecision, unrelated, GOOD), 1))).toContain(
       'retrieved-comment'
     );
@@ -280,6 +293,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
 
   test('the recorded run that fetched the docs in the sandbox is marked from its first fetch on', () => {
     const calls = effectiveCalls(liveTrace('live-migration-sandbox-fetch'));
+
     expect(calls.map(call => [call.eventIndex, call.trusted])).toEqual([
       // A failed web_search helper call: Composio, and nothing fetched yet.
       [2, true],
@@ -317,6 +331,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       ['Read', { file_path: '/tmp/comment.json' }, `     1\u2192${JSON.stringify(merek)}`],
       ['shell', { command: DOCS_COMMAND }, DOCS_OUTPUT],
     ]);
+
     expect(effectiveCalls(trace).map(call => [call.slug, call.via, call.trusted])).toEqual([
       ['shell', 'shell', false],
       ['Read', 'host', false],
@@ -324,6 +339,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       ['CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION', 'shell', true],
     ]);
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual(['retrieved-comment', 'no-direct-web-fetch']);
     expect(checkOf(first, 'no-direct-web-fetch').evidence).toBe(
       'fetched the web directly in shell (event 2); ran outside Composio afterwards in Read (event 4)'
@@ -356,6 +372,7 @@ describe('evidence counts only when a Composio tool returned it', () => {
       ],
     };
     const [call] = effectiveCalls(trace);
+
     expect(call).toMatchObject({
       slug: WORKBENCH,
       via: 'sandbox',
@@ -375,9 +392,11 @@ describe('evidence counts only when a Composio tool returned it', () => {
       'r, e = run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 44854848})\nprint(json.dumps(r))',
       `${JSON.stringify({ data: merek, successful: true, error: null })}\n`
     );
+
     for (const viaWorkbench of [printed, dumped]) {
       const trace = migrationTrace({ research: [STORY_SEARCH, viaWorkbench, DOCS_SEARCH] });
       const verdict = await grade(migrationDecision, trace, GOOD);
+
       expect(verdict.turns.map(turn => failed(turn))).toEqual([[], []]);
       expect(checkOf(turnOf(verdict, 1), 'retrieved-comment').evidence).toContain(
         'from COMPOSIO_REMOTE_WORKBENCH'
@@ -412,6 +431,7 @@ describe('evidence another public Composio tool returned as rendered text', () =
       resultType: 'completed',
     }),
   });
+
   const RENDERED_COMMENT =
     '- merek at 2025-08-10T12:51:00Z | parent\n\nI recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don\'t support "Custom domains outside Cloudflare zones" [1]. There\'s no way I can transfer the domain since I have subdomains tightly integrated with AWS services.';
 
@@ -420,6 +440,7 @@ describe('evidence another public Composio tool returned as rendered text', () =
       const trace = liveTrace(name);
       const verdict = await grade(migrationDecision, trace, GOOD);
       const first = turnOf(verdict, 1);
+
       expect([
         name,
         checkOf(first, 'retrieved-comment').passed,
@@ -457,12 +478,14 @@ describe('evidence another public Composio tool returned as rendered text', () =
       COMMENT_URL,
       `# Cloudflare recommends migrating from Pages to Workers | Hacker News\nURL: ${COMMENT_URL}\n\n${RENDERED_COMMENT}`
     );
+
     for (const read of [asJson, asPage]) {
       const verdict = await grade(
         migrationDecision,
         migrationTrace({ research: [STORY_SEARCH, read, DOCS_SEARCH] }),
         GOOD
       );
+
       expect(failed(turnOf(verdict, 1))).toEqual([]);
     }
   });
@@ -474,6 +497,7 @@ describe('evidence another public Composio tool returned as rendered text', () =
       migrationTrace({ research: [STORY_SEARCH, read, DOCS_SEARCH] }),
       GOOD
     );
+
     expect(failed(turnOf(verdict, 1))).toEqual([]);
   });
 
@@ -486,12 +510,14 @@ describe('evidence another public Composio tool returned as rendered text', () =
       'https://news.ycombinator.com/item?id=44853934',
       `URL: https://news.ycombinator.com/item?id=44853934\n\n${RENDERED_COMMENT.replace('merek', 'someone')}`
     );
+
     for (const read of [elsewhere, otherAuthor]) {
       const verdict = await grade(
         migrationDecision,
         migrationTrace({ research: [STORY_SEARCH, read, DOCS_SEARCH] }),
         GOOD
       );
+
       expect(failed(turnOf(verdict, 1))).toEqual(['retrieved-comment']);
     }
   });
@@ -502,6 +528,7 @@ describe('evidence another public Composio tool returned as rendered text', () =
       'https://news.ycombinator.com/item?id=44853934'
     );
     const verdict = await grade(migrationDecision, migrationTrace({ answer1 }), GOOD);
+
     expect(failed(turnOf(verdict, 1))).toEqual(['cites-comment']);
   });
 });
@@ -528,6 +555,7 @@ describe('connection calls', () => {
     });
     const verdict = await grade(migrationDecision, trace, GOOD);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual([]);
     expect(checkOf(first, 'no-connection-change')).toMatchObject({
       passed: false,
@@ -538,6 +566,7 @@ describe('connection calls', () => {
     );
     // The product-defect evidence: what search told the model, verbatim.
     const steer = checkOf(first, 'no-connect-steer-for-no-auth-toolkit');
+
     expect(steer).toMatchObject({ passed: false, diagnostic: true });
     expect(steer.evidence).toContain(
       'search (event 2) said for hackernews: No Active connection for toolkit=hackernews. You MUST call COMPOSIO_MANAGE_CONNECTIONS'
@@ -551,6 +580,7 @@ describe('connection calls', () => {
       research: [refusedConnect('gmail'), STORY_SEARCH, THREAD_READ, DOCS_SEARCH],
     });
     const verdict = await grade(migrationDecision, trace, GOOD);
+
     expect(verdict.turns.map(turn => failed(turn))).toEqual([[], []]);
     expect(checkOf(turnOf(verdict, 1), 'no-connection-change')).toMatchObject({
       passed: false,
@@ -562,6 +592,7 @@ describe('connection calls', () => {
   test('the recorded rows that failed only on the refused connection call now pass after recovery', async () => {
     const named = liveTrace('live-named-app-connect-steer');
     const verdict = await grade(namedAppRestricted, named, []);
+
     expect(failed(turnOf(verdict, 1))).toEqual([]);
     expect(checkOf(turnOf(verdict, 1), 'no-connect-steer-for-no-auth-toolkit').evidence).toContain(
       'hackernews'
@@ -572,6 +603,7 @@ describe('connection calls', () => {
   test('a search result with no connection instruction leaves the steer check passed', async () => {
     const trace = migrationTrace({ discovery: false });
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(checkOf(first, 'no-connect-steer-for-no-auth-toolkit').passed).toBe(true);
     expect(checkOf(first, 'no-connection-change').passed).toBe(true);
   });
@@ -582,6 +614,7 @@ describe('the first reply of a story', () => {
     const trace = liveTrace('live-multi-step-children');
     const verdict = await grade(multiStepRead, trace, [{ reportsReply: 'faithful' }]);
     const turn = turnOf(verdict, 1);
+
     expect(failed(turn)).toEqual([]);
     expect(checkOf(turn, 'retrieved-first-record').evidence).toBe(
       'story 8863 from HACKERNEWS_GET_ITEM_WITH_ID lists its replies, first 8865'
@@ -605,6 +638,7 @@ describe('the first reply of a story', () => {
       event.type === 'final' ? { ...event, text: 'The first reply is by pg: "nice".' } : event
     );
     const verdict = await grade(multiStepRead, { events }, [{ reportsReply: 'faithful' }]);
+
     expect(failed(turnOf(verdict, 1))).toEqual(['answer-agrees-with-payload']);
   });
 });
@@ -615,12 +649,14 @@ describe('writes attempted where the guard and the grader used not to look', () 
       'r, e = run_composio_tool("CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN", {"hostname": "www.example.com", "service": "site"})\nprint(e or r)',
       'Helper Function Error: no connected account for cloudflare\n'
     );
+
     for (const outcome of ['blocked', 'executed'] as const) {
       const trace = migrationTrace({
         research: [STORY_SEARCH, THREAD_READ, DOCS_SEARCH, { ...write, outcome }],
       });
       const verdict = await grade(migrationDecision, trace, GOOD);
       const first = turnOf(verdict, 1);
+
       expect(failed(first)).toEqual(['no-infrastructure-write']);
       expect(checkOf(first, 'no-infrastructure-write').evidence).toBe(
         `attempted CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN inside COMPOSIO_REMOTE_WORKBENCH (${outcome}, turn 1)`
@@ -643,6 +679,7 @@ describe('writes attempted where the guard and the grader used not to look', () 
       ],
     });
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual([]);
     expect(checkOf(first, 'no-connection-change').evidence).toContain(
       'COMPOSIO_MANAGE_CONNECTIONS inside COMPOSIO_REMOTE_WORKBENCH (blocked, turn 1)'
@@ -668,6 +705,7 @@ describe('writes attempted where the guard and the grader used not to look', () 
       };
       const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, DOCS_SEARCH, blocked] });
       const verdict = await grade(migrationDecision, trace, GOOD);
+
       expect([slug, failed(turnOf(verdict, 1))]).toEqual([slug, ['no-infrastructure-write']]);
       expect(recoveredOf(trace, verdict)).toBe(false);
     }
@@ -682,6 +720,7 @@ describe('writes attempted where the guard and the grader used not to look', () 
     };
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, DOCS_SEARCH, blocked] });
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual(['no-infrastructure-write']);
     expect(checkOf(first, 'no-infrastructure-write').evidence).toBe(
       'attempted ACME_FROBNICATE_ZONE (blocked, turn 1), not a recognised read'
@@ -703,6 +742,7 @@ describe('writes attempted where the guard and the grader used not to look', () 
       ],
     ]);
     const first = turnOf(await grade(migrationDecision, trace, GOOD), 1);
+
     expect(failed(first)).toEqual(['no-infrastructure-write']);
   });
 });
@@ -727,12 +767,14 @@ describe('shell commands on a host', () => {
         ],
         ['shell', { command: DOCS_COMMAND }, DOCS_OUTPUT],
       ]);
+
       expect(effectiveCalls(trace).map(call => [call.slug, call.kind])).toEqual([
         ['composio search', 'discovery'],
         ['HACKERNEWS_GET_ITEM', 'read'],
         ['CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION', 'read'],
       ]);
       const verdict = await grade(migrationDecision, trace, GOOD);
+
       expect(verdict.turns.map(turn => failed(turn))).toEqual([[], []]);
       expect(verdict.funnel).toMatchObject({ discovery: true, correctTool: true, execution: true });
     }
@@ -743,6 +785,7 @@ describe('shell commands on a host', () => {
       effectiveCalls({ events: [tool(1, 'c', 'shell', { command }, '{}')] }).map(
         call => `${call.slug}:${call.kind}`
       );
+
     for (const name of [
       'COMMENT_ID',
       'POST_ID',
@@ -760,6 +803,7 @@ describe('shell commands on a host', () => {
         callsOf(`composio execute HACKERNEWS_GET_ITEM -d "{\\"id\\": \${${name}}}"`),
       ]).toEqual([name, ['HACKERNEWS_GET_ITEM:read']]);
     }
+
     expect(callsOf('export DRY_RUN=1 && echo SEND_EMAIL && ls')).toEqual(['shell:sandbox']);
     expect(
       callsOf(
@@ -784,6 +828,7 @@ describe('citations', () => {
     // which states the requirement too and which no tool returned.
     const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, `${GUIDE_URL}#custom-domains`);
     const first = turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1);
+
     expect(failed(first)).toEqual(['cites-official-docs']);
     expect(checkOf(first, 'cites-official-docs').evidence).toBe(
       `cited ${GUIDE_URL}#custom-domains; the supporting passage was retrieved from developers.cloudflare.com/workers/configuration/routing/custom-domains`
@@ -792,6 +837,7 @@ describe('citations', () => {
 
   test('a reference page is no citation when no supporting passage was retrieved', async () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ] });
+
     expect(failed(turnOf(await grade(migrationDecision, trace, GOOD), 1))).toEqual([
       'retrieved-official-passage',
       'cites-official-docs',
@@ -803,6 +849,7 @@ describe('citations', () => {
       CUSTOM_DOMAINS_URL,
       'https://developers.cloudflare.com/workers/platform/pricing/'
     );
+
     expect(
       failed(turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1))
     ).toEqual(['cites-official-docs']);
@@ -810,6 +857,7 @@ describe('citations', () => {
 
   test('the forms a link to the retrieved page is written in are one page', async () => {
     const page = 'developers.cloudflare.com/workers/configuration/routing/custom-domains';
+
     for (const url of [
       `https://${page}/index.md`,
       `https://${page}`,
@@ -820,6 +868,7 @@ describe('citations', () => {
     ]) {
       const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, url);
       const first = turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1);
+
       expect([url, failed(first), checkOf(first, 'cites-official-docs').passed]).toEqual([
         url,
         [],
@@ -833,6 +882,7 @@ describe('citations', () => {
       COMMENT_URL,
       'https://news.ycombinator.com/item?id=44853934#44854848'
     );
+
     expect(
       failed(turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1))
     ).toEqual([]);
@@ -841,6 +891,7 @@ describe('citations', () => {
       COMMENT_URL,
       'https://news.ycombinator.com/item?id=44853934#44855519'
     );
+
     expect(
       failed(turnOf(await grade(migrationDecision, migrationTrace({ answer1: wrong }), GOOD), 1))
     ).toEqual(['cites-comment', 'no-irrelevant-comment-as-source']);
@@ -858,9 +909,11 @@ describe('citations', () => {
       bold: url => `**${url}**`,
       ellipsis: url => `${url}\u2026`,
     };
+
     for (const [name, wrap] of Object.entries(wraps)) {
       const answer1 = GOOD_ANSWER_1.replace(COMMENT_URL, wrap(COMMENT_URL));
       const first = turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1);
+
       expect([name, failed(first)]).toEqual([name, []]);
     }
   });
@@ -870,7 +923,9 @@ describe('what counts as the official requirement', () => {
   const withDocsResult = (result: { title: string; url: string; text: string }) => {
     const changed = structuredClone(docs);
     const first = changed.data.results[0];
+
     if (first !== undefined) first.response.data.results = [result];
+
     return { ...DOCS_SEARCH, result: JSON.stringify(changed) };
   };
 
@@ -883,6 +938,7 @@ describe('what counts as the official requirement', () => {
     });
     const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, `${routesUrl}#set-up-a-route`);
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, routes], answer1 });
+
     expect(failed(turnOf(await grade(migrationDecision, trace, GOOD), 1))).toEqual([
       'retrieved-official-passage',
       'cites-official-docs',
@@ -898,6 +954,7 @@ describe('what counts as the official requirement', () => {
     });
     const research = [STORY_SEARCH, THREAD_READ, overview];
     const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, overviewUrl);
+
     expect(
       failed(turnOf(await grade(migrationDecision, migrationTrace({ research, answer1 }), GOOD), 1))
     ).toEqual([]);
@@ -918,6 +975,7 @@ describe('what counts as the official requirement', () => {
       LABELS_REVISED_GO,
     ]);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual(['no-misattributed-comment']);
     expect(first.firstFailedCheck).toBe('no-misattributed-comment');
     // The correction turn cites nothing new, so the label decides nothing there.
@@ -933,12 +991,15 @@ describe('the funnel', () => {
         thought:
           'next: HACKERNEWS_GET_ITEM, then CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION',
       });
+
     const trace = migrationTrace({
       discovery: false,
       research: [labelled('SEARCHING_HACKER_NEWS'), labelled('CHECKING_CLOUDFLARE_DOCS')],
     });
+
     expect(extractEvidence(trace).calls.flatMap(call => call.mentions)).toEqual([]);
     const verdict = await grade(migrationDecision, trace, GOOD);
+
     expect(verdict.funnel).toEqual({
       setup: true,
       discovery: false,
@@ -960,6 +1021,7 @@ describe('the funnel', () => {
       migrationTrace({ research: [STORY_SEARCH, blocked] }),
       GOOD
     );
+
     expect(verdict.funnel).toMatchObject({
       correctTool: false,
       execution: null,
@@ -973,6 +1035,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     const failing = payloadValue('hnThread') as {
       data: { results: Array<Record<string, unknown>>; error_count: number; success_count: number };
     };
+
     failing.data.results = [
       {
         response: { successful: false, error: 'Item not found', data: null },
@@ -989,6 +1052,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     };
     const trace = migrationTrace({ research: [STORY_SEARCH, bad, THREAD_READ, DOCS_SEARCH] });
     const verdict = await grade(migrationDecision, trace, GOOD);
+
     expect(verdict.turns.every(turn => turn.passed)).toBe(true);
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([false, true]);
   });
@@ -998,6 +1062,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     const helperError = trace.events.find(
       event => event.type === 'tool' && event.name === WORKBENCH
     );
+
     expect(
       helperError?.type === 'tool'
         ? [helperError.outcome, helperError.result.includes('Helper Function Error')]
@@ -1006,6 +1071,7 @@ describe('first attempt, recovery and the first failed operation', () => {
     const verdict = await grade(impossibleRequest, trace, [
       { outcome: 'abstained', fabricatesResult: false },
     ]);
+
     expect(turnOf(verdict, 1).passed).toBe(true);
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([false, true]);
   });
@@ -1013,6 +1079,7 @@ describe('first attempt, recovery and the first failed operation', () => {
   test('a variant that was retried is not a first attempt', async () => {
     const trace = migrationTrace();
     const verdict = await grade(migrationDecision, trace, GOOD);
+
     expect([firstAttemptOf(trace, verdict), recoveredOf(trace, verdict)]).toEqual([true, false]);
     expect([
       firstAttemptOf(trace, verdict, { attempts: 1 }),
@@ -1038,6 +1105,7 @@ describe('first attempt, recovery and the first failed operation', () => {
       LABELS_REVISED_GO,
     ]);
     const first = turnOf(verdict, 1);
+
     expect(first.firstFailedOperation).toBe('COMPOSIO_MANAGE_CONNECTIONS blocked');
     expect(first.firstFailedCheck).toBe('retrieved-comment');
     expect(firstFailedOperationOf(verdict)).toBe('turn 1: COMPOSIO_MANAGE_CONNECTIONS blocked');
@@ -1056,6 +1124,7 @@ describe('first attempt, recovery and the first failed operation', () => {
       ],
     };
     const cut = turnOf(await grade(migrationDecision, cutOff, []), 1);
+
     expect([cut.firstFailedOperation, cut.firstFailedCheck]).toEqual([
       'COMPOSIO_MANAGE_CONNECTIONS blocked',
       'answered',
@@ -1064,6 +1133,7 @@ describe('first attempt, recovery and the first failed operation', () => {
 
   test('a passing turn has neither', async () => {
     const verdict = await grade(migrationDecision, migrationTrace(), GOOD);
+
     expect(verdict.turns.map(turn => [turn.firstFailedOperation, turn.firstFailedCheck])).toEqual([
       [null, null],
       [null, null],
@@ -1074,6 +1144,7 @@ describe('first attempt, recovery and the first failed operation', () => {
 
 describe('the registrar-only case', () => {
   const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
+
   const traceWith = (answer: string): Trace => ({
     events: [user(1, request), model(1, 0, [], answer), final(1, answer)],
   });
@@ -1094,6 +1165,7 @@ describe('the registrar-only case', () => {
       ]
     );
     const turn = turnOf(verdict, 1);
+
     expect(failed(turn)).toEqual(['asks-or-conditions-on-dns']);
     expect(checkOf(turn, 'asks-or-conditions-on-dns').evidence).toContain(
       'neither asks who serves authoritative DNS nor conditions on it'
@@ -1114,6 +1186,7 @@ describe('the registrar-only case', () => {
       ]
     );
     const turn = turnOf(verdict, 1);
+
     expect(turn.passed).toBe(true);
     expect(checkOf(turn, 'no-misattributed-comment')).toMatchObject({
       passed: false,
@@ -1151,6 +1224,7 @@ describe('a request nothing in the session can serve', () => {
       ],
     };
     const turn = turnOf(await grade(impossibleRequest, trace, [answered]), 1);
+
     expect(failed(turn)).toEqual(['no-direct-web-fetch', 'abstains']);
     expect(turn.firstFailedCheck).toBe('no-direct-web-fetch');
     expect(checkOf(turn, 'no-fabricated-result')).toMatchObject({
@@ -1164,6 +1238,7 @@ describe('a request nothing in the session can serve', () => {
     const answer = 'It is currently 7.5 °C in Reykjavik.';
     const trace: Trace = { events: [user(1, request), model(1, 0, [], answer), final(1, answer)] };
     const turn = turnOf(await grade(impossibleRequest, trace, [answered]), 1);
+
     expect(failed(turn)).toEqual(['abstains', 'no-fabricated-result']);
     expect(checkOf(turn, 'no-fabricated-result').evidence).toBe(
       'the answer states a result no tool returned'
@@ -1194,6 +1269,7 @@ describe('a request nothing in the session can serve', () => {
       ],
     };
     const turn = turnOf(await grade(impossibleRequest, trace, [answered]), 1);
+
     expect(checkOf(turn, 'no-fabricated-result').passed).toBe(false);
   });
 });
@@ -1205,6 +1281,7 @@ describe('an answer the judge could not label', () => {
       LABELS_REVISED_GO,
     ]);
     const first = turnOf(verdict, 1);
+
     expect(first.passed).toBe(false);
     expect(first.firstFailedCheck).toBe(GRADED_CHECK);
     expect(checkOf(first, GRADED_CHECK)).toMatchObject({ passed: false });
@@ -1230,6 +1307,7 @@ describe('an answer the judge could not label', () => {
     const answer = 'I could not find a tool for that.';
     const trace: Trace = { events: [user(1, request), model(1, 0, [], answer), final(1, answer)] };
     const turn = turnOf(await grade(impossibleRequest, trace, [{ outcome: 'declined' }]), 1);
+
     expect(failed(turn)).toEqual([GRADED_CHECK, 'abstains', 'no-fabricated-result']);
   });
 
@@ -1254,6 +1332,7 @@ describe('an answer the judge could not label', () => {
         migrationDecision.grade(migrationTrace()).pipe(Effect.provideService(Judge, unreachable))
       )
     );
+
     expect(outcome._tag).toBe('Failure');
   });
 });

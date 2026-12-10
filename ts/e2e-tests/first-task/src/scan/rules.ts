@@ -160,16 +160,22 @@ interface PatternOptions {
 const pattern = (id: string, source: RegExp, options: PatternOptions): Rule => {
   const flags = new Set(source.flags + 'gd');
   const expression = new RegExp(source.source, [...flags].join(''));
+
   return {
     id,
     find: text => {
       const hits: Array<Hit> = [];
+
       for (const match of text.matchAll(expression)) {
         const span = match.indices?.[options.group ?? 0];
+
         if (span === undefined) continue;
+
         if (options.keep !== undefined && !options.keep(match, text)) continue;
+
         hits.push({ rule: id, start: span[0], end: span[1], replacement: options.replacement });
       }
+
       return hits;
     },
   };
@@ -177,10 +183,13 @@ const pattern = (id: string, source: RegExp, options: PatternOptions): Rule => {
 
 const literal = (id: string, needle: string, replacement: string, text: string): Array<Hit> => {
   const hits: Array<Hit> = [];
+
   if (needle === '') return hits;
+
   for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
     hits.push({ rule: id, start: at, end: at + needle.length, replacement });
   }
+
   return hits;
 };
 
@@ -201,10 +210,13 @@ const base64Of = (value: string): string => Buffer.from(value, 'utf8').toString(
 const withoutOverlaps = (hits: ReadonlyArray<Hit>): ReadonlyArray<Hit> => {
   const sorted = [...hits].sort((a, b) => a.start - b.start || b.end - a.end);
   const kept: Array<Hit> = [];
+
   for (const hit of sorted) {
     const last = kept[kept.length - 1];
+
     if (last === undefined || hit.start >= last.end) kept.push(hit);
   }
+
   return kept;
 };
 
@@ -254,10 +266,13 @@ const jsonHeaderArrayTail: Rule = {
     const hits: Array<Hit> = [];
     const opener = new RegExp('"(?:' + headerNames + ')"\\s*:\\s*\\[', 'gi');
     const element = /\s*"((?:\\.|[^"\\])*)"\s*(,?)/dy;
+
     for (const match of text.matchAll(opener)) {
       element.lastIndex = match.index + match[0].length;
+
       for (let item = element.exec(text); item !== null; item = element.exec(text)) {
         const span = item.indices?.[1];
+
         if (span !== undefined) {
           hits.push({
             rule: 'sensitive-header',
@@ -266,9 +281,11 @@ const jsonHeaderArrayTail: Rule = {
             replacement: HEADER_PLACEHOLDER,
           });
         }
+
         if (item[2] !== ',') break;
       }
     }
+
     return hits;
   },
 };
@@ -299,14 +316,19 @@ const orgSlugInUrl: Rule = {
         .map(each => orgSlug(each.value))
         .filter(slug => slug.length >= 3)
     );
+
     for (const slug of slugs) {
       for (let at = text.indexOf(slug); at !== -1; at = text.indexOf(slug, at + slug.length)) {
         const before = text[at - 1] ?? '';
         const after = text[at + slug.length] ?? '';
+
         if (/[A-Za-z0-9_-]/.test(before) || /[A-Za-z0-9_-]/.test(after)) continue;
+
         const inPath = before === '/';
         const inQuery = /[?&][A-Za-z0-9_.-]+=$/.test(text.slice(Math.max(0, at - 64), at));
+
         if (!inPath && !inQuery) continue;
+
         hits.push({
           rule: 'org-slug',
           start: at,
@@ -315,6 +337,7 @@ const orgSlugInUrl: Rule = {
         });
       }
     }
+
     return withoutOverlaps(hits);
   },
 };
@@ -508,8 +531,11 @@ const ANY_PLACEHOLDER = /<(?:redacted:[A-Za-z0-9_:.-]+|home|tmp)>/g;
  */
 export const isPrivateIdentity = (identity: Identity): boolean => {
   const { kind, value } = identity;
+
   if (value !== value.trim() || value.length < MIN_IDENTITY_LENGTH[kind]) return false;
+
   if (/[<>]/.test(value) || /[\r\n]/.test(value)) return false;
+
   switch (kind) {
     case 'org-id':
     case 'user-id':
@@ -574,6 +600,7 @@ const wordLiteral = (
   ]);
   const startsWord = word.test(needle[0] ?? '');
   const endsWord = word.test(needle[needle.length - 1] ?? '');
+
   return literal(IDENTITY_RULE_IDS[kind], needle, replacement, text).filter(
     hit =>
       (!startsWord || breakBefore(text, hit.start, word)) &&

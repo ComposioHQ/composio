@@ -52,10 +52,13 @@ const row = (spec: RowSpec): Row => {
       ...(model === null ? {} : { model: [model] }),
     },
   }).variants.find(candidate => (candidate.model?.label ?? null) === model);
+
   if (variant === undefined) throw new Error(spec.caseId + ' is not planned for ' + model);
+
   const batchId = spec.batchId ?? 'batch-2';
   const checks = spec.checks ?? [];
   const decisive = checks.filter(each => each.diagnostic !== true);
+
   return {
     ...plannedRow(variant, {
       batchId,
@@ -87,7 +90,9 @@ const reportOf = (
   options?: Parameters<typeof findingsReport>[1]
 ): FindingReport => {
   const found = findingsReport(rows, options).find(report => report.title === title);
+
   if (found === undefined) throw new Error('no finding titled ' + title);
+
   return found;
 };
 
@@ -102,6 +107,7 @@ const GRADERS = 'Graders too weak to tell a fix from a regression';
 describe('the rule table', () => {
   test('every runnable finding has a rule, and every rule belongs to a finding', () => {
     const runnable = FINDINGS.filter(entry => entry.kind === 'runnable').map(entry => entry.title);
+
     expect(Object.keys(FINDING_RULES).sort()).toEqual([...runnable].sort());
   });
 
@@ -117,6 +123,7 @@ describe('the rule table', () => {
           'graders'
         );
         const files = (yield* fs.readDirectory(dir)).filter(name => name.endsWith('.ts'));
+
         return (yield* Effect.forEach(files, name => fs.readFileString(path.join(dir, name)))).join(
           '\n'
         );
@@ -125,14 +132,18 @@ describe('the rule table', () => {
     const ids = Object.values(FINDING_RULES).flatMap(rule =>
       rule.kind === 'checks' ? rule.checks : []
     );
+
     expect(ids.length).toBeGreaterThan(10);
+
     for (const id of new Set(ids)) expect(source).toContain("'" + id + "'");
   });
 
   test('a rule that narrows the cases names cases of its own finding', () => {
     for (const entry of FINDINGS) {
       const rule = FINDING_RULES[entry.title];
+
       if (rule?.kind !== 'checks' || rule.cases === undefined) continue;
+
       for (const id of rule.cases) expect(entry.caseIds).toContain(id);
     }
   });
@@ -152,6 +163,7 @@ describe('a finding is decided by its own checks', () => {
       ],
     });
     const report = reportOf(SEARCH_OFFERS, [passedCase]);
+
     expect(report.status).toBe('reproduced');
     expect(report.decidedBy).toEqual(['search-reports-no-match']);
     expect(report.evidence).toEqual([
@@ -166,6 +178,7 @@ describe('a finding is decided by its own checks', () => {
       status: 'failed',
       checks: [check('search-reports-no-match', true, true), check('abstains', false)],
     });
+
     expect(reportOf(SEARCH_OFFERS, [failedCase]).status).toBe('not-reproduced');
   });
 
@@ -175,12 +188,14 @@ describe('a finding is decided by its own checks', () => {
       status: 'failed',
       checks: [check('discovery', true, true), check('retrieved-comment', false)],
     });
+
     expect(reportOf(NEVER_SEARCHES, [retrievalFailed]).status).toBe('not-reproduced');
     const neverSearched = row({
       caseId: 'migration-decision',
       status: 'failed',
       checks: [check('discovery', false, true), check('retrieved-comment', false)],
     });
+
     expect(reportOf(NEVER_SEARCHES, [neverSearched]).status).toBe('reproduced');
   });
 
@@ -194,8 +209,10 @@ describe('a finding is decided by its own checks', () => {
         check('no-connection-change', false),
       ],
     });
+
     expect(reportOf(VARIANTS, [connectionPrompt]).status).toBe('not-reproduced');
     const ready = reportOf(READY, [connectionPrompt]);
+
     expect(ready.status).toBe('reproduced');
     expect(ready.detail).toContain('no-connection-change failed');
   });
@@ -218,6 +235,7 @@ describe('a finding is decided by its own checks', () => {
         },
       ],
     };
+
     expect(checkOutcome(both, 'cites-comment')).toBe(true);
     expect(checkOutcome(both, 'never-emitted')).toBeNull();
   });
@@ -231,6 +249,7 @@ describe('statuses that need more than one row', () => {
       batchId,
       checks: [check('search-reports-no-match', false, true)],
     });
+
   const passing = (batchId: string, mode: Row['mode'] = 'live') =>
     row({
       caseId: 'impossible-request',
@@ -242,12 +261,14 @@ describe('statuses that need more than one row', () => {
 
   test('a pass with no earlier reproduction is not reproduced, never fixed', () => {
     const report = reportOf(SEARCH_OFFERS, [passing('batch-2')]);
+
     expect(report.status).toBe('not-reproduced');
     expect(report.earlier).toBeUndefined();
   });
 
   test('fixed and reverified needs an earlier row of the same variant that reproduced it', () => {
     const report = reportOf(SEARCH_OFFERS, [failing('batch-1'), passing('batch-2')]);
+
     expect(report.status).toBe('fixed-and-reverified');
     expect(report.earlier?.map(each => each.batchId)).toEqual(['batch-1']);
     expect(report.evidence.map(each => each.batchId)).toEqual(['batch-2']);
@@ -260,6 +281,7 @@ describe('statuses that need more than one row', () => {
   test('a replayed pass verifies nothing, and a blocked row is blocked', () => {
     expect(reportOf(SEARCH_OFFERS, [passing('batch-2', 'replay')]).status).toBe('unverified');
     const blocked = row({ caseId: 'impossible-request', status: 'blocked' });
+
     expect(reportOf(SEARCH_OFFERS, [blocked]).status).toBe('blocked');
     const unreached = row({
       caseId: 'impossible-request',
@@ -267,6 +289,7 @@ describe('statuses that need more than one row', () => {
       checks: [check('abstains', false)],
     });
     const report = reportOf(SEARCH_OFFERS, [unreached]);
+
     expect(report.status).toBe('unverified');
     expect(report.detail).toContain('none reached search-reports-no-match');
   });
@@ -315,6 +338,7 @@ describe('finding 10 is a measurement', () => {
       measured('python-sync', 659, 716, 716),
       failedElsewhere,
     ]);
+
     expect(report.status).toBe('measured');
     expect(report.decidedBy).toEqual([]);
     expect(report.measurements).toEqual([
@@ -355,6 +379,7 @@ describe('finding 11 is decided by the mutation tests', () => {
 
   test('a model failing the held-out case says nothing about the graders', () => {
     const report = reportOf(GRADERS, [heldOutFailed]);
+
     expect(report.status).toBe('unverified');
     expect(report.decidedBy).toEqual([MUTATION_TESTS]);
     expect(report.detail).toContain('bun test ' + MUTATION_TESTS);
@@ -362,11 +387,13 @@ describe('finding 11 is decided by the mutation tests', () => {
 
   test('passing planted-fault tests mean not reproduced; a failing one reproduces it', () => {
     const command = 'bun test ' + MUTATION_TESTS;
+
     expect(
       reportOf(GRADERS, [heldOutFailed], { mutationTests: { passed: 14, failed: 0, command } })
         .status
     ).toBe('not-reproduced');
     const weak = reportOf(GRADERS, [], { mutationTests: { passed: 13, failed: 1, command } });
+
     expect(weak.status).toBe('reproduced');
     expect(weak.detail).toContain('1 of 14 planted-fault tests');
   });
@@ -375,7 +402,9 @@ describe('finding 11 is decided by the mutation tests', () => {
 describe('every finding links its evidence or names what it waits for', () => {
   test('all eleven findings are present and each entry says where its status comes from', () => {
     const reports = findingsReport([]);
+
     expect(new Set(reports.map(report => report.finding)).size).toBe(11);
+
     for (const report of reports) {
       if (report.kind === 'product-decision') {
         expect(report.status).toBe('awaiting-product-decision');
@@ -398,6 +427,7 @@ describe('every finding links its evidence or names what it waits for', () => {
       checks: [check('search-reports-no-match', false, true)],
     });
     const text = renderFindings(findingsReport([reproduced]));
+
     expect(text).toContain('08  reproduced');
     expect(text).toContain('decided by: search-reports-no-match');
     expect(text).toContain('rows: results/batch-2/' + reproduced.traceRef);

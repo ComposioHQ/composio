@@ -47,6 +47,7 @@ export const errorDetails = (body: string): ErrorDetails =>
         .filter(label => label !== undefined)
         .map(label => label.toLowerCase());
       const message = scalar(detail?.message) ?? scalar(decoded.message) ?? body.trim();
+
       return { message: clip(message, MAX_MESSAGE), labels };
     },
   });
@@ -84,23 +85,31 @@ const hasAny = (labels: ReadonlyArray<string>, wanted: ReadonlyArray<string>): b
 
 const kindOf = (status: number, details: ErrorDetails): ModelError['kind'] => {
   if (isFixtureMiss(status, details)) return 'no-fixture-match';
+
   if (status === 401 || status === 403) return 'missing-credential';
+
   if (status === 404) return 'model-not-found';
+
   if (status === 429) return 'rate-limited';
+
   if (details.labels.includes('model_not_found') || MODEL_NOT_FOUND.test(details.message)) {
     return 'model-not-found';
   }
+
   if (status === RECORDER_RELAY_STATUS || (status >= 200 && status < 300)) {
     if (hasAny(details.labels, NOT_FOUND_LABELS) || details.labels.includes('404')) {
       return 'model-not-found';
     }
+
     if (hasAny(details.labels, CREDENTIAL_LABELS) || hasAny(details.labels, ['401', '403'])) {
       return 'missing-credential';
     }
+
     if (hasAny(details.labels, RATE_LIMIT_LABELS) || details.labels.includes('429')) {
       return 'rate-limited';
     }
   }
+
   return 'provider-error';
 };
 

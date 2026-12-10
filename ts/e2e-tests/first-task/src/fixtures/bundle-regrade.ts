@@ -8,7 +8,8 @@ import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { assertClean, scrubJson, type ScanOptions, type UncleanError } from '../scan/index';
 import { sha256 } from './digest';
-import { LiveVerdict, Manifest } from './manifest';
+import type { LiveVerdict } from './manifest';
+import { Manifest } from './manifest';
 import {
   BundleError,
   briefOf,
@@ -56,6 +57,7 @@ export const prepareRegrade = (
 ): Effect.Effect<PreparedRegrade, BundleError | UncleanError> =>
   Effect.gen(function* () {
     const rowId = bundle.manifest.rowId;
+
     if (regrade.verdict.turns.length === 0) {
       return yield* new BundleError({
         kind: 'not-graded',
@@ -64,6 +66,7 @@ export const prepareRegrade = (
         message: 'a regrade with no graded turn has no verdict for a replay to reproduce',
       });
     }
+
     const clean = scrubJson(regrade, options);
     const verdict: LiveVerdict = {
       ...bundle.verdict,
@@ -113,6 +116,7 @@ export const prepareRegrade = (
       { path: VERDICT_FILE, text: verdictText },
       { path: MANIFEST_FILE, text: toJsonText(encoded) },
     ];
+
     yield* Effect.forEach(
       prepared,
       file => assertClean(file.text, { ...options, source: file.path }),
@@ -128,6 +132,7 @@ export const writeRegrade = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* Effect.forEach(
       prepared.files,
       file => fs.writeFileString(path.join(prepared.dir, file.path), file.text),

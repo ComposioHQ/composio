@@ -57,29 +57,37 @@ test('every path of a variant, and every shim it gets, is outside the repository
       const updateCheck = yield* Effect.promise(() =>
         readFile(`${layout.home}/.composio/update-check.json`, 'utf8')
       );
+
       yield* Effect.promise(() =>
         Bun.write(`${layout.logs}/${BROWSER_LOG}`, 'https://connect.example/link/abc\n')
       );
       return { layout, paths, shims, updateCheck };
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   );
+
   expect(repoRoot).not.toBe('');
+
   for (const path of [...seen.paths, hostToolsRoot]) expect(inside(path)).toBe(false);
+
   expect(seen.shims.length).toBeGreaterThan(0);
+
   for (const shim of seen.shims) {
     expect(shim).not.toContain(packageRoot);
     expect(shim).not.toContain(repoRoot);
   }
+
   // The run's directory is gone and its logs are kept under the same run name.
   expect(existsSync(seen.layout.root)).toBe(false);
   expect(existsSync(seen.layout.work)).toBe(false);
   const run = seen.layout.root.slice(seen.layout.root.lastIndexOf('/') + 1);
+
   expect(await readdir(`${hostsCacheRoot}/${VARIANT}`)).toContain(run);
   expect(await readFile(`${hostsCacheRoot}/${VARIANT}/${run}/logs/${BROWSER_LOG}`, 'utf8')).toBe(
     'https://connect.example/link/abc\n'
   );
   // The CLI finds its update check fresh and naming the pinned release: no request, no notice.
   const state = JSON.parse(seen.updateCheck) as { lastChecked: string; latestVersion: string };
+
   expect(`@composio/cli@${state.latestVersion}`).toBe(firstTaskConfig.cli.releaseTag);
   expect(Date.now() - Date.parse(state.lastChecked)).toBeLessThan(60_000);
 });
@@ -87,6 +95,7 @@ test('every path of a variant, and every shim it gets, is outside the repository
 test('two runs with the run directory beside the working directory reach the same key', () => {
   const keyOf = (outside: string, run: string) => {
     const normalizer = hostNormalizer({ packageRoot, home: '/Users/dev' });
+
     normalizer.layout({ root: `${outside}/${run}`, work: `${outside}/work` });
     const short = outside.replace(/^\/private/, '');
     const text = [
@@ -94,10 +103,13 @@ test('two runs with the run directory beside the working directory reach the sam
       `which composio: ${short}/${run}/home/.local/bin/composio`,
       `cwd: ${short}/work`,
     ].join('\n');
+
     return { key: normalizer.key(text), local: normalizer.local(normalizer.portable(text)) };
   };
+
   const first = keyOf('/private/tmp/first-task-Qw3rTy', 'run-a1B2c3');
   const second = keyOf('/private/tmp/first-task-As5dFg', 'run-Zx9Yw8');
+
   expect(first.key).toBe(second.key);
   expect(first.key).toContain(`${PLACEHOLDERS.variantRoot}/home/.local/bin/composio`);
   expect(first.local).toContain('/private/tmp/first-task-Qw3rTy/run-a1B2c3/home/.local/bin');

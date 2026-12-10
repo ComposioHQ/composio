@@ -34,16 +34,21 @@ export const typescriptPackages = (code: string): ReadonlyArray<string> => {
     ...code.matchAll(/\bimport\s*\(?\s*['"]([^'"\n]+)['"]/g),
     ...code.matchAll(/\brequire\(\s*['"]([^'"\n]+)['"]\s*\)/g),
   ];
+
   for (const match of specifiers) {
     const specifier = match[1] ?? '';
+
     // Relative paths, and scheme-qualified modules such as node:fs or cloudflare:workers.
     if (specifier.startsWith('.') || specifier.startsWith('/') || specifier.includes(':')) continue;
+
     const parts = specifier.split('/');
     const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? '');
+
     if (name !== '' && !NODE_BUILTINS.has(name) && /^(@[\w.-]+\/)?[\w.-]+$/.test(name)) {
       names.add(name);
     }
   }
+
   return [...names].sort();
 };
 
@@ -69,13 +74,17 @@ const PYTHON_DISTRIBUTIONS: Readonly<Record<string, string>> = {
 /** Top-level modules a Python snippet imports; `google` keeps its second component. */
 export const pythonModules = (code: string): ReadonlyArray<string> => {
   const modules = new Set<string>();
+
   const add = (dotted: string, imported: ReadonlyArray<string> = []) => {
     const [top = '', second] = dotted.split('.');
+
     if (top === '') return;
+
     if (top !== 'google') modules.add(top);
     else if (second !== undefined) modules.add(`google.${second}`);
     else for (const name of imported) modules.add(`google.${name}`);
   };
+
   for (const match of code.matchAll(
     /^[ \t]*from[ \t]+([A-Za-z_][\w.]*)[ \t]+import[ \t]+([^\n#]*)/gm
   )) {
@@ -84,11 +93,14 @@ export const pythonModules = (code: string): ReadonlyArray<string> => {
       .split(',')
       .map(name => name.trim().split(/\s+/)[0] ?? '')
       .filter(name => name !== '');
+
     add(match[1] ?? '', names);
   }
+
   for (const match of code.matchAll(/^[ \t]*import[ \t]+([^\n#]+)/gm)) {
     for (const item of (match[1] ?? '').split(',')) add(item.trim().split(/\s+/)[0] ?? '');
   }
+
   return [...modules].sort();
 };
 

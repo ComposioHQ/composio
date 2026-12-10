@@ -32,6 +32,7 @@ export type CallShape =
 /** Reads the inner calls of a batch call. Every other tool is `single`. */
 export const callShapeOf = (name: string, args: JsonObject): CallShape => {
   if (name.toUpperCase() !== MULTI_EXECUTE_TOOL) return { kind: 'single' };
+
   return Option.match(decodeArguments(args), {
     onNone: () => ({
       kind: 'malformed-batch' as const,

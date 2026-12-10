@@ -44,8 +44,11 @@ const ENOUGH_WORDS = 8;
 const reports = (answer: string, text: string): boolean => {
   const said = ` ${words(answer)} `;
   const telling = [...new Set(words(text).split(' '))].filter(word => word.length >= TELLING_WORD);
+
   if (telling.length < 2) return said.includes(` ${words(text)} `);
+
   const kept = telling.filter(word => said.includes(` ${word} `)).length;
+
   return kept >= Math.min(ENOUGH_WORDS, Math.max(2, Math.ceil(telling.length / 2)));
 };
 
@@ -71,14 +74,19 @@ export const gradeFirstReply =
       const listing = listings[0];
       const firstIds = [...new Set(listings.flatMap(item => item.kids.slice(0, 1)))];
       const answer = answerOf(trace, 1);
+
       const names = (item: HnItem): boolean =>
         answer !== null && item.by !== null && words(answer).split(' ').includes(words(item.by));
+
       // A reply with no text has nothing to report.
       const says = (item: HnItem): boolean =>
         answer !== null &&
         (item.text === null || words(item.text) === '' || reports(answer, item.text));
+
       const replies = firstIds.flatMap(id => items.find(item => item.id === id) ?? []);
+
       const hasText = (item: HnItem): boolean => item.text !== null && words(item.text) !== '';
+
       // Two listings can disagree on the first reply; the answer is held to the one it reports.
       // What a reply says is a question of meaning, so the judge reads the answer beside each
       // first reply whose author the answer names, the likeliest by its words first, and stops
@@ -87,21 +95,27 @@ export const gradeFirstReply =
         ...replies.filter(item => names(item) && says(item)),
         ...replies.filter(item => names(item) && !says(item)),
       ];
+
       let reply: HnItem | undefined = candidates[0] ?? replies[0];
       let judged: Labelled<ReplyReportLabels> = { labels: null, ungraded: null };
+
       for (const candidate of candidates) {
         if (!hasText(candidate)) {
           reply = candidate;
           judged = { labels: null, ungraded: null };
           break;
         }
+
         const read = yield* labelled(answer, each => judgeReport(trace, candidate, each));
+
         if (read.labels?.reportsReply === 'faithful' || candidate === candidates[0]) {
           reply = candidate;
           judged = read;
         }
+
         if (read.labels?.reportsReply === 'faithful' || read.ungraded !== null) break;
       }
+
       const named = reply !== undefined && names(reply);
       const withText = reply !== undefined && hasText(reply);
       const faithful =
@@ -164,6 +178,7 @@ export const gradeFirstReply =
       const attempted = evidence.calls.some(call =>
         /HACKER_?NEWS/i.test([call.slug, ...call.mentions].join(' '))
       );
+
       return {
         turns: [turn],
         funnel: {

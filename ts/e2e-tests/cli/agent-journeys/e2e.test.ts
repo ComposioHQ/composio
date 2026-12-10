@@ -14,11 +14,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, FileSystem, Layer, Path } from 'effect';
 import { join } from 'node:path';
-import {
-  replayProblems,
-  type ReplayReport,
-  startReplay,
-} from '../../first-task/src/llm/aimock';
+import { replayProblems, type ReplayReport, startReplay } from '../../first-task/src/llm/aimock';
 import { adapterFor } from './src/adapters';
 import { HAND_AUTHORED, listFixtures } from './src/fixtures';
 import { JOURNEYS, type JourneyRun } from './src/journeys';
@@ -114,6 +110,7 @@ for (const journey of JOURNEYS) {
               const fixturesDir = yield* fs.makeTempDirectoryScoped({
                 prefix: 'agent-journeys-replay-',
               });
+
               yield* fs.writeFileString(
                 path.join(fixturesDir, path.basename(fixture.path)),
                 yield* fs.readFileString(fixture.path)
@@ -124,9 +121,11 @@ for (const journey of JOURNEYS) {
                   runJourney(journey, adapterFor(fixture.provider, fixture.model, replay.url)),
                 catch: cause => new Error(`Journey ${journey.id} failed during replay`, { cause }),
               });
+
               return { run: journeyRun, report: yield* replay.report };
             }).pipe(Effect.scoped, Effect.provide(platform))
           );
+
           run = outcome.run;
           report = outcome.report;
           const attempts = startingWorlds.get(journey.id) ?? [];

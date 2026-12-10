@@ -36,8 +36,10 @@ const sampleManifest = (overrides: Partial<Manifest> = {}): Manifest => ({
 describe('fixture archive pack and fetch', () => {
   test('packs fixtures/, writes fixtures.lock.json, verifies SHA-256, and skips cache hits', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'first-task-archive-'));
+
     try {
       const sourceFixtures = join(dir, 'source', 'fixtures');
+
       mkdirSync(join(sourceFixtures, 'row__t1'), { recursive: true });
       writeFileSync(
         join(sourceFixtures, 'index.json'),
@@ -50,6 +52,7 @@ describe('fixture archive pack and fetch', () => {
 
       const archivePath = join(dir, 'first-task-fixtures-test.tar.gz');
       const lockPath = join(dir, 'target', FIXTURES_LOCK_FILE);
+
       mkdirSync(join(dir, 'target'), { recursive: true });
 
       const lock = await Effect.runPromise(
@@ -60,6 +63,7 @@ describe('fixture archive pack and fetch', () => {
           tag: 'first-task-fixtures-test',
         })
       );
+
       expect(lock.bundles).toBe(1);
       expect(lock.recordedAtRange).toEqual([
         '2026-12-04T00:00:00.000Z',
@@ -78,6 +82,7 @@ describe('fixture archive pack and fetch', () => {
           archiveOverride: archivePath,
         })
       );
+
       expect(first.status).toBe('hydrated');
       expect(readFileSync(join(targetFixtures, 'row__t1', 'manifest.json'), 'utf8')).toBe(
         '{"rowId":"row__t1"}'
@@ -91,6 +96,7 @@ describe('fixture archive pack and fetch', () => {
           archiveOverride: archivePath,
         })
       );
+
       expect(second.status).toBe('up-to-date');
 
       writeFileSync(archivePath, 'tampered');
@@ -103,7 +109,9 @@ describe('fixture archive pack and fetch', () => {
           force: true,
         }).pipe(Effect.result)
       );
+
       expect(Result.isFailure(tampered)).toBe(true);
+
       if (Result.isFailure(tampered)) {
         expect(tampered.failure.operation).toBe('verify');
         expect(tampered.failure.message).toContain('SHA-256 mismatch');
@@ -152,6 +160,7 @@ describe('checkout SDK override and PR replay freshness', () => {
       modelAdvertisedId: null,
       allowExpired: false,
     });
+
     expect(expired.status).toBe('stale');
 
     const warned = checkBundle(manifest, {
@@ -163,6 +172,7 @@ describe('checkout SDK override and PR replay freshness', () => {
       modelAdvertisedId: null,
       allowExpired: true,
     });
+
     expect(warned.status).toBe('fresh');
 
     const drifted = checkBundle(manifest, {
@@ -174,6 +184,7 @@ describe('checkout SDK override and PR replay freshness', () => {
       modelAdvertisedId: null,
       allowExpired: true,
     });
+
     expect(drifted.status).toBe('stale');
   });
 });

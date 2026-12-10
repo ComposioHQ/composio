@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RunSummary, mergeSummaries, renderCoverage } from '../src/coverage';
+import type { RunSummary } from '../src/coverage';
+import { mergeSummaries, renderCoverage } from '../src/coverage';
 import { buildInventory } from '../src/inventory';
 import type { StaticResult } from '../src/typecheck';
 import { FIXTURES, context, published } from './fixtures/examples/blocks';
@@ -22,6 +23,7 @@ const render = (summary: RunSummary | null): string =>
 
 const countOf = (text: string, measure: string): number => {
   const line = text.split('\n').find(candidate => candidate.startsWith(`| ${measure}`));
+
   return Number(line?.split('|').at(-2)?.trim());
 };
 
@@ -62,9 +64,11 @@ describe('coverage counts', () => {
       text.indexOf('## Runnable, not yet covered'),
       text.indexOf('## Excluded from execution')
     );
+
     expect(own).toContain('docs/content/docs/fixture.mdx:10 [typescript]');
     expect(own).toContain('`check --strict` fails while the list is not empty');
     const exclusions = text.slice(text.indexOf('## Excluded from execution'));
+
     expect(exclusions).not.toContain('### unassigned');
   });
 
@@ -73,6 +77,7 @@ describe('coverage counts', () => {
       text.indexOf('## Static checks'),
       text.indexOf('## Published-dependency')
     );
+
     expect(table).toContain('| first-task:published-typecheck |');
     expect(table).toContain('| first-task:cli-surface |');
     expect(table).toContain('this suite');
@@ -87,6 +92,7 @@ describe('run summary', () => {
       summaryOf([result(CASE, 'haiku-5.5', 'passed'), result(CASE, 'opus-5.5', 'failed')]),
       summaryOf([result(CASE, 'opus-5.5', 'passed')])
     );
+
     expect(merged.results.map(item => `${item.model}:${item.status}`)).toEqual([
       'haiku-5.5:passed',
       'opus-5.5:passed',
@@ -98,6 +104,7 @@ describe('run summary', () => {
       summaryOf([result(CASE, null, 'passed'), result('example.installer-help', null, 'passed')]),
       summaryOf([result(CASE, 'haiku-5.5', 'passed')])
     );
+
     expect(merged.results.map(item => `${item.caseId}@${item.model}`)).toEqual([
       'example.installer-help@null',
       `${CASE}@haiku-5.5`,
@@ -107,6 +114,7 @@ describe('run summary', () => {
   test('a run that did not type-check keeps the last type-check', () => {
     const checked = { ranAt: '2026-12-02T00:00:00.000Z', results: [] };
     const merged = mergeSummaries({ ...summaryOf([]), static: checked }, summaryOf([]));
+
     expect(merged.static).toEqual(checked);
   });
 });
@@ -159,7 +167,9 @@ describe('every examples writer goes through the scanner', () => {
 
   test('the lock, the coverage report, the existing-checks table and the run summary', () => {
     const cli = source('cli.ts');
+
     expect(cli).not.toContain('writeFileString');
+
     for (const output of [
       'files.lock',
       'files.coverage',
@@ -172,6 +182,7 @@ describe('every examples writer goes through the scanner', () => {
 
   test('rows and per-example artifacts', () => {
     const run = source('run.ts');
+
     // Unscanned writes go to the dependency cache only; nothing under the results directory.
     expect(run).not.toMatch(/writeFileString\(\s*path\.join\(out\b/);
     expect(run.match(/scrubbedWrite\(\s*path\.join\(out\b/g)?.length).toBe(5);

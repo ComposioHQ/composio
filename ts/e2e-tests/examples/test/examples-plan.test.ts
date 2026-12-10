@@ -42,7 +42,9 @@ import { block, context } from './fixtures/examples/blocks';
 
 const planOf = (id: string) => {
   const plan = RUN_PLANS.find(candidate => candidate.id === id);
+
   if (plan === undefined) throw new Error(`no plan ${id}`);
+
   return plan;
 };
 
@@ -108,6 +110,7 @@ describe('executions a plan stands for', () => {
 
   test('a provider-specific example runs as published and once per configured model of its provider', () => {
     const variants = variantsOf(planOf('program.python.openai-responses-demo'), MODELS);
+
     expect(labels(variants)).toEqual([
       `openai:${AS_PUBLISHED}`,
       'openai:o-missing',
@@ -122,6 +125,7 @@ describe('executions a plan stands for', () => {
     const missing = variantsOf(planOf('program.python.openai-responses-demo'), MODELS).find(
       variant => variant?.label === 'o-missing'
     );
+
     expect(missing?.unavailable).toEqual({
       reason: 'model-not-listed',
       detail: 'GET /v1/models has no o-missing',
@@ -130,6 +134,7 @@ describe('executions a plan stands for', () => {
 
   test('a portable example runs as published and once per provider, on the cheapest resolved model', () => {
     const variants = variantsOf(planOf('program.typescript.openai-chat-completions'), MODELS);
+
     expect(labels(variants)).toEqual([
       `openai:${AS_PUBLISHED}`,
       'anthropic:a-small',
@@ -143,7 +148,9 @@ describe('executions a plan stands for', () => {
   test("with the real config, every requested model has a row on its provider's example and every provider on the portable one", () => {
     const byProvider = (provider: string) =>
       firstTaskConfig.models.filter(model => model.provider === provider).map(model => model.label);
+
     const specific = RUN_PLANS.filter(plan => plan.model?.kind === 'provider-specific');
+
     expect(
       new Set(
         specific.flatMap(plan =>
@@ -151,17 +158,22 @@ describe('executions a plan stands for', () => {
         )
       )
     ).toEqual(new Set(['anthropic', 'gemini', 'openai']));
+
     for (const plan of specific) {
       if (plan.model?.kind !== 'provider-specific') continue;
+
       const planned = variantsOf(plan, runTarget.models).flatMap(variant =>
         variant === null || variant.label === AS_PUBLISHED ? [] : [variant.label]
       );
+
       expect(planned).toEqual(byProvider(plan.model.provider));
     }
+
     const portable = variantsOf(
       planOf('program.typescript.openai-chat-completions'),
       runTarget.models
     );
+
     expect(
       new Set<string>(portable.flatMap(variant => (variant === null ? [] : [variant.provider])))
     ).toEqual(new Set(Object.keys(firstTaskConfig.providers)));
@@ -169,6 +181,7 @@ describe('executions a plan stands for', () => {
 
   test('one execution is addressed as plan@model', () => {
     const plan = planOf('program.typescript.anthropic-index');
+
     expect(variantId(plan, variantsOf(plan, MODELS)[1] ?? null)).toBe(
       'program.typescript.anthropic-index@a-small'
     );
@@ -214,8 +227,10 @@ describe('workspace-source examples', () => {
     expect(RUN_PLANS.flatMap(plan => (plan.source === undefined ? [] : [plan.id]))).toEqual(
       sources.map(source => source.id)
     );
+
     for (const source of sources) {
       const plan = planOf(source.id);
+
       expect(plan.blocks).toHaveLength(1);
       expect(plan.blocks[0]?.path).toBe(source.path);
       expect(plan.source).toEqual({ package: source.package });
@@ -227,6 +242,7 @@ describe('workspace-source examples', () => {
       });
       expect(plan.userId).toEqual(source.userId);
       expect(plan.assertion.kind).toBe(source.assertion);
+
       if (plan.assertion.kind === 'llm-tool-agreement') {
         expect(plan.assertion.tool).toBe('HACKERNEWS_GET_USER_BY_USERNAME');
         expect(plan.assertion.arguments).toEqual({ username: 'pg' });
@@ -247,6 +263,7 @@ describe('workspace-source examples', () => {
         },
       });
     }
+
     expect(checkoutSourceOf(planOf('program.typescript.anthropic-index'), '/repo')).toBeNull();
   });
 });
@@ -306,6 +323,7 @@ const inventory = buildInventory(
 
 const run = (only: ReadonlyArray<string>, maxCostUsd?: number): Promise<ReadonlyArray<Row>> => {
   const directory = mkdtempSync(join(tmpdir(), 'first-task-examples-plan-'));
+
   return Effect.runPromise(
     runExamples(inventory, {
       target: TARGET,
@@ -327,8 +345,10 @@ const run = (only: ReadonlyArray<string>, maxCostUsd?: number): Promise<Readonly
 describe('executions that cannot run are still rows', () => {
   test('an unresolved model is a blocked row that names the model and the reason', async () => {
     const rows = await run(['program.python.openai-responses-demo@o-missing']);
+
     expect(rows).toHaveLength(1);
     const [row] = rows;
+
     expect(row?.status).toBe('blocked');
     expect(row?.blocked?.reason).toBe('model-not-listed');
     expect(row?.blocked?.evidence).toBe('GET /v1/models has no o-missing');
@@ -344,6 +364,7 @@ describe('executions that cannot run are still rows', () => {
 
   test('every execution of one example has its own row ID', async () => {
     const rows = await run(['program.python.openai-responses-demo']);
+
     expect(rows.map(row => row.model?.label)).toEqual([
       AS_PUBLISHED,
       'o-missing',
@@ -358,6 +379,7 @@ describe('executions that cannot run are still rows', () => {
 
   test('a missing key blocks the executions that need it and names the variable', async () => {
     const rows = await run(['program.python.openai-responses-demo@o-small']);
+
     expect(rows[0]?.status).toBe('blocked');
     expect(rows[0]?.blocked).toEqual({
       reason: 'missing-credential',
@@ -369,6 +391,7 @@ describe('executions that cannot run are still rows', () => {
 
   test('past the spend cap an execution is blocked as budget-exhausted, not skipped', async () => {
     const rows = await run(['program.python.openai-responses-demo@o-small'], 0);
+
     expect(rows[0]?.status).toBe('blocked');
     expect(rows[0]?.blocked?.reason).toBe('budget-exhausted');
   });
@@ -390,6 +413,7 @@ describe('names --only takes', () => {
     entry => entry.coverage.detail === 'offline-fixture'
   );
   const valid = { groups: [...RUN_GROUPS, 'static'], ids: selectableIds(withOffline, TARGET) };
+
   const check = (only: ReadonlyArray<string> | undefined) =>
     Effect.runSync(Effect.result(checkSelection(only, valid)));
 
@@ -416,7 +440,9 @@ describe('names --only takes', () => {
 
   test('a mistyped name fails with the names it does not know and every valid name', () => {
     const result = check(['typescript', 'typescrit', 'program.python.openai-responses-demo@nope']);
+
     if (!Result.isFailure(result)) throw new Error('the selection was accepted');
+
     expect(result.failure).toBeInstanceOf(UnknownSelectionError);
     expect(result.failure.unknown).toEqual([
       'typescrit',
@@ -425,6 +451,7 @@ describe('names --only takes', () => {
     expect(result.failure.groups).toEqual(valid.groups);
     expect(result.failure.ids).toEqual(valid.ids);
     const lines = result.failure.message.split('\n');
+
     expect(lines[0]).toBe(
       '--only does not know: typescrit, program.python.openai-responses-demo@nope'
     );
@@ -434,7 +461,9 @@ describe('names --only takes', () => {
 
   test('an empty list fails too: it would select nothing', () => {
     const result = check([]);
+
     if (!Result.isFailure(result)) throw new Error('the selection was accepted');
+
     expect(result.failure.unknown).toEqual([]);
     expect(result.failure.message.split('\n')[0]).toBe('--only names nothing');
   });
@@ -452,7 +481,9 @@ describe('names --only takes', () => {
         Effect.provide(BunServices.layer)
       )
     );
+
     if (!Result.isFailure(result)) throw new Error('the batch ran');
+
     expect(result.failure).toBeInstanceOf(UnknownSelectionError);
     expect(result.failure.message).toContain('--only does not know: typescrit');
   });
@@ -466,6 +497,7 @@ describe('provider refusals', () => {
     unavailable: null,
     price: { input: 2, output: 10 },
   };
+
   const refusal = (status: number, message: string): CapturedExchange => ({
     method: 'POST',
     path: '/v1/responses',
@@ -484,6 +516,7 @@ describe('provider refusals', () => {
       [refusal(404, 'The model `o-small-1` does not exist or you do not have access to it.')],
       []
     );
+
     expect(blocked?.reason).toBe('model-unavailable');
     expect(blocked?.evidence).toContain('HTTP 404 POST /v1/responses');
   });
@@ -499,6 +532,7 @@ describe('provider refusals', () => {
       ],
       []
     );
+
     expect(blocked?.reason).toBe('model-unavailable');
   });
 
@@ -526,6 +560,7 @@ describe('provider refusals', () => {
   test('an answer from a different model blocks as a silent fallback', () => {
     expect(providerBlock(variant, [], ['o-small-1-2026-11-01'])).toBeNull();
     const blocked = providerBlock(variant, [], ['o-tiny-1']);
+
     expect(blocked?.reason).toBe('model-silent-fallback');
     expect(blocked?.detail).toBe('asked for o-small-1 and openai answered as o-tiny-1');
   });
@@ -537,6 +572,7 @@ describe('provider refusals', () => {
       override: null,
       price: null,
     };
+
     expect(providerBlock(published, [refusal(404, 'model gpt-old does not exist')], [])).toBeNull();
     expect(providerBlock(published, [], ['anything'])).toBeNull();
   });
@@ -554,7 +590,9 @@ describe('provider refusals', () => {
 describe('example rows on disk', () => {
   test('are scrubbed before they are written, so they can be merged into a report', async () => {
     const [blockedRow] = await run(['program.python.openai-responses-demo@o-missing']);
+
     if (blockedRow === undefined) throw new Error('no row');
+
     const canary = 'ak_CANARY0123456789abcdef';
     const detail = `x-api-key: ${canary} sent by jane.doe@example.org from /Users/janedoe/work`;
     const row: Row = {
@@ -563,8 +601,10 @@ describe('example rows on disk', () => {
       artifacts: { ...blockedRow.artifacts, note: detail },
     };
     const file = join(mkdtempSync(join(tmpdir(), 'first-task-examples-rows-')), 'rows.jsonl');
+
     await Effect.runPromise(writeExampleRows(file, [row]).pipe(Effect.provide(BunServices.layer)));
     const text = readFileSync(file, 'utf8');
+
     expect(text).not.toContain(canary);
     expect(text).not.toContain('jane.doe@example.org');
     expect(text).not.toContain('/Users/janedoe');

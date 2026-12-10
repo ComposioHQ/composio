@@ -176,11 +176,13 @@ const planOf = (flags: FilterInput) => {
     filters,
     ...(Option.isSome(flags.trials) ? { trials: flags.trials.value } : {}),
   });
+
   return { plan, diagnostics: [...described.diagnostics, ...plan.diagnostics] };
 };
 
 const resultsRoot = Effect.gen(function* () {
   const path = yield* Path.Path;
+
   return path.join(packageRoot, RESULTS_DIR);
 });
 
@@ -190,6 +192,7 @@ const PackageVersion = Schema.fromJsonString(Schema.Struct({ version: Schema.Str
 const aimockVersion = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   return yield* fs
     .readFileString(path.join(packageRoot, 'node_modules', '@copilotkit', 'aimock', 'package.json'))
     .pipe(
@@ -203,6 +206,7 @@ const liveLayer = EndpointsLive.pipe(Layer.provideMerge(LiveHttpClient));
 
 const gateCaseOf = (caseId: string): GateCase | undefined => {
   const kase = runCaseById(caseId);
+
   return kase === undefined
     ? undefined
     : {
@@ -251,13 +255,16 @@ const preflight = Command.make(
       () => `${startedAt.replace(/[:.]/g, '-')}-preflight`
     );
     const stale = priceAgeProblems(firstTaskConfig, new Date(startedAt));
+
     if (stale.length > 0) {
       for (const line of stale) yield* Console.error(`stale price: ${line}`);
+
       yield* Console.error(
         'preflight refused: an estimate read from this table decides whether a batch is within its ceiling'
       );
       return yield* exitWith(1);
     }
+
     yield* Console.error(`preflight against ${firstTaskConfig.environment.composioBaseUrl} ...`);
     const all: ReadonlyArray<CheckId> = [
       'repo',
@@ -279,9 +286,11 @@ const preflight = Command.make(
       Effect.provide(liveLayer)
     );
     const file = yield* writePreflight(path.join(yield* resultsRoot, batchId), report);
+
     yield* Console.error(renderPreflight(report));
     yield* Console.error(`written: ${file}`);
     yield* json(report);
+
     if (failedChecks(report).length > 0) yield* exitWith(1);
   })
 ).pipe(Command.withDescription('Check the environment, catalog, models, SDK releases and hosts'));
@@ -298,11 +307,15 @@ const plan = Command.make(
   Effect.fn(function* (flags) {
     const { plan: planned, diagnostics } = planOf(flags);
     const estimate = estimateCost(planned);
+
     for (const line of diagnostics) yield* Console.error(`note: ${line}`);
+
     // A price is what turns tokens into the figure the ceiling is compared with, so a table
     // the config has outlived is a configuration problem and not a footnote on the total.
     const stale = priceAgeProblems(firstTaskConfig, new Date(yield* Clock.currentTimeMillis));
+
     for (const line of stale) yield* Console.error(`stale price: ${line}`);
+
     yield* flags.json
       ? json({
           totals: planned.totals,
@@ -316,10 +329,15 @@ const plan = Command.make(
           })),
         })
       : Console.log(renderCostEstimate(planned, estimate));
+
     if (planned.variants.length === 0) yield* exitWith(1);
+
     if (stale.length > 0) yield* exitWith(1);
+
     const cycle = cycleProblems(estimate);
+
     for (const line of cycle) yield* Console.error(`over cycle budget: ${line}`);
+
     if (cycle.length > 0) yield* exitWith(1);
   })
 ).pipe(Command.withDescription('Print the matrix and its cost estimate, per trial count'));
@@ -330,6 +348,7 @@ const hostOption = (row: Pick<Row, 'surface'>): string =>
 const evalRerunCommand = (row: Row): string => {
   const model = row.model === null ? '' : ` --model ${shellQuote(row.model.label)}`;
   const sdk = row.surface.kind === 'sdk' ? ` --entry-point ${row.surface.entryPoint}` : '';
+
   return `cd ts/e2e-tests/first-task && bun run eval --case ${shellQuote(row.case.id)}${model}${sdk} --mode ${row.mode}`;
 };
 
@@ -339,6 +358,7 @@ const refreshCommandOf = (row: Row): string =>
 
 const describeRow = (row: Row): string => {
   const failure = row.status === 'failed' ? describeFailure(row) : '';
+
   return `${row.status.padEnd(8)} ${row.rowId}${
     row.blocked === null ? '' : `  [${row.blocked.reason}] ${row.blocked.detail.slice(0, 160)}`
   }${failure === '' ? '' : `  [${failure}]`}${
@@ -391,13 +411,15 @@ const batchPreflight = (
     'repo',
     'credentials',
     ...(needsBackend ? (['environment', 'catalog'] as const) : []),
-    ...(needsBackend && (!evaluation || runnable.some(variant => gateCaseOf(variant.case.id)?.reference))
+    ...(needsBackend &&
+    (!evaluation || runnable.some(variant => gateCaseOf(variant.case.id)?.reference))
       ? (['reference'] as const)
       : []),
     // A local evaluation will measure the model's first real request and report any failure.
     ...(!evaluation && !skipModels && models.length > 0 ? (['models'] as const) : []),
     ...(distinctHosts.length > 0 ? (['hosts'] as const) : []),
   ];
+
   return runPreflight({ checks, models, hosts: distinctHosts, allowMise: true });
 };
 
@@ -451,39 +473,49 @@ const runPlan = (
     const path = yield* Path.Path;
     const mode = flags.mode;
     const evaluation = execution.intent === 'eval';
+
     if (planned.variants.length === 0) {
       yield* Console.error('the filters match no planned variant');
       return yield* exitWith(1);
     }
+
     const gated = gateExecutableVariants(planned, mode, execution);
     const hostsNotEnabled = gated.variants.filter(
       variant => variant.blocked?.reason === HOST_VARIANTS_REASON
     ).length;
+
     if (hostsNotEnabled > 0) {
       yield* Console.error(
         `${hostsNotEnabled} host variant(s) blocked: host-variants-not-enabled. A host variant starts a real coding agent with a shell and a network on this machine; pass --allow-host-variants to start them`
       );
     }
+
     const startedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const batchId = Option.getOrElse(flags.batch, () => batchIdOf(startedAt, mode));
     const root = yield* resultsRoot;
     const results = evaluation ? path.join(root, 'eval') : root;
     const batchDir = path.join(results, batchId);
     const rowsFile = path.join(batchDir, ROWS_FILE);
+
     yield* Console.error(
       `${mode} batch ${batchId}: ${gated.variants.length} variant(s), ${gated.totals.blocked} blocked by config`
     );
 
     const live = mode === 'replay' ? null : yield* Layer.build(liveLayer);
+
     let report: PreflightReport | null = null;
+
     if (live !== null && !flags.skipPreflight) {
       yield* Console.error('preflight ...');
-      const skipModels =
-        Option.isSome(flags.maxCost) && flags.maxCost.value <= 0;
-      report = yield* batchPreflight(gated.variants, evaluation, skipModels).pipe(Effect.provide(live));
+      const skipModels = Option.isSome(flags.maxCost) && flags.maxCost.value <= 0;
+
+      report = yield* batchPreflight(gated.variants, evaluation, skipModels).pipe(
+        Effect.provide(live)
+      );
       yield* Console.error(renderPreflight(report));
       yield* writePreflight(batchDir, report).pipe(Effect.catch(message => Console.error(message)));
     }
+
     const repo = report?.repo.data ?? (yield* checkRepo).data;
     const context: BatchContext = {
       batchId,
@@ -498,7 +530,6 @@ const runPlan = (
       ...(report?.reference.data == null ? {} : { reference: report.reference.data }),
       progress: line => console.error(line),
     };
-
     const outcome = yield* runBatch({
       variants: gated.variants,
       budget: budgetFromConfig(Option.getOrUndefined(flags.maxCost)),
@@ -513,17 +544,18 @@ const runPlan = (
       // What is printed is what was written: the scrubbed row, or the notice that replaced it.
       sink: original => {
         const row = evaluation ? { ...original, rerun: evalRerunCommand(original) } : original;
+
         return appendRow(rowsFile, row).pipe(
           Effect.as(row),
           Effect.catch(error => {
             const notice = withheld(row, error.message);
+
             return Effect.as(appendRow(rowsFile, notice), notice);
           }),
           Effect.flatMap(kept => Console.error(describeRow(scrubJson(kept))))
         );
       },
     });
-
     const written = latestRows(yield* readRows(rowsFile));
     const plannedIds = gated.variants.map(variant => variant.rowId);
     const onlyThisPlan =
@@ -534,9 +566,11 @@ const runPlan = (
       ...(onlyThisPlan ? { plannedRowIds: plannedIds } : {}),
       title: `First-task ${mode} batch ${batchId}`,
     }).pipe(Effect.result);
+
     if (Result.isFailure(reported)) {
       yield* Console.error(`report not written: ${reported.failure.message}`);
     }
+
     // The summary and the exit status are built from the rows as they were written, so what
     // the scanner replaced or withheld on disk is not printed here either.
     const finalRows = written.filter(row => plannedIds.includes(row.rowId));
@@ -562,7 +596,9 @@ const runPlan = (
               indexedRowIds:
                 mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
             });
+
     for (const problem of problems) yield* Console.error(`not green: ${problem}`);
+
     // One value, printed and optionally written: a caller that needs the summary should read a
     // file rather than parse a stream, so a stray line on stdout cannot be mistaken for it.
     const summary = {
@@ -605,13 +641,17 @@ const runPlan = (
         traceRef: row.traceRef,
       })),
     };
+
     yield* json(summary);
     const summaryTo = Option.getOrUndefined(flags.summaryOut);
+
     if (summaryTo !== undefined) {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(path.resolve(summaryTo), JSON.stringify(summary, null, 2) + '\n');
     }
+
     if (problems.length > 0 || Result.isFailure(reported)) yield* exitWith(1);
   }).pipe(Effect.scoped);
 
@@ -635,7 +675,9 @@ const run = Command.make(
   },
   Effect.fn(function* (flags) {
     const { plan: planned, diagnostics } = planOf(flags);
+
     for (const line of diagnostics) yield* Console.error(`note: ${line}`);
+
     yield* runPlan(planned, flags, flags);
   })
 ).pipe(Command.withDescription('Run the product matrix and write one row per variant'));
@@ -655,10 +697,12 @@ const refresh = Command.make(
     const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { row: flags.row },
     });
+
     if (planned.variants.length === 0) {
       yield* Console.error('No product row matches. Use plan --case <id> to find its row ID.');
       return yield* exitWith(2);
     }
+
     const priced = new Set(
       planned.variants.flatMap(variant =>
         variant.model === null ? [] : [variant.model.label, firstTaskConfig.judge.model]
@@ -671,14 +715,18 @@ const refresh = Command.make(
       },
       new Date(yield* Clock.currentTimeMillis)
     );
+
     if (stalePrices.length > 0) {
       for (const problem of stalePrices) yield* Console.error(`stale price: ${problem}`);
+
       return yield* exitWith(1);
     }
+
     if (flags.dryRun) {
       yield* Console.log(renderCostEstimate(planned, estimateCost(planned)));
       return;
     }
+
     yield* runPlan(
       planned,
       {
@@ -695,8 +743,14 @@ const refresh = Command.make(
 
 /** `eval --list`: the cases in the three roles a reader needs to tell apart. */
 const CASE_ROLES = [
-  { split: 'dev', heading: 'Shared task. Its pass rate is the headline result, and eval runs it by default.' },
-  { split: 'held-out', heading: 'Held-out rewordings of the shared task. Never tune prompts against them.' },
+  {
+    split: 'dev',
+    heading: 'Shared task. Its pass rate is the headline result, and eval runs it by default.',
+  },
+  {
+    split: 'held-out',
+    heading: 'Held-out rewordings of the shared task. Never tune prompts against them.',
+  },
   { split: 'diagnostic', heading: 'Diagnostic cases. Each isolates one step of the funnel.' },
 ] as const;
 
@@ -732,15 +786,23 @@ const evalCases = Command.make(
     if (flags.list) {
       for (const role of CASE_ROLES) {
         yield* Console.log(role.heading);
+
         for (const kase of ALL_CASES.filter(each => each.split === role.split)) {
-          const noModel = kase.fixedLookup === undefined ? '' : '  (runs without a model unless --model is given)';
+          const noModel =
+            kase.fixedLookup === undefined
+              ? ''
+              : '  (runs without a model unless --model is given)';
+
           yield* Console.log(`  ${kase.id}  ${kase.title}${noModel}`);
         }
+
         yield* Console.log('');
       }
+
       yield* Console.log(`Models: ${firstTaskConfig.models.map(model => model.label).join(', ')}`);
       return;
     }
+
     const ids =
       listOf(flags.case) ?? ALL_CASES.filter(kase => kase.split === 'dev').map(kase => kase.id);
     const labels = listOf(flags.model);
@@ -752,7 +814,10 @@ const evalCases = Command.make(
       .split(',')
       .map(value => value.trim())
       .filter(value => value.length > 0);
-    const unknownEntryPoints = entryPoints.filter(id => !validEntryPoints.has(id as SdkEntryPointId));
+    const unknownEntryPoints = entryPoints.filter(
+      id => !validEntryPoints.has(id as SdkEntryPointId)
+    );
+
     if (
       cases.length === 0 ||
       unknownCases.length > 0 ||
@@ -764,20 +829,24 @@ const evalCases = Command.make(
       if (cases.length === 0 || unknownCases.length > 0) {
         yield* Console.error('Choose case IDs from bun run eval --list, then pass --case <id>.');
       }
+
       if (labels?.length === 0 || unknownModels.length > 0) {
         yield* Console.error(
           `Choose model labels from: ${firstTaskConfig.models.map(model => model.label).join(', ')}`
         );
       }
+
       if (entryPoints.length === 0 || unknownEntryPoints.length > 0) {
         yield* Console.error(
           `Choose entry points from: ${firstTaskConfig.sdkEntryPoints.map(entry => entry.id).join(', ')}`
         );
       }
+
       return yield* exitWith(2);
     }
 
     const cheapest = cheapestRunnableModel();
+
     if (
       labels === undefined &&
       cheapest === undefined &&
@@ -786,6 +855,7 @@ const evalCases = Command.make(
       yield* Console.error('No priced, runnable model in the config. Choose a model with --model.');
       return yield* exitWith(2);
     }
+
     const planned = planMatrix(
       cases.map(kase => ({
         id: kase.id,
@@ -800,16 +870,20 @@ const evalCases = Command.make(
       })),
       { trials: 1 }
     );
+
     if (flags.dryRun) {
       for (const variant of planned.variants) {
         const label = variant.model?.label ?? 'no model';
+
         yield* Console.log(
           `${variant.case.id} / ${label}${variant.blocked === null ? '' : ` [${variant.blocked.reason}]`}`
         );
       }
+
       if (flags.mode === 'live') {
         const cost = estimateCost(planned);
         const unpriced = cost.unpriced.filter(variant => !variant.blocked).length;
+
         yield* Console.log(
           `Estimated live cost including judge: ${money(cost.currency, cost.total)}` +
             (unpriced > 0 || cost.judge.cost === null ? ' plus any unpriced usage' : '')
@@ -817,8 +891,10 @@ const evalCases = Command.make(
       } else {
         yield* Console.log('Replay has no provider spend.');
       }
+
       return;
     }
+
     yield* runPlan(
       planned,
       {
@@ -841,6 +917,7 @@ const batchDirOf = (given: string) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const direct = path.resolve(given);
+
     return (yield* fs.exists(path.join(direct, ROWS_FILE)))
       ? direct
       : path.join(yield* resultsRoot, given);
@@ -872,19 +949,25 @@ const report = Command.make(
   Effect.fn(function* (flags) {
     const path = yield* Path.Path;
     const merged = listOf(flags.merge);
+
     if (merged === undefined) {
       if (Option.isNone(flags.batch)) {
         yield* Console.error('give --batch <dir>, or --merge <dir,dir,...>');
         return yield* exitWith(2);
       }
+
       const batchDir = yield* batchDirOf(flags.batch.value);
       const rows = latestRows(yield* readRows(path.join(batchDir, ROWS_FILE)));
       const file = path.join(batchDir, REPORT_FILE);
+
       yield* writeReport(file, { rows, title: `First-task batch ${path.basename(batchDir)}` });
       yield* json({ report: file, counts: countRows(rows) });
+
       if (rows.some(failsReport)) yield* exitWith(1);
+
       return;
     }
+
     const outDir = Option.isSome(flags.out)
       ? path.resolve(flags.out.value)
       : path.join(yield* resultsRoot, MERGED_DIR);
@@ -893,6 +976,7 @@ const report = Command.make(
       Effect.gen(function* () {
         const batchDir = yield* batchDirOf(name);
         const rows = latestRows(yield* readRows(path.join(batchDir, ROWS_FILE)));
+
         // A trace reference is relative to its own batch, and the merged report lives elsewhere.
         return rows.map(row =>
           row.traceRef === null
@@ -903,6 +987,7 @@ const report = Command.make(
     );
     const rows = mergeRows(batches);
     const file = path.join(outDir, REPORT_FILE);
+
     yield* writeReport(file, {
       rows,
       title: `First-task merged report of ${given.length} batch(es)`,
@@ -913,6 +998,7 @@ const report = Command.make(
       rowsRead: batches.reduce((sum, batch) => sum + batch.length, 0),
       counts: countRows(rows),
     });
+
     if (rows.some(failsReport)) yield* exitWith(1);
   })
 ).pipe(
@@ -944,10 +1030,13 @@ const regrade = Command.make(
       at: new Date(yield* Clock.currentTimeMillis).toISOString(),
       progress: line => console.error(line),
     });
+
     yield* json(summary);
+
     for (const row of summary.needsLiveRerun) {
       yield* Console.error(`needs a live rerun: ${row.rowId}: ${row.reason}`);
     }
+
     if (summary.needsLiveRerun.length > 0) yield* exitWith(1);
   })
 ).pipe(
@@ -966,18 +1055,25 @@ const treeStats = (
     const entries = yield* fs
       .readDirectory(root, { recursive: true })
       .pipe(Effect.orElseSucceed((): Array<string> => []));
+
     let bytes = 0;
     let newestMs = 0;
+
     for (const entry of entries) {
       const info = yield* fs.stat(path.join(root, entry)).pipe(Effect.option);
+
       if (Option.isNone(info)) continue;
+
       if (info.value.type !== 'File' && info.value.type !== 'SymbolicLink') continue;
+
       bytes += Number(info.value.size);
       const modified = Option.getOrUndefined(info.value.mtime);
+
       if (modified !== undefined && modified.getTime() > newestMs) {
         newestMs = modified.getTime();
       }
     }
+
     return { bytes, newestMs };
   });
 
@@ -1015,23 +1111,30 @@ const cache = Command.make('cache').pipe(
         const now = yield* Clock.currentTimeMillis;
         const entries = exists ? (yield* fs.readDirectory(root)).sort() : [];
         const removed: Array<{ readonly entry: string; readonly bytes: number }> = [];
+
         let freed = 0;
+
         for (const entry of entries) {
           const dir = path.join(root, entry);
           const stats = yield* treeStats(dir);
+
           if (now - stats.newestMs < days * DAY_MS) continue;
+
           if (!flags.dryRun) {
             const gone = yield* fs
               .remove(dir, { recursive: true, force: true })
               .pipe(Effect.result);
+
             if (Result.isFailure(gone)) {
               yield* Console.error(`not removed: ${entry}: ${gone.failure.message}`);
               continue;
             }
           }
+
           removed.push({ entry, bytes: stats.bytes });
           freed += stats.bytes;
         }
+
         yield* json({
           root,
           olderThanDays: days,
@@ -1057,15 +1160,18 @@ const readBatches = (names: ReadonlyArray<string> | undefined) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const results = yield* resultsRoot;
+
     if (names !== undefined) {
       return yield* Effect.forEach(names, name =>
         Effect.flatMap(batchDirOf(name), dir => readRows(path.join(dir, ROWS_FILE)))
       );
     }
+
     // Batch names sort by start time, so the last row read for a row ID is its latest.
     const all = [
       ...(yield* fs.readDirectory(results).pipe(Effect.orElseSucceed((): Array<string> => []))),
     ].sort();
+
     return yield* Effect.forEach(all, batch =>
       readRows(path.join(results, batch, ROWS_FILE)).pipe(
         Effect.orElseSucceed((): ReadonlyArray<Row> => [])
@@ -1085,15 +1191,20 @@ const mutationTests = Effect.gen(function* () {
     cwd: packageRoot,
     timeout: Duration.seconds(120),
   }).pipe(Effect.option);
+
   if (Option.isNone(finished)) return undefined;
+
   const text = `${finished.value.stdout}\n${finished.value.stderr}`;
+
   const count = (word: string): number =>
     Number(new RegExp(`(\\d+) ${word}\\b`).exec(text)?.[1] ?? '0');
+
   const outcome: MutationTestOutcome = {
     passed: count('pass'),
     failed: count('fail'),
     command: `bun test ${MUTATION_TESTS}`,
   };
+
   return outcome;
 });
 
@@ -1124,7 +1235,9 @@ const findings = Command.make(
       rows.flat(),
       mutation === undefined ? {} : { mutationTests: mutation }
     );
+
     yield* flags.json ? json(reports) : Console.log(renderFindings(reports));
+
     if (reports.some(entry => entry.status === 'reproduced')) yield* exitWith(1);
   })
 ).pipe(
@@ -1147,9 +1260,11 @@ const defects = Command.make(
     // later replay batch cannot hide what a live run showed.
     const rows = sortRows(rowsForFindings((yield* readBatches(listOf(flags.batch))).flat()));
     const groups = defectGroups(rows);
+
     yield* flags.json
       ? json({ defects: groups, activation: activationNote(groups) })
       : Console.log(renderDefects(groups));
+
     if (groups.length > 0) yield* exitWith(1);
   })
 ).pipe(
@@ -1171,7 +1286,9 @@ const cliDirect = Command.make(
   },
   Effect.fn(function* (flags) {
     const host = firstTaskConfig.hosts.find(candidate => candidate.id === flags.host);
+
     if (host === undefined) return yield* exitWith(2);
+
     const outcome = yield* Effect.gen(function* () {
       const { runCliDirect } = yield* Effect.promise(() => import('./hosts/cli-direct'));
       const endpoints = yield* Endpoints;
@@ -1187,20 +1304,26 @@ const cliDirect = Command.make(
       const layout = yield* createLayout(host.id, `cli-direct-${host.id}`);
       const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'no-skills';
       const cli = yield* installCli({ layout, host, condition, composio });
+
       yield* Console.error(`installed ${firstTaskConfig.cli.releaseTag} into a clean home`);
       return { cli, direct: yield* runCliDirect({ layout, host: host.id, composio }) };
     }).pipe(Effect.scoped, Effect.provide(liveLayer), Effect.result);
+
     if (Result.isFailure(outcome)) {
       yield* json({ blocked: outcome.failure.kind, detail: outcome.failure.message });
       return yield* exitWith(1);
     }
+
     const { direct } = outcome.success;
+
     if (!direct.loggedIn) {
       yield* Console.error(
         `${firstTaskConfig.environment.userKeyEnv} is not set: operations that need a login were not attempted`
       );
     }
+
     yield* json(direct);
+
     if (
       direct.undocumentedFlags.length > 0 ||
       direct.operations.some(operation => operation.outcome === 'failed')
@@ -1217,7 +1340,9 @@ const fixturesFetch = Command.make(
   {
     archive: Flag.String('archive').pipe(
       Flag.optional,
-      Flag.withDescription('Local .tar.gz archive path to verify and extract instead of downloading')
+      Flag.withDescription(
+        'Local .tar.gz archive path to verify and extract instead of downloading'
+      )
     ),
     force: Flag.Boolean('force').pipe(
       Flag.withDefault(false),
@@ -1234,10 +1359,12 @@ const fixturesFetch = Command.make(
       ...(Option.isSome(flags.archive) ? { archiveOverride: flags.archive.value } : {}),
       force: flags.force,
     }).pipe(Effect.result);
+
     if (Result.isFailure(outcome)) {
       yield* Console.error(`fixtures fetch failed: ${outcome.failure.message}`);
       return yield* exitWith(1);
     }
+
     yield* json(outcome.success);
   })
 ).pipe(
@@ -1268,10 +1395,12 @@ const fixturesPack = Command.make(
       tag: flags.tag,
       repository: flags.repository,
     }).pipe(Effect.result);
+
     if (Result.isFailure(outcome)) {
       yield* Console.error(`fixtures pack failed: ${outcome.failure.message}`);
       return yield* exitWith(1);
     }
+
     yield* json(outcome.success);
   })
 ).pipe(
@@ -1287,10 +1416,12 @@ const pricesSync = Command.make(
       firstTaskConfig.models,
       path.join(packageRoot, MODELS_DEV_PRICES_FILE)
     ).pipe(Effect.result);
+
     if (Result.isFailure(outcome)) {
       yield* Console.error(`prices sync failed: ${outcome.failure.message}`);
       return yield* exitWith(1);
     }
+
     yield* json(outcome.success);
   })
 ).pipe(Command.withDescription('Refresh models.dev.prices.json from https://models.dev/api.json'));

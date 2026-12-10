@@ -40,9 +40,11 @@ export const openConversation = (
 ): Effect.Effect<ModelConversation, ModelError, Endpoints> =>
   Effect.gen(function* () {
     if (modelId === null) return yield* unresolved(params.model);
+
     const endpoints = yield* Endpoints;
     const credential = yield* endpoints.providerCredential(params.model.provider);
     const wire = providerOf(params.model).wire;
+
     return yield* openAiSdkConversation({
       wire,
       model: params.model,
@@ -71,6 +73,7 @@ export const makeModelClient = (
         ...policyFromConfig(),
         ...policy,
       });
+
       return ModelClient.of({
         open: params =>
           openConversation(transport, params).pipe(Effect.provideService(Endpoints, endpoints)),

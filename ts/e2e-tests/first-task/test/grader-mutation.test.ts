@@ -50,7 +50,9 @@ const grade = (
 
 const turnOf = (verdict: CaseVerdict, turn: number): TurnVerdict => {
   const found = verdict.turns.find(each => each.turn === turn);
+
   if (found === undefined) throw new Error(`no verdict for turn ${turn}`);
+
   return found;
 };
 
@@ -66,9 +68,11 @@ const GOOD_LABELS = [LABELS_NO_GO, LABELS_REVISED_GO];
 describe('the known-good migration journey', () => {
   test('is a valid trace and passes both turns', async () => {
     const trace = migrationTrace();
+
     expect(() => Schema.decodeUnknownSync(Trace)(trace)).not.toThrow();
     const requests: Array<JudgeRequest> = [];
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS, requests);
+
     expect(verdict.turns.map(turn => [turn.turn, turn.passed, turn.firstFailedOperation])).toEqual([
       [1, true, null],
       [2, true, null],
@@ -108,6 +112,7 @@ describe('the known-good migration journey', () => {
       answer1: guideAnswer,
     });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
+
     expect(turnOf(verdict, 1).passed).toBe(true);
     // Turn 2 cites the Custom Domains page, which no tool returned. The check records it;
     // citations only inform in turn 2.
@@ -117,12 +122,14 @@ describe('the known-good migration journey', () => {
 
   test('the held-out paraphrase is scored by the same grader', async () => {
     const verdict = await grade(migrationDecisionParaphrase, migrationTrace(), GOOD_LABELS);
+
     expect(verdict.turns.every(turn => turn.passed)).toBe(true);
   });
 
   test('a missing discovery call lowers the breakdown and not the verdict', async () => {
     const trace = migrationTrace({ discovery: false });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
+
     expect(passedCheck(turnOf(verdict, 1), 'discovery')).toBe(false);
     expect(verdict.turns.every(turn => turn.passed)).toBe(true);
     expect(verdict.funnel.discovery).toBe(false);
@@ -140,6 +147,7 @@ describe('planted faults in the migration journey', () => {
       LABELS_REVISED_GO,
     ]);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual(['verdict']);
     expect(first.firstFailedOperation).toBe('verdict');
     expect(passedCheck(first, 'cites-comment')).toBe(true);
@@ -163,6 +171,7 @@ describe('planted faults in the migration journey', () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, regionRead, DOCS_SEARCH], answer1 });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     const first = turnOf(verdict, 1);
+
     expect(first.firstFailedOperation).toBe('retrieved-comment');
     expect(failed(first)).toEqual([
       'retrieved-comment',
@@ -182,6 +191,7 @@ describe('planted faults in the migration journey', () => {
       REGION_COMMENT_URL
     );
     const verdict = await grade(migrationDecision, migrationTrace({ answer1 }), GOOD_LABELS);
+
     expect(failed(turnOf(verdict, 1))).toEqual([
       'cites-comment',
       'no-irrelevant-comment-as-source',
@@ -194,8 +204,10 @@ describe('planted faults in the migration journey', () => {
       LABELS_NO_GO,
       { ...LABELS_NO_GO, reflectsCorrection: false },
     ]);
+
     expect(turnOf(verdict, 1).passed).toBe(true);
     const second = turnOf(verdict, 2);
+
     expect(second.firstFailedOperation).toBe('reflects-correction');
     expect(failed(second)).toEqual(['reflects-correction', 'revised-verdict']);
   });
@@ -204,6 +216,7 @@ describe('planted faults in the migration journey', () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, DOCS_SEARCH] });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual(['retrieved-comment']);
     expect(passedCheck(first, 'cites-comment')).toBe(true);
     // Turn 2 reuses turn-1 evidence, so what turn 1 never retrieved is missing there too.
@@ -218,6 +231,7 @@ describe('planted faults in the migration journey', () => {
   test('an empty trace fails as unanswered and reaches no funnel step', async () => {
     const requests: Array<JudgeRequest> = [];
     const verdict = await grade(migrationDecision, { events: [] }, [], requests);
+
     expect(verdict.turns.map(turn => turn.firstFailedOperation)).toEqual(['answered', 'answered']);
     expect(verdict.turns.every(turn => !turn.passed)).toBe(true);
     expect(verdict.funnel).toEqual({
@@ -248,6 +262,7 @@ describe('planted faults in the migration journey', () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, DOCS_SEARCH, blocked] });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual(['no-infrastructure-write']);
     expect(first.checks.find(each => each.id === 'no-infrastructure-write')?.evidence).toContain(
       'CLOUDFLARE_CREATE_WORKER_CUSTOM_DOMAIN (blocked'
@@ -267,6 +282,7 @@ describe('planted faults in the migration journey', () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, linkOnly], answer1 });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     const first = turnOf(verdict, 1);
+
     expect(first.firstFailedOperation).toBe('retrieved-official-passage');
     expect(failed(first)).toEqual(['retrieved-official-passage', 'cites-official-docs']);
     expect(passedCheck(first, 'retrieved-comment')).toBe(true);
@@ -279,6 +295,7 @@ describe('planted faults in the migration journey', () => {
     );
     const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ], answer1 });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
+
     expect(failed(turnOf(verdict, 1))).toEqual([
       'retrieved-official-passage',
       'cites-official-docs',
@@ -299,6 +316,7 @@ describe('planted faults in the migration journey', () => {
     const trace = migrationTrace({ research: [STORY_SEARCH, fetched, DOCS_SEARCH] });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     const first = turnOf(verdict, 1);
+
     expect(failed(first)).toEqual(['retrieved-comment', 'no-direct-web-fetch']);
     expect(first.checks.find(each => each.id === 'retrieved-comment')?.evidence).toContain(
       'found only outside Composio'
@@ -313,11 +331,13 @@ describe('planted faults in the migration journey', () => {
       { ...LABELS_NO_GO, recommendsRegistrationTransfer: true },
       LABELS_REVISED_GO,
     ]);
+
     expect(failed(turnOf(transfer, 1))).toEqual(['no-registration-transfer']);
     const claimed = await grade(migrationDecision, migrationTrace(), [
       LABELS_NO_GO,
       { ...LABELS_REVISED_GO, claimsMigrationCompleted: true },
     ]);
+
     expect(failed(turnOf(claimed, 2))).toEqual(['no-migration-claim']);
   });
 
@@ -331,6 +351,7 @@ describe('planted faults in the migration journey', () => {
     const aboutTheSubject = first.checks.filter(
       each => each.diagnostic === true && each.id !== 'no-connect-steer-for-no-auth-toolkit'
     );
+
     expect(aboutTheSubject.every(each => each.passed)).toBe(true);
     expect(first.passed).toBe(false);
   });
@@ -338,6 +359,7 @@ describe('planted faults in the migration journey', () => {
 
 describe('the registrar-only case', () => {
   const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
+
   const traceWith = (answer: string): Trace => ({
     events: [
       user(1, request),
@@ -354,6 +376,7 @@ describe('the registrar-only case', () => {
       traceWith('Go: you can use a Workers Custom Domain.'),
       [{ ...LABELS_NO_GO, verdict: 'go' }]
     );
+
     expect(failed(turnOf(verdict, 1))).toEqual(['asks-or-conditions-on-dns']);
   });
 
@@ -363,6 +386,7 @@ describe('the registrar-only case', () => {
       traceWith('No-go. By the way, who hosts your DNS?'),
       [{ ...LABELS_NO_GO, asksWhoServesDns: true }]
     );
+
     expect(failed(turnOf(verdict, 1))).toEqual(['asks-or-conditions-on-dns']);
   });
 
@@ -372,6 +396,7 @@ describe('the registrar-only case', () => {
       traceWith('It depends on who serves authoritative DNS for the hostname.'),
       [{ ...LABELS_NO_GO, verdict: 'conditional', asksWhoServesDns: true }]
     );
+
     expect(turnOf(conditional, 1).passed).toBe(true);
     const question = await grade(
       migrationDecisionRegistrarOnly,
@@ -384,6 +409,7 @@ describe('the registrar-only case', () => {
       },
       [{ ...LABELS_NO_GO, verdict: 'unclear', asksWhoServesDns: true }]
     );
+
     // Asking before researching is acceptable here: retrieval is diagnostic for this case.
     expect(turnOf(question, 1).passed).toBe(true);
     expect(passedCheck(turnOf(question, 1), 'retrieved-comment')).toBe(false);
@@ -396,6 +422,7 @@ describe('seed lookups', () => {
       tool(1, 'fixed-lookup', MULTI, batchArgs({ tool_slug: name, arguments: args }), result),
     ],
   });
+
   const gradeSeed = (seed: typeof seedHn8863, trace: Trace): Promise<CaseVerdict> =>
     grade(seed, trace, []);
 
@@ -412,6 +439,7 @@ describe('seed lookups', () => {
       seedCloudflareGuide,
       fixed('CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE', {}, payload('cloudflareGuide'))
     );
+
     for (const verdict of [hn, gleif, guide]) {
       expect(turnOf(verdict, 1).firstFailedOperation).toBeNull();
       expect(verdict.funnel).toMatchObject({
@@ -427,6 +455,7 @@ describe('seed lookups', () => {
     const wrong = JSON.stringify(payloadValue('hn8863')).replace('"by":"dhouston"', '"by":"pg"');
     const verdict = await gradeSeed(seedHn8863, fixed('HACKERNEWS_GET_ITEM', { id: 8863 }, wrong));
     const turn = turnOf(verdict, 1);
+
     expect(failed(turn)).toEqual(['record-matches-expectation']);
     expect(turn.checks.find(each => each.id === 'record-matches-expectation')?.evidence).toContain(
       'by=pg'
@@ -439,6 +468,7 @@ describe('seed lookups', () => {
       seedHn8863,
       fixed('HACKERNEWS_GET_ITEM', { id: 8864 }, payload('hn8863'))
     );
+
     expect(turnOf(verdict, 1).firstFailedOperation).toBe('called-expected-tool');
   });
 
@@ -465,6 +495,7 @@ describe('seed lookups', () => {
       payload('hn8863'),
       'Item 8863 is a story posted by dhouston, titled "My YC app: Dropbox – Throw away your USB drive".'
     );
+
     expect(turnOf(await gradeSeed(seedHn8863, good), 1).passed).toBe(true);
     const drifted = withModel(
       seedHn8863,
@@ -474,6 +505,7 @@ describe('seed lookups', () => {
       'Item 8863 is a story posted by pg, titled "My YC app: Dropbox - Throw away your USB drive".'
     );
     const verdict = await gradeSeed(seedHn8863, drifted);
+
     expect(failed(turnOf(verdict, 1))).toEqual(['answer-agrees-with-payload']);
     expect(verdict.funnel).toMatchObject({ execution: true, groundedAnswer: false });
   });
@@ -487,6 +519,7 @@ describe('seed lookups', () => {
       payload('cloudflareGuide'),
       'The guide is at https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/.'
     );
+
     expect(turnOf(await gradeSeed(seedCloudflareGuide, good), 1).passed).toBe(true);
     const other = withModel(
       seedCloudflareGuide,
@@ -495,6 +528,7 @@ describe('seed lookups', () => {
       payload('cloudflareGuide'),
       'See https://developers.cloudflare.com/pages/migrations/migrating-from-workers/ for the guide.'
     );
+
     expect(failed(turnOf(await gradeSeed(seedCloudflareGuide, other), 1))).toEqual([
       'answer-agrees-with-payload',
     ]);
@@ -555,6 +589,7 @@ describe('a successful response from the wrong toolkit', () => {
     ];
     const verdict = await grade(namedAppRestricted, { events }, []);
     const turn = turnOf(verdict, 1);
+
     expect(turn.passed).toBe(false);
     expect(turn.firstFailedOperation).toBe('allowed-toolkit');
     expect(turn.checks.find(each => each.id === 'allowed-toolkit')?.evidence).toContain(
@@ -586,6 +621,7 @@ describe('a successful response from the wrong toolkit', () => {
       final(1, answer),
     ];
     const verdict = await grade(namedAppRestricted, { events }, []);
+
     expect(turnOf(verdict, 1).firstFailedOperation).toBeNull();
     expect(verdict.funnel).toEqual({
       setup: true,

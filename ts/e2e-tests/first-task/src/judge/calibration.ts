@@ -8,7 +8,8 @@
  * label is a proposal for a recorded model answer.
  */
 import { Effect, Schema } from 'effect';
-import { JudgeError, type Rubric, type RubricLabels } from '../case';
+import type { JudgeError } from '../case';
+import { type Rubric, type RubricLabels } from '../case';
 import {
   abstentionDecisions,
   replyReportDecisions,
@@ -89,17 +90,20 @@ export const decisionsFor = (
       Effect.map(abstentionDecisions)
     );
   }
+
   if (item.scenario === 'first-reply') {
     return decodeTyped(replyReportRubric, ReplyReportLabels, labels).pipe(
       Effect.map(replyReportDecisions)
     );
   }
+
   const decide =
     item.scenario === 'turn-1'
       ? firstTurnDecisions
       : item.scenario === 'turn-2'
         ? correctionTurnDecisions
         : registrarOnlyDecisions;
+
   return decodeTyped(migrationRubric, MigrationLabels, labels).pipe(Effect.map(decide));
 };
 
@@ -123,6 +127,7 @@ export const compareLabels = (
   Effect.gen(function* () {
     const expected = yield* decisionsFor(item, item.labels);
     const judged = yield* decisionsFor(item, judge);
+
     return {
       id: item.id,
       scenario: item.scenario,

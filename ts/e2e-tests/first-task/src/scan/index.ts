@@ -69,6 +69,7 @@ export interface ScanFinding {
 
 const describe = (finding: ScanFinding): string => {
   const source = finding.source === null ? '' : finding.source + ':';
+
   return finding.where === 'path'
     ? finding.rule + ' in the path ' + (finding.source ?? '') + ' (column ' + finding.column + ')'
     : finding.rule + ' at ' + source + finding.line + ':' + finding.column;
@@ -110,6 +111,7 @@ export const credentialsFromEnv = (
   env: Readonly<Record<string, string | undefined>>
 ): ReadonlyArray<EnvCredential> => {
   const configured = new Set(configuredCredentialNames());
+
   return Object.entries(env)
     .flatMap(([name, value]) =>
       value !== undefined && value !== '' && (configured.has(name) || CREDENTIAL_NAME.test(name))
@@ -131,7 +133,9 @@ const learned = new Map<string, Identity>();
 /** Adds the org identities `value` shows to what this process replaces from now on. */
 export const learnIdentities = (value: unknown): ReadonlyArray<Identity> => {
   const found = identitiesIn(value);
+
   for (const identity of found) learned.set(identityKey(identity), identity);
+
   return found;
 };
 
@@ -149,12 +153,16 @@ export const forgetLearnedIdentities = (): void => learned.clear();
  */
 export const restoreIdentities = (text: string): string => {
   const ordinals = new Map<IdentityKind, number>();
+
   let restored = text;
+
   for (const { kind, value } of learned.values()) {
     const ordinal = ordinals.get(kind) ?? 0;
+
     ordinals.set(kind, ordinal + 1);
     restored = restored.split(identityPlaceholder(kind, ordinal)).join(value);
   }
+
   return restored;
 };
 
@@ -189,6 +197,7 @@ const contextOf = (options: ScanOptions | undefined, input?: unknown): ScanConte
         ? learnIdentities(input)
         : identitiesIn(input);
   const known = options?.identities ?? [...usernamesFromEnv(process.env), ...learned.values()];
+
   return {
     credentials: options?.credentials ?? credentialsFromEnv(process.env),
     home: options?.home !== undefined ? options.home : (process.env['HOME'] ?? null),
@@ -200,6 +209,7 @@ const contextOf = (options: ScanOptions | undefined, input?: unknown): ScanConte
 /** `context` with the org identities `text` shows added, for one text of a tree. */
 const withShown = (context: ScanContext, text: string): ScanContext => {
   const shown = identitiesIn(text);
+
   return shown.length === 0
     ? context
     : { ...context, identities: uniqueIdentities([...context.identities, ...shown]) };
@@ -212,20 +222,26 @@ const pending = (
 ): ReadonlyArray<Hit> =>
   hits.filter(hit => {
     const current = text.slice(hit.start, hit.end);
+
     return current !== hit.replacement && !isStandIn(current, context);
   });
 
 const scrubOnce = (text: string, context: ScanContext): string =>
   RULES.reduce((current, rule) => {
     const hits = pending(current, context, rule.find(current, context));
+
     if (hits.length === 0) return current;
+
     let result = '';
     let cursor = 0;
+
     for (const hit of hits) {
       if (hit.start < cursor) continue;
+
       result += current.slice(cursor, hit.start) + hit.replacement;
       cursor = hit.end;
     }
+
     return result + current.slice(cursor);
   }, text);
 
@@ -238,11 +254,15 @@ const MAX_SCRUB_PASSES = 6;
  */
 const scrubWith = (text: string, context: ScanContext): string => {
   let current = text;
+
   for (let pass = 0; pass < MAX_SCRUB_PASSES; pass += 1) {
     const next = scrubOnce(current, context);
+
     if (next === current) break;
+
     current = next;
   }
+
   return current;
 };
 
@@ -266,11 +286,14 @@ const wholeValuePlaceholder = (key: string): string | null =>
 const scrubValue = (value: unknown, context: ScanContext, placeholder: string | null): unknown => {
   if (typeof value === 'string') {
     if (placeholder === null) return scrubWith(value, context);
+
     return isStandIn(value, context) ? value : placeholder;
   }
+
   if (Array.isArray(value)) {
     return value.map(item => scrubValue(item, context, placeholder));
   }
+
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
@@ -279,6 +302,7 @@ const scrubValue = (value: unknown, context: ScanContext, placeholder: string | 
       ])
     );
   }
+
   return value;
 };
 
@@ -294,6 +318,7 @@ export const scrubJson = <A>(value: A, options?: ScanOptions): A =>
 const position = (text: string, offset: number): { line: number; column: number } => {
   const before = text.slice(0, offset);
   const lastBreak = before.lastIndexOf('\n');
+
   return {
     line: before.length - before.replaceAll('\n', '').length + 1,
     column: offset - lastBreak,
@@ -312,6 +337,7 @@ const displaySource = (source: string, context: ScanContext): string => {
   const clean = RULES.every(
     rule => pending(scrubbed, context, rule.find(scrubbed, context)).length === 0
   );
+
   return clean ? scrubbed : SOURCE_WITHHELD;
 };
 
@@ -326,10 +352,14 @@ const scanFindingsIn = (
     const fresh = pending(text, context, rule.find(text, context)).filter(
       hit => !kept.some(earlier => hit.start < earlier.end && earlier.start < hit.end)
     );
+
     return [...kept, ...fresh];
   }, []).sort((a, b) => a.start - b.start);
+
   if (hits.length === 0) return [];
+
   const shown = source === null ? null : displaySource(source, context);
+
   return hits.map(hit => ({ rule: hit.rule, source: shown, where, ...position(text, hit.start) }));
 };
 
@@ -349,14 +379,18 @@ const treeFindings = (root: string, context: ScanContext) =>
       Effect.gen(function* () {
         const inName = scanFindingsIn(entry, context, entry, 'path');
         const info = yield* fs.stat(path.join(root, entry));
+
         if (info.type !== 'File') return inName;
+
         const content = yield* fs.readFileString(path.join(root, entry));
+
         return [
           ...inName,
           ...scanFindingsIn(content, withShown(context, content), entry, 'content'),
         ];
       })
     );
+
     return perEntry.flat();
   });
 
@@ -373,6 +407,7 @@ export function assertClean(
   target: { readonly tree: string },
   options?: ScanOptions
 ): Effect.Effect<void, UncleanError | PlatformError, FileSystem.FileSystem | Path.Path>;
+
 export function assertClean(
   target: string | { readonly tree: string },
   options?: ScanOptions & { readonly source?: string }
@@ -382,6 +417,7 @@ export function assertClean(
     typeof target === 'string'
       ? Effect.succeed(scanFindingsIn(target, context, options?.source ?? null, 'content'))
       : treeFindings(target.tree, context);
+
   return Effect.flatMap(found, list =>
     list.length === 0 ? Effect.void : Effect.fail(uncleanError(list))
   );
@@ -418,6 +454,7 @@ export const scrubbedWrite = (
       typeof content === 'string'
         ? scrub(content, options)
         : JSON.stringify(scrubJson(content.json, options), null, content.compact ? 0 : 2) + '\n';
+
     // The directory can sit under the home directory; a finding names the file alone.
     yield* assertClean(text, { ...options, source: path.basename(file) });
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });

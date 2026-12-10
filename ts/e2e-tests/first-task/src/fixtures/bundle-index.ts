@@ -58,14 +58,20 @@ const scanBundles = (root: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     if (!(yield* fs.exists(root))) return [];
+
     const names = (yield* fs.readDirectory(root)).sort();
     const entries = yield* Effect.forEach(names, name =>
       Effect.gen(function* () {
         const manifestPath = path.join(root, name, MANIFEST_FILE);
+
         if (!ROW_ID.test(name)) return [];
+
         if ((yield* fs.stat(path.join(root, name))).type !== 'Directory') return [];
+
         if (!(yield* fs.exists(manifestPath))) return [];
+
         const text = yield* fs.readFileString(manifestPath);
         const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
           text
@@ -81,9 +87,11 @@ const scanBundles = (root: string) =>
               })
           )
         );
+
         return [entryOf(manifest, text)];
       })
     );
+
     return entries.flat();
   }).pipe(
     Effect.catchTag('PlatformError', cause =>
@@ -99,12 +107,15 @@ export const readIndex = (root: string): Effect.Effect<FixtureIndex, BundleError
     const file = path.join(root, INDEX_FILE);
     const read = Effect.gen(function* () {
       if (!(yield* fs.exists(file))) return null;
+
       return yield* fs.readFileString(file);
     }).pipe(
       Effect.mapError(cause => indexError(INDEX_FILE, 'cannot read: ' + cause.message, cause))
     );
     const text = yield* read;
+
     if (text === null) return { format: firstTaskConfig.recording.format, bundles: [] };
+
     return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(FixtureIndex))(text).pipe(
       Effect.mapError(cause =>
         indexError(INDEX_FILE, INDEX_FILE + ' is malformed: ' + cause.message, cause)
@@ -123,6 +134,7 @@ const writeIndex = (root: string, index: FixtureIndex) =>
     const file = path.join(root, INDEX_FILE);
     // Named after the process, so two processes never write the same staged file.
     const staged = file + '.' + process.pid + '.writing';
+
     yield* fs.makeDirectory(root, { recursive: true });
     yield* fs.writeFileString(staged, toJsonText(index)).pipe(
       Effect.andThen(fs.rename(staged, file)),
@@ -141,6 +153,7 @@ export const indexPromotedBundle = (root: string, manifest: Manifest, text: stri
       ...current.bundles.filter(entry => entry.rowId !== accepted.rowId),
       accepted,
     ].sort((a, b) => (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0));
+
     yield* writeIndex(root, { format: firstTaskConfig.recording.format, bundles });
   });
 
@@ -155,6 +168,7 @@ export const rebuildIndex = (root: string): Effect.Effect<FixtureIndex, BundleEr
       format: firstTaskConfig.recording.format,
       bundles: yield* scanBundles(root),
     };
+
     yield* writeIndex(root, index);
     return index;
   }).pipe(changingFixtures.withPermits(1));
@@ -177,12 +191,14 @@ export const checkIndex = (root: string): Effect.Effect<IndexCheck, BundleError,
     const index = yield* readIndex(root);
     const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
     const indexed = new Map(index.bundles.map(entry => [entry.rowId, entry]));
+
     return {
       missing: [...indexed.keys()].filter(rowId => !onDisk.has(rowId)),
       unindexed: [...onDisk.keys()].filter(rowId => !indexed.has(rowId)),
       changed: [...indexed.values()]
         .filter(entry => {
           const present = onDisk.get(entry.rowId);
+
           return present !== undefined && present.manifestSha256 !== entry.manifestSha256;
         })
         .map(entry => entry.rowId),
@@ -207,6 +223,7 @@ export const indexedManifestOf = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     if (!ROW_ID.test(rowId)) {
       return yield* new BundleError({
         kind: 'invalid-name',
@@ -215,10 +232,12 @@ export const indexedManifestOf = (
         message: 'not a row ID',
       });
     }
+
     const indexed = (yield* readIndex(root)).bundles.find(entry => entry.rowId === rowId);
     const manifestPath = path.join(root, rowId, MANIFEST_FILE);
     const text = yield* Effect.gen(function* () {
       if (!(yield* fs.exists(manifestPath))) return null;
+
       return yield* fs.readFileString(manifestPath);
     }).pipe(
       Effect.mapError(
@@ -232,8 +251,11 @@ export const indexedManifestOf = (
           })
       )
     );
+
     if (text === null) return { state: indexed === undefined ? 'absent' : 'missing' };
+
     if (indexed === undefined) return { state: 'unindexed' };
+
     return indexed.manifestSha256 === sha256(text) ? { state: 'ok', text } : { state: 'changed' };
   });
 
@@ -259,6 +281,7 @@ export const reindexBundles = (
         rowIds.includes(entry.rowId) ? (onDisk.get(entry.rowId) ?? entry) : entry
       ),
     };
+
     yield* writeIndex(root, index);
     return index;
   }).pipe(changingFixtures.withPermits(1));

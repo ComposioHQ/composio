@@ -25,8 +25,10 @@ const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promis
 describe('scrubbedWrite', () => {
   test('text is scrubbed before it is written, into a directory that did not exist', async () => {
     const file = join(scratch(), 'nested', 'stdout.txt');
+
     await run(scrubbedWrite(file, DIRTY + '\n', BARE));
     const text = readFileSync(file, 'utf8');
+
     expect(text).not.toContain(CANARY);
     expect(text).not.toContain('jane.doe');
     expect(text).not.toContain('janedoe');
@@ -40,8 +42,10 @@ describe('scrubbedWrite', () => {
       note: DIRTY,
       n: 1,
     };
+
     await run(scrubbedWrite(file, { json: value }, BARE));
     const text = readFileSync(file, 'utf8');
+
     expect(text).not.toContain(CANARY);
     expect(text.endsWith('}\n')).toBe(true);
     expect(JSON.parse(text)).toMatchObject({
@@ -53,11 +57,13 @@ describe('scrubbedWrite', () => {
 
   test('append adds one compact line per call, for a JSON Lines file', async () => {
     const file = join(scratch(), 'rows.jsonl');
+
     await run(
       scrubbedWrite(file, { json: { a: 1, who: DIRTY }, compact: true }, { ...BARE, append: true })
     );
     await run(scrubbedWrite(file, { json: { a: 2 }, compact: true }, { ...BARE, append: true }));
     const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+
     expect(lines).toHaveLength(2);
     expect(lines.map(line => JSON.parse(line).a)).toEqual([1, 2]);
     expect(lines.join('\n')).not.toContain(CANARY);
@@ -69,6 +75,7 @@ describe('scrubbedWrite', () => {
     // scrubbing cannot repair it, so the gate has to refuse it.
     const value = { ['"x-api-key": "']: 'left " as it is' };
     const error = await run(Effect.flip(scrubbedWrite(file, { json: value }, BARE)));
+
     expect(error._tag).toBe('first-task/UncleanError');
     expect(error.message).toContain('sensitive-header at report.json:');
     expect(existsSync(file)).toBe(false);
@@ -78,6 +85,7 @@ describe('scrubbedWrite', () => {
 
 describe('writePreflight', () => {
   const skipped = <D>(): Checked<D> => ({ status: 'skipped', detail: 'not checked', data: null });
+
   const report: PreflightReport = {
     generatedAt: '2026-12-03T00:00:00.000Z',
     scope: 'run',
@@ -96,11 +104,14 @@ describe('writePreflight', () => {
   test('preflight.json holds no secret and no personal data from a check detail', async () => {
     const directory = join(scratch(), 'batch');
     const file = await run(writePreflight(directory, report));
+
     expect(file).toBe(join(directory, 'preflight.json'));
     const text = readFileSync(file, 'utf8');
+
     expect(text).not.toContain(CANARY);
     expect(scanFindings(text, BARE)).toEqual([]);
     const written = JSON.parse(text) as PreflightReport;
+
     expect(written.environment.status).toBe('failed');
     expect(written.environment.detail).toContain('<redacted:header>');
     expect(written.generatedAt).toBe(report.generatedAt);

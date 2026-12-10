@@ -84,14 +84,18 @@ const errorText = (error: (typeof OpenCodeEvent.Type)['error']): string | null =
 export const opencodeCostOnLine = (line: string): number | null => {
   const { events } = decodeLines(OpenCodeLine, [line]);
   const decoded = events[0];
+
   if (decoded === undefined || decoded.type !== 'step_finish') return null;
+
   const cost = decoded.part?.cost;
+
   return typeof cost === 'number' && Number.isFinite(cost) ? cost : null;
 };
 
 export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(OpenCodeLine, lines);
   const acc = turnAccumulator(turn, 'opencode', unread);
+
   let stepText = '';
   let lastAnswer = '';
   let lastError: string | null = null;
@@ -99,9 +103,11 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
   for (const event of stream) {
     acc.setSessionId(event.sessionID);
     const err = errorText(event.error);
+
     if (err !== null) lastError = err;
 
     const part = event.part;
+
     if (part === undefined) continue;
 
     if (event.type === 'text' && part.text !== undefined) {
@@ -120,6 +126,7 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
         state?.time?.start !== undefined && state?.time?.end !== undefined
           ? Math.max(0, state.time.end - state.time.start)
           : 0;
+
       acc.addTool({
         callId: part.callID ?? part.id ?? `opencode-tool-${acc.eventCount}`,
         name: isShell ? SHELL : part.tool,
@@ -138,6 +145,7 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
         (part.tokens?.cache?.read ?? 0) +
         (part.tokens?.cache?.write ?? 0);
       const outputTokens = (part.tokens?.output ?? 0) + (part.tokens?.reasoning ?? 0);
+
       acc.addCost(part.cost, 'turn');
       acc.addModel({
         text: stepText,
@@ -151,11 +159,13 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
           : {}),
         ms: 0,
       });
+
       if (part.reason === 'stop' && stepText !== '') {
         acc.setFinal(stepText, 'answered');
       } else if (part.reason === 'length') {
         acc.setFinal(stepText, 'max-tokens', 'opencode stop reason: length');
       }
+
       stepText = '';
     }
   }
@@ -167,5 +177,6 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
       : lastAnswer !== ''
         ? finalEvent(turn, lastAnswer, 'answered')
         : null;
+
   return acc.finish(fallback);
 };

@@ -12,7 +12,8 @@ import { Data, Effect, FileSystem, Option, Path, Result, Schema } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { firstTaskConfig, type Provider } from '../../first-task/src/config';
-import { type BlockReason, type Check, Row, rowIdOf } from '../../first-task/src/domain';
+import type { Row } from '../../first-task/src/domain';
+import { type BlockReason, type Check, rowIdOf } from '../../first-task/src/domain';
 import { appendRow } from '../../first-task/src/rows';
 import { NO_COST, costOfPrice, money } from '../../first-task/src/model/pricing';
 import { scrubbedWrite } from '../../first-task/src/scan/index';
@@ -199,15 +200,18 @@ interface Located {
 const locate = (plan: RunPlan, inventory: Inventory): Located => {
   const blocks: Array<ClassifiedBlock> = [];
   const problems: Array<string> = [];
+
   for (const selector of plan.blocks) {
     const matches = inventory.blocks.filter(item => selects(selector, item.block));
     const [only] = matches;
+
     if (matches.length === 1 && only !== undefined) blocks.push(only);
     else
       problems.push(
         `${selector.path} [${selector.language}] containing "${selector.contains}" matches ${matches.length} blocks`
       );
   }
+
   return { blocks, problems };
 };
 
@@ -245,10 +249,12 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
       const path = yield* Path.Path;
       const fs = yield* FileSystem.FileSystem;
       const home = path.join(params.directory, 'home');
+
       yield* fs
         .makeDirectory(home, { recursive: true })
         .pipe(Effect.mapError(exampleRunError(plan.id, 'cannot create home')));
       const [command, ...leading] = params.workspace.execute;
+
       const spawn = (env: Record<string, string>) =>
         runCommand({
           command,
@@ -270,6 +276,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
             GOOGLE_GEMINI_BASE_URL: fixture.baseUrl,
           })
         );
+
         return {
           result: Result.isSuccess(spawned) ? spawned.success : null,
           error: Result.isFailure(spawned) ? spawned.failure.message : null,
@@ -295,24 +302,31 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         [options.target.projectKeyEnv]: placeholder,
         COMPOSIO_BASE_URL: backend.baseUrl,
       };
+
       let model: CaptureProxy | null = null;
       const modelsInCode: Array<string> = [];
+
       if (plan.model !== null && variant !== null && params.modelKey !== null) {
         const route = routeOf(plan.model.wire, variant.provider);
         const override = variant.override;
+
         model = yield* startCaptureProxy({
           upstream: endpoints.providerBaseUrl(variant.provider),
           placeholder,
           credentialHeaders: route.credential(params.modelKey),
           rewrite: (_path: string, body: unknown) => {
             if (typeof body !== 'object' || body === null || !('model' in body)) return body;
+
             if (typeof body.model === 'string') modelsInCode.push(body.model);
+
             return override === null ? body : { ...body, model: override };
           },
           // Gemini names the model in the path, so the override is applied there.
           rewriteUrl: (url: string) => {
             const inPath = geminiModelIn(url);
+
             if (inPath === null) return url;
+
             modelsInCode.push(inPath);
             return override === null
               ? url
@@ -322,7 +336,9 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         env[options.target.providerKeyEnv(route.keyOf)] = placeholder;
         env[route.baseUrlEnv] = `${model.baseUrl}${route.basePath}`;
       }
+
       const spawned = yield* Effect.result(spawn(env));
+
       return {
         result: Result.isSuccess(spawned) ? spawned.success : null,
         error: Result.isFailure(spawned) ? spawned.failure.message : null,
@@ -377,8 +393,11 @@ const rowOf = (
 ): Row => {
   const deciding = outcome.checks.filter(item => item.diagnostic !== true);
   const passed = outcome.status === 'passed';
+
   const has = (id: string): boolean | null => deciding.find(item => item.id === id)?.passed ?? null;
+
   const setup = [has('install'), has('typecheck')].filter(value => value !== null);
+
   return {
     rowId: rowIdOf({
       caseId: outcome.caseId,
@@ -486,13 +505,16 @@ export const providerBlock = (
   observed: ReadonlyArray<string>
 ): Block | null => {
   const refused = exchanges.find(item => item.status >= 400);
+
   const evidenceOf = (item: CapturedExchange) =>
     `HTTP ${item.status} ${item.method} ${item.path}: ${tail(item.responseText, 300)}`;
+
   const block = (reason: BlockReason, detail: string, item: CapturedExchange): Block => ({
     reason,
     detail,
     evidence: evidenceOf(item),
   });
+
   if (refused !== undefined) {
     // Some refusals name the model by its ID only: "function tools are not supported for <id>".
     const namesOverride =
@@ -501,6 +523,7 @@ export const providerBlock = (
       refused.responseText.includes(variant.override) &&
       MODEL_REFUSED.test(refused.responseText);
     const aboutModel = modelRejected([refused]) !== undefined || namesOverride;
+
     if (refused.status === 401 || (refused.status === 403 && !aboutModel)) {
       return block(
         'missing-credential',
@@ -508,6 +531,7 @@ export const providerBlock = (
         refused
       );
     }
+
     if (variant.override !== null && aboutModel) {
       return block(
         'model-unavailable',
@@ -515,6 +539,7 @@ export const providerBlock = (
         refused
       );
     }
+
     if (refused.status === 429 || refused.status >= 500) {
       return block(
         'model-unavailable',
@@ -522,10 +547,13 @@ export const providerBlock = (
         refused
       );
     }
+
     return null;
   }
+
   const advertised = variant.override;
   const other = advertised === null ? undefined : observed.find(id => !sameModel(advertised, id));
+
   return advertised === null || other === undefined
     ? null
     : {
@@ -564,6 +592,7 @@ const runPlan = (
     const id = variantId(plan, variant);
     const code = located.blocks.map(item => item.block.code).join('\n\n');
     const sourceHash = sha256Hex(code);
+
     const modelOf = (requestedId: string, observedId: string | null): Row['model'] =>
       variant === null
         ? null
@@ -574,6 +603,7 @@ const runPlan = (
             advertisedId: variant.override,
             observedId,
           };
+
     const base = {
       caseId: `example.${plan.id}`,
       language,
@@ -638,6 +668,7 @@ const runPlan = (
                 : `${variant.override} (config label ${variant.label}), applied in the proxy; the code is unchanged`,
           }),
     };
+
     const finish = (
       status: Row['status'],
       blocked: Row['blocked'] = null,
@@ -659,6 +690,7 @@ const runPlan = (
         located.problems.length === 0 ? (artifacts.sources ?? '') : located.problems.join('; ')
       )
     );
+
     if (located.problems.length > 0) return finish('failed');
 
     if (variant !== null && variant.unavailable !== null) {
@@ -681,8 +713,10 @@ const runPlan = (
     }
 
     let projectKey: string | null = null;
+
     if (!offline) {
       const held = yield* Effect.option(endpoints.composioProjectKey);
+
       if (Option.isNone(held)) {
         return finish('blocked', {
           reason: 'missing-credential',
@@ -690,11 +724,15 @@ const runPlan = (
           evidence: 'Endpoints.composioProjectKey failed',
         });
       }
+
       projectKey = held.value;
     }
+
     let modelKey: string | null = null;
+
     if (variant !== null) {
       const credential = yield* Effect.option(endpoints.providerCredential(variant.provider));
+
       if (Option.isNone(credential)) {
         return finish('blocked', {
           reason: 'missing-credential',
@@ -702,14 +740,17 @@ const runPlan = (
           evidence: `Endpoints.providerCredential(${variant.provider}) failed`,
         });
       }
+
       modelKey = credential.value;
     }
 
     const prepared = yield* Effect.result(workspace(plan, options));
+
     if (Result.isFailure(prepared)) {
       checks.push(check('install', false, prepared.failure.message));
       return finish('failed');
     }
+
     const space = prepared.success;
     const undeclared = space.source === null ? undeclaredImports(plan, code, space.versions) : [];
     const versions =
@@ -718,6 +759,7 @@ const runPlan = (
             .map(([name, version]) => `${name}@${version}`)
             .join(', ')
         : `workspace checkout; source package ${space.source.package}; no published packages installed`;
+
     artifacts.versions = versions;
     checks.push(
       check(
@@ -728,6 +770,7 @@ const runPlan = (
           : `imports ${undeclared.join(', ')}, which the plan does not install`
       )
     );
+
     if (undeclared.length > 0) return finish('failed');
 
     const directory = path.join(
@@ -743,8 +786,10 @@ const runPlan = (
       yield* fs.remove(directory, { recursive: true, force: true });
       yield* fs.makeDirectory(directory, { recursive: true });
       yield* fs.makeDirectory(out, { recursive: true });
+
       if (space.source === null) {
         yield* fs.writeFileString(file, code);
+
         if (plan.runtime === 'typescript') {
           yield* fs.writeFileString(
             path.join(directory, 'tsconfig.json'),
@@ -767,12 +812,14 @@ const runPlan = (
       }
     });
     const written = yield* Effect.result(prepare);
+
     if (Result.isFailure(written)) {
       checks.push(
         check('typecheck', false, `cannot write the snippet: ${written.failure.message}`)
       );
       return finish('failed');
     }
+
     artifacts.contentSha256 = sourceHash;
 
     const tool = (command: string, args: ReadonlyArray<string>, cwd = directory) =>
@@ -783,12 +830,15 @@ const runPlan = (
         cwd,
         timeout: '5 minutes',
       }).pipe(Effect.result);
+
     const typecheck = Effect.gen(function* () {
       const results: Array<Check> = [];
+
       if (space.source !== null) {
         const { command, args } = space.source.typecheck;
         const typed = yield* tool(command, args, space.source.cwd);
         const ok = Result.isSuccess(typed) && typed.success.exitCode === 0;
+
         results.push(
           check(
             'typecheck',
@@ -802,10 +852,12 @@ const runPlan = (
         );
         return results;
       }
+
       if (plan.runtime === 'typescript') {
         const tsc = path.resolve(import.meta.dirname, '../node_modules/.bin/tsc');
         const typed = yield* tool(tsc, ['-p', path.join(directory, 'tsconfig.json')]);
         const ok = Result.isSuccess(typed) && typed.success.exitCode === 0;
+
         results.push(
           check(
             'typecheck',
@@ -819,9 +871,11 @@ const runPlan = (
         );
         return results;
       }
+
       const [command, ...args] = space.execute;
       const compiled = yield* tool(command, [...args, '-m', 'py_compile', file]);
       const ok = Result.isSuccess(compiled) && compiled.success.exitCode === 0;
+
       results.push(
         check(
           'typecheck',
@@ -842,6 +896,7 @@ const runPlan = (
         file,
       ]);
       const clean = Result.isSuccess(typed) && typed.success.exitCode === 0;
+
       // The docs' own Python check tolerates errors that are not about the SDK, so this never decides.
       results.push(
         check(
@@ -858,8 +913,10 @@ const runPlan = (
       return results;
     });
     const typed = memo.get(plan.id) ?? (yield* typecheck);
+
     memo.set(plan.id, typed);
     checks.push(...typed);
+
     if (checks.some(item => item.id === 'typecheck' && !item.passed)) return finish('failed');
 
     const run = yield* execute({
@@ -874,14 +931,17 @@ const runPlan = (
       variant,
       user,
     }).pipe(Effect.result);
+
     if (Result.isFailure(run)) {
       checks.push(check('exit-zero', false, run.failure.message));
       return finish('failed');
     }
+
     const { result, error, backend, model, modelsInCode } = run.success;
     const wire = plan.model?.wire ?? null;
     const transcript = wire === null ? null : transcriptOf(wire, model);
     const literal = modelsInCode[0] ?? 'unknown';
+
     if (variant !== null) artifacts.modelInExample = literal;
 
     // Trace files quote child output and exchange bodies, so each goes through the scanner.
@@ -899,6 +959,7 @@ const runPlan = (
       { discard: true }
     );
     const saved = yield* Effect.result(save);
+
     if (Result.isFailure(saved)) artifacts.traceNotSaved = saved.failure.message;
 
     const usage = {
@@ -920,8 +981,11 @@ const runPlan = (
 
     if (variant !== null && transcript !== null) {
       const blocked = providerBlock(variant, model, transcript.observedModels);
+
       if (blocked !== null) return finish('blocked', blocked, ran);
+
       const rejected = variant.override === null ? modelRejected(model) : undefined;
+
       if (rejected !== undefined) {
         artifacts.modelInExampleRejected = `HTTP ${rejected.status}: ${tail(rejected.responseText, 200)}`;
         checks.push(
@@ -949,8 +1013,10 @@ const runPlan = (
           : `exit ${result.exitCode}: ${tail(result.stderr || result.stdout)}`
       )
     );
+
     if (!offline) {
       const routes = backend.map(item => `${item.method} ${item.path} ${item.status}`);
+
       artifacts.effectiveBackend = endpoints.composioBaseUrl;
       artifacts.backendRequests = [...new Set(routes)].join('; ');
       checks.push(
@@ -980,6 +1046,7 @@ const runPlan = (
       exitCode: result.exitCode,
       code,
     };
+
     checks.push(...assertExample(plan.assertion, evidence));
     return finish(verdict(checks), null, ran);
   });
@@ -996,13 +1063,17 @@ const runCliEntry = (
     const checks: Array<Check> = [];
     const commands = composioCommands(entry.code);
     const results: Array<CommandCheck> = [];
+
     let lastExit: number | null = null;
+
     for (const command of commands) {
       const checked = yield* Effect.result(checkCommand(command));
+
       if (Result.isFailure(checked)) {
         checks.push(check('cli-surface', false, checked.failure.message));
         continue;
       }
+
       results.push(checked.success);
       checks.push(
         check(
@@ -1013,7 +1084,9 @@ const runCliEntry = (
             : `${checked.success.command}: ${checked.success.problems.map(problem => problem.detail).join('; ')}`
         )
       );
+
       if (checked.success.liveness !== 'safe' || checked.success.problems.length > 0) continue;
+
       const ran = yield* Effect.result(
         runCommand({
           command: binary,
@@ -1023,6 +1096,7 @@ const runCliEntry = (
           timeout: '60 seconds',
         })
       );
+
       lastExit = Result.isSuccess(ran) ? ran.success.exitCode : null;
       checks.push(
         check(
@@ -1034,6 +1108,7 @@ const runCliEntry = (
         )
       );
     }
+
     const surfaceOk = checks.every(item => item.passed);
     const needsLogin = results.filter(item => item.liveness === 'needs-login');
     const mutating = results.filter(item => item.liveness === 'mutates-host');
@@ -1045,6 +1120,7 @@ const runCliEntry = (
         : needsLogin.length > 0
           ? 'blocked'
           : 'passed';
+
     return {
       caseId: `example.cli.${entry.id}`,
       language: 'bash',
@@ -1111,6 +1187,7 @@ const runInstallerHelp = (
               : `stdout differs from print_usage: ${tail(ran.success.stdout, 200)}`
           ),
         ];
+
     return {
       caseId: 'example.installer-help',
       language: 'sh',
@@ -1160,10 +1237,14 @@ export const checkSelection = (
   valid: { readonly groups: ReadonlyArray<string>; readonly ids: ReadonlyArray<string> }
 ): Effect.Effect<void, UnknownSelectionError> => {
   if (only === undefined) return Effect.void;
+
   const unknown = only.filter(name => !valid.groups.includes(name) && !valid.ids.includes(name));
+
   if (only.length > 0 && unknown.length === 0) return Effect.void;
+
   const problem =
     only.length === 0 ? '--only names nothing' : `--only does not know: ${unknown.join(', ')}`;
+
   return Effect.fail(
     new UnknownSelectionError({
       unknown,
@@ -1187,6 +1268,7 @@ export const offlinePlanOf = (
 ): RunPlan => {
   const runtime = entry.language === 'python' ? 'python' : 'typescript';
   const sdk = runtime === 'python' ? target.python : target.typescript;
+
   return {
     id: offlineId(entry),
     title: `${entry.locations[0]?.path ?? entry.id}:${entry.locations[0]?.line ?? 0}, offline`,
@@ -1203,12 +1285,15 @@ export const offlinePlanOf = (
 /** What an execution cost against the run's cap: the priced amount, or an upper bound when the model has no price. */
 const spendOf = (outcome: Outcome, variant: ModelVariant | null, target: RunTarget): number => {
   if (variant === null) return 0;
+
   if (outcome.cost.amount !== null) return outcome.cost.amount;
+
   const prices = target.models.flatMap(model =>
     model.provider === variant.provider && model.price !== null ? [model.price] : []
   );
   const input = Math.max(0, ...prices.map(price => price.input));
   const output = Math.max(0, ...prices.map(price => price.output));
+
   return (outcome.usage.inputTokens * input + outcome.usage.outputTokens * output) / 1_000_000;
 };
 
@@ -1225,15 +1310,20 @@ export const runExamples = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const only = options.only;
+
     const wanted = (...names: ReadonlyArray<string>): boolean =>
       only === undefined || names.some(name => only.includes(name));
+
     const rows: Array<Row> = [];
+
     const emit = (outcome: Outcome, startedAt: string) =>
       rows.push(rowOf(outcome, options, endpoints.mode, startedAt));
 
     const installer = inventory.entries.find(entry => entry.coverage.detail === 'installer-help');
+
     if (installer !== undefined && wanted('installer')) {
       const startedAt = new Date().toISOString();
+
       emit(
         yield* runInstallerHelp(installer, path.resolve(import.meta.dirname, '../../../..')),
         startedAt
@@ -1241,12 +1331,16 @@ export const runExamples = (
     }
 
     const binary = options.cliBinary;
+
     if (binary !== null && wanted('cli')) {
       const home = path.join(options.cacheDir, 'cli-home');
+
       yield* Effect.ignore(fs.makeDirectory(home, { recursive: true }));
       const surface = CliSurface.layerBinary({ binary, home });
+
       for (const entry of inventory.entries.filter(item => item.classification === 'shell-cli')) {
         const startedAt = new Date().toISOString();
+
         emit(
           yield* runCliEntry(entry, options, binary, home).pipe(Effect.provide(surface)),
           startedAt
@@ -1255,11 +1349,15 @@ export const runExamples = (
     }
 
     const memo: TypecheckMemo = new Map();
+
     let spent = 0;
+
     for (const plan of RUN_PLANS) {
       const located = locate(plan, inventory);
+
       for (const variant of variantsOf(plan, options.target.models)) {
         if (!wanted(plan.id, variantId(plan, variant), plan.runtime)) continue;
+
         const startedAt = new Date().toISOString();
         const outcome = yield* runPlan(
           {
@@ -1272,19 +1370,25 @@ export const runExamples = (
           options,
           memo
         );
+
         spent += spendOf(outcome, variant, options.target);
         emit(outcome, startedAt);
       }
     }
 
     const offline = inventory.entries.filter(entry => entry.coverage.detail === OFFLINE_DETAIL);
+
     if (offline.some(entry => wanted('offline', offlineId(entry)))) {
       const stdlib = yield* pythonStdlib(options.target);
+
       for (const entry of offline) {
         const plan = offlinePlanOf(entry, options.target, stdlib);
+
         if (!wanted('offline', plan.id)) continue;
+
         const block = inventory.blocks.find(item => item.sha256 === entry.sha256);
         const startedAt = new Date().toISOString();
+
         emit(
           yield* runPlan(
             {
@@ -1304,6 +1408,7 @@ export const runExamples = (
         );
       }
     }
+
     return rows;
   });
 

@@ -10,5 +10,6 @@ export const evaluate = <Verdict, E, R>(
   Effect.gen(function* () {
     const trace = yield* runJourney({ ...runtime, userTurns: kase.userTurns, guard: kase.guard });
     const verdict = yield* Effect.result(kase.grade(trace));
+
     return { trace, verdict };
   });

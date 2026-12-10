@@ -33,6 +33,7 @@ export const effectiveSdkEntryPoint = (
   if (sourceOverride !== 'checkout' || entryPoint.artifact.kind === 'checkout') {
     return entryPoint;
   }
+
   return {
     ...entryPoint,
     artifact: {

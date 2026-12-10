@@ -37,9 +37,11 @@ const play = (
   system: string | null = null
 ): Promise<Played> => {
   const sent: Array<Sent> = [];
+
   return Effect.runPromise(
     Effect.gen(function* () {
       const replay = yield* startReplay({ fixturesDir: fixturesDir(fixtures) });
+
       return yield* Effect.gen(function* () {
         const client = yield* ModelClient;
         const conversation = yield* client.open({
@@ -59,6 +61,7 @@ const play = (
         );
         const second = yield* conversation.user(SECOND);
         const miss = yield* conversation.user('Something no fixture answers.').pipe(Effect.flip);
+
         return { first, afterTool, second, miss, report: yield* replay.report, sent };
       }).pipe(Effect.provide(modelClient({ ...replay, mode: 'replay' }, sent)));
     }).pipe(Effect.scoped, Effect.provide(platform))
@@ -87,12 +90,14 @@ const expectScript = (played: Played) => {
 describe('anthropic-messages', () => {
   test('two user turns and a tool call replay, the miss and the unused fixture are reported', async () => {
     const played = await play('anthropic', 'anthropic-messages', 'Answer briefly.');
+
     expectScript(played);
     expect(played.first.text).toBe('Let me check.');
     expect(played.first.observedModelId).toBe(modelOf('anthropic').catalogId ?? '');
     expect(played.first.usage).toEqual({ inputTokens: 386, outputTokens: 48 });
 
     const [opening, toolRound] = played.sent;
+
     expect(new URL(opening?.url ?? '').pathname).toBe('/v1/messages');
     expect(opening?.headers['anthropic-version']).toBe('2023-06-01');
     expect(opening?.headers['x-api-key']).toBeDefined();
@@ -102,11 +107,13 @@ describe('anthropic-messages', () => {
 
     // The ID the model issued is the ID the result is attached to.
     const result = toolRound?.body.messages.at(-1).content[0];
+
     expect(result.type).toBe('tool_result');
     expect(result.tool_use_id).toBe(played.first.toolCalls[0]?.id);
     expect(result.tool_use_id).toBe('toolu_first_task_01');
     // The assistant turn goes back block for block, thinking signature included.
     const echoed = toolRound?.body.messages.at(-2);
+
     expect(echoed.role).toBe('assistant');
     expect(echoed.content.map((block: { type: string }) => block.type)).toEqual([
       'thinking',
@@ -120,11 +127,13 @@ describe('anthropic-messages', () => {
 describe('openai-responses', () => {
   test('output items are echoed as input and the result carries the call_id', async () => {
     const played = await play('openai', 'openai-responses', 'Answer briefly.');
+
     expectScript(played);
     expect(played.first.usage).toEqual({ inputTokens: 68, outputTokens: 19 });
     expect(played.first.toolCalls[0]?.id).toBe('call_first_task_01');
 
     const [opening, toolRound] = played.sent;
+
     expect(new URL(opening?.url ?? '').pathname).toBe('/v1/responses');
     expect(opening?.headers.authorization).toStartWith('Bearer ');
     expect(opening?.body.input[0]).toEqual({ role: 'developer', content: 'Answer briefly.' });
@@ -135,6 +144,7 @@ describe('openai-responses', () => {
     });
 
     const input = toolRound?.body.input;
+
     expect(input.map((item: { type?: string; role?: string }) => item.type ?? item.role)).toEqual([
       'developer',
       'user',
@@ -157,6 +167,7 @@ describe('openai-responses', () => {
 describe('gemini-generate-content', () => {
   test('an ID-less call gets a stable ID and the thought signature is echoed unchanged', async () => {
     const played = await play('gemini', 'gemini-generate-content', 'Answer briefly.');
+
     expectScript(played);
     expect(played.first.toolCalls[0]?.id.length).toBeGreaterThan(0);
     expect(played.first.observedModelId).toBe('gemini-4-neon');
@@ -164,12 +175,14 @@ describe('gemini-generate-content', () => {
 
     const [opening, toolRound] = played.sent;
     const model = modelOf('gemini').catalogId ?? '';
+
     expect(new URL(opening?.url ?? '').pathname).toBe(`/v1beta/models/${model}:generateContent`);
     expect(opening?.headers['x-goog-api-key']).toBeDefined();
     expect(opening?.body.systemInstruction).toEqual({ parts: [{ text: 'Answer briefly.' }] });
     expect(opening?.body.tools[0].functionDeclarations[0].name).toBe('lookup_story');
 
     const contents = toolRound?.body.contents;
+
     expect(contents).toHaveLength(3);
     expect(contents[1]).toMatchObject({
       role: 'model',
@@ -198,6 +211,7 @@ describe('gemini-generate-content', () => {
     const first = await Effect.runPromise(
       Effect.gen(function* () {
         const replay = yield* startReplay({ fixturesDir: fixturesDir('gemini-native-id') });
+
         return yield* Effect.gen(function* () {
           const client = yield* ModelClient;
           const conversation = yield* client.open({
@@ -207,6 +221,7 @@ describe('gemini-generate-content', () => {
             maxOutputTokens: 256,
           });
           const turn = yield* conversation.user(FIRST);
+
           yield* conversation.toolResults(
             turn.toolCalls.map(call => ({
               callId: call.id,
@@ -220,6 +235,7 @@ describe('gemini-generate-content', () => {
         }).pipe(Effect.provide(modelClient({ ...replay, mode: 'replay' }, sent)));
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     expect(first.toolCalls[0]?.id).toBe('call_5082776043362894489');
     expect(sent[1]?.body.contents.at(-1).parts[0].functionResponse).toMatchObject({
       id: 'call_5082776043362894489',
@@ -232,6 +248,7 @@ describe('gemini-generate-content', () => {
 describe('openai-chat-completions', () => {
   test('the tool message carries the call ID and the reported cost is kept', async () => {
     const played = await play('openrouter', 'openai-chat-completions', 'Answer briefly.');
+
     expectScript(played);
     expect(played.first.usage).toEqual({
       inputTokens: 303,
@@ -241,11 +258,13 @@ describe('openai-chat-completions', () => {
     expect(played.first.observedModelId).toBe(modelOf('openrouter').catalogId ?? '');
 
     const [opening, toolRound] = played.sent;
+
     expect(new URL(opening?.url ?? '').pathname).toBe('/api/v1/chat/completions');
     expect(opening?.headers.authorization).toStartWith('Bearer ');
     expect(opening?.body.messages[0]).toEqual({ role: 'system', content: 'Answer briefly.' });
 
     const messages = toolRound?.body.messages;
+
     expect(messages.map((message: { role: string }) => message.role)).toEqual([
       'system',
       'user',

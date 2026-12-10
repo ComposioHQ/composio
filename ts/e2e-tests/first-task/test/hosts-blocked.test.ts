@@ -89,6 +89,7 @@ const blockOf = async (
       Effect.provide(Layer.mergeAll(platform, endpoints(has)))
     )
   );
+
   return { error, block: hostBlockOf(error) };
 };
 
@@ -114,7 +115,9 @@ const installStandIn = async (version: string | null): Promise<void> => {
     process.env.PATH = '/usr/bin:/bin';
     return;
   }
+
   const directory = await mkdtemp(`${scratch}/bin-`);
+
   await writeFile(`${directory}/${claude.binary}`, `#!/bin/sh\necho "${version} (stand-in)"\n`);
   await chmod(`${directory}/${claude.binary}`, 0o755);
   process.env.PATH = `${directory}:/usr/bin:/bin`;
@@ -128,6 +131,7 @@ const removeRuns = async (): Promise<void> => {
       force: true,
     });
   }
+
   await rm(`${hostsCacheRoot}/preflight-claude-plugin`, { recursive: true, force: true });
 };
 
@@ -149,6 +153,7 @@ describe('a host variant that cannot run', () => {
       provider: true,
       userKey: false,
     });
+
     expect(error).toBeInstanceOf(HostError);
     expect(error).toMatchObject({ host: 'claude', kind: 'missing-credential' });
     expect(error.message).toContain(USER_KEY);
@@ -159,6 +164,7 @@ describe('a host variant that cannot run', () => {
     });
     // The installer leaves a log whenever it runs.
     const runs = await runsUnder(variantNameOf('claude', 'plugin', 'hosts-test-user-key'));
+
     expect(runs).toHaveLength(1);
     expect(await readdir(`${runs[0]}/logs`)).toEqual([]);
   });
@@ -167,13 +173,20 @@ describe('a host variant that cannot run', () => {
     await installStandIn(claude.version);
     const variant = variantOf('hosts-test-shared');
     const has = { provider: true, userKey: false };
-    const blocks = await Promise.all([blockOf(variant, has), blockOf(variant, has), blockOf(variant, has)]);
+    const blocks = await Promise.all([
+      blockOf(variant, has),
+      blockOf(variant, has),
+      blockOf(variant, has),
+    ]);
+
     // Each run got as far as checking the host in its own directory: none lost it to another.
     expect(blocks.map(({ block }) => block?.reason)).toEqual(
       blocks.map(() => 'composio-user-key-missing')
     );
     const runs = await runsUnder(variantNameOf('claude', 'plugin', 'hosts-test-shared'));
+
     expect(runs).toHaveLength(3);
+
     for (const run of runs) expect(await readdir(run)).toEqual(['logs']);
   });
 
@@ -183,6 +196,7 @@ describe('a host variant that cannot run', () => {
       provider: false,
       userKey: false,
     });
+
     expect(error.kind).toBe('missing-credential');
     expect(block).toMatchObject({
       reason: 'provider-credential-missing',
@@ -197,6 +211,7 @@ describe('a host variant that cannot run', () => {
       provider: true,
       userKey: true,
     });
+
     expect(error.kind).toBe('version-mismatch');
     expect(block).toMatchObject({
       reason: 'version-mismatch',
@@ -214,6 +229,7 @@ describe('a host variant that cannot run', () => {
         userKey: true,
       }
     );
+
     expect(error.kind).toBe('not-installed');
     expect(block).toMatchObject({ reason: 'binary-not-installed', host: 'claude' });
   });
@@ -224,6 +240,7 @@ describe('a host variant that cannot run', () => {
       provider: true,
       userKey: true,
     });
+
     expect(block).toMatchObject({ reason: 'model-unresolved' });
   });
 
@@ -232,6 +249,7 @@ describe('a host variant that cannot run', () => {
     const error = await Effect.runPromise(
       Effect.gen(function* () {
         const runner = yield* HostRunner;
+
         return yield* runner.run(variantOf('hosts-test-layer'));
       }).pipe(
         Effect.scoped,
@@ -243,6 +261,7 @@ describe('a host variant that cannot run', () => {
         )
       )
     );
+
     expect(hostBlockOf(error)?.reason).toBe('composio-user-key-missing');
   });
 });
@@ -261,6 +280,7 @@ describe('preflight', () => {
   test('reports an installed host, its version, and every reason a variant would be blocked', async () => {
     await installStandIn('0.0.1');
     const report = await preflight({ provider: true, userKey: false });
+
     expect(report).toMatchObject({
       host: 'claude',
       condition: 'plugin',
@@ -287,6 +307,7 @@ describe('preflight', () => {
   test('reports a host that is not installed without failing', async () => {
     await installStandIn(null);
     const report = await preflight({ provider: false, userKey: false }, absentClaude);
+
     expect(report).toMatchObject({
       installed: false,
       version: null,

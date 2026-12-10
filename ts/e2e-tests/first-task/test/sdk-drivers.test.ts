@@ -14,11 +14,7 @@ import {
   REPLAY_MISS_STATUS,
   startBackendRecorder,
 } from '../src/backend/recorder';
-import {
-  effectiveSdkEntryPoint,
-  firstTaskConfig,
-  type SdkEntryPointConfig,
-} from '../src/config';
+import { effectiveSdkEntryPoint, firstTaskConfig, type SdkEntryPointConfig } from '../src/config';
 import { classifyDriverFailure, describeArtifact, SdkDriverLive } from '../src/sdk/driver';
 import {
   backendOnlyEndpoints,
@@ -63,6 +59,7 @@ const withReplay = <A, E>(
         })
       )
     );
+
     return { value, report: yield* recorder.finish(), baseUrl: recorder.baseUrl };
   });
 
@@ -78,7 +75,9 @@ const journeys = new Map<string, Promise<Journey>>();
 /** Each entry point runs the journey once; the cross-entry-point comparison reuses the results. */
 const journeyOf = (entryPoint: SdkEntryPointConfig): Promise<Journey> => {
   const existing = journeys.get(entryPoint.id);
+
   if (existing !== undefined) return existing;
+
   const started = run(
     Effect.gen(function* () {
       const { value, report, baseUrl } = yield* withReplay(
@@ -86,9 +85,11 @@ const journeyOf = (entryPoint: SdkEntryPointConfig): Promise<Journey> => {
         runFixtureJourney(entryPoint)
       );
       const item = yield* hackerNewsItemIn(value.multiExecute, FIXTURE_ITEM_ID);
+
       return { result: value, item, report, baseUrl };
     })
   );
+
   journeys.set(entryPoint.id, started);
   return started;
 };
@@ -115,8 +116,10 @@ describe('fixture journey over a recorded cassette', () => {
         expect(new URL(result.info.effectiveBaseUrl).origin).toBe(baseUrl);
 
         const names = result.tools.map(tool => tool.name);
+
         expect(names).toContain('COMPOSIO_SEARCH_TOOLS');
         expect(names).toContain('COMPOSIO_MULTI_EXECUTE_TOOL');
+
         for (const tool of result.tools) {
           expect(tool.description.length).toBeGreaterThan(0);
           expect(tool.inputSchema['type']).toBe('object');
@@ -141,6 +144,7 @@ describe('fixture journey over a recorded cassette', () => {
     async () => {
       const all = await Promise.all(entryPoints.map(journeyOf));
       const [first, ...rest] = all;
+
       for (const other of rest) {
         expect(other.result.tools).toEqual(first?.result.tools ?? []);
         expect(other.item).toEqual(first?.item ?? null);
@@ -160,12 +164,14 @@ describe('failures', () => {
             fixtureCassettePath(FIXTURES, entryPoint.id),
             Effect.gen(function* () {
               const driver = yield* SdkDriver;
+
               return yield* driver
                 .open(entryPoint, { ...FIXTURE_SESSION, userId: 'first-task-not-recorded' })
                 .pipe(Effect.flip);
             })
           )
         );
+
         expect(value._tag).toBe('first-task/SdkDriverError');
         expect(value.entryPoint).toBe(entryPoint.id);
         expect(value.operation).toBe('open');
@@ -188,9 +194,11 @@ describe('failures', () => {
           Effect.gen(function* () {
             const recorded = yield* loadCassette(entryPoint);
             const [create, , , , remove] = recorded.exchanges;
+
             if (create === undefined || remove === undefined) {
               return yield* Effect.die('the recorded cassette is shorter than the journey');
             }
+
             const sessionPath = remove.path;
             const refused: Cassette = {
               ...recorded,
@@ -216,16 +224,19 @@ describe('failures', () => {
                 remove,
               ],
             };
+
             return yield* withReplay(
               refused,
               Effect.gen(function* () {
                 const driver = yield* SdkDriver;
                 const session = yield* driver.open(entryPoint, FIXTURE_SESSION);
+
                 return yield* session.execute('HACKERNEWS_NO_SUCH_TOOL', {});
               })
             );
           })
         );
+
         expect(value.successful).toBe(false);
         expect(value.content).toContain('404');
         expect(value.content).toContain('HACKERNEWS_NO_SUCH_TOOL');
@@ -241,6 +252,7 @@ describe('failures', () => {
         const error = await run(
           Effect.gen(function* () {
             const driver = yield* SdkDriver;
+
             return yield* driver.open(entryPoint, FIXTURE_SESSION).pipe(Effect.flip);
           }).pipe(
             Effect.scoped,
@@ -254,6 +266,7 @@ describe('failures', () => {
             )
           )
         );
+
         expect(error._tag).toBe('first-task/SdkDriverError');
         expect(error.message).toContain('exited with code 78');
         expect(error.message).toContain('COMPOSIO_BASE_URL is not set');
@@ -275,6 +288,7 @@ describe('classifyDriverFailure', () => {
     for (const status of [400, 403, 404, 409, 422]) {
       expect(classifyDriverFailure(failure(status))).toBe('tool-error');
     }
+
     expect(classifyDriverFailure(failure(null, 'ValidationError', 'id is required'))).toBe(
       'tool-error'
     );
@@ -284,6 +298,7 @@ describe('classifyDriverFailure', () => {
     for (const status of [401, 408, 429, 500, 502, REPLAY_MISS_STATUS]) {
       expect(classifyDriverFailure(failure(status))).toBe('infrastructure');
     }
+
     expect(classifyDriverFailure(failure(null, 'APIConnectionError', 'Connection error.'))).toBe(
       'infrastructure'
     );
@@ -296,10 +311,13 @@ describe('classifyDriverFailure', () => {
 describe('describeArtifact', () => {
   test('labels every configured entry point with a version', async () => {
     const labels = await Effect.runPromise(Effect.forEach(entryPoints, describeArtifact));
+
     for (const [index, label] of labels.entries()) {
       const artifact = entryPoints[index]?.artifact;
+
       expect(label.kind).toBe(artifact?.kind ?? 'published');
       expect(label.version).toMatch(/^\d+\.\d+\.\d+/);
+
       if (artifact?.kind === 'published') {
         expect(label.version).toBe(artifact.version);
         expect(label.source).toBe(artifact.registry);

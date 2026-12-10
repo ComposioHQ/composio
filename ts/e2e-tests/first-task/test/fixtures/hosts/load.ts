@@ -22,6 +22,7 @@ const PARSERS: Record<FixtureHost, (lines: ReadonlyArray<string>, turn: number) 
  */
 export const parsedStream = async (host: FixtureHost, name: string): Promise<ParsedTurn> => {
   const text = await Bun.file(`${import.meta.dir}/${host}-${name}.jsonl`).text();
+
   return PARSERS[host](text.split('\n'), 1);
 };
 

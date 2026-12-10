@@ -139,6 +139,7 @@ export const hostNormalizer = (machine: {
   const variant = new Map<string, string>();
   // Digests of the tool results the turn keys drop, portable so two runs of one variant compare.
   const unkeyed = new Set<string>();
+
   const roots = (): ReadonlyArray<Root> => {
     return [
       ...[...variant].flatMap(([placeholder, path]) => [
@@ -152,18 +153,23 @@ export const hostNormalizer = (machine: {
       ...(machine.home === null ? [] : [{ path: machine.home, placeholder: PLACEHOLDERS.home }]),
     ];
   };
+
   const portable = (text: string): string => replaceAll(text, replacementsOf(roots()));
+
   const local = (text: string): string => {
     // A placeholder stands for the longest path it replaced: `/private/tmp/…`, not `/tmp/…`.
     const restoring = new Map<string, string>();
+
     for (const { from, to } of replacementsOf(roots())) {
       if (!restoring.has(to)) restoring.set(to, from);
     }
+
     return replaceAll(
       text,
       [...restoring].map(([placeholder, path]) => ({ from: placeholder, to: path }))
     );
   };
+
   return {
     id: HOST_NORMALIZATION,
     // What a host's own shell prints carries clock times, sizes and listings that differ on
@@ -203,12 +209,16 @@ export const hostNormalizer = (machine: {
 export const mapStrings = <A>(value: A, f: (text: string) => string): A => {
   const map = (inner: unknown): unknown => {
     if (typeof inner === 'string') return f(inner);
+
     if (Array.isArray(inner)) return inner.map(map);
+
     if (inner !== null && typeof inner === 'object') {
       return Object.fromEntries(Object.entries(inner).map(([key, item]) => [key, map(item)]));
     }
+
     return inner;
   };
+
   // Strings are replaced with strings and every other shape is kept.
   return map(value) as A;
 };

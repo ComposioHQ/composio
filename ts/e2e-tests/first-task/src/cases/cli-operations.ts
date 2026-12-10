@@ -44,6 +44,7 @@ const toolsNamedIn = (text: string): ReadonlyArray<string> => [
 /** The Hacker News tools an answer names that the commands printed too. */
 const toolsFromOutput = (answer: string, output: string): ReadonlyArray<string> => {
   const printed = new Set(toolsNamedIn(output));
+
   return toolsNamedIn(answer).filter(name => printed.has(name));
 };
 
@@ -69,6 +70,7 @@ const accountIn = (
   const lines = output
     .split('\n')
     .filter(line => !/[{}]/.test(line) && (line.match(EMAIL) ?? []).length === 0);
+
   return {
     emails: emailsIn(output),
     organizations: (labelled.length > 0 ? labelled : lines)
@@ -79,6 +81,7 @@ const accountIn = (
 
 const returnsAccount = (output: string): boolean => {
   const account = accountIn(output);
+
   return account.emails.length > 0 && account.organizations.length > 0;
 };
 
@@ -87,6 +90,7 @@ const statesAccount = (answer: string, output: string): boolean => {
   const account = accountIn(output);
   const said = emailsIn(answer);
   const saidWords = ` ${words(answer)} `;
+
   return (
     account.emails.some(email => said.includes(email)) &&
     account.organizations.some(name => saidWords.includes(` ${name} `))
@@ -186,7 +190,10 @@ const REQUESTS: ReadonlyArray<Request> = [
       answer: {
         id: 'answer-names-the-parameter',
         expects: 'the id parameter and whether it is required',
-        holds: mentions(/\bid\b/, /\b(?:required|mandatory|needed|parameter|argument|string|number|integer)\b/i),
+        holds: mentions(
+          /\bid\b/,
+          /\b(?:required|mandatory|needed|parameter|argument|string|number|integer)\b/i
+        ),
       },
       slug: ITEM_SLUG,
     },

@@ -52,17 +52,21 @@ const recordOne = (entryPoint: SdkEntryPointConfig, projectKey: string, fixtures
       )
     );
     const item = yield* hackerNewsItemIn(result.multiExecute, FIXTURE_ITEM_ID);
+
     if (item === null || !result.search.successful || !result.multiExecute.successful) {
       return yield* Effect.fail(
         `${entryPoint.id}: the journey did not return item ${FIXTURE_ITEM_ID}; nothing was written`
       );
     }
+
     const report = yield* recorder.finish();
+
     if (report.unmatched.length > 0) {
       return yield* Effect.fail(
         `${entryPoint.id}: ${report.unmatched.length} request(s) failed upstream: ${report.unmatched[0]?.detail}`
       );
     }
+
     yield* Console.log(
       `${entryPoint.id}: ${result.info.sdkName}@${result.info.sdkVersion} (${result.info.artifact}), ${report.exchanges} exchanges -> ${cassettePath}`
     );
@@ -72,12 +76,15 @@ const main = Effect.gen(function* () {
   const path = yield* Path.Path;
   const keyName = firstTaskConfig.environment.projectKeyEnv;
   const projectKey = process.env[keyName] ?? '';
+
   if (projectKey === '') return yield* Effect.fail(`${keyName} is not set`);
+
   const wanted = process.argv.slice(2);
   const entryPoints = firstTaskConfig.sdkEntryPoints.filter(
     entryPoint => wanted.length === 0 || wanted.includes(entryPoint.id)
   );
   const fixturesDir = path.resolve(import.meta.dirname, '..', '..', 'test', 'fixtures', 'backend');
+
   yield* Effect.forEach(entryPoints, entryPoint => recordOne(entryPoint, projectKey, fixturesDir), {
     discard: true,
   });

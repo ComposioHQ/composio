@@ -74,14 +74,17 @@ export const installBatchSignals = (
   Effect.gen(function* () {
     const first = yield* Deferred.make<BatchSignal>();
     const installed: Array<readonly [BatchSignal, () => void]> = [];
+
     for (const signal of BATCH_SIGNALS) {
       // The first signal is the one the batch reports; a later one changes nothing, because
       // the batch is already draining. Nothing is written outside the Deferred, so the batch
       // never reads half a signal.
       const handler = (): void => void Deferred.doneUnsafe(first, Effect.succeed(signal));
+
       installed.push([signal, handler]);
       host.on(signal, handler);
     }
+
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         for (const [signal, handler] of installed) host.off(signal, handler);
@@ -95,6 +98,7 @@ export const installBatchSignals = (
           ? Effect.map(held.value, Option.some)
           : Effect.succeed(Option.none<BatchSignal>())
     );
+
     return {
       received,
       awaitSignal: Deferred.await(first),

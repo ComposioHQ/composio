@@ -183,6 +183,7 @@ const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
 
 export const normalizeLanguage = (raw: string): string => {
   const lower = raw.trim().toLowerCase();
+
   return LANGUAGE_ALIASES[lower] ?? lower;
 };
 

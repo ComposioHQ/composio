@@ -500,7 +500,9 @@ export const variantsOf = (
   models: ReadonlyArray<PlannedModel>
 ): ReadonlyArray<ModelVariant | null> => {
   const spec = plan.model;
+
   if (spec === null) return [null];
+
   const published = (provider: Provider): ModelVariant => ({
     label: AS_PUBLISHED,
     provider,
@@ -508,18 +510,22 @@ export const variantsOf = (
     unavailable: null,
     price: null,
   });
+
   if (spec.kind === 'provider-specific') {
     return [
       published(spec.provider),
       ...models.filter(model => model.provider === spec.provider).map(variantOf),
     ];
   }
+
   const providers = [...new Set(models.map(model => model.provider))];
+
   return [
     published(spec.home),
     ...providers.flatMap(provider => {
       const offered = models.filter(model => model.provider === provider);
       const chosen = cheapest(offered) ?? offered[0];
+
       return chosen === undefined ? [] : [variantOf(chosen)];
     }),
   ];

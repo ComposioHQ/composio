@@ -139,6 +139,7 @@ describe('from a host stream to the CLI exit status', () => {
           status: exitCode === 0 ? 'completed' : 'failed',
         },
       });
+
     const turn = parseCodexStream(
       [
         JSON.stringify({ type: 'thread.started', thread_id: 't-1' }),
@@ -158,6 +159,7 @@ describe('from a host stream to the CLI exit status', () => {
       1
     );
     const trace = { events: turn.events };
+
     expect(composioInvocations(trace).map(found => [found.command, found.exitCode])).toEqual([
       ['composio --version', 0],
       ['composio search "hacker news" --limit 3', 1],
@@ -193,6 +195,7 @@ describe('from a host stream to the CLI exit status', () => {
       },
     });
     const turn = parseClaudeStream([assistant, result], 1);
+
     expect(composioInvocations({ events: turn.events })).toMatchObject([
       { command: 'composio whoami', exitCode: 1 },
     ]);
@@ -221,6 +224,7 @@ test('a credential an agent printed is replaced by its variable name everywhere 
     { type: 'final', turn: 1, text: 'uak_not-a-real-key-123456', ended: 'answered' },
   ];
   const scrubbed = JSON.stringify(scrubTrace(events, scrub));
+
   expect(scrubbed).not.toContain('uak_not-a-real-key-123456');
   expect(scrubbed.match(/<COMPOSIO_USER_API_KEY>/g)).toHaveLength(4);
   expect(composioInvocations({ events: scrubTrace(events, scrub) })).toHaveLength(1);

@@ -29,6 +29,7 @@ import {
 
 const keyOf = (provider: Provider): string | undefined => {
   const value = process.env[firstTaskConfig.providers[provider].credentialEnv];
+
   return value === undefined || value === '' ? undefined : value;
 };
 
@@ -38,6 +39,7 @@ const live: EndpointSource = {
   providerCredential: provider =>
     Effect.suspend(() => {
       const key = keyOf(provider);
+
       return key === undefined
         ? Effect.fail(
             new ModelError({
@@ -89,6 +91,7 @@ const roundTrip = (model: ModelConfig) =>
         isError: false,
       }))
     );
+
     return { first, answer } satisfies RoundTrip;
   });
 
@@ -131,7 +134,9 @@ describe('live round trip', () => {
     async () => {
       const model = modelLabelled('haiku-5.5');
       const result = await smoke(model.label);
+
       if (result._tag !== 'Success') throw result.failure;
+
       console.log('live', JSON.stringify(describeTrip(model, result.success)));
       expectRoundTrip(result.success);
       expect(result.success.first.observedModelId).toBe(model.catalogId ?? '');
@@ -144,7 +149,9 @@ describe('live round trip', () => {
     async () => {
       const model = modelLabelled('gpt-6.2-sol');
       const result = await smoke(model.label);
+
       if (result._tag !== 'Success') throw result.failure;
+
       console.log('live', JSON.stringify(describeTrip(model, result.success)));
       expectRoundTrip(result.success);
       expect(result.success.first.observedModelId).toStartWith(model.catalogId ?? '?');
@@ -157,7 +164,9 @@ describe('live round trip', () => {
     async () => {
       const model = modelLabelled('deepseek-v4.1-flash');
       const result = await smoke(model.label);
+
       if (result._tag !== 'Success') throw result.failure;
+
       console.log('live', JSON.stringify(describeTrip(model, result.success)));
       expectRoundTrip(result.success);
       expect(result.success.first.observedModelId).toBe(model.catalogId ?? '');
@@ -175,6 +184,7 @@ describe('live round trip', () => {
     async () => {
       const model = modelLabelled('gemini-4-neon');
       const result = await smoke(model.label, { requestTimeout: '60 seconds' });
+
       if (result._tag === 'Success') {
         console.log('live', JSON.stringify(describeTrip(model, result.success)));
         expectRoundTrip(result.success);
@@ -214,6 +224,7 @@ describe('live record, then keyless replay', () => {
             'model-wires-live',
             'anthropic'
           );
+
           yield* fs.remove(directory, { recursive: true, force: true });
 
           const { recorded, summary } = yield* Effect.scoped(
@@ -225,20 +236,22 @@ describe('live record, then keyless replay', () => {
               const trip = yield* roundTrip(model).pipe(
                 Effect.provide(modelClient(recorder, recordSent, { requestTimeout: '180 seconds' }))
               );
+
               return { recorded: trip, summary: yield* recorder.finish };
             })
           );
           const file = yield* fs.readFileString(summary.file);
-
           const { replayed, report } = yield* Effect.scoped(
             Effect.gen(function* () {
               const replayer = yield* startReplay({ fixturesDir: directory });
               const trip = yield* roundTrip(model).pipe(
                 Effect.provide(modelClient(replayer, replaySent))
               );
+
               return { replayed: trip, report: yield* replayer.report };
             })
           );
+
           return { recorded, summary, file, replayed, report };
         }).pipe(Effect.scoped, Effect.provide(platform))
       );
@@ -253,6 +266,7 @@ describe('live record, then keyless replay', () => {
         expect(request.headers['x-api-key']).toBe(AIMOCK_PLACEHOLDER_KEY);
         expect(new URL(request.url).hostname).toBe('127.0.0.1');
       }
+
       expect(outcome.file).not.toContain(key);
 
       // The replay is the recorded exchange, turn for turn.

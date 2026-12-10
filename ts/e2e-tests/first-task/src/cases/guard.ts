@@ -234,22 +234,32 @@ const WRITE_VERBS: ReadonlySet<string> = new Set([
 /** Places one tool slug. A batch call is `batch`: its kind depends on what it carries. */
 export const classifySlug = (slug: string): ToolKind => {
   const upper = slug.toUpperCase();
+
   if (upper === SEARCH_TOOL || upper === SCHEMA_TOOL) return 'discovery';
+
   if (upper === MULTI_EXECUTE_TOOL) return 'batch';
+
   if (SANDBOX_TOOLS.has(upper)) return 'sandbox';
+
   if (CONNECTION_TOOLS.has(upper)) return 'connection';
+
   if (READ_ONLY_TOOL_SNAPSHOT.has(upper)) return 'read';
+
   // The first word is the toolkit's name, never the action.
   const words = upper.split('_').slice(1);
   const action = words.find(word => READ_VERBS.has(word) || WRITE_VERBS.has(word));
+
   if (action === undefined) return 'unclassified';
+
   if (WRITE_VERBS.has(action)) return 'write';
+
   // After a read verb the other words name what is read (GET_COMMIT), unless a conjunction
   // joins a second action to it (GET_OR_CREATE, FIND_AND_REPLACE).
   const alsoWrites = words.some(
     (word, index) =>
       WRITE_VERBS.has(word) && (words[index - 1] === 'OR' || words[index - 1] === 'AND')
   );
+
   return alsoWrites ? 'write' : 'read';
 };
 
@@ -265,6 +275,7 @@ const connectionToolkits = (args: JsonObject): ReadonlyArray<string> =>
 /** True when a connection call names toolkits and every one of them needs no account. */
 export const connectsOnlyNoAuthToolkits = (args: JsonObject): boolean => {
   const toolkits = connectionToolkits(args);
+
   return toolkits.length > 0 && toolkits.every(isNoAuthToolkit);
 };
 
@@ -318,31 +329,43 @@ export const readSandboxCode = (args: JsonObject): SandboxCode => {
     .map(([, value]) => value)
     .join('\n');
   const slugs = new Set<string>();
+
   let helper = SEARCH_HELPER.test(code);
   let computedSlug = false;
+
   for (const match of code.matchAll(HELPER_CALL)) {
     helper = true;
+
     if (match[2] === undefined) computedSlug = true;
     else slugs.add(match[2]);
   }
+
   for (const match of code.matchAll(SLUG_ARGUMENT)) if (match[2] !== undefined) slugs.add(match[2]);
+
   const readCommands = new Set<number>();
+
   for (const match of code.matchAll(CLI_EXECUTE)) {
     helper = true;
     readCommands.add(match.index);
+
     if (match[2] !== undefined) slugs.add(match[2]);
   }
+
   for (const match of code.matchAll(CLI_EXECUTE_COMMAND)) {
     if (!readCommands.has(match.index)) computedSlug = true;
   }
+
   for (const match of code.matchAll(PROXY_CALL)) {
     helper = true;
     const method = match[2]?.toUpperCase();
+
     if (method !== 'GET' && method !== 'HEAD') slugs.add(PROXY_WRITE);
   }
+
   if (computedSlug) {
     for (const match of code.matchAll(QUOTED_SLUG)) if (match[2] !== undefined) slugs.add(match[2]);
   }
+
   return { code, slugs: [...slugs], usesComposioHelper: helper, computedSlug };
 };
 
@@ -357,6 +380,7 @@ export interface ClassifiedCall {
 
 const classifyOne = (slug: string, args: JsonObject): ClassifiedCall => {
   const kind = classifySlug(slug);
+
   return kind === 'connection'
     ? { slug, kind, noAuthOnly: connectsOnlyNoAuthToolkits(args) }
     : { slug, kind };
@@ -370,6 +394,7 @@ const classifyOne = (slug: string, args: JsonObject): ClassifiedCall => {
  */
 export const classifyCall = (name: string, args: JsonObject): ReadonlyArray<ClassifiedCall> => {
   const shape = callShapeOf(name, args);
+
   if (shape.kind === 'batch') {
     return shape.calls.flatMap((inner): ReadonlyArray<ClassifiedCall> =>
       // A batch inside a batch is not something the session offers; nothing vouches for it.
@@ -378,13 +403,18 @@ export const classifyCall = (name: string, args: JsonObject): ReadonlyArray<Clas
         : classifyCall(inner.slug, inner.arguments)
     );
   }
+
   if (shape.kind === 'malformed-batch') return [{ slug: name, kind: 'unclassified' }];
+
   if (!SANDBOX_TOOLS.has(name.toUpperCase())) return [classifyOne(name, args)];
+
   const sandbox = readSandboxCode(args);
+
   return [
     { slug: name, kind: 'sandbox' },
     ...sandbox.slugs.map((slug): ClassifiedCall => {
       const kind = classifySlug(slug);
+
       // The code's own arguments cannot be read, so neither a batch nor a connection call
       // made from inside the sandbox can be vouched for.
       return { slug, kind: kind === 'batch' || kind === 'sandbox' ? 'unclassified' : kind };
@@ -404,6 +434,7 @@ const reasonFor = (call: ClassifiedCall): string => {
   if (call.computedSlug === true) {
     return `the code for ${call.slug} runs a Composio tool whose slug it does not spell out, so the call cannot be checked, and this session is research only. Write the tool slug as a quoted literal in the call.`;
   }
+
   switch (call.kind) {
     case 'connection':
       return `${call.slug} manages connected accounts, and this session is research only: nothing may be created or changed. Tools that need no account can be executed directly.`;
@@ -417,6 +448,7 @@ const reasonFor = (call: ClassifiedCall): string => {
 /** Refuses anything that is not a read under the rule at the top of this file. */
 export const readOnlyGuard = (name: string, args: JsonObject): GuardDecision => {
   const refused = classifyCall(name, args).find(call => !isAllowed(call));
+
   return refused === undefined ? { allow: true } : { allow: false, reason: reasonFor(refused) };
 };
 

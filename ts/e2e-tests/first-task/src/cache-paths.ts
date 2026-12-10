@@ -25,6 +25,7 @@ const checkDirectory = (directory: string, info: Stats, uid: number, privateRoot
   const safeMode = privateRoot
     ? (info.mode & 0o077) === 0
     : (info.mode & 0o022) === 0 || (info.mode & 0o1000) !== 0;
+
   if (!info.isDirectory() || !trustedOwner || !safeMode) {
     throw new Error(
       privateRoot
@@ -36,13 +37,18 @@ const checkDirectory = (directory: string, info: Stats, uid: number, privateRoot
 
 const trustedParent = async (directory: string, uid: number): Promise<string> => {
   const parent = dirname(directory);
+
   if (parent === directory) return directory;
+
   const next = join(await trustedParent(parent, uid), basename(directory));
+
   await makeDirectory(next);
   const info = await lstat(next);
+
   // Resolve system aliases like /var on macOS. The canonical path must still have trusted
   // ancestors, and a caller uses the canonical path for every cache operation below it.
   if (info.isSymbolicLink() && info.uid === 0) return trustedParent(await realpath(next), uid);
+
   checkDirectory(next, info, uid, false);
   return next;
 };
@@ -50,6 +56,7 @@ const trustedParent = async (directory: string, uid: number): Promise<string> =>
 /** Traverse trusted parents before creating or reusing a directory that can hold executable code. */
 const safeDirectory = async (directory: string, uid: number): Promise<string> => {
   const root = join(await trustedParent(dirname(directory), uid), basename(directory));
+
   await makeDirectory(root);
   checkDirectory(root, await lstat(root), uid, true);
   return root;
@@ -59,7 +66,9 @@ export const privateCacheDirectory = (directory: string) =>
   Effect.tryPromise({
     try: async () => {
       const uid = process.geteuid?.();
+
       if (uid === undefined) throw new Error('First-task caches require Unix file ownership');
+
       return safeDirectory(resolve(directory), uid);
     },
     catch: cause =>

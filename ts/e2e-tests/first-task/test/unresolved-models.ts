@@ -19,7 +19,9 @@ const unresolved = (
   why: NonNullable<ModelConfig['unresolved']>
 ): ModelConfig => {
   const model = modelByLabel(configuredLabel);
+
   if (model === undefined) throw new Error(`no model labelled ${configuredLabel} in the config`);
+
   return { ...model, label, requestedId: label, catalogId: null, unresolved: why, price: null };
 };
 

@@ -81,12 +81,15 @@ const jsonOrNull = (text: string): unknown =>
 /** `value` with every string equal to `from` replaced by `to`, at any depth. */
 export const substituteValue = (value: unknown, from: string, to: string): unknown => {
   if (typeof value === 'string') return value === from ? to : value;
+
   if (Array.isArray(value)) return value.map(item => substituteValue(item, from, to));
+
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [key, substituteValue(item, from, to)])
     );
   }
+
   return value;
 };
 
@@ -99,13 +102,17 @@ export const substituteInUrl = (pathAndQuery: string, from: string, to: string):
   const segments = path
     .split('/')
     .map(segment => (decoded(segment) === from ? encodeURIComponent(to) : segment));
+
   if (query === undefined) return segments.join('/');
+
   const pairs = query.split('&').map(pair => {
     const [name = '', value] = pair.split('=', 2);
+
     return value !== undefined && decoded(value.replaceAll('+', ' ')) === from
       ? `${name}=${encodeURIComponent(to)}`
       : pair;
   });
+
   return `${segments.join('/')}?${pairs.join('&')}`;
 };
 
@@ -137,10 +144,13 @@ export const startOfflineFixture: Effect.Effect<CaptureProxy, ProxyError, Scope.
         cause => new ProxyError({ message: 'cannot listen on a loopback port', cause })
       )
     );
+
     if (server.address._tag === 'UnixPathAddress') {
       return yield* new ProxyError({ message: 'the offline fixture listens on TCP only' });
     }
+
     const baseUrl = `http://127.0.0.1:${server.address.port}`;
+
     yield* server.serve(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -148,6 +158,7 @@ export const startOfflineFixture: Effect.Effect<CaptureProxy, ProxyError, Scope.
         const responseText = JSON.stringify({
           error: { code: 'first-task/offline-fixture', message: OFFLINE_FIXTURE_LABEL },
         });
+
         captured.push({
           method: request.method,
           path: url.pathname,
@@ -176,11 +187,13 @@ export const startCaptureProxy = (
 ): Effect.Effect<CaptureProxy, ProxyError, Scope.Scope | HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const upstream = new URL(options.upstream);
+
     if (upstream.protocol !== 'https:') {
       return yield* new ProxyError({
         message: `refusing to forward a credential to ${upstream.origin}: not https`,
       });
     }
+
     const client = yield* HttpClient.HttpClient;
     const captured: Array<CapturedExchange> = [];
     const server = yield* BunHttpServer.make({
@@ -192,9 +205,11 @@ export const startCaptureProxy = (
         cause => new ProxyError({ message: 'cannot listen on a loopback port', cause })
       )
     );
+
     if (server.address._tag === 'UnixPathAddress') {
       return yield* new ProxyError({ message: 'the proxy listens on TCP only' });
     }
+
     const baseUrl = `http://127.0.0.1:${server.address.port}`;
     // A base URL such as https://openrouter.ai/api carries a path prefix the caller does not send.
     const prefix = upstream.pathname.replace(/\/$/, '');
@@ -207,11 +222,16 @@ export const startCaptureProxy = (
         const sentPlaceholder =
           CREDENTIAL_HEADERS.some(name => {
             const value = request.headers[name];
+
             return value === options.placeholder || value === `Bearer ${options.placeholder}`;
           }) || url.searchParams.get('key') === options.placeholder;
+
         if (!sentPlaceholder) return fail(401, 'missing capture proxy credential');
+
         if (url.searchParams.get('key') === options.placeholder) url.searchParams.delete('key');
+
         if (!HttpMethod.isHttpMethod(request.method)) return fail(405, 'unsupported method');
+
         const incoming =
           request.method === 'GET' || request.method === 'HEAD' ? '' : yield* request.text;
         const parsed = jsonOrNull(incoming);
@@ -250,6 +270,7 @@ export const startCaptureProxy = (
         );
         const response = yield* client.execute(forwarded);
         const text = yield* response.text;
+
         captured.push({
           method: request.method,
           path: target.pathname,

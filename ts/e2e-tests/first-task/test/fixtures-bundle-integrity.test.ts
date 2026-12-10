@@ -91,8 +91,10 @@ const inTempDir = <A, E>(
       const path = yield* Path.Path;
       const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
       const parent = path.join(here, '..', '.cache', 'test-tmp');
+
       yield* fs.makeDirectory(parent, { recursive: true });
       const dir = yield* fs.makeTempDirectoryScoped({ directory: parent, prefix: 'integrity-' });
+
       return yield* use(dir).pipe(Effect.provide(Layer.mergeAll(fileSystem, BunPath.layer)));
     }).pipe(Effect.scoped, Effect.provide(platform))
   );
@@ -108,8 +110,10 @@ const fileSystemWith = (
     FileSystem.FileSystem,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       const writeFileString: FileSystem.FileSystem['writeFileString'] = (file, data, options) =>
         override(file, fs.writeFileString(file, data, options));
+
       return { ...fs, writeFileString };
     })
   ).pipe(Layer.provide(BunFileSystem.layer));
@@ -134,9 +138,11 @@ describe('fixture file names on read', () => {
         const written = yield* writeBundle(dir, recording(ROW_ID), BARE);
         // A fixture file beside the bundle, with a digest the edited manifest vouches for.
         const text = JSON.stringify({ fixtures: [{ match: {}, response: { content: 'other' } }] });
+
         yield* fs.writeFileString(path.join(dir, 'outside.json'), text);
         const file = path.join(written.dir, MANIFEST_FILE);
         const manifest = JSON.parse(yield* fs.readFileString(file));
+
         manifest.files.push({
           path: 'llm/../../outside.json',
           sha256: createHash('sha256').update(text).digest('hex'),
@@ -146,6 +152,7 @@ describe('fixture file names on read', () => {
         return yield* Effect.flip(readBundle(dir, ROW_ID));
       })
     );
+
     expect(error).toMatchObject({ kind: 'invalid-name', path: 'llm/../../outside.json' });
   });
 
@@ -156,10 +163,12 @@ describe('fixture file names on read', () => {
         const path = yield* Path.Path;
         const written = yield* writeBundle(dir, recording(ROW_ID), BARE);
         const text = JSON.stringify({ fixtures: [] });
+
         yield* fs.makeDirectory(path.join(written.dir, 'judge', 'nested'), { recursive: true });
         yield* fs.writeFileString(path.join(written.dir, 'judge', 'nested', 'turns.json'), text);
         const file = path.join(written.dir, MANIFEST_FILE);
         const manifest = JSON.parse(yield* fs.readFileString(file));
+
         manifest.files.push({
           path: 'judge/nested/turns.json',
           sha256: createHash('sha256').update(text).digest('hex'),
@@ -169,6 +178,7 @@ describe('fixture file names on read', () => {
         return yield* Effect.flip(readBundle(dir, ROW_ID));
       })
     );
+
     expect(error).toMatchObject({ kind: 'invalid-name', path: 'judge/nested/turns.json' });
   });
 
@@ -187,11 +197,14 @@ describe('fixture file names on read', () => {
           stageFixtureFiles('llm', { ['../' + path.basename(escaped)]: { fixtures: [] } })
         );
         const wrote = yield* fs.exists(escaped);
+
         yield* fs.remove(escaped, { force: true });
         const staged = yield* stageFixtureFiles('judge', { 'turns.json': { fixtures: [] } });
+
         return { error, wrote, kept: yield* fs.readDirectory(staged) };
       }).pipe(Effect.scoped)
     );
+
     expect(result.wrote).toBe(false);
     expect(result.error).toMatchObject({ kind: 'invalid-name' });
     expect(result.kept).toEqual(['turns.json']);
@@ -209,14 +222,17 @@ describe('replacing a bundle', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const first = yield* promoteRecording(dir, recording(ROW_ID), BARE);
+
           armed = true;
           const error = yield* Effect.flip(
             promoteRecording(dir, recording(ROW_ID, 'Story 1'), BARE)
           );
+
           armed = false;
           const kept = yield* Effect.result(readBundle(dir, ROW_ID));
           const left = (yield* fs.readDirectory(dir)).sort();
           const retried = yield* promoteRecording(dir, recording(ROW_ID, 'Story 1'), BARE);
+
           return {
             first,
             error,
@@ -230,13 +246,16 @@ describe('replacing a bundle', () => {
         }),
       failing
     );
+
     expect(result.error).toMatchObject({ kind: 'io' });
     // The bundle the index vouches for is still the one on disk, whole.
     expect(result.kept._tag).toBe('Success');
+
     if (result.kept._tag === 'Success') {
       expect(result.kept.success.manifest).toEqual(result.first.manifest);
       expect(JSON.stringify(result.kept.success.llm)).toContain('Story 8863');
     }
+
     expect(result.left).toEqual([ROW_ID, INDEX_FILE].sort());
     // The same write, repeated once the disk takes it, replaces the bundle.
     expect(JSON.stringify(result.retried.llm)).toContain('Story 1');
@@ -250,15 +269,18 @@ describe('replacing a bundle', () => {
     const failing = fileSystemWith((file, write) =>
       armed && file.includes(INDEX_FILE) ? diskFull(file) : write
     );
+
     await inTempDir(
       dir =>
         Effect.gen(function* () {
           const first = yield* promoteRecording(dir, recording(ROW_ID), BARE);
           const indexed = yield* readIndex(dir);
+
           armed = true;
           const error = yield* Effect.flip(
             promoteRecording(dir, recording(ROW_ID, 'Story 1'), BARE)
           );
+
           expect(error.message).toContain(INDEX_FILE);
           expect((yield* readBundle(dir, ROW_ID)).manifest).toEqual(first.manifest);
           expect(yield* readIndex(dir)).toEqual(indexed);
@@ -279,13 +301,16 @@ describe('replacing a bundle', () => {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const first = yield* writeBundle(dir, recording(ROW_ID), BARE);
+
           // What a process leaves when it stops between setting the earlier bundle aside and
           // moving the new one in.
           yield* fs.rename(first.dir, path.join(dir, '.' + ROW_ID + '.previous'));
           const gone = yield* Effect.flip(readBundle(dir, ROW_ID));
+
           // The next write fails too, and still leaves the earlier bundle where it belongs.
           armed = true;
           const error = yield* Effect.flip(writeBundle(dir, recording(ROW_ID, 'Story 1'), BARE));
+
           armed = false;
           return {
             first,
@@ -297,6 +322,7 @@ describe('replacing a bundle', () => {
         }),
       failing
     );
+
     expect(result.gone.kind).toBe('not-found');
     expect(result.error).toMatchObject({ kind: 'io' });
     expect(result.bundle.manifest).toEqual(result.first.manifest);
@@ -312,27 +338,32 @@ describe('promotions that overlap', () => {
       Effect.gen(function* () {
         const started = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
+
         let held = false;
         // The first write of the index stops just before it reaches the disk.
         const slowIndex = fileSystemWith((file, write) => {
           if (held || !file.includes(INDEX_FILE)) return write;
+
           held = true;
           return Deferred.succeed(started, undefined).pipe(
             Effect.andThen(Deferred.await(release)),
             Effect.andThen(write)
           );
         });
+
         return yield* Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
           const parent = path.join(here, '..', '.cache', 'test-tmp');
+
           yield* fs.makeDirectory(parent, { recursive: true });
           const dir = yield* fs.makeTempDirectoryScoped({ directory: parent, prefix: 'overlap-' });
-
           const one = yield* Effect.forkChild(promoteRecording(dir, recording(ROW_ID), BARE));
+
           yield* Deferred.await(started);
           const two = yield* Effect.forkChild(promoteRecording(dir, recording(second), BARE));
+
           // Long enough for the second promotion to finish when nothing makes it wait.
           yield* Effect.sleep('300 millis');
           yield* Deferred.succeed(release, undefined);
@@ -346,6 +377,7 @@ describe('promotions that overlap', () => {
         }).pipe(Effect.provide(Layer.mergeAll(slowIndex, BunPath.layer)));
       }).pipe(Effect.scoped)
     );
+
     expect(result.index.bundles.map(entry => entry.rowId)).toEqual([ROW_ID, second]);
     expect(result.check).toEqual({ missing: [], unindexed: [], changed: [] });
     expect(result.entries).toEqual([ROW_ID, second, INDEX_FILE].sort());

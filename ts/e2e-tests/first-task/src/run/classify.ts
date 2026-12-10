@@ -31,6 +31,7 @@ export const blockFromModelFailure = (failure: ModelFailure, who: string): Block
     `${who}: ModelError ${failure.kind}${failure.status === null ? '' : ` (HTTP ${failure.status})`} for ${failure.model}: ${failure.message}`,
     EVIDENCE_LIMIT
   );
+
   switch (failure.kind) {
     case 'missing-credential':
       return {
@@ -102,12 +103,16 @@ const MODEL_ERROR_KINDS: ReadonlyArray<ModelError['kind']> = [
 export const modelFailureIn = (text: string): ModelFailure | null => {
   const match = MODEL_ERROR_IN_TEXT.exec(text);
   const kind = MODEL_ERROR_KINDS.find(candidate => candidate === match?.[1]);
+
   if (match === null || kind === undefined) {
     // The judge formats its failure without the model: "ModelError <kind>: <message>".
     const short = /ModelError ([a-z-]+): /.exec(text);
     const shortKind = MODEL_ERROR_KINDS.find(candidate => candidate === short?.[1]);
+
     if (shortKind === undefined) return null;
+
     const status = /HTTP (\d+)/.exec(text)?.[1];
+
     return {
       kind: shortKind,
       status: status === undefined ? null : Number(status),
@@ -115,6 +120,7 @@ export const modelFailureIn = (text: string): ModelFailure | null => {
       message: text,
     };
   }
+
   return {
     kind,
     status: match[2] === undefined ? null : Number(match[2]),
@@ -134,6 +140,7 @@ export const blockFromSdkError = (
     EVIDENCE_LIMIT
   );
   const status = Number(/\bHTTP (\d{3})\b/.exec(error.message)?.[1]);
+
   if (
     status === 401 ||
     status === 407 ||
@@ -144,12 +151,14 @@ export const blockFromSdkError = (
       retryable: false,
     });
   }
+
   const setup = ['credential', 'provision', 'spawn'].includes(error.operation);
   const transport =
     status === 408 ||
     status === 429 ||
     (status >= 500 && status <= 599) ||
     SDK_TRANSPORT_ERROR.test(error.message);
+
   if (!setup && !transport) {
     return new VariantBlocked({
       block: {
@@ -160,6 +169,7 @@ export const blockFromSdkError = (
       retryable: false,
     });
   }
+
   return new VariantBlocked({
     block: {
       reason: 'environment-unreachable',
@@ -173,9 +183,12 @@ export const blockFromSdkError = (
 /** The block behind a journey that ended on an infrastructure error, or null for any other ending. */
 export const blockFromTrace = (trace: Trace): VariantBlocked | null => {
   const final = trace.events.flatMap(event => (event.type === 'final' ? [event] : [])).at(-1);
+
   if (final === undefined || final.ended !== 'error') return null;
+
   const detail = final.detail ?? '';
   const failure = modelFailureIn(detail);
+
   if (failure !== null) {
     return new VariantBlocked({
       block: blockFromModelFailure(failure, 'subject'),
@@ -183,15 +196,19 @@ export const blockFromTrace = (trace: Trace): VariantBlocked | null => {
       trace,
     });
   }
+
   const sdk = /SdkDriverError in (\S+) (\S+): ([\s\S]*)/.exec(detail);
+
   if (sdk?.[1] !== undefined && sdk[2] !== undefined && sdk[3] !== undefined) {
     const error = blockFromSdkError({ entryPoint: sdk[1], operation: sdk[2], message: sdk[3] });
+
     return new VariantBlocked({
       block: error.block,
       retryable: error.retryable && !trace.events.some(event => event.type === 'model'),
       trace,
     });
   }
+
   return new VariantBlocked({
     block: {
       reason: 'environment-unreachable',
@@ -211,11 +228,14 @@ export const blockFromTrace = (trace: Trace): VariantBlocked | null => {
  */
 export const silentFallbackOf = (model: ModelConfig, trace: Trace): BlockInfo | null => {
   const advertised = model.catalogId;
+
   if (advertised === null) return null;
+
   const observed = trace.events.flatMap(event =>
     event.type === 'model' && event.observedModelId !== '' ? [event.observedModelId] : []
   );
   const other = observed.find(id => !sameModel(advertised, id));
+
   return other === undefined
     ? null
     : {
@@ -233,6 +253,7 @@ export const blockFromHostError = (error: HostError): BlockInfo => {
       .join(' | '),
     EVIDENCE_LIMIT
   );
+
   const reasonOf = (): BlockInfo['reason'] => {
     switch (block?.reason ?? error.kind) {
       case 'binary-not-installed':
@@ -255,5 +276,6 @@ export const blockFromHostError = (error: HostError): BlockInfo => {
         return 'host-cannot-run-unattended';
     }
   };
+
   return { reason: reasonOf(), detail: clip(error.message, 300), evidence };
 };

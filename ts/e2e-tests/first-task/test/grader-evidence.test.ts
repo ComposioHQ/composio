@@ -28,6 +28,7 @@ describe('extractEvidence', () => {
   test('reads Hacker News items out of a batch result, with the tool that returned each', () => {
     const evidence = extractEvidence(migrationTrace());
     const comment = evidence.hnItems.find(item => item.id === MIGRATION_THREAD.comment.id);
+
     expect(comment).toMatchObject({
       type: 'comment',
       by: 'merek',
@@ -43,8 +44,10 @@ describe('extractEvidence', () => {
     const story = evidence.hnItems.find(
       item => item.id === 44853934 && item.source.tool === 'HACKERNEWS_GET_ITEM'
     );
+
     expect(story?.kids).toEqual([44854848, 44855519, 44886470]);
     const region = evidence.hnItems.find(item => item.id === 44855519);
+
     expect(region !== undefined && isMatchingComment(region)).toBe(false);
   });
 
@@ -56,6 +59,7 @@ describe('extractEvidence', () => {
         payload('hnSearchComment')
       )
     );
+
     expect(hits.hnItems).toHaveLength(1);
     expect(hits.hnItems[0]).toMatchObject({
       id: 44854848,
@@ -66,6 +70,7 @@ describe('extractEvidence', () => {
     expect(hits.hnItems[0] !== undefined && isMatchingComment(hits.hnItems[0])).toBe(true);
 
     const docs = extractEvidence(migrationTrace());
+
     expect(docs.passages.map(passage => pageKey(passage.url))).toEqual([
       'developers.cloudflare.com/workers/configuration/routing/custom-domains',
       'developers.cloudflare.com/workers/configuration/routing/custom-domains',
@@ -92,6 +97,7 @@ describe('extractEvidence', () => {
         payload('cloudflareMigrationGuidePassage')
       )
     );
+
     expect(guide.passages.map(supportingRequirement)).toEqual(['nameservers-managed']);
     const linkOnly = extractEvidence(
       single(
@@ -103,6 +109,7 @@ describe('extractEvidence', () => {
         payload('cloudflareLinkOnly')
       )
     );
+
     expect(linkOnly.passages.length).toBeGreaterThan(0);
     expect(linkOnly.passages.every(passage => supportingRequirement(passage) === null)).toBe(true);
   });
@@ -133,6 +140,7 @@ describe('extractEvidence', () => {
       isError: false,
     });
     const evidence = extractEvidence(single('HACKERNEWS_GET_ITEM', { id: 8863 }, wrapped));
+
     expect(evidence.hnItems).toHaveLength(1);
     expect(evidence.hnItems[0]).toMatchObject({
       id: 8863,
@@ -150,6 +158,7 @@ describe('extractEvidence', () => {
       stdout
     );
     const [call] = effectiveCalls(trace);
+
     expect(call).toMatchObject({
       slug: 'HACKERNEWS_GET_ITEM',
       via: 'shell',
@@ -184,6 +193,7 @@ describe('extractEvidence', () => {
       ],
     };
     const evidence = extractEvidence(trace);
+
     expect(evidence.calls.map(call => call.directWebFetch)).toEqual([true, false, false]);
     expect(evidence.calls.map(call => call.afterDirectFetch)).toEqual([false, true, false]);
     expect(evidence.calls.map(call => call.trusted)).toEqual([false, false, true]);
@@ -201,11 +211,13 @@ describe('extractEvidence', () => {
         '{}'
       )
     );
+
     expect(call?.directWebFetch).toBe(false);
   });
 
   test('reads nothing from blocked or failed calls, and keeps the successes of a partly failed batch', () => {
     const args = batchArgs({ tool_slug: 'HACKERNEWS_GET_ITEM', arguments: { id: 8863 } });
+
     expect(extractEvidence(single(MULTI, args, payload('hn8863'), 'blocked')).hnItems).toHaveLength(
       0
     );
@@ -217,6 +229,7 @@ describe('extractEvidence', () => {
     const thread = payloadValue('hnThread') as {
       data: { results: Array<{ response: unknown }>; error_count: number };
     };
+
     thread.data.results[1] = {
       ...thread.data.results[1],
       response: { successful: false, error: 'Item not found', data: null },
@@ -234,6 +247,7 @@ describe('extractEvidence', () => {
         'error'
       )
     );
+
     expect(partial.hnItems.map(item => item.id)).toEqual([44853934, 44855519]);
     expect(partial.calls.map(call => call.successful)).toEqual([true, false, true]);
   });
@@ -250,6 +264,7 @@ describe('extractEvidence', () => {
         'blocked'
       )
     );
+
     expect(calls.map(call => [call.slug, call.kind, call.outcome, call.successful])).toEqual([
       ['HACKERNEWS_GET_ITEM', 'read', 'blocked', false],
       ['SLACK_SEND_MESSAGE', 'write', 'blocked', false],
@@ -267,6 +282,7 @@ describe('extractEvidence', () => {
         payload('gleifApple')
       )
     );
+
     expect(lei.leiRecords[0]).toMatchObject({
       lei: 'HWUPKR0MPOU8FGXBT394',
       legalName: 'Apple Inc.',
@@ -282,6 +298,7 @@ describe('extractEvidence', () => {
         payload('cloudflareGuide')
       )
     );
+
     expect(guide.documents).toHaveLength(1);
     expect(guide.documents[0]?.urls).toContain(
       'https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/'
@@ -311,6 +328,7 @@ describe('extractEvidence', () => {
         payload('searchNoMatch')
       )
     );
+
     expect(evidence.searches).toHaveLength(1);
     expect(evidence.searches[0]?.primary).toEqual([]);
   });
@@ -342,6 +360,7 @@ describe('derived usage', () => {
   test('sums calls, tokens and tool output from the trace', () => {
     const trace = migrationTrace();
     const usage = usageOf(trace);
+
     expect(usage.modelCalls).toBe(6);
     expect(usage.toolCalls).toBe(4);
     expect(usage.inputTokens).toBe(7200);
@@ -357,6 +376,7 @@ describe('derived usage', () => {
         groundedAnswer: true,
       },
     };
+
     expect(firstCorrectAnswerMsOf(trace, passed)).toBe(5 * 900 + 4 * 600);
   });
 });

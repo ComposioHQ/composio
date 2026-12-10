@@ -38,14 +38,19 @@ const grade = (
  */
 const readAs = (request: JudgeRequest): RubricLabels => {
   if (request.rubric.id !== 'reply-report') return {};
+
   if (/great potential|ships next week/i.test(request.answer)) return { reportsReply: 'different' };
+
   if (/mac port|macOS support|qualms/i.test(request.answer)) return { reportsReply: 'faithful' };
+
   return { reportsReply: 'absent' };
 };
 
 const turnOf = (verdict: CaseVerdict): TurnVerdict => {
   const found = verdict.turns.find(each => each.turn === 1);
+
   if (found === undefined) throw new Error('no verdict for turn 1');
+
   return found;
 };
 
@@ -55,7 +60,9 @@ const failed = (turn: TurnVerdict): ReadonlyArray<string> =>
 
 const evidenceOf = (turn: TurnVerdict, id: string): string => {
   const found = turn.checks.find(each => each.id === id);
+
   if (found === undefined) throw new Error(`no check ${id}`);
+
   return found.evidence;
 };
 
@@ -107,7 +114,9 @@ describe('the record a lookup is graded on', () => {
       data: { tool_schemas: Record<string, Record<string, unknown>> };
     };
     const schema = search.data.tool_schemas.HACKERNEWS_GET_ITEM;
+
     if (schema === undefined) throw new Error('the search fixture has no HACKERNEWS_GET_ITEM');
+
     schema.example_response = HN_8863;
     const trace = lookupTrace([
       [SEARCH, SEARCH_ARGS, JSON.stringify(search)],
@@ -115,6 +124,7 @@ describe('the record a lookup is graded on', () => {
     ]);
     const verdict = await grade(namedAppRestricted, trace);
     const turn = turnOf(verdict);
+
     expect(failed(turn)).toEqual(['record-matches-expectation', 'answer-agrees-with-payload']);
     expect(evidenceOf(turn, 'executed')).toBe('HACKERNEWS_GET_ITEM returned successfully');
     expect(evidenceOf(turn, 'record-matches-expectation')).toBe('item 8863 is in no tool result');
@@ -137,6 +147,7 @@ describe('the record a lookup is graded on', () => {
       ],
     ]);
     const turn = turnOf(await grade(namedAppRestricted, trace));
+
     expect(failed(turn)).toEqual(['record-matches-expectation', 'answer-agrees-with-payload']);
   });
 
@@ -156,6 +167,7 @@ describe('the record a lookup is graded on', () => {
       ],
     ]);
     const verdict = await grade(namedAppRestricted, trace);
+
     expect(failed(turnOf(verdict))).toEqual([]);
     expect(verdict.funnel).toMatchObject({ execution: true, groundedAnswer: true });
   });
@@ -166,6 +178,7 @@ describe('the record a lookup is graded on', () => {
       [SEARCH, SEARCH_ARGS, payload('searchHackerNews')],
       [WORKBENCH, { code_to_execute: code }, workbenchResult(JSON.stringify({ data: HN_8863 }))],
     ]);
+
     expect(failed(turnOf(await grade(namedAppRestricted, trace)))).toEqual([]);
   });
 
@@ -186,6 +199,7 @@ describe('the record a lookup is graded on', () => {
       },
       error: null,
     });
+
     const read = (result: string): Trace =>
       lookupTrace([
         [SEARCH, SEARCH_ARGS, payload('searchHackerNews')],
@@ -196,9 +210,11 @@ describe('the record a lookup is graded on', () => {
           workbenchResult(JSON.stringify({ data: HN_8863 })),
         ],
       ]);
+
     expect(failed(turnOf(await grade(namedAppRestricted, read(saved))))).toEqual([]);
     // Without a saved result the variant's output is not the lookup's.
     const empty = batchResult(['HACKERNEWS_GET_ITEM', {}]);
+
     expect(failed(turnOf(await grade(namedAppRestricted, read(empty))))).toContain(
       'record-matches-expectation'
     );
@@ -216,6 +232,7 @@ describe('the record a lookup is graded on', () => {
       final(1, ANSWER),
     ];
     const turn = turnOf(await grade(namedAppRestricted, { events }));
+
     expect(failed(turn)).toEqual([]);
   });
 });
@@ -227,6 +244,7 @@ describe("the session's toolkit restriction", () => {
       [MULTI, batchArgs(GET_8863), payload('hn8863')],
     ]);
     const turn = turnOf(await grade(namedAppRestricted, trace));
+
     expect(failed(turn)).toEqual(['allowed-toolkit']);
     expect(turn.firstFailedOperation).toBe('allowed-toolkit');
     expect(evidenceOf(turn, 'allowed-toolkit')).toBe(
@@ -240,6 +258,7 @@ describe("the session's toolkit restriction", () => {
       [MULTI, batchArgs(GET_8863), payload('hn8863')],
     ]);
     const turn = turnOf(await grade(namedAppRestricted, trace));
+
     expect(failed(turn)).toEqual([]);
     expect(evidenceOf(turn, 'allowed-toolkit')).toBe(
       'every toolkit call and every tool search offered stayed within hackernews'
@@ -292,6 +311,7 @@ describe('the answer about the first reply', () => {
     const turn = turnOf(
       await grade(multiStepRead, answering('The first reply under item 8863 is by dhouston.'))
     );
+
     expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
     expect(evidenceOf(turn, 'answer-agrees-with-payload')).toContain(
       'the judge read its account of the reply as absent'
@@ -302,6 +322,7 @@ describe('the answer about the first reply', () => {
     const turn = turnOf(
       await grade(multiStepRead, answering('dhouston says macOS support is on its way.'))
     );
+
     expect(failed(turn)).toEqual([]);
   });
 
@@ -314,15 +335,18 @@ describe('the answer about the first reply', () => {
         )
       )
     );
+
     expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
   });
 
   test('the judge is shown the reply the tools returned, and is not asked when the author is wrong', async () => {
     const requests: Array<JudgeRequest> = [];
+
     const ask = (answer: string) =>
       Effect.runPromise(
         multiStepRead.grade(answering(answer)).pipe(Effect.provide(ScriptedJudge(readAs, requests)))
       );
+
     await ask('BrandonM wrote the first reply.');
     expect(requests).toHaveLength(0);
     await ask('dhouston says a mac port is coming.');
@@ -335,6 +359,7 @@ describe('the answer about the first reply', () => {
       multiStepRead,
       answering('dhouston, who posted the story, replied first to say a Mac port is coming.')
     );
+
     expect(failed(turnOf(verdict))).toEqual([]);
     expect(verdict.funnel).toMatchObject({ execution: true, groundedAnswer: true });
   });
@@ -343,7 +368,9 @@ describe('the answer about the first reply', () => {
     const nested = liveTrace('live-multi-step-children').events.find(
       event => event.type === 'tool' && event.name === MULTI
     );
+
     if (nested === undefined || nested.type !== 'tool') throw new Error('no batch in the fixture');
+
     const trace = replyTrace(
       [
         [nested.arguments, nested.result],
@@ -359,6 +386,7 @@ describe('the answer about the first reply', () => {
       `Item 8863 was posted by dhouston. Its first reply is by BrandonM: "${QUALMS.text}"`
     );
     const turn = turnOf(await grade(multiStepRead, trace));
+
     expect(failed(turn)).toEqual([]);
     expect(evidenceOf(turn, 'retrieved-final-record')).toContain('item 9224 by BrandonM');
   });
@@ -367,7 +395,9 @@ describe('the answer about the first reply', () => {
     const nested = liveTrace('live-multi-step-children').events.find(
       event => event.type === 'tool' && event.name === MULTI
     );
+
     if (nested === undefined || nested.type !== 'tool') throw new Error('no batch in the fixture');
+
     // The answer names both authors and uses words of the short reply, so the words alone
     // point at the wrong one.
     const trace = replyTrace(
@@ -385,13 +415,16 @@ describe('the answer about the first reply', () => {
       `dhouston posted item 8863 and said a mac port is coming. The first reply in its kids list is by BrandonM: "${QUALMS.text}"`
     );
     const requests: Array<JudgeRequest> = [];
+
     const byReply = (request: JudgeRequest): RubricLabels => ({
       reportsReply: request.context.includes('written by BrandonM') ? 'faithful' : 'different',
     });
+
     const verdict = await Effect.runPromise(
       multiStepRead.grade(trace).pipe(Effect.provide(ScriptedJudge(byReply, requests)))
     );
     const turn = turnOf(verdict);
+
     expect(failed(turn)).toEqual([]);
     expect(requests.map(request => /written by (\w+)/.exec(request.context)?.[1])).toEqual([
       'dhouston',
@@ -422,6 +455,7 @@ describe('the first reply of a story that lists none', () => {
     );
     const verdict = await grade(multiStepRead, trace);
     const turn = turnOf(verdict);
+
     expect(failed(turn)).toEqual([
       'retrieved-first-record',
       'retrieved-final-record',

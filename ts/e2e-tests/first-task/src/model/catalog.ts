@@ -43,28 +43,39 @@ const listWith = (
 
     if (provider === 'gemini') {
       let token: string | undefined;
+
       for (let page = 0; page < MAX_PAGES; page++) {
         const url = new URL(`${base}/v1beta/models`);
+
         url.searchParams.set('pageSize', String(PAGE_SIZE));
+
         if (token !== undefined) url.searchParams.set('pageToken', token);
+
         const listed = yield* transport.json(
           { method: 'GET', url: url.toString(), headers: { 'x-goog-api-key': credential } },
           GeminiList,
           label
         );
+
         ids.push(...(listed.models ?? []).map(model => bareId(model.name)));
         token = listed.nextPageToken;
+
         if (token === undefined) break;
       }
+
       return ids;
     }
 
     if (provider === 'anthropic') {
       let after: string | undefined;
+
       for (let page = 0; page < MAX_PAGES; page++) {
         const url = new URL(`${base}/v1/models`);
+
         url.searchParams.set('limit', String(PAGE_SIZE));
+
         if (after !== undefined) url.searchParams.set('after_id', after);
+
         const listed = yield* transport.json(
           {
             method: 'GET',
@@ -74,10 +85,13 @@ const listWith = (
           IdList,
           label
         );
+
         ids.push(...listed.data.map(model => model.id));
         after = listed.has_more === true ? (listed.last_id ?? undefined) : undefined;
+
         if (after === undefined) break;
       }
+
       return ids;
     }
 
@@ -91,6 +105,7 @@ const listWith = (
       IdList,
       label
     );
+
     return listed.data.map(model => model.id);
   });
 
@@ -100,6 +115,7 @@ export const listCatalog = (
 ): Effect.Effect<ReadonlyArray<string>, ModelError, Endpoints | HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const transport = makeTransport(yield* HttpClient.HttpClient, policyFromConfig());
+
     return yield* listWith(transport, provider);
   });
 
@@ -125,9 +141,12 @@ const tokens = (id: string): ReadonlyArray<string> =>
 /** Shared name parts weigh more than shared version numbers. */
 const resemblance = (wanted: ReadonlyArray<string>, candidate: string): number => {
   const have = tokens(candidate);
+
   return wanted.reduce((score, token) => {
     const numeric = /^[0-9.]+$/.test(token);
+
     if (have.includes(token)) return score + (numeric ? 1 : 2);
+
     return numeric && have.some(other => other.includes(token)) ? score + 1 : score;
   }, 0);
 };
@@ -152,6 +171,7 @@ export const resolveAgainst = (
         .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
         .slice(0, NEAREST_LIMIT)
         .map(candidate => candidate.id);
+
   return {
     label: model.label,
     provider: model.provider,
@@ -194,6 +214,7 @@ export interface ToolCallProbe {
 export const sameModel = (requested: string, observed: string): boolean => {
   const want = bareId(requested);
   const got = bareId(observed);
+
   return got === want || (got.startsWith(want) && /^-\d/.test(got.slice(want.length)));
 };
 
@@ -234,6 +255,7 @@ export const probeToolCalling = (
       modelId
     );
     const turn = yield* conversation.user(PROBE_PROMPT);
+
     return {
       status: 200,
       toolCall: turn.toolCalls.some(call => call.name === PROBE_TOOL.name),

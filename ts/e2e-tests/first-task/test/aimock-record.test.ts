@@ -47,6 +47,7 @@ const REAL_KEY = 'real-key-that-must-stay-in-the-recorder';
 /** Provider-shaped bodies: a tool call first, an answer once the request holds a result. */
 const upstream = (request: StubRequest): Response => {
   const text = JSON.stringify(request.body);
+
   if (request.path === '/v1/messages') {
     return json(
       text.includes('tool_result')
@@ -79,6 +80,7 @@ const upstream = (request: StubRequest): Response => {
           }
     );
   }
+
   if (request.path === '/v1/responses') {
     return json({
       id: 'resp_1',
@@ -114,6 +116,7 @@ const upstream = (request: StubRequest): Response => {
       usage: { input_tokens: 68, output_tokens: 19, total_tokens: 87 },
     });
   }
+
   if (request.path.startsWith('/v1beta/models/')) {
     return json({
       candidates: [
@@ -148,8 +151,10 @@ const upstream = (request: StubRequest): Response => {
       responseId: 'resp_native_gemini',
     });
   }
+
   if (request.path === '/api/v1/chat/completions') {
     const answered = request.body.messages.at(-1).role === 'tool';
+
     return json({
       id: 'gen-1',
       object: 'chat.completion',
@@ -192,6 +197,7 @@ const upstream = (request: StubRequest): Response => {
       },
     });
   }
+
   return json({ error: { message: `no stub for ${request.path}` } }, 404);
 };
 
@@ -225,6 +231,7 @@ const converse = (provider: Provider, script: Script = {}) =>
         isError: false,
       }))
     );
+
     return { first, second } satisfies Exchange;
   });
 
@@ -250,12 +257,12 @@ interface Cycle {
 
 const cycle = (provider: Provider): Promise<Cycle> => {
   const started = startStub(upstream);
+
   stub = started;
   return Effect.runPromise(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-record-test-' });
-
       const { recorded, summary } = yield* Effect.scoped(
         Effect.gen(function* () {
           const recorder = yield* startRecording({
@@ -264,6 +271,7 @@ const cycle = (provider: Provider): Promise<Cycle> => {
             upstreams: { [provider]: started.url },
           });
           const exchange = yield* converse(provider).pipe(Effect.provide(modelClient(recorder)));
+
           return { recorded: exchange, summary: yield* recorder.finish };
         })
       );
@@ -279,17 +287,21 @@ const cycle = (provider: Provider): Promise<Cycle> => {
               Effect.provide(modelClient(replayer, sent)),
               Effect.result
             );
+
             return { outcome, report: yield* replayer.report };
           })
         );
+
       const mustFail = (script: Script) =>
         Effect.map(replay(script), ({ outcome }) => {
           if (outcome._tag !== 'Failure') throw new Error('a changed input replayed');
+
           return outcome.failure;
         });
 
       const replaySent: Array<Sent> = [];
       const faithful = yield* replay({}, replaySent);
+
       if (faithful.outcome._tag !== 'Success') throw faithful.outcome.failure;
 
       return {
@@ -315,14 +327,17 @@ const cycle = (provider: Provider): Promise<Cycle> => {
 const expectCycle = (played: Cycle, keyHeader: string) => {
   // The caller only ever held the placeholder; the recorder put the real key upstream.
   expect(played.upstreamRequests).toHaveLength(2);
+
   for (const request of played.upstreamRequests) {
     expect(request.headers.get(keyHeader)).toContain(REAL_KEY);
     expect(request.headers.get(keyHeader)).not.toContain(AIMOCK_PLACEHOLDER_KEY);
   }
+
   for (const written of [played.file, played.capture ?? '']) {
     expect(written).not.toContain(REAL_KEY);
     expect(written).not.toContain(AIMOCK_PLACEHOLDER_KEY);
   }
+
   expect(played.summary.upstreamErrors).toEqual([]);
   expect(played.summary.turns).toHaveLength(2);
   expect(JSON.parse(played.file).format).toBe(firstTaskConfig.recording.format);
@@ -347,18 +362,21 @@ const expectCycle = (played: Cycle, keyHeader: string) => {
 describe('record, key, replay', () => {
   test('anthropic-messages keeps the call ID, the usage and the thinking signature', async () => {
     const played = await cycle('anthropic');
+
     expectCycle(played, 'x-api-key');
     expect(played.replayed.first.toolCalls[0]?.id).toBe('toolu_recorded_01');
     expect(played.replayed.first.text).toBe('Let me check.');
     expect(played.replayed.first.usage).toEqual(played.recorded.first.usage);
     expect(played.replayed.first.observedModelId).toBe(played.recorded.first.observedModelId);
     const echoed = played.replaySent[1]?.body.messages.at(-2).content;
+
     expect(echoed[0]).toMatchObject({ type: 'thinking', signature: 'REAL-THINKING-SIGNATURE' });
     expect(replaySupport['anthropic-messages'].lost).toEqual([]);
   });
 
   test('openai-chat-completions keeps the call ID, the usage and the reported cost', async () => {
     const played = await cycle('openrouter');
+
     expectCycle(played, 'authorization');
     expect(played.upstreamRequests[0]?.path).toBe('/api/v1/chat/completions');
     expect(played.replayed.first.toolCalls[0]?.id).toBe('call_recorded_or_01');
@@ -370,6 +388,7 @@ describe('record, key, replay', () => {
 
   test('openai-responses keeps the call ID and the usage, and loses opaque items', async () => {
     const played = await cycle('openai');
+
     expectCycle(played, 'authorization');
     expect(played.replayed.first.toolCalls[0]?.id).toBe('call_recorded_01');
     expect(played.replayed.first.usage).toEqual(played.recorded.first.usage);
@@ -378,9 +397,11 @@ describe('record, key, replay', () => {
     // The pinned losses: item IDs are new, and the reasoning item is AIMock's stand-in.
     const input = played.replaySent[1]?.body.input;
     const call = input.find((item: { type?: string }) => item.type === 'function_call');
+
     expect(call.call_id).toBe('call_recorded_01');
     expect(call.id).not.toBe('fc_recorded_01');
     const reasoning = input.find((item: { type?: string }) => item.type === 'reasoning');
+
     expect(reasoning.id).not.toBe('rs_recorded_01');
     expect(reasoning.encrypted_content).not.toBe('REAL-ENCRYPTED');
     expect(played.file).not.toContain('REAL-ENCRYPTED');
@@ -389,6 +410,7 @@ describe('record, key, replay', () => {
 
   test('gemini-generate-content replays the provider bodies from its wire capture', async () => {
     const played = await cycle('gemini');
+
     expectCycle(played, 'x-goog-api-key');
     expect(played.recorded.first.toolCalls[0]?.id).toBe('call_native_gemini_01');
     // Thinking tokens count as output.
@@ -399,6 +421,7 @@ describe('record, key, replay', () => {
     expect(played.file).not.toContain('REAL-THOUGHT-SIGNATURE');
     expect(played.file).not.toContain('thoughtsTokenCount');
     const capture: WireCapture = JSON.parse(played.capture ?? '{}');
+
     expect(capture.version).toBe(WIRE_CAPTURE_VERSION);
     expect(capture.wire).toBe('gemini-generate-content');
     expect(capture.turns.map(turn => turn.id)).toEqual([...played.summary.turns]);
@@ -441,6 +464,7 @@ describe('record, key, replay', () => {
     const capturedBody = capture.turns[0]?.body as {
       readonly candidates: ReadonlyArray<{ readonly content: { readonly parts: unknown } }>;
     };
+
     expect(echoed).toEqual(capturedBody.candidates[0]?.content.parts);
     expect(played.replayed.first.toolCalls[0]?.id).toBe('call_native_gemini_01');
     expect(played.replayed.first.usage).toEqual(played.recorded.first.usage);
@@ -459,6 +483,7 @@ describe('record, key, replay', () => {
 
   test('a wire that AIMock records whole gets no wire capture', async () => {
     const played = await cycle('anthropic');
+
     expect(played.summary.wireCapture).toBeNull();
     expect(played.capture).toBeNull();
     expect(played.report.wireCapture).toBeNull();
@@ -479,6 +504,7 @@ const withGeminiRecording = <A>(
   ) => Effect.Effect<A, unknown, FileSystem.FileSystem | Path.Path | Scope.Scope>
 ): Promise<A> => {
   const started = startStub(upstream);
+
   stub = started;
   return Effect.runPromise(
     Effect.gen(function* () {
@@ -491,10 +517,12 @@ const withGeminiRecording = <A>(
             providerKeys: { gemini: REAL_KEY },
             upstreams: { gemini: started.url },
           });
+
           yield* converse('gemini').pipe(Effect.provide(modelClient(recorder)));
           return yield* recorder.finish;
         })
       );
+
       return yield* use(directory, summary);
     }).pipe(Effect.scoped, Effect.provide(platform))
   );
@@ -506,6 +534,7 @@ const replayGemini = (directory: string) =>
       const replayer = yield* startReplay({ fixturesDir: directory });
       const sent: Array<Sent> = [];
       const exchange = yield* converse('gemini').pipe(Effect.provide(modelClient(replayer, sent)));
+
       return { exchange, sent, report: yield* replayer.report };
     })
   );
@@ -515,6 +544,7 @@ describe('a Gemini recording and its wire capture', () => {
     const played = await withGeminiRecording((directory, summary) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.remove(summary.wireCapture?.file ?? '');
         return yield* replayGemini(directory);
       })
@@ -523,6 +553,7 @@ describe('a Gemini recording and its wire capture', () => {
     const echoed = played.sent[1]?.body.contents[1].parts.find(
       (part: { functionCall?: unknown }) => part.functionCall !== undefined
     );
+
     expect(echoed.functionCall.id).toBe('call_native_gemini_01');
     // The AI SDK substitutes this sentinel when the provider signature is absent.
     expect(echoed.thoughtSignature).toBe('skip_thought_signature_validator');
@@ -537,8 +568,10 @@ describe('a Gemini recording and its wire capture', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const file = summary.wireCapture?.file ?? '';
+
         expect(file.endsWith(WIRE_CAPTURE_FILE)).toBe(true);
         const capture: WireCapture = JSON.parse(yield* fs.readFileString(file));
+
         yield* fs.writeFileString(file, JSON.stringify(tamper(capture)));
         return yield* startReplay({ fixturesDir: directory }).pipe(Effect.flip, Effect.scoped);
       })
@@ -546,6 +579,7 @@ describe('a Gemini recording and its wire capture', () => {
 
   test('a capture that lacks the body of a recorded turn is refused', async () => {
     const error = await refused(capture => ({ ...capture, turns: capture.turns.slice(0, 1) }));
+
     expect(error.operation).toBe('load-fixtures');
     expect(error.message).toContain(`${WIRE_CAPTURE_FILE} holds no body for turn 001-`);
   });
@@ -572,7 +606,9 @@ describe('a Gemini recording and its wire capture', () => {
           : turn
       ),
     });
+
     const error = await refused(edited(2));
+
     expect(error.operation).toBe('load-fixtures');
     expect(error.message).toContain('does not carry the text and function calls recorded');
     // Bodies given to the wrong turns are refused the same way.
@@ -583,6 +619,7 @@ describe('a Gemini recording and its wire capture', () => {
         body: capture.turns[1 - index]?.body,
       })),
     }));
+
     expect(swapped.message).toContain('does not carry the text and function calls recorded');
   });
 
@@ -591,17 +628,21 @@ describe('a Gemini recording and its wire capture', () => {
       ...capture,
       turns: [...capture.turns, { id: '999-stray', body: capture.turns[1]?.body }],
     }));
+
     expect(error.message).toContain('999-stray, which no fixture file records');
   });
 
   test('a capture of another version, another wire or another shape is refused', async () => {
     const version = await refused(capture => ({ ...capture, version: WIRE_CAPTURE_VERSION + 1 }));
+
     expect(version.message).toContain(
       `has version ${WIRE_CAPTURE_VERSION + 1}, not the supported version ${WIRE_CAPTURE_VERSION}`
     );
     const wire = await refused(capture => ({ ...capture, wire: 'anthropic-messages' }));
+
     expect(wire.message).toContain('is for the wire anthropic-messages');
     const shape = await refused(capture => ({ version: capture.version, turns: 'none' }));
+
     expect(shape.message).toContain(`${WIRE_CAPTURE_FILE} is not a wire capture`);
   });
 
@@ -614,12 +655,15 @@ describe('a Gemini recording and its wire capture', () => {
             Effect.provide(modelClient(replayer)),
             Effect.flip
           );
+
           return { error, report: yield* replayer.report };
         })
       )
     );
+
     expect(outcome.error.kind).toBe('no-fixture-match');
     const problems = replayProblems(outcome.report);
+
     expect(problems.some(problem => problem.startsWith('unmatched request:'))).toBe(true);
     expect(problems.some(problem => problem.startsWith('unused fixture: 001-'))).toBe(true);
     expect(outcome.report.wireCapture?.served).toHaveLength(1);
@@ -675,6 +719,7 @@ describe('a streamed exchange, as the CLI hosts send it', () => {
         { type: 'message_stop' },
       ])
     );
+
     stub = started;
 
     const send = (base: string) =>
@@ -716,14 +761,17 @@ describe('a streamed exchange, as the CLI hosts send it', () => {
               providerKeys: { anthropic: REAL_KEY },
               upstreams: { anthropic: started.url },
             });
+
             yield* send(recorder.providerBaseUrl('anthropic'));
             return yield* recorder.finish;
           })
         );
+
         return yield* Effect.scoped(
           Effect.gen(function* () {
             const replayer = yield* startReplay({ fixturesDir: directory });
             const replayed = yield* send(replayer.providerBaseUrl('anthropic'));
+
             return { summary, replayed, report: yield* replayer.report };
           })
         );
@@ -735,6 +783,7 @@ describe('a streamed exchange, as the CLI hosts send it', () => {
     expect(outcome.summary.turns).toHaveLength(1);
     expect(outcome.replayed.contentType).toContain('text/event-stream');
     const block = outcome.replayed.events.find(event => event.data.type === 'content_block_start');
+
     expect(block?.data.content_block).toMatchObject({
       type: 'tool_use',
       id: 'toolu_streamed_01',
@@ -744,6 +793,7 @@ describe('a streamed exchange, as the CLI hosts send it', () => {
       .filter(event => event.data.type === 'content_block_delta')
       .map(event => event.data.delta.partial_json)
       .join('');
+
     expect(JSON.parse(input)).toEqual({ rank: 1 });
     expect(replayProblems(outcome.report)).toEqual([]);
   });
@@ -758,6 +808,7 @@ describe('finish', () => {
         ? json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529)
         : upstream(request);
     });
+
     stub = started;
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {
@@ -772,14 +823,17 @@ describe('finish', () => {
           Effect.provide(modelClient(recorder)),
           Effect.flip
         );
+
         // A different prompt is a different request, so it reaches the upstream.
         yield* converse('anthropic', { prompt: 'Top story, please.' }).pipe(
           Effect.provide(modelClient(recorder))
         );
         const summary = yield* recorder.finish;
+
         return { failed, summary, file: yield* fs.readFileString(summary.file) };
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     // The recorder relays every upstream failure as 502; the kind still comes out right.
     expect(outcome.failed.kind).toBe('provider-error');
     expect(outcome.failed.status).toBe(502);
@@ -802,7 +856,9 @@ describe('finish', () => {
         modelVersion: 'gemini-4-neon',
       })
     );
+
     stub = started;
+
     const ask = (endpoint: Parameters<typeof modelClient>[0]) =>
       Effect.gen(function* () {
         const client = yield* ModelClient;
@@ -812,6 +868,7 @@ describe('finish', () => {
           tools: [],
           maxOutputTokens: 256,
         });
+
         return yield* conversation.user(prompt);
       }).pipe(Effect.provide(modelClient(endpoint)));
 
@@ -827,19 +884,25 @@ describe('finish', () => {
           upstreams: { gemini: started.url },
         });
         const original = yield* ask(recorder);
+
         expect(original.text).toBe(text);
         const written = yield* recorder.finish;
+
         expect(written.wireCapture).not.toBeNull();
         const fixture = yield* fs.readFileString(written.file);
         const capture = yield* fs.readFileString(written.wireCapture?.file ?? '');
+
         for (const generated of [fixture, capture]) {
           for (const privateValue of [mailbox, token, REAL_KEY, prompt]) {
             expect(generated).not.toContain(privateValue);
           }
+
           expect(generated.trim().split('\n')).toHaveLength(1);
         }
+
         expect(fixture).not.toContain('"userMessage"');
         const replayer = yield* startReplay({ fixturesDir: directory });
+
         expect((yield* ask(replayer)).text).toContain('<redacted:email>');
         expect(replayProblems(yield* replayer.report)).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(platform))
@@ -852,9 +915,11 @@ describe('finish', () => {
         const fs = yield* FileSystem.FileSystem;
         const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-record-test-' });
         const recorder = yield* startRecording({ fixturesDir: directory, providerKeys: {} });
+
         return yield* Effect.flip(recorder.finish);
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     expect(outcome.operation).toBe('finish-recording');
   });
 });
@@ -866,9 +931,11 @@ describe('replay report', () => {
         const replayer = yield* startReplay({
           fixturesDir: `${import.meta.dir}/fixtures/model/streaming`,
         });
+
         return yield* replayer.report;
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     expect(report.present).toEqual(['turns.json#0']);
     expect(replayProblems(report)).toEqual(['unused fixture: turns.json#0']);
   });
@@ -881,6 +948,7 @@ describe('replay report', () => {
         Effect.provide(platform)
       )
     );
+
     expect(error.operation).toBe('load-fixtures');
   });
 });

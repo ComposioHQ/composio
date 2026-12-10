@@ -47,6 +47,7 @@ export interface Transport {
 
 const describeSchemaError = (error: Schema.SchemaError): string => {
   const text = String(error);
+
   return text.length > 400 ? `${text.slice(0, 400)}…` : text;
 };
 
@@ -67,10 +68,10 @@ export const makeTransport = (
       HttpClientRequest.acceptJson,
       request.body === undefined ? self => self : HttpClientRequest.bodyJsonUnsafe(request.body)
     );
-
     const attempt = Effect.gen(function* () {
       const response = yield* client.execute(prepared);
       const text = yield* response.text;
+
       return { status: response.status, text };
     }).pipe(
       Effect.mapError(

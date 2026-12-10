@@ -110,6 +110,7 @@ const manifestOf = (manifest: ManifestReconciliation): Lock['manifest'] => ({
 export const toLock = (input: LockInput): Lock => {
   const { inventory } = input;
   const entries: Record<string, LockEntry> = {};
+
   for (const entry of [...inventory.entries].sort((a, b) => a.id.localeCompare(b.id))) {
     entries[entry.id] = {
       language: entry.language,
@@ -122,6 +123,7 @@ export const toLock = (input: LockInput): Lock => {
       locations: entry.locations,
     };
   }
+
   return {
     format: LOCK_FORMAT,
     totals: {
@@ -159,6 +161,7 @@ export const serializeLock = (lock: Lock): string => {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([id, entry]) => `    ${JSON.stringify(id)}: ${JSON.stringify(entry)}`);
   const body = JSON.stringify(head, null, 2).replace(/\n\}$/, '');
+
   return `${body},\n  "entries": {\n${lines.join(',\n')}\n  }\n}\n`;
 };
 
@@ -223,24 +226,30 @@ export const checkLock = (
   for (const group of SOURCE_GROUPS) {
     const count = inventory.counts.byGroup[group] ?? 0;
     const minimum = minimums[group] ?? 1;
+
     if (count === 0) problems.push({ kind: 'zero-match-group', group });
     else if (count < minimum) problems.push({ kind: 'below-minimum', group, count, minimum });
   }
 
   const lockedByPath = new Map<string, Array<Positioned & { readonly id: string }>>();
+
   for (const [id, entry] of Object.entries(lock.entries)) {
     for (const location of entry.locations) {
       const list = lockedByPath.get(location.path) ?? [];
+
       list.push({ id, index: location.index, sha256: entry.sha256 });
       lockedByPath.set(location.path, list);
     }
   }
+
   const currentByPath = new Map<
     string,
     Array<Positioned & { readonly classification: string; readonly language: string }>
   >();
+
   for (const item of inventory.blocks) {
     const list = currentByPath.get(item.block.path) ?? [];
+
     list.push({
       index: item.block.index,
       sha256: item.sha256,
@@ -261,17 +270,22 @@ export const checkLock = (
   }
 
   const paths = [...new Set([...lockedByPath.keys(), ...currentByPath.keys()])].sort();
+
   for (const path of paths) {
     const current = [...(currentByPath.get(path) ?? [])];
     const unmatched: Array<Positioned & { readonly id: string }> = [];
+
     for (const locked of (lockedByPath.get(path) ?? []).sort((a, b) => a.index - b.index)) {
       const at = current.findIndex(candidate => candidate.sha256 === locked.sha256);
+
       if (at >= 0) current.splice(at, 1);
       else unmatched.push(locked);
     }
+
     for (const locked of unmatched) {
       const at = current.findIndex(candidate => candidate.index === locked.index);
       const replacement = at >= 0 ? current.splice(at, 1)[0] : undefined;
+
       if (replacement === undefined) {
         problems.push({ kind: 'disappeared', id: locked.id, location: `${path}#${locked.index}` });
       } else {
@@ -284,8 +298,10 @@ export const checkLock = (
         });
       }
     }
+
     for (const added of current) {
       if (added.classification === 'unclassified') continue;
+
       problems.push({
         kind: 'added',
         location: `${path}#${added.index}`,
@@ -297,8 +313,10 @@ export const checkLock = (
   const lockedBySha = new Map(
     Object.entries(lock.entries).map(([id, entry]) => [entry.sha256, { id, entry }])
   );
+
   for (const entry of inventory.entries) {
     const locked = lockedBySha.get(entry.sha256);
+
     if (locked !== undefined && locked.entry.classification !== entry.classification) {
       problems.push({
         kind: 'classification-changed',
@@ -308,9 +326,12 @@ export const checkLock = (
       });
     }
   }
+
   for (const entry of inventory.entries) {
     if (entry.coverage.live !== 'uncovered') continue;
+
     const first = entry.locations[0];
+
     problems.push({
       kind: 'not-covered',
       id: entry.id,
@@ -318,6 +339,7 @@ export const checkLock = (
       detail: entry.coverage.detail ?? 'no behavioral assertion is assigned',
     });
   }
+
   return problems;
 };
 

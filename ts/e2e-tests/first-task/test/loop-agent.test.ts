@@ -32,7 +32,11 @@ const TOOLS: ReadonlyArray<ToolDefinition> = [SEARCH, MULTI, 'COMPOSIO_MANAGE_CO
   })
 );
 
-const LIMITS: JourneyLimits = { maxModelCallsPerTurn: 8, variantWallTimeMs: 5000, maxVariantCost: 1 };
+const LIMITS: JourneyLimits = {
+  maxModelCallsPerTurn: 8,
+  variantWallTimeMs: 5000,
+  maxVariantCost: 1,
+};
 
 type Input =
   | { readonly kind: 'user'; readonly text: string }
@@ -65,10 +69,13 @@ const scriptedConversation = (
   script: ReadonlyArray<Scripted>
 ): { readonly conversation: ModelConversation; readonly inputs: Array<Input> } => {
   const inputs: Array<Input> = [];
+
   const next = (input: Input): Effect.Effect<ModelTurn, ModelError> =>
     Effect.suspend(() => {
       const scripted = script[inputs.length];
+
       inputs.push(input);
+
       if (scripted === undefined) {
         return Effect.fail(
           new ModelError({
@@ -79,9 +86,12 @@ const scriptedConversation = (
           })
         );
       }
+
       if (scripted instanceof ModelError) return Effect.fail(scripted);
+
       return Effect.isEffect(scripted) ? scripted : Effect.succeed(scripted);
     });
+
   return {
     inputs,
     conversation: {
@@ -101,6 +111,7 @@ const session = (
   readonly executed: Array<readonly [string, JsonObject]>;
 } => {
   const executed: Array<readonly [string, JsonObject]> = [];
+
   return {
     executed,
     session: {
@@ -109,6 +120,7 @@ const session = (
         Effect.suspend(() => {
           executed.push([name, args]);
           const outcome = respond(name, args);
+
           return outcome instanceof SdkDriverError ? Effect.fail(outcome) : Effect.succeed(outcome);
         }),
     },
@@ -126,6 +138,7 @@ const run = (params: {
 }) => {
   const model = scriptedConversation(params.script);
   const sdk = params.sdk ?? session();
+
   return Effect.runPromise(
     runJourney({
       conversation: model.conversation,
@@ -160,8 +173,10 @@ const finals = (trace: Trace) =>
 
 const resultsSent = (inputs: ReadonlyArray<Input>, position: number): ReadonlyArray<ToolResult> => {
   const input = inputs[position];
+
   if (input === undefined || input.kind !== 'results')
     throw new Error(`input ${position} is not tool results`);
+
   return input.results;
 };
 
@@ -176,6 +191,7 @@ describe('runJourney', () => {
         says('answer two'),
       ],
     });
+
     expect(shape(trace)).toEqual([
       'user:1',
       'model:1.0',
@@ -193,6 +209,7 @@ describe('runJourney', () => {
     expect(finals(trace).map(event => event.text)).toEqual(['answer one', 'answer two']);
     expect(() => Schema.decodeUnknownSync(Trace)(trace)).not.toThrow();
     const toolEvent = trace.events.find(event => event.type === 'tool');
+
     expect(toolEvent).toMatchObject({
       callId: 'call_0',
       arguments: { queries: [{ use_case: 'find a post' }] },
@@ -217,6 +234,7 @@ describe('runJourney', () => {
         says('done'),
       ],
     });
+
     expect(shape(trace)).toEqual([
       'user:1',
       'model:1.0',
@@ -229,6 +247,7 @@ describe('runJourney', () => {
     // Only the second, clean batch reached the session.
     expect(executed).toHaveLength(1);
     const [refusal] = resultsSent(inputs, 1);
+
     expect(refusal?.isError).toBe(true);
     expect(refusal?.content).toContain('Refused before execution');
     expect(refusal?.content).toContain('CLOUDFLARE_CREATE_DNS_RECORD');
@@ -240,12 +259,14 @@ describe('runJourney', () => {
 
   test('asks the guard about inner calls even when the case guard only knows plain slugs', async () => {
     const seen: Array<string> = [];
+
     const naive = (name: string): GuardDecision => {
       seen.push(name);
       return name === 'GMAIL_SEND_EMAIL'
         ? { allow: false, reason: 'writes are refused' }
         : { allow: true };
     };
+
     const { trace, executed } = await run({
       guard: naive,
       script: [
@@ -256,6 +277,7 @@ describe('runJourney', () => {
         says('ok'),
       ],
     });
+
     expect(seen).toEqual(['GMAIL_SEND_EMAIL']);
     expect(executed).toHaveLength(0);
     expect(shape(trace)).toContain(`tool:1:${MULTI}:blocked`);
@@ -265,6 +287,7 @@ describe('runJourney', () => {
     const { trace, executed } = await run({
       script: [calls(['COMPOSIO_MANAGE_CONNECTIONS', { toolkits: ['gmail'] }]), says('ok')],
     });
+
     expect(executed).toHaveLength(0);
     expect(shape(trace)).toContain('tool:1:COMPOSIO_MANAGE_CONNECTIONS:blocked');
   });
@@ -273,6 +296,7 @@ describe('runJourney', () => {
     const { trace, executed } = await run({
       script: [calls(['COMPOSIO_MANAGE_CONNECTIONS', { toolkits: ['hackernews'] }]), says('ok')],
     });
+
     // A developer's own loop has no guard here, so the product's instruction is followed through.
     expect(executed.map(([name]) => name)).toEqual(['COMPOSIO_MANAGE_CONNECTIONS']);
     expect(shape(trace)).toContain('tool:1:COMPOSIO_MANAGE_CONNECTIONS:executed');
@@ -291,6 +315,7 @@ describe('runJourney', () => {
       ],
       script: [calls(['COMPOSIO_REMOTE_WORKBENCH', { code_to_execute: code }]), says('ok')],
     });
+
     expect(executed).toHaveLength(0);
     expect(shape(trace)).toContain('tool:1:COMPOSIO_REMOTE_WORKBENCH:blocked');
     expect(resultsSent(inputs, 1)[0]?.content).toContain('CLOUDFLARE_CREATE_DNS_RECORD');
@@ -304,6 +329,7 @@ describe('runJourney', () => {
         says('recovered'),
       ],
     });
+
     expect(shape(trace)).toEqual([
       'user:1',
       'model:1.0',
@@ -315,6 +341,7 @@ describe('runJourney', () => {
     ]);
     expect(executed.map(([name]) => name)).toEqual([SEARCH]);
     const [error] = resultsSent(inputs, 1);
+
     expect(error?.isError).toBe(true);
     expect(error?.content).toContain('Unknown tool \\"HACKERNEWS_GET_ITEM\\"');
     expect(error?.content).toContain(MULTI);
@@ -330,6 +357,7 @@ describe('runJourney', () => {
         says('ok'),
       ],
     });
+
     expect(executed).toHaveLength(0);
     expect(shape(trace).filter(line => line.startsWith('tool'))).toEqual([
       `tool:1:${SEARCH}:error`,
@@ -346,6 +374,7 @@ describe('runJourney', () => {
       sdk,
       script: [calls([SEARCH, { queries: [] }]), says('could not')],
     });
+
     expect(shape(trace)).toContain(`tool:1:${SEARCH}:error`);
     expect(resultsSent(inputs, 1)[0]).toMatchObject({
       isError: true,
@@ -361,6 +390,7 @@ describe('runJourney', () => {
       limits: { ...LIMITS, maxModelCallsPerTurn: 3 },
       script: [again, again, again, again],
     });
+
     expect(finals(trace)).toEqual([
       {
         type: 'final',
@@ -383,6 +413,7 @@ describe('runJourney', () => {
       stop: 'max_tokens',
     };
     const { trace, executed } = await run({ script: [cut] });
+
     expect(finals(trace)).toEqual([
       { type: 'final', turn: 1, text: 'partial', ended: 'max-tokens' },
     ]);
@@ -392,6 +423,7 @@ describe('runJourney', () => {
   test('ends the journey when the wall time runs out during a model call', async () => {
     const slow = Effect.sleep('2 seconds').pipe(Effect.as(says('too late')));
     const { trace } = await run({ limits: { ...LIMITS, variantWallTimeMs: 40 }, script: [slow] });
+
     expect(finals(trace)).toHaveLength(1);
     expect(finals(trace)[0]).toMatchObject({ turn: 1, ended: 'timeout' });
     expect(finals(trace)[0]?.detail).toContain('model.user');
@@ -404,6 +436,7 @@ describe('runJourney', () => {
       costOf: () => 0.6,
       script: [again, again, again],
     });
+
     expect(finals(trace)[0]).toMatchObject({ turn: 1, ended: 'budget' });
     expect(trace.events.filter(event => event.type === 'model')).toHaveLength(2);
   });
@@ -414,6 +447,7 @@ describe('runJourney', () => {
       costOf: () => 5,
       script: [says('expensive answer'), says('never asked')],
     });
+
     expect(finals(trace)).toEqual([
       {
         type: 'final',
@@ -433,6 +467,7 @@ describe('runJourney', () => {
       costOf: () => 0.5,
       script: [says('half'), says('the rest')],
     });
+
     expect(finals(trace).map(event => [event.turn, event.ended])).toEqual([
       [1, 'answered'],
       [2, 'answered'],
@@ -451,6 +486,7 @@ describe('runJourney', () => {
         says('done'),
       ],
     });
+
     expect(shape(trace)).toContain(`tool:1:${WORKBENCH}:blocked`);
     expect(executed).toHaveLength(0);
     expect(resultsSent(inputs, 1)[0]?.content).toContain('Refused before execution');
@@ -467,6 +503,7 @@ describe('runJourney', () => {
       userTurns: ['first', 'second'],
       script: [calls([SEARCH, { queries: [] }]), failure],
     });
+
     expect(finals(trace)).toEqual([
       {
         type: 'final',
@@ -492,6 +529,7 @@ describe('runJourney', () => {
       sdk,
       script: [calls([SEARCH, { queries: [] }]), says('unreachable')],
     });
+
     expect(finals(trace)[0]).toMatchObject({
       ended: 'error',
       detail: `sdk.execute ${SEARCH}: SdkDriverError in typescript execute: driver exited with code 70`,
@@ -517,6 +555,7 @@ describe('runJourney', () => {
         limits: LIMITS,
       })
     );
+
     expect(trace.events).toEqual([
       {
         type: 'final',
@@ -534,6 +573,7 @@ describe('runJourney', () => {
       tools: [{ name: 'ONLY_TOOL', description: '', inputSchema: {} }],
       script: [calls([SEARCH, { queries: [] }]), says('ok')],
     });
+
     expect(shape(trace)).toContain(`tool:1:${SEARCH}:error`);
   });
 });
@@ -548,6 +588,7 @@ describe('runFixedLookup', () => {
         guard: readOnlyGuard,
       })
     );
+
     expect(sdk.executed).toEqual([
       [
         MULTI,
@@ -569,6 +610,7 @@ describe('runFixedLookup', () => {
         guard: readOnlyGuard,
       })
     );
+
     expect(shape(blocked)).toEqual([`tool:1:${MULTI}:blocked`]);
     expect(sdk.executed).toHaveLength(0);
     const broken = session(
@@ -581,6 +623,7 @@ describe('runFixedLookup', () => {
         guard: readOnlyGuard,
       })
     );
+
     expect(failed.events).toEqual([
       {
         type: 'final',

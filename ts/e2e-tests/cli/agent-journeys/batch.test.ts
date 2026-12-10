@@ -66,11 +66,13 @@ describe('journey persistence scanning', () => {
 
     for (const { text, secret, options } of cases) {
       let error: Error | null = null;
+
       try {
         assertJourneyDataClean(text, options);
       } catch (cause) {
         error = cause as Error;
       }
+
       expect(error).toBeInstanceOf(Error);
       expect(error?.message).toContain('Refusing to write');
       expect(error?.message).not.toContain(secret);
@@ -87,6 +89,7 @@ describe('journey persistence scanning', () => {
       commands: [{ command: `curl --header 'x-api-key: ${apiKey}'`, exitCode: 0 }],
     });
     const { record, log } = prepareEvalOutput(result, { events: [{ contact: email }] }, options);
+
     expect(log).toBeNull();
     expect(record.outcome).toBe('failed');
     expect(record.checks[0]).toMatchObject({ name: 'printed the expected reply', ok: false });
@@ -99,6 +102,7 @@ describe('journey persistence scanning', () => {
       undefined,
       options
     );
+
     expect(failed.record.error).toContain('request failed');
     expect(failed.record.error).not.toContain(apiKey);
   });

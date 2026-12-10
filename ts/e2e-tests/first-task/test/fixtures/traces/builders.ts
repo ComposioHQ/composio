@@ -35,7 +35,9 @@ export type PayloadKey =
 /** A captured tool result as parsed JSON. */
 export const payloadValue = (key: PayloadKey): unknown => {
   const value = payloads[key];
+
   if (value === undefined) throw new Error(`payloads.json has no "${key}"`);
+
   return structuredClone(value);
 };
 
@@ -135,6 +137,7 @@ export const step = (
   outcome: Outcome = 'executed'
 ): ReadonlyArray<TraceEvent> => {
   const id = `call_${turn}_${index}`;
+
   return [
     model(turn, index, [{ id, name, arguments: args }]),
     tool(turn, id, name, args, result, outcome),
@@ -237,7 +240,9 @@ export const STORY_SEARCH: ResearchStep = {
 export const migrationTrace = (options: MigrationTraceOptions = {}): Trace => {
   const research = options.research ?? [STORY_SEARCH, THREAD_READ, DOCS_SEARCH];
   const events: Array<TraceEvent> = [user(1, TURN_1)];
+
   let index = 0;
+
   if (options.discovery !== false) {
     events.push(
       ...step(
@@ -253,13 +258,17 @@ export const migrationTrace = (options: MigrationTraceOptions = {}): Trace => {
     );
     index += 1;
   }
+
   for (const each of research) {
     events.push(...step(1, index, each.name, each.args, each.result, each.outcome));
     index += 1;
   }
+
   const answer1 = options.answer1 ?? GOOD_ANSWER_1;
+
   events.push(model(1, index, [], answer1), final(1, answer1));
   const answer2 = options.answer2 ?? GOOD_ANSWER_2;
+
   events.push(user(2, TURN_2), model(2, 0, [], answer2), final(2, answer2));
   return { events };
 };

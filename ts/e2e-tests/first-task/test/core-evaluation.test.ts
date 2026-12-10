@@ -15,6 +15,7 @@ const kase: EvaluationCase<{ readonly passed: boolean }> = {
         event => event.type === 'tool' && event.outcome === 'executed'
       );
       const grounded = trace.events.some(event => event.type === 'final' && event.text === 'Ready');
+
       return { passed: executed && grounded };
     }),
 };
@@ -55,13 +56,16 @@ test('a standalone case can evaluate tools, record redacted evidence, and regrad
     ),
   }));
   const text = JSON.stringify(recorded);
+
   expect(text).not.toContain('private-value');
   const decoded = await Effect.runPromise(decodeRecording(text));
   const replayed = await Effect.runPromise(replayGrade(kase, decoded));
+
   expect(replayed.passed).toBe(true);
   expect(result.verdict).toEqual(Result.succeed(replayed));
   const wrongCase = await Effect.runPromise(
     Effect.flip(replayGrade({ ...kase, id: 'different-case' }, decoded))
   );
+
   expect(wrongCase).toMatchObject({ expected: 'different-case', recorded: kase.id });
 });

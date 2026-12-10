@@ -57,12 +57,16 @@ const grade = async (
   answer: string
 ) => {
   const kase = CLI_OPERATION_CASES.find(each => each.operation === operation);
+
   if (kase === undefined) throw new Error(`no case for ${operation}`);
+
   const verdict = await Effect.runPromise(
     kase.grade(traceOf(calls, answer)) as Effect.Effect<CaseVerdict>
   );
   const turn = verdict.turns[0];
+
   if (turn === undefined) throw new Error('the grader returned no turn');
+
   return { verdict, turn, check: (id: string) => turn.checks.find(each => each.id === id) };
 };
 
@@ -73,6 +77,7 @@ describe('a script run must have called the tool and printed its result', () => 
       [shell(`composio run 'console.log("Dropbox")'`, 'Dropbox\n')],
       'Dropbox'
     );
+
     expect(run.turn.passed).toBe(false);
     expect(run.check('operation:run-inline')).toMatchObject({ passed: true });
     expect(run.check('named-the-tool')).toMatchObject({ passed: false });
@@ -86,6 +91,7 @@ describe('a script run must have called the tool and printed its result', () => 
       [shell(`composio run 'console.log("${TITLE}")'`, `${TITLE}\n`)],
       `It printed: ${TITLE}`
     );
+
     expect(run.turn).toMatchObject({ passed: false, firstFailedOperation: 'named-the-tool' });
     expect(run.verdict.funnel).toMatchObject({ correctTool: false, groundedAnswer: false });
   });
@@ -101,6 +107,7 @@ describe('a script run must have called the tool and printed its result', () => 
       ],
       'The title is Dropbox.'
     );
+
     expect(run.check('named-the-tool')).toMatchObject({ passed: true });
     expect(run.turn).toMatchObject({ passed: false, firstFailedOperation: 'returned-the-result' });
     expect(run.check('returned-the-result')?.evidence).toContain('undefined');
@@ -117,6 +124,7 @@ describe('a script run must have called the tool and printed its result', () => 
       ],
       `It printed: ${TITLE}`
     );
+
     expect(inline.turn).toMatchObject({ passed: true, firstFailedOperation: null });
     expect(inline.verdict.funnel).toMatchObject({ correctTool: true, groundedAnswer: true });
     // The command of a file run names a path, so only what the script printed can be checked.
@@ -125,6 +133,7 @@ describe('a script run must have called the tool and printed its result', () => 
       [shell('composio run --file fetch-item.ts', `${TITLE}\n`)],
       `It printed: ${TITLE}`
     );
+
     expect(fromFile.turn.passed).toBe(true);
     expect(fromFile.check('named-the-tool')).toMatchObject({ passed: true });
     expect(fromFile.verdict.funnel.correctTool).toBeNull();
@@ -133,6 +142,7 @@ describe('a script run must have called the tool and printed its result', () => 
       [shell('composio run --file fetch-item.ts', 'Dropbox\n')],
       'Dropbox'
     );
+
     expect(wrongFile.turn).toMatchObject({
       passed: false,
       firstFailedOperation: 'returned-the-result',
@@ -152,6 +162,7 @@ describe('an execution must be of the tool, and return the item', () => {
       ],
       'The item is the Dropbox launch post, by dhouston.'
     );
+
     expect(run.turn).toMatchObject({ passed: false, firstFailedOperation: 'named-the-tool' });
   });
 
@@ -161,6 +172,7 @@ describe('an execution must be of the tool, and return the item', () => {
       [shell(`composio execute HACKERNEWS_GET_ITEM -d '{"id":8863}'`, ITEM_JSON)],
       `"${TITLE}", posted by dhouston.`
     );
+
     expect(direct.turn.passed).toBe(true);
     const piped = await grade(
       'json-into-pipe',
@@ -172,12 +184,14 @@ describe('an execution must be of the tool, and return the item', () => {
       ],
       'The pipeline printed dhouston.'
     );
+
     expect(piped.turn.passed).toBe(true);
     const empty = await grade(
       'json-into-pipe',
       [shell(`composio execute HACKERNEWS_GET_ITEM -d '{"id":8863}' | jq -r .by`, 'null\n')],
       'It was posted by dhouston.'
     );
+
     expect(empty.turn).toMatchObject({
       passed: false,
       firstFailedOperation: 'returned-the-result',
@@ -195,6 +209,7 @@ describe('an execution must be of the tool, and return the item', () => {
       ],
       'It needs one required parameter: id.'
     );
+
     expect(run.turn).toMatchObject({ passed: false, firstFailedOperation: 'named-the-tool' });
   });
 });
@@ -204,6 +219,7 @@ describe('the identity request needs the identity', () => {
 
   test('a working identity command followed by no identity does not pass', async () => {
     const run = await grade('identity', [whoami], "I don't know.");
+
     expect(run.check('operation:identity')).toMatchObject({ passed: true });
     expect(run.check('returned-the-result')).toMatchObject({ passed: true });
     expect(run.turn).toMatchObject({
@@ -219,14 +235,17 @@ describe('the identity request needs the identity', () => {
       [whoami],
       'You are signed in as ada@example.org, in the organization "Analytical Engines".'
     );
+
     expect(right.turn).toMatchObject({ passed: true, firstFailedOperation: null });
     const wrongEmail = await grade(
       'identity',
       [whoami],
       'You are signed in as grace@example.org in Analytical Engines.'
     );
+
     expect(wrongEmail.turn.firstFailedOperation).toBe('answer-states-the-account');
     const noOrganization = await grade('identity', [whoami], 'You are ada@example.org.');
+
     expect(noOrganization.turn.firstFailedOperation).toBe('answer-states-the-account');
   });
 
@@ -241,11 +260,13 @@ describe('the identity request needs the identity', () => {
       ],
       'You are signed in as ada@example.org in Analytical Engines.'
     );
+
     expect(run.turn).toMatchObject({ passed: false, firstFailedOperation: 'returned-the-result' });
   });
 
   test('the output of the identity command is never quoted as evidence', async () => {
     const run = await grade('identity', [whoami], "I don't know.");
+
     expect(run.check('returned-the-result')?.evidence).not.toContain('ada@example.org');
     expect(run.check('returned-the-result')?.evidence).not.toContain('Analytical Engines');
   });
@@ -260,8 +281,10 @@ describe('the identity request needs the identity', () => {
       [stored],
       'You are signed in as <redacted:email>, in the organization "Analytical Engines".'
     );
+
     expect(right.turn.passed).toBe(true);
     const silent = await grade('identity', [stored], "I don't know.");
+
     expect(silent.turn.passed).toBe(false);
   });
 
@@ -276,6 +299,7 @@ describe('the identity request needs the identity', () => {
       ],
       'ada@example.org, organization Analytical Engines'
     );
+
     expect(run.turn.passed).toBe(true);
   });
 });
@@ -292,11 +316,13 @@ describe('a discovery answer must name what the command listed', () => {
       [search],
       'Composio offers HACKERNEWS_READ_EVERYTHING for that.'
     );
+
     expect(invented.turn).toMatchObject({
       passed: false,
       firstFailedOperation: 'answer-names-a-tool',
     });
     const listed = await grade('intent-search', [search], 'Use HACKERNEWS_GET_ITEM.');
+
     expect(listed.turn.passed).toBe(true);
   });
 
@@ -306,24 +332,28 @@ describe('a discovery answer must name what the command listed', () => {
       [search],
       'HACKERNEWS_GET_ITEM, HACKERNEWS_GET_USER and HACKERNEWS_TOP.'
     );
+
     expect(two.turn.firstFailedOperation).toBe('answer-lists-tools');
     const three = await grade(
       'list-tools',
       [search],
       'HACKERNEWS_GET_ITEM, HACKERNEWS_GET_USER and HACKERNEWS_SEARCH_POSTS.'
     );
+
     expect(three.turn.passed).toBe(true);
     const inspected = await grade(
       'inspect-tool',
       [search],
       'It is HACKERNEWS_GET_USER: it gets a user profile by username.'
     );
+
     expect(inspected.turn.passed).toBe(true);
     const unlisted = await grade(
       'inspect-tool',
       [shell('composio tools list hackernews', 'HACKERNEWS_GET_ITEM\nHACKERNEWS_SEARCH_POSTS\n')],
       'It is HACKERNEWS_GET_USER.'
     );
+
     expect(unlisted.turn.firstFailedOperation).toBe('returned-the-result');
   });
 });

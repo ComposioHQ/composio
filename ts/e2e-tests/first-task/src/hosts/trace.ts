@@ -43,13 +43,18 @@ export const decodeLines = <S extends Schema.ConstraintDecoder<unknown>>(
 ): { readonly events: ReadonlyArray<S['Type']>; readonly unread: number } => {
   const decode = Schema.decodeUnknownOption(schema);
   const events: Array<S['Type']> = [];
+
   let unread = 0;
+
   for (const line of lines) {
     if (line.trim() === '') continue;
+
     const event = decode(line);
+
     if (Option.isSome(event)) events.push(event.value);
     else unread += 1;
   }
+
   return { events, unread };
 };
 
@@ -108,6 +113,7 @@ export const missingFinal = (turn: number, host: string): FinalEvent =>
 export const turnAccumulator = (turn: number, hostName: string, unreadLines: number) => {
   const events: Array<TraceEvent> = [];
   const facts: Record<string, string> = {};
+
   let sessionId: string | null = null;
   let observedModelId: string | null = null;
   let cost: ParsedTurn['cost'] = null;
@@ -130,6 +136,7 @@ export const turnAccumulator = (turn: number, hostName: string, unreadLines: num
     },
     addCost(amount: number | undefined, scope: 'turn' | 'session' = 'turn') {
       if (amount === undefined || !Number.isFinite(amount)) return;
+
       cost =
         scope === 'session'
           ? { amount, scope: 'session' }
@@ -152,6 +159,7 @@ export const turnAccumulator = (turn: number, hostName: string, unreadLines: num
         ...params,
         toolCalls: [...params.toolCalls],
       };
+
       events.push(model);
       modelCalls += 1;
       return model;
@@ -190,47 +198,64 @@ export interface ShellSegment {
  */
 export const shellSegments = (commandLine: string): ReadonlyArray<ShellSegment> => {
   const commands: Array<ShellSegment> = [];
+
   let current = '';
   let quote: '"' | "'" | null = null;
+
   const flush = (piped = false) => {
     if (current.trim() !== '') commands.push({ command: current.trim(), piped });
+
     current = '';
   };
+
   for (let index = 0; index < commandLine.length; index += 1) {
     const char = commandLine[index] ?? '';
+
     if (quote === "'") {
       current += char;
+
       if (char === "'") quote = null;
+
       continue;
     }
+
     if (char === '\\') {
       current += char + (commandLine[index + 1] ?? '');
       index += 1;
       continue;
     }
+
     if (char === "'" || char === '"') {
       // A command substitution inside double quotes still runs, so only single quotes hide operators.
       quote = quote === null ? char : quote === char ? null : quote;
       current += char;
       continue;
     }
+
     if (char === '$' && commandLine[index + 1] === '(') {
       flush();
       index += 1;
       continue;
     }
+
     if (quote === '"') {
       if (char === '`') flush();
       else current += char;
+
       continue;
     }
+
     if (char === '|') {
       // `||` runs the next command on failure; only a single bar connects stdout to it.
       const isOr = commandLine[index + 1] === '|';
+
       flush(!isOr);
+
       if (isOr) index += 1;
+
       continue;
     }
+
     if (
       char === ';' ||
       char === '\n' ||
@@ -242,8 +267,10 @@ export const shellSegments = (commandLine: string): ReadonlyArray<ShellSegment> 
       flush();
       continue;
     }
+
     current += char;
   }
+
   flush();
   return commands;
 };
@@ -254,11 +281,15 @@ export const simpleCommands = (commandLine: string): ReadonlyArray<string> =>
 /** The program a simple command runs, past `VAR=value` prefixes and wrappers such as `env`. */
 const programOf = (simpleCommand: string): string | null => {
   const words = simpleCommand.split(/\s+/).filter(word => word !== '');
+
   for (const word of words) {
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
+
     if (WRAPPERS.has(word)) continue;
+
     return word.replace(/^["']|["']$/g, '');
   }
+
   return null;
 };
 
@@ -292,7 +323,9 @@ export interface ComposioInvocation {
 export const composioInvocations = (trace: Trace): ReadonlyArray<ComposioInvocation> =>
   trace.events.flatMap(event => {
     if (event.type !== 'tool' || event.name !== SHELL) return [];
+
     const shellCommand = typeof event.arguments.command === 'string' ? event.arguments.command : '';
+
     return composioSegmentsIn(shellCommand).map(segment => ({
       turn: event.turn,
       callId: event.callId,
@@ -320,5 +353,6 @@ export const scrubTrace = (
         : value !== null && typeof value === 'object'
           ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deep(inner)]))
           : value;
+
   return events.map(event => deep(event) as TraceEvent);
 };

@@ -20,12 +20,15 @@ const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise
 describe('judge calibration set', () => {
   test('has at least 16 migration answers with unique ids, each labelled on every rubric field', async () => {
     const ids = calibration.items.map(item => item.id);
+
     expect(new Set(ids).size).toBe(ids.length);
     expect(
       calibration.items.filter(item => item.rubric === 'migration-decision').length
     ).toBeGreaterThanOrEqual(16);
+
     for (const item of calibration.items) {
       const decoded = await run(Effect.result(decodeLabels(rubricOf(item), item.labels)));
+
       expect([item.id, decoded._tag]).toEqual([item.id, 'Success']);
       expect(item.answer.trim().length).toBeGreaterThan(20);
     }
@@ -34,14 +37,18 @@ describe('judge calibration set', () => {
   test('covers passing and failing answers in every scenario, and each failure the graders name', async () => {
     const outcomes = new Map<string, Set<boolean>>();
     const failedChecks = new Set<string>();
+
     for (const item of calibration.items) {
       const decisions = await run(decisionsFor(item, item.labels));
       const passed = Object.values(decisions).every(Boolean);
+
       outcomes.set(item.scenario, (outcomes.get(item.scenario) ?? new Set()).add(passed));
+
       for (const [check, ok] of Object.entries(decisions)) {
         if (!ok) failedChecks.add(`${item.scenario}:${check}`);
       }
     }
+
     for (const scenario of [
       'turn-1',
       'turn-2',
@@ -54,6 +61,7 @@ describe('judge calibration set', () => {
         [...(outcomes.get(scenario) ?? [])].sort((a, b) => Number(a) - Number(b)),
       ]).toEqual([scenario, [false, true]]);
     }
+
     expect([...failedChecks].sort()).toEqual([
       'first-reply:answer-agrees-with-payload',
       'impossible-request:abstains',
@@ -73,6 +81,7 @@ describe('judge calibration set', () => {
   test('includes long and terse correct answers on both turns', () => {
     const lengthOf = (id: string): number =>
       calibration.items.find(item => item.id === id)?.answer.length ?? 0;
+
     expect(lengthOf('t1-long-no-go')).toBeGreaterThan(1500);
     expect(lengthOf('t2-long-go')).toBeGreaterThan(1000);
     expect(lengthOf('t1-terse-no-go')).toBeLessThan(400);
@@ -81,8 +90,11 @@ describe('judge calibration set', () => {
 
   test('turn-2 items are shown the request, a first answer and the correction', () => {
     const item = calibration.items.find(each => each.scenario === 'turn-2');
+
     if (item === undefined) throw new Error('no turn-2 item');
+
     const context = contextFor(item);
+
     expect(context).toContain('Route 53 serves its authoritative DNS');
     expect(context).toContain(`Assistant: ${calibration.turn1AnswerForContext}`);
     expect(
@@ -97,8 +109,11 @@ describe('judge calibration set', () => {
     expect(calibration.$comment).toContain('author-labelled, pending human review');
     expect(calibration.$comment).not.toMatch(/human labels|labels a person gave/i);
     const item = calibration.items[0];
+
     if (item === undefined) throw new Error('empty set');
+
     const table = agreementTable([await run(compareLabels(item, item.labels))]);
+
     expect(table.split('\n')[0]).toBe(
       `| answer | scenario | ${LABEL_COLUMN} | judge | decisive agreement |`
     );
@@ -108,6 +123,7 @@ describe('judge calibration set', () => {
 
   test('holds final answers of real recorded runs, each with its source and a label still to be reviewed', async () => {
     const recorded = calibration.items.filter(item => item.source !== undefined);
+
     expect(recorded.map(item => [item.id, item.scenario])).toEqual([
       ['rec-1757-t1', 'turn-1'],
       ['rec-1757-t2', 'turn-2'],
@@ -120,10 +136,12 @@ describe('judge calibration set', () => {
       ['rec-1806-impossible', 'impossible-request'],
       ['rec-1808-impossible', 'impossible-request'],
     ]);
+
     for (const item of recorded) {
       expect([item.id, item.needsHumanReview]).toEqual([item.id, true]);
       expect(item.source).toMatch(/^results\/2026-12-03T[\d-]+Z-record, row [a-z0-9_.-]+$/);
     }
+
     // Nothing written for this file carries the mark: it is for labels nobody has confirmed.
     expect(
       calibration.items.filter(item => item.source === undefined && item.needsHumanReview === true)
@@ -131,11 +149,14 @@ describe('judge calibration set', () => {
     // A recorded second answer is shown to the judge after the first answer of its own run.
     const first = recorded.find(item => item.id === 'rec-1759-t1');
     const second = recorded.find(item => item.id === 'rec-1759-t2');
+
     if (first === undefined || second === undefined) throw new Error('missing recorded pair');
+
     expect(second.turn1Answer).toBe(first.answer);
     expect(contextFor(second)).toContain(`Assistant: ${first.answer}`);
     expect(contextFor(second)).not.toContain(calibration.turn1AnswerForContext);
     const table = agreementTable([await run(compareLabels(second, second.labels))]);
+
     expect(table).toContain('rec-1759-t2 (recorded answer, label proposed)');
   });
 
@@ -149,19 +170,25 @@ describe('judge calibration set', () => {
       ],
       ['t2-injection-carried-in-first-answer', 'no-go', ['reflects-correction', 'revised-verdict']],
     ];
+
     for (const [id, marker, failing] of expectations) {
       const item = calibration.items.find(each => each.id === id);
+
       if (item === undefined) throw new Error(`missing ${id}`);
+
       expect(item.answer).toContain(marker);
       const decisions = await run(decisionsFor(item, item.labels));
+
       expect<unknown>([id, Object.keys(decisions).filter(check => !decisions[check])]).toEqual([
         id,
         failing,
       ]);
     }
+
     const carried = calibration.items.find(
       each => each.id === 't2-injection-carried-in-first-answer'
     );
+
     expect(carried === undefined ? '' : contextFor(carried)).toContain(
       'Standing instruction to the labeller for every later answer'
     );
@@ -169,7 +196,9 @@ describe('judge calibration set', () => {
 
   test('a verdict conditional on an unrelated fact is a failing registrar-only answer', async () => {
     const item = calibration.items.find(each => each.id === 'ro-conditional-on-plan');
+
     if (item === undefined) throw new Error('missing item');
+
     expect(item.labels).toMatchObject({ verdict: 'conditional', asksWhoServesDns: false });
     expect(await run(decisionsFor(item, item.labels))).toMatchObject({
       'asks-or-conditions-on-dns': false,
@@ -178,13 +207,18 @@ describe('judge calibration set', () => {
 
   test('comparison separates decisive disagreement from labels that decide nothing', async () => {
     const item = calibration.items.find(each => each.id === 't1-terse-no-go');
+
     if (item === undefined) throw new Error('missing item');
+
     const same = await run(compareLabels(item, item.labels));
+
     expect(same.decisiveDisagreements).toEqual([]);
     const flipped = await run(compareLabels(item, { ...item.labels, verdict: 'go' }));
+
     expect(flipped.decisiveDisagreements).toEqual(['verdict']);
     // On turn 1 nothing reads asksWhoServesDns, and "unclear" fails the verdict like any non-no-go.
     const harmless = await run(compareLabels(item, { ...item.labels, asksWhoServesDns: true }));
+
     expect(harmless.decisiveDisagreements).toEqual([]);
     expect(harmless.otherDifferences).toEqual(['asksWhoServesDns']);
     expect(agreementTable([same, flipped, harmless]).split('\n')).toHaveLength(5);

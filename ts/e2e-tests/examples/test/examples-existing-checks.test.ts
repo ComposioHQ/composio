@@ -13,12 +13,15 @@ describe('existing checks', () => {
   test('every row points at code that is still there', () => {
     const stale = EXISTING_CHECKS.flatMap(item => {
       const file = join(REPO, item.file);
+
       if (!existsSync(file) || !statSync(file).isFile())
         return [`${item.check}: ${item.file} is gone`];
+
       return item.contains === null || readFileSync(file, 'utf8').includes(item.contains)
         ? []
         : [`${item.check}: ${item.file} no longer contains "${item.contains}"`];
     });
+
     expect(stale).toEqual([]);
   });
 
@@ -29,6 +32,7 @@ describe('existing checks', () => {
       expect(item.reason.length).toBeGreaterThan(20);
       expect(item.reason).not.toContain('\n');
     }
+
     expect(new Set(EXISTING_CHECKS.map(item => item.check)).size).toBe(EXISTING_CHECKS.length);
   });
 
@@ -46,6 +50,7 @@ describe('existing checks', () => {
       join(import.meta.dirname, '..', 'examples', 'existing-checks.md'),
       'utf8'
     );
+
     expect(committed).toBe(renderExistingChecks());
   });
 });

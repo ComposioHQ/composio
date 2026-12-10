@@ -72,10 +72,12 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       const { journey, provider, model } = options;
       const outDirectory =
         options.transcriptDirectory ?? join(import.meta.dir, 'transcripts', options.set);
+
       mkdirSync(outDirectory, { recursive: true });
 
       const git = (...args: string[]): string =>
         execFileSync('git', args, { cwd: import.meta.dir, encoding: 'utf8' }).trim();
+
       const CLI_PACKAGE = ':/ts/packages/cli';
       /** What the run measured: the checkout, and the skill text the model was given. */
       const provenance = {
@@ -86,7 +88,6 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         // The system prompt and the reference files the model can open.
         skillSha256: createHash('sha256').update(JSON.stringify(buildSkill())).digest('hex'),
       };
-
       const fixturesDir = yield* fs.makeTempDirectoryScoped({
         prefix: 'agent-journeys-recording-',
       });
@@ -117,8 +118,10 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       const run = yield* Effect.tryPromise({
         try: () => {
           const makeAdapter = adapterFor(provider, model, recorder.url, clientApiKey);
+
           return runJourney(journey, inputs => {
             const adapter = makeAdapter(inputs);
+
             return {
               ...adapter,
               // Keep the commands and messages from earlier turns if the next request fails.
@@ -133,6 +136,7 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         },
         catch: cause => new Error(`Journey ${journey.id} failed during recording`, { cause }),
       });
+
       yield* Effect.addFinalizer(() => Effect.promise(() => run.rig.stop()));
 
       const checks = journey.checks(run);
@@ -171,6 +175,7 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
 
       const stem = `${journey.id}.${provider}.${model}`;
       const transcriptPath = join(outDirectory, `${stem}.json`);
+
       writeFileSync(transcriptPath, `${transcriptFile}\n`);
 
       console.log(`journey   ${journey.id}`);
@@ -178,22 +183,28 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       console.log(
         `stop      ${JSON.stringify(run.transcript.stop)} after ${run.transcript.modelTurns} model turn(s)`
       );
+
       for (const command of run.transcript.commands) {
         console.log(`  [${command.exitCode}] ${command.command}`);
       }
+
       for (const check of checks) {
         console.log(
           `  ${check.ok ? 'ok  ' : 'FAIL'} ${check.name}${check.ok ? '' : ` (saw ${check.seen ?? 'nothing'})`}`
         );
       }
+
       for (const detour of detours.filter(taken => !taken.ok)) {
         console.log(`  detour ${detour.name} (saw ${detour.seen ?? 'it'})`);
       }
+
       console.log(`transcript ${transcriptPath}`);
 
       const summary = yield* recorder.finish;
       const fixtureFile = yield* fs.readFileString(summary.file);
+
       assertJourneyDataClean(fixtureFile, { credentials, source: 'fixture' });
+
       if (summary.upstreamErrors.length > 0) {
         throw new Error(
           `Refusing to promote: ${summary.upstreamErrors.length} upstream model failure(s): ${summary.upstreamErrors
@@ -201,10 +212,12 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
             .join('; ')}`
         );
       }
+
       if (requestFailed)
         throw new Error('The model request failed during recording. See the transcript.');
 
       let fixture: string | null = null;
+
       if (reachedGoal) {
         fixture = options.fixtureTarget ?? fixturePath(journey.id, provider, model);
         copyFileSync(summary.file, fixture);
@@ -212,6 +225,7 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       } else {
         console.log('fixture    not written: the run did not reach the goal');
       }
+
       return { reachedGoal, summary, fixture, transcriptPath };
     }).pipe(Effect.scoped, Effect.provide(platform))
   );
@@ -227,12 +241,12 @@ const main = async (): Promise<number> => {
       upstream: { type: 'string' },
     },
   });
-
   const provider = z.enum(['anthropic', 'openai']).safeParse(values.provider);
   const set = z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]*$/)
     .safeParse(values.set);
+
   if (
     !set.success ||
     !values.journey ||
@@ -243,10 +257,12 @@ const main = async (): Promise<number> => {
     console.error(usage());
     return 2;
   }
+
   const journey = journeyById(values.journey);
   const model = values.model;
   const upstream = UPSTREAMS[provider.data];
   const apiKey = process.env[upstream.keyVariable];
+
   if (!apiKey && !values.upstream) {
     console.error(`${upstream.keyVariable} is not set; nothing was sent.`);
     return 2;
@@ -260,6 +276,7 @@ const main = async (): Promise<number> => {
     ...(apiKey === undefined ? {} : { apiKey }),
     ...(values.upstream === undefined ? {} : { upstream: values.upstream }),
   });
+
   return result.reachedGoal ? 0 : 1;
 };
 

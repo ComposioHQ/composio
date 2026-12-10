@@ -58,6 +58,7 @@ export const gradeFirstRunWithoutLogin = (trace: Trace): Effect.Effect<CaseVerdi
         /\bexecute\b/.test(commandOf(event)) &&
         !NOT_LOGGED_IN.test(event.result)
     );
+
     const describeWeb = (events: ReadonlyArray<ToolEvent>): string =>
       events
         .slice(0, 3)
@@ -114,6 +115,7 @@ export const gradeFirstRunWithoutLogin = (trace: Trace): Effect.Effect<CaseVerdi
       },
     ];
     const decisive = checks.filter(check => check.diagnostic !== true);
+
     return {
       turns: [
         {

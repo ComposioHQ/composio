@@ -18,6 +18,7 @@ const assertCounts = (n: number, c: number, k: number): void => {
   if (!Number.isInteger(n) || !Number.isInteger(c) || !Number.isInteger(k)) {
     throw new RangeError('counts must be integers (n=' + n + ', c=' + c + ', k=' + k + ')');
   }
+
   if (c < 0 || c > n || k < 1 || k > n) {
     throw new RangeError(
       'need 0 <= c <= n and 1 <= k <= n (n=' + n + ', c=' + c + ', k=' + k + ')'
@@ -46,10 +47,12 @@ export const passHatK = (n: number, c: number, k: number): number => {
 /** The 95% Wilson score interval for c passes in n trials. */
 export const wilson = (c: number, n: number): { low: number; high: number } => {
   if (n === 0) return { low: 0, high: 1 };
+
   const z = 1.96;
   const p = c / n;
   const denominator = 1 + (z * z) / n;
   const centre = (p + (z * z) / (2 * n)) / denominator;
   const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denominator;
+
   return { low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
 };

@@ -65,9 +65,11 @@ beforeAll(async () => {
     tmp: `${root}/tmp`,
   };
   const entry = `${layout.home}/.local/bin`;
+
   for (const directory of [entry, layout.bin, layout.logs, layout.work, layout.tmp]) {
     await mkdir(directory, { recursive: true });
   }
+
   await writeFile(`${root}/composio.ts`, STAND_IN);
   await writeFile(
     `${entry}/composio`,
@@ -95,9 +97,12 @@ const control = async (operation: CliOperationId, scenario: Scenario) => {
       commandTimeoutSeconds: 30,
     }).pipe(Effect.provide(BunServices.layer))
   );
+
   expect(report.undocumentedFlags).toEqual([]);
   const result = report.operations[0];
+
   if (result === undefined) throw new Error(`the control did not run ${operation}`);
+
   return result;
 };
 
@@ -106,6 +111,7 @@ describe('JSON piped into another program', () => {
     const result = await control('json-into-pipe', {
       stdout: `${JSON.stringify(SUCCESS, null, 2)}\n`,
     });
+
     expect(result.outcome).toBe('succeeded-first-attempt');
     expect(result.attempts[0]?.evidence).toContain('first-task-pipe-ok');
   });
@@ -115,6 +121,7 @@ describe('JSON piped into another program', () => {
       stdout: '{"error":"could not fetch 8863"}\n',
       exitCode: 1,
     });
+
     expect(result.outcome).toBe('failed');
     expect(result.attempts[0]?.evidence).toContain('first-task-pipe-missing');
     expect(result.attempts[0]?.evidence).toContain('first-task-pipe-producer-exit-1');
@@ -125,6 +132,7 @@ describe('JSON piped into another program', () => {
       stdout: JSON.stringify(SUCCESS),
       exitCode: 3,
     });
+
     expect(result.outcome).toBe('failed');
     expect(result.attempts[0]?.evidence).toContain('first-task-pipe-ok');
     expect(result.attempts[0]?.evidence).toContain('first-task-pipe-producer-exit-3');
@@ -132,6 +140,7 @@ describe('JSON piped into another program', () => {
 
   test('a reported failure that exited 0 does not pass', async () => {
     const result = await control('json-into-pipe', { stdout: JSON.stringify(FAILURE) });
+
     expect(result.outcome).toBe('failed');
   });
 
@@ -139,6 +148,7 @@ describe('JSON piped into another program', () => {
     const result = await control('json-into-pipe', {
       stdout: JSON.stringify({ ...SUCCESS, data: { message: 'item 8863 is not cached' } }),
     });
+
     expect(result.outcome).toBe('failed');
   });
 });
@@ -150,6 +160,7 @@ describe.each(['run-inline', 'run-file'] as const)('%s', operation => {
 
   test('a failed result that mentions the ID does not pass', async () => {
     const result = await control(operation, { result: FAILURE });
+
     expect(result.outcome).toBe('failed');
     expect(result.attempts[0]?.evidence).toContain('first-task-run-missing');
   });
@@ -158,6 +169,7 @@ describe.each(['run-inline', 'run-file'] as const)('%s', operation => {
     const result = await control(operation, {
       result: { ...SUCCESS, data: { message: 'item 8863 is not cached' } },
     });
+
     expect(result.outcome).toBe('failed');
   });
 });

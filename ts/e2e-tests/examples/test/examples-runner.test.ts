@@ -27,6 +27,7 @@ interface Forwarded {
 const send = (url: string, init: RequestInit) =>
   Effect.tryPromise(async () => {
     const response = await fetch(url, init);
+
     return { status: response.status, text: await response.text() };
   });
 
@@ -41,6 +42,7 @@ const throughProxy = (options: {
       Effect.sync(() => {
         const body =
           request.body._tag === 'Uint8Array' ? new TextDecoder().decode(request.body.body) : '';
+
         seen.push({ url: url.toString(), headers: request.headers, body });
         return HttpClientResponse.fromWeb(request, options.reply());
       })
@@ -60,6 +62,7 @@ const throughProxy = (options: {
       },
       body: JSON.stringify({ arguments: { username: 'pg' }, model: 'published-model' }),
     });
+
     return { reply, seen, exchanges: proxy.exchanges() };
   }).pipe(Effect.scoped);
 
@@ -74,6 +77,7 @@ describe('capture proxy', () => {
 
   test('forwards to the one upstream origin with the real credential in place of the placeholder', async () => {
     const { reply, seen, exchanges } = await run(throughProxy({ reply: ok }));
+
     expect(seen).toHaveLength(1);
     expect(seen[0]?.url).toBe(`https://staging.example.test${EXECUTE}?trace=1`);
     expect(seen[0]?.headers['x-api-key']).toBe(REAL_KEY);
@@ -94,6 +98,7 @@ describe('capture proxy', () => {
 
   test('never records or returns the real credential', async () => {
     const { reply, exchanges } = await run(throughProxy({ reply: ok }));
+
     expect(reply.text).not.toContain(REAL_KEY);
     expect(JSON.stringify(exchanges)).not.toContain(REAL_KEY);
   });
@@ -108,6 +113,7 @@ describe('capture proxy', () => {
         }),
       })
     );
+
     expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({
       arguments: { username: 'pg' },
       model: 'fallback-model',
@@ -128,6 +134,7 @@ describe('capture proxy', () => {
           }),
       })
     );
+
     expect(reply.status).toBe(404);
     expect(exchanges[0]?.status).toBe(404);
   });
@@ -148,7 +155,9 @@ describe('capture proxy', () => {
         )
       )
     );
+
     expect(Result.isFailure(result)).toBe(true);
+
     if (Result.isFailure(result)) {
       expect(result.failure.message).toBe(
         'refusing to forward a credential to http://staging.example.test: not https'
@@ -191,6 +200,7 @@ describe('Hacker News profile assertion', () => {
 
   test('passes when the tool data matches the public record', () => {
     const checks = assertExample(assertion, evidence);
+
     expect(checks.map(item => item.id)).toEqual([
       'tool-response',
       'profile-identity',
@@ -202,13 +212,16 @@ describe('Hacker News profile assertion', () => {
 
   test('fails when the public record says something else', () => {
     const other = { ...evidence, hackerNews: { id: 'pg', karma: 12, about: 'Bug fixer.' } };
+
     expect(failedIds(assertExample(assertion, other))).toEqual(['independent-source']);
     const bio = { ...evidence, hackerNews: { id: 'pg', karma: 157316, about: 'Someone else.' } };
+
     expect(failedIds(assertExample(assertion, bio))).toEqual(['independent-source']);
   });
 
   test('fails when the public record could not be fetched', () => {
     const unfetched = { ...evidence, hackerNews: 'GET https://hacker-news.firebaseio.com failed' };
+
     expect(failedIds(assertExample(assertion, unfetched))).toEqual(['independent-source']);
   });
 
@@ -217,6 +230,7 @@ describe('Hacker News profile assertion', () => {
       ...evidence,
       backend: [exchange({ response: { data: {}, successful: false, error: 'not found' } })],
     };
+
     expect(failedIds(assertExample(assertion, unsuccessful))).toContain('tool-response');
     const someoneElse = {
       ...evidence,
@@ -226,6 +240,7 @@ describe('Hacker News profile assertion', () => {
         }),
       ],
     };
+
     expect(failedIds(assertExample(assertion, someoneElse))).toContain('profile-identity');
   });
 
@@ -332,6 +347,7 @@ describe('model and tool agreement', () => {
         },
       }),
     ]);
+
     expect(transcript.toolCalls).toEqual([
       { name: 'HACKERNEWS_GET_USER', arguments: { username: 'pg' } },
     ]);
@@ -344,6 +360,7 @@ describe('model and tool agreement', () => {
 
   test('passes when the answer quotes the tool result', () => {
     const checks = assertExample(assertion, evidenceFor(answer));
+
     expect(checks.map(item => item.id)).toEqual([
       'model-call',
       'tool-call',
@@ -377,6 +394,7 @@ describe('model and tool agreement', () => {
       ...evidenceFor(answer),
       backend: [exchange({ status: 400, response: { successful: false, error: 'bad request' } })],
     };
+
     expect(failedIds(assertExample(assertion, evidence))).toEqual(['tool-result']);
   });
 
@@ -392,6 +410,7 @@ describe('model and tool agreement', () => {
       ],
     };
     const checks = assertExample(assertion, evidence);
+
     expect(failedIds(checks)).toEqual(['tool-result']);
     expect(checks.find(item => item.id === 'tool-result')?.evidence).toContain(
       'did not report successful=true'
@@ -403,6 +422,7 @@ describe('model and tool agreement', () => {
     const final = 'pg has 150,000 karma and the bio "Bug fixer."';
     const evidence = { ...evidenceFor(final), model: anthropic(final, undefined, stale) };
     const checks = assertExample(assertion, evidence);
+
     expect(failedIds(checks)).toEqual(['tool-result']);
     expect(checks.find(item => item.id === 'tool-result')?.evidence).toContain(
       'is not the record the backend returned'
@@ -414,11 +434,13 @@ describe('model and tool agreement', () => {
       ...evidenceFor(answer),
       backend: [exchange({ ...executed, request: { arguments: { username: 'dang' } } })],
     };
+
     expect(failedIds(assertExample(assertion, otherUser))).toEqual(['tool-result']);
     const otherTool = {
       ...evidenceFor(answer),
       backend: [exchange({ ...executed, path: '/api/v3.1/tools/execute/HACKERNEWS_GET_ITEM' })],
     };
+
     expect(failedIds(assertExample(assertion, otherTool))).toEqual(['tool-result']);
   });
 
@@ -434,6 +456,7 @@ describe('model and tool agreement', () => {
       },
     ]) {
       const evidence = { ...evidenceFor(answer), model: anthropic(answer, undefined, shown) };
+
       expect(failedIds(assertExample(assertion, evidence))).toEqual([]);
     }
   });
@@ -450,6 +473,7 @@ describe('model and tool agreement', () => {
       ],
     };
     const checks = assertExample(assertion, evidence);
+
     expect(failedIds(checks)).toEqual(['model-call']);
     expect(checks[0]?.evidence).toContain('HTTP 404 from the provider');
   });
@@ -468,6 +492,7 @@ describe('Tool Router model and backend evidence', () => {
     successful: true,
     data: [{ title: 'A captured Hacker News story', id: 8863 }],
   });
+
   const model = (final: string, withToolCall = true): ReadonlyArray<CapturedExchange> => [
     exchange({
       path: '/v1/chat/completions',
@@ -508,6 +533,7 @@ describe('Tool Router model and backend evidence', () => {
       },
     }),
   ];
+
   const backend = [
     exchange({
       path: '/api/v3.1/tool_router/session/session_1/execute',
@@ -515,6 +541,7 @@ describe('Tool Router model and backend evidence', () => {
       response: { successful: true, data: [{ title: 'A captured Hacker News story' }] },
     }),
   ];
+
   const evidenceFor = (final = answer): Evidence => ({
     stdout: `🤖 Agent response:\n\n${final}`,
     backend,
@@ -525,6 +552,7 @@ describe('Tool Router model and backend evidence', () => {
 
   test('passes a synthetic successful router transcript and backend execution', () => {
     const checks = assertExample(assertion, evidenceFor());
+
     expect(checks.map(item => item.id)).toEqual([
       'model-call',
       'tool-call',
@@ -537,6 +565,7 @@ describe('Tool Router model and backend evidence', () => {
 
   test('fails without a model tool call', () => {
     const evidence = { ...evidenceFor(), model: model(answer, false) };
+
     expect(failedIds(assertExample(assertion, evidence))).toEqual(['tool-call']);
   });
 
@@ -545,6 +574,7 @@ describe('Tool Router model and backend evidence', () => {
       'tool-result',
     ]);
     const refused = backend.map(item => ({ ...item, status: 500 }));
+
     expect(failedIds(assertExample(assertion, { ...evidenceFor(), backend: refused }))).toEqual([
       'tool-result',
     ]);
@@ -565,6 +595,7 @@ describe('Tool Router model and backend evidence', () => {
 
   test('cannot pass with no successful model response', () => {
     const failed = failedIds(assertExample(assertion, { ...evidenceFor(), model: [] }));
+
     expect(failed).toContain('model-call');
     expect(failed).toContain('tool-call');
     expect(failed).toContain('answer-agrees');
@@ -579,6 +610,7 @@ describe('figures in an answer', () => {
 
   test('accepts quoted and rounded figures, skips years, rejects the rest', () => {
     const payload = '{"karma":157316,"created":1160418092}';
+
     expect(unsupportedFigures('157,316 karma', payload)).toEqual([]);
     expect(unsupportedFigures('about 157,300 karma', payload)).toEqual([]);
     expect(unsupportedFigures('joined in 2006', payload)).toEqual([]);

@@ -61,8 +61,11 @@ export const promptRevisionDigestOf = (kase: FirstTaskCase): string =>
 /** The version of the SDK artifact a variant runs: the pinned release, or what the checkout declares. */
 export const sdkVersionOf = (variant: PlannedVariant): Effect.Effect<string | null> => {
   const surface = variant.surface;
+
   if (surface.kind !== 'sdk') return Effect.succeed(null);
+
   const entryPoint = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === surface.entryPoint);
+
   return entryPoint === undefined
     ? Effect.succeed(null)
     : describeArtifact(entryPoint).pipe(
@@ -96,6 +99,7 @@ export const stageFixtureFiles = (
     const invalid = Object.keys(files).find(
       name => !isFixtureFileName(name) || name === WIRE_CAPTURE_FILE
     );
+
     if (invalid !== undefined) {
       return yield* new BundleError({
         kind: 'invalid-name',
@@ -104,20 +108,24 @@ export const stageFixtureFiles = (
         message: `${channel}/${invalid} is not a plain .json fixture file name`,
       });
     }
+
     const directory = yield* fs.makeTempDirectoryScoped({
       prefix: `first-task-replay-${channel}-`,
     });
+
     yield* Effect.forEach(
       Object.entries(files),
       ([name, content]) => fs.writeFileString(path.join(directory, name), JSON.stringify(content)),
       { discard: true }
     );
+
     if (wireCapture !== undefined) {
       yield* fs.writeFileString(
         path.join(directory, WIRE_CAPTURE_FILE),
         JSON.stringify(wireCapture)
       );
     }
+
     return directory;
   });
 
@@ -143,13 +151,17 @@ export const wireCaptureArtifact = (
 ): Readonly<Record<string, string>> => {
   const lines = (['llm', 'judge'] as const).flatMap(channel => {
     const used = reports[channel].wireCapture;
+
     if (used === null) return [];
+
     const lost = isCapturedWire(used.wire) ? replaySupport[used.wire].lost : [];
+
     return [
       `${wireCaptureBundleFile(channel)} v${used.version}: ${used.served.length} ${used.wire} response(s) served as the provider sent them when recorded, not as AIMock rebuilds them` +
         (lost.length === 0 ? '' : `; from the recording, not from AIMock: ${lost.join('; ')}`),
     ];
   });
+
   return lines.length === 0 ? {} : { [WIRE_CAPTURE_ARTIFACT]: lines.join(' | ') };
 };
 
@@ -159,6 +171,7 @@ export const REPRODUCED_ARTIFACT = 'replayedVerdictEqualsLastLive';
 /** The block of a replay row that was never recorded. */
 const noRecordingBlock = (rowId: string): BlockInfo => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
+
   return {
     reason: 'no-recording',
     detail:
@@ -177,6 +190,7 @@ export const hostPlatformBlock = (
   recordedOn: string = firstTaskConfig.recording.hostPlatform
 ): BlockInfo | null => {
   if (variant.surface.kind !== 'host' || platform === recordedOn) return null;
+
   return {
     reason: 'replay-platform-mismatch',
     detail: `host bundles are recorded on ${recordedOn} and this replay runs on ${platform}`,
@@ -187,6 +201,7 @@ export const hostPlatformBlock = (
 /** Why a row whose bundle the index and the disk disagree about is not replayed. */
 const indexStateProblem = (rowId: string, state: Exclude<IndexState, 'ok' | 'absent'>): string => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
+
   return {
     missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: record the row again, or restore the pinned release with bun run fixtures:fetch --force, which replaces all of fixtures/ and drops bundles recorded since`,
     unindexed: `${fixtures}/${rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
@@ -202,29 +217,37 @@ export const loadReplayBundle = (
 ): Effect.Effect<Bundle, Row, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const checked = yield* Effect.result(readIndexedBundle(root, variant.rowId));
+
     if (Result.isFailure(checked)) {
       const index = firstTaskConfig.recording.fixturesDir + '/' + INDEX_FILE;
+
       return yield* Effect.fail(
         staleRow(variant, context, [`${index} cannot be checked: ${checked.failure.message}`])
       );
     }
+
     if (checked.success.state === 'absent') {
       return yield* Effect.fail(blockedRow(variant, context, noRecordingBlock(variant.rowId)));
     }
+
     if (checked.success.state !== 'ok') {
       return yield* Effect.fail(
         staleRow(variant, context, [indexStateProblem(variant.rowId, checked.success.state)])
       );
     }
+
     const read = checked.success.bundle;
+
     if (Result.isFailure(read)) {
       const error = read.failure;
+
       return yield* Effect.fail(
         staleRow(variant, context, [
           `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
         ])
       );
     }
+
     return read.success;
   });
 
@@ -234,12 +257,16 @@ export const replayVariant = (
   Effect.gen(function* () {
     const { variant, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
+    const loaded = yield* Effect.result(
+      loadReplayBundle(context.fixturesRoot, variant, rowContext)
+    );
 
-    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, variant, rowContext));
     if (Result.isFailure(loaded)) return loaded.failure;
+
     const bundle = loaded.success;
     const wire = variant.model === null ? null : providerOf(variant.model).wire;
     const { manifest } = bundle;
+
     // AIMock's fixtures alone do not replay this wire faithfully: without the provider's
     // bodies the row would report rebuilt responses as if they were the recorded ones.
     if (
@@ -263,6 +290,7 @@ export const replayVariant = (
       modelAdvertisedId: variant.model?.catalogId ?? null,
       promptRevisionDigest: promptRevisionDigestOf(kase),
     });
+
     if (freshness.status === 'stale') {
       return staleRow(
         variant,
@@ -270,6 +298,7 @@ export const replayVariant = (
         freshness.reasons.map(reason => `${reason.code}: ${reason.detail}`)
       );
     }
+
     if (manifest.userId === undefined) {
       return staleRow(variant, rowContext, ['the manifest records no user ID to replay as']);
     }
@@ -283,6 +312,7 @@ export const replayVariant = (
     };
     const replayed = yield* Effect.gen(function* () {
       const cassette = yield* cassetteFromBundle(variant.rowId, bundle.backend);
+
       return yield* executeSdkVariant(sdkInput).pipe(
         Effect.provide(
           Layer.merge(
@@ -300,7 +330,6 @@ export const replayVariant = (
         )
       );
     }).pipe(Effect.scoped, Effect.result);
-
     const recordingFacts = {
       recordedAt: manifest.recordedAt,
       recordedInBatch: manifest.provenance.batchId,
@@ -309,12 +338,14 @@ export const replayVariant = (
       lastLiveVerdict: manifest.lastLiveVerdict.status,
       ...(restsOnReference(kase) ? referenceArtifacts(manifest.reference) : {}),
     };
+
     if (Result.isFailure(replayed)) {
       const error = replayed.failure;
       const detail =
         error._tag === 'first-task/VariantBlocked'
           ? `${error.block.reason}: ${error.block.detail} (${error.block.evidence})`
           : error.message;
+
       return {
         ...staleRow(variant, rowContext, []),
         status: 'failed',
@@ -327,7 +358,9 @@ export const replayVariant = (
         },
       };
     }
+
     const executed = replayed.success;
+
     if (executed.captured.mode !== 'replay') {
       return {
         ...staleRow(variant, rowContext, []),
@@ -345,6 +378,7 @@ export const replayVariant = (
         },
       };
     }
+
     const issues = replayIssues(bundle, {
       llm: aimockChannelReport(bundle.present.llm, executed.captured.llm),
       judge: aimockChannelReport(bundle.present.judge, executed.captured.judge),
@@ -364,7 +398,6 @@ export const replayVariant = (
         : gradedFieldsOf(executed.subject.trace, verdict, { attempts: executed.attempts });
     const differences = verdictDifferences(bundle.verdict, graded);
     const equalsLive = differences.length === 0;
-
     const mismatch =
       issues.length === 0
         ? null
@@ -396,7 +429,6 @@ export const replayVariant = (
             ? 'failed'
             : outcome.status;
     const statusDetail = mismatch ?? drift ?? diverged ?? reproducedFailure ?? outcome.statusDetail;
-
     const traceRef = input.writeTrace
       ? yield* writeTraceFile({
           variant,
@@ -409,6 +441,7 @@ export const replayVariant = (
           artifacts: recordingFacts,
         })
       : Result.fail('not kept: a verification replay');
+
     return rowOfExecuted(sdkInput, executed, {
       status,
       ...(statusDetail === undefined ? {} : { statusDetail }),
@@ -500,6 +533,7 @@ export const coverageOf = (
   platform: string = process.platform
 ): RecordingCoverage | 'recorded' => {
   const reason = row.blocked?.reason;
+
   if (indexed.has(row.rowId)) {
     return row.status === 'blocked' &&
       reason !== 'replay-platform-mismatch' &&
@@ -508,6 +542,7 @@ export const coverageOf = (
       ? 'unexercised'
       : 'recorded';
   }
+
   if (
     row.status === 'excluded' ||
     reason === 'replay-platform-mismatch' ||
@@ -515,13 +550,16 @@ export const coverageOf = (
   ) {
     return 'deliberately-unrecorded';
   }
+
   // A variant the plan already blocks carries that block's own reason and is never recorded.
   return reason === 'no-recording' ? 'missing' : 'deliberately-unrecorded';
 };
 
 export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string> => {
   const { mode, rows, indexedRowIds } = params;
+
   const count = (status: Row['status']) => rows.filter(row => row.status === status).length;
+
   const failed = rows.filter(row => row.status === 'failed' && !reproducesLiveFailure(row));
   const indexed = new Set(indexedRowIds);
   // Live and record batches say nothing about bundles: their rows are the run itself.
@@ -533,6 +571,7 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
   // `missing`: only a run that claims the whole matrix is answerable for the variants it never
   // had a bundle for. What `deliberately-unrecorded` covers never reaches this list.
   const missing = claimsWholeMatrix ? rows.filter((_, index) => standing[index] === 'missing') : [];
+
   return [
     ...(failed.length === 0
       ? []

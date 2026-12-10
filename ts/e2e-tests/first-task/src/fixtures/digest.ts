@@ -10,6 +10,7 @@ export const sha256 = (text: string): string => createHash('sha256').update(text
 
 const ordered = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(ordered);
+
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value)
@@ -17,6 +18,7 @@ const ordered = (value: unknown): unknown => {
         .map(([key, item]) => [key, ordered(item)])
     );
   }
+
   return value;
 };
 

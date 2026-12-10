@@ -15,6 +15,7 @@ test.skipIf(!checkInventory)(
     const code = await Effect.runPromise(
       examplesCheck(false).pipe(Effect.provide(ExamplesLive), Effect.provide(BunServices.layer))
     );
+
     expect(code).toBe(0);
   },
   { timeout: 60_000 }
@@ -32,6 +33,7 @@ test.skipIf(!runPublished)(
         staticReportOnly: true,
       }).pipe(Effect.provide(ExamplesLive), Effect.provide(BunServices.layer))
     );
+
     expect(code).toBe(0);
   },
   { timeout: 180 * 60 * 1000 }
@@ -44,6 +46,7 @@ test.skipIf(manifestArgs === undefined)(
       stdout: 'inherit',
       stderr: 'inherit',
     });
+
     expect(await child.exited).toBe(0);
   },
   { timeout: 180 * 60 * 1000 }
@@ -58,6 +61,7 @@ test.skipIf(smokeProvider === undefined)(
       ['pnpm', '--filter', `${smokeProvider}-example`, '--fail-if-no-match', 'run', 'smoke'],
       { stdout: 'inherit', stderr: 'inherit' }
     );
+
     expect(await child.exited).toBe(0);
   },
   { timeout: 10 * 60 * 1000 }

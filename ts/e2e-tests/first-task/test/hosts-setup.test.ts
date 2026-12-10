@@ -43,12 +43,15 @@ const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes)
 const archiveFor = async (binary: string) => {
   const directory = await mkdtemp(`${scratch}/archive-`);
   const name = releaseArchiveName().replace(/\.zip$/, '');
+
   await mkdir(`${directory}/${name}`);
   await writeFile(`${directory}/${name}/composio`, binary);
   const zipped = Bun.spawnSync(['/usr/bin/zip', '-qr', `${name}.zip`, name], {
     cwd: directory,
   });
+
   if (zipped.exitCode !== 0) throw new Error('the stand-in release archive was not built');
+
   return new Uint8Array(await readFile(`${directory}/${name}.zip`));
 };
 
@@ -59,7 +62,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
-  for (const variant of VARIANTS) await rm(`${hostsCacheRoot}/${variant}`, { recursive: true, force: true });
+
+  for (const variant of VARIANTS)
+    await rm(`${hostsCacheRoot}/${variant}`, { recursive: true, force: true });
 });
 
 interface Published {
@@ -78,16 +83,22 @@ const published = (served: Published, requested: Array<string> = []) =>
       Effect.sync(() => {
         const target = url.toString();
         const release = served.archive ?? archive;
+
         requested.push(target);
+
         const reply = (body: BodyInit, status = 200) =>
           HttpClientResponse.fromWeb(request, new Response(body, { status }));
+
         if (target.endsWith('/checksums.txt')) {
           return reply(`${served.checksum ?? sha256(release)}  ${releaseArchiveName()}\n`);
         }
+
         if (target.endsWith(`/${releaseArchiveName()}`)) return reply(release);
+
         if (target === installer) {
           return served.installer === null ? reply('unavailable', 503) : reply(served.installer);
         }
+
         return reply('not found', 404);
       })
     )
@@ -109,6 +120,7 @@ const install = (variant: string, served: Published) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const layout = yield* createLayout(claude.id, `hosts-test-setup-${variant}`);
+
       return yield* installCli({
         layout,
         host: claude,
@@ -129,14 +141,18 @@ const install = (variant: string, served: Published) =>
 
 const failureOf = async (variant: string, served: Published): Promise<HostError> => {
   const result = await install(variant, served);
+
   if (result._tag === 'Success') throw new Error(`setup ${variant} was expected to fail`);
+
   return result.failure;
 };
 
 describe("Composio's published setup failing is a product failure", () => {
   test('the stand-in release and installer install cleanly, so the failures below are the planted ones', async () => {
     const result = await install('a', { installer: installing(RELEASED_BODY) });
+
     expect(result._tag).toBe('Success');
+
     if (result._tag === 'Success') {
       expect(result.success).toMatchObject({
         releaseTag,
@@ -150,15 +166,20 @@ describe("Composio's published setup failing is a product failure", () => {
 
   test('a finished run keeps its logs and gives its home back', async () => {
     const result = await install('j', { installer: installing(RELEASED_BODY) });
+
     if (result._tag !== 'Success') throw new Error('setup j was expected to succeed');
+
     const root = result.success.binaryPath.replace(/\/home\/\.composio\/composio$/, '');
+
     // The run happened outside the repository, and its home is gone.
     expect(root.startsWith(packageRoot)).toBe(false);
     expect(existsSync(root)).toBe(false);
     // Its logs were kept under .cache, in a directory of the same run name.
     const runs = await readdir(`${hostsCacheRoot}/hosts-test-setup-j`);
+
     expect(runs).toEqual([root.slice(root.lastIndexOf('/') + 1)]);
     const kept = `${hostsCacheRoot}/hosts-test-setup-j/${runs[0]}`;
+
     expect(await readdir(kept)).toEqual(['logs']);
     expect(await readdir(`${kept}/logs`)).toEqual(['composio-installer.log']);
   });
@@ -168,6 +189,7 @@ describe("Composio's published setup failing is a product failure", () => {
       installer: 'echo "error: unsupported platform" >&2\nexit 3',
     });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'composio-installer', publishedSetup: true });
     expect(block?.observed).toContain('exited 3');
     expect(block?.evidence).toContain('unsupported platform');
@@ -178,11 +200,13 @@ describe("Composio's published setup failing is a product failure", () => {
     const result = await install('l', {
       installer: `test -f "$HOME/.composio/update-check.json" || exit 9\n${installing(RELEASED_BODY)}`,
     });
+
     expect(result._tag).toBe('Success');
   });
 
   test('the installer exits 0 and leaves no binary', async () => {
     const error = await failureOf('c', { installer: 'echo "Installed composio"' });
+
     expect(publishedSetupFailureOf(error)).toMatchObject({ step: 'composio-binary' });
   });
 
@@ -193,6 +217,7 @@ describe("Composio's published setup failing is a product failure", () => {
       archive: await archiveFor(`#!/bin/sh\n${body}\n`),
     });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'composio-version' });
     expect(block?.observed).toContain('exited 126');
   });
@@ -204,6 +229,7 @@ describe("Composio's published setup failing is a product failure", () => {
       archive: await archiveFor(`#!/bin/sh\n${body}\n`),
     });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'composio-version' });
     expect(block?.observed).toContain('@composio/cli@0.0.1');
     // This is not the host's version, so it is not a version-mismatch block.
@@ -214,6 +240,7 @@ describe("Composio's published setup failing is a product failure", () => {
     const other = `${RELEASED_BODY}\n# built from other sources`;
     const error = await failureOf('i', { installer: installing(other) });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'composio-binary-checksum', publishedSetup: true });
     expect(block?.observed).toContain(sha256(new TextEncoder().encode(`#!/bin/sh\n${other}\n`)));
     expect(block?.observed).toContain(sha256(new TextEncoder().encode(RELEASED_BINARY)));
@@ -235,6 +262,7 @@ describe("Composio's published setup failing is a product failure", () => {
       ].join('\n'),
     });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'composio-binary-checksum' });
     expect(block?.observed).toContain('composio on the variant PATH must resolve');
     expect(existsSync(marker)).toBe(false);
@@ -246,6 +274,7 @@ describe("Composio's published setup failing is a product failure", () => {
       checksum: 'f'.repeat(64),
     });
     const block = publishedSetupFailureOf(error);
+
     expect(block).toMatchObject({ step: 'release-checksum' });
     expect(block?.observed).toContain(sha256(archive));
   });
@@ -263,7 +292,9 @@ describe('the release checked by variants that start together', () => {
         Effect.provide(Layer.mergeAll(BunServices.layer, published({ installer: null }, requested)))
       )
     );
+
     expect(facts).toHaveLength(6);
+
     for (const each of facts) {
       expect(each).toEqual({
         releaseTag,
@@ -274,9 +305,11 @@ describe('the release checked by variants that start together', () => {
         binarySha256: sha256(new TextEncoder().encode(RELEASED_BINARY)),
       });
     }
+
     expect(requested.filter(target => target.endsWith(`/${releaseArchiveName()}`))).toHaveLength(1);
     // Nothing of the preparation is left next to the cached facts.
     const [tag] = await readdir(`${cacheRoot}/release`);
+
     expect(await readdir(`${cacheRoot}/release/${tag}`)).toEqual(['facts.json']);
   });
 });
@@ -286,6 +319,7 @@ describe('the harness failing during setup stays blocked', () => {
     const error = await failureOf('g', {
       installer: 'echo "curl: (6) Could not resolve host: github.com" >&2\nexit 6',
     });
+
     expect(publishedSetupFailureOf(error)).toBeNull();
     expect(hostBlockOf(error)).toMatchObject({ step: 'composio-installer-network' });
     expect(blockFromHostError(error).reason).toBe('environment-unreachable');
@@ -300,6 +334,7 @@ describe('the harness failing during setup stays blocked', () => {
         'exit 1',
       ].join('\n'),
     });
+
     expect(publishedSetupFailureOf(error)).toBeNull();
     expect(hostBlockOf(error)).toMatchObject({ step: 'composio-installer-github-rate-limit' });
     expect(blockFromHostError(error).reason).toBe('environment-unreachable');
@@ -307,6 +342,7 @@ describe('the harness failing during setup stays blocked', () => {
 
   test('the installer script could not be downloaded', async () => {
     const error = await failureOf('h', { installer: null });
+
     expect(publishedSetupFailureOf(error)).toBeNull();
     expect(hostBlockOf(error)).toMatchObject({ step: 'composio-installer-download' });
     expect(blockFromHostError(error).reason).toBe('environment-unreachable');
@@ -323,6 +359,7 @@ describe('plugin setup checked against what the host lists', () => {
     mcpServers: [],
     shellProfiles: [],
   });
+
   const plugin = (enabled: boolean): HostInventory['plugins'][number] => ({
     id: 'composio@composio',
     version: '0.2.4',

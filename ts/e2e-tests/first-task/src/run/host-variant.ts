@@ -3,7 +3,8 @@
  * user turn in one session, graded with the same case graders as an SDK variant. Shell commands
  * the host ran are the tool events the graders read.
  */
-import { Clock, Effect, FileSystem, Path, Result } from 'effect';
+import type { FileSystem, Path } from 'effect';
+import { Clock, Effect, Result } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { Judge, type JudgeShape } from '../case';
@@ -65,13 +66,17 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
     const rowContext = rowContextOf(context, input.caseSourceHash);
     const surface = variant.surface;
     const model = variant.model;
+
     if (surface.kind !== 'host' || model === null) {
       return yield* Effect.die(new Error(`${variant.rowId} is not a host variant with a model`));
     }
+
     const host = firstTaskConfig.hosts.find(candidate => candidate.id === surface.host);
+
     if (host === undefined) {
       return yield* Effect.die(new Error(`the config has no host ${surface.host}`));
     }
+
     const endpoints = yield* Endpoints;
     const judgeEndpoints = yield* JudgeEndpoints;
     const http = yield* HttpClient.HttpClient;
@@ -86,9 +91,15 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
         evidence: `${userKeyEnv}: absent from the environment of this batch`,
       });
     }
+
     const providerKey = yield* Effect.result(endpoints.providerCredential(model.provider));
+
     if (Result.isFailure(providerKey)) {
-      return blockedRow(variant, rowContext, blockFromModelFailure(providerKey.failure, host.title));
+      return blockedRow(
+        variant,
+        rowContext,
+        blockFromModelFailure(providerKey.failure, host.title)
+      );
     }
 
     const started = yield* Clock.currentTimeMillis;
@@ -97,21 +108,30 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
       { composioLogin: login, allowMise: true }
     ).pipe(Effect.scoped, Effect.result);
     const wallMs = (yield* Clock.currentTimeMillis) - started;
+
     if (Result.isFailure(ran)) {
       // Composio's own setup breaking is the first thing a user would hit: a failure, not a block.
       const setup = publishedSetupFailureOf(ran.failure);
+
       return setup === null
         ? blockedRow(variant, rowContext, blockFromHostError(ran.failure))
-        : setupFailedRow({ variant, rowContext, block: setup, message: ran.failure.message, wallMs });
+        : setupFailedRow({
+            variant,
+            rowContext,
+            block: setup,
+            message: ran.failure.message,
+            wallMs,
+          });
     }
+
     const run = ran.success;
     // A run whose session was not the condition it is filed under is not graded: its verdict
     // would be attributed to the wrong side of the plugin comparison.
     const conditionBlock = conditionBlockOf(conditionStateOf(surface.condition, run.artifacts));
-
     const judgeUsages: Array<TokenUsage> = [];
     const judgeModel: ModelConfig | null = modelByLabel(firstTaskConfig.judge.model) ?? null;
     const transport = makeTransport(http, policyFromConfig());
+
     const metered = (conversation: ModelConversation): ModelConversation => ({
       user: text =>
         Effect.tap(conversation.user(text), turn =>
@@ -122,6 +142,7 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
           Effect.sync(() => judgeUsages.push(turn.usage))
         ),
     });
+
     const graded =
       conditionBlock !== null
         ? Result.fail('not graded: the condition was not established')
@@ -145,7 +166,6 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
               Effect.result
             );
     const verdict = Result.isSuccess(graded) ? graded.success : null;
-
     const fallback: BlockInfo | null =
       model.catalogId !== null &&
       run.observedModelId !== null &&
@@ -161,6 +181,7 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
     const judgeBlock: BlockInfo | null = Result.isFailure(graded)
       ? (() => {
           const failure = modelFailureIn(graded.failure);
+
           return failure === null
             ? {
                 reason: 'model-unavailable' as const,
@@ -172,7 +193,6 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
       : null;
     const blocked = conditionBlock ?? fallback ?? judgeBlock;
     const passed = verdict !== null && casePassed(verdict);
-
     const traceRef =
       input.writeTrace === false
         ? Result.fail('not kept: a verification replay')
@@ -205,6 +225,7 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
           );
     const judgeCost =
       judgeModel === null ? NO_COST : sumCosts(judgeUsages.map(each => costOf(each, judgeModel)));
+
     return {
       rowId: variant.rowId,
       batchId: context.batchId,

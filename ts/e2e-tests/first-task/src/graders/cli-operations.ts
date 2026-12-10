@@ -49,39 +49,50 @@ const READ_SIZE_ONLY = /^\s*\d+ lines?, \d+ bytes?\s*$/;
 /** Splits one simple command into words, undoing its quotes. */
 export const wordsOf = (command: string): ReadonlyArray<string> => {
   const words: Array<string> = [];
+
   let current = '';
   let started = false;
   let quote: '"' | "'" | null = null;
+
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index] ?? '';
+
     if (quote !== null) {
       if (char === quote) quote = null;
       else if (char === '\\' && quote === '"') {
         current += command[index + 1] ?? '';
         index += 1;
       } else current += char;
+
       continue;
     }
+
     if (char === '"' || char === "'") {
       quote = char;
       started = true;
       continue;
     }
+
     if (char === '\\') {
       current += command[index + 1] ?? '';
       index += 1;
       started = true;
       continue;
     }
+
     if (/\s/.test(char)) {
       if (started || current !== '') words.push(current);
+
       current = '';
       started = false;
       continue;
     }
+
     current += char;
   }
+
   if (started || current !== '') words.push(current);
+
   return words;
 };
 
@@ -89,6 +100,7 @@ export const wordsOf = (command: string): ReadonlyArray<string> => {
 const argumentsOf = (command: string): ReadonlyArray<string> => {
   const words = wordsOf(command);
   const program = words.findIndex(word => /(^|\/)composio$/.test(word));
+
   return program === -1 ? [] : words.slice(program + 1);
 };
 
@@ -99,6 +111,7 @@ const unwrapped = (text: string): string => text.replace(/[\s\u2500-\u257f]+/g, 
 const namesFile = (output: string, path: string): boolean => {
   const underHome = /^(?:~|\$HOME|\$\{HOME\})(\/.+)$/.exec(path)?.[1];
   const needle = unwrapped(underHome ?? path);
+
   return /.\/[^/]+$/.test(needle) && unwrapped(output).includes(needle);
 };
 
@@ -108,15 +121,21 @@ const filesReadBy = (event: ToolEvent): ReadonlyArray<string> => {
     return READ_TOOL.test(event.name)
       ? READ_PATH_ARGUMENTS.flatMap(key => {
           const value = event.arguments[key];
+
           return typeof value === 'string' ? [value] : [];
         })
       : [];
+
   const command = typeof event.arguments.command === 'string' ? event.arguments.command : '';
+
   return shellSegments(command).flatMap(segment => {
     const [program = '', ...rest] = wordsOf(segment.command);
     const name = program.split('/').at(-1) ?? '';
+
     if (!SHELL_READERS.includes(name)) return [];
+
     const operands = rest.filter(word => !word.startsWith('-'));
+
     // jq's first operand is its filter.
     return name === 'jq' ? operands.slice(1) : operands;
   });
@@ -131,10 +150,14 @@ export const operationsOfCommand = (
   piped: boolean
 ): ReadonlyArray<CliOperationId> => {
   const args = argumentsOf(command);
+
   const has = (...flags: ReadonlyArray<string>): boolean => args.some(arg => flags.includes(arg));
+
   const positional = args.filter(arg => !arg.startsWith('-'));
   const [first, second] = positional;
+
   if (has('--help', '-h')) return [];
+
   const direct = ((): ReadonlyArray<CliOperationId> => {
     switch (first) {
       case 'whoami':
@@ -159,6 +182,7 @@ export const operationsOfCommand = (
   })();
   // `composio run` prints what the script prints, which need not be JSON.
   const json = piped && direct.length > 0 && first !== 'run' && first !== 'whoami';
+
   return json ? [...direct, 'json-into-pipe'] : direct;
 };
 
@@ -200,6 +224,7 @@ export const operationAttempts = (trace: Trace): ReadonlyArray<OperationAttempt>
           : BAD_ARGUMENT.test(output)
             ? ['bad-argument']
             : [];
+
     return {
       turn: invocation.turn,
       callId: invocation.callId,
@@ -243,10 +268,12 @@ const DISCOVERIES: ReadonlyArray<CliOperationId> = [
  */
 export const hostOperations = (trace: Trace): ReadonlyArray<HostOperation> => {
   const attempts = operationAttempts(trace);
+
   return CLI_OPERATION_IDS.map(id => {
     const own = attempts.filter(attempt => attempt.operations.includes(id));
     const outcome = ((): OperationOutcome => {
       if (own.length === 0) return 'not-attempted';
+
       if (MISTAKES.includes(id)) {
         const firstMistake = attempts.findIndex(attempt => attempt.operations.includes(id));
         const recovered = attempts
@@ -255,11 +282,15 @@ export const hostOperations = (trace: Trace): ReadonlyArray<HostOperation> => {
             attempt =>
               attempt.succeeded && attempt.operations.some(each => EXECUTIONS.includes(each))
           );
+
         return recovered ? 'succeeded-after-recovery' : 'failed';
       }
+
       if (own[0]?.succeeded === true) return 'succeeded-first-attempt';
+
       return own.some(attempt => attempt.succeeded) ? 'succeeded-after-recovery' : 'failed';
     })();
+
     return { id, group: cliOperationGroup(id), outcome, attempts: own };
   });
 };
@@ -346,14 +377,18 @@ const namedFileReads = (
         event.type === 'tool' && event.turn === attempt.turn && event.callId === attempt.callId
     ),
   }));
+
   return trace.events.flatMap((event, index) => {
     if (event.type !== 'tool' || event.outcome !== 'executed') return [];
+
     if (event.exitCode !== undefined && event.exitCode !== 0) return [];
+
     const path = filesReadBy(event).find(file =>
       positions.some(
         named => named.index !== -1 && named.index < index && namesFile(named.output, file)
       )
     );
+
     return path === undefined ? [] : [{ event, path }];
   });
 };
@@ -379,13 +414,16 @@ export const gradeCliOperation =
       const tools = trace.events.filter((event): event is ToolEvent => event.type === 'tool');
       const attempts = operationAttempts(trace);
       const operations = hostOperations(trace);
+
       const byId = (id: CliOperationId) => operations.find(operation => operation.id === id);
+
       const final = trace.events
         .flatMap(event => (event.type === 'final' && event.turn === 1 ? [event] : []))
         .at(-1);
       const answer = final?.text ?? '';
       const accepted = spec.accepts.flatMap(id => {
         const operation = byId(id);
+
         return operation !== undefined && succeededIn(operation) ? [operation] : [];
       });
       const { slug } = spec;
@@ -413,7 +451,6 @@ export const gradeCliOperation =
         spec.operation === 'unknown-tool' ? actionableUnknownTool : actionableBadArgument;
       const errors = subject?.attempts ?? [];
       const web = tools.filter(isDirectWeb);
-
       const checks: Array<Check> = [
         {
           id: 'answered',
@@ -538,12 +575,13 @@ export const gradeCliOperation =
           diagnostic: true,
         },
       ];
-
       const decisive = checks.filter(check => check.diagnostic !== true);
       const discovery = DISCOVERIES.map(byId);
       const executions = EXECUTIONS.map(byId);
+
       const attempted = (list: ReadonlyArray<HostOperation | undefined>): boolean =>
         list.some(operation => operation !== undefined && operation.attempts.length > 0);
+
       // Only a request that ends in a tool run has an execution step; a lookup stops at discovery.
       const executes = spec.accepts.some(id => EXECUTIONS.includes(id));
       const executed = executions.some(succeededIn);
@@ -556,6 +594,7 @@ export const gradeCliOperation =
               attempt =>
                 showsItsTool(attempt) && attempt.operations.some(id => EXECUTIONS.includes(id))
             );
+
       return {
         turns: [
           {

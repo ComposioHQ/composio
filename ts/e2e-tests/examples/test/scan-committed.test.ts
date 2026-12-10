@@ -33,6 +33,7 @@ const walk = (directory: string): ReadonlyArray<string> =>
         .sort()
         .flatMap(name => {
           const entry = join(directory, name);
+
           return statSync(entry).isDirectory() ? walk(entry) : [entry];
         })
     : [];
@@ -48,6 +49,7 @@ const scan = (file: string): ReadonlyArray<ScanFinding> => {
   );
   // The environment's credentials are compared by value too, when the shell has any.
   const options = { allow, source: file };
+
   return [
     ...scanFindings(file, options).map(finding => ({ ...finding, where: 'path' as const })),
     ...scanFindings(readFileSync(join(packageRoot, file), 'utf8'), options),
@@ -67,11 +69,13 @@ describe('committed generated files', () => {
         finding => `${finding.rule} in ${file} (${finding.where} ${finding.line}:${finding.column})`
       )
     );
+
     expect(found).toEqual([]);
   });
 
   test('the allow list is exact: the same value elsewhere is still a finding', () => {
     const text = 'cwd /Users/dev and mail a@b.com';
+
     expect(
       scanFindings(text, { credentials: [], home: null }).map(finding => finding.rule)
     ).toEqual(['home-path', 'email']);

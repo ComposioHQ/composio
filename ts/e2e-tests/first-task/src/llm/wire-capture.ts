@@ -112,6 +112,7 @@ const geminiAnswerOfSingle = (body: unknown): CapturedAnswer | null =>
     onNone: () => null,
     onSome: decoded => {
       const parts = decoded.candidates?.[0]?.content?.parts ?? [];
+
       return {
         text: parts
           .flatMap(part =>
@@ -131,12 +132,20 @@ const geminiAnswerOfSingle = (body: unknown): CapturedAnswer | null =>
 /** As AIMock's recorder reads a generateContent or streamGenerateContent body: thought parts are not answer text. */
 const geminiAnswerOf = (body: unknown): CapturedAnswer | null => {
   if (!Array.isArray(body)) return geminiAnswerOfSingle(body);
-  const parsed = body.map(geminiAnswerOfSingle).filter((item): item is CapturedAnswer => item !== null);
+
+  const parsed = body
+    .map(geminiAnswerOfSingle)
+    .filter((item): item is CapturedAnswer => item !== null);
+
   if (parsed.length === 0) return null;
+
   return {
     // On macOS, `/private/var/...` can split across two SSE text chunks as `.../private` + `<cell:root>...`.
     // `<cell:` is the persisted placeholder prefix (see PLACEHOLDERS in normalize.ts), not the suite's term.
-    text: parsed.map(item => item.text).join('').replace(/\/private(?=<cell:)/g, ''),
+    text: parsed
+      .map(item => item.text)
+      .join('')
+      .replace(/\/private(?=<cell:)/g, ''),
     calls: parsed.flatMap(item => item.calls),
   };
 };
@@ -191,12 +200,17 @@ const decodeJsonObject = Schema.decodeUnknownOption(
 /** True when a Gemini SSE frame carries only a single non-thought text part. */
 const plainTextOf = (frame: Readonly<Record<string, unknown>>): string | null => {
   const candidates = frame.candidates;
+
   if (!Array.isArray(candidates) || candidates.length !== 1) return null;
+
   const candidate = candidates[0] as Record<string, unknown> | undefined;
   const content = candidate?.content as Record<string, unknown> | undefined;
   const parts = content?.parts;
+
   if (!Array.isArray(parts) || parts.length !== 1) return null;
+
   const part = parts[0] as Record<string, unknown> | undefined;
+
   if (
     part === undefined ||
     typeof part.text !== 'string' ||
@@ -206,6 +220,7 @@ const plainTextOf = (frame: Readonly<Record<string, unknown>>): string | null =>
   ) {
     return null;
   }
+
   return part.text;
 };
 
@@ -219,14 +234,17 @@ export const coalesceSseFrames = (
   frames: ReadonlyArray<Readonly<Record<string, unknown>>>
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const merged: Array<Readonly<Record<string, unknown>>> = [];
+
   for (const frame of frames) {
     const text = plainTextOf(frame);
     const prev = merged.at(-1);
     const prevText = prev === undefined ? null : plainTextOf(prev);
+
     if (text !== null && prev !== undefined && prevText !== null) {
       const prevCandidate = (prev.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
       const currCandidate = (frame.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
       const prevContent = prevCandidate.content as Record<string, unknown>;
+
       merged[merged.length - 1] = {
         ...prev,
         ...frame,
@@ -242,6 +260,7 @@ export const coalesceSseFrames = (
       merged.push(frame);
     }
   }
+
   return merged;
 };
 
@@ -250,17 +269,24 @@ export const parseSseJsonFrames = (
   text: string
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const frames: Array<Readonly<Record<string, unknown>>> = [];
+
   for (const block of text.split(/\r?\n\r?\n/)) {
     const dataLines = block
       .split(/\r?\n/)
       .filter(line => line.startsWith('data:'))
       .map(line => line.slice('data:'.length).trimStart());
+
     if (dataLines.length === 0) continue;
+
     const payload = dataLines.join('\n').trim();
+
     if (payload === '' || payload === '[DONE]') continue;
+
     const decoded = decodeJsonObject(payload);
+
     if (Option.isSome(decoded)) frames.push(decoded.value);
   }
+
   return coalesceSseFrames(frames);
 };
 
@@ -290,9 +316,11 @@ export const startCaptureProxy = (options: {
       gracefulShutdownTimeout: '1 second',
     });
     const address = server.address;
+
     if (address._tag === 'UnixPathAddress') {
       return yield* new WireCaptureError({ message: 'the capture proxy listens on TCP only' });
     }
+
     // A slot is reserved when a request arrives, so bodies keep the order of the requests.
     const slots: Array<CapturedExchange | null> = [];
 
@@ -300,9 +328,11 @@ export const startCaptureProxy = (options: {
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const url = new URL(request.url, 'http://capture.invalid');
+
         if (!HttpMethod.isHttpMethod(request.method)) {
           return HttpServerResponse.empty({ status: 405 });
         }
+
         const bytes =
           request.method === 'GET' || request.method === 'HEAD'
             ? new Uint8Array()
@@ -324,16 +354,21 @@ export const startCaptureProxy = (options: {
         const response = yield* client.execute(upstream);
         const body = new Uint8Array(yield* response.arrayBuffer);
         const contentType = response.headers['content-type'] ?? 'application/json';
+
         if (response.status >= 200 && response.status < 300) {
           const text = new TextDecoder().decode(body);
+
           if (/json/i.test(contentType)) {
             const decoded = decodeJsonObject(text);
+
             if (Option.isSome(decoded)) slots[slot] = { path: url.pathname, body: decoded.value };
           } else if (/event-stream/i.test(contentType)) {
             const frames = parseSseJsonFrames(text);
+
             if (frames.length > 0) slots[slot] = { path: url.pathname, body: frames };
           }
         }
+
         return body.byteLength === 0
           ? HttpServerResponse.empty({ status: response.status })
           : HttpServerResponse.uint8Array(body, { status: response.status, contentType });

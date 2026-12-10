@@ -40,9 +40,12 @@ export const checkoutSourceOf = (
   repoRoot: string
 ): CheckoutSource | null => {
   if (plan.source === undefined) return null;
+
   const relative = plan.blocks?.[0]?.path ?? '';
   const packagePath = relative.includes('/src/') ? relative.split('/src/')[0] : '';
+
   const at = (path: string): string => `${repoRoot.replace(/\/$/, '')}/${path}`;
+
   return {
     package: plan.source.package,
     packageDirectory: at(packagePath ?? ''),
@@ -88,6 +91,7 @@ export const workspace = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const source = checkoutSourceOf(plan, path.resolve(import.meta.dirname, '../../../..'));
+
     if (source !== null) {
       // This is the source-mode install check: the real entrypoint and its named workspace
       // package must exist. Nothing is copied and no published dependency is installed.
@@ -109,12 +113,14 @@ export const workspace = (
             )
           )
         );
+
       if (manifest.name !== source.package) {
         return yield* new ExampleRunError({
           example: plan.id,
           message: `workspace package manifest names ${manifest.name}, not ${source.package}`,
         });
       }
+
       return {
         directory: options.cacheDir,
         versions: {},
@@ -122,13 +128,16 @@ export const workspace = (
         source,
       };
     }
+
     const sdk = plan.runtime === 'typescript' ? options.target.typescript : options.target.python;
+
     if (sdk === null) {
       return yield* new ExampleRunError({
         example: plan.id,
         message: `the config names no published ${plan.runtime} SDK release`,
       });
     }
+
     const home = process.env.HOME ?? options.cacheDir;
     const requested =
       plan.runtime === 'typescript'
@@ -162,11 +171,13 @@ export const workspace = (
     const cached = yield* fs
       .readFileString(marker)
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Installed)), Effect.option);
+
     if (Option.isSome(cached)) return { directory, versions: cached.value, execute, source: null };
 
     yield* fs
       .makeDirectory(directory, { recursive: true })
       .pipe(Effect.mapError(exampleRunError(plan.id, 'cannot create workspace')));
+
     const run = (command: string, args: ReadonlyArray<string>) =>
       runCommand({ command, args, env: baseEnv(home), cwd: directory, timeout: '10 minutes' }).pipe(
         Effect.mapError(exampleRunError(plan.id, `could not run ${command}`)),
@@ -179,7 +190,9 @@ export const workspace = (
             })
         )
       );
+
     const versions: Record<string, string> = {};
+
     if (plan.runtime === 'typescript') {
       yield* fs
         .writeFileString(
@@ -188,6 +201,7 @@ export const workspace = (
         )
         .pipe(Effect.mapError(exampleRunError(plan.id, 'cannot write package.json')));
       yield* run('bun', ['install']);
+
       for (const name of Object.keys(requested)) {
         const manifest = yield* fs
           .readFileString(path.join(directory, 'node_modules', name, 'package.json'))
@@ -195,10 +209,12 @@ export const workspace = (
             Effect.flatMap(Schema.decodeUnknownEffect(Version)),
             Effect.mapError(exampleRunError(plan.id, `${name} is not installed`))
           );
+
         versions[name] = manifest.version;
       }
     } else {
       const python = path.join(directory, '.venv', 'bin', 'python');
+
       yield* run('uv', ['venv', '--python', options.target.pythonVersion, '.venv']);
       yield* run('uv', [
         'pip',
@@ -213,11 +229,14 @@ export const workspace = (
       const wanted = new Set(
         Object.keys(requested).map(name => name.toLowerCase().replaceAll('_', '-'))
       );
+
       for (const line of frozen.stdout.split('\n')) {
         const [name = '', version = ''] = line.trim().split('==');
+
         if (wanted.has(name.toLowerCase().replaceAll('_', '-'))) versions[name] = version;
       }
     }
+
     yield* fs
       .writeFileString(marker, `${JSON.stringify(versions, null, 2)}\n`)
       .pipe(Effect.mapError(exampleRunError(plan.id, 'cannot record installed versions')));

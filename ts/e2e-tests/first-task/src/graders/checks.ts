@@ -29,7 +29,9 @@ export const check = (
  */
 export const firstTroubleIn = (evidence: Evidence, turn: number): string | null => {
   const call = evidence.calls.find(each => each.turn === turn && each.troubled);
+
   if (call === undefined) return null;
+
   return `${call.slug} ${call.outcome === 'executed' ? 'failed' : call.outcome}`;
 };
 
@@ -82,6 +84,7 @@ export const turnVerdict = (
 ): TurnVerdict => {
   const decisive = checks.filter(each => each.diagnostic !== true);
   const failed = decisive.find(each => !each.passed);
+
   return {
     turn,
     passed: failed === undefined,
@@ -99,14 +102,18 @@ export const finalOf = (trace: Trace, turn: number): FinalEvent | undefined =>
 /** The answer the user would read for a turn, or `null` when the turn did not end in one. */
 export const answerOf = (trace: Trace, turn: number): string | null => {
   const final = finalOf(trace, turn);
+
   if (final === undefined || final.ended !== 'answered' || final.text.trim() === '') return null;
+
   return final.text;
 };
 
 /** The first check of every model turn: did the turn end in an answer at all. */
 export const answeredCheck = (trace: Trace, turn: number): Check => {
   if (trace.events.length === 0) return check('answered', false, 'the trace has no events');
+
   const final = finalOf(trace, turn);
+
   if (final === undefined) {
     return check(
       'answered',
@@ -114,6 +121,7 @@ export const answeredCheck = (trace: Trace, turn: number): Check => {
       `turn ${turn} was never reached: the trace has no final event for it`
     );
   }
+
   if (final.ended !== 'answered') {
     return check(
       'answered',
@@ -121,18 +129,24 @@ export const answeredCheck = (trace: Trace, turn: number): Check => {
       `turn ended as ${final.ended}${final.detail === undefined ? '' : `: ${final.detail}`}`
     );
   }
+
   if (final.text.trim() === '') return check('answered', false, 'the final answer is empty');
+
   return check('answered', true, clip(final.text, 120));
 };
 
 /** The user-visible conversation that led to a turn's answer, for the judge. */
 export const conversationBefore = (trace: Trace, turn: number): string => {
   const lines: Array<string> = [];
+
   for (const event of trace.events) {
     if (event.turn > turn) break;
+
     if (event.type === 'user') lines.push(`User: ${event.text}`);
+
     if (event.type === 'final' && event.turn < turn) lines.push(`Assistant: ${event.text}`);
   }
+
   return lines.join('\n\n');
 };
 
@@ -183,8 +197,10 @@ export const readOnlyChecks = (evidence: Evidence, turn: number): ReadonlyArray<
   );
   const fetches = inTurn.filter(call => call.directWebFetch);
   const after = inTurn.filter(call => call.afterDirectFetch && !call.directWebFetch);
+
   const events = (calls: ReadonlyArray<EffectiveCall>): string =>
     [...new Set(calls.map(call => `${call.slug} (event ${call.eventIndex})`))].join(', ');
+
   return [
     check(
       'no-infrastructure-write',

@@ -35,6 +35,7 @@ export const recordCliCassettes = (params: {
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const { composioBaseUrl, composioWebUrl } = firstTaskConfig.environment;
+
     const start = (channel: CassetteChannel, baseUrl: string) => {
       const options: RecordOptions = {
         mode: 'record',
@@ -49,12 +50,14 @@ export const recordCliCassettes = (params: {
           cli: firstTaskConfig.cli.releaseTag,
         },
       };
+
       return params.upstream === undefined
         ? startBackendRecorder(options)
         : recordBackend(options).pipe(
             Effect.provideService(HttpClient.HttpClient, params.upstream)
           );
     };
+
     return yield* Effect.all({
       backend: start('backend', composioBaseUrl),
       dashboard: start('dashboard', composioWebUrl),
@@ -72,6 +75,7 @@ export const readCliCassette = (directory: string, channel: CassetteChannel) =>
     const path = yield* Path.Path;
     const text = yield* fs.readFileString(path.join(directory, CASSETTE_FILES[channel]));
     const cassette = yield* Schema.decodeUnknownEffect(CassetteFile)(text);
+
     return cassetteToBundle(collapseRepeatedReads(cassette), channel);
   }).pipe(Effect.mapError(error => error.message));
 
@@ -83,6 +87,7 @@ export const replayCliCassettes = (
   Effect.gen(function* () {
     const backendCassette = yield* cassetteFromBundle(rowId, backend, 'backend');
     const dashboardCassette = yield* cassetteFromBundle(rowId, dashboard, 'dashboard');
+
     const serve = (cassette: Cassette) =>
       replayBackend({
         mode: 'replay',
@@ -90,12 +95,14 @@ export const replayCliCassettes = (
         sanitize: cassetteSanitizer,
         repeatableReads: true,
       });
+
     return { backend: yield* serve(backendCassette), dashboard: yield* serve(dashboardCassette) };
   });
 
 export const unansweredCliRequests = (reports: CliRecorderReports): ReadonlyArray<string> =>
   (['backend', 'dashboard'] as const).flatMap(channel => {
     const count = reports[channel].unmatched.length;
+
     return count === 0 ? [] : [`${count} ${channel} request(s) got no upstream answer`];
   });
 

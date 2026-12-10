@@ -38,11 +38,12 @@ if (!loaded.ok) {
 } else {
   const [{ firstTaskConfig, modelByLabel }, { JudgeLive }, { ModelClientLive }] = loaded.modules;
   const judgeModel = modelByLabel(firstTaskConfig.judge.model);
+
   const credentialEnv = (provider: Provider): string =>
     firstTaskConfig.providers[provider].credentialEnv;
+
   const hasKey =
     judgeModel !== undefined && (process.env[credentialEnv(judgeModel.provider)] ?? '') !== '';
-
   const liveEndpoints = Layer.succeed(
     Endpoints,
     Endpoints.of({
@@ -53,6 +54,7 @@ if (!loaded.ok) {
       providerCredential: provider =>
         Effect.suspend(() => {
           const value = process.env[credentialEnv(provider)] ?? '';
+
           return value === ''
             ? Effect.fail(
                 new ModelError({
@@ -80,7 +82,6 @@ if (!loaded.ok) {
       ),
     })
   );
-
   const judgeLayer = JudgeLive.pipe(
     Layer.provide(ModelClientLive),
     Layer.provide(Layer.mergeAll(liveEndpoints, FetchHttpClient.layer))
@@ -91,6 +92,7 @@ if (!loaded.ok) {
     async () => {
       const program = Effect.gen(function* () {
         const judge = yield* Judge;
+
         return yield* Effect.forEach(
           calibration.items,
           item =>
@@ -111,7 +113,9 @@ if (!loaded.ok) {
       const ungraded = outcomes.flatMap(({ item, result }) =>
         Result.isFailure(result) ? [[item.id, result.failure.message.slice(0, 300)] as const] : []
       );
+
       const agrees = (row: Agreement): boolean => row.decisiveDisagreements.length === 0;
+
       const authored = rows.filter(row => !row.needsHumanReview);
       const recorded = rows.filter(row => row.needsHumanReview);
       const report = [
@@ -131,6 +135,7 @@ if (!loaded.ok) {
           : ['', ...ungraded.map(([id, message]) => `- ${id}: failed to grade: ${message}`)]),
         '',
       ].join('\n');
+
       mkdirSync(new URL('../results/', import.meta.url), { recursive: true });
       writeFileSync(new URL('../results/judge-calibration.md', import.meta.url), report);
       console.log(report);

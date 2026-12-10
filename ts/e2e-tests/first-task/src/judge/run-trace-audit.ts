@@ -54,24 +54,30 @@ const sample = Effect.gen(function* () {
   );
   const sdk = new Map<string, Bundle[]>();
   const hosts: Bundle[] = [];
+
   for (const { surface, bundle } of bundles) {
     if (bundle.manifest.surface.kind === 'host') {
       hosts.push(bundle);
       continue;
     }
+
     if (!sdk.has(surface)) sdk.set(surface, []);
+
     sdk.get(surface)?.push(bundle);
   }
+
   const selectedSdk = [...sdk.values()].flatMap(group => {
     const sorted = group.sort((a, b) => bundleOrder(a).localeCompare(bundleOrder(b)));
     const passes = sorted.filter(bundle => bundle.verdict.passed).slice(0, 3);
     const failures = sorted.filter(bundle => !bundle.verdict.passed);
+
     return [
       ...passes,
       ...failures,
       ...sorted.filter(b => b.verdict.passed && !passes.includes(b)),
     ].slice(0, 7);
   });
+
   return [...hosts, ...selectedSdk]
     .sort((a, b) => bundleOrder(a).localeCompare(bundleOrder(b)))
     .map((bundle, index) => ({
@@ -106,6 +112,7 @@ const asAttempt = <A, E, R>(effect: Effect.Effect<A, E, R>, use: TokenUsage[]) =
   Effect.gen(function* () {
     const result = yield* Effect.result(effect);
     const usage = use.splice(0);
+
     return Result.isSuccess(result)
       ? { result: result.success, error: null, usage }
       : { result: null, error: String(result.failure), usage };
@@ -118,11 +125,13 @@ const report = (packetPath?: string) =>
       .readFileString(join(output, 'results.json'))
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(AuditResults))));
     const model = modelByLabel(firstTaskConfig.judge.model);
+
     if (model === undefined || model.catalogId !== scores.model) {
       return yield* new AuditError({
         message: 'The audit results use a different judge from the config',
       });
     }
+
     const labels =
       packetPath === undefined
         ? []
@@ -130,6 +139,7 @@ const report = (packetPath?: string) =>
             .readFileString(packetPath)
             .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(HumanLabels))));
     const digests = new Map(scores.results.map(row => [row.id, row.traceDigest]));
+
     if (
       new Set(labels.map(label => label.id)).size !== labels.length ||
       labels.some(
@@ -142,8 +152,10 @@ const report = (packetPath?: string) =>
         message: 'Review packet has duplicate IDs, unmatched traces, or a label without a reason',
       });
     }
+
     if (packetPath === undefined) {
       const entries = yield* sample;
+
       if (
         entries.length !== digests.size ||
         entries.some(entry => digests.get(entry.id) !== entry.traceDigest)
@@ -152,13 +164,17 @@ const report = (packetPath?: string) =>
           message: 'The committed cohort differs from these results',
         });
       }
+
       const priority = priorityReviews(scores);
+
       yield* fs.writeFileString(
         join(output, 'review-priority.json'),
         toJsonText(reviewPacket(entries, priority))
       );
     }
+
     const markdown = auditReport(scores, model, labels);
+
     yield* fs.writeFileString(join(output, 'summary.md'), markdown);
     yield* Effect.sync(() => console.log(markdown));
   });
@@ -166,19 +182,24 @@ const report = (packetPath?: string) =>
 const run = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const args = process.argv.slice(2);
+
   if (args[0] === '--report' && args.length <= 2) return yield* report(args[1]);
+
   if (args.length > 1 || (args.length === 1 && args[0] !== '--live')) {
     return yield* new AuditError({
       message: 'Usage: bun src/judge/run-trace-audit.ts [--live | --report [review-packet.json]]',
     });
   }
+
   const live = args[0] === '--live';
   const entries = yield* sample;
+
   if (entries.length < 25 || entries.length > 40) {
     return yield* new AuditError({
       message: `Expected 25–40 shared-task traces, found ${entries.length}`,
     });
   }
+
   yield* fs.makeDirectory(output, { recursive: true });
   const planned = entries.map(({ id, bundle, view, traceDigest, throughComposio }) => ({
     id,
@@ -190,21 +211,26 @@ const run = Effect.gen(function* () {
     traceBytes: encoder.encode(JSON.stringify(bundle.trace)).byteLength,
     compactBytes: encoder.encode(JSON.stringify(view)).byteLength,
   }));
+
   yield* fs.writeFileString(join(output, 'plan.json'), toJsonText(planned));
   yield* fs.writeFileString(join(output, 'review-all.json'), toJsonText(reviewPacket(entries)));
   yield* Effect.sync(() =>
     console.log(`${planned.length} frozen traces. Plan and blind review packet at ${output}`)
   );
+
   if (!live) return;
 
   const model = modelByLabel(firstTaskConfig.judge.model);
+
   if (model?.catalogId == null || model.price === null) {
     return yield* new AuditError({ message: 'The configured judge must have a price' });
   }
+
   const price = model.price;
   const client = yield* ModelClient;
   const budget = firstTaskConfig.budget.maxVariantCost;
   const maxOutputTokens = firstTaskConfig.judge.maxOutputTokens;
+
   let spent = 0;
   let reserved = 0;
 
@@ -226,6 +252,7 @@ const run = Effect.gen(function* () {
                     const estimate =
                       ((bytes + 4096) * price.input + params.maxOutputTokens * price.output) /
                       1_000_000;
+
                     if (spent + reserved + estimate > budget) {
                       return yield* new ModelError({
                         model: model.label,
@@ -234,6 +261,7 @@ const run = Effect.gen(function* () {
                         message: `Would exceed the USD ${budget} audit budget`,
                       });
                     }
+
                     reserved += estimate;
                     const turn = yield* conversation.user(text).pipe(
                       Effect.ensuring(
@@ -242,6 +270,7 @@ const run = Effect.gen(function* () {
                         })
                       )
                     );
+
                     use.push(turn.usage);
                     spent += costOf(turn.usage, model).amount ?? 0;
                     return turn;
@@ -271,12 +300,15 @@ const run = Effect.gen(function* () {
           });
           const turn = yield* conversation.user(JSON.stringify(view));
           const [call] = turn.toolCalls;
+
           if (turn.toolCalls.length !== 1 || call?.name !== auditTool.name) {
             return yield* new AuditError({
               message: 'Judge did not submit one trace audit verdict',
             });
           }
+
           const verdict = yield* decodeVerdict(call.arguments);
+
           return verifyAuditVerdict(view, verdict);
         });
         const attempts = yield* Effect.forEach([1, 2], () =>
@@ -287,17 +319,18 @@ const run = Effect.gen(function* () {
             };
           })
         );
+
         yield* Effect.sync(() => console.log(`${id} scored twice`));
         return { id, attempts };
       }),
     { concurrency: firstTaskConfig.budget.concurrency }
   );
-
   const results = summaries.map(({ id, attempts }) => ({
     ...planned.find(row => row.id === id),
     id,
     attempts,
   }));
+
   yield* fs.writeFileString(
     join(output, 'results.json'),
     toJsonText({ model: model.catalogId, results })
@@ -310,5 +343,6 @@ if (import.meta.main) {
     Layer.provide(EndpointsLive),
     Layer.provide(FetchHttpClient.layer)
   );
+
   await Effect.runPromise(run.pipe(Effect.provide(Layer.merge(BunServices.layer, modelLayer))));
 }

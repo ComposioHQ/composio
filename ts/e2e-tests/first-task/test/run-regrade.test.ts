@@ -68,6 +68,7 @@ const seed = committed.find(rowId => rowId.includes('__no-model__'));
 /** A recorded bundle of a run with a model that passed on checks alone, with no judge. */
 const deterministic = committed.find(rowId => {
   const manifest = manifestOf(join(committedFixtures, rowId));
+
   return (
     manifest.model !== null &&
     manifest.turns.judge.length === 0 &&
@@ -90,6 +91,7 @@ const liveRow = (dir: string): Row => {
   const manifest = manifestOf(dir);
   const verdict = verdictOf(dir);
   const variant = variantOf(manifest.rowId);
+
   return {
     ...notRunRow(variant, {
       batchId: manifest.provenance.batchId,
@@ -123,15 +125,18 @@ const batchOf = (rowIds: ReadonlyArray<string>, before?: (dir: string) => void):
   const root = mkdtempSync(join(tmpdir(), 'first-task-regrade-'));
   const fixturesRoot = join(root, firstTaskConfig.recording.fixturesDir);
   const batchDir = join(root, 'results', 'recorded');
+
   mkdirSync(join(batchDir, 'traces'), { recursive: true });
   const batch = { root, batchDir, fixturesRoot, rowsFile: join(batchDir, 'rows.jsonl') };
   const lines = rowIds.map(rowId => {
     const dir = join(fixturesRoot, rowId);
+
     cpSync(join(committedFixtures, rowId), dir, { recursive: true });
     before?.(dir);
     const manifest = manifestOf(dir);
     const verdict = verdictOf(dir);
     const kase = runCaseById(manifest.case.id);
+
     writeJson(traceFileOf(batch, rowId), {
       rowId,
       batchId: manifest.provenance.batchId,
@@ -152,6 +157,7 @@ const batchOf = (rowIds: ReadonlyArray<string>, before?: (dir: string) => void):
     });
     return JSON.stringify(liveRow(dir));
   });
+
   writeFileSync(batch.rowsFile, `${lines.join('\n')}\n`);
   reindex(fixturesRoot);
   return batch;
@@ -191,6 +197,7 @@ const cannotPutInPlace = (name: string) =>
     FileSystem.FileSystem,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       const refused = (method: string, target: string) =>
         Effect.fail(
           PlatformError.systemError({
@@ -201,6 +208,7 @@ const cannotPutInPlace = (name: string) =>
             description: 'no space left on device',
           })
         );
+
       const overrides: Pick<FileSystem.FileSystem, 'writeFileString' | 'writeFile' | 'rename'> = {
         writeFileString: (file, data, options) =>
           basename(file) === name
@@ -210,6 +218,7 @@ const cannotPutInPlace = (name: string) =>
           basename(file) === name ? refused('writeFile', file) : fs.writeFile(file, data, options),
         rename: (from, to) => (basename(to) === name ? refused('rename', to) : fs.rename(from, to)),
       };
+
       return { ...fs, ...overrides };
     })
   );
@@ -233,6 +242,7 @@ interface StoredEvents {
 const editBundleTrace = (dir: string, edit: (trace: StoredEvents) => void): void => {
   const file = join(dir, 'trace.json');
   const trace = readJson<StoredEvents>(file);
+
   edit(trace);
   writeJson(file, trace);
 };
@@ -240,6 +250,7 @@ const editBundleTrace = (dir: string, edit: (trace: StoredEvents) => void): void
 /** Leaves a bundle copy under an older case source hash, with every file digest in line. */
 const underAnOlderHash = (dir: string): void => {
   const manifest = manifestOf(dir);
+
   writeJson(join(dir, MANIFEST_FILE), {
     ...manifest,
     case: { ...manifest.case, sourceHash: OLD_HASH },
@@ -267,10 +278,14 @@ const outcomeOf = (turns: ReadonlyArray<TurnVerdict>) =>
 const asGradedByAnOlderScorer = (dir: string): string => {
   const verdict = verdictOf(dir);
   const [first, ...rest] = verdict.turns;
+
   if (first === undefined) throw new Error(`${dir} holds no graded turn`);
+
   const decisive = first.checks.filter(check => check.diagnostic !== true);
   const inverted = decisive.find(check => !check.passed) ?? decisive[0];
+
   if (inverted === undefined) throw new Error(`${dir} holds no deciding check`);
+
   const checks = first.checks.map(check =>
     check === inverted ? { ...check, passed: !check.passed } : check
   );
@@ -281,8 +296,10 @@ const asGradedByAnOlderScorer = (dir: string): string => {
   };
   const turns = [turn, ...rest];
   const passed = turns.every(each => each.passed);
+
   writeJson(join(dir, 'verdict.json'), { ...verdict, passed, turns });
   const manifest = manifestOf(dir);
+
   writeJson(join(dir, MANIFEST_FILE), {
     ...manifest,
     case: { ...manifest.case, sourceHash: OLD_HASH },
@@ -311,7 +328,6 @@ describe('regrade', () => {
   test('an unchanged grader and source hash write nothing', async () => {
     const batch = batchOf([seed ?? '', judged ?? '']);
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary.needsLiveRerun).toEqual([]);
@@ -331,6 +347,7 @@ describe('regrade', () => {
     const live = verdictOf(join(committedFixtures, rowId));
     const kase = runCaseById(manifestOf(join(committedFixtures, rowId)).case.id);
     const currentHash = kase === undefined ? '' : sourceHashOf(kase);
+
     let inverted = '';
     const batch = batchOf([seed ?? '', rowId], dir => {
       if (dir.endsWith(rowId)) inverted = asGradedByAnOlderScorer(dir);
@@ -340,6 +357,7 @@ describe('regrade', () => {
     const linesBefore = readFileSync(batch.rowsFile, 'utf8').split('\n');
     const traceBefore = readJson<{ trace: Trace }>(traceFileOf(batch, rowId));
     const older = verdictOf(dir);
+
     expect(outcomeOf(older.turns)).not.toEqual(outcomeOf(live.turns));
 
     const summary = await regrade(batch);
@@ -358,11 +376,14 @@ describe('regrade', () => {
 
     // The row: rewritten where it stood, graded fields and hash only, with what flipped.
     const linesAfter = readFileSync(batch.rowsFile, 'utf8').split('\n');
+
     expect(linesAfter.length).toBe(linesBefore.length);
     expect(linesAfter[0]).toBe(linesBefore[0] ?? '');
     const rows = rowsOf(batch);
+
     expect(rows.map(row => row.rowId)).toEqual([seed ?? '', rowId]);
     const row = rows[1];
+
     expect(row?.status).toBe(live.passed ? 'passed' : 'failed');
     expect(outcomeOf(row?.turns ?? [])).toEqual(outcomeOf(live.turns));
     expect(row?.funnel).toEqual(live.funnel);
@@ -389,12 +410,14 @@ describe('regrade', () => {
       case: { sourceHash: string };
       verdict: { turns: ReadonlyArray<TurnVerdict> };
     }>(traceFileOf(batch, rowId));
+
     expect(traceAfter.trace).toEqual(traceBefore.trace);
     expect(traceAfter.case.sourceHash).toBe(currentHash);
     expect(outcomeOf(traceAfter.verdict.turns)).toEqual(outcomeOf(live.turns));
 
     // The bundle: verdict and manifest moved, every recorded file kept its bytes.
     const manifest = manifestOf(dir);
+
     expect(manifest.case.sourceHash).toBe(currentHash);
     expect(manifest.regradedAt).toBe(AT);
     expect(manifest.lastLiveVerdict.status).toBe(live.passed ? 'passed' : 'failed');
@@ -410,6 +433,7 @@ describe('regrade', () => {
     const after = snapshot(batch.root);
     const rewritten = Object.keys(after).filter(file => after[file] !== before[file]);
     const fixtures = firstTaskConfig.recording.fixturesDir;
+
     expect(Object.keys(after)).toEqual(Object.keys(before));
     expect(rewritten.sort()).toEqual(
       [
@@ -428,6 +452,7 @@ describe('regrade', () => {
 
     // The same replay a pull request runs: fresh, every turn used once, the regraded verdict.
     const replayed = await replayRow(rowId, batch.fixturesRoot);
+
     expect({ status: replayed.status, blocked: replayed.blocked }).toEqual({
       status: live.passed ? 'passed' : 'failed',
       blocked: null,
@@ -437,6 +462,7 @@ describe('regrade', () => {
 
     // A second regrade finds nothing left to do.
     const again = await regrade(batch);
+
     expect(again).toMatchObject({ changed: [], rehashed: [], bundlesUpdated: [] });
     expect([...again.unchanged].sort()).toEqual([rowId, seed ?? ''].sort());
     expect(snapshot(batch.root)).toEqual(after);
@@ -449,11 +475,12 @@ describe('regrade', () => {
     const file = traceFileOf(batch, rowId);
     const stored = readJson<{ trace: { events: Array<{ type: string; text?: string }> } }>(file);
     const final = [...stored.trace.events].reverse().find(event => event.type === 'final');
+
     if (final === undefined) throw new Error(`${rowId} holds no final answer`);
+
     final.text = `${final.text ?? ''} One more sentence the recording never saw.`;
     writeJson(file, stored);
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary).toMatchObject({ regraded: 0, unchanged: [], changed: [], bundlesUpdated: [] });
@@ -486,8 +513,10 @@ describe('regrade', () => {
         ),
       }
     );
+
     expect(ran.exitCode).toBe(1);
     const printed = JSON.parse(ran.stdout.toString()) as typeof summary;
+
     expect(printed.needsLiveRerun.map(row => row.rowId)).toEqual([rowId]);
     expect(snapshot(batch.root)).toEqual(before);
   }, 120_000);
@@ -498,13 +527,14 @@ describe('regrade', () => {
     const batch = batchOf([rowId], dir => {
       editBundleTrace(dir, trace => {
         const asked = trace.events.find(event => event.type === 'user');
+
         if (asked === undefined) throw new Error(`${rowId} holds no user message`);
+
         asked.text = `${asked.text ?? ''} Answer in one word.`;
       });
       underAnOlderHash(dir);
     });
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary).toMatchObject({
@@ -525,12 +555,12 @@ describe('regrade', () => {
     // The recording predates the toolkit restriction: the subject ran in an unrestricted session.
     const file = traceFileOf(batch, rowId);
     const stored = readJson<{ case: { session: unknown } }>(file);
+
     writeJson(file, {
       ...stored,
       case: { ...stored.case, session: { toolkits: null, search: true } },
     });
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary).toMatchObject({ regraded: 0, rehashed: [], changed: [], bundlesUpdated: [] });
@@ -544,7 +574,9 @@ describe('regrade', () => {
     const batch = batchOf([rowId], dir => {
       editBundleTrace(dir, trace => {
         const call = trace.events.find(event => event.type === 'tool');
+
         if (call === undefined) throw new Error(`${rowId} holds no tool call`);
+
         call.arguments = {
           ...call.arguments,
           tools: [{ tool_slug: 'ANOTHER_TOOL', arguments: {} }],
@@ -553,7 +585,6 @@ describe('regrade', () => {
       underAnOlderHash(dir);
     });
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary).toMatchObject({ regraded: 0, rehashed: [], changed: [], bundlesUpdated: [] });
@@ -566,9 +597,9 @@ describe('regrade', () => {
     const rowId = deterministic ?? '';
     const batch = batchOf([rowId], underAnOlderHash);
     const file = traceFileOf(batch, rowId);
+
     writeJson(file, { ...readJson<object>(file), batchId: 'another-batch' });
     const before = snapshot(batch.root);
-
     const summary = await regrade(batch);
 
     expect(summary).toMatchObject({ regraded: 0, rehashed: [], changed: [], bundlesUpdated: [] });
@@ -584,22 +615,27 @@ describe('regrade', () => {
     // The row was recorded a second time under the same batch ID. The second run answered
     // otherwise and was kept as failed evidence, and its trace took the place of the first's.
     const evidenceDir = join(batch.batchDir, FAILED_EVIDENCE_DIR, rowId);
+
     cpSync(bundleDir, evidenceDir, { recursive: true });
     renameSync(join(evidenceDir, MANIFEST_FILE), join(evidenceDir, EVIDENCE_FILE));
     editBundleTrace(evidenceDir, trace => {
       const said = trace.events.filter(event => event.type === 'model').at(-1);
       const final = trace.events.filter(event => event.type === 'final').at(-1);
+
       if (said === undefined || final === undefined) throw new Error(`${rowId} holds no answer`);
+
       said.text = 'I could not find that item.';
       final.text = 'I could not find that item.';
     });
     const evidence = readJson<{ files: Array<{ path: string; sha256: string; bytes: number }> }>(
       join(evidenceDir, EVIDENCE_FILE)
     );
+
     writeJson(join(evidenceDir, EVIDENCE_FILE), {
       ...evidence,
       files: evidence.files.map(listed => {
         const bytes = readFileSync(join(evidenceDir, ...listed.path.split('/')));
+
         return {
           path: listed.path,
           sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -608,13 +644,13 @@ describe('regrade', () => {
       }),
     });
     const file = traceFileOf(batch, rowId);
+
     writeJson(file, {
       ...readJson<object>(file),
       trace: readJson(join(evidenceDir, 'trace.json')),
     });
     const bundleBefore = snapshot(bundleDir);
     const indexBefore = readFileSync(join(batch.fixturesRoot, INDEX_FILE), 'utf8');
-
     const summary = await regrade(batch);
 
     // The first run's bundle keeps its verdict: the stored trace is not the run it recorded.
@@ -640,7 +676,6 @@ describe('regrade', () => {
       const currentHash = kase === undefined ? '' : sourceHashOf(kase);
       const rowsBefore = readFileSync(batch.rowsFile, 'utf8');
       const fixturesBefore = snapshot(batch.fixturesRoot);
-
       const failure = await regradeCutOffAt(batch, cutOffAt);
 
       expect(failure._tag).toBe('first-task/RegradeError');
@@ -668,10 +703,12 @@ describe('regrade', () => {
       const bundle = await Effect.runPromise(
         readBundle(batch.fixturesRoot, rowId).pipe(Effect.provide(BunServices.layer))
       );
+
       expect(bundle.verdict.passed).toBe(live.passed);
       expect(bundle.manifest.regradedAt).toBe(AT);
 
       const again = await regrade(batch);
+
       expect(again).toMatchObject({ changed: [], rehashed: [], bundlesUpdated: [] });
       expect([...again.unchanged].sort()).toEqual([rowId, seed ?? ''].sort());
     },
@@ -689,6 +726,7 @@ describe('regrade', () => {
       ],
       firstFailedOperation: null,
     });
+
     expect(flippedChecks([turn([false, true])], [turn([true, false])])).toEqual([
       { turn: 1, checks: ['decisive', 'diagnostic'] },
     ]);
@@ -711,15 +749,18 @@ describe('recordedInputsProblem', () => {
       observedId: 'model',
     },
   };
+
   const user = (turn: number, text: string): Trace['events'][number] => ({
     type: 'user',
     turn,
     text,
   });
+
   const final = (
     turn: number,
     ended: 'answered' | 'max-model-calls' | 'timeout'
   ): Trace['events'][number] => ({ type: 'final', turn, text: '', ended });
+
   const lookup = (tools: unknown): Trace['events'][number] => ({
     type: 'tool',
     turn: 1,
@@ -731,10 +772,12 @@ describe('recordedInputsProblem', () => {
     resultBytes: 2,
     ms: 1,
   });
+
   const stored = (events: Trace['events'], session: unknown = kase.session) => ({
     trace: { events },
     storedCase: { id: 'case', session },
   });
+
   const [first = '', second = ''] = kase.userTurns;
 
   test('a run that was sent every turn of the case in its session has the case as its inputs', () => {
@@ -782,6 +825,7 @@ describe('recordedInputsProblem', () => {
 
   test('another toolkit restriction, another search setting, or no recorded session is not the case', () => {
     const events = [user(1, first), final(1, 'answered'), user(2, second), final(2, 'answered')];
+
     for (const session of [
       { toolkits: null, search: true },
       { toolkits: ['hackernews', 'github'], search: true },
@@ -790,10 +834,12 @@ describe('recordedInputsProblem', () => {
     ]) {
       expect(recordedInputsProblem(kase, withModel, stored(events, session))).toContain('session');
     }
+
     expect(
       recordedInputsProblem(kase, withModel, { trace: { events }, storedCase: { id: 'case' } })
     ).toContain('session');
     const unrestricted = { toolkits: null, search: true };
+
     expect(
       recordedInputsProblem(
         { ...kase, session: unrestricted },
@@ -806,6 +852,7 @@ describe('recordedInputsProblem', () => {
   test("a run with no model is a run of the case when it executed the case's fixed lookup", () => {
     const noModel = { model: null };
     const sent = [{ tool_slug: kase.fixedLookup.slug, arguments: kase.fixedLookup.arguments }];
+
     expect(recordedInputsProblem(kase, noModel, stored([lookup(sent)]))).toBeNull();
     expect(
       recordedInputsProblem(

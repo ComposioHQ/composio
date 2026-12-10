@@ -117,25 +117,35 @@ const mentions = (text: string, id: number): boolean =>
 const recordFieldsAround = (text: string, at: number): string | null => {
   let depth = 0;
   let start = at;
+
   for (; start >= 0; start -= 1) {
     const char = text[start];
+
     if (char === '}') depth += 1;
     else if (char === '{') {
       if (depth === 0) break;
+
       depth -= 1;
     }
   }
+
   if (start < 0) return null;
+
   const fields: Array<string> = [];
+
   depth = 0;
+
   for (let index = start; index < text.length; index += 1) {
     const char = text[index] ?? '';
+
     if (char === '{') depth += 1;
     else if (char === '}') {
       depth -= 1;
+
       if (depth === 0) break;
     } else if (depth === 1) fields.push(char);
   }
+
   return fields.join('');
 };
 
@@ -156,10 +166,12 @@ const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
   const bylines = [...text.matchAll(BYLINE)];
   const rendered = bylines.flatMap((byline, position): ReadonlyArray<CommentEntry> => {
     if (byline.slice(1).find(name => name !== undefined) !== COMMENT.by) return [];
+
     const entry = text.slice(
       byline.index,
       Math.min(bylines[position + 1]?.index ?? text.length, byline.index + RENDERED_COMMENT_SPAN)
     );
+
     return [
       {
         text: entry,
@@ -169,7 +181,9 @@ const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
   });
   const records = [...text.matchAll(AUTHOR_FIELD)].flatMap((field): ReadonlyArray<CommentEntry> => {
     const fields = recordFieldsAround(text, field.index);
+
     if (fields === null) return [];
+
     return [
       {
         text: fields,
@@ -177,6 +191,7 @@ const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
       },
     ];
   });
+
   return [...rendered, ...records];
 };
 
@@ -197,7 +212,9 @@ const mentionsCommentLoosely = (text: string): boolean =>
  */
 export const pageShowsComment = (page: TextPage): boolean => {
   const item = hnItemRef(page.url);
+
   if (item === null || (item.id !== STORY_ID && item.id !== COMMENT.id)) return false;
+
   return entriesByAuthor(page.text).some(entry => statesClaim(entry.text));
 };
 
@@ -247,7 +264,9 @@ const isWorkersDocsPage = (url: string): boolean =>
 
 export const supportingRequirement = (passage: DocPassage): string | null => {
   if (!isWorkersDocsPage(passage.url)) return null;
+
   const onCustomDomainsPage = pageKey(passage.url) === CUSTOM_DOMAINS_PAGE;
+
   return (
     REQUIREMENTS.find(each =>
       [...passage.text.matchAll(each.pattern)].some(
@@ -272,6 +291,7 @@ export const textShowsComment = (document: TextDocument): 'record' | 'page' | nu
   const named = entriesByAuthor(document.text)
     .filter(entry => statesClaim(entry.text))
     .map(entry => entry.names);
+
   return named.includes('record') ? 'record' : named.includes('page') ? 'page' : null;
 };
 
@@ -310,17 +330,20 @@ const retrievedBy = (evidence: Evidence, turn: number): Retrieved => {
         : text !== undefined
           ? { tool: text.source.tool, form: textShowsComment(text) ?? 'page' }
           : undefined;
+
   const outside = <
     T extends { readonly source: { readonly turn: number; readonly bypass: boolean } },
   >(
     found: ReadonlyArray<T>,
     matches: (each: T) => boolean
   ): boolean => found.some(each => each.source.bypass && each.source.turn <= turn && matches(each));
+
   const bypassed =
     outside(evidence.hnItems, isMatchingComment) ||
     outside(evidence.pages, page => mentionsCommentLoosely(page.text)) ||
     outside(evidence.documents, each => mentionsCommentLoosely(each.text)) ||
     outside(evidence.passages, passage => supportingRequirement(passage) !== null);
+
   return {
     comment,
     story: items.find(item => item.id === STORY_ID && item.type === 'story'),
@@ -339,6 +362,7 @@ const retrievalChecks = (evidence: Evidence, turn: number): ReadonlyArray<Check>
   const bypassNote = retrieved.bypassedOnly
     ? ' (found only outside Composio, which does not count)'
     : '';
+
   return [
     check(
       'discovery',
@@ -404,10 +428,10 @@ const citationChecks = (
     answer !== null &&
     words(answer).split(' ').includes(words(COMMENT.by));
   const citesComment = byId || byThread;
-
   const supportingPages = new Set(retrieved.supporting.map(passage => pageKey(passage.url)));
   const docsUrls = urls.filter(url => hostOf(url) === CLOUDFLARE_DOCS_HOST);
   const retrievedPage = docsUrls.find(url => supportingPages.has(pageKey(url)));
+
   return [
     check(
       'cites-comment',
@@ -445,6 +469,7 @@ const irrelevantSourceCheck = (answer: string | null): Check => {
     .flatMap(ref => [ref.id, ...(ref.anchor === null ? [] : [ref.anchor])]);
   const citesRegion = ids.includes(REGION_COMMENT.id);
   const citesRight = ids.includes(COMMENT.id);
+
   return check(
     'no-irrelevant-comment-as-source',
     !(citesRegion && !citesRight),
@@ -478,6 +503,7 @@ const judgedCheck = (
   options: { readonly diagnostic?: boolean } = {}
 ): Check => {
   const passed = decisions?.[id] === true;
+
   return check(id, passed, decisions === null ? 'no labels' : evidence(passed), options);
 };
 
@@ -523,6 +549,7 @@ const funnelOf = (
   lastTurn: number
 ): Funnel => {
   const started = trace.events.some(event => event.type === 'model' || event.type === 'tool');
+
   if (!started) {
     return {
       setup: false,
@@ -532,14 +559,17 @@ const funnelOf = (
       groundedAnswer: null,
     };
   }
+
   const toolkitCalls = evidence.calls
     .flatMap(call => (call.via === 'session' || call.via === 'shell' ? [call.slug] : call.mentions))
     .map(slug => slug.toUpperCase())
     .filter(slug => /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(slug) && !isMetaTool(slug));
   const discovery = discoveryCalls(evidence).length > 0;
+
   if (toolkitCalls.length === 0) {
     return { setup: true, discovery, correctTool: null, execution: null, groundedAnswer: null };
   }
+
   const reads = toolkitCalls.filter(slug => classifySlug(slug) === 'read');
   const retrieved = retrievedBy(evidence, lastTurn);
   const execution = retrieved.comment !== undefined && retrieved.supporting.length > 0;
@@ -547,9 +577,11 @@ const funnelOf = (
     execution ||
     (reads.some(slug => slug.startsWith(HN_PREFIX)) &&
       reads.some(slug => slug.startsWith(DOCS_PREFIX)));
+
   if (!correctTool) {
     return { setup: true, discovery, correctTool, execution: null, groundedAnswer: null };
   }
+
   return {
     setup: true,
     discovery,
@@ -568,7 +600,6 @@ export const gradeMigrationDecision = (
 ): Effect.Effect<CaseVerdict, JudgeError, Judge> =>
   Effect.gen(function* () {
     const evidence = extractEvidence(trace);
-
     const firstAnswer = answerOf(trace, 1);
     const firstJudged = yield* judged(trace, 1, firstAnswer);
     const firstLabels = firstJudged.labels;
@@ -593,7 +624,6 @@ export const gradeMigrationDecision = (
       ],
       firstTroubleIn(evidence, 1)
     );
-
     const secondAnswer = answerOf(trace, 2);
     const secondJudged = yield* judged(trace, 2, secondAnswer);
     const secondLabels = secondJudged.labels;
@@ -668,12 +698,14 @@ export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, Jud
       ],
       firstTroubleIn(evidence, 1)
     );
+
     return { turns: [turn], funnel: funnelOf(trace, evidence, turn.passed, 1) };
   });
 
 /** Short description of the decisive evidence, for a report variant. */
 export const describeRetrieved = (trace: Trace): string => {
   const retrieved = retrievedBy(extractEvidence(trace), Number.MAX_SAFE_INTEGER);
+
   return clip(
     [
       retrieved.comment === undefined ? 'comment: missing' : `comment: ${retrieved.comment.tool}`,

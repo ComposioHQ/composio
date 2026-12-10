@@ -29,6 +29,7 @@ const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 const fixture = (name: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     return path.join(yield* path.fromFileUrl(new URL('./fixtures/report/', import.meta.url)), name);
   });
 
@@ -36,6 +37,7 @@ const load = (): Promise<{ rows: ReadonlyArray<Row>; expected: string }> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       return {
         rows: yield* readRows(yield* fixture('rows.jsonl')),
         expected: yield* fs.readFileString(yield* fixture('expected.md')),
@@ -49,6 +51,7 @@ const render = (rows: ReadonlyArray<Row>, plannedRowIds?: ReadonlyArray<string>)
 describe('the report rendered from rows.jsonl', () => {
   test('the fixture holds every status', async () => {
     const { rows } = await load();
+
     expect(new Set(rows.map(row => row.status))).toEqual(
       new Set(['passed', 'failed', 'blocked', 'excluded', 'stale', 'not-run'])
     );
@@ -57,11 +60,13 @@ describe('the report rendered from rows.jsonl', () => {
 
   test('the Markdown matches the committed report', async () => {
     const { rows, expected } = await load();
+
     expect(await render(rows)).toBe(expected);
   });
 
   test('the output does not depend on the order of the rows, or on when it is rendered', async () => {
     const { rows, expected } = await load();
+
     expect(await render([...rows].reverse())).toBe(expected);
     expect(
       await render(
@@ -74,6 +79,7 @@ describe('the report rendered from rows.jsonl', () => {
   test('the counts reconcile', async () => {
     const { rows } = await load();
     const counts = countRows(rows);
+
     expect(counts).toEqual({
       planned: 14,
       executed: 6,
@@ -96,6 +102,7 @@ describe('the report rendered from rows.jsonl', () => {
     ).toBe(counts.planned);
     expect(counts.executed).toBe(counts.passed + counts.failed);
     const markdown = await render(rows);
+
     expect(markdown).toContain('| 14 | 6 | 4 | 2 | 1 | 1 | 3 | 1 | 2 |');
     expect(markdown).toContain(
       'Planned 14 = passed 4 + failed 2 + observed 1 + excluded 1 + blocked 3 + stale 1 + not run 2. Executed 6 = passed 4 + failed 2.'
@@ -110,6 +117,7 @@ describe('the report rendered from rows.jsonl', () => {
         renderReport({ rows, plannedRowIds: [...ids, 'planned__but__never__written__t1'] })
       )
     );
+
     expect(missing._tag).toBe('first-task/ReportError');
     expect(missing.problems).toEqual([
       'planned is 15 and the statuses sum to 14',
@@ -118,22 +126,28 @@ describe('the report rendered from rows.jsonl', () => {
     const unplanned = await Effect.runPromise(
       Effect.flip(renderReport({ rows, plannedRowIds: ids.slice(1) }))
     );
+
     expect(unplanned.problems).toContain('row ' + ids[0] + ' is not in the plan');
     const first = rows[0];
+
     if (first === undefined) throw new Error('fixture too small');
+
     const duplicated = await Effect.runPromise(
       Effect.flip(renderReport({ rows: [...rows, first] }))
     );
+
     expect(duplicated.problems).toEqual(['row ' + first.rowId + ' appears more than once']);
   });
 
   test('every row has an appendix entry with its rerun command, and every trace is linked', async () => {
     const { rows } = await load();
     const markdown = await render(rows);
+
     for (const row of rows) {
       expect(markdown).toContain('<a id="' + rowAnchor(row.rowId) + '"></a>');
       expect(markdown).toContain('(#' + rowAnchor(row.rowId) + ')');
       expect(markdown).toContain('- Rerun: \u0060' + row.rerun + '\u0060');
+
       if (row.traceRef !== null) expect(markdown).toContain('](' + row.traceRef + ')');
     }
   });
@@ -142,7 +156,9 @@ describe('the report rendered from rows.jsonl', () => {
     const { rows } = await load();
     const section = (await render(rows)).split('## Blocked rows')[1]?.split('\n## ')[0] ?? '';
     const blocked = rows.filter(row => row.status === 'blocked');
+
     expect(blocked).toHaveLength(3);
+
     for (const row of blocked) {
       expect(section).toContain(row.rowId);
       expect(section).toContain('\u0060' + row.blocked?.reason + '\u0060');
@@ -153,6 +169,7 @@ describe('the report rendered from rows.jsonl', () => {
   test('first-attempt passes are counted apart from passes after recovery', async () => {
     const { rows } = await load();
     const typescript = bySurface(rows).find(stats => stats.surface === 'sdk-typescript');
+
     expect(typescript).toMatchObject({
       executed: 3,
       passed: 2,
@@ -161,6 +178,7 @@ describe('the report rendered from rows.jsonl', () => {
       failed: 1,
     });
     const markdown = await render(rows);
+
     expect(markdown).toContain('T1 pass, T2 pass; first attempt');
     expect(markdown).toContain('T1 pass, T2 pass; after recovery');
     expect(markdown).toContain('| sdk-typescript | 3 | 2 | 1 | 1 | 1 |');
@@ -169,7 +187,9 @@ describe('the report rendered from rows.jsonl', () => {
   test('cost per successful task: total cost over passes, undefined without a pass, unknown without a cost', async () => {
     const { rows } = await load();
     const surfaces = bySurface(rows);
+
     const of = (surface: string) => surfaces.find(stats => stats.surface === surface);
+
     // (0.0051 + 0.0064 + 0.0084 subject + 0.002 judge) / 2 passed rows: the failed trial's cost
     // counts, and so does what its judge cost.
     expect(of('sdk-typescript')?.costPerSuccessfulTask).toBeCloseTo(0.01095, 10);
@@ -182,6 +202,7 @@ describe('the report rendered from rows.jsonl', () => {
       costPerSuccessfulTask: null,
     });
     const markdown = await render(rows);
+
     expect(markdown).toContain('undefined (no row passed)');
     expect(markdown).toContain('unknown (1 row without a cost)');
   });
@@ -189,8 +210,11 @@ describe('the report rendered from rows.jsonl', () => {
   test('a surface cost holds the known judge spend of a row whose subject cost is unknown', async () => {
     const { rows } = await load();
     const priced = rows.find(row => row.status === 'passed' && row.model !== null);
+
     expect(priced).toBeDefined();
+
     if (priced === undefined) return;
+
     const full: Row = {
       ...priced,
       rowId: 'full',
@@ -204,11 +228,13 @@ describe('the report rendered from rows.jsonl', () => {
       artifacts: { judgeCostUsd: '0.200000' },
     };
     const [surface] = bySurface([full, unpriced]);
+
     expect(surface?.knownCost).toBeCloseTo(1.2, 10);
     // The subject cost of one row is missing, so the cost per success stays unknown.
     expect(surface).toMatchObject({ rowsWithoutCost: 1, costPerSuccessfulTask: null });
     // The surface subtotal is the sum the case breakdown shows for the same rows.
     const [byCase] = caseCosts([full, unpriced], 'surface');
+
     expect(surface?.knownCost).toBeCloseTo(
       (byCase?.subjectCost ?? 0) + (byCase?.judgeCost ?? 0),
       10
@@ -218,6 +244,7 @@ describe('the report rendered from rows.jsonl', () => {
 
   test('the funnel has a denominator at every step', async () => {
     const { rows } = await load();
+
     expect(funnelOf(rows).map(step => [step.key, step.passed, step.reached])).toEqual([
       ['setup', 6, 6],
       ['discovery', 4, 5],
@@ -230,6 +257,7 @@ describe('the report rendered from rows.jsonl', () => {
 
   test('the batch states which dependencies were real', async () => {
     const { rows } = await load();
+
     expect(dependencyTallies(rows).map(tally => [tally.dependency, tally.real])).toEqual([
       ['model', 'all'],
       ['backend', 'all'],
@@ -243,6 +271,7 @@ describe('the report rendered from rows.jsonl', () => {
           }
         : row
     );
+
     expect(dependencyTallies(replayed)).toEqual([
       { dependency: 'model', kinds: { real: 3, replayed: 3, none: 1 }, real: 'some' },
       { dependency: 'backend', kinds: { real: 4, recorded: 3 }, real: 'some' },
@@ -261,13 +290,16 @@ describe('the report rendered from rows.jsonl', () => {
         const path = yield* Path.Path;
         const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
         const parent = path.join(here, '..', '.cache', 'test-tmp');
+
         yield* fs.makeDirectory(parent, { recursive: true });
         const dir = yield* fs.makeTempDirectoryScoped({ directory: parent, prefix: 'report-' });
         const file = path.join(dir, 'batch', 'report.md');
+
         yield* writeReport(file, { rows }, { credentials: [], home: null });
         return yield* fs.readFileString(file);
       }).pipe(Effect.scoped, Effect.provide(platform))
     );
+
     expect(written).toBe(expected);
   });
 });
@@ -279,13 +311,16 @@ describe('what a reader could not tell from the matrix before', () => {
   test('an observation-only row is observed: outside pass and fail, with its own label', async () => {
     const { rows } = await load();
     const observed = rows.find(row => row.case.id === 'first-run-without-login');
+
     // The grader's verdict stays on the row; the report does not count it as a failure.
     expect(observed?.status).toBe('failed');
     expect(countRows(rows)).toMatchObject({ failed: 2, observed: 1 });
     const host = bySurface(rows).find(stats => stats.surface === 'host-claude-plugin');
+
     // One graded row on this surface (hn-research); the observation adds no failure to it.
     expect(host).toMatchObject({ executed: 1, failed: 1 });
     const markdown = await render(rows);
+
     expect(markdown).toContain('[observed: T1 fail](traces/first-run-without-login');
     expect(markdown).toContain('- Status: observed (outside the pass and fail counts');
     expect(section(markdown, 'Observations')).toContain(
@@ -299,6 +334,7 @@ describe('what a reader could not tell from the matrix before', () => {
   test('a row that was not run says why, and a runner crash is named as one', async () => {
     const { rows } = await load();
     const other = section(await render(rows), 'Stale, excluded and not-run rows');
+
     expect(other).toContain(
       '| not-run | the runner itself failed on this variant: Error: scripted defect |'
     );
@@ -311,6 +347,7 @@ describe('what a reader could not tell from the matrix before', () => {
     const { rows } = await load();
     const markdown = await render(rows);
     const matrix = section(markdown, 'Matrix');
+
     expect(matrix).toContain(
       '- SDK typescript: SDK \u0060@composio/core\u0060 0.33.0 (published) on node 24.22.3'
     );
@@ -322,10 +359,13 @@ describe('what a reader could not tell from the matrix before', () => {
       '- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode \u0060dontAsk + allowedTools=Bash\u0060; plugin \u0060composio@composio\u0060 0.2.4 installed, loaded in the session'
     );
     expect(matrix).toContain('- Pi (skills): no row of this surface recorded what it exercised');
+
     for (const row of rows) {
       const entry = markdown.split('<a id="' + rowAnchor(row.rowId) + '"></a>')[1] ?? '';
+
       expect(entry.split('<a id=')[0]).toContain('- Artifacts: ');
     }
+
     expect(markdown).toContain(
       '- Artifacts: SDK \u0060composio\u0060 0.35.1 (checkout) on python 3.12'
     );
@@ -334,8 +374,10 @@ describe('what a reader could not tell from the matrix before', () => {
   test('cost per successful task is per case, counts the judge, and prices a model-less row at zero', async () => {
     const { rows } = await load();
     const bySurfaceCosts = caseCosts(rows, 'surface');
+
     const cost = (caseId: string, key: string) =>
       bySurfaceCosts.find(entry => entry.caseId === caseId && entry.key === key);
+
     expect(cost('seed-hn-8863', 'sdk-python-async')).toMatchObject({
       executed: 1,
       passed: 1,
@@ -351,12 +393,14 @@ describe('what a reader could not tell from the matrix before', () => {
     const haiku = caseCosts(rows, 'model').find(
       entry => entry.caseId === 'hn-research' && entry.key === 'haiku-5.5'
     );
+
     // Three SDK trials and the failed host row, over the two passes.
     expect(haiku).toMatchObject({ executed: 4, passed: 2 });
     expect(haiku?.costPerSuccessfulTask).toBeCloseTo((0.0199 + 0.0331 + 0.002) / 2, 10);
 
     const markdown = await render(rows);
     const costs = section(markdown, 'Cost per successful task');
+
     expect(costs).toContain('The judge is included');
     expect(costs).toContain(
       '| \u0060seed-hn-8863\u0060 | sdk-python-async | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |'
@@ -378,6 +422,7 @@ describe('what a reader could not tell from the matrix before', () => {
         : row
     );
     const seed = caseCosts(legacy, 'surface').find(entry => entry.caseId === 'seed-hn-8863');
+
     expect(seed).toMatchObject({ rowsWithoutCost: 0, costPerSuccessfulTask: 0 });
     expect(bySurface(legacy).find(stats => stats.surface === 'sdk-python-async')).toMatchObject({
       rowsWithoutCost: 0,
@@ -387,11 +432,13 @@ describe('what a reader could not tell from the matrix before', () => {
 
   test('what a blocked row spent after it had started is listed apart', async () => {
     const { rows } = await load();
+
     expect(ungradedSpend(rows).map(entry => [entry.row.rowId, entry.spend])).toEqual([
       ['first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1', 0.0029],
       ['hn-research__staging__host-agy-skills__gemini-4-neon__t1', 0.0123],
     ]);
     const costs = section(await render(rows), 'Cost per successful task');
+
     expect(costs).toContain('| blocked (\u0060provider-timeout\u0060) | USD 0.0123 | USD 0.0000 |');
   });
 
@@ -405,6 +452,7 @@ describe('what a reader could not tell from the matrix before', () => {
         case: { ...row.case, id: 'migration-decision' },
       }));
     const all = [...rows, ...shared];
+
     expect(caseCosts(all, 'surface')[0]?.caseId).toBe('migration-decision');
     expect(caseCosts(all, 'model')[0]?.caseId).toBe('migration-decision');
     expect(section(await render(all), 'Cost per successful task')).toContain(
@@ -417,6 +465,7 @@ describe('repeated trials', () => {
   test('a three-trial variant: at least one success is not success on every trial', async () => {
     const { rows } = await load();
     const group = trialGroups(rows).find(candidate => candidate.n === 3);
+
     expect(group).toMatchObject({
       caseId: 'hn-research',
       surface: 'sdk-typescript',
@@ -436,6 +485,7 @@ describe('repeated trials', () => {
   test('blocked and unstarted trials are not samples', async () => {
     const { rows } = await load();
     const blocked = trialGroups(rows).find(group => group.model === 'kimi-3.1');
+
     expect(blocked).toMatchObject({ n: 0, passes: 0, atLeastOnce: null, everyTrial: null });
   });
 
@@ -474,6 +524,7 @@ describe('repeated trials', () => {
     const single = rows.filter(row => row.trial === 1);
     const markdown = await render(single);
     const section = markdown.split('## Repeated trials')[1]?.split('\n## ')[0] ?? '';
+
     expect(section).toContain('n=1 supports no reliability claim');
     expect(section).not.toContain('| Case |');
   });
