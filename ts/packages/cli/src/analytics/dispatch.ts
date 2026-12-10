@@ -24,6 +24,7 @@ import { djb2Hash } from 'src/utils/djb2';
 import { NodeOs } from 'src/services/node-os';
 import { detectPluginHost, rawHostEnvironment } from 'src/services/agent-host-env';
 import { resolveAgentSession } from 'src/services/agent-session';
+import { readInstalledSkillMetadata } from 'src/services/skill-manifest';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { isTelemetryDebugEnabled, TELEMETRY_DEBUG_FLAG } from 'src/services/runtime-flags';
 import { cliInvocationContext } from 'src/services/runtime-cli-context';
@@ -169,6 +170,18 @@ const readAnalyticsState = Effect.gen(function* () {
   return yield* readOptionalJson<AnalyticsState>(paths.analyticsStatePath);
 });
 
+const decodeInstallId = Schema.decodeUnknownOption(
+  Schema.Struct({ install_id: Schema.NonEmptyString })
+);
+const installIdFromState = (state: unknown) =>
+  Option.map(decodeInstallId(state), decoded => decoded.install_id);
+
+/** Read-only lookup of the persisted install_id, without creating or locking analytics.json. */
+export const readInstallId = readAnalyticsState.pipe(
+  Effect.map(installIdFromState),
+  Effect.orElseSucceed(() => Option.none<string>())
+);
+
 /**
  * The stored analytics install ID, for first-party requests that should join
  * the CLI's own events. `None` when telemetry is disabled or no ID is stored or
@@ -178,11 +191,8 @@ export const readInstallIdWhenTelemetryEnabled = Effect.gen(function* () {
   if (!(yield* postHogEnabled)) {
     return Option.none<string>();
   }
-  const state = yield* readAnalyticsState;
-  return typeof state?.install_id === 'string' && state.install_id.length > 0
-    ? Option.some(state.install_id)
-    : Option.none<string>();
-}).pipe(Effect.catch(() => Effect.succeed(Option.none<string>())));
+  return yield* readInstallId;
+});
 
 const recoverStaleAnalyticsStateLock = (
   fs: FileSystem.FileSystem,
@@ -277,9 +287,8 @@ const getOrCreateInstallIdUnlocked = Effect.gen(function* () {
     .pipe(Effect.catch(() => Effect.void));
 
   const state = yield* readOptionalJson<AnalyticsState>(paths.analyticsStatePath);
-  if (typeof state?.install_id === 'string' && state.install_id.length > 0) {
-    return state.install_id;
-  }
+  const storedInstallId = installIdFromState(state);
+  if (Option.isSome(storedInstallId)) return storedInstallId.value;
 
   const installId = yield* makeInstallId;
   const createdAt = DateTime.formatIso(yield* DateTime.now);
@@ -299,9 +308,8 @@ const getOrCreateInstallIdUnlocked = Effect.gen(function* () {
 // path, and an unlocked write here could clobber a concurrent state merge.
 const adoptOrMintInstallId = Effect.gen(function* () {
   const state = yield* readAnalyticsState;
-  if (typeof state?.install_id === 'string' && state.install_id.length > 0) {
-    return state.install_id;
-  }
+  const storedInstallId = installIdFromState(state);
+  if (Option.isSome(storedInstallId)) return storedInstallId.value;
   return yield* makeInstallId;
 });
 
@@ -720,6 +728,7 @@ export const trackCliEventEffect = (event: TrackEvent) =>
     const orgId = yield* getOrgId;
     const hostEnv = yield* rawHostEnvironment;
     const agentSession = yield* resolveAgentSession;
+    const skillMeta = yield* readInstalledSkillMetadata;
     const sentAt = DateTime.formatIso(yield* DateTime.now);
     const properties = scrubSecrets({
       ...(enrichedEvent.properties ?? {}),
@@ -734,6 +743,13 @@ export const trackCliEventEffect = (event: TrackEvent) =>
           ...(session.compactionCount !== undefined
             ? { agent_compaction_count: session.compactionCount }
             : {}),
+        }),
+      }),
+      ...Option.match(skillMeta, {
+        onNone: () => ({}),
+        onSome: meta => ({
+          skill_version: meta.version,
+          skill_variant: meta.variant,
         }),
       }),
     }) as Record<string, unknown>;

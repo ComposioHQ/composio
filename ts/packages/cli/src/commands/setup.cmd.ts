@@ -269,7 +269,9 @@ const setupBaseCmd = Command.make(
         );
       }
 
-      const pending = inspected.filter(status => !isSetupReady(status));
+      const pending = inspected.filter(
+        status => !isSetupReady(status) || (yes && status.target === 'claude')
+      );
       if (pending.length === 0) {
         yield* ui.outro('Composio setup complete.');
         return;

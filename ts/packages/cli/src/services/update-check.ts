@@ -19,6 +19,7 @@ import { commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
 import { resolveBinaryAssetName, resolveRunningCliVersion } from './run-companion-modules';
+import { isSkillRefreshInvocation, queueSkillRefresh } from './skill-refresh';
 import { TerminalUI } from './terminal-ui';
 
 /**
@@ -471,7 +472,20 @@ export class BackgroundUpdateCheck extends Context.Service<
 >()('services/BackgroundUpdateCheck') {
   static readonly Default: Layer.Layer<BackgroundUpdateCheck> = Layer.succeed(
     BackgroundUpdateCheck,
-    BackgroundUpdateCheck.of({ run: () => Effect.asVoid(Effect.forkDetach(refreshReleaseCache)) })
+    BackgroundUpdateCheck.of({
+      run: ({ identity }) =>
+        Effect.forkDetach(
+          Effect.all(
+            [
+              refreshReleaseCache,
+              isSkillRefreshInvocation(identity.path)
+                ? queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers))
+                : Effect.void,
+            ],
+            { concurrency: 'unbounded', discard: true }
+          )
+        ).pipe(Effect.asVoid),
+    })
   );
 }
 

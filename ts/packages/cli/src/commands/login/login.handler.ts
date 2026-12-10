@@ -20,6 +20,7 @@ import { completeAgentLogin } from 'src/effects/complete-agent-login';
 import { handleAgentAuthError } from 'src/effects/handle-agent-auth-error';
 import { inferSkillReleaseChannel, installSkillSafe } from 'src/effects/install-skill';
 import { linkAnalyticsIdentityForOrg } from 'src/effects/link-analytics-identity';
+import { detectPluginHost, rawHostEnvironment } from 'src/services/agent-host-env';
 import {
   ensureAgentSignupAllowed,
   getOrSignupReadyAgent,
@@ -111,15 +112,18 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     );
   });
 
-/** Installs the composio-cli skill after a login, unless skipped or nobody can answer a prompt. */
+/** Installs the Composio skill after an interactive login, unless skipped. */
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
+    if (skip) return;
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
-    yield* Effect.when(
-      installSkillSafe({ channel: inferSkillReleaseChannel(APP_VERSION) }),
-      Effect.succeed(canPrompt && !skip)
-    );
+    if (!canPrompt) return;
+    const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
+    yield* installSkillSafe({
+      channel: inferSkillReleaseChannel(APP_VERSION),
+      target,
+    });
   });
 
 /** The session, or a failure after telling the user to finish the browser step first. */

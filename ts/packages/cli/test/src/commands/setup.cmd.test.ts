@@ -332,6 +332,36 @@ describe('CLI: composio setup', () => {
     );
   });
 
+  const existingClaudeWithReadySkill = makeFakeHosts({
+    claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
+  });
+  let refreshCount = 0;
+  layer(
+    TestLive({
+      commandRunner: existingClaudeWithReadySkill.runner,
+      setupSkillInstaller: SetupSkillInstaller.of({
+        ...makeSkillInstaller(true),
+        ensureClaudeSkill: Effect.sync(() => {
+          refreshCount += 1;
+          return false;
+        }),
+      }),
+    })
+  )('existing Claude plugin with ready skill', it => {
+    it.effect('checks for a refresh with explicit approval', () =>
+      Effect.gen(function* () {
+        yield* cli(['setup', '--target', 'claude']);
+        expect(refreshCount).toBe(0);
+
+        yield* cli(['setup', '--target', 'claude', '--yes']);
+        expect(refreshCount).toBe(1);
+        expect(existingClaudeWithReadySkill.commands.some(parts => parts.includes('install'))).toBe(
+          false
+        );
+      })
+    );
+  });
+
   describe.each([
     {
       host: 'claude',

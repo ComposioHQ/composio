@@ -742,7 +742,7 @@ const installAdapter = (adapter: SetupTargetAdapter, initial: InspectedSetupTarg
 
     const skillInstaller = yield* SetupSkillInstaller;
     let skillChanged = false;
-    if (adapter.skillSource === 'standalone' && !initial.cli_skill_ready) {
+    if (adapter.skillSource === 'standalone') {
       skillChanged = yield* skillInstaller.ensureClaudeSkill.pipe(
         Effect.mapError(cause =>
           setupProcessError({
