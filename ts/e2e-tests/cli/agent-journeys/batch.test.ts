@@ -70,7 +70,7 @@ describe('journey persistence scanning', () => {
       try {
         assertJourneyDataClean(text, options);
       } catch (cause) {
-        error = cause as Error;
+        if (cause instanceof Error) error = cause;
       }
 
       expect(error).toBeInstanceOf(Error);

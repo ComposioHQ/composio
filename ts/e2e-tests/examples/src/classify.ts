@@ -18,7 +18,12 @@ export const NO_AUTH_TOOLKITS: ReadonlyArray<string> = [
 
 type Family = 'typescript' | 'python' | 'shell' | 'data' | 'diagram' | 'text' | 'http' | 'other';
 
-const FAMILIES: Readonly<Record<string, Family>> = {
+/** The family a fence language belongs to. */
+interface FamilyByLanguage {
+  readonly [language: string]: Family;
+}
+
+const FAMILIES: FamilyByLanguage = {
   typescript: 'typescript',
   javascript: 'typescript',
   tsx: 'typescript',

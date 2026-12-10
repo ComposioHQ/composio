@@ -514,7 +514,7 @@ export const variantsOf = (
   if (spec.kind === 'provider-specific') {
     return [
       published(spec.provider),
-      ...models.filter(model => model.provider === spec.provider).map(variantOf),
+      ...models.flatMap(model => (model.provider === spec.provider ? [variantOf(model)] : [])),
     ];
   }
 

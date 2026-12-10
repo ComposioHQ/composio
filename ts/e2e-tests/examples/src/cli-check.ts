@@ -322,19 +322,19 @@ export const livenessOf = (command: ShellCommand): Liveness => {
 export const composioCommands = (code: string): ReadonlyArray<ShellCommand> =>
   shellCommands(code).filter(isComposioCommand);
 
+export interface BlockLiveness {
+  readonly liveness: Liveness;
+  readonly commands: ReadonlyArray<ShellCommand>;
+}
+
 /** The weakest liveness among a block's commands decides what can be done with the block. */
-export const blockLiveness = (
-  code: string
-): { readonly liveness: Liveness; readonly commands: ReadonlyArray<ShellCommand> } => {
+export const blockLiveness = (code: string): BlockLiveness => {
   const commands = composioCommands(code);
   const all = commands.map(livenessOf);
 
-  return {
-    commands,
-    liveness: all.includes('mutates-host')
-      ? 'mutates-host'
-      : all.includes('needs-login')
-        ? 'needs-login'
-        : 'safe',
-  };
+  if (all.includes('mutates-host')) return { commands, liveness: 'mutates-host' };
+
+  if (all.includes('needs-login')) return { commands, liveness: 'needs-login' };
+
+  return { commands, liveness: 'safe' };
 };

@@ -39,12 +39,16 @@ const runPlans = (plans: ReadonlyArray<RunPlan>): Promise<ReadonlyArray<Row>> =>
     )
   );
 
+/** The four-character mark a report line starts with: passed, a failed diagnostic, or a failure. */
+const mark = (item: { readonly passed: boolean; readonly diagnostic?: boolean }): string => {
+  if (item.passed) return 'ok  ';
+
+  return item.diagnostic === true ? 'note' : 'FAIL';
+};
+
 const report = (row: Row): string => {
   const checks = row.turns[0]?.checks ?? [];
-  const lines = checks.map(
-    item =>
-      `    ${item.passed ? 'ok  ' : item.diagnostic === true ? 'note' : 'FAIL'} ${item.id}: ${item.evidence.slice(0, 300)}`
-  );
+  const lines = checks.map(item => `    ${mark(item)} ${item.id}: ${item.evidence.slice(0, 300)}`);
 
   return [
     `${row.status.padEnd(7)} ${row.case.id} (${row.artifacts.versions ?? ''})`,

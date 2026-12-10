@@ -123,16 +123,26 @@ const category = (detail: string | null): string =>
   (detail ?? 'unspecified').split(':')[0] ?? 'unspecified';
 
 /** The case ID the runner gives the row for an entry, when it produces one. */
-export const caseIdOf = (entry: Entry): string | null =>
-  entry.classification === 'shell-cli'
-    ? `example.cli.${entry.id}`
-    : entry.coverage.live !== 'executed'
-      ? null
-      : entry.coverage.detail === 'installer-help'
-        ? 'example.installer-help'
-        : entry.coverage.detail === OFFLINE_DETAIL
-          ? `example.offline.${entry.id}`
-          : `example.${entry.coverage.detail}`;
+export const caseIdOf = (entry: Entry): string | null => {
+  if (entry.classification === 'shell-cli') return `example.cli.${entry.id}`;
+
+  if (entry.coverage.live !== 'executed') return null;
+
+  if (entry.coverage.detail === 'installer-help') return 'example.installer-help';
+
+  if (entry.coverage.detail === OFFLINE_DETAIL) return `example.offline.${entry.id}`;
+
+  return `example.${entry.coverage.detail}`;
+};
+
+/** A CLI row's result, with the failure detail kept short enough for a table cell. */
+const cliOutcome = (result: Result | undefined): string => {
+  if (result === undefined) return 'not run';
+
+  if (result.status === 'failed') return `failed: ${result.detail.slice(0, 240)}`;
+
+  return result.status;
+};
 
 const outcome = (result: Result): string =>
   result.status === 'passed'
@@ -399,15 +409,7 @@ export const renderCoverage = (input: {
             ? ''
             : `: ${entry.coverage.detail}`;
 
-        return [
-          where(entry),
-          `${entry.coverage.live}${detail}`,
-          result === undefined
-            ? 'not run'
-            : result.status === 'failed'
-              ? `failed: ${result.detail.slice(0, 240)}`
-              : result.status,
-        ];
+        return [where(entry), `${entry.coverage.live}${detail}`, cliOutcome(result)];
       })
     ),
     ''

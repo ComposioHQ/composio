@@ -345,16 +345,17 @@ export interface Transcript {
   readonly calls: number;
 }
 
-const textOf = (value: unknown): string =>
-  typeof value === 'string'
-    ? value
-    : Array.isArray(value)
-      ? value
-          .map(item => (Predicate.isObject(item) && typeof item.text === 'string' ? item.text : ''))
-          .join('')
-      : value === undefined
-        ? ''
-        : JSON.stringify(value);
+const textOf = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+
+  if (Array.isArray(value)) {
+    return value
+      .map(item => (Predicate.isObject(item) && typeof item.text === 'string' ? item.text : ''))
+      .join('');
+  }
+
+  return value === undefined ? '' : JSON.stringify(value);
+};
 
 export const transcriptOf = (
   provider: ExampleWire,
@@ -554,6 +555,12 @@ export const unsupportedFigures = (answer: string, payload: string): ReadonlyArr
   });
 };
 
+interface ModelToolCall {
+  readonly checks: Array<Check>;
+  /** Null when there is nothing further to read. */
+  readonly transcript: Transcript | null;
+}
+
 /**
  * The model exchange up to the tool call: a request went through the provider base URL, the
  * provider accepted it, and the model asked for the asserted tool with the asserted arguments.
@@ -562,7 +569,7 @@ export const unsupportedFigures = (answer: string, payload: string): ReadonlyArr
 const modelToolCall = (
   assertion: { readonly tool: string; readonly arguments: Readonly<Record<string, string>> },
   evidence: Evidence
-): { readonly checks: Array<Check>; readonly transcript: Transcript | null } => {
+): ModelToolCall => {
   const none = (evidenceText: string) => ({
     checks: [check('model-call', false, evidenceText)],
     transcript: null,
@@ -584,10 +591,9 @@ const modelToolCall = (
 
   const call = transcript.toolCalls.find(item => item.name === assertion.tool);
   const wanted = Object.entries(assertion.arguments);
+  const given = call?.arguments;
   const argumentsMatch =
-    call !== undefined &&
-    Predicate.isObject(call.arguments) &&
-    wanted.every(([name, value]) => (call.arguments as Record<string, unknown>)[name] === value);
+    Predicate.isObject(given) && wanted.every(([name, value]) => given[name] === value);
 
   return {
     transcript,
@@ -610,15 +616,18 @@ const modelToolCall = (
 const ExecutionOutcome = Schema.Struct({ successful: Schema.Boolean });
 
 /** JSON with object keys in one order, so two serializations of a record compare equal. */
-const canonical = (value: unknown): string =>
-  Array.isArray(value)
-    ? `[${value.map(canonical).join(',')}]`
-    : Predicate.isObject(value)
-      ? `{${Object.keys(value)
-          .sort()
-          .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
-          .join(',')}}`
-      : (JSON.stringify(value) ?? 'null');
+const canonical = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+
+  if (Predicate.isObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
+      .join(',')}}`;
+  }
+
+  return JSON.stringify(value) ?? 'null';
+};
 
 /**
  * A tool payload shows the model `record` when it is that record as JSON, or the execution
@@ -633,6 +642,11 @@ const showsRecord = (payload: string, record: unknown): boolean =>
       ),
   });
 
+interface ExecutionShown {
+  readonly passed: boolean;
+  readonly evidence: string;
+}
+
 /**
  * What the backend's executions amount to for an asserted tool call: every execution answered
  * HTTP 200 with `successful: true`, one of them ran the asserted tool with the asserted
@@ -643,7 +657,7 @@ const executionShown = (
   assertion: { readonly tool: string; readonly arguments: Readonly<Record<string, string>> },
   evidence: Evidence,
   payloads: ReadonlyArray<string>
-): { readonly passed: boolean; readonly evidence: string } => {
+): ExecutionShown => {
   const executed = evidence.backend.filter(item => item.path.includes('/execute'));
 
   if (executed.length === 0) {
@@ -913,9 +927,13 @@ const sessionMetaTools = (
  * not promise bytes.
  */
 export const documentedOutput = (code: string): ReadonlyArray<string> =>
-  [...code.matchAll(/^\s*(?:console\.log|print)\(.*\);?[ \t]*(?:\/\/|#)[ \t]*(\S.*)$/gm)]
-    .map(match => (match[1] ?? '').trim())
-    .filter(text => /^(?:[{[\d"'`-]|true\b|false\b|null\b|None\b|True\b|False\b)/.test(text));
+  [...code.matchAll(/^\s*(?:console\.log|print)\(.*\);?[ \t]*(?:\/\/|#)[ \t]*(\S.*)$/gm)].flatMap(
+    match => {
+      const text = (match[1] ?? '').trim();
+
+      return /^(?:[{[\d"'`-]|true\b|false\b|null\b|None\b|True\b|False\b)/.test(text) ? [text] : [];
+    }
+  );
 
 /** Runtimes differ in quotes, line breaks and trailing commas when they print a value. */
 const loose = (text: string): string =>

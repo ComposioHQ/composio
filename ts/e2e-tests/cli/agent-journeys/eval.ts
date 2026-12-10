@@ -325,6 +325,9 @@ if (values.dry) {
   process.exit(0);
 }
 
+// A dry run may go without a key; every run past this point has one.
+const anthropicApiKey = apiKey || fail('ANTHROPIC_API_KEY is not set; nothing was started.');
+
 const directory = join(RESULTS, batchId);
 mkdirSync(join(directory, 'logs'), { recursive: true });
 writeFileSync(join(directory, 'batch.json'), `${JSON.stringify(info, null, 2)}\n`);
@@ -333,7 +336,7 @@ const record = (run: RunRecord) =>
 
 for (const run of reused) record(run);
 
-const proxy: ModelProxy = await startModelProxy({ apiKey: apiKey! });
+const proxy: ModelProxy = await startModelProxy({ apiKey: anthropicApiKey });
 const binary = options.agent === 'claude-code' ? ensureClaudeCodeBinary() : undefined;
 let spent = 0;
 let interrupted = false;
@@ -343,11 +346,11 @@ process.on('SIGINT', () => {
 });
 
 const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => void): Driver =>
-  options.agent === 'claude-code'
+  binary !== undefined
     ? claudeCodeDriver({
         model: options.model,
         proxy,
-        binary: binary!,
+        binary,
         withSkill: arm === 'skill',
         budgetUsd,
         deadlineMs: RUN_DEADLINE_MS,
@@ -358,13 +361,23 @@ const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => voi
         inputs =>
           anthropicAdapter({
             baseURL: 'https://api.anthropic.com',
-            apiKey: apiKey!,
+            apiKey: anthropicApiKey,
             model: options.model,
             maxTokens: MAX_OUTPUT_TOKENS,
             ...inputs,
           }),
         { skill: arm === 'skill' ? 'system-prompt' : 'none', scrubbed: false }
       );
+
+/** An infrastructure failure outranks the checks, which only judge the agent. */
+const outcomeOf = (
+  infra: boolean,
+  checks: ReadonlyArray<{ readonly ok: boolean }>
+): RunRecord['outcome'] => {
+  if (infra) return 'infra';
+
+  return checks.every(check => check.ok) ? 'passed' : 'failed';
+};
 
 const runOne = async (plan: Planned): Promise<void> => {
   const name = `${plan.journey.id}.${plan.arm}.${plan.attempt}`;
@@ -403,7 +416,7 @@ const runOne = async (plan: Planned): Promise<void> => {
       arm: plan.arm,
       attempt: plan.attempt,
       fingerprint: plan.fingerprint,
-      outcome: infra ? 'infra' : checks.every(check => check.ok) ? 'passed' : 'failed',
+      outcome: outcomeOf(infra, checks),
       checks: checks.map(check => ({
         name: check.name,
         ok: check.ok,
@@ -448,7 +461,10 @@ const runOne = async (plan: Planned): Promise<void> => {
       run === undefined
         ? undefined
         : { transcript: run.transcript, requests: run.requests, events };
-    const output = prepareEvalOutput(result, details, { proxyToken: proxy.token, apiKey: apiKey! });
+    const output = prepareEvalOutput(result, details, {
+      proxyToken: proxy.token,
+      apiKey: anthropicApiKey,
+    });
     const safe = output.record;
 
     record(safe);

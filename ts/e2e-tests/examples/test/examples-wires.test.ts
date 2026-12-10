@@ -15,6 +15,7 @@ import {
   transcriptOf,
 } from '../src/assertions';
 import {
+  type CaptureProxyOptions,
   type CapturedExchange,
   startCaptureProxy,
   startOfflineFixture,
@@ -43,7 +44,7 @@ const exchange = (fields: Partial<CapturedExchange>): CapturedExchange => {
 };
 
 const failed = (checks: ReadonlyArray<{ id: string; passed: boolean }>): ReadonlyArray<string> =>
-  checks.filter(item => !item.passed).map(item => item.id);
+  checks.flatMap(item => (item.passed ? [] : [item.id]));
 
 describe('substitution of a hard-coded ID', () => {
   test('replaces exact string values at any depth and nothing else', () => {
@@ -77,7 +78,7 @@ describe('capture proxy rewrites', () => {
   const through = (options: {
     readonly path: string;
     readonly body: unknown;
-    readonly rewrite?: (path: string, body: unknown) => unknown;
+    readonly rewrite?: CaptureProxyOptions['rewrite'];
     readonly rewriteUrl?: (url: string) => string;
   }) =>
     Effect.gen(function* () {

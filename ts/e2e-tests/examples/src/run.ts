@@ -119,6 +119,16 @@ type Services =
 
 /** Never a real credential: the proxies recognise it and the providers reject it. */
 
+/** Environment variables handed to an example process, by name. */
+interface ExampleEnvironment {
+  [name: string]: string;
+}
+
+/** What a run records about itself for the row, by name; filled in as the run goes. */
+interface RunArtifacts {
+  [name: string]: string;
+}
+
 interface ModelRoute {
   /** The variable the example's model SDK reads its base URL from. */
   readonly baseUrlEnv: string;
@@ -292,11 +302,11 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         placeholder,
         credentialHeaders: { 'x-api-key': params.projectKey },
         ...(user !== null && {
-          rewrite: (_path: string, body: unknown) => substituteValue(body, user.from, user.to),
+          rewrite: (_path: string, body: Schema.Json) => substituteValue(body, user.from, user.to),
           rewriteUrl: (url: string) => substituteInUrl(url, user.from, user.to),
         }),
       }).pipe(Effect.mapError(exampleRunError(plan.id, 'cannot start the backend proxy')));
-      const env: Record<string, string> = {
+      const env: ExampleEnvironment = {
         [options.target.projectKeyEnv]: placeholder,
         COMPOSIO_BASE_URL: backend.baseUrl,
       };
@@ -312,7 +322,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
           upstream: endpoints.providerBaseUrl(variant.provider),
           placeholder,
           credentialHeaders: route.credential(params.modelKey),
-          rewrite: (_path: string, body: unknown) => {
+          rewrite: (_path: string, body: Schema.Json) => {
             if (typeof body !== 'object' || body === null || !('model' in body)) return body;
 
             if (typeof body.model === 'string') modelsInCode.push(body.model);
@@ -612,7 +622,7 @@ const runPlan = (
         model: variant === null ? 'none' : 'real',
         backend: offline ? 'fake' : 'real',
         judge: 'none',
-      } as Row['dependencies'],
+      } satisfies Row['dependencies'],
       usage: emptyUsage,
       cost: NO_COST,
       traceRef: null,
@@ -627,12 +637,29 @@ const runPlan = (
             from: plan.userId.value,
             to: `${options.target.userIdPrefix}ex-${sha256Hex(`${options.batchId}/${plan.id}`).slice(0, 16)}`,
           };
+
+    const sourceNote = (): string => {
+      if (plan.source !== undefined) {
+        return `the real checkout entrypoint runs with workspace package ${plan.source.package}; no published package is installed`;
+      }
+
+      return located.blocks.length > 1
+        ? `${located.blocks.length} blocks joined in page order with one blank line`
+        : 'the file is the published block, byte for byte';
+    };
+
+    const userIdNote = (): string => {
+      if (plan.userId.kind === 'none') return 'none';
+
+      if (plan.userId.kind === 'hard-coded-stateless') {
+        return `hard-coded "${plan.userId.value}" (stateless direct execution of a no-auth tool)`;
+      }
+
+      return `hard-coded "${plan.userId.value}", sent as "${user?.to ?? ''}"`;
+    };
+
     const context = [
-      plan.source !== undefined
-        ? `the real checkout entrypoint runs with workspace package ${plan.source.package}; no published package is installed`
-        : located.blocks.length > 1
-          ? `${located.blocks.length} blocks joined in page order with one blank line`
-          : 'the file is the published block, byte for byte',
+      sourceNote(),
       ...(user === null
         ? []
         : [
@@ -645,18 +672,13 @@ const runPlan = (
           ]),
       ...(offline ? [OFFLINE_FIXTURE_LABEL] : []),
     ];
-    const artifacts: Record<string, string> = {
+    const artifacts: RunArtifacts = {
       plan: plan.id,
       sources: located.blocks
         .map(item => `${item.block.path}#${item.block.index}@${item.sha256.slice(0, 12)}`)
         .join(', '),
       suppliedContext: context.join('; '),
-      userId:
-        plan.userId.kind === 'none'
-          ? 'none'
-          : plan.userId.kind === 'hard-coded-stateless'
-            ? `hard-coded "${plan.userId.value}" (stateless direct execution of a no-auth tool)`
-            : `hard-coded "${plan.userId.value}", sent as "${user?.to ?? ''}"`,
+      userId: userIdNote(),
       ...(variant !== null && {
         modelOverride:
           variant.override === null
@@ -827,6 +849,17 @@ const runPlan = (
         timeout: '5 minutes',
       }).pipe(Effect.result);
 
+    /** Why the tool did not run, or `passed` on a zero exit, or what it reported otherwise. */
+    const toolEvidence = (
+      outcome: Result.Result<Completed, { readonly message: string }>,
+      passed: string,
+      report: (done: Completed) => string
+    ): string => {
+      if (Result.isFailure(outcome)) return outcome.failure.message;
+
+      return outcome.success.exitCode === 0 ? passed : report(outcome.success);
+    };
+
     const typecheck = Effect.gen(function* () {
       const results: Array<Check> = [];
 
@@ -839,11 +872,11 @@ const runPlan = (
           check(
             'typecheck',
             ok,
-            Result.isFailure(typed)
-              ? typed.failure.message
-              : ok
-                ? `${command} ${args.join(' ')} clean against the workspace checkout`
-                : tail(typed.success.stdout || typed.success.stderr, 600)
+            toolEvidence(
+              typed,
+              `${command} ${args.join(' ')} clean against the workspace checkout`,
+              done => tail(done.stdout || done.stderr, 600)
+            )
           )
         );
         return results;
@@ -858,11 +891,9 @@ const runPlan = (
           check(
             'typecheck',
             ok,
-            Result.isFailure(typed)
-              ? typed.failure.message
-              : ok
-                ? `tsc --noEmit clean against ${versions}`
-                : tail(typed.success.stdout || typed.success.stderr, 600)
+            toolEvidence(typed, `tsc --noEmit clean against ${versions}`, done =>
+              tail(done.stdout || done.stderr, 600)
+            )
           )
         );
         return results;
@@ -876,11 +907,9 @@ const runPlan = (
         check(
           'typecheck',
           ok,
-          Result.isFailure(compiled)
-            ? compiled.failure.message
-            : ok
-              ? `py_compile clean against ${versions}`
-              : tail(compiled.success.stderr, 600)
+          toolEvidence(compiled, `py_compile clean against ${versions}`, done =>
+            tail(done.stderr, 600)
+          )
         )
       );
       const typed = yield* tool(command, [
@@ -898,11 +927,7 @@ const runPlan = (
         check(
           'mypy',
           clean,
-          Result.isFailure(typed)
-            ? typed.failure.message
-            : clean
-              ? 'mypy clean'
-              : tail(typed.success.stdout, 600),
+          toolEvidence(typed, 'mypy clean', done => tail(done.stdout, 600)),
           true
         )
       );
@@ -1109,13 +1134,12 @@ const runCliEntry = (
     const needsLogin = results.filter(item => item.liveness === 'needs-login');
     const mutating = results.filter(item => item.liveness === 'mutates-host');
     const location = entry.locations[0];
-    const status: Row['status'] = !surfaceOk
-      ? 'failed'
-      : mutating.length > 0
-        ? 'excluded'
-        : needsLogin.length > 0
-          ? 'blocked'
-          : 'passed';
+
+    let status: Row['status'] = 'passed';
+
+    if (!surfaceOk) status = 'failed';
+    else if (mutating.length > 0) status = 'excluded';
+    else if (needsLogin.length > 0) status = 'blocked';
 
     return {
       caseId: `example.cli.${entry.id}`,

@@ -384,10 +384,11 @@ describe('deduplication', () => {
   });
 
   test("a quickstart that asks for the reader's mail is static-only and says so", () => {
-    const verdict = classify(
-      FIXTURES.find(item => item.rule === 'account-task')?.block ?? FIXTURES[0]!.block,
-      context
-    );
+    const fixture = FIXTURES.find(item => item.rule === 'account-task');
+
+    if (fixture === undefined) throw new Error('no account-task fixture');
+
+    const verdict = classify(fixture.block, context);
 
     expect(verdict.classification).toBe('static-only');
     expect(verdict.reason).toContain('connected-account');
@@ -396,9 +397,12 @@ describe('deduplication', () => {
 
   test('the same code asking for public data stays runnable', () => {
     const block = FIXTURES.find(item => item.rule === 'account-task')?.block;
+
+    if (block === undefined) throw new Error('no account-task fixture');
+
     const publicData = {
-      ...block!,
-      code: block!.code.replace('Summarize my emails from today', 'Who is pg on Hacker News?'),
+      ...block,
+      code: block.code.replace('Summarize my emails from today', 'Who is pg on Hacker News?'),
     };
 
     expect(classify(publicData, context).classification).toBe('runnable-no-auth');

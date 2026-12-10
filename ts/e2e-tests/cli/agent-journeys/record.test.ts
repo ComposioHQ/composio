@@ -370,7 +370,7 @@ describe('journey recording', () => {
         transcriptDirectory,
       }).then(
         () => null,
-        cause => cause as Error
+        cause => (cause instanceof Error ? cause : null)
       );
 
       expect(error).toBeInstanceOf(Error);

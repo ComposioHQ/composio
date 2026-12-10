@@ -47,7 +47,7 @@ export interface CaptureProxyOptions {
   /** Credential headers to set on the forwarded request, replacing whatever arrived. */
   readonly credentialHeaders: Readonly<Record<string, string>>;
   /** Rewrites a JSON request body before it is forwarded (a recorded model override). */
-  readonly rewrite?: (path: string, body: unknown) => unknown;
+  readonly rewrite?: (path: string, body: Schema.Json) => Schema.Json;
   /** Rewrites the path and query before forwarding, for a model or user ID carried in the URL. */
   readonly rewriteUrl?: (pathAndQuery: string) => string;
 }
@@ -74,12 +74,12 @@ const HOP_HEADERS = new Set([
   ...CREDENTIAL_HEADERS,
 ]);
 
-const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
-const jsonOrNull = (text: string): unknown =>
+const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+const jsonOrNull = (text: string): Schema.Json =>
   text === '' ? null : Option.getOrNull(parseJson(text));
 
 /** `value` with every string equal to `from` replaced by `to`, at any depth. */
-export const substituteValue = (value: unknown, from: string, to: string): unknown => {
+export const substituteValue = (value: Schema.Json, from: string, to: string): Schema.Json => {
   if (typeof value === 'string') return value === from ? to : value;
 
   if (Array.isArray(value)) return value.map(item => substituteValue(item, from, to));

@@ -117,12 +117,18 @@ export const RunRecord = z.object({
 });
 export type RunRecord = z.infer<typeof RunRecord>;
 
+/** A scrubbed run record, and its full log when the log passed the credential scanner. */
+export interface EvalOutput {
+  readonly record: RunRecord;
+  readonly log: string | null;
+}
+
 /** Keep a scrubbed verdict even when the optional full log cannot pass the scanner. */
 export const prepareEvalOutput = (
   run: RunRecord,
   details: object | undefined,
   options: { readonly proxyToken: string; readonly apiKey: string }
-): { readonly record: RunRecord; readonly log: string | null } => {
+): EvalOutput => {
   const scanOptions = {
     credentials: [
       ...credentialsFromEnv(process.env),

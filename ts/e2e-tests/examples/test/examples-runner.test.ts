@@ -4,7 +4,7 @@
  * https origin only) and the behavioral assertions over captured exchanges.
  */
 import { describe, expect, test } from 'bun:test';
-import { Effect, Result } from 'effect';
+import { Effect, Result, type Schema } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import {
   type Evidence,
@@ -13,7 +13,7 @@ import {
   transcriptOf,
   unsupportedFigures,
 } from '../src/assertions';
-import { type CapturedExchange, startCaptureProxy } from '../src/proxy';
+import { type CaptureProxyOptions, type CapturedExchange, startCaptureProxy } from '../src/proxy';
 
 const PLACEHOLDER = 'first-task-placeholder-credential';
 const REAL_KEY = 'ak_fixture_0123456789abcdef';
@@ -31,9 +31,12 @@ const send = (url: string, init: RequestInit) =>
     return { status: response.status, text: await response.text() };
   });
 
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const throughProxy = (options: {
   readonly reply: () => Response;
-  readonly rewrite?: (path: string, body: unknown) => unknown;
+  readonly rewrite?: CaptureProxyOptions['rewrite'];
 }) =>
   Effect.gen(function* () {
     const seen: Array<Forwarded & { readonly body: string }> = [];
@@ -107,10 +110,8 @@ describe('capture proxy', () => {
     const { seen, exchanges } = await run(
       throughProxy({
         reply: ok,
-        rewrite: (_path, body) => ({
-          ...(body as Record<string, unknown>),
-          model: 'fallback-model',
-        }),
+        rewrite: (_path, body) =>
+          isJsonObject(body) ? { ...body, model: 'fallback-model' } : body,
       })
     );
 
@@ -186,7 +187,7 @@ const executed = exchange({
 });
 
 const failedIds = (checks: ReadonlyArray<{ readonly id: string; readonly passed: boolean }>) =>
-  checks.filter(item => !item.passed).map(item => item.id);
+  checks.flatMap(item => (item.passed ? [] : [item.id]));
 
 describe('Hacker News profile assertion', () => {
   const evidence: Evidence = {

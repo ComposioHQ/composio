@@ -52,11 +52,16 @@ export const typescriptPackages = (code: string): ReadonlyArray<string> => {
   return [...names].sort();
 };
 
+/** The PyPI distribution that provides a Python import name. */
+interface DistributionByModule {
+  readonly [module: string]: string;
+}
+
 /**
  * PyPI distributions whose import name differs from the distribution name. Anything else
  * installs under its top-level module name with underscores as hyphens.
  */
-const PYTHON_DISTRIBUTIONS: Readonly<Record<string, string>> = {
+const PYTHON_DISTRIBUTIONS: DistributionByModule = {
   agents: 'openai-agents',
   dotenv: 'python-dotenv',
   yaml: 'pyyaml',

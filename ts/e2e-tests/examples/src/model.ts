@@ -159,7 +159,12 @@ export interface Entry {
   readonly code: string;
 }
 
-const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
+/** Canonical fence language for an alias a docs author may write. */
+interface LanguageByAlias {
+  readonly [alias: string]: string;
+}
+
+const LANGUAGE_ALIASES: LanguageByAlias = {
   ts: 'typescript',
   mts: 'typescript',
   js: 'javascript',

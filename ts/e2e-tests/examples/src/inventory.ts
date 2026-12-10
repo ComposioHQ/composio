@@ -359,20 +359,30 @@ const DocsOutput = Schema.Struct({
   generatedOperations: Schema.Number,
 });
 
-const docsGroup = (path: string): SourceGroup =>
-  path.startsWith('docs/content/changelog/')
-    ? 'docs-changelog'
-    : path.startsWith('docs/lib/llm-guardrails/')
-      ? 'docs-llm-text'
-      : path.startsWith('docs/content/reference/')
-        ? 'docs-reference'
-        : path.startsWith('docs/content/docs/cli/') ||
-            path.startsWith('docs/content/docs/agent-setup') ||
-            path === 'docs/content/docs/agent-plugins.mdx'
-          ? 'docs-cli-setup'
-          : 'docs-guides';
+const docsGroup = (path: string): SourceGroup => {
+  if (path.startsWith('docs/content/changelog/')) return 'docs-changelog';
 
-const EXTENSION_LANGUAGES: Readonly<Record<string, string>> = {
+  if (path.startsWith('docs/lib/llm-guardrails/')) return 'docs-llm-text';
+
+  if (path.startsWith('docs/content/reference/')) return 'docs-reference';
+
+  if (
+    path.startsWith('docs/content/docs/cli/') ||
+    path.startsWith('docs/content/docs/agent-setup') ||
+    path === 'docs/content/docs/agent-plugins.mdx'
+  ) {
+    return 'docs-cli-setup';
+  }
+
+  return 'docs-guides';
+};
+
+/** Fence language for a file extension. */
+interface LanguageByExtension {
+  readonly [extension: string]: string;
+}
+
+const EXTENSION_LANGUAGES: LanguageByExtension = {
   ts: 'typescript',
   tsx: 'tsx',
   js: 'javascript',
@@ -654,12 +664,9 @@ const PRECEDENCE: ReadonlyArray<Classification> = [
 
 /** Existing repository checks a block falls under. They are named here, not re-run. */
 const attributedChecks = (block: Block): Array<string> => {
-  const family =
-    block.language === 'python'
-      ? 'python'
-      : ['typescript', 'javascript', 'tsx'].includes(block.language)
-        ? 'typescript'
-        : block.language;
+  const family = ['typescript', 'javascript', 'tsx'].includes(block.language)
+    ? 'typescript'
+    : block.language;
 
   if (block.group === 'program-typescript') return ['repo:typecheck:examples'];
 
@@ -975,12 +982,10 @@ export const buildInventory = (
     manifest: {
       entries: manifest.length,
       byTier: tally(manifest, entry => entry.tier),
-      missingFiles: manifest
-        .filter(entry => !programFiles.has(entry.file))
-        .map(entry => entry.file),
-      entrypointsWithoutEntry: programBlocks
-        .filter(block => block.manifest === null && block.importedBy === null)
-        .map(block => block.path),
+      missingFiles: manifest.flatMap(entry => (programFiles.has(entry.file) ? [] : [entry.file])),
+      entrypointsWithoutEntry: programBlocks.flatMap(block =>
+        block.manifest === null && block.importedBy === null ? [block.path] : []
+      ),
       importedModules: programBlocks.filter(
         block => block.manifest === null && block.importedBy !== null
       ).length,

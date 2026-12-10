@@ -244,7 +244,12 @@ describe('runnable snippets nothing executes', () => {
         detail: 'unassigned: no behavioral assertion is assigned in src/examples/plan.ts',
       },
     ]);
-    expect(describeProblem(problems[0]!)).toContain('runnable and nothing executes it');
+
+    const [problem] = problems;
+
+    if (problem === undefined) throw new Error('expected one not-covered problem');
+
+    expect(describeProblem(problem)).toContain('runnable and nothing executes it');
   });
 
   test('do not fail an ordinary check and do fail a strict one', () => {
