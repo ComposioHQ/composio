@@ -18,16 +18,16 @@ const isRejectedUserApiKey = (value: unknown): boolean =>
  */
 export const isUnauthorized = (value: unknown): boolean => findApiError(value)?.status === 401;
 
+/** `value` as one shell word: unchanged when it is plainly safe, else single-quoted. */
+const shellWord = (value: string) =>
+  /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+
 /**
  * The env vars that make `composio login` target the backend at `baseURL` and its Dashboard at
  * `webURL`, as a command prefix. `COMPOSIO_WEB_URL` is named only when `webURL` is not the
  * Dashboard the other variables already select, so the new login session opens where it can
  * be completed.
  */
-/** `value` as one shell word: unchanged when it is plainly safe, else single-quoted. */
-const shellWord = (value: string) =>
-  /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-
 const loginTargetPrefix = (baseURL: string, webURL: string) => {
   const base = withoutTrailingSlashes(baseURL);
   const [backendVar, impliedWebURL] =
