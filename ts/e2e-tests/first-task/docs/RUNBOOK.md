@@ -292,13 +292,13 @@ missed funnel step means first, see [How to reason about a failure](../README.md
 
 A batch directory holds everything about one run.
 
-| File                       | Contents                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rows.jsonl`               | One JSON row per planned variant.                                                                                         |
-| `matrix.md`                | The report: counts, what was real, one table per case, the funnel, costs, defects, observations, and one section per row. |
-| `traces/<rowId>.json`      | The full record of one executed row.                                                                                      |
-| `preflight.json`           | The preflight of a live or record batch.                                                                                  |
-| `failed-evidence/<rowId>/` | The recording of a record-mode variant that did not qualify as a bundle.                                                  |
+| File                       | Contents                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rows.jsonl`               | One JSON row per planned variant.                                                                                                                                                          |
+| `matrix.md`                | The report: counts, a summary by case with each failure's funnel step and next step, what was real, one table per case, the funnel, defects, observations, costs, and one section per row. |
+| `traces/<rowId>.json`      | The full record of one executed row.                                                                                                                                                       |
+| `preflight.json`           | The preflight of a live or record batch.                                                                                                                                                   |
+| `failed-evidence/<rowId>/` | The recording of a record-mode variant that did not qualify as a bundle.                                                                                                                   |
 
 To go from a variant in `matrix.md` to what happened, follow these steps.
 

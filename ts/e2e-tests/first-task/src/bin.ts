@@ -75,11 +75,12 @@ import {
   type PreflightReport,
 } from './preflight';
 import { countRows, writeReport } from './report/index';
+import { describeFailure, failureOf, nextStepOf } from './report/next-step';
 import { appendRow, latestRows, mergeRows, readRows, sortRows } from './rows';
 import { budgetFromConfig, runBatch, spendOf } from './run/batch';
 import { caseSourceHashOf, runCaseById, runPlannedVariant, RUN_CASES } from './run/variants';
 import { batchIdOf, rowContextOf, type BatchContext } from './run/context';
-import { activationNote, defectGroups, firstFailureOf, renderDefects } from './run/defects';
+import { activationNote, defectGroups, renderDefects } from './run/defects';
 import {
   findingsReport,
   MUTATION_TESTS,
@@ -322,23 +323,6 @@ const plan = Command.make(
     if (cycle.length > 0) yield* exitWith(1);
   })
 ).pipe(Command.withDescription('Print the matrix and its cost estimate, per trial count'));
-
-const failureOf = (row: Row) => {
-  const funnel = Object.entries(row.funnel).find(([, passed]) => passed === false)?.[0];
-  const failure = firstFailureOf(row);
-  return {
-    step: funnel ?? null,
-    turn: failure.turn,
-    check: failure.operation === 'no-graded-turn' ? null : failure.operation,
-  };
-};
-
-const describeFailure = (row: Row): string => {
-  const { step, turn, check } = failureOf(row);
-  return [step, turn === null ? null : `turn ${turn}`, check]
-    .filter(part => part !== null)
-    .join(' / ');
-};
 
 const hostOption = (row: Pick<Row, 'surface'>): string =>
   row.surface.kind === 'host' ? ' --allow-host-variants' : '';
@@ -604,6 +588,7 @@ const runPlan = (
         judgeCost: Number(row.artifacts.judgeCostUsd ?? '0'),
         recording: row.artifacts.recording ?? null,
         ...(row.status === 'failed' ? { failure: failureOf(row) } : {}),
+        ...(row.status === 'passed' ? {} : { next: nextStepOf(row) }),
         ...(!evaluation && (row.status === 'stale' || row.blocked?.reason === 'no-recording')
           ? { refresh: refreshCommandOf(row) }
           : {}),

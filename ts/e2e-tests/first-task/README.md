@@ -19,7 +19,8 @@ bun run eval
 
 stderr prints one line per variant as it finishes. A failed line names the first funnel step
 it missed, the turn, and the check that decided it. stdout gets a JSON summary, and the report is
-`results/eval/<batch>/matrix.md`.
+`results/eval/<batch>/matrix.md`. Its "By case" section shows which variants passed and where
+each failure stopped.
 
 Widen one thing at a time from there.
 
@@ -160,8 +161,9 @@ of one case sit in the same table.
 ## How to reason about a failure
 
 Read a row's status first. Only a `failed` row says something about the product. For a failed
-row, find the first funnel step it missed. The progress line of `eval` and `run` names it, and so
-does the row's section in `matrix.md`.
+row, find the first funnel step it missed. The progress line of `eval` and `run` names it. The
+"By case" section at the top of `matrix.md` lists it for every failed variant, with where to look
+next, and the JSON summary gives the same hint in each row's `next` field.
 
 | The row says                         | What happened                                                                                                                                                                 | Where to look next                                                                                                                           |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |

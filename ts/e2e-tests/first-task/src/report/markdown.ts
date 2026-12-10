@@ -7,6 +7,7 @@ import type { Row, Surface } from '../domain';
 import { regradedOf } from '../regraded';
 import { observationCaseIds, sharedTaskCaseIds, surfaceKey } from '../plan';
 import { activationNote, defectGroups } from '../run/defects';
+import { failureOf, nextStepOf } from './next-step';
 import {
   bySurface,
   caseCosts,
@@ -288,6 +289,116 @@ const dependenciesSection = (rows: ReadonlyArray<Row>): string => {
         statement[tally.real],
       ])
     ),
+  ].join('\n');
+};
+
+const ROLE_TITLES: Readonly<Record<string, string>> = {
+  dev: 'shared task',
+  'held-out': 'held-out',
+  diagnostic: 'diagnostic',
+};
+
+const stepTitle = (key: string | null): string =>
+  key === null ? 'no funnel step' : (FUNNEL_STEPS.find(step => step.key === key)?.title ?? key);
+
+/**
+ * One block per case, readable without the matrix: which variants passed, where each failure
+ * stopped and what to look at next, and how many rows never ran and why.
+ */
+const byCaseSection = (
+  rows: ReadonlyArray<Row>,
+  config: FirstTaskConfig,
+  observation: ReadonlySet<string>
+): string => {
+  const blocks = unique(rows.map(row => row.case.id)).map(caseId => {
+    const ofCase = rows.filter(row => row.case.id === caseId);
+    const trials = (row: Row): number =>
+      ofCase.filter(
+        other =>
+          surfaceKey(other.surface) === surfaceKey(row.surface) &&
+          other.model?.label === row.model?.label
+      ).length;
+    const variantOf = (row: Row): string =>
+      surfaceTitle(config, row.surface) +
+      ' / ' +
+      (row.model?.label ?? '(no model)') +
+      (trials(row) > 1 ? ' t' + row.trial : '');
+    const details = (row: Row): string => link(variantOf(row), '#' + rowAnchor(row.rowId));
+    const withOutcome = (wanted: string): ReadonlyArray<Row> =>
+      ofCase.filter(row => outcomeOf(row, observation) === wanted);
+    const passed = withOutcome('passed');
+    const failed = withOutcome('failed');
+    const observed = withOutcome('observed');
+    const graded = passed.length + failed.length;
+    const notRan = (['blocked', 'stale', 'excluded', 'not-run'] as const).flatMap(status => {
+      const ofStatus = withOutcome(status);
+      if (ofStatus.length === 0) return [];
+      const reasons = [
+        ...ofStatus
+          .reduce((tally, row) => {
+            const reason = row.blocked?.reason;
+            return reason === undefined ? tally : tally.set(reason, (tally.get(reason) ?? 0) + 1);
+          }, new Map<string, number>())
+          .entries(),
+      ]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([reason, count]) => code(reason) + ' ' + count);
+      return [
+        '- ' +
+          status +
+          ' ' +
+          ofStatus.length +
+          (reasons.length === 0 ? '' : ' (' + reasons.join(', ') + ')') +
+          '. ' +
+          (nextStepOf(ofStatus[0]!) ?? ''),
+      ];
+    });
+    return [
+      '### ' +
+        code(caseId) +
+        ' (' +
+        (ROLE_TITLES[ofCase[0]?.case.split ?? ''] ?? ofCase[0]?.case.split ?? '') +
+        ')',
+      '',
+      graded === 0
+        ? 'No row was graded.'
+        : passed.length + ' of ' + graded + ' graded rows passed.',
+      ...(passed.length === 0 ? [] : ['', 'Passed: ' + passed.map(details).join(', ') + '.']),
+      ...(observed.length === 0
+        ? []
+        : ['', 'Observed, not graded: ' + observed.map(details).join(', ') + '.']),
+      ...(failed.length === 0
+        ? []
+        : [
+            '',
+            table(
+              ['Failed', 'First missed step', 'Where', 'Next step'],
+              failed.map(row => {
+                const failure = failureOf(row);
+                const where = [failure.turn === null ? null : 'turn ' + failure.turn, failure.check]
+                  .filter(part => part !== null)
+                  .join(', ');
+                return [
+                  details(row),
+                  stepTitle(failure.step),
+                  where === '' ? '-' : tableText(where),
+                  tableText(nextStepOf(row) ?? ''),
+                ];
+              })
+            ),
+          ]),
+      ...(notRan.length === 0 ? [] : ['', 'Did not run:', '', ...notRan]),
+    ].join('\n');
+  });
+  return [
+    '## By case',
+    '',
+    'For each case, the variants that passed, the first funnel step each failure missed and ' +
+      'where to look next, and the rows that did not run. A variant is a case on one surface ' +
+      'with one model. The matrix below shows every trial turn by turn, and cost comes after ' +
+      'the defects.',
+    '',
+    blocks.length === 0 ? 'No rows.' : blocks.join('\n\n'),
   ].join('\n');
 };
 
@@ -910,16 +1021,17 @@ export const renderMarkdown = (
     [
       header(rows, title),
       countsSection(rows, planned, observation),
+      byCaseSection(rows, config, observation),
       dependenciesSection(rows),
       matrixSection(rows, config, observation),
       funnelSection(rows, surfaces, observation),
-      costSection(rows, config, observation),
-      surfaceSection(surfaces, config.budget.currency),
       trialsSection(rows, observation),
       defectsSection(rows, config),
       observationsSection(rows, observation),
       blockedSection(rows),
       otherSection(rows),
+      costSection(rows, config, observation),
+      surfaceSection(surfaces, config.budget.currency),
       ['## Rows', '', ...(rows.length === 0 ? ['No rows.'] : [])].join('\n').trimEnd(),
       ...rows.map(row => appendixEntry(row, config, observation)),
     ].join('\n\n') + '\n'

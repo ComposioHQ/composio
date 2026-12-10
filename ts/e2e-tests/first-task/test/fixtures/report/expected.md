@@ -14,6 +14,47 @@
 
 Planned 14 = passed 4 + failed 2 + observed 1 + excluded 1 + blocked 3 + stale 1 + not run 2. Executed 6 = passed 4 + failed 2. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
+## By case
+
+For each case, the variants that passed, the first funnel step each failure missed and where to look next, and the rows that did not run. A variant is a case on one surface with one model. The matrix below shows every trial turn by turn, and cost comes after the defects.
+
+### `example-gmail-auth` (diagnostic)
+
+No row was graded.
+
+Did not run:
+
+- excluded 1. Nothing. The plan excludes this variant on purpose.
+
+### `first-run-without-login` (diagnostic)
+
+No row was graded.
+
+Observed, not graded: [Claude Code (plugin) / haiku-5.5](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1).
+
+### `hn-research` (shared task)
+
+3 of 5 graded rows passed.
+
+Passed: [SDK typescript / haiku-5.5 t1](#row-hn-research__staging__sdk-typescript__haiku-5.5__t1), [SDK typescript / haiku-5.5 t3](#row-hn-research__staging__sdk-typescript__haiku-5.5__t3), [SDK python-sync / sonnet-5.5](#row-hn-research__staging__sdk-python-sync__sonnet-5.5__t1).
+
+| Failed | First missed step | Where | Next step |
+| --- | --- | --- | --- |
+| [SDK typescript / haiku-5.5 t2](#row-hn-research__staging__sdk-typescript__haiku-5.5__t2) | Grounded answer | turn 2, grounded-answer | Check the model or the prompt. Read the failed check's evidence and the trace. |
+| [Claude Code (plugin) / haiku-5.5](#row-hn-research__staging__host-claude-plugin__haiku-5.5__t1) | First discovery | turn 1, discovery | Check tool search, and what the session tells the model. |
+
+Did not run:
+
+- blocked 3 (`model-ambiguous` 1, `model-not-listed` 1, `provider-timeout` 1). Fix the precondition the reason names, then rerun the row.
+- stale 1. Refresh the bundle, or regrade it after a grader-only change.
+- not-run 2. Rerun the row. A runner failure is a defect in the suite.
+
+### `seed-hn-8863` (diagnostic)
+
+1 of 1 graded rows passed.
+
+Passed: [SDK python-async / (no model)](#row-seed-hn-8863__staging__sdk-python-async__no-model__t1).
+
 ## What was real
 
 | Dependency | Executed rows by kind | In this batch |
@@ -93,45 +134,6 @@ Surfaces with no executed row are left out, and so are observed rows.
 | sdk-python-sync | 1 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
 | sdk-python-async | 1 | 1/1 | 0/0 | 1/1 | 1/1 | 0/0 |
 
-## Cost per successful task
-
-The primary measure, per case: the cost of every executed row of the case, failures included, divided by its passed rows. The judge is included: each figure is subject cost plus judge cost, shown apart. A row that ran with no model has a subject cost of zero (basis `no-model`). The figure is undefined when no row passed and unknown while a row has no cost. The shared task comes first. Rows that spent money and were never graded (blocked after they had started, or observation-only) are in no figure here and are listed at the end.
-
-### By case and surface
-
-| Case | Surface | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
-| --- | --- | --- | --- | --- | --- | --- |
-| `seed-hn-8863` | sdk-python-async | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
-| `hn-research` | sdk-typescript | 3 | 2 | USD 0.0199 | USD 0.0020 | USD 0.0110 |
-| `hn-research` | sdk-python-sync | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
-| `hn-research` | host-claude-plugin | 1 | 0 | USD 0.0331 | USD 0.0000 | undefined (no row passed) |
-
-### By case and model
-
-| Case | Model | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
-| --- | --- | --- | --- | --- | --- | --- |
-| `seed-hn-8863` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
-| `hn-research` | haiku-5.5 | 4 | 2 | USD 0.0530 | USD 0.0020 | USD 0.0275 |
-| `hn-research` | sonnet-5.5 | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
-
-### Spend of rows that were never graded
-
-| Row | Outcome | Subject cost | Judge cost |
-| --- | --- | --- | --- |
-| [`first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1`](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1) | observed | USD 0.0029 | USD 0.0000 |
-| [`hn-research__staging__host-agy-skills__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-skills__gemini-4-neon__t1) | blocked (`provider-timeout`) | USD 0.0123 | USD 0.0000 |
-
-## Per surface
-
-Cost is what the subject model and the judge cost together. Cost per successful task is the cost of every executed row of the surface, failures included, divided by its passed rows; here it pools every case, and the next section splits it by case. It is undefined when none passed and unknown while a row has no cost; a missing cost is never counted as zero, and a row that ran with no model costs nothing. Time is from the first user message to the first passing answer, over passes that needed no recovery. Surfaces with no executed row are left out.
-
-| Surface | Executed | Passed | First attempt | After recovery | Failed | Cost | Cost per successful task | First-attempt time to correct answer | Tool output (median) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| host-claude-plugin | 1 | 0 | 0 | 0 | 1 | USD 0.0331 | undefined (no row passed) | n/a | 9300 B |
-| sdk-typescript | 3 | 2 | 1 | 1 | 1 | USD 0.0219 | USD 0.0110 | 8.2 s (median of 1) | 20480 B |
-| sdk-python-sync | 1 | 1 | 1 | 0 | 0 | unknown | unknown (1 row without a cost) | 7.4 s (median of 1) | 17900 B |
-| sdk-python-async | 1 | 1 | 1 | 0 | 0 | USD 0.0000 | USD 0.0000 | 0.5 s (median of 1) | 716 B |
-
 ## Repeated trials
 
 n is the number of executed trials of a variant. "At least one" (pass@n) asks whether the variant can pass at all; "every trial" (pass^n) asks whether it can be relied on. The interval is the 95% Wilson interval for the pass rate. A variant with n=1 supports no reliability claim.
@@ -189,6 +191,45 @@ Rows of observation-only cases: they record what a surface does today. Their che
 | [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1) | not-run | the runner itself failed on this variant: Error: scripted defect |
 
 Runner failures: 1 row was not run because the suite itself failed on the variant, which is a harness defect and not a result: [`hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1).
+
+## Cost per successful task
+
+The primary measure, per case: the cost of every executed row of the case, failures included, divided by its passed rows. The judge is included: each figure is subject cost plus judge cost, shown apart. A row that ran with no model has a subject cost of zero (basis `no-model`). The figure is undefined when no row passed and unknown while a row has no cost. The shared task comes first. Rows that spent money and were never graded (blocked after they had started, or observation-only) are in no figure here and are listed at the end.
+
+### By case and surface
+
+| Case | Surface | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
+| --- | --- | --- | --- | --- | --- | --- |
+| `seed-hn-8863` | sdk-python-async | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `hn-research` | sdk-typescript | 3 | 2 | USD 0.0199 | USD 0.0020 | USD 0.0110 |
+| `hn-research` | sdk-python-sync | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `hn-research` | host-claude-plugin | 1 | 0 | USD 0.0331 | USD 0.0000 | undefined (no row passed) |
+
+### By case and model
+
+| Case | Model | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
+| --- | --- | --- | --- | --- | --- | --- |
+| `seed-hn-8863` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `hn-research` | haiku-5.5 | 4 | 2 | USD 0.0530 | USD 0.0020 | USD 0.0275 |
+| `hn-research` | sonnet-5.5 | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+
+### Spend of rows that were never graded
+
+| Row | Outcome | Subject cost | Judge cost |
+| --- | --- | --- | --- |
+| [`first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1`](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1) | observed | USD 0.0029 | USD 0.0000 |
+| [`hn-research__staging__host-agy-skills__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-skills__gemini-4-neon__t1) | blocked (`provider-timeout`) | USD 0.0123 | USD 0.0000 |
+
+## Per surface
+
+Cost is what the subject model and the judge cost together. Cost per successful task is the cost of every executed row of the surface, failures included, divided by its passed rows; here it pools every case, and the next section splits it by case. It is undefined when none passed and unknown while a row has no cost; a missing cost is never counted as zero, and a row that ran with no model costs nothing. Time is from the first user message to the first passing answer, over passes that needed no recovery. Surfaces with no executed row are left out.
+
+| Surface | Executed | Passed | First attempt | After recovery | Failed | Cost | Cost per successful task | First-attempt time to correct answer | Tool output (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| host-claude-plugin | 1 | 0 | 0 | 0 | 1 | USD 0.0331 | undefined (no row passed) | n/a | 9300 B |
+| sdk-typescript | 3 | 2 | 1 | 1 | 1 | USD 0.0219 | USD 0.0110 | 8.2 s (median of 1) | 20480 B |
+| sdk-python-sync | 1 | 1 | 1 | 0 | 0 | unknown | unknown (1 row without a cost) | 7.4 s (median of 1) | 17900 B |
+| sdk-python-async | 1 | 1 | 1 | 0 | 0 | USD 0.0000 | USD 0.0000 | 0.5 s (median of 1) | 716 B |
 
 ## Rows
 
