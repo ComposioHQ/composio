@@ -22,9 +22,9 @@ name: Agent Substrate
 
 on:
   push:
-    branches: [master, next]
+    branches: [main, master, next]
   pull_request:
-    branches: [master, next]
+    branches: [main, master, next]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -52,11 +52,24 @@ jobs:
       - name: Test anti-slop rules and enforcement
         run: pnpm test:antislop
 
+      - name: Test TypeScript readability enforcement
+        run: pnpm test:readability
+
       - name: Typecheck Effect lint rules
         run: pnpm typecheck:effect-rules
 
       - name: Reject new anti-slop findings
         run: pnpm lint:antislop
+
+      - name: Check TypeScript readability
+        if: github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}"; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          pnpm lint:readability "$BASE_SHA"
 
   validate:
     name: Validate agent guidance

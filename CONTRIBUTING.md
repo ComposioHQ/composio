@@ -188,10 +188,34 @@ Using an agent doesn't change your responsibility: [read the code you submit](#r
 - Add focused tests for new behavior and bug fixes.
 - Use Oxlint and Prettier through the repository scripts.
 
+Run `pnpm lint:readability` to check your TypeScript changes against `HEAD`.
+The root `pnpm lint` command also runs this check.
+Stage new files so the check can see them. To check committed changes, pass
+the base ref, for example `pnpm lint:readability origin/next`. CI uses the
+pull request base or the previous push revision.
+
+The check runs Prettier on changed files. It uses the same Oxlint rules on both
+revisions and reports new readability findings. Leave a blank line around control flow,
+function declarations, and local function definitions. Group adjacent imports
+and short local constants. Prefer simple conditionals, type-only imports,
+and narrowing over assertions. If an assertion is necessary, put a
+`SAFETY:` comment immediately above it and state the invariant that makes
+it safe. The CLI also checks Effect-specific branching and tagged errors.
+See the [TypeScript readability rules](.oxlintrc.readability.json) and the
+[plugins repository change](https://github.com/ComposioHQ/plugins/pull/6).
+
+To fix spacing, run
+`pnpm exec oxlint -c .oxlintrc.readability.json --fix path/to/file.ts`,
+then `pnpm exec prettier --write path/to/file.ts`. Review the diff before
+staging it.
+
 ### Python
 
 - Follow the existing layout under `python/`.
 - Use Ruff formatting and linting through the Python make targets.
+- Use `make fmt` from `python/` to sort imports and format code. `make chk`
+  checks the format, blank lines, redundant control flow and collection
+  operations, and rule-specific `noqa` comments.
 - Keep provider-specific changes inside the relevant `python/providers/*` package.
 - Add pytest coverage for behavior changes.
 
@@ -211,7 +235,7 @@ pnpm test:antislop          # rule fixtures and enforcement tests
 pnpm lint:antislop:scan     # inspect all findings, including existing ones
 ```
 
-These checks also run through `pnpm lint` and the **Anti-slop (TypeScript, Python, YAML)** CI job on every push and pull request to `next` or `master`. They supplement Oxlint and Ruff. They flag specific patterns; they cannot determine whether code was written by AI.
+These checks also run through `pnpm lint` and the **Anti-slop (TypeScript, Python, YAML)** CI job on every push and pull request to `next`, `main`, or `master`. They supplement Oxlint and Ruff. They flag specific patterns; they cannot determine whether code was written by AI.
 
 The rules in [`.ast-grep/rules`](.ast-grep/rules) cover handwritten TypeScript SDK and CLI packages, Python SDK and providers, maintenance scripts, GitHub workflows, and composite actions. TypeScript uses the TSX parser to cover `.ts`, `.tsx`, `.mts`, and `.cts` with the same rules. Generated code, dependencies, build output, and test files are excluded. Python examples are covered; TypeScript examples and the docs site are outside this check's scope.
 

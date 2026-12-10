@@ -14,6 +14,7 @@ on:
       - 'toolchain-versions.json'
       - 'python/pyproject.toml'
       - 'python/config/coverage-json-schema.toml'
+      - 'python/config/ruff.toml'
       - 'uv.lock'
       - 'python/requirements*.txt'
       # The MIME tables and cases both SDKs test against.
@@ -31,6 +32,7 @@ on:
       - 'toolchain-versions.json'
       - 'python/pyproject.toml'
       - 'python/config/coverage-json-schema.toml'
+      - 'python/config/ruff.toml'
       - 'uv.lock'
       - 'python/requirements*.txt'
       # The MIME tables and cases both SDKs test against.

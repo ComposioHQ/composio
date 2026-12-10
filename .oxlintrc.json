@@ -22,6 +22,7 @@
     // The docs site has its own Bun dependency tree and nested oxlint config.
     "docs/**",
     "ts/vendor/**",
+    "tools/oxlint/vendor/**",
     "ts/packages/core/generated/**",
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",

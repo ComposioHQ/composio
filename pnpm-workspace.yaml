@@ -133,6 +133,13 @@ minimumReleaseAgeExclude:
   # version only. Remove after 2026-12-03 18:50 UTC, once it clears the cutoff.
   - knotkit@0.1.0
 
+packageExtensions:
+  # Stylistic uses Oxlint's rule context. eslint-utils uses ESLint only in its types.
+  '@eslint-community/eslint-utils@4.10.1':
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+
 peerDependencyRules:
   allowedVersions:
     typescript: '^6.0.0 || ^7.0.0'
