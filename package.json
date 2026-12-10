@@ -85,6 +85,7 @@
     "typecheck:sdk-release": "bun node_modules/typescript/bin/tsc -p tsconfig.sdk-release.json",
     "check:docs-reference": "bun scripts/docs-reference-check/main.ts",
     "test:docs-reference-check": "bun test test/docs-reference-check.test.ts",
+    "test:ci-scopes": "bun test test/ci-scopes.test.ts",
     "typecheck:docs-reference-check": "bun node_modules/typescript/bin/tsc -p tsconfig.docs-reference-check.json",
     "test:schema:coverage": "pnpm test:schema:corpus && pnpm --filter @composio/json-schema-to-zod test:schema:coverage && pnpm --filter @composio/json-schema-to-effect-schema test:schema:coverage && pnpm --filter @composio/core test:schema:coverage"
   },

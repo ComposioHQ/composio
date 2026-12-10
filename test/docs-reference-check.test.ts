@@ -651,7 +651,7 @@ describe('the SDK reference drift workflow', () => {
         await writeFile(join(repo, path), text);
       };
 
-      const decide = async (path: string, eventName: 'pull_request' | 'push' = 'pull_request') => {
+      const decide = async (path: string) => {
         git('checkout', '-q', '-B', 'base', 'main');
         git('checkout', '-q', '-B', 'pr');
         await write(path, String(Math.random()));
@@ -661,17 +661,11 @@ describe('the SDK reference drift workflow', () => {
         const output = `${repo}.output`;
 
         await writeFile(output, '');
-        // The workflow fetches the base from origin; here the base commit is already local.
-        const script = run.replace(/git fetch --no-tags --depth=1 origin "\$BASE_SHA"/, 'true');
-        const result = Bun.spawnSync(['bash', '-c', script], {
+        // The workflow sets BASE_SHA from the PR base or the push's previous head, so both
+        // events reach the step the same way. The base commit is local, so nothing is fetched.
+        const result = Bun.spawnSync(['bash', '-c', run], {
           cwd: repo,
-          env: {
-            ...process.env,
-            EVENT_NAME: eventName,
-            PR_BASE_SHA: eventName === 'pull_request' ? base : '',
-            PUSH_BEFORE_SHA: eventName === 'push' ? base : '',
-            GITHUB_OUTPUT: output,
-          },
+          env: { ...process.env, BASE_SHA: base, GITHUB_OUTPUT: output },
         });
 
         expect(result.exitCode).toBe(0);
@@ -684,6 +678,12 @@ describe('the SDK reference drift workflow', () => {
         git('config', 'user.name', 'test');
         git('config', 'commit.gpgsign', 'false');
         await write('README.md', 'base');
+
+        // The step calls the change scope module; the base commit carries it, as next does.
+        for (const path of ['.github/scripts/ci/affected.sh', '.github/ci-scopes.json']) {
+          await write(path, await Bun.file(`${REPO}/${path}`).text());
+        }
+
         git('add', '-A');
         git('commit', '-q', '-m', 'base');
         expect(await decide('ts/packages/core/src/models/Tools.ts')).toBe('affected=true');
@@ -695,8 +695,9 @@ describe('the SDK reference drift workflow', () => {
         expect(await decide('docs/content/docs/quickstart.mdx')).toBe('affected=false');
         // Only the root manifest is an input, not every package.json.
         expect(await decide('ts/packages/cli/package.json')).toBe('affected=false');
-        expect(await decide('ts/packages/core/src/models/Tools.ts', 'push')).toBe('affected=true');
-        expect(await decide('ts/packages/cli/src/index.ts', 'push')).toBe('affected=false');
+        // A push passes its previous head as BASE_SHA and gets the same answers.
+        expect(await decide('ts/packages/core/src/models/Tools.ts')).toBe('affected=true');
+        expect(await decide('ts/packages/cli/src/index.ts')).toBe('affected=false');
       } finally {
         await rm(`${repo}.output`, { force: true });
         await rm(repo, { recursive: true, force: true });
