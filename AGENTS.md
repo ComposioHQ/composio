@@ -109,7 +109,7 @@ make build
 - User-visible CLI changes need a changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; the stable CLI release's changelog PR files it under the version and deletes it. Use `cli-release` for CLI binaries.
 - Documentation-only and agent-guidance-only changes do not need a changeset.
 - Python release metadata lives in `python/pyproject.toml`, `python/setup.py`, and `uv.lock`.
-- Bumping generated clients is manual. Verify the package version is published before changing pins.
+- Generated client bumps are automated: `.github/workflows/client.update.yml` opens a `chore/update-composio-client` PR when a new client is published (and hourly). Bump by hand only to recover a failed run, after verifying the version is published.
 
 ## Local Guidance Files
 

@@ -119,7 +119,7 @@ Commands below run from the repository root after the pinned toolchain and depen
 The focused test for the example is the first check.
 
 ```bash
-pnpm --filter @composio/cli exec vitest run test/src/commands/connections/list/connections.list.cmd.test.ts
+(cd ts/packages/cli && bun test --isolate ./test/src/commands/connections/list/connections.list.cmd.test.ts)
 ```
 
 A new command needs a mirrored argv-level test and a registration in its group or the root tree. When a command path, registration, or help summary changes, the catalog is regenerated and committed with the change.
