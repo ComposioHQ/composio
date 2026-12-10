@@ -32,15 +32,21 @@ export const attempt = <A>(evaluate: () => A) =>
   });
 
 /**
- * The script already reported why it failed: `runScript` exits non-zero without printing or
- * annotating anything more.
+ * The script already reported why it failed: `runScript` exits with `exitCode` (1 by default)
+ * without printing or annotating anything more.
  */
-export class ReportedFailure extends Data.TaggedError('ReportedFailure')<{}> {
+export class ReportedFailure extends Data.TaggedError('ReportedFailure')<{
+  readonly exitCode?: number;
+}> {
   readonly [Runtime.errorReported] = false;
+
+  get [Runtime.errorExitCode]() {
+    return this.exitCode ?? 1;
+  }
 
   override get message() {
     return 'The script reported its failure';
   }
 }
 
-export const exitWithFailure = Effect.fail(new ReportedFailure());
+export const exitWithFailure = Effect.fail(new ReportedFailure({}));

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -44,6 +45,9 @@ const fixture = () => {
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(path.join(root, 'scripts'));
   copyFileSync(script, path.join(root, 'scripts/agent-task.ts'));
+  cpSync(new URL('../scripts/lib', import.meta.url), path.join(root, 'scripts/lib'), {
+    recursive: true,
+  });
   symlinkSync(new URL('../node_modules', import.meta.url), path.join(root, 'node_modules'), 'dir');
   writeFileSync(path.join(root, '.gitignore'), '.artifacts/\nnode_modules\n');
   writeFileSync(path.join(root, 'source.txt'), 'original');

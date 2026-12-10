@@ -107,6 +107,7 @@ const main = Effect.gen(function* () {
   const errors: string[] = [];
 
   const fail = (message: string) => errors.push(message);
+
   const readManifest = (relativePath: string) =>
     readJson(Manifest, path.join(repoRoot, relativePath));
 
@@ -114,12 +115,10 @@ const main = Effect.gen(function* () {
   const docsScripts = new Set(
     Object.keys((yield* readManifest('docs/package.json')).scripts ?? {})
   );
-
   const makefile = yield* fs.readFileString(path.join(repoRoot, 'python/Makefile'));
   const makeTargets = new Set(
     [...makefile.matchAll(/^([A-Za-z0-9_-]+):/gm)].map(match => match[1])
   );
-
   const noxfile = yield* fs.readFileString(path.join(repoRoot, 'python/noxfile.py'));
   const noxSessions = new Set(
     [...noxfile.matchAll(/^def ([A-Za-z0-9_]+)\(/gm)].map(match => match[1])
@@ -459,6 +458,7 @@ const main = Effect.gen(function* () {
 
       return files;
     });
+
   const skillFiles: string[] = [];
 
   for (const skillName of skillDirNames) {

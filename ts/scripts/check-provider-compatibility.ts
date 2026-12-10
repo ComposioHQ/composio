@@ -549,13 +549,14 @@ const writeConsumerFixture = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const externalPeers = yield* attempt(() => mergeExternalPeers(providers));
-    const dependencies: Record<string, string> = {
-      ...externalPeers,
-      typescript: (yield* readJsonFile(
-        path.join(repoRoot, 'node_modules/typescript/package.json'),
-        InstalledPackageManifestSchema
-      )).version,
-    };
+    const typescript = yield* readJsonFile(
+      path.join(repoRoot, 'node_modules/typescript/package.json'),
+      InstalledPackageManifestSchema
+    );
+    const dependencies = new Map(Object.entries(externalPeers)).set(
+      'typescript',
+      typescript.version
+    );
 
     for (const provider of providers) {
       const tarball = tarballs.get(
@@ -566,7 +567,7 @@ const writeConsumerFixture = (
 
       if (!tarball) return yield* fail(`Missing packed artifact for ${provider.name}`);
 
-      dependencies[provider.name] = `file:${tarball}`;
+      dependencies.set(provider.name, `file:${tarball}`);
     }
 
     if (lane.core.kind !== 'registry') {
@@ -578,9 +579,9 @@ const writeConsumerFixture = (
         return yield* fail('Missing packed core workspace artifact');
       }
 
-      dependencies['@composio/core'] = `file:${coreTarball}`;
+      dependencies.set('@composio/core', `file:${coreTarball}`);
     } else {
-      dependencies['@composio/core'] = lane.core.specifier;
+      dependencies.set('@composio/core', lane.core.specifier);
     }
 
     const imports = providers.map((provider, index) => ({
@@ -592,7 +593,7 @@ const writeConsumerFixture = (
 
     yield* fs.writeFileString(
       path.join(fixtureDirectory, 'package.json'),
-      `${JSON.stringify({ private: true, type: 'module', dependencies }, null, 2)}\n`
+      `${JSON.stringify({ private: true, type: 'module', dependencies: Object.fromEntries(dependencies) }, null, 2)}\n`
     );
     yield* fs.writeFileString(
       path.join(fixtureDirectory, 'index.ts'),

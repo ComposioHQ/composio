@@ -1,4 +1,3 @@
-import { parseArgs } from 'node:util';
 import {
   Array as Arr,
   Config,
@@ -10,6 +9,7 @@ import {
   Stdio,
   Stream,
 } from 'effect';
+import { parseArgs } from '../lib/args.ts';
 import { runScript } from '../lib/runtime.ts';
 import { GitHub, PositiveInt, paginateArray } from '../lib/github.ts';
 import { JEV_MODEL, Jev, JevAnswers } from './jev.ts';
@@ -194,9 +194,9 @@ const main = Effect.gen(function* () {
   const args = yield* (yield* Stdio.Stdio).args;
   const { values } = parseArgs({
     args: Array.from(args),
-    options: { model: { type: 'string', default: JEV_MODEL }, cache: { type: 'string' } },
+    options: { model: { type: 'string' }, cache: { type: 'string' } },
   });
-  const { model, cache } = values;
+  const { model = JEV_MODEL, cache } = values;
 
   if (!/^jev-\d+\.\d+\.\d+$/.test(model)) {
     return yield* Effect.fail(new Error('Use a pinned Jev model version, for example jev-1.13.0.'));

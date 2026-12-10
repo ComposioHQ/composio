@@ -182,7 +182,6 @@ const main = Effect.gen(function* () {
     .filter(entry => entry.type === 'Directory')
     .map(entry => entry.name)
     .sort();
-
   const descriptions = new Map<string, string>();
 
   for (const name of skillNames) {
@@ -190,7 +189,6 @@ const main = Effect.gen(function* () {
   }
 
   const failures: string[] = [];
-
   // Coverage: every skill must have at least one probe so routing tracks the taxonomy.
   const covered = new Set(probes.map(probe => probe.expect));
 

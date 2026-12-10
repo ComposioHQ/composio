@@ -111,6 +111,7 @@ export class CommandFailedError extends Data.TaggedError('CommandFailedError')<{
 // Reads each reference and the sources it links up front, so the pure check can look them up.
 const checkRepoExcerpts = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+
   let count = 0;
 
   for (const file of references) {

@@ -4,6 +4,7 @@ import { Cause, Console, Effect, Layer, Option, Runtime } from 'effect';
 import { Digest } from 'effect/crypto';
 import { FetchHttpClient } from 'effect/http';
 import { annotate } from './actions';
+import { setExitCode } from './platform';
 
 /** Bun platform services, fetch, and Web Crypto digests: everything a script entry point gets. */
 export const ScriptServices = Layer.mergeAll(
@@ -23,6 +24,11 @@ export interface RunScriptOptions {
    * and `log` logs the cause at error level, like `BunRuntime.runMain`'s own reporting.
    */
   readonly print?: 'cause' | 'message' | 'log';
+  /**
+   * Whether SIGINT and SIGTERM interrupt the program, as `BunRuntime.runMain` does. Defaults to
+   * true; a script that handles signals itself turns it off.
+   */
+  readonly interruptOnSignal?: boolean;
 }
 
 export const messageOf = (error: unknown) =>
@@ -53,19 +59,24 @@ const report = <E>(cause: Cause.Cause<E>, print: RunScriptOptions['print']) => {
 export const runScript = <A, E>(
   program: Effect.Effect<A, E, ScriptServices>,
   options: RunScriptOptions = {}
-) =>
-  BunRuntime.runMain(
-    program.pipe(
-      Effect.tapError(error =>
-        options.annotate === false || !Runtime.getErrorReported(error)
-          ? Effect.void
-          : annotate('error', messageOf(error))
-      ),
-      Effect.tapCause(cause => report(cause, options.print)),
-      Effect.provide(ScriptServices)
+) => {
+  const main = program.pipe(
+    Effect.tapError(error =>
+      options.annotate === false || !Runtime.getErrorReported(error)
+        ? Effect.void
+        : annotate('error', messageOf(error))
     ),
-    { disableErrorReporting: true }
+    Effect.tapCause(cause => report(cause, options.print)),
+    Effect.provide(ScriptServices)
   );
+
+  if (options.interruptOnSignal === false) {
+    void Effect.runPromiseExit(main).then(exit => Runtime.defaultTeardown(exit, setExitCode));
+    return;
+  }
+
+  BunRuntime.runMain(main, { disableErrorReporting: true });
+};
 
 /** Runs a script effect as a Promise, for modules whose exported API predates Effect. */
 export const runPromise = <A, E>(program: Effect.Effect<A, E, ScriptServices>) =>

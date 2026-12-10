@@ -1,8 +1,4 @@
-import { Buffer } from 'node:buffer';
-import { parseArgs } from 'node:util';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Cause, Console, Data, Effect, FileSystem, Path, Stdio } from 'effect';
+import { Console, Data, Effect, Equal, FileSystem, Path, Stdio } from 'effect';
 import type ts from 'typescript6';
 import { decodeFenceOptions } from './fences';
 import { parsePage, type PageFence } from './pages';
@@ -15,6 +11,8 @@ import {
   type Violation,
 } from './policy';
 import { formatText, type CheckResult, type OptOut } from './report';
+import { parseArgs } from '../lib/args';
+import { runScript } from '../lib/runtime';
 
 export type { CheckResult } from './report';
 
@@ -65,7 +63,7 @@ const packagedViolations = (reference: string, packaged: string, names: readonly
       const source = yield* fs.readFile(path.join(reference, name));
       const shipped = yield* fs.readFile(file);
 
-      if (Buffer.compare(source, shipped) !== 0)
+      if (!Equal.equals(source, shipped))
         report(file, 'Packaged reference differs from the repository');
     }
 
@@ -272,12 +270,4 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) {
-  BunRuntime.runMain(
-    main.pipe(
-      Effect.tapCause(cause => Console.error(Cause.pretty(cause))),
-      Effect.provide(BunServices.layer)
-    ),
-    { disableErrorReporting: true }
-  );
-}
+if (import.meta.main) runScript(main, { annotate: false });

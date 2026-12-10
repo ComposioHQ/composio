@@ -1,10 +1,10 @@
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Console, Data, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
+import { Console, Data, Effect, FileSystem, Glob, Option, Path, Schema, Stdio } from 'effect';
 import ts from 'typescript6';
 
 import { run } from './lib/command';
 import { parseJson, readJson } from './lib/files';
+import { spawnToFiles } from './lib/platform';
+import { runScript } from './lib/runtime';
 
 export const configFile = '.oxlintrc.readability.json';
 
@@ -66,20 +66,15 @@ const runTool = (tool: keyof typeof toolManifests, args: ReadonlyArray<string>, 
       const stdoutPath = path.join(directory, 'stdout');
       const stderrPath = path.join(directory, 'stderr');
       // A Bun child can exit before a large piped report has flushed.
-      const exitCode = yield* Effect.tryPromise({
-        try: signal =>
-          Bun.spawn(['bun', executable, ...args], {
-            cwd,
-            signal,
-            stdin: 'ignore',
-            stdout: Bun.file(stdoutPath),
-            stderr: Bun.file(stderrPath),
-          }).exited,
-        catch: error =>
-          new ReadabilityError({
-            message: `${tool} could not start: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-      });
+      const exitCode = yield* spawnToFiles(['bun', executable, ...args], {
+        cwd,
+        stdout: stdoutPath,
+        stderr: stderrPath,
+      }).pipe(
+        Effect.mapError(
+          error => new ReadabilityError({ message: `${tool} could not start: ${error.message}` })
+        )
+      );
       const [stdout, stderr] = yield* Effect.all([
         fs.readFileString(stdoutPath),
         fs.readFileString(stderrPath),
@@ -320,9 +315,10 @@ const main = Effect.gen(function* () {
     { cwd }
   )).trim();
   const { ignorePatterns } = yield* readJson(Config, path.join(cwd, configFile));
-  const globs = ignorePatterns.map(pattern => new Bun.Glob(pattern));
+  // `dot` lets wildcards match dot-named folders too, so `**/dist/**` also covers `.x/dist/a.ts`.
+  const globs = ignorePatterns.map(pattern => Glob.make(pattern, { dot: true }));
 
-  const ignored = (file: string) => globs.some(glob => glob.match(file));
+  const ignored = (file: string) => globs.some(glob => Glob.match(glob, file));
 
   const changed = yield* run(
     'git',
@@ -400,12 +396,4 @@ const main = Effect.gen(function* () {
   yield* Console.log(`TypeScript readability passed for ${files.length} changed files.`);
 });
 
-if (import.meta.main) {
-  BunRuntime.runMain(
-    main.pipe(
-      Effect.tapError(error => Console.error(error.message)),
-      Effect.provide(BunServices.layer)
-    ),
-    { disableErrorReporting: true }
-  );
-}
+if (import.meta.main) runScript(main, { annotate: false, print: 'message' });

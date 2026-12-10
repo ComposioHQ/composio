@@ -1,6 +1,6 @@
-import { dirname } from 'node:path';
 import { Data, Effect } from 'effect';
 import ts from 'typescript6';
+import { posixPath } from '../lib/platform';
 import type { FenceLocation } from './pages';
 import {
   compile,
@@ -237,7 +237,8 @@ export const checkSnippets = (
 
       const options = { ...referenceCompilerOptions(mode), ...overrides };
       const fileNames = snippets.map(
-        (snippet, index) => `${dirname(coreRoot)}/.reference-check/${index}.${snippet.extension}`
+        (snippet, index) =>
+          `${posixPath.dirname(coreRoot)}/.reference-check/${index}.${snippet.extension}`
       );
       const first = compile(
         new Map(fileNames.map((fileName, index) => [fileName, snippets[index].code])),

@@ -253,12 +253,6 @@
   },
   {
     "ruleId": "ts-empty-catch",
-    "file": "scripts/agent-task.ts",
-    "source": "            } catch {}",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
     "file": "ts/packages/cli-keyring/src/stores/macos-security-ffi.ts",
     "source": "    } catch {\n      // Spawn failure is fine — entry may not exist.\n    }",
     "count": 1
