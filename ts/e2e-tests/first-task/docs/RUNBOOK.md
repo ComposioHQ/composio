@@ -127,9 +127,15 @@ controls and one bundle per host with a committed recording. The host replay CLI
 checks the recording OS and reports `replay-platform-mismatch` if it differs. See
 [CI workflows](#ci-workflows).
 
-The index currently lists 139 SDK bundles, 12 CLI control bundles, and 50 host bundles for
-Claude Code, Codex, and Pi. Antigravity CLI appears in the live matrix. Its rows yield
-`no-recording` when selected for replay with host execution enabled.
+The index pinned by `fixtures.lock.json` (tag `first-task-fixtures-2026-12-09-ai-sdk`) lists
+139 SDK bundles, 12 CLI control bundles, and 53 host bundles: 26 for Codex, 17 for Claude
+Code, 7 for Pi, 2 for OpenCode, and 1 for Antigravity CLI. A planned host variant with no
+bundle yields `no-recording` when replayed with host execution enabled. To count the bundles
+in the index you fetched, run this command.
+
+```bash
+jq -r '.bundles[].rowId | split("__")[2]' fixtures/index.json | sed 's/^sdk-.*/sdk/' | sort | uniq -c
+```
 
 ## Credentials
 
