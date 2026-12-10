@@ -384,14 +384,17 @@ A stale row fails `run`, so it fails the replay workflow on every pull request. 
 exception. The pull-request workflow sets `FIRST_TASK_WARN_STALE_AGE=1`, which skips the
 `too-old` check, so an old bundle that still matches its source keeps replaying there. Local
 runs and the weekly workflow apply the age limit, so bundles need a refresh even when nothing
-changed. The weekly live workflow records
-the stale rows, publishes a new fixture release, and opens a pull request that updates
-`fixtures.lock.json`. Merge that pull request to keep the replay check green.
+changed. The scheduled weekly workflow runs its selected matrix in record mode, whether or not
+its bundles are stale, so it spends provider credits every week. When bundles are promoted and
+pass the publish checks, it publishes a new fixture release and opens a pull request that
+updates `fixtures.lock.json`. Merge that pull request to keep the replay check green. A week
+that promotes nothing opens no pull request.
 
 ### Refresh a bundle
 
 Run `bun run fixtures:fetch` first, so `fixtures/` holds the pinned set and the refreshed
-bundle joins it. Packing a `fixtures/` directory that holds only the refreshed rows publishes
+bundle joins it. Any fetch that extracts an archive replaces all of `fixtures/`, so copy bundles
+you recorded and have not published before you fetch. Packing a `fixtures/` directory that holds only the refreshed rows publishes
 an incomplete set. Use `refresh` for the exact row from the replay summary. If files are
 missing or edited but the recording still matches the suite, run
 `bun run fixtures:fetch --force` instead. It replaces all of `fixtures/`, including bundles you
@@ -421,7 +424,9 @@ recorded since the last release, so publish or copy those first. Use
 4. Publish the new bundle set. `fixtures pack` archives `fixtures/` as it is and rewrites
    `fixtures.lock.json` to point at the release tag you name. Creating the release publishes
    the archive, so run it only after `bun test` (which scans every bundle) and
-   `bun run src/bin.ts run --mode replay --allow-cli-replay` pass on the whole set.
+   `bun run src/bin.ts run --mode replay --allow-cli-replay` pass on the whole set. That replay
+   leaves host rows blocked, so for a host bundle also run
+   `bun run src/bin.ts run --mode replay --row <rowId> --allow-host-variants` on macOS.
 
    ```bash
    tag="first-task-fixtures-$(date -u +%Y-%m-%d)-<topic>"
@@ -483,7 +488,8 @@ The command prints a JSON summary. `unchanged` lists the rows it left alone, `re
 rows with the same verdict under a new source hash, and `changed` the rows with a new verdict,
 each with the status and the first failed check before and after. Run `report` to render the
 matrix again, replay to confirm that no bundle is stale or drifts, and publish the changed
-bundles as in step 4 of [Refresh a bundle](#refresh-a-bundle). Git ignores `fixtures/`, so
+bundles as in steps 4 and 5 of [Refresh a bundle](#refresh-a-bundle). Pack and release them, then
+commit the new `fixtures.lock.json` in the grader pull request. Git ignores `fixtures/`, so
 committing its files changes nothing that CI fetches. To rehearse on a copy first, pass `--fixtures <dir>` and a path to a copy of
 the batch directory.
 
@@ -659,7 +665,8 @@ replay fails on the same checks. The matrix still shows the row as `failed`.
 Two things about that job are worth knowing. `bun test` scans every recorded bundle and
 cassette with `test/scan-committed.test.ts`, so a pull request that adds or edits one is scanned
 before review. The workflow scans committed reports in the preceding step. The Linux replay
-job leaves standalone execution disabled. See [What is verified in replay today](#what-is-verified-in-replay-today).
+job replays the SDK rows and the `cli-direct` controls, and leaves host rows blocked. See
+[What is verified in replay today](#what-is-verified-in-replay-today).
 
 The trusted `host-bundles` job uses `macos-latest` on schedule and manual dispatch. It opts
 into the CLI controls and one bundle per recorded host in `test/replay.test.ts`. The documented
