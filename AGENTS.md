@@ -89,7 +89,9 @@ bun run typecheck:scripts
 bun run test:agent-workflow
 ```
 
-Both validators are deterministic Bun TypeScript programs; the guidance validator uses the existing Zod dependency to read package manifests. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
+Scripts in `scripts/` and `ts/scripts/` are Effect programs on Bun; follow [scripts/README.md](scripts/README.md) when you write or change one.
+
+Both validators are deterministic Bun TypeScript programs; the guidance validator reads package manifests with Effect Schema. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
 
 Python commands run from `python/` unless otherwise noted:
 

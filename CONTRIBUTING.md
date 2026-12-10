@@ -36,6 +36,7 @@ Start here. Each row names the doc a person reads and the skill a coding agent r
 | Review an SDK pull request                              | [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)                                            | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
 | Know what protects a merge                              | [Merge checks](#merge-checks)                                                                                         | `repo-guidance`                                      |
 | Fix a failing check                                     | [Testing Guidelines](#testing-guidelines)                                                                             | `typescript-testing`, `python-testing`, `bug-fixing` |
+| Write or change a repository script                     | [Repository scripts](scripts/README.md)                                                                               | `effect-v4`                                          |
 
 ### New API endpoints
 
