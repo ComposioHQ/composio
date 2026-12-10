@@ -701009,12 +701009,12 @@
   },
   {
     "slug": "tryfundable",
-    "name": "TryFundable",
+    "name": "Fundable",
     "instant": {
       "supported": true
     },
     "logo": "https://logos.composio.dev/api/tryfundable",
-    "description": "TryFundable provides private-market company, investor, person, funding-deal, location, and industry data for fundraising research and prospecting.",
+    "description": "Fundable provides startup and venture funding data on companies, investors, people and funding rounds, for go-to-market prospecting, lead enrichment, investor research and fundraising. API docs: https://docs.tryfundable.ai/",
     "category": "fundraising",
     "authSchemes": [
       "API_KEY"
@@ -701160,7 +701160,7 @@
                 "name": "generic_api_key",
                 "displayName": "API Key",
                 "type": "string",
-                "description": "Your TryFundable API key. Open https://www.tryfundable.ai/api-access, create or copy an API key, and paste the full value beginning with \"vg_\". Core API access works with available credits, including purchased credits on Free accounts. Provider-gated contact unlocks require a non-trial API, Pro+, or Enterprise plan; alerts require a Pro+, Enterprise, or API plan. Keep this key secret.",
+                "description": "Your Fundable API key. Open https://www.tryfundable.ai/api-access, create or copy an API key, and paste the full value beginning with \"vg_\". Contact unlocks and alerts require an eligible paid Fundable plan. Keep this key secret.",
                 "required": true,
                 "default": null
               }
