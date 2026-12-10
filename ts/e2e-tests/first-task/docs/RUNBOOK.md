@@ -101,12 +101,13 @@ they execute.
 ### What is verified in replay today
 
 The default local `bun test test/replay.test.ts` replays the indexed SDK bundles and checks
-the index. The Linux pull-request workflow also replays the product matrix. It leaves
-standalone rows blocked as `host-variants-not-enabled` or `cli-replay-not-enabled`.
+the index. The Linux pull-request workflow also replays the product matrix. It passes
+`--allow-cli-replay`, so the `cli-direct` controls replay too. Host rows stay blocked as
+`host-variants-not-enabled`.
 
 On the recording OS, opt into standalone test replays with `FIRST_TASK_REPLAY_HOSTS=1` and
 `FIRST_TASK_REPLAY_CLI=1`. The trusted macOS workflow uses both flags. It exercises the CLI
-controls and one bundle per host with a committed recording. The host replay CLI separately
+controls and one recorded bundle per host. The host replay CLI separately
 checks the recording OS and reports `replay-platform-mismatch` if it differs. See
 [CI workflows](#ci-workflows).
 
@@ -379,15 +380,22 @@ A row is also `stale` when the index lists a bundle that is missing from disk, w
 is on disk and the index does not list it, and when a manifest differs from the one the index
 lists. Never edit a bundle by hand. Record it again, or run `regrade` when only a grader changed.
 
-A stale row fails `run`, so it fails the replay workflow on every pull request. The age limit
-means that bundles need a refresh even when nothing changed. The weekly live workflow records
+A stale row fails `run`, so it fails the replay workflow on every pull request. Age alone is the
+exception. The pull-request workflow sets `FIRST_TASK_WARN_STALE_AGE=1`, which skips the
+`too-old` check, so an old bundle that still matches its source keeps replaying there. Local
+runs and the weekly workflow apply the age limit, so bundles need a refresh even when nothing
+changed. The weekly live workflow records
 the stale rows, publishes a new fixture release, and opens a pull request that updates
 `fixtures.lock.json`. Merge that pull request to keep the replay check green.
 
 ### Refresh a bundle
 
-Use `refresh` for the exact row from the replay summary. If files are missing or edited but
-the recording still matches the suite, run `bun run fixtures:fetch --force` instead. Use
+Run `bun run fixtures:fetch` first, so `fixtures/` holds the pinned set and the refreshed
+bundle joins it. Packing a `fixtures/` directory that holds only the refreshed rows publishes
+an incomplete set. Use `refresh` for the exact row from the replay summary. If files are
+missing or edited but the recording still matches the suite, run
+`bun run fixtures:fetch --force` instead. It replaces all of `fixtures/`, including bundles you
+recorded since the last release, so publish or copy those first. Use
 [regrade](#after-a-grader-change) for scorer-only changes.
 
 1. Preview the estimate. The dry run needs no keys.
@@ -410,9 +418,10 @@ the recording still matches the suite, run `bun run fixtures:fetch --force` inst
    means the exact bytes passed strict replay and replaced the bundle and its index entry.
    The summary includes a `verify` command for that row if you want to replay it again.
 
-4. Publish the new bundle set. `fixtures pack` archives `fixtures/` and rewrites
+4. Publish the new bundle set. `fixtures pack` archives `fixtures/` as it is and rewrites
    `fixtures.lock.json` to point at the release tag you name. Creating the release publishes
-   the archive, so run it only after the scan and the replay pass.
+   the archive, so run it only after `bun test` (which scans every bundle) and
+   `bun run src/bin.ts run --mode replay --allow-cli-replay` pass on the whole set.
 
    ```bash
    tag="first-task-fixtures-$(date -u +%Y-%m-%d)-<topic>"
@@ -473,8 +482,9 @@ batches are not regraded.
 The command prints a JSON summary. `unchanged` lists the rows it left alone, `rehashed` the
 rows with the same verdict under a new source hash, and `changed` the rows with a new verdict,
 each with the status and the first failed check before and after. Run `report` to render the
-matrix again, replay to confirm that no bundle is stale or drifts, and commit the changed files
-under `fixtures/`. To rehearse on a copy first, pass `--fixtures <dir>` and a path to a copy of
+matrix again, replay to confirm that no bundle is stale or drifts, and publish the changed
+bundles as in step 4 of [Refresh a bundle](#refresh-a-bundle). Git ignores `fixtures/`, so
+committing its files changes nothing that CI fetches. To rehearse on a copy first, pass `--fixtures <dir>` and a path to a copy of
 the batch directory.
 
 `regrade` exits 1 when `needsLiveRerun` is not empty. It leaves those rows and their bundles
