@@ -639,6 +639,23 @@
       }
     },
     {
+      "files": ["scripts/check-typescript-readability.ts", "test/typescript-readability.test.ts"],
+      "rules": {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "Use Bun and Effect platform services in the readability checker."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       // The Cloudflare Workers entry stays portable: no Node globals even though
       // nodejs_compat is enabled. Re-apply the restriction dropped just above.
       "files": ["ts/examples/**/cloudflare.ts"],
