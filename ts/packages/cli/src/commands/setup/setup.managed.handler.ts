@@ -21,7 +21,6 @@ const installManaged = (target: HookHost) =>
     const inspected = yield* inspectManagedSkill(target);
     if (Option.isNone(inspected)) {
       const message = `Could not verify the managed skill for ${label}. Check the skill source and rerun setup.`;
-      yield* ui.error(message);
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
     const skill = inspected.value;
@@ -32,7 +31,6 @@ const installManaged = (target: HookHost) =>
     const hooks = yield* updateHookRegistration(target, 'install');
     if (!(yield* hasRegisteredAgentHooks(target))) {
       const message = `Could not verify the CLI hooks for ${label}. Check ${hooks.file} and rerun setup.`;
-      yield* ui.error(message);
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
     yield* trackCliEventEffect(
@@ -56,12 +54,18 @@ const installManaged = (target: HookHost) =>
 const removeManaged = (target: HookHost) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+    const label = AGENT_HOST_LABELS[target];
     const hooks = yield* updateHookRegistration(target, 'uninstall');
     const skillChanged = yield* unlinkManagedSkill(target);
-    yield* ui.log.info(`Removed the Composio CLI setup for ${AGENT_HOST_LABELS[target]}.`);
+    const changed = hooks.changed || skillChanged;
+    yield* ui.log.info(
+      changed
+        ? `Removed the Composio CLI setup for ${label}.`
+        : `No Composio CLI setup found for ${label}.`
+    );
     return {
       target,
-      changed: hooks.changed || skillChanged,
+      changed,
       hooks_registered: false,
       skill_ready: false,
       legacy_plugin_active: yield* isLegacyPluginActive(target),
@@ -86,13 +90,11 @@ export const runManagedSetup = ({
     if (hosts.length === 0) {
       if (ifPresent) return yield* ui.output('[]');
       const message = 'No supported agent configuration found. Pass an explicit `--target`.';
-      yield* ui.error(message);
       return yield* new SetupCommandError({ message, operation, reasonCode: 'no_host_detected' });
     }
     if (!yes) {
       if (!(yield* ui.capabilities).canPrompt) {
         const message = 'Non-interactive managed setup requires `--yes` to approve local changes.';
-        yield* ui.error(message);
         return yield* new SetupCommandError({
           message,
           operation,

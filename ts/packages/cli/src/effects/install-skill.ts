@@ -323,7 +323,29 @@ const isSymlinkTo = (
     Effect.orElseSucceed(() => false)
   );
 
-/** A shared skill may still be linked from a default directory after a host override changes. */
+const skillLinkRecords = (path: Path.Path, home: string) =>
+  path.join(home, '.agents', 'skills', '.composio-skill-links');
+
+/** A later run may not see the CLAUDE_CONFIG_DIR or CODEX_HOME a host link was created under. */
+const recordSkillLink = (fs: FileSystem.FileSystem, path: Path.Path, home: string, link: string) =>
+  Effect.gen(function* () {
+    const directory = skillLinkRecords(path, home);
+    const name = yield* Effect.promise(() => sha256Hex(new TextEncoder().encode(link)));
+    yield* fs.makeDirectory(directory, { recursive: true });
+    yield* fs.writeFileString(path.join(directory, name), link);
+  }).pipe(Effect.ignore);
+
+const recordedSkillLinks = (fs: FileSystem.FileSystem, path: Path.Path, home: string) =>
+  Effect.gen(function* () {
+    const directory = skillLinkRecords(path, home);
+    const names = yield* fs.readDirectory(directory);
+    const links = yield* Effect.forEach(names, name =>
+      Effect.option(fs.readFileString(path.join(directory, name)))
+    );
+    return links.flatMap(link => Option.toArray(link));
+  }).pipe(Effect.orElseSucceed(() => []));
+
+/** Another host, a default directory, or a recorded custom one may still link the shared skill. */
 export const hasOtherSkillLink = ({
   home,
   skillName,
@@ -344,7 +366,10 @@ export const hasOtherSkillLink = ({
         resolveTargetSkillPath({ home, path, skillName, target }),
       ])
     );
-    const links = [...new Set(candidates.flat())].filter(link => link !== currentLink);
+    const recorded = yield* recordedSkillLinks(fs, path, home);
+    const links = [...new Set([...candidates.flat(), ...recorded])].filter(
+      link => link !== currentLink
+    );
     const found = yield* Effect.findFirst(links, link => isSymlinkTo(fs, path, link, canonical));
     return Option.isSome(found);
   });
@@ -772,6 +797,7 @@ export const installSkill = ({
                 targetSkillPath
               );
         }
+        yield* recordSkillLink(fs, path, home, targetSkillPath);
 
         if (bundle.kind === 'manifest' && skillName === MANAGED_SKILL_NAME) {
           yield* removeLegacyManagedSkillForTarget({ fs, home, path, target });
@@ -851,13 +877,31 @@ export const inspectManagedSkill = (target: SkillInstallTarget) =>
     return doc.type === 'File' ? Option.some(skill.value.metadata) : Option.none();
   }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
 
+/**
+ * Removes this host's links to the CLI's shared skills, even when a shared skill is damaged or
+ * gone. A link to a shared directory without the CLI's marker belongs to someone else.
+ */
 export const unlinkManagedSkill = (target: SkillInstallTarget) =>
   Effect.gen(function* () {
-    const skill = yield* linkedManagedSkill(target);
-    if (Option.isNone(skill)) return false;
     const fs = yield* FileSystem.FileSystem;
-    yield* fs.remove(skill.value.link, { force: true });
-    return true;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    const owned = [
+      { skillName: MANAGED_SKILL_NAME, marker: SKILL_METADATA_FILENAME },
+      { skillName: SKILL_NAME, marker: SKILL_RELEASE_TAG_FILENAME },
+    ];
+    const removed = yield* Effect.forEach(owned, ({ skillName, marker }) =>
+      Effect.gen(function* () {
+        const canonical = path.join(homedir, '.agents', 'skills', skillName);
+        const link = yield* resolveHostSkillPath(homedir, target, skillName);
+        if (!(yield* isSymlinkTo(fs, path, link, canonical))) return false;
+        const present = yield* fs.exists(canonical);
+        if (present && !(yield* fs.exists(path.join(canonical, marker)))) return false;
+        yield* fs.remove(link, { recursive: true, force: true });
+        return true;
+      })
+    );
+    return removed.includes(true);
   });
 
 /** Refresh only linked, CLI-managed installations, one host at a time. */

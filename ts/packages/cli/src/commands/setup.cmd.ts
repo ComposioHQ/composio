@@ -76,13 +76,15 @@ const setupCommandError = (
   });
 
 /** Prints why setup failed and closes the session; the command then fails already reported. */
-const renderSetupFailure = (error: SetupCommandError) =>
+const renderSetupFailure = (error: SetupCommandError, managed: boolean) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const summary =
-      error.operation === 'uninstall'
-        ? 'Composio plugin uninstall was unsuccessful.'
-        : 'Composio setup was unsuccessful.';
+      error.operation === 'setup'
+        ? 'Composio setup was unsuccessful.'
+        : managed
+          ? 'Removing the Composio CLI setup was unsuccessful.'
+          : 'Composio plugin uninstall was unsuccessful.';
     if ((yield* ui.capabilities).canDecorate) {
       yield* ui.log.error(error.message);
       yield* ui.outro(summary);
@@ -343,7 +345,7 @@ const setupBaseCmd = Command.make(
           error
         );
       }),
-      Effect.tapError(renderSetupFailure)
+      Effect.tapError(error => renderSetupFailure(error, managed))
     )
 );
 

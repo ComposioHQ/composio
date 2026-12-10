@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
@@ -59,6 +59,36 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     expect(existsSync(join(canonical, 'SKILL.md'))).toBe(true);
     expect(readFileSync(join(codex, 'config.toml'), 'utf8')).toBe(legacy);
     expect(existsSync(join(codex, 'skills/personal/SKILL.md'))).toBe(true);
+    expect(JSON.parse(run('--target', 'codex', '--uninstall').stdout)).toMatchObject([
+      { changed: false },
+    ]);
+  }));
+
+test('uninstall removes damaged and legacy skill links and keeps the shared skills', () =>
+  temporaryDirectoryTask(home => {
+    const skills = join(home, '.agents/skills');
+    writeFile(join(skills, 'composio/.composio-skill-meta.json'), '{"damaged":');
+    writeFile(join(skills, 'composio-cli/.composio-release-tag'), '@composio/cli@0.6.5\n');
+    mkdirSync(join(home, '.codex/skills'), { recursive: true });
+    const links = ['composio', 'composio-cli'].map(name => {
+      const link = join(home, '.codex/skills', name);
+      symlinkSync(join(skills, name), link, process.platform === 'win32' ? 'junction' : 'dir');
+      return link;
+    });
+
+    const removed = runHook(home, [
+      'setup',
+      '--managed',
+      '--yes',
+      '--target',
+      'codex',
+      '--uninstall',
+    ]);
+    expect(removed.status).toBe(0);
+    expect(JSON.parse(removed.stdout)).toMatchObject([{ changed: true }]);
+    expect(links.filter(link => existsSync(link))).toEqual([]);
+    expect(existsSync(join(skills, 'composio-cli/.composio-release-tag'))).toBe(true);
+    expect(existsSync(join(skills, 'composio/.composio-skill-meta.json'))).toBe(true);
   }));
 
 test('requires confirmation and stops before registering hooks if the skill is unavailable', () =>
@@ -72,7 +102,9 @@ test('requires confirmation and stops before registering hooks if the skill is u
     expect(unconfirmed.stderr).toContain('requires `--yes`');
     const missing = runHook(home, [...args, '--yes'], '', unreachableSource);
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain('Could not verify the managed skill for Claude Code');
+    expect(missing.stderr.split('Could not verify the managed skill for Claude Code')).toHaveLength(
+      2
+    );
     expect(missing.stdout).toBe('');
     expect(readFileSync(claudeSettings, 'utf8')).toBe(original);
   }));
