@@ -52,6 +52,7 @@ const infoTest = (items: ReadonlyArray<ConnectedAccountItem> = [EXPIRED_ACCOUNT]
     ),
     ConnectedAccountsTest({ connectedAccountsData: { items: [...items] } })
   );
+
   return { layer, outputs };
 };
 
@@ -61,6 +62,7 @@ const stderrLines = MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
 describe('runConnectedAccountsInfo', () => {
   it.effect('[Given] an existing id [Then] prints the whole account as JSON on stdout', () => {
     const { layer, outputs } = infoTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsInfo({ id: Option.some('con_github_expired') });
 
@@ -72,6 +74,7 @@ describe('runConnectedAccountsInfo', () => {
     '[Given] an account with a status reason and test endpoint [Then] the note shows both',
     () => {
       const { layer } = infoTest();
+
       return Effect.gen(function* () {
         yield* runConnectedAccountsInfo({ id: Option.some('con_github_expired') });
         const note = (yield* stdoutLines).find(line =>
@@ -94,6 +97,7 @@ describe('runConnectedAccountsInfo', () => {
 
   it.effect('[Given] no id [Then] fails with a usage error before any request', () => {
     const { layer, outputs } = infoTest();
+
     return Effect.gen(function* () {
       const failure = yield* runConnectedAccountsInfo({ id: Option.none() }).pipe(Effect.flip);
 
@@ -113,6 +117,7 @@ describe('runConnectedAccountsInfo', () => {
 
   it.effect('[Given] an unknown id [Then] reports it, prints no data, and exits 1', () => {
     const { layer, outputs } = infoTest();
+
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(runConnectedAccountsInfo({ id: Option.some('con_missing') }));
       const stderr = (yield* stderrLines).join('\n');

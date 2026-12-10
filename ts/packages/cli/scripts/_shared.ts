@@ -32,6 +32,7 @@ const runtimeImportCallPattern = /(?:^|[^\w$.])(?:__require|require|import)\(\s*
 // Kept out of --env: Bun honors only the last --env, which would clobber DEBUG_OVERRIDE_*.
 export const posthogBakeArgs = (): ReadonlyArray<string> => {
   const key = process.env.COMPOSIO_POSTHOG_PROJECT_API_KEY?.trim();
+
   return key ? ['--define', `COMPOSIO_POSTHOG_PROJECT_API_KEY_BAKED=${JSON.stringify(key)}`] : [];
 };
 
@@ -57,6 +58,7 @@ const stripStringsAndComments = (source: string): string => {
 
     if (char === "'" || char === '"' || char === '`') {
       const quote = char;
+
       // The literal's body is dropped rather than blanked out. Blanking kept a
       // same-length run of spaces, and once a bundle carries a multi-megabyte
       // string with newlines in it (the TypeScript compiler's embedded lib
@@ -68,6 +70,7 @@ const stripStringsAndComments = (source: string): string => {
 
       while (index < source.length) {
         const current = source[index];
+
         index += 1;
 
         if (current === '\\') {
@@ -91,8 +94,10 @@ const stripStringsAndComments = (source: string): string => {
 
       while (index < source.length) {
         const current = source[index];
+
         appendSpace(current);
         index += 1;
+
         if (current === '\n') {
           break;
         }
@@ -109,8 +114,10 @@ const stripStringsAndComments = (source: string): string => {
       while (index < source.length) {
         const current = source[index];
         const following = source[index + 1];
+
         appendSpace(current);
         index += 1;
+
         if (current === '*' && following === '/') {
           appendSpace(following);
           index += 1;
@@ -139,6 +146,7 @@ const collectBundledSpecifiers = (source: string): ReadonlyArray<string> => {
   ]) {
     for (const match of sanitizedSource.matchAll(pattern)) {
       const specifier = match[1];
+
       if (specifier) {
         specifiers.add(specifier);
       }
@@ -154,6 +162,7 @@ const collectJavaScriptFiles = async (directory: string): Promise<ReadonlyArray<
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const entryPath = path.join(directory, entry.name);
+
       if (entry.isDirectory()) {
         await walk(entryPath);
         continue;
@@ -174,6 +183,7 @@ const collectRuntimeFiles = async (rootDir: string): Promise<ReadonlyArray<strin
 
   for (const baseName of RUN_COMPANION_MODULE_BASENAMES) {
     const wrapperPath = path.join(rootDir, `${baseName}.mjs`);
+
     if (await Bun.file(wrapperPath).exists()) {
       collected.add(wrapperPath);
     }
@@ -183,6 +193,7 @@ const collectRuntimeFiles = async (rootDir: string): Promise<ReadonlyArray<strin
   const exists = await stat(servicesDir)
     .then(stats => stats.isDirectory())
     .catch(() => false);
+
   if (exists) {
     for (const filePath of await collectJavaScriptFiles(servicesDir)) {
       collected.add(filePath);
@@ -198,6 +209,7 @@ const assertBundledRuntimeFiles = async (rootDir: string): Promise<void> => {
 
   for (const filePath of files) {
     const source = await Bun.file(filePath).text();
+
     for (const specifier of collectBundledSpecifiers(source)) {
       if (!specifier || isAllowedRuntimeSpecifier(specifier)) {
         continue;
@@ -219,6 +231,7 @@ const assertBundledRuntimeFiles = async (rootDir: string): Promise<void> => {
 
 const buildCompanionServiceBundles = async (outputDir: string): Promise<void> => {
   const servicesOutputDir = path.join(outputDir, 'services');
+
   await rm(servicesOutputDir, { force: true, recursive: true });
   await mkdir(servicesOutputDir, { recursive: true });
 
@@ -226,6 +239,7 @@ const buildCompanionServiceBundles = async (outputDir: string): Promise<void> =>
     const relativeOutputPath = `${entryName}.mjs`;
     const outputDirectory = path.join(outputDir, path.dirname(relativeOutputPath));
     const outputFileName = path.basename(relativeOutputPath);
+
     await mkdir(outputDirectory, { recursive: true });
 
     const result = await Bun.build({
@@ -243,6 +257,7 @@ const buildCompanionServiceBundles = async (outputDir: string): Promise<void> =>
         .map(log => log.message)
         .filter(message => message.length > 0)
         .join('\n');
+
       throw new Error(
         details.length > 0
           ? `Failed to bundle ${entryName}:\n${details}`
@@ -276,6 +291,7 @@ const defineRecordFromArgs = (args: ReadonlyArray<string>): Record<string, strin
     args.flatMap((arg, index) => {
       const pair = args[index - 1] === '--define' ? arg : undefined;
       const separator = pair?.indexOf('=') ?? -1;
+
       return pair && separator > 0 ? [[pair.slice(0, separator), pair.slice(separator + 1)]] : [];
     })
   );
@@ -308,6 +324,7 @@ const assertExecutableExcludesCompanionModules = async (): Promise<void> => {
     // comments this check reads, so it stays off.
     minify: { syntax: true, whitespace: false, identifiers: false },
   });
+
   if (!result.success) {
     throw new Error(
       `Failed to bundle src/bin.ts for the executable graph check:\n${result.logs
@@ -317,16 +334,20 @@ const assertExecutableExcludesCompanionModules = async (): Promise<void> => {
   }
 
   const violations: string[] = [];
+
   for (const artifact of result.outputs) {
     const source = await artifact.text();
+
     for (const line of source.split('\n')) {
       if (!line.startsWith('// ') || line.startsWith('// @bun')) {
         continue;
       }
+
       const modulePath = line.slice(3);
       const hit = EXECUTABLE_EXCLUDED_MODULE_PATTERNS.find(({ pattern }) =>
         pattern.test(modulePath)
       );
+
       if (hit) {
         violations.push(`${modulePath}  (${hit.reason})`);
       }
@@ -353,6 +374,7 @@ export const buildCompanionModules = (outputDir: string) =>
     for (const name of RUN_COMPANION_MODULE_BASENAMES) {
       const wrapperPath = path.join(outputDir, `${name}.mjs`);
       const wrapperSource = `export * from "./services/${name}.mjs";\n`;
+
       yield* Effect.tryPromise(() => writeFile(wrapperPath, wrapperSource, 'utf8'));
     }
 
@@ -405,6 +427,7 @@ export const compileExecutable = (
 ) =>
   Effect.gen(function* () {
     const args = executableBuildArgs(outfile, bunTarget, entrypoint);
+
     yield* Effect.logDebug(`Running bun ${args.join(' ')}`);
 
     const child = yield* Command.make('bun', args);
@@ -426,6 +449,7 @@ export const compileExecutable = (
 
     if (exitCode !== 0) {
       const target = bunTarget ?? 'the host';
+
       // `teardown` exits with this code.
       process.exitCode = exitCode;
       return yield* new BinaryBuildError({
@@ -434,6 +458,7 @@ export const compileExecutable = (
         exitCode,
       });
     }
+
     return outfile;
   });
 

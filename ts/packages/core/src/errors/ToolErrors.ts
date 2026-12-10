@@ -103,6 +103,7 @@ export class ComposioToolSchemaInvalidError extends ComposioError {
 /** Error options for a 429. Leaves out an unknown wait, as `ComposioError` does for unset fields. */
 const rateLimitOptions = (cause: APIError, meta: Record<string, unknown>) => {
   const retryAfterSeconds = getRetryAfterSeconds(cause);
+
   return {
     retryAfterSeconds,
     cause,
@@ -127,10 +128,13 @@ export class ComposioToolFetchRateLimitError extends ComposioToolFetchError {
 
   constructor(message: string, cause: APIError, meta: Record<string, unknown> = {}) {
     const { retryAfterSeconds, ...options } = rateLimitOptions(cause, meta);
+
     super(message, options);
+
     if (retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = retryAfterSeconds;
     }
+
     this.name = 'ComposioToolFetchRateLimitError';
   }
 }
@@ -183,10 +187,13 @@ export class ComposioToolExecutionRateLimitError extends ComposioToolExecutionEr
 
   constructor(message: string, cause: APIError, meta: Record<string, unknown> = {}) {
     const { retryAfterSeconds, ...options } = rateLimitOptions(cause, meta);
+
     super(message, options);
+
     if (retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = retryAfterSeconds;
     }
+
     this.name = 'ComposioToolExecutionRateLimitError';
   }
 }
@@ -361,21 +368,26 @@ const fallbackExecutionFixes = (status: number | undefined): string[] => {
   if (status === 401) {
     return ['Ensure you are using a valid Composio API key for this project'];
   }
+
   if (status === 402) {
     return ['Check the plan and billing limits of your Composio organization'];
   }
+
   if (status === 403) {
     return ['Ensure your API key and the connected account are allowed to run this tool'];
   }
+
   if (status === 410) {
     return ['The tool or the resource it acts on is no longer available; see the error message'];
   }
+
   if (status !== undefined && status >= 500) {
     return [
       'The Composio API failed to process the request; retry later',
       'If it keeps failing, contact Composio support with the request id',
     ];
   }
+
   return ['Ensure the tool slug is correct and the input arguments for the tool is valid'];
 };
 

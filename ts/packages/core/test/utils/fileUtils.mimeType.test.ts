@@ -15,6 +15,7 @@ describe('getFileDataAfterUploadingToS3 — local path MIME type (issue #4984)',
   it('labels a local .pptx with its PPTX MIME type in the presign request, the PUT, and the result', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-mime-'));
     const file = path.join(root, 'deck.pptx');
+
     writeFileSync(file, 'PK fake pptx');
     const createPresignedURL = vi.fn().mockResolvedValue({
       key: 's3key-deck',
@@ -23,6 +24,7 @@ describe('getFileDataAfterUploadingToS3 — local path MIME type (issue #4984)',
     });
     const client = { files: { createPresignedURL } } as unknown as ComposioClient;
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+
     vi.stubGlobal('fetch', fetchMock);
 
     try {
@@ -37,6 +39,7 @@ describe('getFileDataAfterUploadingToS3 — local path MIME type (issue #4984)',
         expect.anything()
       );
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+
       expect(new Headers(init.headers).get('content-type')).toBe(PPTX);
       expect(result).toMatchObject({ mimetype: PPTX, s3key: 's3key-deck' });
       expect(result.name).toMatch(/\.pptx$/);
@@ -58,6 +61,7 @@ describe('generated file names use the exported MIME-to-extension map (issue #56
     ['image/png', 'png'],
   ])('downloadFileFromS3 names a %j tool output with .%s', async (mimeType, extension) => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-download-'));
+
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
@@ -85,6 +89,7 @@ describe('generated file names use the exported MIME-to-extension map (issue #56
       new_presigned_url: 'https://1.1.1.1/put',
     });
     const client = { files: { createPresignedURL } } as unknown as ComposioClient;
+
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (_url: string, init?: RequestInit) =>

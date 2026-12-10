@@ -14,6 +14,7 @@ const FIXTURES_DIR = path.join(__dirname, 'zip-fixtures');
 /** A fresh extraction target, removed once the current test finishes. */
 const makeTempDir = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'extract-zip-safely-'));
+
   onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };

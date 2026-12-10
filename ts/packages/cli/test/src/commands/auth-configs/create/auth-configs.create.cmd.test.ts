@@ -151,6 +151,7 @@ describe('CLI: composio dev auth-configs create', () => {
           const error = yield* cli(['dev', 'auth-configs', 'create', '--toolkit', 'gmail']).pipe(
             Effect.flip
           );
+
           expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
         })
       );

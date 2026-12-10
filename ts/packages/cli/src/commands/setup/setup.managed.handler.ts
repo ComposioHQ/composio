@@ -26,26 +26,34 @@ const installManaged = (target: HookHost) =>
     const label = AGENT_HOST_LABELS[target];
     const skillChanged = yield* installSkill({ target, manifestOnly: true, silent: true });
     const inspected = yield* inspectManagedSkill(target);
+
     if (Option.isNone(inspected)) {
       const message = `Could not verify the managed skill for ${label}. Check the skill source and rerun setup.`;
+
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
+
     const skill = inspected.value;
+
     yield* trackCliEventEffect(
       getManagedSetupStageEvent({ target, stage: 'skill', changed: skillChanged, skill })
     );
 
     const hooks = yield* updateHookRegistration(target, 'install');
+
     if (!(yield* hasRegisteredAgentHooks(target))) {
       const message = `Could not verify the CLI hooks for ${label}. Check ${hooks.file} and rerun setup.`;
+
       return yield* new SetupCommandError({ message, operation: 'setup', reasonCode: 'unknown' });
     }
+
     yield* trackCliEventEffect(
       getManagedSetupStageEvent({ target, stage: 'hooks', changed: hooks.changed, skill })
     );
 
     const legacy = yield* isLegacyPluginActive(target);
     const configDir = yield* hostConfigDirectory(target);
+
     yield* ui.log.success(
       `The Composio skill and CLI hooks are configured for ${label} in ${configDir}.`
     );
@@ -76,6 +84,7 @@ const removeManaged = (target: HookHost) =>
     const hooks = yield* updateHookRegistration(target, 'uninstall');
     const skillChanged = yield* unlinkManagedSkill(target);
     const changed = hooks.changed || skillChanged;
+
     yield* ui.log.info(
       changed
         ? `Removed the Composio CLI setup for ${label} from ${configDir}.`
@@ -84,17 +93,20 @@ const removeManaged = (target: HookHost) =>
 
     const elsewhere = yield* managedSkillLinksElsewhere(target);
     const otherConfigDirs = elsewhere.map(link => path.dirname(path.dirname(link)));
+
     yield* Effect.forEach(otherConfigDirs, dir =>
       ui.log.warn(
         `Composio is still set up for ${label} in ${dir}. To remove it, set ${configDirVariable} to that directory and run \`composio setup --managed --uninstall --yes --target ${target}\`.`
       )
     );
     const legacy = yield* isLegacyPluginActive(target);
+
     if (legacy) {
       yield* ui.log.info(
         `The Composio plugin is still installed for ${label} and runs its own hooks and skill. To remove it, run \`composio setup --uninstall --target ${target}\`.`
       );
     }
+
     return {
       target,
       config_dir: configDir,
@@ -121,30 +133,38 @@ export const runManagedSetup = ({
     const ui = yield* TerminalUI;
     const hosts = yield* resolveHookSetupHosts(target);
     const operation = uninstall ? 'uninstall' : 'setup';
+
     if (hosts.length === 0) {
       if (ifPresent) return yield* ui.output('[]');
+
       const message = 'No supported agent configuration found. Pass an explicit `--target`.';
+
       return yield* new SetupCommandError({ message, operation, reasonCode: 'no_host_detected' });
     }
+
     if (!yes) {
       if (!(yield* ui.capabilities).canPrompt) {
         const message = 'Non-interactive managed setup requires `--yes` to approve local changes.';
+
         return yield* new SetupCommandError({
           message,
           operation,
           reasonCode: 'non_interactive_requires_yes',
         });
       }
+
       const action = uninstall ? 'Remove' : 'Configure';
       const labels = hosts.map(host => AGENT_HOST_LABELS[host]).join(', ');
       const confirmed = yield* ui.confirm(`${action} CLI-managed Composio for ${labels}?`, {
         defaultValue: !uninstall,
       });
+
       if (!confirmed) return yield* ui.log.info('No changes made.');
     }
 
     const results = uninstall
       ? yield* Effect.forEach(hosts, removeManaged)
       : yield* Effect.forEach(hosts, installManaged);
+
     yield* ui.output(JSON.stringify(results));
   });

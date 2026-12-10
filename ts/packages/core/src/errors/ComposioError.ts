@@ -117,6 +117,7 @@ export class ComposioError extends Error {
       options.cause instanceof Error
         ? ComposioError.combineStackTraces(options.cause.stack, this.stack)
         : (options.stack ?? this.stack);
+
     this.definePropertyIfExists('stack', combinedStack);
 
     if (options.meta && Object.keys(options.meta).length > 0) {
@@ -154,6 +155,7 @@ export class ComposioError extends Error {
     currentStack?: string
   ): string | undefined {
     if (!originalStack) return currentStack;
+
     if (!currentStack) return originalStack;
 
     const currentHeader = currentStack.split('\n')[0];
@@ -173,12 +175,12 @@ export class ComposioError extends Error {
       name: this.name,
       message: this.message,
     };
-
     const { cause, code, stack, statusCode, apiErrorCode, meta, possibleFixes } = this;
 
     // Format cause properly if it exists. An API cause is server-controlled text.
     if (cause !== undefined) {
       const rawCause = cause;
+
       data.cause =
         rawCause instanceof APIError
           ? sanitizeApiErrorText(rawCause.message)
@@ -216,6 +218,7 @@ export class ComposioError extends Error {
     if (includeStack && stack) {
       if (stack.includes('Caused by:')) {
         const [currentStack, causeStack] = stack.split('Caused by:');
+
         data.stack = [
           ...currentStack.split('\n').slice(1),
           'Caused by:',
@@ -264,6 +267,7 @@ export class ComposioError extends Error {
     if (data.possibleFixes?.length) {
       output += '\n' + pc.cyan(pc.bold('Try the following:')) + '\n';
       const fixes = data.possibleFixes?.map((fix, index) => ` ${index + 1}. ` + pc.white(fix));
+
       output += fixes?.join('\n') + '\n';
     }
 
@@ -290,6 +294,7 @@ export class ComposioError extends Error {
     includeStack = false
   ): ComposioError {
     const error = new ComposioError(message, options);
+
     error.prettyPrint(includeStack);
     return error;
   }
@@ -377,12 +382,14 @@ export class ComposioError extends Error {
       logger.error('\n' + pc.gray('Validation Errors:'));
       error.errors.forEach(err => {
         const path = err.path.join('.');
+
         logger.error(pc.gray('  • ') + pc.yellow(path ? `${path}: ` : '') + pc.white(err.message));
       });
 
       if (error.stack) {
         logger.error('\n' + pc.gray('Stack Trace:'));
         const stackLines = error.stack.split('\n').slice(1);
+
         logger.error(pc.gray(stackLines.join('\n')));
       }
     }
@@ -404,6 +411,7 @@ export class ComposioError extends Error {
     if (includeStack && error.stack) {
       logger.error('\n' + pc.gray('Stack Trace:'));
       const stackLines = error.stack.split('\n').slice(1);
+
       logger.error(pc.gray(stackLines.join('\n')));
     }
 

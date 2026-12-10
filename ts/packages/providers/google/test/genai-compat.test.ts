@@ -18,6 +18,7 @@ const tool: Tool = {
 function makeProvider() {
   const provider = new GoogleProvider();
   const execute = vi.fn().mockResolvedValue({ data: { temp: 21 }, error: null, successful: true });
+
   provider._setExecuteToolFn(execute);
   return { provider, execute };
 }
@@ -25,6 +26,7 @@ function makeProvider() {
 describe('@google/genai compatibility', () => {
   it('wrapTool output is a FunctionDeclaration', () => {
     const declaration: FunctionDeclaration = makeProvider().provider.wrapTool(tool);
+
     expect(declaration.name).toBe('GET_WEATHER');
     expect(declaration.parametersJsonSchema).toMatchObject({ type: 'object', required: ['city'] });
   });
@@ -32,13 +34,16 @@ describe('@google/genai compatibility', () => {
   it('executeToolCall accepts the SDK FunctionCall type', async () => {
     const { provider, execute } = makeProvider();
     const call: FunctionCall = { name: 'GET_WEATHER', args: { city: 'Rome' } };
+
     if (!call.name || !call.args) {
       throw new Error('Expected function call with name and args');
     }
+
     const result = await provider.executeToolCall('user_1', {
       name: call.name,
       args: call.args,
     });
+
     expect(JSON.parse(result)).toEqual({ data: { temp: 21 }, error: null, successful: true });
     expect(execute).toHaveBeenCalledOnce();
   });
@@ -55,14 +60,18 @@ describe.skipIf(!process.env.GEMINI_API_KEY)('live Gemini API', () => {
       config: { tools: [{ functionDeclarations: provider.wrapTools([tool]) }] },
     });
     const call = response.functionCalls?.[0];
+
     expect(call?.name).toBe('GET_WEATHER');
+
     if (!call?.name) {
       throw new Error('Expected function call with name');
     }
+
     const result = await provider.executeToolCall('user_1', {
       name: call.name,
       args: call.args ?? {},
     });
+
     expect(JSON.parse(result).successful).toBe(true);
   }, 60_000);
 });

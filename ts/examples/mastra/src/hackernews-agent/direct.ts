@@ -13,6 +13,7 @@ function requireKey(
   name: keyof DirectHackerNewsAgentEnvironment
 ): string {
   const value = env[name];
+
   if (!value) {
     throw new Error(`${name} is required to run the HackerNews agent.`);
   }
@@ -49,7 +50,6 @@ export async function runDirectHackerNewsAgent(
     model: openai('gpt-5-mini'),
     tools,
   });
-
   const { text } = await agent.generate(
     [{ role: 'user', content: 'Tell me about the HackerNews user `pg`.' }],
     {

@@ -137,6 +137,7 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     const mockExec = vi.fn<Parameters<ExecuteToolFn>, ReturnType<ExecuteToolFn>>(
       async () => ({ data: {}, error: null, successful: true }) as unknown as ToolExecuteResponse
     );
+
     exec = mockExec;
     provider._setExecuteToolFn(exec);
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -155,6 +156,7 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     const wrapped = provider.wrapTool(danglingOutputTool, exec) as {
       outputSchema: unknown;
     };
+
     expect(wrapped.outputSchema).toBeDefined();
     // The wrapped schema went through applyCompatLayer (JSON Schema → Zod →
     // JSON Schema). All we can guarantee at this level is no surviving
@@ -170,8 +172,10 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     const calls = warnSpy.mock.calls.filter(
       ([msg]) => typeof msg === 'string' && msg.includes('#/$defs/FetchEmailsResponse')
     );
+
     expect(calls).toHaveLength(1);
     const message = calls[0][0] as string;
+
     // User-controlled segments are JSON.stringified — they appear quoted in
     // the warn output (CWE-117 mitigation; see warnDanglingRefOnce).
     expect(message).toContain('"DANGLING_OUTPUT_TOOL"');
@@ -185,12 +189,14 @@ describe('MastraProvider: dangling $ref tolerance', () => {
       ...danglingOutputTool,
       slug: 'OTHER_DANGLING_OUTPUT_TOOL',
     });
+
     provider.wrapTool(danglingOutputTool, exec);
     provider.wrapTool(sameRefDifferentSlug, exec);
 
     const calls = warnSpy.mock.calls.filter(
       ([msg]) => typeof msg === 'string' && msg.includes('#/$defs/FetchEmailsResponse')
     );
+
     expect(calls).toHaveLength(2);
   });
 
@@ -209,12 +215,15 @@ describe('MastraProvider: dangling $ref tolerance', () => {
         properties: { data: { $ref: '#/$defs/Foo\n\x1b[31mFAKE LOG LINE\x1b[0m' } },
       },
     });
+
     provider.wrapTool(malicious, exec);
     const calls = warnSpy.mock.calls.filter(
       ([msg]) => typeof msg === 'string' && msg.includes('MALICIOUS_TOOL')
     );
+
     expect(calls).toHaveLength(1);
     const message = calls[0][0] as string;
+
     // Raw newline / escape bytes must NOT survive into the warning string.
     expect(message).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     // Escapes appear in their JSON-encoded form instead.
@@ -228,11 +237,14 @@ describe('MastraProvider: dangling $ref tolerance', () => {
 
     const calls = telemetrySpy.mock.calls.filter(([payload]) => {
       const events = payload as Array<{ functionName: string; props?: Record<string, unknown> }>;
+
       return events.some(e => e.functionName === 'composio.mastra.wrapTool.danglingRef');
     });
+
     expect(calls).toHaveLength(1);
 
     const event = (calls[0][0] as Array<Record<string, unknown>>)[0];
+
     expect(event.functionName).toBe('composio.mastra.wrapTool.danglingRef');
     expect(event.props).toMatchObject({
       toolSlug: 'DANGLING_OUTPUT_TOOL',
@@ -247,8 +259,10 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     provider.wrapTool(resolvableRefTool, exec);
     const calls = telemetrySpy.mock.calls.filter(([payload]) => {
       const events = payload as Array<{ functionName: string }>;
+
       return events.some(e => e.functionName === 'composio.mastra.wrapTool.danglingRef');
     });
+
     expect(calls).toHaveLength(0);
   });
 
@@ -256,12 +270,14 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     const wrapped = provider.wrapTool(resolvableRefTool, exec) as { inputSchema: unknown };
     // Resolvable $ref should produce a real schema with the User shape inlined.
     const inputJson = JSON.stringify(unwrapSchema(wrapped.inputSchema));
+
     expect(inputJson).toContain('id');
     expect(inputJson).toContain('$ref');
     // No warning should be emitted for resolvable refs.
     const calls = warnSpy.mock.calls.filter(
       ([msg]) => typeof msg === 'string' && msg.includes('$ref')
     );
+
     expect(calls).toHaveLength(0);
   });
 });

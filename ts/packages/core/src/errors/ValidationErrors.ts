@@ -19,6 +19,7 @@ export class ValidationError extends ComposioError {
 
     // Determine the ZodError instance to use
     let zodErrorInstance: ZodError;
+
     if (providedZodError instanceof ZodError) {
       zodErrorInstance = providedZodError;
     } else {
@@ -47,6 +48,7 @@ export class ValidationError extends ComposioError {
 
     // Create a friendly error message for users
     const userFriendlyMessage = this.generateUserFriendlyMessage();
+
     this.message = `${message}: ${userFriendlyMessage}`;
   }
 

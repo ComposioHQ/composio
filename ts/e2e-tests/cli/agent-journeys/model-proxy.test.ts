@@ -43,6 +43,7 @@ const send = (
         resolve(response.statusCode ?? 0);
       }
     );
+
     outgoing.on('error', reject);
     outgoing.end(method === 'GET' ? undefined : JSON.stringify(body));
   });
@@ -65,6 +66,7 @@ describe('the model proxy', () => {
 
   it('refuses API endpoints other than messages, where a model could hide', async () => {
     const batch = { requests: [{ custom_id: 'a', params: { model: 'claude-fable-5-2' } }] };
+
     expect(await send('/v1/messages/batches', proxy.token, batch)).toBe(404);
     expect(await send('/v1/models', proxy.token, undefined, 'GET')).toBe(404);
     expect(await send('/v1/messages', proxy.token, undefined, 'GET')).toBe(404);

@@ -69,20 +69,22 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
   const escapePointer = (name: string) => name.replace(/~/g, '~0').replace(/\//g, '~1');
 
   const defsKey = chance(0.25) ? 'definitions' : '$defs';
-
   const state = { hasUnresolvable: false };
 
   const pointerTo = (name: string) => `#/${defsKey}/${escapePointer(name)}`;
 
   const leaf = (): Json => {
     const node: Json = { type: pick(rng, ['string', 'number', 'integer', 'boolean']) };
+
     // `$ref`-shaped *data*. Only injected for the dedicated test block, so the
     // other properties stay independent of the instance-value bug this module
     // documents.
     if (withInstanceValueRefs) {
       if (chance(0.4)) node.default = { $ref: '#/$defs/NotARealReference' };
+
       if (chance(0.4)) node.enum = [{ $ref: '#/$defs/AlsoNotOne' }];
     }
+
     return node;
   };
 
@@ -96,7 +98,9 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
       'whole-document',
       'deep',
     ]);
+
     let node: Json;
+
     if (kind === 'whole-document') {
       // `#` resolves to the root, always an ancestor, so this must come back
       // as a cycle sentinel rather than diverging.
@@ -114,41 +118,59 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
     } else {
       node = { $ref: pointerTo(pick(rng, defNames)) };
     }
+
     if (chance(0.3)) node.description = 'sibling description';
+
     return node;
   };
 
   const subschema = (depth: number): Json => {
     if (depth <= 0) return leaf();
+
     const kind = pick(rng, ['object', 'array', 'ref', 'combinator', 'leaf']);
+
     if (kind === 'object') {
       const properties: Record<string, Json> = {};
       const count = 1 + Math.floor(rng() * 3);
+
       for (let i = 0; i < count; i++) properties[`p${i}`] = subschema(depth - 1);
+
       const node: Json = { type: 'object', properties };
+
       // A `$defs` block below the root is not stripped — only the root.
       if (chance(0.2)) node.$defs = { Local: { type: 'string' } };
+
       if (chance(0.4)) node.required = Object.keys(properties).slice(0, 1);
+
       if (chance(0.3)) node.additionalProperties = subschema(depth - 1);
+
       return node;
     }
+
     if (kind === 'array') return { type: 'array', items: subschema(depth - 1) };
+
     if (kind === 'ref') return refNode();
+
     if (kind === 'combinator') {
       return { [pick(rng, ['anyOf', 'oneOf', 'allOf'])]: [subschema(depth - 1), leaf()] };
     }
+
     return leaf();
   };
 
   const defs: Record<string, Json> = {};
+
   for (const name of defNames) {
     const body: Json = { type: 'object', properties: { value: leaf() } };
+
     // Self-recursion and cross-definition chains: neither has a finite inlined
     // form, so the dereferencer must break them rather than diverge.
     if (chance(0.35)) body.properties = { ...body.properties, self: { $ref: pointerTo(name) } };
+
     if (chance(0.3)) {
       body.properties = { ...body.properties, other: { $ref: pointerTo(pick(rng, defNames)) } };
     }
+
     Object.defineProperty(defs, name, {
       value: body,
       enumerable: true,
@@ -159,6 +181,7 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
 
   const rootProperties: Record<string, Json> = {};
   const rootCount = 1 + Math.floor(rng() * 4);
+
   for (let i = 0; i < rootCount; i++) rootProperties[`f${i}`] = subschema(3);
 
   return {
@@ -176,13 +199,19 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
 function* walkSchemaPositions(value: unknown): Generator<Json> {
   if (Array.isArray(value)) {
     for (const item of value) yield* walkSchemaPositions(item);
+
     return;
   }
+
   if (value === null || typeof value !== 'object') return;
+
   const node = value as Json;
+
   yield node;
+
   for (const [key, child] of Object.entries(node)) {
     if (INSTANCE_VALUE_KEYWORDS.has(key)) continue;
+
     yield* walkSchemaPositions(child);
   }
 }
@@ -199,11 +228,13 @@ const externalRefs = (value: unknown): string[] =>
 
 const instanceValues = (value: unknown): unknown[] => {
   const found: unknown[] = [];
+
   for (const node of walkSchemaPositions(value)) {
     for (const [key, child] of Object.entries(node)) {
       if (INSTANCE_VALUE_KEYWORDS.has(key)) found.push(child);
     }
   }
+
   return found;
 };
 
@@ -211,6 +242,7 @@ function forEachDoc(check: (doc: GeneratedDoc) => void, withInstanceValueRefs = 
   /** Run *check* over every generated document, reporting the failing seed. */
   for (const seed of SEEDS) {
     const doc = generateDoc(mulberry32(seed), withInstanceValueRefs);
+
     try {
       check(doc);
     } catch (error) {
@@ -231,6 +263,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
   it('leaves no internal ref', () => {
     forEachDoc(doc => {
       const out = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
+
       expect(internalRefs(out)).toEqual([]);
     });
   });
@@ -238,6 +271,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
   it('strips root definition blocks', () => {
     forEachDoc(doc => {
       const out = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' }) as Json;
+
       expect('$defs' in out).toBe(false);
       expect('definitions' in out).toBe(false);
     });
@@ -250,6 +284,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
       // Counts may grow (a def inlined at N sites carries its refs along),
       // but nothing reachable in the source may disappear.
       const after = new Set(externalRefs(out));
+
       for (const ref of before)
         expect(after.has(ref), `external ref disappeared: ${ref}`).toBe(true);
     });
@@ -258,6 +293,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
   it('never mutates its input', () => {
     forEachDoc(doc => {
       const snapshot = structuredClone(doc.schema);
+
       dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
       expect(doc.schema).toEqual(snapshot);
     });
@@ -277,8 +313,11 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
       // Only the root block is stripped. If a nested one was generated it
       // survives — the docs claim this and nothing else pins it.
       const input = JSON.stringify(doc.schema);
+
       if (!input.includes('"Local"')) return;
+
       const out = JSON.stringify(dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' }));
+
       expect(out.includes('"Local"')).toBe(true);
     });
   });
@@ -293,6 +332,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
       const after = JSON.stringify(
         dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' })
       ).length;
+
       expect(after).toBeLessThan(before * 50);
     });
   });
@@ -301,6 +341,7 @@ describe('dereferenceJsonSchema — sentinel-mode properties', () => {
     forEachDoc(doc => {
       const once = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
       const twice = dereferenceJsonSchema(once, { onUnresolved: 'sentinel' });
+
       expect(twice).toEqual(once);
     });
   });
@@ -322,8 +363,10 @@ describe('dereferenceJsonSchema — throw-mode properties', () => {
   it('agrees with sentinel mode when everything resolves', () => {
     forEachDoc(doc => {
       if (countReplacements(doc.schema) > 0) return;
+
       const strict = dereferenceJsonSchema(doc.schema);
       const lenient = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
+
       expect(strict).toEqual(lenient);
     });
   });
@@ -343,6 +386,7 @@ describe('dereferenceJsonSchema — instance-value keywords', () => {
   it('does not rewrite $ref-shaped data', () => {
     forEachDoc(doc => {
       const out = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
+
       for (const value of instanceValues(out)) {
         expect(JSON.stringify(value)).not.toContain('Schema shape unresolved at the source');
       }
@@ -354,6 +398,7 @@ describe('dereferenceJsonSchema — instance-value keywords', () => {
       // Every pointer under the definitions block resolves; the only
       // unresolvable strings live in `default`/`enum`, which are data.
       if (doc.hasUnresolvable) return;
+
       dereferenceJsonSchema(doc.schema);
     }, true);
   });

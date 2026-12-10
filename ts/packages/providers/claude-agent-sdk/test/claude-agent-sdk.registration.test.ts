@@ -44,8 +44,8 @@ const registerTool = async (composioTool: Tool) => {
     error: null,
     successful: true,
   }) as unknown as GlobalExecuteToolFn;
-
   const provider = new ClaudeAgentSDKProvider();
+
   provider._setExecuteToolFn(executeToolFn);
 
   const server = createSdkMcpServer({
@@ -53,9 +53,9 @@ const registerTool = async (composioTool: Tool) => {
     version: '1.0.0',
     tools: [provider.wrapTool(composioTool, executeToolFn)],
   });
-
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test-client', version: '1.0.0' });
+
   await server.instance.server.connect(serverTransport);
   await client.connect(clientTransport);
 
@@ -118,8 +118,8 @@ describe('ClaudeAgentSDKProvider registration boundary', () => {
         patternProperties: { '^meta_': { type: 'string' } },
       })
     );
-
     const accepted = await call({ meta_source: 'crm' });
+
     expect(accepted.isError ?? false).toBe(false);
     expect(executeToolFn).toHaveBeenCalledWith(
       'TEST_TOOL',
@@ -129,6 +129,7 @@ describe('ClaudeAgentSDKProvider registration boundary', () => {
     executeToolFn.mockClear();
 
     const rejected = await call({ meta_source: 42 });
+
     expect(rejected.isError).toBe(true);
     expect(executeToolFn).not.toHaveBeenCalled();
   });
@@ -145,6 +146,7 @@ describe('ClaudeAgentSDKProvider registration boundary', () => {
     expect(inputSchema.additionalProperties).toEqual({ type: 'number' });
 
     const accepted = await call({ name: 'report', count: 2 });
+
     expect(accepted.isError ?? false).toBe(false);
     expect(executeToolFn).toHaveBeenCalledWith(
       'TEST_TOOL',
@@ -154,6 +156,7 @@ describe('ClaudeAgentSDKProvider registration boundary', () => {
     executeToolFn.mockClear();
 
     const rejected = await call({ name: 'report', count: 'two' });
+
     expect(rejected.isError).toBe(true);
     expect(executeToolFn).not.toHaveBeenCalled();
   });

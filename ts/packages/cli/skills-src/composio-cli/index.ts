@@ -289,13 +289,16 @@ const renderCommand = (build: SkillBuildContext, command: SkillCommand) => {
   }
 
   const examples = (command.examples ?? []).filter(example => isEnabledForBuild(build, example));
+
   for (const example of examples) {
     lines.push('', renderExample(example));
   }
 
   const flags = (command.flags ?? []).filter(flag => isEnabledForBuild(build, flag));
+
   if (flags.length > 0) {
     lines.push('', 'Key flags:');
+
     for (const flag of flags) {
       lines.push(`- ${flag.name}: ${flag.description}`);
     }
@@ -336,8 +339,8 @@ export const renderComposioCliSkill = (
     '',
     ...defaultWorkflow(build),
   ];
-
   const enabledCommands = commands.filter(command => isEnabledForBuild(build, command));
+
   for (const command of enabledCommands) {
     lines.push('', renderCommand(build, command));
   }
@@ -359,6 +362,7 @@ export const renderReferenceFiles = (
   featureOverrides?: Partial<Record<SkillFeatureFlag, boolean>>
 ) => {
   const build = resolveSkillBuildContext(channel, featureOverrides);
+
   return Object.fromEntries(
     referenceDocuments.map(document => [
       `${document.slug}.md`,
@@ -371,6 +375,7 @@ export const validateSkillSources = () => referenceDocuments.flatMap(validateRef
 
 const copyDir = (sourceDir: string, targetDir: string) => {
   fs.mkdirSync(targetDir, { recursive: true });
+
   for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
     const sourcePath = path.join(sourceDir, entry.name);
     const targetPath = path.join(targetDir, entry.name);
@@ -394,6 +399,7 @@ export const buildComposioCliSkill = ({
   featureOverrides?: Partial<Record<SkillFeatureFlag, boolean>>;
 }) => {
   const skillOutputDir = path.join(outputRoot, 'composio-cli');
+
   fs.rmSync(skillOutputDir, { recursive: true, force: true });
   fs.mkdirSync(skillOutputDir, { recursive: true });
 
@@ -404,12 +410,15 @@ export const buildComposioCliSkill = ({
   );
 
   const agentsSourceDir = path.join(sourceAssetsDir, 'agents');
+
   if (fs.existsSync(agentsSourceDir)) {
     copyDir(agentsSourceDir, path.join(skillOutputDir, 'agents'));
   }
 
   const referencesOutputDir = path.join(skillOutputDir, 'references');
+
   fs.mkdirSync(referencesOutputDir, { recursive: true });
+
   for (const [fileName, markdown] of Object.entries(
     renderReferenceFiles(channel, featureOverrides)
   )) {

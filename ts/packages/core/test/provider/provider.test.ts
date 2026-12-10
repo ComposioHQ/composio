@@ -60,7 +60,6 @@ describe('BaseProvider', () => {
         description: 'A tool for testing',
         tags: [],
       };
-
       const wrapped = nonAgenticProvider.wrapTool(mockTool);
 
       expect(nonAgenticProvider.wrapTool).toHaveBeenCalledWith(mockTool);
@@ -82,7 +81,6 @@ describe('BaseProvider', () => {
           tags: [],
         },
       ];
-
       const wrapped = nonAgenticProvider.wrapTools(mockTools);
 
       expect(nonAgenticProvider.wrapTools).toHaveBeenCalledWith(mockTools);
@@ -113,7 +111,6 @@ describe('BaseProvider', () => {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
       };
-
       const result = await nonAgenticProvider.executeTool(toolSlug, toolParams, modifiers);
 
       // Verify the global execute function was called with the correct parameters
@@ -162,7 +159,6 @@ describe('BaseProvider', () => {
         description: 'A tool for testing',
         tags: [],
       };
-
       const wrapped = agenticProvider.wrapTool(mockTool, mockExecuteTool);
 
       expect(agenticProvider.wrapTool).toHaveBeenCalledWith(mockTool, mockExecuteTool);
@@ -184,7 +180,6 @@ describe('BaseProvider', () => {
           tags: [],
         },
       ];
-
       const wrapped = agenticProvider.wrapTools(mockTools, mockExecuteTool);
 
       expect(agenticProvider.wrapTools).toHaveBeenCalledWith(mockTools, mockExecuteTool);
@@ -212,7 +207,6 @@ describe('BaseProvider', () => {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
       };
-
       const result = await agenticProvider.executeTool(toolSlug, toolParams, modifiers);
 
       // Verify the global execute function was called with the correct parameters
@@ -228,7 +222,6 @@ describe('BaseProvider', () => {
   describe('_setExecuteToolFn', () => {
     it('should throw an error if trying to execute a tool without setting the execute function', async () => {
       const provider = new MockNonAgenticProvider();
-
       const toolSlug = 'test-tool';
       const toolParams: ToolExecuteParams = {
         userId: 'test-user',

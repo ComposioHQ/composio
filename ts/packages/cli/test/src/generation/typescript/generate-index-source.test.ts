@@ -31,7 +31,6 @@ describe('generateTypeScriptToolkitSources', () => {
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).not.toContain(params.banner);
@@ -68,13 +67,11 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).not.toContain(params.banner);
@@ -116,7 +113,6 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: {
@@ -125,7 +121,6 @@ describe('generateTypeScriptToolkitSources', () => {
           },
           triggerTypes: [...TRIGGER_TYPES_GITHUB, ...TRIGGER_TYPES_GMAIL],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).not.toContain(params.banner);
@@ -179,7 +174,6 @@ describe('generateTypeScriptToolkitSources', () => {
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).toContain(params.banner);
@@ -220,13 +214,11 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).toContain(params.banner);
@@ -274,7 +266,6 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: {
@@ -283,7 +274,6 @@ describe('generateTypeScriptToolkitSources', () => {
           },
           triggerTypes: [...TRIGGER_TYPES_GMAIL],
         });
-
         const source = generateIndexSource(params)(index);
 
         expect(source).toContain(params.banner);

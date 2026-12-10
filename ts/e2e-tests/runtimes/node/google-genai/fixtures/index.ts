@@ -11,7 +11,6 @@ export async function check(ai: GoogleGenAI) {
   });
   const session = await composio.create('user', { toolkits: ['hackernews'] });
   const sessionTools: FunctionDeclaration[] = await session.tools();
-
   const response = await ai.models.generateContent({
     model: 'gemini-4-neon',
     contents: 'hello',
@@ -19,10 +18,10 @@ export async function check(ai: GoogleGenAI) {
   });
   const call = response.functionCalls?.[0];
   const functionCall = { name: call?.name ?? '', args: call?.args ?? {} };
-
   const direct: string = await composio.provider.executeToolCall('user', functionCall, {
     connectedAccountId: 'ca_example',
   });
   const viaSession: string = await composio.provider.executeToolCall(session, functionCall);
+
   return [direct, viaSession];
 }

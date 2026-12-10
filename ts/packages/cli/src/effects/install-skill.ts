@@ -86,6 +86,7 @@ const verifySkillChecksum = ({
           phase: 'download',
         }),
     });
+
     if (actualHash !== expectedHash) {
       return yield* new SkillInstallError({
         message: `Checksum mismatch for ${SKILL_ASSET_NAME} in release ${tag}\n  Expected: ${expectedHash}\n  Actual:   ${actualHash}`,
@@ -132,6 +133,7 @@ const downloadOfficialSkill = ({
         readSha256(parseChecksumsText(new TextDecoder().decode(manifest)).get(SKILL_ASSET_NAME))
       )
     );
+
     return yield* Option.match(Option.all([skill, expectedHash]), {
       onNone: () =>
         Effect.logDebug(
@@ -167,8 +169,8 @@ const downloadSkillFromReleaseApi = ({
           })
       )
     );
-
     const skillAsset = release.assets.find(a => a.name === SKILL_ASSET_NAME);
+
     if (!skillAsset) {
       return yield* Effect.fail(
         new SkillInstallError({
@@ -210,24 +212,28 @@ const downloadSkillFromReleaseApi = ({
           })
       )
     );
-
     const expectedHash = readSha256(/^sha256:(.*)$/u.exec(skillAsset.digest ?? '')?.[1]);
+
     if (expectedHash) {
       yield* verifySkillChecksum({ data: zipData, expectedHash, tag });
     }
+
     return zipData;
   });
 
 export const resolveInstalledSkillName = (skillName?: string): string => {
   const normalized = skillName?.trim();
+
   if (!normalized) {
     return SKILL_NAME;
   }
+
   if (normalized === '.' || normalized === '..' || !SKILL_NAME_PATTERN.test(normalized)) {
     throw new Error(
       'Invalid skill name. Use letters, numbers, dots, underscores, or hyphens only.'
     );
   }
+
   return normalized;
 };
 
@@ -246,6 +252,7 @@ export const resolveTargetSkillPath = ({
 export const resolveHostSkillPath = (home: string, target: SkillInstallTarget, skillName: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     return target === 'openclaw'
       ? resolveTargetSkillPath({ home, path, skillName, target })
       : path.join(yield* hostSkillsDirectory(target, home), skillName);
@@ -275,6 +282,7 @@ export const resolveSkillReleaseTag = ({
     }
 
     const configTag = githubConfig.tag;
+
     if (configTag) {
       return configTag;
     }
@@ -284,8 +292,10 @@ export const resolveSkillReleaseTag = ({
     }
 
     const resolvedChannel = channel ?? inferSkillReleaseChannel(APP_VERSION);
+
     if (resolvedChannel === 'stable' && isOfficialReleaseSource(githubConfig)) {
       const advertisedTag = yield* fetchLatestStableTagFromMetadata(httpClient);
+
       if (Option.isSome(advertisedTag)) {
         const url = releaseAssetDownloadUrl({
           assetName: SKILL_ASSET_NAME,
@@ -298,6 +308,7 @@ export const resolveSkillReleaseTag = ({
             onSuccess: response => response.status >= 200 && response.status < 300,
           })
         );
+
         if (available) return advertisedTag.value;
       }
     }
@@ -309,6 +320,7 @@ export const resolveSkillReleaseTag = ({
       hasRequiredAsset: hasSkillAsset,
       httpClient,
     });
+
     return latest.tag_name;
   });
 
@@ -343,6 +355,7 @@ const recordSkillLink = (
 ) =>
   Effect.gen(function* () {
     const record = yield* skillLinkRecord(path, home, target, link);
+
     yield* fs.makeDirectory(path.dirname(record), { recursive: true });
     yield* fs.writeFileString(record, link);
   }).pipe(Effect.ignore);
@@ -359,6 +372,7 @@ const recordedSkillLinks = (
     const links = yield* Effect.forEach(names, name =>
       Effect.option(fs.readFileString(path.join(directory, name)))
     );
+
     return links.flatMap(link => Option.toArray(link));
   }).pipe(Effect.orElseSucceed(() => []));
 
@@ -381,11 +395,13 @@ export const hasOtherSkillLink = ({
       Effect.gen(function* () {
         const configured = yield* resolveHostSkillPath(home, target, skillName);
         const fallback = resolveTargetSkillPath({ home, path, skillName, target });
+
         return [configured, fallback, ...(yield* recordedSkillLinks(fs, path, home, target))];
       })
     );
     const links = [...new Set(candidates.flat())].filter(link => link !== currentLink);
     const found = yield* Effect.findFirst(links, link => isSymlinkTo(fs, path, link, canonical));
+
     return Option.isSome(found);
   });
 
@@ -410,9 +426,11 @@ const removeLegacyManagedSkillForTarget = ({
     const isManaged = yield* fs
       .exists(path.join(legacyCanonical, SKILL_RELEASE_TAG_FILENAME))
       .pipe(Effect.orElseSucceed(() => false));
+
     if (!isManaged) return;
 
     const targetLink = yield* resolveHostSkillPath(home, target, SKILL_NAME);
+
     if (yield* isSymlinkTo(fs, path, targetLink, legacyCanonical)) {
       yield* fs.remove(targetLink, { recursive: true, force: true });
     }
@@ -423,6 +441,7 @@ const removeLegacyManagedSkillForTarget = ({
       canonical: legacyCanonical,
       currentLink: targetLink,
     });
+
     if (!stillLinked) {
       yield* fs.remove(legacyCanonical, { recursive: true, force: true });
     }
@@ -461,6 +480,7 @@ const resolveManifestSkill = ({
 }) =>
   Effect.gen(function* () {
     const manifest = yield* fetchSkillManifest(httpClient, source.url);
+
     if (Option.isNone(manifest)) return Option.none<SelectedSkillVariant>();
 
     const selected = yield* selectSkillVariant({
@@ -469,6 +489,7 @@ const resolveManifestSkill = ({
       overrideVariant,
       stickyVariant,
     });
+
     return Option.map(resolveSkillBundleSource(selected.url, source), bundleSource => ({
       ...selected,
       source: bundleSource,
@@ -488,6 +509,7 @@ const downloadManifestSkill = (httpClient: HttpClient.HttpClient, selected: Sele
       const published = yield* fetchSkillManifest(httpClient, selected.source.publishedManifestUrl);
       const matches = Option.exists(published, manifest => {
         const variant = manifest.variants.get(selected.variant);
+
         return (
           variant !== undefined &&
           variant.version === selected.version &&
@@ -495,10 +517,12 @@ const downloadManifestSkill = (httpClient: HttpClient.HttpClient, selected: Sele
           variant.sha256 === selected.sha256
         );
       });
+
       if (!matches) return Option.none<ManifestSkillBundle>();
     }
 
     const zipData = yield* downloadBoundedZip(httpClient, selected.url);
+
     if (Option.isNone(zipData)) return Option.none<ManifestSkillBundle>();
 
     const verified = yield* verifySkillChecksum({
@@ -509,7 +533,9 @@ const downloadManifestSkill = (httpClient: HttpClient.HttpClient, selected: Sele
       Effect.as(true),
       Effect.orElseSucceed(() => false)
     );
+
     if (!verified) return Option.none<ManifestSkillBundle>();
+
     return Option.some<ManifestSkillBundle>({ kind: 'manifest', zipData: zipData.value, selected });
   });
 
@@ -530,6 +556,7 @@ const assertManagedOrAbsent = ({
 }) =>
   Effect.gen(function* () {
     const canonical = yield* Effect.option(fs.lstat(agentSkillDir));
+
     if (Option.isSome(canonical)) {
       const [hasMeta, hasReleaseTag] = yield* Effect.all([
         fs
@@ -539,6 +566,7 @@ const assertManagedOrAbsent = ({
           .exists(path.join(agentSkillDir, SKILL_RELEASE_TAG_FILENAME))
           .pipe(Effect.orElseSucceed(() => false)),
       ]);
+
       if (canonical.value.type !== 'Directory' || (!hasMeta && !hasReleaseTag)) {
         return yield* Effect.fail(
           new SkillInstallError({
@@ -553,6 +581,7 @@ const assertManagedOrAbsent = ({
       Effect.as(true),
       Effect.orElseSucceed(() => false)
     );
+
     if (targetExists && !(yield* isSymlinkTo(fs, path, targetSkillPath, agentSkillDir))) {
       return yield* Effect.fail(
         new SkillInstallError({
@@ -581,11 +610,13 @@ const replaceManifestSkill = ({
 }) =>
   Effect.gen(function* () {
     const directory = path.dirname(agentSkillDir);
+
     yield* fs.makeDirectory(directory, { recursive: true });
     const staged = yield* fs.makeTempDirectoryScoped({
       directory,
       prefix: '.composio-skill-staging-',
     });
+
     yield* fs.copy(extractedDir, staged, { overwrite: true });
     yield* fs.writeFileString(
       path.join(staged, SKILL_METADATA_FILENAME),
@@ -593,12 +624,14 @@ const replaceManifestSkill = ({
     );
 
     yield* assertManagedOrAbsent({ agentSkillDir, fs, path, targetSkillPath });
+
     if (!(yield* fs.exists(agentSkillDir))) {
       yield* fs.rename(staged, agentSkillDir);
       return;
     }
 
     const backup = path.join(directory, `.composio-skill-backup-${crypto.randomUUID()}`);
+
     yield* fs.rename(agentSkillDir, backup);
     yield* fs.rename(staged, agentSkillDir).pipe(
       Effect.tapError(installError =>
@@ -654,7 +687,6 @@ const installSkillBundle = ({
     const home = os.homedir;
     const manifestSource = yield* resolveSkillManifestSource;
     const existingManifestMeta = yield* readInstalledSkillMetadata;
-
     const selected =
       releaseTag === undefined &&
       githubConfig.tag === undefined &&
@@ -668,13 +700,13 @@ const installSkillBundle = ({
             stickyVariant: Option.map(existingManifestMeta, meta => meta.variant),
           })
         : Option.none<SelectedSkillVariant>();
-
     const managedCanonical = path.join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
     const managedTarget = yield* resolveHostSkillPath(home, target, MANAGED_SKILL_NAME);
     const linkedManifestMeta =
       !requestedName && (yield* isSymlinkTo(fs, path, managedTarget, managedCanonical))
         ? existingManifestMeta
         : Option.none<InstalledSkillMetadata>();
+
     if (
       Option.isSome(linkedManifestMeta) &&
       Option.exists(
@@ -699,6 +731,7 @@ const installSkillBundle = ({
     const manifestBundle = Option.isSome(selected)
       ? yield* downloadManifestSkill(httpClient, selected.value)
       : Option.none<ManifestSkillBundle>();
+
     // Preserve an active managed skill when an update is unavailable.
     if (Option.isNone(manifestBundle) && (manifestOnly || Option.isSome(linkedManifestMeta))) {
       return false;
@@ -722,10 +755,10 @@ const installSkillBundle = ({
             onSome: Effect.succeed,
             onNone: () => downloadSkillFromReleaseApi({ githubConfig, httpClient, tag }),
           });
+
           return { kind: 'legacy' as const, zipData, tag };
         }),
     });
-
     const skillName = requestedName
       ? resolveInstalledSkillName(requestedName)
       : bundle.kind === 'manifest'
@@ -733,12 +766,12 @@ const installSkillBundle = ({
         : SKILL_NAME;
     const agentSkillDir = path.join(home, '.agents', 'skills', skillName);
     const targetSkillPath = yield* resolveHostSkillPath(home, target, skillName);
-
     // Extract to a unique temp dir so concurrent installs never clobber each other.
     const tmpDir = yield* fs.makeTempDirectory({ prefix: 'composio-skill-install-' });
 
     yield* Effect.gen(function* () {
       const zipPath = path.join(tmpDir, SKILL_ASSET_NAME);
+
       yield* fs.writeFile(zipPath, bundle.zipData);
 
       yield* Effect.tryPromise({
@@ -755,6 +788,7 @@ const installSkillBundle = ({
         [path.join(tmpDir, MANAGED_SKILL_NAME), path.join(tmpDir, SKILL_NAME)],
         directory => fs.exists(directory)
       );
+
       if (Option.isNone(extractedDir)) {
         return yield* Effect.fail(
           new SkillInstallError({
@@ -763,6 +797,7 @@ const installSkillBundle = ({
           })
         );
       }
+
       const sourceDirectory = extractedDir.value;
 
       yield* Effect.gen(function* () {
@@ -795,8 +830,10 @@ const installSkillBundle = ({
           !(yield* isSymlinkTo(fs, path, targetSkillPath, agentSkillDir))
         ) {
           yield* fs.makeDirectory(path.dirname(targetSkillPath), { recursive: true });
+
           if (bundle.kind === 'legacy')
             yield* fs.remove(targetSkillPath, { recursive: true, force: true });
+
           yield* os.platform === 'win32'
             ? Effect.tryPromise({
                 try: () => symlink(agentSkillDir, targetSkillPath, 'junction'),
@@ -824,6 +861,7 @@ const installSkillBundle = ({
     if (!silent) {
       yield* ui.log.success(`Installed ${skillName} skill for ${resolveTargetLabel(target)}`);
     }
+
     return true;
   });
 
@@ -833,10 +871,12 @@ const recordLinkedSkills = (target: SkillInstallTarget) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { homedir } = yield* NodeOs;
+
     yield* Effect.forEach([MANAGED_SKILL_NAME, SKILL_NAME], skillName =>
       Effect.gen(function* () {
         const link = yield* resolveHostSkillPath(homedir, target, skillName);
         const canonical = path.join(homedir, '.agents', 'skills', skillName);
+
         if (yield* isSymlinkTo(fs, path, link, canonical)) {
           yield* recordSkillLink(fs, path, homedir, target, link);
         }
@@ -859,8 +899,10 @@ export const installSkillSafe = (options: SkillInstallOptions = {}) =>
     Effect.catch(cause =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* Effect.logDebug('Skill install failed:', cause);
         const targetLabel = resolveTargetLabel(options.target ?? 'claude');
+
         yield* ui.log.warn(`Could not install ${targetLabel} skill (non-fatal)`);
       })
     ),
@@ -876,14 +918,20 @@ const hasManagedSkillLink = (target: SkillInstallTarget) =>
       { skillName: MANAGED_SKILL_NAME, marker: SKILL_METADATA_FILENAME },
       { skillName: SKILL_NAME, marker: SKILL_RELEASE_TAG_FILENAME },
     ];
+
     return yield* Effect.findFirst(candidates, ({ skillName, marker }) =>
       Effect.gen(function* () {
         const canonical = path.join(home, '.agents', 'skills', skillName);
         const targetPath = yield* resolveHostSkillPath(home, target, skillName);
+
         if (!(yield* isSymlinkTo(fs, path, targetPath, canonical))) return false;
+
         const canonicalInfo = yield* fs.lstat(canonical);
+
         if (canonicalInfo.type !== 'Directory') return false;
+
         const markerInfo = yield* fs.lstat(path.join(canonical, marker));
+
         return markerInfo.type === 'File';
       }).pipe(Effect.orElseSucceed(() => false))
     ).pipe(Effect.map(Option.isSome));
@@ -897,20 +945,28 @@ const linkedManagedSkill = (target: SkillInstallTarget) =>
     const { homedir } = yield* NodeOs;
     const canonical = path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME);
     const link = yield* resolveHostSkillPath(homedir, target, MANAGED_SKILL_NAME);
+
     if (!(yield* isSymlinkTo(fs, path, link, canonical))) return Option.none();
+
     const directory = yield* fs.lstat(canonical);
+
     if (directory.type !== 'Directory') return Option.none();
+
     const metadata = yield* readInstalledSkillMetadata;
+
     return Option.map(metadata, metadata => ({ canonical, link, metadata }));
   }).pipe(Effect.orElseSucceed(() => Option.none()));
 
 export const inspectManagedSkill = (target: SkillInstallTarget) =>
   Effect.gen(function* () {
     const skill = yield* linkedManagedSkill(target);
+
     if (Option.isNone(skill)) return Option.none<InstalledSkillMetadata>();
+
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const doc = yield* fs.lstat(path.join(skill.value.canonical, 'SKILL.md'));
+
     return doc.type === 'File' ? Option.some(skill.value.metadata) : Option.none();
   }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
 
@@ -931,15 +987,21 @@ export const unlinkManagedSkill = (target: SkillInstallTarget) =>
       Effect.gen(function* () {
         const canonical = path.join(homedir, '.agents', 'skills', skillName);
         const link = yield* resolveHostSkillPath(homedir, target, skillName);
+
         if (!(yield* isSymlinkTo(fs, path, link, canonical))) return false;
+
         const present = yield* fs.exists(canonical);
+
         if (present && !(yield* fs.exists(path.join(canonical, marker)))) return false;
+
         yield* fs.remove(link, { recursive: true, force: true });
         const record = yield* skillLinkRecord(path, homedir, target, link);
+
         yield* fs.remove(record, { force: true }).pipe(Effect.ignore);
         return true;
       })
     );
+
     return removed.includes(true);
   });
 
@@ -955,6 +1017,7 @@ export const managedSkillLinksElsewhere = (target: SkillInstallTarget) =>
     const canonical = path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME);
     const current = yield* resolveHostSkillPath(homedir, target, MANAGED_SKILL_NAME);
     const recorded = yield* recordedSkillLinks(fs, path, homedir, target);
+
     return yield* Effect.filter(
       recorded.filter(link => link !== current),
       link => isSymlinkTo(fs, path, link, canonical)

@@ -9,6 +9,7 @@ import { builders } from './support/builders';
 describe.each(builders)('static parser contracts ($name)', builder => {
   it('checks scientific-notation decimal multiples without losing integer scale', () => {
     const model = builder.convert({ type: 'number', multipleOf: 1e20 });
+
     expect(model.safeParse(1e21).success).toBe(true);
     expect(model.safeParse(-1e21).success).toBe(true);
     expect(model.safeParse(1.01e21).success).toBe(false);
@@ -21,6 +22,7 @@ describe.each(builders)('static parser contracts ($name)', builder => {
       readOnly: true,
     });
     const output = model.parse({ value: 1 });
+
     expect(output).toEqual({ value: 1 });
     expect(Object.isFrozen(output)).toBe(true);
   });
@@ -39,6 +41,7 @@ describe('parser contexts', () => {
         seen: new Map(),
       }
     );
+
     expect(backend.run(shape.value, 2)).toEqual({ success: true, data: 2 });
     expect(backend.run(shape.value, 1).success).toBe(false);
   });
@@ -51,10 +54,14 @@ describe('parser contexts', () => {
       root: source,
       parserOverride: schema => (schema.type === 'string' ? backend.any() : undefined),
     });
+
     expect(backend.run(model, 'valid')).toEqual({ success: true, data: 'valid' });
     const result = backend.run(model, false);
+
     expect(result.success).toBe(false);
+
     if (result.success) throw new Error('Expected invalid oneOf');
+
     expect(result.failure.issues).toMatchObject([
       { code: 'invalid_union', message: 'Invalid input: Should pass single schema' },
     ]);
@@ -73,8 +80,11 @@ describe('native parser override diagnostics', () => {
       }
     );
     const result = model.safeParse('x');
+
     expect(result.success).toBe(false);
+
     if (result.success) throw new Error('Expected override rejection');
+
     expect(result.error.issues).toMatchObject([{ message: 'Caller rejected a short string' }]);
     expect(model.safeParse('valid').success).toBe(true);
   });

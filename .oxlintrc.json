@@ -73,7 +73,7 @@
     "typescript/no-require-imports": "warn",
     "typescript/no-unsafe-function-type": "off",
     "no-prototype-builtins": "off",
-    "max-lines-per-function": ["error", 250],
+    "max-lines-per-function": ["error", { "max": 250, "skipBlankLines": true }],
     "typescript/ban-ts-comment": "warn",
     "no-constant-condition": "off",
     "no-ex-assign": "off",

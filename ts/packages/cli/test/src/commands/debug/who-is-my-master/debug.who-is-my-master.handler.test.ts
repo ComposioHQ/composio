@@ -20,6 +20,7 @@ const masterTest = (env: Record<string, string>) => {
     ),
     ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))
   );
+
   return { layer, outputs };
 };
 
@@ -39,6 +40,7 @@ describe('runDebugWhoIsMyMaster', () => {
     { name: 'neither', env: {}, master: 'user' },
   ])('[Given] $name [Then] prints `$master`', ({ env, master }) => {
     const { layer, outputs } = masterTest(env);
+
     return Effect.gen(function* () {
       yield* runDebugWhoIsMyMaster();
 

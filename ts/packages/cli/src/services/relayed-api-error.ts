@@ -60,13 +60,22 @@ export const relayedApiError = (
         : undefined,
     body,
   };
+
   if (status === 400) return new BadRequestError(fields);
+
   if (status === 401) return new AuthenticationError(fields);
+
   if (status === 403) return new PermissionDeniedError(fields);
+
   if (status === 404) return new NotFoundError(fields);
+
   if (status === 409) return new ConflictError(fields);
+
   if (status === 422) return new UnprocessableEntityError(fields);
+
   if (status === 429) return new RateLimitError(fields);
+
   if (status >= 500) return new InternalServerError(fields);
+
   return new APIError(fields);
 };

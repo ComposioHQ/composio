@@ -193,6 +193,7 @@ describe('consumer short-term cache', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const cacheDir = yield* setupCacheDir;
+
           yield* fs.writeFileString(
             path.join(cacheDir, 'consumer-short-term-cache.json'),
             JSON.stringify({
@@ -221,6 +222,7 @@ describe('consumer short-term cache', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const cacheDir = yield* setupCacheDir;
+
           yield* fs.writeFileString(
             path.join(cacheDir, 'consumer-short-term-cache.json'),
             JSON.stringify({
@@ -236,8 +238,8 @@ describe('consumer short-term cache', () => {
             orgId: 'org_test',
             consumerUserId: 'consumer-user-test',
           });
-
           const toolkits = Option.getOrElse(cached, (): ReadonlyArray<string> => []);
+
           expect(toolkits).toContain('github');
         })
       );

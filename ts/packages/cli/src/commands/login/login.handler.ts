@@ -102,11 +102,14 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     if (Option.isNone(timeout)) {
       return AUTHORIZATION_TIMEOUT_SECONDS;
     }
+
     const trimmed = timeout.value.trim();
     const seconds = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+
     if (seconds >= 1 && seconds <= AUTHORIZATION_TIMEOUT_SECONDS) {
       return seconds;
     }
+
     return yield* Effect.fail(
       invalidOptionValue(invalidTimeoutMessage(AUTHORIZATION_TIMEOUT_SECONDS), '--timeout')
     );
@@ -116,10 +119,14 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
     if (skip) return;
+
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
+
     if (!canPrompt) return;
+
     const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
+
     yield* installSkillSafe({
       channel: inferSkillReleaseChannel(APP_VERSION),
       target,
@@ -130,9 +137,11 @@ const offerSkillInstall = (skip: boolean) =>
 const requireLinkedNow = (session: RetrievedSession) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     if (session.status === 'linked') {
       return session;
     }
+
     yield* ui.log.error(SESSION_NOT_LINKED_MESSAGE);
     yield* ui.log.info(SESSION_NOT_LINKED_HINT);
     return yield* new LoginSessionError({
@@ -157,6 +166,7 @@ const provableLogin = (pending: PendingLogin) =>
         reason: 'outdated',
       });
     }
+
     const expiresAt = yield* Option.match(DateTime.make(pending.expiresAt), {
       onNone: () =>
         Effect.fail(
@@ -164,6 +174,7 @@ const provableLogin = (pending: PendingLogin) =>
         ),
       onSome: Effect.succeed,
     });
+
     return {
       key: pending.key,
       verifier: pending.verifier,
@@ -210,8 +221,8 @@ const loginWithKey = (
             timeoutSeconds: params.timeoutSeconds,
           })
     ).pipe(settlingPendingLogin(params.key));
-
     const uakApiKey = linkedSession.api_key;
+
     // The API issues the key once: save it before any request that could fail.
     yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
@@ -243,9 +254,11 @@ const loginWithKey = (
     });
 
     const email = loginEmail(sessionInfo, linkedSession);
+
     if (params.announce) {
       yield* emitLoginComplete({ email, orgId, orgName });
     }
+
     return { email, orgId, orgName, organizations };
   });
 
@@ -258,6 +271,7 @@ const findOrganization = (apiKey: string, requestedOrg: string) =>
       organizations.data,
       org => org.id === requestedOrg || org.name === requestedOrg
     );
+
     return yield* Option.match(match, {
       onSome: Effect.succeed,
       onNone: () =>
@@ -284,11 +298,14 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
     const { canPrompt } = yield* ui.capabilities;
+
     if (canPrompt || requestedExplicitLoginFlow) {
       return Option.none<AgentIdentity>();
     }
+
     const stored = yield* getStoredReadyAgent;
     const activeApiKey = ctx.data.apiKey;
+
     return Option.filter(
       stored,
       identity =>
@@ -318,7 +335,6 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
       resumeCommand: `${POLL_COMMAND} --timeout ${timeoutSeconds}`,
       timeoutSeconds,
     });
-
     const summary: PollLoginSummary = {
       email: result.email,
       defaultOrgId: result.orgId,
@@ -326,9 +342,11 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
       organizations: result.organizations,
     };
     const { canDecorate } = yield* ui.capabilities;
+
     if (canDecorate) {
       yield* ui.note(formatPollLoginComplete(summary), 'Login complete');
     }
+
     yield* reportLoginAccount(result);
     yield* ui.output(formatPollLoginJson(summary), { force: true });
     yield* offerSkillInstall(params.noSkillInstall);
@@ -340,6 +358,7 @@ const handleAgentLogin = (params: Pick<LoginParams, 'noSkillInstall'>) =>
     Effect.gen(function* () {
       yield* ensureAgentSignupAllowed;
       const identity = yield* getOrSignupReadyAgent();
+
       yield* completeAgentLogin(identity);
       yield* offerSkillInstall(params.noSkillInstall);
     })
@@ -364,10 +383,13 @@ export const handleSessionKeyLogin = (
         () => Effect.fail(keyNotPending)
       )
     );
+
     if (pending.key !== params.key) {
       return yield* keyNotPending;
     }
+
     const login = yield* provableLogin(pending);
+
     yield* loginWithKey({
       ...login,
       noWait: params.noWait,
@@ -386,7 +408,6 @@ export const handleDirectLogin = (
     const { userApiKey } = params;
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey });
     const homeOrg = sessionInfo.project.org;
-
     const selectedOrg = yield* Option.match(
       Option.filter(params.org, requestedOrg => requestedOrg.length > 0),
       {
@@ -433,10 +454,12 @@ export const handleBrowserLogin = (
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
       }
+
       yield* ui.log.step(REAUTHENTICATING_MESSAGE);
     }
 
     const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);
+
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),
       onNone: () =>
@@ -465,9 +488,12 @@ const selectLoginFlow = (params: LoginParams) => {
     timeout: Option.isSome(params.timeout),
     agent: params.agent,
   };
+
   type Flags = typeof flags;
+
   const reject = (message: string, option?: string) =>
     Effect.fail(invalidOptionValue(message, option));
+
   return Match.value(flags).pipe(
     Match.when({ key: true, userApiKey: true }, () => reject(KEY_AND_USER_API_KEY_MESSAGE)),
     Match.when(
@@ -509,9 +535,11 @@ export const runLogin = (params: LoginParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { canDecorate } = yield* ui.capabilities;
+
     yield* Effect.when(ui.intro('composio login'), Effect.succeed(canDecorate));
 
     const flow = yield* selectLoginFlow(params);
+
     yield* Match.valueTags(flow, {
       Poll: () => handlePollLogin(params),
       Agent: () => handleAgentLogin(params),

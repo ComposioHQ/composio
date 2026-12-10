@@ -109,6 +109,7 @@ describe('detectPluginHost', () => {
       const markers = yield* HOST_CONFIG.AGENT_HOST.parse(
         ConfigProvider.fromEnvRecord({ CLAUDECODE: '', CODEX_THREAD_ID: '  ', CODEX_SANDBOX: '\t' })
       );
+
       expect(detectPluginHost(markers)).toBeUndefined();
     })
   );
@@ -117,6 +118,7 @@ describe('detectPluginHost', () => {
 describe('resolvePluginHintConfig', () => {
   it.effect('stores throttle stamps under COMPOSIO_CACHE_DIR', () => {
     const cacheDir = join(tempDir, 'writable-cache');
+
     stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
     stubEnv('CLAUDECODE', '1');
 
@@ -152,6 +154,7 @@ describe('resolvePluginHintConfig', () => {
   it.effect('preserves nonblank path overrides', () => {
     const claudeConfigDir = join(tempDir, 'claude profile');
     const codexHome = join(tempDir, 'codex profile');
+
     stubEnv('CLAUDE_CONFIG_DIR', claudeConfigDir);
     stubEnv('CODEX_HOME', codexHome);
 
@@ -196,10 +199,12 @@ describe('showPluginHint', () => {
   it.effect('shows the hint when a host plugin is confidently absent', () =>
     Effect.gen(function* () {
       const claudeConfig = makeConfig();
+
       writeClaudePlugins(claudeConfig, { 'other@marketplace': [{ scope: 'user' }] });
       yield* createPluginHint(claudeConfig).showPluginHint(makeTerminal(output), telemetry);
 
       const codexConfig = makeConfig({ host: 'codex' });
+
       writeFileAt(codexConfig.codexConfigFile, '[plugins."glen@glen"]\nenabled = true\n');
       yield* createPluginHint(codexConfig).showPluginHint(makeTerminal(output), telemetry);
 
@@ -244,10 +249,12 @@ describe('showPluginHint', () => {
   it.effect('stays silent when the plugin is installed', () =>
     Effect.gen(function* () {
       const claudeConfig = makeConfig();
+
       writeClaudePlugins(claudeConfig, { 'composio@composio': [{ scope: 'user' }] });
       yield* createPluginHint(claudeConfig).showPluginHint(makeTerminal(output), telemetry);
 
       const codexConfig = makeConfig({ host: 'codex' });
+
       writeFileAt(codexConfig.codexConfigFile, "[plugins.'composio@composio']\nenabled = false\n");
       yield* createPluginHint(codexConfig).showPluginHint(makeTerminal(output), telemetry);
 
@@ -259,6 +266,7 @@ describe('showPluginHint', () => {
   it.effect('stays silent when plugin state is unreadable', () =>
     Effect.gen(function* () {
       const config = makeConfig();
+
       writeFileAt(config.claudeInstalledPluginsFile, 'not json{');
       yield* createPluginHint(config).showPluginHint(makeTerminal(output), telemetry);
       expect(output).toEqual([]);
@@ -270,6 +278,7 @@ describe('showPluginHint', () => {
       const group = (event: string) => [
         { hooks: [{ type: 'command', command: `composio internal hook ${event} --host claude` }] },
       ];
+
       writeFileAt(
         join(tempDir, '.claude', 'settings.json'),
         JSON.stringify({
@@ -340,8 +349,10 @@ describe('showPluginHint', () => {
       setSystemTime(new Date('2026-07-29T00:00:00.000Z'));
       const config = makeConfig();
       const stamp = join(config.stateDirectory, 'claude.stamp');
+
       writeFileAt(stamp, '');
       const stale = new Date('2026-07-27T00:00:00.000Z');
+
       utimesSync(stamp, stale, stale);
 
       yield* createPluginHint(config).showPluginHint(makeTerminal(output), telemetry);
@@ -384,6 +395,7 @@ describe('PluginHint', () => {
       Layer.succeed(NodeOs, defaultNodeOs({ homedir: tempDir })),
       Layer.succeed(TerminalUI, TerminalUI.of({ ...terminalUITestImpl, ...makeTerminal(output) }))
     );
+
     return Layer.provide(
       PluginHint.Default,
       Layer.merge(services, Layer.provide(CommandLifecycleTelemetry.Default, services))
@@ -401,8 +413,10 @@ describe('PluginHint', () => {
     () => {
       const output: string[] = [];
       const identity = commandIdentity(['dev', 'triggers', 'list']);
+
       return Effect.gen(function* () {
         const hint = yield* PluginHint;
+
         yield* hint.run({ identity });
         yield* hint.run({ identity });
 

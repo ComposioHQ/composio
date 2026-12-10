@@ -30,6 +30,7 @@ describe('resolvePusherConstructor', () => {
 
   it('prefers the nested constructor when both interop levels are callable', () => {
     const outer = Object.assign(function outer() {}, { default: FakePusher });
+
     expect<unknown>(resolvePusherConstructor({ default: outer })).toEqual(Option.some(FakePusher));
   });
 
@@ -58,6 +59,7 @@ describe('resolvePusherConstructor', () => {
   it('resolves the constructor from the real installed pusher-js module', async () => {
     const pusherModule = await import('pusher-js');
     const resolved = resolvePusherConstructor(pusherModule);
+
     expect(Option.isSome(resolved)).toBe(true);
   });
 
@@ -81,8 +83,10 @@ describe('makeChunkedEventAssembler', () => {
   const setup = () => {
     const events: Array<unknown> = [];
     const { receive } = makeChunkedEventAssembler(event => events.push(event), Date.now);
+
     const chunk = (id: string, index: number, value: string, final = false) =>
       receive({ id, index, chunk: value, final });
+
     return { events, chunk };
   };
 

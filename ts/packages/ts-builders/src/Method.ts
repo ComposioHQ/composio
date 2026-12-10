@@ -39,14 +39,17 @@ export class Method implements BasicBuilder {
     }
 
     writer.write(this.name);
+
     if (this.genericParameters.length > 0) {
       writer.write('<').writeJoined(', ', this.genericParameters).write('>');
     }
 
     writer.write('(');
+
     if (this.parameters.length > 0) {
       writer.writeJoined(', ', this.parameters);
     }
+
     writer.write(')');
 
     if (this.name !== 'constructor') {

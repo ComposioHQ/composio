@@ -65,6 +65,7 @@ export const describeDecodeError = (
     isClientDecodeError(error) && error.requestId !== undefined
       ? ` (request id: ${error.requestId})`
       : '';
+
   return {
     message: `The API response for ${subject} is not in the shape this version of the CLI expects${requestId}.`,
     hint: 'Upgrade the CLI, then retry:\n> composio upgrade',
@@ -86,10 +87,12 @@ export interface ApiErrorDetails {
  */
 export const findApiError = (value: unknown): APIStatusError | undefined => {
   const seen = new Set<unknown>();
+
   let current: unknown = value;
 
   while (Predicate.isObject(current) && !seen.has(current)) {
     if (isAPIError(current)) return current;
+
     seen.add(current);
     current = Predicate.hasProperty(current, 'cause') ? current.cause : undefined;
   }
@@ -104,9 +107,11 @@ export const findApiError = (value: unknown): APIStatusError | undefined => {
  */
 export const extractApiErrorDetails = (value: unknown): ApiErrorDetails | undefined => {
   const apiError = findApiError(value);
+
   if (!apiError) return undefined;
 
   const details = apiError.details;
+
   return {
     message: details?.message ?? apiError.message,
     code: details?.code,
@@ -131,7 +136,9 @@ export const extractMessage = (value: unknown, seen?: Set<unknown>): string | un
   // messages like "An unknown error occurred in Effect.tryPromise".
   if (Predicate.isObject(value)) {
     const visited = seen ?? new Set<unknown>();
+
     if (visited.has(value)) return undefined;
+
     visited.add(value);
 
     // A client status error keeps the response body in .body.
@@ -144,6 +151,7 @@ export const extractMessage = (value: unknown, seen?: Set<unknown>): string | un
     // never by the raw message.
     if (isClientDecodeError(value) || isOperationDecodingError(value)) {
       const { message, hint } = describeDecodeError(value);
+
       return `${message}\n${hint}`;
     }
 
@@ -155,6 +163,7 @@ export const extractMessage = (value: unknown, seen?: Set<unknown>): string | un
     // Try .cause chain first (wrapper → the failure it wraps)
     if (Predicate.hasProperty(value, 'cause')) {
       const causeMsg = extractMessage(value.cause, visited);
+
       if (causeMsg) return causeMsg;
     }
 
@@ -162,6 +171,7 @@ export const extractMessage = (value: unknown, seen?: Set<unknown>): string | un
     if (Predicate.hasProperty(value, 'error')) {
       const inner = value.error;
       const innerMsg = extractMessage(inner, visited);
+
       if (innerMsg) return innerMsg;
     }
 

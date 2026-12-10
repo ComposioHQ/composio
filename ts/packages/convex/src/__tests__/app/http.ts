@@ -11,6 +11,7 @@ composio.registerRoutes(http, {
       if (failOnceIds.delete(event.id)) {
         throw new Error('simulated transient handler failure');
       }
+
       handled.push({ handler: event.type, event });
     },
     'composio.trigger.disabled': (_ctx, event) => {

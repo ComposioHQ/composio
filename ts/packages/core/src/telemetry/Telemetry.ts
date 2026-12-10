@@ -19,6 +19,7 @@ import {
 import { TelemetryService } from '../services/telemetry/TelemetryService';
 import logger from '../utils/logger';
 import { redactSensitiveText } from './redact';
+
 /**
  * The Telemetry class is used to log the telemetry for any given instance which extends InstrumentedInstance.
  *
@@ -98,6 +99,7 @@ export class TelemetryTransport {
     const methodSource = proto === Object.prototype || proto === null ? instance : proto;
     const methodNames = Object.getOwnPropertyNames(methodSource).filter(key => {
       const descriptor = Object.getOwnPropertyDescriptor(methodSource, key);
+
       return (
         key !== 'constructor' &&
         descriptor &&
@@ -147,9 +149,11 @@ export class TelemetryTransport {
           if (error instanceof Error) {
             if (!error.errorId) {
               error.errorId = getRandomUUID();
+
               // Only send error telemetry if telemetry is enabled
               if (telemetryEnabled && startTime !== undefined) {
                 const durationMs = Date.now() - startTime;
+
                 this.prepareAndSendErrorTelemetry(
                   error,
                   instrumentedClassName,
@@ -160,6 +164,7 @@ export class TelemetryTransport {
               }
             }
           }
+
           throw error;
         }
       };
@@ -210,6 +215,7 @@ export class TelemetryTransport {
       },
       source: this.telemetrySource,
     };
+
     // Redact secrets (URLs with tokens, Authorization headers, API keys, etc.)
     // from free-form error text before it is transported off-process.
     // client error, this is likely handled by the API itseld
@@ -280,6 +286,7 @@ export class TelemetryTransport {
       logger.debug('Telemetry is disabled, skipping metric telemetry', payload);
       return;
     }
+
     try {
       logger.debug('SDK Metric', payload);
       await TelemetryService.sendMetric(payload);
@@ -293,6 +300,7 @@ export class TelemetryTransport {
       logger.debug('Telemetry is disabled, skipping metric telemetry', payload);
       return;
     }
+
     try {
       logger.debug('SDK Error Telemetry', payload);
       await TelemetryService.sendErrorLog(payload);
@@ -350,6 +358,7 @@ export class TelemetryTransport {
             process.kill(process.pid, signal);
           });
       };
+
       return handler;
     };
 

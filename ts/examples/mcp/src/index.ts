@@ -14,9 +14,11 @@ const composio = new Composio({
 
 const authConfigId = process.env.COMPOSIO_EXAMPLES_GMAIL_AUTH_CONFIG_ID; // your Gmail auth config ID
 const externalUserId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!authConfigId || !externalUserId) {
   throw new Error('Set COMPOSIO_EXAMPLES_GMAIL_AUTH_CONFIG_ID and COMPOSIO_EXAMPLES_USER_ID');
 }
+
 const allowedTools = ['GMAIL_FETCH_EMAILS'];
 
 // 2. Create an MCP session that exposes only the example's Gmail tool.
@@ -32,7 +34,6 @@ try {
   const serverParams = new StreamableHTTPClientTransport(new URL(session.mcp.url), {
     requestInit: { headers: session.mcp.headers },
   });
-
   const mcpClient = await createMCPClient({
     name: 'composio-mcp-client',
     transport: serverParams,
@@ -41,7 +42,6 @@ try {
   try {
     // 3. Retrieve tools.
     const tools = await mcpClient.tools();
-
     // 4. Pass tools to Vercel-specific Agent.
     const stream = streamText({
       model: openai('gpt-4o-mini'),

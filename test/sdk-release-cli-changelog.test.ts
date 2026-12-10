@@ -33,23 +33,28 @@ test('files shipped changesets, keeps pending ones, and writes the public entry'
         const docsChangelog = join(cwd, 'docs/content/changelog');
         const changesets = join(cwd, '.changeset');
         const manualEntry = join(docsChangelog, '11-09-26-cli-0-5-0.mdx');
+
         const git = (...args: string[]) => run('git', args, { cwd });
+
         const releases = [
           '@composio/cli@0.6.1\t2026-12-09T01:00:00Z',
           '@composio/cli@0.6.0\t2026-12-02T01:00:00Z',
           '@composio/cli@0.5.0\t2026-11-09T16:00:00Z',
         ].join('\n');
+
         const update = () =>
           run('bun', [join(import.meta.dir, '../scripts/sdk-release/update-cli-changelog.ts')], {
             cwd,
             env: { GH_REPO: repository },
             input: releases,
           });
+
         const note = (id: string, frontmatter: string, summary: string) =>
           fs.writeFileString(
             join(changesets, `${id}.md`),
             `---\n${frontmatter}\n---\n\n${summary}\n`
           );
+
         const commitAndTag = (version: string) =>
           Effect.gen(function* () {
             yield* git('add', '-A');
@@ -79,6 +84,7 @@ test('files shipped changesets, keeps pending ones, and writes the public entry'
         yield* commitAndTag('0.5.0');
         // A stable release cut before CLI changesets kept its notes under Unreleased.
         const legacyNote = '- Support `Array<Tool>`.\n  Keep the output type.';
+
         yield* fs.writeFileString(
           packageChangelog,
           legacyHeader + '\n' + legacyNote + '\n' + history
@@ -103,6 +109,7 @@ test('files shipped changesets, keeps pending ones, and writes the public entry'
 
         yield* update();
         const rolled = yield* fs.readFileString(packageChangelog, 'utf8');
+
         expect(rolled).toBe(
           header +
             '\n## 0.6.1\n\n### Minor Changes\n\n- Add a feature.\n\n  With a second paragraph.\n\n' +
@@ -123,6 +130,7 @@ test('files shipped changesets, keeps pending ones, and writes the public entry'
         );
         const publicEntry = join(docsChangelog, '12-09-26-cli-0-6-1.mdx');
         const publicNotes = yield* fs.readFileString(publicEntry, 'utf8');
+
         expect(publicNotes).toBe(
           '---\ntitle: "CLI 0.6.1"\ndate: "2026-12-09"\ncliRelease: "0.6.1"\n---\n\n' +
             '### Minor Changes\n\n- Add a feature.\n\n  With a second paragraph.\n\n### Patch Changes\n\n- Fix the fix.\n\n' +
@@ -168,6 +176,7 @@ test('reads only CLI changesets, largest bump first', () => {
       ],
     },
   ]);
+
   expect(notes.map(({ id }) => id)).toEqual(['cli-z', 'cli-a', 'cli-b']);
   expect(notes[0].note).toEqual({ heading: '### Minor Changes', text: '- Z feature.' });
   expect(bullet('First line.\nSecond line.\n\nNew paragraph.\n')).toBe(
@@ -177,6 +186,7 @@ test('reads only CLI changesets, largest bump first', () => {
 
 test('reads the Unreleased notes of a tag cut before CLI changesets', () => {
   const markdown = legacyHeader + '\n### Patch Changes\n\n- A fix.\n  More detail.\n' + history;
+
   expect(Effect.runSync(legacyNotes(markdown))).toEqual([patch('- A fix.\n  More detail.')]);
   expect(Effect.runSync(legacyNotes(header + history))).toEqual([]);
 });

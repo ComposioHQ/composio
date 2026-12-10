@@ -160,6 +160,7 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
     const execute = async (params: unknown, strictSource?: Record<string, unknown>) => {
       // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
       const normalized = normalizeToolArguments(params, composioTool.slug);
+
       // Under strict mode optional parameters are emitted as required-nullable,
       // so a null the tool's own schema does not accept means "omitted".
       return await executeTool(
@@ -172,6 +173,7 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
 
     if (this.strict) {
       const strict = toStrictJsonSchema(composioTool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
+
       if (strict.unsupported.length === 0) {
         // The schema has already passed our strict projection. Asking the SDK to
         // project it again rewrites refs and nullable compositions differently.
@@ -182,12 +184,15 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
           strict: false,
           execute: params => execute(params, strict.source),
         });
+
         tool.strict = true;
         return tool;
       }
+
       const reasons = strict.unsupported
         .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
         .join('; ');
+
       logger.warn(
         `OpenAIAgentsProvider: tool "${composioTool.slug}" is registered without strict mode because its schema cannot be expressed as strict structured outputs: ${reasons}`
       );

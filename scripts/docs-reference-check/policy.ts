@@ -65,6 +65,7 @@ export const withoutSuppressions = (source: string, extension: 'ts' | 'tsx' = 't
     extension === 'tsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
   const augmentations: number[] = [];
+
   const findAugmentations = (node: ts.Node): void => {
     if (
       ts.isModuleDeclaration(node) &&
@@ -74,37 +75,51 @@ export const withoutSuppressions = (source: string, extension: 'ts' | 'tsx' = 't
         sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
       );
     }
+
     ts.forEachChild(node, findAugmentations);
   };
+
   findAugmentations(sourceFile);
 
   const tokens: ts.Node[] = [];
+
   const collectTokens = (node: ts.Node) => {
     const children = node.getChildren(sourceFile).filter(child => !ts.isJSDoc(child));
+
     if (children.length === 0) tokens.push(node);
     else children.forEach(collectTokens);
   };
+
   collectTokens(sourceFile);
+
   // A comment scan that starts next to JSX text reads that text as trivia; real comments never
   // start inside a token.
   const insideToken = (position: number) =>
     tokens.some(token => position >= token.getStart(sourceFile) && position < token.end);
+
   const starts = new Set<number>();
   const comments: { start: number; end: number }[] = [];
+
   const collect = (start: number, end: number) => {
     if (starts.has(start) || insideToken(start)) return;
+
     starts.add(start);
+
     if (SUPPRESSION.test(source.slice(start, end))) comments.push({ start, end });
   };
+
   for (const token of tokens) {
     ts.forEachLeadingCommentRange(source, token.pos, collect);
     ts.forEachTrailingCommentRange(source, token.end, collect);
   }
+
   comments.sort((left, right) => left.start - right.start);
   let code = source;
+
   for (const { start, end } of comments.toReversed()) {
     code = code.slice(0, start) + code.slice(start, end).replace(/[^\r\n]/g, ' ') + code.slice(end);
   }
+
   return {
     code,
     lines: comments.map(({ start }) => source.slice(0, start).split('\n').length),
@@ -124,27 +139,34 @@ const fragmentNames = (page: string): ReadonlyArray<FragmentName> =>
 
 const unusedName = (code: string, name: string) => {
   let candidate = name;
+
   while (code.includes(candidate)) candidate += '_';
+
   return candidate;
 };
 
 /** A one-line, typed declaration for each fragment name; never `any`. */
 const preludeFor = (code: string, names: ReadonlySet<FragmentName>) => {
   const parts: string[] = [];
+
   if (names.has('composio')) {
     const composio = unusedName(code, '__ReferenceComposio');
+
     parts.push(
       `import type { Composio as ${composio} } from '@composio/core'; declare const composio: ${composio};`
     );
   }
+
   if (names.has('session')) {
     const session = unusedName(code, '__ReferenceSession');
     const provider = unusedName(code, '__ReferenceProvider');
+
     parts.push(
       `import type { OpenAIProvider as ${provider}, ToolRouterSession as ${session} } from '@composio/core'; ` +
         `declare const session: ${session}<unknown, unknown, ${provider}>;`
     );
   }
+
   return parts.length === 0 ? '' : `${parts.join(' ')}\n`;
 };
 
@@ -170,16 +192,20 @@ const unresolvedFragmentNames = (
 ) => {
   const sourceFile = compilation.program.getSourceFile(fileName);
   const names = new Set<FragmentName>();
+
   for (const diagnostic of compilation.fileDiagnostics.get(fileName) ?? []) {
     if (!UNRESOLVED_NAME.has(diagnostic.code) || diagnostic.start === undefined || !sourceFile)
       continue;
+
     const name = sourceFile.text.slice(
       diagnostic.start,
       diagnostic.start + (diagnostic.length ?? 0)
     );
     const fragment = allowed.find(candidate => candidate === name);
+
     if (fragment !== undefined) names.add(fragment);
   }
+
   return names;
 };
 
@@ -208,6 +234,7 @@ export const checkSnippets = (
   Effect.try({
     try: () => {
       if (snippets.length === 0) return [];
+
       const options = { ...referenceCompilerOptions(mode), ...overrides };
       const fileNames = snippets.map(
         (snippet, index) => `${dirname(coreRoot)}/.reference-check/${index}.${snippet.extension}`
@@ -235,16 +262,18 @@ export const checkSnippets = (
             first.program
           )
         : first;
-
       const violations: Violation[] = final.programDiagnostics.map(programViolation);
+
       snippets.forEach((snippet, index) => {
         const preludeLines = preludes[index] === '' ? 0 : 1;
         const sourceFile = final.program.getSourceFile(fileNames[index]);
+
         for (const diagnostic of final.fileDiagnostics.get(fileNames[index]) ?? []) {
           const line =
             sourceFile && diagnostic.start !== undefined
               ? sourceFile.getLineAndCharacterOfPosition(diagnostic.start).line + 1 - preludeLines
               : 0;
+
           violations.push(
             line < 1
               ? violationAt(

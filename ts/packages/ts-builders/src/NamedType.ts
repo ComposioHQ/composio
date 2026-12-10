@@ -17,6 +17,7 @@ export class NamedType extends TypeBuilder {
 
   write(writer: Writer): void {
     writer.write(this.name);
+
     if (this.genericArguments.length > 0) {
       writer.write('<').writeJoined(', ', this.genericArguments).write('>');
     }

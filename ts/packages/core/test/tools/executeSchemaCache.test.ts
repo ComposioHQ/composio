@@ -40,6 +40,7 @@ const createTools = (
   const execute = vi.fn(options.execute ?? (() => json(toolMocks.rawToolExecuteResponse)));
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const request = new Request(input, init);
+
     return request.method === 'GET' ? retrieve(request) : execute();
   });
   const client = new ComposioClient({
@@ -51,6 +52,7 @@ const createTools = (
     provider: new MockProvider(),
     toolkitVersions: options.toolkitVersions,
   });
+
   return { tools, retrieve, execute };
 };
 
@@ -138,6 +140,7 @@ describe('tools.execute schema cache', () => {
     for (let i = 0; i <= 500; i++) {
       await run(tools, `v${i}`);
     }
+
     expect(retrieve).toHaveBeenCalledTimes(501);
 
     // The newest entry is still cached, and the oldest was dropped.
@@ -153,6 +156,7 @@ describe('tools.execute schema cache', () => {
     for (let i = 0; i < 500; i++) {
       await run(tools, `v${i}`);
     }
+
     await run(tools, 'v0');
     await run(tools, 'v500');
     expect(retrieve).toHaveBeenCalledTimes(501);
@@ -182,6 +186,7 @@ describe('tools.execute schema cache', () => {
     const requestedVersions = retrieve.mock.calls.map(([request]) =>
       new URL(request.url).searchParams.get('version')
     );
+
     expect(retrieve).toHaveBeenCalledTimes(2);
     expect(new Set(requestedVersions)).toEqual(new Set(versions));
     expect(execute).toHaveBeenCalledTimes(4);
@@ -213,6 +218,7 @@ describe('tools.execute schema cache', () => {
 
     await isolatedRequest.promise;
     const cancellation = expect(isolated).rejects.toBeInstanceOf(ComposioRequestCancelledError);
+
     controller.abort();
     await cancellation;
     expect(execute).not.toHaveBeenCalled();
@@ -229,8 +235,8 @@ describe('tools.execute schema cache', () => {
       .mockReturnValueOnce(json({ error: { message: 'bad' } }, 400))
       .mockReturnValue(json(toolMocks.rawTool));
     const { tools } = createTools({ retrieve });
-
     const results = await Promise.allSettled([run(tools), run(tools)]);
+
     expect(results.map(result => result.status)).toEqual(['rejected', 'rejected']);
 
     await expect(run(tools)).resolves.toBeDefined();
@@ -251,6 +257,7 @@ describe('tools.execute schema cache', () => {
 
   it('still honors an aborted signal on a cache hit', async () => {
     const { tools, execute } = createTools();
+
     await run(tools);
 
     const error = await tools
@@ -278,7 +285,6 @@ describe('tools.execute schema cache', () => {
 describe('rate limit errors', () => {
   it('reports a rejected schema fetch as a rate limit, not a bad slug', async () => {
     const { tools, execute } = createTools({ retrieve: rateLimited });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolFetchRateLimitError);
@@ -296,7 +302,6 @@ describe('rate limit errors', () => {
 
   it('reports a rejected execution as a rate limit, once', async () => {
     const { tools, execute } = createTools({ execute: rateLimited });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolExecutionRateLimitError);
@@ -312,7 +317,6 @@ describe('rate limit errors', () => {
     const { tools } = createTools({
       retrieve: () => json({ error: { message: 'slow down' } }, 429, { 'retry-after-ms': '1' }),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(isComposioRateLimitError(error)).toBe(true);
@@ -324,7 +328,6 @@ describe('rate limit errors', () => {
     const { tools } = createTools({
       retrieve: () => json({ error: { message: 'bad key' } }, 401),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolFetchError);
@@ -342,7 +345,6 @@ describe('transport metadata on errors', () => {
           { 'x-request-id': 'req_fetch_401' }
         ),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolFetchError);
@@ -358,6 +360,7 @@ describe('tool execution errors', () => {
     error: Record<string, unknown>,
     headers: Record<string, string> = {}
   ) => json({ error: { slug: 'ERROR', status, ...error } }, status, headers);
+
   const SLUG_FIX = 'Ensure the tool slug is correct and the input arguments for the tool is valid';
 
   it('surfaces the server message, suggested fix and codes of a 410', async () => {
@@ -373,7 +376,6 @@ describe('tool execution errors', () => {
           { 'x-request-id': 'req_410' }
         ),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolExecutionError);
@@ -394,7 +396,6 @@ describe('tool execution errors', () => {
       execute: () =>
         rejected(403, { message: 'Connected account belongs to another project', code: 1403 }),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolExecutionError);
@@ -411,7 +412,6 @@ describe('tool execution errors', () => {
 
   it.each([402, 410, 500, 503])('never blames the slug or arguments for a %i', async status => {
     const { tools } = createTools({ execute: () => rejected(status, { message: 'no', code: 1 }) });
-
     const error = await run(tools).catch(e => e);
 
     expect(error.statusCode).toBe(status);
@@ -420,7 +420,6 @@ describe('tool execution errors', () => {
 
   it('keeps the tool context alone when the body is not the error envelope', async () => {
     const { tools } = createTools({ execute: () => json({ unexpected: true }, 400) });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolExecutionError);
@@ -439,7 +438,6 @@ describe('tool execution errors', () => {
           suggested_fix: 'retry\u001b]0;owned\u0007 now',
         }),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error.message).toBe(
@@ -464,7 +462,6 @@ describe('tool execution errors', () => {
           { 'retry-after': '7' }
         ),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolExecutionRateLimitError);
@@ -485,7 +482,6 @@ describe('tool execution errors', () => {
           code: 1803,
         }),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioConnectedAccountNotFoundError);
@@ -502,7 +498,6 @@ describe('tool execution errors', () => {
           suggested_fix: 'Connect Gmail first',
         }),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioConnectedAccountNotFoundError);
@@ -533,7 +528,6 @@ describe('tool fetch errors', () => {
           { 'retry-after': '7', 'retry-after-ms': '1' }
         ),
     });
-
     const error = await run(tools).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolFetchRateLimitError);
@@ -561,7 +555,6 @@ describe('tool fetch errors', () => {
           { 'x-request-id': 'req_fetch_410' }
         ),
     });
-
     const error = await tools.getRawComposioToolBySlug(SLUG).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolFetchError);
@@ -591,7 +584,6 @@ describe('tool fetch errors', () => {
           404
         ),
     });
-
     const error = await tools.getRawComposioToolBySlug(SLUG).catch(e => e);
 
     expect(error).toBeInstanceOf(ComposioToolNotFoundError);

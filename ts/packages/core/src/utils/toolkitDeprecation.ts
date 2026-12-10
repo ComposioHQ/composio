@@ -59,12 +59,16 @@ const dedupeKey = (entry: Pick<DeprecatedToolkitEntry, 'slug' | 'version'>): str
  */
 const splitOutsideQuotes = (value: string, delimiter: string): string[] => {
   const pieces: string[] = [];
+
   let current = '';
   let inString = false;
+
   for (let index = 0; index < value.length; index++) {
     const char = value[index];
+
     if (inString) {
       current += char;
+
       if (char === '\\' && index + 1 < value.length) {
         index += 1;
         current += value[index];
@@ -81,6 +85,7 @@ const splitOutsideQuotes = (value: string, delimiter: string): string[] => {
       current += char;
     }
   }
+
   pieces.push(current);
   return pieces.map(piece => piece.trim()).filter(piece => piece.length > 0);
 };
@@ -91,21 +96,28 @@ const splitOutsideQuotes = (value: string, delimiter: string): string[] => {
  */
 const decodeSfString = (raw: string): string | undefined => {
   const match = /^"((?:[^"\\]|\\.)*)"$/.exec(raw);
+
   if (match === null) return undefined;
+
   let invalidEscape = false;
   const decoded = match[1].replace(/\\(.)/g, (_whole, escaped: string) => {
     if (escaped === '"' || escaped === '\\') return escaped;
+
     invalidEscape = true;
     return '';
   });
+
   return invalidEscape ? undefined : decoded;
 };
 
 /** Decodes an sf-date (`@` followed by Unix seconds). */
 const decodeSfDate = (raw: string): Date | undefined => {
   const match = /^@(-?\d{1,15})$/.exec(raw);
+
   if (match === null) return undefined;
+
   const date = new Date(Number(match[1]) * 1000);
+
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
@@ -127,20 +139,31 @@ const KNOWN_PARAMETERS = new Map<
  */
 const parseItem = (item: string): DeprecatedToolkitEntry | undefined => {
   const [head, ...params] = splitOutsideQuotes(item, ';');
+
   if (head === undefined) return undefined;
+
   const candidate: Record<string, unknown> = { slug: decodeSfString(head) };
+
   for (const param of params) {
     const separator = param.indexOf('=');
+
     if (separator === -1) continue;
+
     const key = param.slice(0, separator).trim();
     const rawValue = param.slice(separator + 1).trim();
     const field = KNOWN_PARAMETERS.get(key);
+
     if (field === undefined) continue;
+
     const decoded = field.kind === 'string' ? decodeSfString(rawValue) : decodeSfDate(rawValue);
+
     if (decoded === undefined) return undefined;
+
     candidate[field.name] = decoded;
   }
+
   const parsed = DeprecatedToolkitEntrySchema.safeParse(candidate);
+
   return parsed.success ? parsed.data : undefined;
 };
 
@@ -151,10 +174,13 @@ const parseItem = (item: string): DeprecatedToolkitEntry | undefined => {
 export function parseDeprecatedToolkitsHeader(value: string): DeprecatedToolkitEntry[] {
   try {
     const entries: DeprecatedToolkitEntry[] = [];
+
     for (const item of splitOutsideQuotes(value, ',')) {
       const entry = parseItem(item);
+
       if (entry !== undefined) entries.push(entry);
     }
+
     return entries;
   } catch {
     return [];
@@ -166,15 +192,20 @@ const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 const pinHint = (slug: string, docsUrl: string): string => {
   const configKey = normalizeToolkitSlug(slug);
   const envVar = `COMPOSIO_TOOLKIT_VERSION_${slug.toUpperCase()}`;
+
   return `Pin a newer version with toolkitVersions: { ${configKey}: '<version>' } or ${envVar}. See ${docsUrl}.`;
 };
 
 const formatSingle = (entry: DeprecatedToolkitEntry, docsUrl: string): string => {
   let sentence = `[Deprecation] Toolkit ${entry.slug.toUpperCase()} version ${entry.version} was deprecated`;
+
   if (entry.deprecatedAt !== undefined) sentence += ` on ${isoDate(entry.deprecatedAt)}`;
+
   if (entry.reason !== undefined) sentence += ` (${entry.reason})`;
+
   if (entry.sunsetAt !== undefined)
     sentence += ` and will stop working on ${isoDate(entry.sunsetAt)}`;
+
   return `${sentence}. ${pinHint(entry.slug, docsUrl)}`;
 };
 
@@ -183,14 +214,17 @@ const formatGroup = (slug: string, entries: DeprecatedToolkitEntry[], docsUrl: s
   const named = versions.slice(0, MAX_VERSIONS_PER_LINE).join(', ');
   const remaining = versions.length - MAX_VERSIONS_PER_LINE;
   const list = remaining > 0 ? `${named} and ${remaining} more` : named;
+
   let sentence = `[Deprecation] Toolkit ${slug} versions ${list} are deprecated`;
   const sunsets = entries
     .map(entry => entry.sunsetAt)
     .filter((date): date is Date => date !== undefined)
     .sort((a, b) => a.getTime() - b.getTime());
+
   if (sunsets.length > 0) {
     sentence += ` and the earliest will stop working on ${isoDate(sunsets[0])}`;
   }
+
   return `${sentence}. ${pinHint(slug, docsUrl)}`;
 };
 
@@ -204,12 +238,15 @@ export function formatToolkitDeprecationWarnings(
   docsUrl: string = TOOLKIT_DEPRECATION_DOCS_URL
 ): string[] {
   const groups = new Map<string, DeprecatedToolkitEntry[]>();
+
   for (const entry of entries) {
     const slug = entry.slug.toUpperCase();
     const group = groups.get(slug);
+
     if (group === undefined) groups.set(slug, [entry]);
     else group.push(entry);
   }
+
   return Array.from(groups, ([slug, group]) =>
     group.length === 1 ? formatSingle(group[0], docsUrl) : formatGroup(slug, group, docsUrl)
   );
@@ -221,17 +258,25 @@ export function formatToolkitDeprecationWarnings(
  */
 const warnDeprecatedToolkits = (response: Response): void => {
   const value = response.headers.get(TOOLKIT_DEPRECATION_HEADER);
+
   if (value === null || value.length === 0) return;
+
   if (value.length > MAX_HEADER_LENGTH || CONTROL_CHARACTERS.test(value)) return;
+
   if (warnedToolkitVersions.size >= MAX_TRACKED_VERSIONS) return;
+
   const fresh: DeprecatedToolkitEntry[] = [];
+
   for (const entry of parseDeprecatedToolkitsHeader(value)) {
     const key = dedupeKey(entry);
+
     if (warnedToolkitVersions.has(key) || warnedToolkitVersions.size >= MAX_TRACKED_VERSIONS)
       continue;
+
     warnedToolkitVersions.add(key);
     fresh.push(entry);
   }
+
   for (const line of formatToolkitDeprecationWarnings(fresh)) {
     logger.warn(line);
   }
@@ -252,6 +297,7 @@ export function createToolkitDeprecationFetch(
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const target = baseFetch ?? globalThis.fetch;
     const response = await target(input, init);
+
     try {
       warnDeprecatedToolkits(response);
     } catch (error) {
@@ -261,6 +307,7 @@ export function createToolkitDeprecationFetch(
         // The fallback is best-effort too: a sink that throws must not fail the call.
       }
     }
+
     return response;
   };
 }

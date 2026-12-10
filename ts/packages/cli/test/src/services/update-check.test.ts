@@ -89,6 +89,7 @@ function makeDeferred<T>() {
     resolve = resolvePromise;
     reject = rejectPromise;
   });
+
   return { promise, resolve, reject };
 }
 
@@ -109,16 +110,19 @@ describe('parseLatestVersionFromReleases', () => {
       { tag_name: 'v1.0.0', assets: [{ name: binaryAssetName }] },
       { tag_name: '@composio/cli@0.2.0-beta.1', assets: [{ name: binaryAssetName }] },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBeUndefined();
   });
 
   it('returns the single matching version', () => {
     const releases = makeReleasesPayload(['0.2.1']);
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.2.1');
   });
 
   it('returns the highest semver, not the first element', () => {
     const releases = makeReleasesPayload(['0.1.0', '0.10.0', '0.9.0', '0.2.0']);
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.10.0');
   });
 
@@ -138,6 +142,7 @@ describe('parseLatestVersionFromReleases', () => {
         assets: [{ name: binaryAssetName }],
       },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.2.0');
   });
 
@@ -146,6 +151,7 @@ describe('parseLatestVersionFromReleases', () => {
       ...makeReleasesPayload(['0.4.0'], 'composio-linux-x64.zip'),
       ...makeReleasesPayload(['0.3.0']),
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.3.0');
   });
 
@@ -165,6 +171,7 @@ describe('parseLatestVersionFromReleases', () => {
       { tag_name: '@composio/cli@0.6.0', assets: [{ noName: true }] },
       { tag_name: '@composio/cli@0.7.0', assets: [{ name: binaryAssetName }] },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.7.0');
   });
 });
@@ -191,6 +198,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version equals current version', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -203,6 +211,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version is older than current', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.3.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -215,6 +224,7 @@ describe('showUpdateNotice', () => {
   it.effect('prints upgrade hint when cached version is newer', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -230,6 +240,7 @@ describe('showUpdateNotice', () => {
   it.effect('does not print upgrade hint when stderr is captured', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -242,6 +253,7 @@ describe('showUpdateNotice', () => {
   it.effect('still prints upgrade hint when stdout is piped but stderr is a terminal', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -255,6 +267,7 @@ describe('showUpdateNotice', () => {
   it.effect('still prints upgrade hint when stdin is redirected', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -268,6 +281,7 @@ describe('showUpdateNotice', () => {
   it.effect('silently ignores corrupt state file', () =>
     Effect.gen(function* () {
       const config = makeConfig();
+
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'not-json!!!');
       const { showUpdateNotice } = createUpdateChecker(config);
@@ -281,6 +295,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version is not valid semver', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: 'not-semver' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -316,9 +331,11 @@ describe('UpdateNotice', () => {
   // `test/src/invocation/invocation-hooks.test.ts`.
   it.effect('[Given] a newer cached release [Then] prints the notice', () => {
     const output: string[] = [];
+
     writeCachedLatest('999.0.0');
     return Effect.gen(function* () {
       const notice = yield* UpdateNotice;
+
       yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
       expect(output.some(line => line.includes('999.0.0'))).toBe(true);
     }).pipe(Effect.provide(noticeLayer(output)));
@@ -326,8 +343,10 @@ describe('UpdateNotice', () => {
 
   it.effect('[Given] no cached release [Then] prints nothing', () => {
     const output: string[] = [];
+
     return Effect.gen(function* () {
       const notice = yield* UpdateNotice;
+
       yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
       expect(output).toEqual([]);
     }).pipe(Effect.provide(noticeLayer(output)));
@@ -340,9 +359,11 @@ describe('UpdateNotice', () => {
     '[Given] captured stderr [Then] $path shows a cached notice: $showsNotice',
     ({ path, showsNotice }) => {
       const output: string[] = [];
+
       writeCachedLatest('999.0.0');
       return Effect.fnUntraced(function* () {
         const notice = yield* UpdateNotice;
+
         yield* notice.run({ identity: commandIdentity(path) });
         expect(output).toEqual(
           showsNotice
@@ -373,7 +394,6 @@ describe('getUpdateStatus', () => {
         }),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -393,7 +413,6 @@ describe('getUpdateStatus', () => {
         fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -414,9 +433,9 @@ describe('getUpdateStatus', () => {
         fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const lastChecked = '2020-01-01T00:00:00.000Z';
+
       writeState(config, { lastChecked, latestVersion: '0.2.0' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -432,12 +451,12 @@ describe('getUpdateStatus', () => {
   it.effect('does not report a cached prerelease as latestStable', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.32-beta.289' });
+
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.32-beta.289',
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status.latestStable).toBeNull();
@@ -453,9 +472,9 @@ describe('getUpdateStatus', () => {
         currentVersion: '0.2.0',
         fetchFn,
       });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.1' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(fetchFn).not.toHaveBeenCalled();
@@ -468,9 +487,9 @@ describe('getUpdateStatus', () => {
   it.effect('reports an unknown status for an invalid installed version', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: 'corrupt-tag' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -501,6 +520,7 @@ describe('checkForUpdate', () => {
     Effect.gen(function* () {
       const fetchFn = vi.fn();
       const config = makeConfig({ fetchFn });
+
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.0',
@@ -522,6 +542,7 @@ describe('checkForUpdate', () => {
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
         }),
       });
+
       writeState(config, { lastChecked: stale, latestVersion: '0.2.0' });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -529,6 +550,7 @@ describe('checkForUpdate', () => {
 
       expect(config.fetchFn).toHaveBeenCalledTimes(1);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.3.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -547,6 +569,7 @@ describe('checkForUpdate', () => {
 
       expect(existsSync(config.stateFile)).toBe(true);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.4.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -559,6 +582,7 @@ describe('checkForUpdate', () => {
           json: () => Promise.resolve(makeReleasesPayload(['0.5.0'])),
         }),
       });
+
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'garbage');
       const { checkForUpdate } = createUpdateChecker(config);
@@ -566,6 +590,7 @@ describe('checkForUpdate', () => {
       yield* checkForUpdate;
 
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.5.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -592,6 +617,7 @@ describe('checkForUpdate', () => {
 
         expect(existsSync(config.stateFile)).toBe(true);
         const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
         expect(state.lastChecked).toBeDefined();
         // Falls back to currentVersion since no previous state and no matching releases found
         expect(state.latestVersion).toBe(config.currentVersion);
@@ -615,12 +641,14 @@ describe('checkForUpdate', () => {
           }),
         });
         const stale = staleLastChecked;
+
         writeState(config, { lastChecked: stale, latestVersion: '0.3.0' });
         const { checkForUpdate } = createUpdateChecker(config);
 
         yield* checkForUpdate;
 
         const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
         expect(state.latestVersion).toBe('0.3.0');
         expect(new Date(state.lastChecked).getTime()).toBeGreaterThan(new Date(stale).getTime());
       }).pipe(Effect.provide(PlatformLayers))
@@ -680,12 +708,14 @@ describe('checkForUpdate', () => {
         lastChecked: staleLastChecked,
         latestVersion: '0.3.0',
       };
+
       writeState(config, previousState);
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state).toEqual(previousState);
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -712,6 +742,7 @@ describe('checkForUpdate', () => {
 
       yield* Effect.promise(() => failedRequestStarted.promise);
       const successfulAt = new Date(pinnedNow.getTime() + 60_000);
+
       yield* Effect.sync(() => setSystemTime(successfulAt));
       yield* createUpdateChecker(successfulConfig).checkForUpdate;
       yield* Effect.sync(() => setSystemTime(new Date(successfulAt.getTime() + 60_000)));
@@ -719,6 +750,7 @@ describe('checkForUpdate', () => {
       yield* Fiber.join(failingFiber);
 
       const state: UpdateCheckState = JSON.parse(readFileSync(failingConfig.stateFile, 'utf-8'));
+
       expect(state).toEqual({
         lastChecked: successfulAt.toISOString(),
         latestVersion: '0.3.0',
@@ -731,6 +763,7 @@ describe('checkForUpdate', () => {
         ok: true,
         json: () => Promise.resolve(makeReleasesPayload(['0.4.0'])),
       });
+
       yield* Effect.sync(() =>
         setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
       );
@@ -740,6 +773,7 @@ describe('checkForUpdate', () => {
       const refreshedState: UpdateCheckState = JSON.parse(
         readFileSync(failingConfig.stateFile, 'utf-8')
       );
+
       expect(refreshedState.latestVersion).toBe('0.4.0');
       expect(existsSync(`${failingConfig.stateFile}.attempt`)).toBe(false);
     }).pipe(Effect.provide(PlatformLayers))
@@ -761,6 +795,7 @@ describe('checkForUpdate', () => {
 
       expect(fetchFn).toHaveBeenCalledTimes(1);
       const [, init] = fetchFn.mock.calls[0];
+
       expect(init.headers.Authorization).toBe('Bearer ghp_secret123');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -780,6 +815,7 @@ describe('checkForUpdate', () => {
       yield* checkForUpdate;
 
       const [, init] = fetchFn.mock.calls[0];
+
       expect(init.headers.Authorization).toBeUndefined();
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -802,6 +838,7 @@ describe('checkForUpdate with real HTTP', () => {
           yield* checkForUpdate;
 
           const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
           expect(state.latestVersion).toBe('0.2.1');
         })
     ).pipe(Effect.provide(PlatformLayers))
@@ -845,11 +882,14 @@ describe('stable release metadata', () => {
   /** A fetch answering `METHOD url` keys from `routes` (404 otherwise), recording each call. */
   const routedFetch = (routes: Record<string, () => Response>) => {
     const calls: string[] = [];
+
     const fetchFn = (url: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${url}`;
+
       calls.push(key);
       return Promise.resolve(routes[key]?.() ?? new Response('Not Found', { status: 404 }));
     };
+
     return { calls, fetchFn };
   };
 

@@ -54,17 +54,20 @@ e2e(import.meta.url, {
 
       it('stdout is a JSON array with 1 element', () => {
         const items = parseJsonStdout(exactResult);
+
         expect(Array.isArray(items)).toBe(true);
         expect(items).toHaveLength(1);
       });
 
       it('the element has slug "gmail"', () => {
         const items = parseJsonStdout(exactResult) as Array<{ slug: string }>;
+
         expect(items[0].slug).toBe('gmail');
       });
 
       it('the element has the expected shape', () => {
         const item = (parseJsonStdout(exactResult) as Array<Record<string, unknown>>)[0];
+
         expect(item).toHaveProperty('name');
         expect(item).toHaveProperty('slug');
         expect(item).toHaveProperty('description');
@@ -88,12 +91,14 @@ e2e(import.meta.url, {
 
       it('stdout is a JSON array with 1 element', () => {
         const items = parseJsonStdout(prefixResult);
+
         expect(Array.isArray(items)).toBe(true);
         expect(items).toHaveLength(1);
       });
 
       it('the element has slug "gmail"', () => {
         const items = parseJsonStdout(prefixResult) as Array<{ slug: string }>;
+
         expect(items[0].slug).toBe('gmail');
       });
     });

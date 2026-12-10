@@ -48,6 +48,7 @@ export const toPiErrorResult = (
     error: message,
     data: null,
   };
+
   return {
     content: [{ type: 'text' as const, text: formatter(value) }],
     details: {

@@ -163,6 +163,7 @@ describe('CLI: composio dev triggers info', () => {
         const error = yield* cli(['dev', 'triggers', 'info', 'GMAIL_NEW_GMAIL_MESSAGE']).pipe(
           Effect.flip
         );
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

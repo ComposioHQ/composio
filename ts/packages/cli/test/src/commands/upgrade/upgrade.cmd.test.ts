@@ -23,6 +23,7 @@ const recordingUpgrader = (result: Effect.Effect<string | undefined, UpgradeBina
       return result;
     },
   });
+
   return { calls, service };
 };
 
@@ -92,7 +93,6 @@ describe('CLI: composio upgrade', () => {
         const upgrader = recordingUpgrader(
           Effect.fail(new UpgradeBinaryError({ message: 'download failed' }))
         );
-
         const error = yield* cli(['upgrade']).pipe(
           Effect.provideService(UpgradeBinary, upgrader.service),
           Effect.flip

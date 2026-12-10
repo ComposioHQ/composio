@@ -11,9 +11,11 @@ import logger from './logger';
 export function describeThrown(value: unknown): string {
   try {
     if (value instanceof Error) return value.message;
+
     if (typeof value === 'object' && value !== null) {
       return JSON.stringify(value) ?? Object.prototype.toString.call(value);
     }
+
     return String(value);
   } catch {
     try {
@@ -35,6 +37,7 @@ export function invokeUserCallback(label: string, callback: () => unknown): void
   const logFailure = (error: unknown) => {
     logger.error(label, describeThrown(error));
   };
+
   try {
     Promise.resolve(callback()).catch(logFailure);
   } catch (error) {

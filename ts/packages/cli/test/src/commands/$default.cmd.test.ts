@@ -47,6 +47,7 @@ describe('CLI: composio', () => {
         yield* cli([]);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output).toContain('USAGE');
         expect(output).toContain('composio');
         expect(output).not.toContain('composio connections list');
@@ -58,9 +59,11 @@ describe('CLI: composio', () => {
     it.effect('[Given] --help flag [Then] prints help message', () =>
       Effect.gen(function* () {
         const args = ['--help'];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output.trim().length).toBeGreaterThan(0);
         expect(output).toContain('Documentation:');
         expect(output).not.toContain('connections list');
@@ -79,6 +82,7 @@ describe('CLI: composio', () => {
           }).pipe(Effect.provide(TestLive()));
 
         const expected = yield* linesFor(['version']);
+
         expect(expected.join('\n')).toContain(pkg.version);
         expect(yield* linesFor(['--version'])).toEqual(expected);
         expect(yield* linesFor(['-v'])).toEqual(expected);

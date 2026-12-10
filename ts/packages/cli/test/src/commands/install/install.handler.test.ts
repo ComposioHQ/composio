@@ -51,6 +51,7 @@ const makeSink = () => {
       callback();
     },
   });
+
   return Object.assign(sink, { isTTY: false, chunks });
 };
 
@@ -93,6 +94,7 @@ const installTest = (
     Layer.succeed(ComposioCliUserConfig, cliUserConfig),
     ConfigProvider.layer(ConfigProvider.fromEnv({ env: { PATH: '/usr/bin:/bin', ...params.env } }))
   );
+
   return {
     home,
     layer,
@@ -104,6 +106,7 @@ const installTest = (
 const readHomeFile = (home: string, file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     return yield* fs.readFileString(path.join(home, file));
   });
 
@@ -141,12 +144,14 @@ const decoratedInstallUI = () => {
     },
     note: (message, title) => Effect.sync(() => calls.note.push([message, title])),
   });
+
   return { calls, layer: Layer.succeed(TerminalUI, ui) };
 };
 
 describe('installShellIntegration', () => {
   it.effect('zsh: writes ~/.zshrc and prints the restart hint', () => {
     const { home, layer, stderrLines } = installTest({ env: { SHELL: '/bin/zsh' } });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: false });
 
@@ -166,9 +171,11 @@ describe('installShellIntegration', () => {
 
   it.effect('zsh: a second run reports the current block and writes nothing', () => {
     const { layer, stderrLines } = installTest({ env: { SHELL: '/bin/zsh' } });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: false });
       const firstRun = stderrLines().length;
+
       yield* installShellIntegration({ completions: false });
 
       expect(stderrLines().slice(firstRun)).toEqual([
@@ -184,8 +191,10 @@ describe('installShellIntegration', () => {
     'bash with an existing ~/.profile: the created ~/.bash_profile sources it and is reported first',
     () => {
       const { home, layer, stderrLines } = installTest({ env: { SHELL: '/bin/bash' } });
+
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(path.join(home, '.profile'), 'export FOO=1\n');
 
         yield* installShellIntegration({ completions: false });
@@ -210,6 +219,7 @@ describe('installShellIntegration', () => {
 
   it.effect('fish with completions: PATH and completions land in their own files', () => {
     const { home, layer, stderrLines } = installTest({ env: { SHELL: '/usr/bin/fish' } });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: true });
 
@@ -232,8 +242,10 @@ describe('installShellIntegration', () => {
     const { home, layer, stderrLines } = installTest({
       env: { SHELL: '/bin/zsh', COMPOSIO_BIN_DIR: '/custom/bin' },
     });
+
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(
         path.join(home, '.zshrc'),
         '# mine\n# Composio CLI\nexport PATH="/old/bin:$PATH"\n'
@@ -257,6 +269,7 @@ describe('installShellIntegration', () => {
     const { layer, stderrLines } = installTest({
       env: { SHELL: '/bin/zsh', COMPOSIO_CLI_INVOCATION_ORIGIN: 'installer' },
     });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: false });
 
@@ -271,6 +284,7 @@ describe('installShellIntegration', () => {
 
   it.effect('no detectable shell prints the line to add by hand', () => {
     const { layer, stderrLines } = installTest({ env: { SHELL: '/bin/sh' } });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: false });
 
@@ -284,6 +298,7 @@ describe('installShellIntegration', () => {
 
   it.effect('no detectable shell with the bin dir on $PATH has nothing to update', () => {
     const { layer, stderrLines } = installTest({ env: { PATH: `/usr/bin:${BIN_DIR}` } });
+
     return Effect.gen(function* () {
       yield* installShellIntegration({ completions: false });
 
@@ -301,12 +316,14 @@ describe('installShellIntegration', () => {
     const { home, layer, stderrLines } = installTest({
       env: { SHELL: '/bin/zsh', COMPOSIO_BIN_DIR: binDir },
     });
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(installShellIntegration({ completions: false }));
 
       expect(error).toEqual(new ShellSetupAbortError({ message }));
       expect(stderrLines()).toEqual([`error: ${message}`]);
       const fs = yield* FileSystem.FileSystem;
+
       expect(yield* fs.exists(path.join(home, '.zshrc'))).toBe(false);
     }).pipe(Effect.provide(layer));
   });
@@ -315,6 +332,7 @@ describe('installShellIntegration', () => {
 describe('runInstall', () => {
   it.effect('--shell overrides $SHELL and --no-completions wins over --completions', () => {
     const { home, layer, stderrLines } = installTest({ env: { SHELL: '/bin/zsh' } });
+
     return Effect.gen(function* () {
       yield* runInstall({ completions: true, noCompletions: true, shell: Option.some('fish') });
 
@@ -324,12 +342,14 @@ describe('runInstall', () => {
         'Completions: skipped by default (pass --completions to enable)',
       ]);
       const fs = yield* FileSystem.FileSystem;
+
       expect(yield* fs.exists(path.join(home, '.zshrc'))).toBe(false);
     }).pipe(Effect.provide(layer));
   });
 
   it.effect('--completions without --no-completions installs them', () => {
     const { layer, stderrLines } = installTest({ env: { SHELL: '/bin/bash' } });
+
     return Effect.gen(function* () {
       yield* runInstall({ completions: true, noCompletions: false, shell: Option.none() });
 
@@ -344,6 +364,7 @@ describe('decorated reporter (stderr TTY)', () => {
     () => {
       const { calls, layer: ui } = decoratedInstallUI();
       const { home, layer, stderrLines } = installTest({ env: { SHELL: '/bin/zsh' }, ui });
+
       return Effect.gen(function* () {
         yield* installShellIntegration({ completions: false });
 
@@ -371,6 +392,7 @@ describe('decorated reporter (stderr TTY)', () => {
       env: { SHELL: '/bin/zsh', COMPOSIO_BIN_DIR: '/tmp/x$(evil)' },
       ui,
     });
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(installShellIntegration({ completions: false }));
 
@@ -382,6 +404,7 @@ describe('decorated reporter (stderr TTY)', () => {
       expect(calls.note).toEqual([]);
       expect(calls.plainError).toEqual([]);
       const fs = yield* FileSystem.FileSystem;
+
       expect(yield* fs.exists(path.join(home, '.zshrc'))).toBe(false);
     }).pipe(Effect.provide(layer));
   });

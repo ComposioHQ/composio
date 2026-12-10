@@ -38,7 +38,9 @@ export class UnsupportedJsonSchemaDialectError extends Error {
 /** The supported dialect a declared `$schema` names, by exact URI match. */
 export const declaredJsonSchemaDialect = (declared: unknown): JsonSchemaDialect => {
   const dialect = typeof declared === 'string' ? dialectByUri.get(declared) : undefined;
+
   if (dialect === undefined) throw new UnsupportedJsonSchemaDialectError(declared);
+
   return dialect;
 };
 
@@ -60,6 +62,7 @@ export const jsonSchemaDraft = (schema: unknown): '7' | '2020-12' =>
 export const jsonSchemaReferenceSiblings = (schema: unknown): ReferenceSiblings => {
   const declared = isObject(schema) ? schema.$schema : undefined;
   const dialect = typeof declared === 'string' ? dialectByUri.get(declared) : undefined;
+
   return DIALECT_REFERENCE_SIBLINGS[dialect ?? 'unversioned'];
 };
 

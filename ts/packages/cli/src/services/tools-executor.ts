@@ -168,6 +168,7 @@ type ToolExecutionSend = (
 
 const toInstantCharge = (raw: ExecutedSessionResponse): InstantCharge | undefined => {
   if (!raw.instant_charge) return undefined;
+
   return {
     amount: raw.instant_charge.amount,
     currency: raw.instant_charge.currency,
@@ -197,7 +198,9 @@ export const normalizeResponse = (
       : {}),
   };
   const instantCharge = toInstantCharge(raw);
+
   if (!instantCharge) return response;
+
   return { ...response, instantCharge };
 };
 
@@ -216,18 +219,24 @@ export const detectInBandWarning = (
 
   if (typeof data.status === 'string') {
     const status = data.status.toLowerCase();
+
     if (status === 'failed' || status === 'error') {
       if (typeof data.error === 'string') return data.error;
+
       if (typeof data.message === 'string') return data.message;
+
       return `Tool response contains status: ${data.status}`;
     }
   }
 
   if (data.successfull === false || data.successful === false) {
     if (typeof data.error === 'string') return data.error;
+
     if (typeof data.message === 'string') return data.message;
+
     return 'Tool response indicates unsuccessful execution';
   }
+
   return null;
 };
 
@@ -260,9 +269,11 @@ const createBackendSend = (
                   arguments: arguments_,
                   ...(instantAccount ? { account: INSTANT_ACCOUNT_SELECTOR } : {}),
                 });
+
             if (raw.result_type === 'input_required') {
               return yield* toolInputRequiredError(`Tool ${slug}`, raw);
             }
+
             return raw;
           })
     )
@@ -283,9 +294,12 @@ const createDashboardSend =
   ): ToolExecutionSend =>
   arguments_ => {
     const request = { slug, arguments: arguments_, orgId };
+
     if (isMetaToolSlug(slug)) return dashboard.executeMeta(request);
+
     const [connectedAccount] = Object.values(connectedAccounts ?? {});
     const account = instantAccount ? INSTANT_ACCOUNT_SELECTOR : connectedAccount;
+
     return dashboard.execute({ ...request, account });
   };
 
@@ -370,7 +384,6 @@ export const ToolsExecutorLive = Layer.effect(
     // The `get` instance method is an Effect.fn that lazily initializes
     // the Composio client on first call — no environment requirements.
     const clientSingleton = yield* ComposioClientSingleton;
-
     // Held rather than required per call: which slugs resolve locally is an
     // implementation detail of toolkit resolution, not part of what a caller
     // has to hand the executor.
@@ -419,7 +432,6 @@ export const ToolsExecutorLive = Layer.effect(
             sessionContext,
             instantAccount
           );
-
           const raw = yield* send(preparedArguments);
 
           return normalizeResponse(raw, permissionGateResult);
@@ -428,6 +440,7 @@ export const ToolsExecutorLive = Layer.effect(
             toolkitFromToolSlug(slug, toolkitProjectScope(params)).pipe(
               Effect.flatMap(toolkitSlug => {
                 const mapped = mapComposioError({ error, toolkit: toolkitSlug, toolSlug: slug });
+
                 return Effect.fail(
                   mapped.normalized instanceof ComposioNoActiveConnectionError
                     ? mapped.normalized

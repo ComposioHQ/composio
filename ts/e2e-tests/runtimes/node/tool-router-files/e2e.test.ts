@@ -22,8 +22,10 @@ e2e(import.meta.url, {
   },
   defineTests: ({ runFixture }) => {
     let result: E2ETestResult;
+
     const isStorageUnavailable = () =>
-      result.stdout.includes('UPLOAD_UNAVAILABLE') || result.stdout.includes('FILES_MOUNT_UNAVAILABLE');
+      result.stdout.includes('UPLOAD_UNAVAILABLE') ||
+      result.stdout.includes('FILES_MOUNT_UNAVAILABLE');
 
     beforeAll(async () => {
       result = await runFixture({ filename: 'index.mjs' });
@@ -43,6 +45,7 @@ e2e(import.meta.url, {
           expect(result.stdout).toMatch(/LIST_SKIP|storage authorization failed/);
           return;
         }
+
         expect(result.stdout).toMatch(/LIST_OK|LIST_SKIP/);
       });
 
@@ -51,6 +54,7 @@ e2e(import.meta.url, {
           expect(result.stdout).toMatch(/DOWNLOAD_SKIP|storage authorization failed/);
           return;
         }
+
         expect(result.stdout).toContain('DOWNLOAD_OK');
       });
 
@@ -59,6 +63,7 @@ e2e(import.meta.url, {
           expect(result.stdout).toMatch(/DELETE_SKIP|storage authorization failed/);
           return;
         }
+
         expect(result.stdout).toContain('DELETE_OK');
       });
 
@@ -67,6 +72,7 @@ e2e(import.meta.url, {
           expect(result.stdout).toMatch(/ALL_SKIP|storage authorization failed/);
           return;
         }
+
         expect(result.stdout).toContain('ALL_OK');
       });
     });

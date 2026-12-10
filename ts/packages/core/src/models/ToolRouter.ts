@@ -87,6 +87,7 @@ function getSessionMetadata(
     configVersion: session.config_version,
     warnings: 'warnings' in session ? (session.warnings ?? []) : [],
   };
+
   return metadata;
 }
 
@@ -117,7 +118,6 @@ function prepareInlineCustomTools(options: {
   const serializedToolkits = customToolkits?.length
     ? serializeCustomToolkits(customToolkits, { defaultPreload })
     : undefined;
-
   const inlineCustomToolsPayload =
     serializedTools || serializedToolkits
       ? {
@@ -256,7 +256,6 @@ export class ToolRouter<
   ): Promise<Session<TToolCollection, TTool, TProvider>> {
     const routerConfig = parseSessionConfigInput(ToolRouterCreateSessionConfigSchema, config ?? {});
     const isDirectToolsPreset = routerConfig.sessionPreset === SessionPreset.DIRECT_TOOLS;
-
     const { tools: customTools, toolkits: customToolkits } = resolveLocalToolsOptions(
       routerConfig.experimental,
       'create'
@@ -268,7 +267,6 @@ export class ToolRouter<
       defaultPreload: defaultCustomPreload,
       preloadTools: routerConfig.preload?.tools,
     });
-
     // Build the typed experimental payload for the backend
     const experimentalPayload: SessionCreateParams['experimental'] = {};
 
@@ -290,6 +288,7 @@ export class ToolRouter<
     if (inlineCustomToolsPayload?.custom_tools) {
       experimentalPayload.custom_tools = inlineCustomToolsPayload.custom_tools;
     }
+
     if (inlineCustomToolsPayload?.custom_toolkits) {
       experimentalPayload.custom_toolkits = inlineCustomToolsPayload.custom_toolkits;
     }
@@ -298,7 +297,6 @@ export class ToolRouter<
     const sandboxPayload = transformToolRouterSandboxParams(
       resolveToolRouterSandboxConfig(routerConfig)
     );
-
     const connectedAccountsPayload =
       routerConfig.connectedAccounts === undefined
         ? undefined
@@ -308,7 +306,6 @@ export class ToolRouter<
               typeof ids === 'string' ? [ids] : ids,
             ])
           );
-
     const payload: SessionCreateBody = {
       user_id: userId,
       auth_configs: routerConfig.authConfigs,
@@ -337,7 +334,6 @@ export class ToolRouter<
       }),
       experimental: Object.keys(experimentalPayload).length > 0 ? experimentalPayload : undefined,
     };
-
     const session = await withCancellation(
       () =>
         this.client.toolRouter.session.create(
@@ -352,6 +348,7 @@ export class ToolRouter<
     // Build custom tools map from the response's slug/original_slug mapping
     // instead of computing LOCAL_ prefix client-side
     let customToolsMap: CustomToolsMap | undefined;
+
     if (customTools?.length || customToolkits?.length) {
       customToolsMap = buildCustomToolsMapFromResponse(
         customTools ?? [],
@@ -359,12 +356,12 @@ export class ToolRouter<
         session.experimental
       );
     }
+
     const metadata = {
       ...getSessionMetadata(session),
       preloadedCustomToolSlugs: getPreloadedCustomToolSlugs(customToolsMap, defaultCustomPreload),
       inlineCustomToolsPayload,
     };
-
     const assistivePrompt = session.experimental?.assistive_prompt;
 
     return new ToolRouterSession<TToolCollection, TTool, TProvider>(
@@ -437,10 +434,12 @@ export class ToolRouter<
       customTools,
       customToolkits,
     });
+
     let inlineCustomToolsPayload = attachInlineCustomToolsPayload;
 
     if (hasCustoms) {
       const attachBody = { experimental: attachInlineCustomToolsPayload };
+
       session = await withCancellation(
         () => this.client.toolRouter.session.attach(id, attachBody, requestOptions),
         requestOptions?.signal
@@ -453,6 +452,7 @@ export class ToolRouter<
     }
 
     const defaultCustomPreload = preloadsAllCustomTools(session.config.preload);
+
     if (hasCustoms && defaultCustomPreload) {
       // preload.tools = "all" on the existing session is server-authoritative:
       // the backend exposes every custom tool regardless of per-definition
@@ -469,6 +469,7 @@ export class ToolRouter<
 
     let customToolsMap: CustomToolsMap | undefined;
     let userId: string | undefined;
+
     if (hasCustoms) {
       customToolsMap = buildCustomToolsMapFromResponse(
         customTools ?? [],

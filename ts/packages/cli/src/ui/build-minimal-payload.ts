@@ -12,14 +12,17 @@ export function buildMinimalPayloadFromSchema(
   }
 
   const entries = extractSchemaProperties(schema);
+
   if (entries.length === 0) {
     return {};
   }
 
   const result: Record<string, unknown> = {};
+
   for (const entry of entries) {
     result[entry.name] = defaultForType(entry.type, entry.defaultValue);
   }
+
   return result;
 }
 
@@ -27,6 +30,7 @@ function defaultForType(type: string, schemaDefault: unknown): unknown {
   if (schemaDefault !== undefined) {
     return schemaDefault;
   }
+
   switch (type) {
     case 'string':
       return '';

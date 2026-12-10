@@ -11,13 +11,24 @@ export const FORWARD_FAILED = 'support: forward failed';
 export const SUPPORT_STATE_LABELS = [REDIRECTED, FORWARDED, NEEDS_HUMAN, FORWARD_FAILED] as const;
 export type SupportStateLabel = (typeof SUPPORT_STATE_LABELS)[number];
 
-export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; readonly description: string }>> = {
+export const LABEL_METADATA: Readonly<
+  Record<string, { readonly color: string; readonly description: string }>
+> = {
   [SUPPORT_LABEL]: { color: '0e8a16', description: 'Needs support team follow-up' },
-  [REDIRECT_PENDING]: { color: 'cfd3d7', description: 'Redirect started; apply can finish it on retry' },
+  [REDIRECT_PENDING]: {
+    color: 'cfd3d7',
+    description: 'Redirect started; apply can finish it on retry',
+  },
   [REDIRECTED]: { color: 'cfd3d7', description: 'Redirected to the dashboard Support page' },
   [FORWARDED]: { color: '0e8a16', description: 'Forwarded to the support team in Plain' },
-  [NEEDS_HUMAN]: { color: 'fbca04', description: 'Support signal unclear; needs maintainer triage' },
-  [FORWARD_FAILED]: { color: 'd93f0b', description: 'Forwarding to Plain failed; retry via dispatch or triage label' },
+  [NEEDS_HUMAN]: {
+    color: 'fbca04',
+    description: 'Support signal unclear; needs maintainer triage',
+  },
+  [FORWARD_FAILED]: {
+    color: 'd93f0b',
+    description: 'Forwarding to Plain failed; retry via dispatch or triage label',
+  },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
   docs: ['Sushmithamallesh'],
@@ -115,7 +126,10 @@ const redirect = (labels: readonly string[]): TriageAction[] => [
   { type: 'close', reason: 'not_planned' },
   ...removePresent(labels, TRIAGE_LABEL),
 ];
-const forward = (labels: readonly string[]): TriageAction[] => [...moveTo(labels, FORWARDED), { type: 'forward' }];
+const forward = (labels: readonly string[]): TriageAction[] => [
+  ...moveTo(labels, FORWARDED),
+  { type: 'forward' },
+];
 
 // An explicit maintainer request: the triage label or a numbered dispatch.
 const isTriageRequest = (event: TriageEvent) =>
@@ -123,10 +137,14 @@ const isTriageRequest = (event: TriageEvent) =>
 
 export function needsClassification(event: TriageEvent, labels: readonly string[]): boolean {
   if (event.type === 'author-comment') return false;
+
   const states = labels.filter(isSupportStateLabel);
+
   // Triage on needs human requests a fresh classification; every other explicit state is preserved or retried directly.
   if (isTriageRequest(event)) return states.every(label => label === NEEDS_HUMAN);
+
   if (event.type === 'labeled') return false;
+
   return !labels.includes(SUPPORT_LABEL) && states.length === 0;
 }
 
@@ -142,17 +160,32 @@ const SUPPORT_BANDS = [
   state: SupportStateLabel;
 }>;
 
-function supportState(answers: JevAnswers, labels: readonly string[], canClose: boolean, thresholds: Thresholds) {
-  const band = SUPPORT_BANDS.find(({ signal, threshold }) => answers[signal] >= thresholds[threshold]);
+function supportState(
+  answers: JevAnswers,
+  labels: readonly string[],
+  canClose: boolean,
+  thresholds: Thresholds
+) {
+  const band = SUPPORT_BANDS.find(
+    ({ signal, threshold }) => answers[signal] >= thresholds[threshold]
+  );
+
   // Only an opened issue or an explicit request may close; anything else waits for a human.
   if (band) return band.state === REDIRECTED && !canClose ? NEEDS_HUMAN : band.state;
+
   if (!labels.includes(SUPPORT_LABEL)) return null;
+
   return labels.includes(NEEDS_HUMAN) ? NEEDS_HUMAN : FORWARDED;
 }
 
 function pickSdkArea(probabilities: JevAnswers['sdk_area'], threshold: number): SdkArea | null {
-  const best = SDK_AREAS.reduce((left, right) => (probabilities[right] > probabilities[left] ? right : left));
-  return probabilities[best] >= threshold && probabilities[best] >= probabilities.none ? best : null;
+  const best = SDK_AREAS.reduce((left, right) =>
+    probabilities[right] > probabilities[left] ? right : left
+  );
+
+  return probabilities[best] >= threshold && probabilities[best] >= probabilities.none
+    ? best
+    : null;
 }
 
 /** Bug, area, feature-request, tool-request, and missing-details handling for a classified issue. */
@@ -167,18 +200,28 @@ function issueTriage(
   const isFeatureRequest = answers.feature_request >= thresholds.featureRequest;
   const area = pickSdkArea(answers.sdk_area, thresholds.sdkArea);
   const toolRequest =
-    !isSupport && !isBug && !isFeatureRequest && !area && answers.new_toolkit >= thresholds.newToolkit;
+    !isSupport &&
+    !isBug &&
+    !isFeatureRequest &&
+    !area &&
+    answers.new_toolkit >= thresholds.newToolkit;
   // Like the tool-request note, it posts only when the issue opens or a maintainer asks, so an
   // edit or a rerun of an already-triaged issue never repeats it.
   const missingDetails =
     !isSupport && !toolRequest && canClose && answers.missing_details >= thresholds.missingDetails;
+
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
     ...(area ? addMissing(labels, area) : []),
-    ...(area && ASSIGNEES[area].length > 0 ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
+    ...(area && ASSIGNEES[area].length > 0
+      ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }]
+      : []),
     ...(toolRequest ? addMissing(labels, 'tool-request') : []),
     ...(toolRequest && canClose
-      ? [{ type: 'comment' as const, body: TOOL_REQUEST_COMMENT }, { type: 'close' as const, reason: 'not_planned' as const }]
+      ? [
+          { type: 'comment' as const, body: TOOL_REQUEST_COMMENT },
+          { type: 'close' as const, reason: 'not_planned' as const },
+        ]
       : []),
     ...(!isBug && isFeatureRequest ? addMissing(labels, 'feature-request') : []),
     ...(missingDetails ? [{ type: 'comment' as const, body: MISSING_DETAILS_COMMENT }] : []),
@@ -188,17 +231,33 @@ function issueTriage(
 /** A reporter's reply forwards a redirect the workflow closed, or one whose recovery is unfinished. */
 function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): TriageAction[] {
   const pending = labels.includes(FORWARD_FAILED) || labels.includes(REDIRECT_PENDING);
-  const resumable = labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : pending);
+  const resumable =
+    labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : pending);
+
   if (!resumable) return [];
-  return [...(state === 'closed' ? [{ type: 'reopen' as const }] : []), ...forward(labels), ...removePresent(labels, TRIAGE_LABEL)];
+
+  return [
+    ...(state === 'closed' ? [{ type: 'reopen' as const }] : []),
+    ...forward(labels),
+    ...removePresent(labels, TRIAGE_LABEL),
+  ];
 }
 
 /** Without fresh answers: retry a failed forward, clear a reopened redirect, or honor a maintainer's label. */
-function withoutAnswers(event: TriageEvent, labels: readonly string[], retryForward: boolean): TriageAction[] {
+function withoutAnswers(
+  event: TriageEvent,
+  labels: readonly string[],
+  retryForward: boolean
+): TriageAction[] {
   if (retryForward) return [...forward(labels), ...removePresent(labels, TRIAGE_LABEL)];
+
   if (event.type === 'reopened') return removePresent(labels, REDIRECT_PENDING);
+
   const manualForward =
-    event.type === 'labeled' && (event.label === SUPPORT_LABEL || event.label === FORWARDED) && labels.includes(event.label);
+    event.type === 'labeled' &&
+    (event.label === SUPPORT_LABEL || event.label === FORWARDED) &&
+    labels.includes(event.label);
+
   return manualForward ? forward(labels) : [];
 }
 
@@ -210,26 +269,44 @@ export function route(
 ): TriageAction[] {
   const { labels } = issue;
   const unfinishedRedirect = labels.includes(REDIRECTED) && labels.includes(REDIRECT_PENDING);
+
   if (event.type === 'author-comment') return replyRecovery(issue);
+
   if (issue.state === 'closed') {
     // A rerun only finishes the cleanup of a redirect it already closed.
     const cleanup = issue.rerun === true && issue.closedByWorkflow && unfinishedRedirect;
+
     return cleanup ? [...removePresent(labels, TRIAGE_LABEL), remove(REDIRECT_PENDING)] : [];
   }
+
   if (input.kind === 'failed') return addMissing(labels, TRIAGE_LABEL);
 
   const explicit = isTriageRequest(event);
   const canClose = event.type === 'opened' || explicit;
   // Rerunning apply can replay Jev answers from before the workflow recorded these states.
   const retryForward = (explicit || issue.rerun === true) && labels.includes(FORWARD_FAILED);
+
   if (!retryForward && canClose && unfinishedRedirect) return redirect(labels);
+
   if (input.kind === 'none') return withoutAnswers(event, labels, retryForward);
 
   // Explicit states other than needs human are preserved; triage on needs human is a fresh classification.
   const keptState = labels.some(label => isSupportStateLabel(label) && label !== NEEDS_HUMAN);
-  const state = retryForward ? FORWARDED : keptState ? null : supportState(input.answers, labels, canClose, thresholds);
+  const state = retryForward
+    ? FORWARDED
+    : keptState
+      ? null
+      : supportState(input.answers, labels, canClose, thresholds);
+
   if (state === REDIRECTED) return redirect(labels);
-  const support = state === FORWARDED ? forward(labels) : state === NEEDS_HUMAN ? moveTo(labels, NEEDS_HUMAN) : [];
+
+  const support =
+    state === FORWARDED
+      ? forward(labels)
+      : state === NEEDS_HUMAN
+        ? moveTo(labels, NEEDS_HUMAN)
+        : [];
+
   return [
     ...support,
     ...issueTriage(input.answers, labels, state !== null || keptState, canClose, thresholds),

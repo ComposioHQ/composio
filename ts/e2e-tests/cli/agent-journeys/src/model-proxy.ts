@@ -66,7 +66,9 @@ export interface ModelProxy {
 
 const readBody = async (request: IncomingMessage): Promise<Buffer> => {
   const chunks: Buffer[] = [];
+
   for await (const chunk of request) chunks.push(Buffer.from(chunk));
+
   return Buffer.concat(chunks);
 };
 
@@ -84,17 +86,21 @@ export const startModelProxy = async (options: { apiKey: string }): Promise<Mode
   const tokenMatches = (request: IncomingMessage): boolean => {
     const header = request.headers['x-api-key'] ?? request.headers.authorization ?? '';
     const sent = Buffer.from(String(header).replace(/^Bearer\s+/i, ''));
+
     return sent.length === expected.length && timingSafeEqual(sent, expected);
   };
 
   const server = createServer((request, response) => {
     void (async () => {
       const path = request.url ?? '/';
+
       if (!tokenMatches(request)) {
         refused.push(`bad token for ${path}`);
         return refuse(response, 401, 'unknown token');
       }
+
       const target = request.method === 'POST' ? FORWARDED.get(path) : undefined;
+
       if (target === undefined) {
         refused.push(`${request.method} ${path}`);
         return refuse(
@@ -103,21 +109,27 @@ export const startModelProxy = async (options: { apiKey: string }): Promise<Mode
           `only POST ${[...FORWARDED.keys()].join(', ')} is forwarded, not ${request.method} ${path}`
         );
       }
+
       // Every forwarded request names its model at the top level, so no other model is reachable.
       const body = await readBody(request);
       const parsed = ModelField.safeParse(parseJson(body));
       const model = parsed.success ? parsed.data.model : undefined;
+
       if (!isAllowedModel(model)) {
         refused.push(`model ${model ?? '(none)'}`);
         return refuse(response, 400, `model ${model ?? '(none)'} is not allowed in journey runs`);
       }
+
       forwarded[model] = (forwarded[model] ?? 0) + 1;
 
       const headers = new Headers();
+
       for (const [name, value] of Object.entries(request.headers)) {
         if (value === undefined || DROPPED_REQUEST_HEADERS.has(name)) continue;
+
         headers.set(name, Array.isArray(value) ? value.join(', ') : value);
       }
+
       headers.set('x-api-key', options.apiKey);
 
       const upstream = await fetch(target, {
@@ -126,14 +138,17 @@ export const startModelProxy = async (options: { apiKey: string }): Promise<Mode
         body: body.length > 0 ? new Uint8Array(body) : undefined,
       });
       const responseHeaders: Record<string, string> = {};
+
       upstream.headers.forEach((value, name) => {
         // fetch already decoded the body, so its length and encoding no longer hold.
         if (name !== 'content-encoding' && name !== 'content-length') responseHeaders[name] = value;
       });
       response.writeHead(upstream.status, responseHeaders);
+
       if (upstream.body) {
         for await (const chunk of upstream.body) response.write(chunk);
       }
+
       response.end();
     })().catch(error => {
       if (!response.headersSent) {
@@ -143,15 +158,16 @@ export const startModelProxy = async (options: { apiKey: string }): Promise<Mode
       }
     });
   });
-
   const port = await new Promise<number>((resolve, reject) => {
     server.once('error', reject);
     server.listen({ host: '0.0.0.0', port: 0 }, () => {
       const address = server.address();
+
       if (address === null || typeof address === 'string') {
         reject(new Error('the model proxy has no port'));
         return;
       }
+
       resolve(address.port);
     });
   });

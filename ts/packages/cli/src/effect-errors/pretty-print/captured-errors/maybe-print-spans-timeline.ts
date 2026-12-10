@@ -20,7 +20,6 @@ export const maybePrintSpansTimeline = (
   return spans.reduce<string[]>((output, { name, location }, index) => {
     const isFirstEntry = index === 0;
     const isLastEntry = index === spans.length - 1;
-
     const maybeCircle = isFirstEntry ? `\r\n${color.gray('◯')}\r\n` : '';
     const trailing = spanStackTrailingChar(isLastEntry);
     const spanName = ` ${stripCwd !== undefined ? color.underline(color.bold(stripCwdPath(name))) : color.underline(name)}`;
@@ -28,7 +27,6 @@ export const maybePrintSpansTimeline = (
       location !== undefined
         ? `\r\n${isLastEntry ? ' ' : color.gray('│')}  ${color.gray(stripCwd !== undefined ? stripCwdPath(location) : location)}`
         : '';
-
     const timelineEntry = color.white(
       `${maybeCircle}${trailing}${color.gray('─')}${spanName}${formattedLocation}`
     );

@@ -17,6 +17,7 @@ export const probe = internalAction({
       allowTracking: false,
     });
     const account = await composio.connectedAccounts.get(args.connectedAccountId);
+
     return {
       supportsFileSystem: platform.supportsFileSystem,
       ssrfGuardExports: Object.keys(ssrfGuard).sort(),

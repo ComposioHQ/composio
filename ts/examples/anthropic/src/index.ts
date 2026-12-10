@@ -30,6 +30,7 @@ async function main() {
      * This tool is automatically wrapped with the Anthropic provider format
      */
     const tools = await composio.tools.get('default', 'HACKERNEWS_GET_USER');
+
     console.log(`✅ Fetched ${tools.length} tools`);
 
     console.log('🔄 Creating message with Anthropic...');
@@ -48,6 +49,7 @@ async function main() {
       tools: tools,
       messages,
     });
+
     messages.push({
       role: 'assistant',
       content: message.content,
@@ -67,6 +69,7 @@ async function main() {
        * Execute the tool calls using Composio
        */
       const toolResults = await composio.provider.handleToolCalls('default', message);
+
       messages.push(...toolResults);
 
       console.log('✅ Tool results:', messages);

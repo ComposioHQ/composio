@@ -22,6 +22,7 @@ const referenceJoinPath = (...paths: string[]): string =>
 
 const referenceBasename = (filePath: string): string => {
   const segments = filePath.replace(/\/+$/, '').split('/');
+
   return segments[segments.length - 1] || '';
 };
 
@@ -82,6 +83,7 @@ describe('workerd platform path helpers (js/polynomial-redos regression)', () =>
 
   it('returns the documented result for long runs of slashes', () => {
     const allSlashes = '/'.repeat(50_000);
+
     expect(platform.basename(allSlashes)).toBe('');
     expect(platform.joinPath(allSlashes)).toBe('');
     expect(platform.joinPath(allSlashes, `${allSlashes}name.txt${allSlashes}`)).toBe('name.txt');
@@ -102,6 +104,7 @@ describe('workerd platform path helpers (js/polynomial-redos regression)', () =>
     // pattern in a comment would also fail this assertion -- intentional,
     // since that's the only way to catch a silent revert to the regex form.
     const VULNERABLE_SLASH_QUANTIFIER = /\\\/(?:[+*]|\{\d*,?\d*\})/;
+
     expect(source).not.toMatch(VULNERABLE_SLASH_QUANTIFIER);
   });
 });

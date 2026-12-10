@@ -85,5 +85,6 @@ export function needsParentheses(
   context: TypeContext
 ): boolean {
   const contextPrecedence = CONTEXT_PRECEDENCE[context];
+
   return typePrecedence < contextPrecedence;
 }

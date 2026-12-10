@@ -61,6 +61,7 @@ export const inferCliInvocationPrefix = (
 ) =>
   Effect.gen(function* () {
     const entrypoint = argv[1];
+
     if (!entrypoint) {
       return [process.execPath];
     }
@@ -74,6 +75,7 @@ export const inferCliInvocationPrefix = (
 
     const fs = yield* FileSystem.FileSystem;
     const resolvedEntrypoint = path.resolve(entrypoint);
+
     return (yield* fs.exists(resolvedEntrypoint))
       ? [process.execPath, resolvedEntrypoint]
       : [process.execPath];
@@ -95,6 +97,7 @@ const resolveRunHelperModuleUrls: Effect.Effect<
     relativeNoExtensionFromCaller: '../../services/run-helpers-runtime',
   });
   const moduleUrl = yield* Effect.orDie(path.toFileUrl(modulePath));
+
   return { helpersRuntimeModuleUrl: moduleUrl.href };
 });
 export const buildRunHelpersSource = (
@@ -130,6 +133,7 @@ const createRunHelpersPreloadFile = (
         ? context.runOutputDir
         : yield* fs.makeTempDirectory({ directory: os.tmpdir, prefix: 'composio-run-artifacts-' });
     const runLogFilePath = path.join(runOutputDir, 'run.log');
+
     yield* fs.makeDirectory(runOutputDir, { recursive: true });
     yield* fs.writeFileString(runLogFilePath, '');
     yield* fs.writeFileString(
@@ -175,12 +179,14 @@ export const buildRunCommand = ({
     // Avoid the `run` subcommand entirely since Bun intercepts it as its own
     // built-in; `bun --preload <file> <script>` works without it.
     const base = [process.execPath, '--preload', preloadPath];
+
     if (Option.isSome(file)) {
       const filePath = path.resolve(file.value);
       const wrapperFilePath = path.join(
         path.dirname(filePath),
         `.composio-run-${path.basename(preloadDirectory)}${path.extname(filePath) || '.ts'}`
       );
+
       yield* fs.writeFileString(
         wrapperFilePath,
         wrapFileSourceForRun(yield* fs.readFileString(filePath, 'utf8'))
@@ -192,6 +198,7 @@ export const buildRunCommand = ({
     }
 
     const [inlineCode, ...scriptArgs] = args;
+
     if (inlineCode) {
       const wrappedInlineCode = [
         '(async () => {',
@@ -202,6 +209,7 @@ export const buildRunCommand = ({
         '  }',
         '});',
       ].join('\n');
+
       return {
         cmd: [...base, '--eval', wrappedInlineCode, ...withArgDelimiter(scriptArgs)],
         cleanupPaths: [],
@@ -241,11 +249,12 @@ const resolveRunHelperContext = () =>
 
     // Without a consumer user the script runs with the base context alone.
     const consumer = yield* actingUser().pipe(Effect.option);
+
     if (Option.isNone(consumer)) {
       return baseContext;
     }
-    const { userId: consumerUserId, project: consumerProject } = consumer.value;
 
+    const { userId: consumerUserId, project: consumerProject } = consumer.value;
     const sessionArtifactsDir = Option.getOrUndefined(
       yield* resolveCliSessionArtifacts({
         orgId,
@@ -305,9 +314,11 @@ const relayStopToChild = (
 ) =>
   Effect.gen(function* () {
     const signal = yield* shutdown.requested;
+
     signalChildProcessGroup(pid, signal);
     const followUps: ReadonlyArray<TerminationSignal> =
       signal === 'SIGTERM' ? ['SIGKILL'] : ['SIGTERM', 'SIGKILL'];
+
     yield* Effect.forEach(
       followUps,
       (next, index) =>
@@ -340,6 +351,7 @@ const relayStopToChild = (
 const superviseChild = (child: ChildProcessSpawner.ChildProcessHandle) =>
   Effect.gen(function* () {
     const os = yield* NodeOs;
+
     // Windows has no process groups and the executor does not detach there: a signal interrupts
     // the run, and the spawner's finalizer ends the script.
     if (os.platform === 'win32') {
@@ -348,14 +360,17 @@ const superviseChild = (child: ChildProcessSpawner.ChildProcessHandle) =>
 
     const shutdown = yield* ShutdownSignal;
     const pid = Number(child.pid);
+
     yield* shutdown.cooperate({
       signals: STOP_SIGNALS,
       onForce: () => signalChildProcessGroup(pid, 'SIGKILL'),
       reraiseOnForce: true,
     });
     const escalation = yield* Ref.make(Option.none<Escalation>());
+
     yield* Effect.forkScoped(relayStopToChild(child, pid, shutdown, escalation));
     const status = yield* childExitStatus(child);
+
     return Option.match(yield* Ref.get(escalation), {
       onNone: (): ChildExitStatus => status,
       onSome: ({ first, sent }): ChildExitStatus =>
@@ -406,10 +421,12 @@ export const runScript = ({
     const perfDebug = yield* isPerfDebugEnabled;
     const toolDebug = yield* isToolDebugEnabled;
     const telemetryDebug = yield* isTelemetryDebugEnabled;
+
     if (Option.isNone(file)) {
       const [inlineCode] = args;
       const { extractInlineExecuteToolSlugs } = yield* loadSourceTransforms;
       const preloadSlugs = extractInlineExecuteToolSlugs(inlineCode ?? '');
+
       if (preloadSlugs.length > 0) {
         yield* warmToolInputDefinitions(preloadSlugs).pipe(
           Effect.catch(() => Effect.void),
@@ -446,6 +463,7 @@ export const runScript = ({
       runHelperModuleUrls
     );
     const ui = yield* TerminalUI;
+
     yield* appendCliSessionHistory({
       orgId: helperContext.orgId,
       consumerUserId: helperContext.consumerUserId,
@@ -480,6 +498,7 @@ export const runScript = ({
         stdout: 'inherit',
         stderr: 'inherit',
       });
+
       return yield* superviseChild(child);
     }).pipe(
       Effect.scoped,
@@ -496,12 +515,14 @@ export const runScript = ({
         )
       )
     );
+
     // The process ends the way the script did: with its code, or, when a signal ended it,
     // by the same signal (the runner re-raises it), so wrappers and `set -e` scripts read a
     // cancelled run as cancelled.
     if (status.signal !== null) {
       return yield* new ChildProcessSignaled({ signal: status.signal });
     }
+
     if (status.code !== 0) {
       return yield* new ChildProcessExited({ code: status.code });
     }

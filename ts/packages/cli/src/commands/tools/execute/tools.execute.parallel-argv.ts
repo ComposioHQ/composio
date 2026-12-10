@@ -37,10 +37,12 @@ export const parseParallelExecuteArgs = (
     let userId = Option.none<string>();
     let projectName = Option.none<string>();
     const specs: ParallelExecuteSpec[] = [];
+
     let currentSpec: ParallelExecuteSpec | null = null;
 
     const pushCurrentSpec = () => {
       if (!currentSpec) return;
+
       specs.push(currentSpec);
       currentSpec = null;
     };
@@ -54,25 +56,32 @@ export const parseParallelExecuteArgs = (
       }
 
       const next = args[index + 1];
+
       if (!next) {
         return Effect.fail(invalidArguments(`Missing value for ${token}.`));
       }
+
       return Effect.succeed({ value: next, nextIndex: index + 1 });
     };
 
     for (let i = 0; i < args.length; i += 1) {
       const token = args[i];
+
       if (!token) continue;
 
       const flagName = token.split('=')[0];
+
       if (
         CLI_DEBUG_FLAG_NAMES.some(name => flagName === `--${name}` || flagName === `--no-${name}`)
       )
         continue;
+
       if (flagName === '--log-level') {
         if (!token.includes('=')) i += 1;
+
         continue;
       }
+
       // The framework supplies these values; this parser only preserves tool/data grouping.
       if (
         [
@@ -86,6 +95,7 @@ export const parseParallelExecuteArgs = (
         (token !== flagName || flagName.startsWith('--no-'))
       )
         continue;
+
       if (
         token === '--parallel' ||
         token === '-p' ||
@@ -97,8 +107,10 @@ export const parseParallelExecuteArgs = (
       ) {
         continue;
       }
+
       if (token === '--account' || token.startsWith('--account=')) {
         const parsed = yield* readValue(token, i);
+
         if (currentSpec) {
           currentSpec = {
             slug: currentSpec.slug,
@@ -108,31 +120,39 @@ export const parseParallelExecuteArgs = (
         } else {
           account = Option.some(parsed.value);
         }
+
         i = parsed.nextIndex;
         continue;
       }
+
       if (token === '--user-id' || token.startsWith('--user-id=')) {
         if (!config.allowUserId) {
           return yield* Effect.fail(
             invalidArguments(`${token} is not supported for this execute command.`)
           );
         }
+
         const parsed = yield* readValue(token, i);
+
         userId = Option.some(parsed.value);
         i = parsed.nextIndex;
         continue;
       }
+
       if (token === '--project-name' || token.startsWith('--project-name=')) {
         if (!config.allowProjectName) {
           return yield* Effect.fail(
             invalidArguments(`${token} is not supported for this execute command.`)
           );
         }
+
         const parsed = yield* readValue(token, i);
+
         projectName = Option.some(parsed.value);
         i = parsed.nextIndex;
         continue;
       }
+
       if (
         token === '--data' ||
         token === '-d' ||
@@ -146,7 +166,9 @@ export const parseParallelExecuteArgs = (
             )
           );
         }
+
         const parsed = yield* readValue(token, i);
+
         currentSpec = {
           slug: currentSpec.slug,
           data: Option.some(parsed.value),
@@ -155,6 +177,7 @@ export const parseParallelExecuteArgs = (
         i = parsed.nextIndex;
         continue;
       }
+
       if (token.startsWith('-')) {
         return yield* Effect.fail(
           invalidArguments(`Unknown option for parallel execute: ${token}`)
@@ -210,6 +233,7 @@ export const readParallelExecuteArgv = (tree: CommandTree) =>
     // The tail starts after the command name, so the `dev` group's shared flags given before
     // it reach the command only through the surface; the tail's own win.
     const surface = yield* CommandSurface;
+
     return {
       specs: parsed.specs,
       userId: Option.orElse(parsed.userId, () => surface.userId),

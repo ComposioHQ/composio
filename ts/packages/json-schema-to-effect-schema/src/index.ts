@@ -58,22 +58,27 @@ const mapValidationErrors = (
     if (error.keyword !== 'additionalProperties') {
       continue;
     }
+
     ignored.add(error);
     const key = propertyNameFromError(error);
     // The interpreter emits the failed child immediately after its wrapper.
     // A direct false child identifies authored additionalProperties:false;
     // schema-valued constraints keep their more specific child diagnostics.
     const child = errors[index + 1];
+
     if (key === undefined || child?.keyword !== 'false') {
       continue;
     }
+
     ignored.add(child);
     const keys = unknownByLocation.get(error.instanceLocation) ?? [];
+
     keys.push(key);
     unknownByLocation.set(error.instanceLocation, keys);
   }
 
   const issues: Array<JsonSchemaValidationIssue> = [];
+
   for (const [location, keys] of unknownByLocation) {
     issues.push({
       code: 'unrecognized_keys',
@@ -87,6 +92,7 @@ const mapValidationErrors = (
     if (ignored.has(error)) {
       continue;
     }
+
     if (
       (error.keyword === 'properties' ||
         error.keyword === 'patternProperties' ||
@@ -98,9 +104,11 @@ const mapValidationErrors = (
 
     const path = [...instancePath(error.instanceLocation)];
     const requiredName = error.keyword === 'required' ? requiredNameFromError(error) : undefined;
+
     if (requiredName !== undefined) {
       path.push(requiredName);
     }
+
     issues.push({ code: error.keyword, message: error.error, path });
   }
 
@@ -112,6 +120,7 @@ const defaultFormatIssues = (
 ): ReadonlyArray<string> =>
   issues.map(issue => {
     const location = issue.path.length > 0 ? issue.path.join('.') : '<root>';
+
     return `${location}: ${issue.message}`;
   });
 
@@ -131,6 +140,7 @@ export const jsonSchemaToEffectSchema = (
   return Schema.Unknown.check(
     Schema.makeFilter((input): Schema.FilterOutput => {
       let validation: ReturnType<Validator['validate']>;
+
       try {
         validation = validate(input);
       } catch (error) {
@@ -141,12 +151,14 @@ export const jsonSchemaToEffectSchema = (
         // `SchemaIssue.InvalidValue` issue Effect would otherwise build by hand.
         return `JSON Schema validation failed: ${error instanceof Error ? error.message : 'Unsupported input'}`;
       }
+
       if (validation.valid) {
         return true;
       }
 
       const issues = mapValidationErrors(validation.errors);
       const messages = formatIssues(issues);
+
       if (messages.length === 0) {
         return 'Input does not match the JSON schema.';
       }

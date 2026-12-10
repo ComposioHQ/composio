@@ -27,6 +27,7 @@ describe('runAuthConfigsList', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       authConfigsData: { items: [gmail, slack] },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsList(params);
 
@@ -55,6 +56,7 @@ describe('runAuthConfigsList', () => {
         ],
       ]);
       const decoration = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(decoration).toContain('Listing 2 of 2 auth configs');
       expect(decoration).toContain(
         `To view details of an auth config:\n> composio dev auth-configs info "${redact({ value: 'ac_gmail_default', prefix: 'ac_' })}"`
@@ -79,6 +81,7 @@ describe('runAuthConfigsList', () => {
           }),
       },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsList({ ...params, limit: 5000 });
 
@@ -104,6 +107,7 @@ describe('runAuthConfigsList', () => {
       const { layer, outputs } = AuthConfigsHandlerTest({
         authConfigsData: { items: [gmail] },
       });
+
       return Effect.gen(function* () {
         yield* runAuthConfigsList({ ...params, toolkits, query: Option.some('nothing-matches') });
 

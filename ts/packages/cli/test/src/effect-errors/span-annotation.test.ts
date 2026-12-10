@@ -40,7 +40,6 @@ describe('extractSpanStackFrames', () => {
           Effect.sandbox,
           Effect.flip
         );
-
         const frames = extractSpanStackFrames(findFailReason(cause));
 
         expect(frames.map(frame => frame.name)).toEqual(['canary-span']);
@@ -54,7 +53,6 @@ describe('extractSpanStackFrames', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const frames = extractSpanStackFrames(findDieReason(cause));
 
       expect(frames.map(frame => frame.name)).toEqual(['defect-span']);
@@ -69,7 +67,6 @@ describe('extractSpanStackFrames', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const frames = extractSpanStackFrames(findFailReason(cause));
 
       expect(frames.map(frame => frame.name)).toEqual(['inner-span', 'outer-span']);

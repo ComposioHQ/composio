@@ -16,6 +16,7 @@ function requireKey(
   name: keyof DirectHackerNewsAgentEnvironment
 ): string {
   const value = env[name];
+
   if (!value) {
     throw new Error(`${name} is required to run the HackerNews agent.`);
   }
@@ -45,10 +46,12 @@ export async function runDirectHackerNewsAgent(
     },
     { role: 'user', content: 'Tell me about the HackerNews user `pg`.' },
   ];
+
   let hasSuccessfulToolExecution = false;
 
   for (let step = 0; step < MAX_STEPS; step += 1) {
     let toolChoice: 'auto' | 'required' = 'auto';
+
     if (!hasSuccessfulToolExecution) {
       toolChoice = 'required';
     }
@@ -60,20 +63,24 @@ export async function runDirectHackerNewsAgent(
       tool_choice: toolChoice,
     });
     const message = response.choices[0]?.message;
+
     if (!message) {
       throw new Error('OpenAI returned no assistant message.');
     }
 
     messages.push(message);
+
     if (!message.tool_calls?.length) {
       if (!hasSuccessfulToolExecution) {
         throw new Error('Agent returned without successfully executing a Composio tool.');
       }
 
       const text = message.content?.trim();
+
       if (!text) {
         throw new Error('Agent returned empty output — expected a non-empty response.');
       }
+
       return text;
     }
 
@@ -86,10 +93,12 @@ export async function runDirectHackerNewsAgent(
         if (result.successful) {
           hasSuccessfulToolExecution = true;
         }
+
         console.log(`✅ ${toolSlug} finished`);
         return result;
       },
     });
+
     messages.push(...toolMessages);
   }
 

@@ -33,6 +33,7 @@ describe('v4 annotation forwarding', () => {
         },
         io
       );
+
       expect(property(json, 'file')).toEqual({ type: 'string', format: 'binary' });
       expect(property(json, 'hex')).toEqual({ type: 'string', contentEncoding: 'base16' });
       expect(property(json, 'image')).toMatchObject({
@@ -64,6 +65,7 @@ describe('v4 annotation forwarding', () => {
       },
       $defs: { count: { type: 'integer' } },
     });
+
     expect(property(property(json, 'inner'), 'blob')).toEqual({ type: 'string', format: 'binary' });
     expect(property(json, 'total')).toEqual({ type: 'integer' });
   });
@@ -82,6 +84,7 @@ describe('v4 annotation forwarding', () => {
       ),
       { io: 'input', target: 'draft-7' }
     ) as Json;
+
     expect(property(json, 'file')).toEqual({ type: 'string', description: 'A file' });
     expect(property(json, 'count')).toEqual({ type: 'integer' });
   });
@@ -102,6 +105,7 @@ describe('v4 annotation forwarding', () => {
   ])('keeps $name nullable in the rendered schema', ({ schema, accepted, rejected }) => {
     const converted = jsonSchemaToZod(schema as unknown as JsonSchema);
     const json = z4.toJSONSchema(converted, { io: 'input', target: 'draft-7' }) as Json;
+
     // The annotations sit on the inner node: a scalar `type` or `format`
     // next to the wrapper's own rendering would reject `null`. zod 4.5
     // folds `anyOf: [inner, null]` into a type array when the inner node
@@ -112,6 +116,7 @@ describe('v4 annotation forwarding', () => {
     expect(converted.description).toBe(schema.description);
     const { $schema: _schema, ...plain } = json;
     const validate = ajv.compile(plain);
+
     expect(validate(null)).toBe(true);
     expect(validate(accepted)).toBe(true);
     expect(validate(rejected)).toBe(false);
@@ -122,12 +127,14 @@ describe('v4 annotation forwarding', () => {
 
   it('keeps type integer next to bounds', () => {
     const json = render({ type: 'integer', minimum: 1, maximum: 10 });
+
     expect(json).toMatchObject({ type: 'integer', minimum: 1, maximum: 10 });
     expect(render({ type: 'number', multipleOf: 1 })).toMatchObject({ type: 'integer' });
   });
 
   it('forwards annotations on a constrained value', () => {
     const json = render({ type: 'string', enum: ['a', 'b'], format: 'custom', description: 'E' });
+
     expect(json.format).toBe('custom');
     expect(json.description).toBe('E');
   });
@@ -142,8 +149,10 @@ describe('v4 annotation forwarding', () => {
       },
       required: ['x'],
     };
+
     expect(jsonSchemaToZod(schema).safeParse({ x: 'hi' }).success).toBe(true);
     const json = render(schema);
+
     expect(property(json, 'x').$ref).toBe('#/$defs/text');
     expect(json.$defs).toEqual({ text: { type: 'string' } });
     expect(ajv.compile(json)({ x: 'hi' })).toBe(true);
@@ -152,6 +161,7 @@ describe('v4 annotation forwarding', () => {
 
   it('writes the description together with the annotations', () => {
     const converted = jsonSchemaToZod({ type: 'string', format: 'binary', description: 'Bytes' });
+
     expect(converted.description).toBe('Bytes');
     expect(converted.meta()).toEqual({ description: 'Bytes', format: 'binary' });
   });
@@ -176,11 +186,15 @@ describe('v4 decorate across wrapper kinds', () => {
       // wrapper's own rendering (`anyOf`, `default`, `readOnly`) and change
       // what the schema accepts; it must land on the innermost node.
       let deepest = decorated;
+
       for (;;) {
         const def = (deepest as unknown as { _zod: { def: { innerType?: z4.ZodType } } })._zod.def;
+
         if (!def.innerType) break;
+
         deepest = def.innerType;
       }
+
       expect(z4.globalRegistry.get(deepest)).toMatchObject({ format: 'binary' });
       // The wrapper keeps the metadata it already carried through the rewrap.
       expect(z4.globalRegistry.get(decorated)).toMatchObject({ title: 'Wrapper' });

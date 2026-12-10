@@ -66,7 +66,6 @@ describe('CLI session artifacts', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directoryPath = yield* fs.makeTempDirectoryScoped();
-
         const filePath = yield* storeCliSessionArtifact({
           contents: '{"ok":true}',
           name: 'github issue output',
@@ -99,14 +98,15 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const artifactsRoot = tempy.temporaryDirectory();
+
         stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         const filePath = yield* storeCliSessionArtifact({
           contents: '{}',
           name: 'adhoc output',
         }).pipe(Effect.flatMap(Effect.fromNullishOr));
-
         const directoryPath = path.dirname(filePath);
+
         expect(path.dirname(directoryPath)).toBe(artifactsRoot);
         expect(path.basename(directoryPath)).toMatch(/^adhoc_[a-f0-9]{12}$/i);
       })
@@ -123,6 +123,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const artifactsRoot = tempy.temporaryDirectory();
+
         stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         const filePath = yield* storeCliSessionArtifact({
@@ -130,8 +131,8 @@ describe('CLI session artifacts', () => {
           name: 'session output',
           ...sessionScope,
         }).pipe(Effect.flatMap(Effect.fromNullishOr));
-
         const directoryPath = path.dirname(filePath);
+
         expect(path.dirname(directoryPath)).toBe(artifactsRoot);
         expect(path.basename(directoryPath)).toMatch(/^cli_s_[a-z0-9]+_[a-f0-9]{10}$/i);
       })
@@ -141,6 +142,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const artifactsRoot = tempy.temporaryDirectory();
+
         stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         yield* appendCliSessionHistory({ entry: { sequence: 1 }, ...sessionScope });
@@ -152,6 +154,7 @@ describe('CLI session artifacts', () => {
           .trim()
           .split('\n')
           .map(line => JSON.parse(line) as { sessionId: string; sequence: number });
+
         expect(lines).toEqual([
           expect.objectContaining({ sessionId: artifacts.sessionId, sequence: 1 }),
           expect.objectContaining({ sessionId: artifacts.sessionId, sequence: 2 }),
@@ -163,6 +166,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const rootFile = yield* fs.makeTempFileScoped();
+
         stubEnv('COMPOSIO_SESSION_DIR', rootFile);
 
         yield* appendCliSessionHistory({ entry: { sequence: 1 }, ...sessionScope });

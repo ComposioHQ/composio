@@ -45,6 +45,7 @@ async function main() {
     console.log(`✅ Found ${tools.length} tools`);
 
     const filePath = path.join(__dirname, '..', 'pepe-silvia.png');
+
     console.log(`Sending file from ${filePath}`);
 
     const result = await composio.tools.execute('GMAIL_SEND_EMAIL', {

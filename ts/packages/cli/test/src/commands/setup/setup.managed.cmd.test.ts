@@ -10,8 +10,10 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
   temporaryDirectoryTask(home => {
     const codex = join(home, 'custom-codex');
     const legacy = "[plugins.'composio@composio']\nenabled = true\n";
+
     writeFile(join(codex, 'config.toml'), legacy);
     const canonical = join(home, '.agents/skills/composio');
+
     writeFile(join(canonical, 'SKILL.md'), '# Composio\n');
     writeFile(
       join(canonical, '.composio-skill-meta.json'),
@@ -23,8 +25,10 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
       })
     );
     const link = join(codex, 'skills/composio');
+
     writeFile(join(codex, 'skills/personal/SKILL.md'), '# Personal\n');
     symlinkSync(canonical, link, process.platform === 'win32' ? 'junction' : 'dir');
+
     const run = (...args: string[]) =>
       runHook(home, ['setup', '--managed', '--yes', ...args], '', {
         ...unreachableSource,
@@ -32,6 +36,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
       });
 
     const installed = run('--target', 'auto');
+
     expect(installed.status).toBe(0);
     expect(installed.stderr).toContain('trust the two Composio CLI hooks');
     expect(JSON.parse(installed.stdout)).toEqual([
@@ -59,12 +64,14 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
       'codex',
       '--uninstall',
     ]);
+
     expect(JSON.parse(elsewhere.stdout)).toMatchObject([
       { config_dir: join(home, '.codex'), changed: false, other_config_dirs: [codex] },
     ]);
     expect(realpathSync(link)).toBe(realpathSync(canonical));
 
     const removed = run('--target', 'codex', '--uninstall');
+
     expect(removed.status).toBe(0);
     expect(JSON.parse(removed.stdout)).toMatchObject([
       {
@@ -88,15 +95,16 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
 test('uninstall removes damaged and legacy skill links and keeps the shared skills', () =>
   temporaryDirectoryTask(home => {
     const skills = join(home, '.agents/skills');
+
     writeFile(join(skills, 'composio/.composio-skill-meta.json'), '{"damaged":');
     writeFile(join(skills, 'composio-cli/.composio-release-tag'), '@composio/cli@0.6.5\n');
     mkdirSync(join(home, '.codex/skills'), { recursive: true });
     const links = ['composio', 'composio-cli'].map(name => {
       const link = join(home, '.codex/skills', name);
+
       symlinkSync(join(skills, name), link, process.platform === 'win32' ? 'junction' : 'dir');
       return link;
     });
-
     const removed = runHook(home, [
       'setup',
       '--managed',
@@ -105,6 +113,7 @@ test('uninstall removes damaged and legacy skill links and keeps the shared skil
       'codex',
       '--uninstall',
     ]);
+
     expect(removed.status).toBe(0);
     expect(JSON.parse(removed.stdout)).toMatchObject([{ changed: true }]);
     expect(links.filter(link => existsSync(link))).toEqual([]);
@@ -116,12 +125,15 @@ test('requires confirmation and stops before registering hooks if the skill is u
   temporaryDirectoryTask(home => {
     const claudeSettings = join(home, '.claude/settings.json');
     const original = '{"custom":true}\n';
+
     writeFile(claudeSettings, original);
     const args = ['setup', '--managed', '--target', 'claude'];
     const unconfirmed = runHook(home, args, '', unreachableSource);
+
     expect(unconfirmed.status).toBe(1);
     expect(unconfirmed.stderr).toContain('requires `--yes`');
     const missing = runHook(home, [...args, '--yes'], '', unreachableSource);
+
     expect(missing.status).toBe(1);
     expect(missing.stderr.split('Could not verify the managed skill for Claude Code')).toHaveLength(
       2

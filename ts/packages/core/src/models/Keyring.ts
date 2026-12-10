@@ -61,6 +61,7 @@ export class Keyring {
       () => this.client.keyring.listTransferKeys(requestOptions),
       requestOptions?.signal
     );
+
     return transformKeyringTransferKeysResponse(result);
   }
 }

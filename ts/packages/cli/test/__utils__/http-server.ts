@@ -20,6 +20,7 @@ export async function withHttpServer(
   });
 
   const address = server.address();
+
   if (address === null || typeof address === 'string') {
     throw new Error('Failed to bind test server to an ephemeral port');
   }
@@ -35,6 +36,7 @@ export async function withHttpServer(
           reject(error);
           return;
         }
+
         resolve();
       });
     });
@@ -52,6 +54,7 @@ export const startTestHttpServer = (handler: (req: IncomingMessage, res: ServerR
         () =>
           new Promise<Server>((resolve, reject) => {
             const server = createServer(handler);
+
             server.once('error', reject);
             server.listen({ port: 0, host: '127.0.0.1' }, () => {
               server.off('error', reject);
@@ -69,9 +72,11 @@ export const startTestHttpServer = (handler: (req: IncomingMessage, res: ServerR
     ),
     server => {
       const address = server.address();
+
       if (address === null || typeof address === 'string') {
         throw new Error('Failed to bind test server to an ephemeral port');
       }
+
       return `http://127.0.0.1:${address.port}`;
     }
   );

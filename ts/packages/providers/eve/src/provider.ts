@@ -41,17 +41,22 @@ const toEveInputSchema = (
       tool.inputParameters ?? { type: 'object', properties: {}, additionalProperties: false }
     )
   );
+
   if (!strict) return { schema: params as JsonObject };
+
   const result = toStrictJsonSchema(tool.inputParameters ?? params);
+
   if (result.unsupported.length > 0) {
     const reasons = result.unsupported
       .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
       .join('; ');
+
     logger.warn(
       `EveProvider: tool ${JSON.stringify(tool.slug)} keeps its non-strict schema because its schema cannot be expressed as strict structured outputs: ${reasons}`
     );
     return { schema: params as JsonObject };
   }
+
   return { schema: result.schema as JsonObject, source: result.source };
 };
 
@@ -59,6 +64,7 @@ const isProtectedToolItem = (item: unknown, protectedSlugs: ReadonlySet<string>)
   if (typeof item !== 'object' || item === null) return false;
 
   const toolSlug = (item as Record<string, unknown>).tool_slug;
+
   if (typeof toolSlug !== 'string') return false;
 
   return protectedSlugs.has(toolSlug.toUpperCase());
@@ -67,12 +73,16 @@ const isProtectedToolItem = (item: unknown, protectedSlugs: ReadonlySet<string>)
 /** Require approval for direct calls and matching entries inside a multi-execute call. */
 export const requireApprovalForTools = (...toolSlugs: string[]): EveNeedsApproval => {
   const protectedSlugs = new Set(toolSlugs.map(slug => slug.toUpperCase()));
+
   return (tool, context) => {
     const normalizedToolSlug = tool.slug.toUpperCase();
+
     if (protectedSlugs.has(normalizedToolSlug)) return true;
+
     if (normalizedToolSlug !== MULTI_EXECUTE_TOOL_SLUG) return false;
 
     const requestedTools = context.toolInput?.tools;
+
     if (!Array.isArray(requestedTools)) return false;
 
     return requestedTools.some(item => isProtectedToolItem(item, protectedSlugs));
@@ -116,6 +126,7 @@ export class EveProvider extends BaseAgenticProvider<
     const validator = jsonSchemaToZod(
       prepareJsonSchemaObjectPolicy(tool.inputParameters ?? inputContract.schema) as JsonSchema
     );
+
     return defineTool<Record<string, unknown>, ToolExecuteResponse>({
       description: tool.description ?? tool.name,
       inputSchema: inputContract.schema,

@@ -47,7 +47,6 @@ function toolkitToolInputsTypeMap(
     Record.toEntries,
     Arr.map(([_, value]) => value)
   );
-
   const doc = ts.docComment(
     `Type map of all available tool input types for toolkit "${toolkitName}".`
   );
@@ -74,7 +73,6 @@ function toolkitToolOutputsTypeMap(
     Record.toEntries,
     Arr.map(([_, value]) => value)
   );
-
   const doc = ts.docComment(
     `Type map of all available tool input types for toolkit "${toolkitName}".`
   );
@@ -112,17 +110,21 @@ function jsValueToTsValue(value: unknown): ts.ValueBuilder {
 
   if (Array.isArray(value)) {
     const array = new ts.ArrayValue();
+
     for (const item of value) {
       array.add(jsValueToTsValue(item));
     }
+
     return array;
   }
 
   if (typeof value === 'object' && value !== null) {
     const objectValue = ts.objectValue();
+
     for (const [key, val] of Object.entries(value)) {
       objectValue.add(ts.propertyValue(key, jsValueToTsValue(val)));
     }
+
     return objectValue;
   }
 
@@ -246,6 +248,7 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
       const typescript = ts.file();
       const declarations = ts.file();
       const javascript = ts.file();
+
       const addTypes = (item: ts.FileItem) => {
         typescript.add(item);
         declarations.add(item);
@@ -254,6 +257,7 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
       // Add toolkit version comment if a version override was used
       if (version) {
         const comment = ts.docSectionComment(`/* @toolkit-version: ${version} */`);
+
         addTypes(comment);
         javascript.add(comment);
       }
@@ -282,7 +286,6 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
             tool.input_parameters,
             options
           );
-
           // e.g., `type GMAIL_SEND_EMAIL_OUTPUT = { .. }`
           const toolOutputType = yield* generateTypeFromJsonSchema(
             `${toolkitName}_${toolName}_OUTPUT`,
@@ -335,6 +338,7 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
           triggerType.payload,
           options
         );
+
         addTypes(
           ts
             .typeDeclaration(triggerTypeSlug, triggerPayloadType)
@@ -348,11 +352,14 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
 
       const entryValue = ({ name, value, doc }: MapEntry) => {
         const entry = ts.propertyValue(name, ts.stringLiteral(value).asValue());
+
         return doc ? entry.setDocComment(doc) : entry;
       };
+
       // The declaration file widens each string to `string`.
       const entryType = ({ name, doc }: MapEntry) => {
         const entry = ts.property(name, ts.stringType);
+
         return doc ? entry.setDocComment(doc) : entry;
       };
 
@@ -366,7 +373,6 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
             ts.objectValue().addMultiple(triggerTypeEntries.map(entryValue))
           )
         );
-
       const toolkitType = ts
         .objectType()
         .add(ts.property('slug', ts.stringType))
@@ -386,6 +392,7 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
       const toolkitMap = ts
         .moduleExport(ts.constDeclaration(toolkitName).setValue(toolkitValue))
         .setDocComment(toolkitDoc());
+
       typescript.add(toolkitMap);
       javascript.add(toolkitMap);
       declarations.add(
@@ -404,7 +411,6 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
           Record.toEntries,
           Arr.map(([_, value]) => value)
         );
-
         const doc = ts.docComment(
           `Type map of all available trigger payloads for toolkit "${toolkitName}".`
         );
@@ -436,7 +442,6 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
           Record.toEntries,
           Arr.map(([_, value]) => value)
         );
-
         const doc = ts.docComment(
           `Type map of all available trigger events for toolkit "${toolkitName}".`
         );
@@ -454,6 +459,7 @@ function generateToolkitModule(_banner: string, options: PrintTypeOptions) {
       }
 
       const files = { typescript, javascript, declarations };
+
       return { filename, imports, body: flavor => ts.stringify(files[flavor]) };
     });
   };

@@ -13,7 +13,9 @@ import { startFakeComposio } from './server';
 
 const fake = await startFakeComposio();
 const certificatePath = process.argv[2];
+
 if (certificatePath) writeFileSync(certificatePath, fake.caCert);
+
 console.log(
   Object.entries(fake.cliEnv())
     .map(([name, value]) => `${name}=${value}`)
@@ -39,5 +41,6 @@ setInterval(() => {
       })
     );
   }
+
   seen = fake.journal.mark();
 }, 100);

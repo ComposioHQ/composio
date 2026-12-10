@@ -29,11 +29,14 @@ describe('JSON Schema own property names at ingress', () => {
     };
     const before = structuredClone(source);
     const parsed = JSONSchemaPropertySchema.parse(source);
+
     expect(parsed).toEqual(source);
     expect(parsed[keyword]).not.toBe(source[keyword]);
+
     for (const name of names) {
       expect(Object.hasOwn(parsed[keyword], name)).toBe(true);
     }
+
     expect(source).toEqual(before);
     expect(Object.getPrototypeOf(parsed[keyword])).toBe(Object.prototype);
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
@@ -55,6 +58,7 @@ describe('JSON Schema own property names at ingress', () => {
       };
       const before = structuredClone(source);
       const parsed = ToolSchema.parse(source);
+
       expect(parsed.inputParameters).toEqual(parameters);
       expect(parsed.outputParameters).toEqual(parameters);
       expect(parsed.inputParameters?.[keyword]).not.toBe(parameters[keyword]);
@@ -72,8 +76,10 @@ describe('JSON Schema own property names at ingress', () => {
     };
     const before = structuredClone(source);
     const parsed = parameterSchema.parse(source);
+
     expect(parsed).toEqual(source);
     const resolved = dereferenceJsonSchema(parsed);
+
     expect(resolved?.properties).toEqual(namedSchemas());
     expect(source).toEqual(before);
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
@@ -100,6 +106,7 @@ describe('JSON Schema own property names at ingress', () => {
     ]);
     const before = structuredClone(source);
     const parsed = JSONSchemaPropertySchema.parse(source);
+
     expect(parsed).toEqual(source);
     expect(parameterSchema.parse(source)).toEqual(source);
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
@@ -123,14 +130,18 @@ describe('JSON Schema own property names at ingress', () => {
       new Number(1),
     ]) {
       const result = JSONSchemaPropertySchema.safeParse({ [keyword]: value });
+
       expect(result.success).toBe(false);
+
       if (!result.success) expect(result.error.issues[0].path).toEqual([keyword]);
+
       expect(parameterSchema.safeParse({ type: 'object', [keyword]: value }).success).toBe(false);
     }
   });
 
   it('accepts prototype-free maps and excludes inherited names', () => {
     const values = Object.create(null);
+
     Object.defineProperty(values, '__proto__', { enumerable: true, value: { type: 'string' } });
     expect(JSONSchemaPropertySchema.parse({ properties: values }).properties).toEqual(
       JSON.parse('{"__proto__":{"type":"string"}}')
@@ -149,13 +160,17 @@ describe('JSON Schema own property names at ingress', () => {
       ]),
     };
     const result = JSONSchemaPropertySchema.safeParse(source);
+
     expect(result.success).toBe(false);
+
     if (result.success) throw new Error('Expected invalid child schemas');
+
     expect(result.error.issues.map(issue => issue.path)).toEqual([
       ['properties', '__proto__'],
       ['properties', 'constructor'],
       ['properties', 'prototype'],
     ]);
+
     const paths = (issues: z.ZodIssue[]): (string | number)[][] =>
       issues.flatMap(issue => [
         issue.path,
@@ -163,6 +178,7 @@ describe('JSON Schema own property names at ingress', () => {
           ? issue.unionErrors.flatMap(error => paths(error.issues))
           : []),
       ]);
+
     expect(paths(result.error.issues)).toContainEqual([
       'properties',
       '__proto__',
@@ -182,9 +198,12 @@ describe('JSON Schema own property names at ingress', () => {
     };
     const parsed = JSONSchemaPropertySchema.parse(source);
     const child = parsed.properties!.__proto__;
+
     expect(child).not.toBe(source.properties.__proto__);
     expect(typeof child).toBe('object');
+
     if (typeof child === 'boolean') throw new Error('Expected an object schema');
+
     child.properties!.nested = false;
     expect(source.properties.__proto__.properties.nested).toEqual({ type: 'string' });
   });
@@ -193,6 +212,7 @@ describe('JSON Schema own property names at ingress', () => {
     const source = JSON.parse(
       '{"properties":{"__proto__":{"type":"string"}},"__proto__":{"annotation":true}}'
     );
+
     expect(await JSONSchemaPropertySchema.parseAsync(source)).toEqual(source);
     expect(await parameterSchema.parseAsync({ type: 'object', ...source })).toEqual({
       type: 'object',

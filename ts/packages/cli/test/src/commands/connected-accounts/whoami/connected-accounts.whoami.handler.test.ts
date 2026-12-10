@@ -56,6 +56,7 @@ const whoamiTest = () => {
     ),
     ConnectedAccountsTest({ connectedAccountsData: { items: [ACTIVE_ACCOUNT, EXPIRED_ACCOUNT] } })
   );
+
   return { layer, outputs };
 };
 
@@ -65,6 +66,7 @@ const stderrLines = MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
 describe('runConnectedAccountsWhoami', () => {
   it.effect('[Given] an active account [Then] prints its profile fields as JSON on stdout', () => {
     const { layer, outputs } = whoamiTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsWhoami({ id: Option.some('con_gmail_active') });
 
@@ -86,6 +88,7 @@ describe('runConnectedAccountsWhoami', () => {
 
   it.effect('[Given] an account that is not ACTIVE [Then] warns before the profile', () => {
     const { layer, outputs } = whoamiTest();
+
     return Effect.gen(function* () {
       yield* runConnectedAccountsWhoami({ id: Option.some('con_gmail_expired') });
 
@@ -97,6 +100,7 @@ describe('runConnectedAccountsWhoami', () => {
 
   it.effect('[Given] no id [Then] fails with a usage error before any request', () => {
     const { layer, outputs } = whoamiTest();
+
     return Effect.gen(function* () {
       const failure = yield* runConnectedAccountsWhoami({ id: Option.none() }).pipe(Effect.flip);
 
@@ -116,6 +120,7 @@ describe('runConnectedAccountsWhoami', () => {
 
   it.effect('[Given] an unknown id [Then] reports it, prints no data, and exits 1', () => {
     const { layer, outputs } = whoamiTest();
+
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(
         runConnectedAccountsWhoami({ id: Option.some('con_missing') })

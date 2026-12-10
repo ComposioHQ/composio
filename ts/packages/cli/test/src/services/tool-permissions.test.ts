@@ -78,12 +78,12 @@ const permissionsClientLayer = (responses: {
 }) => {
   const { client, requests } = stubComposioClient(request => {
     const body = request.method === 'GET' ? responses.config : responses.permissions;
+
     return body === undefined ? serverError() : Response.json(body);
   });
   // Every debug record the permission paths log, which is where they report a
   // request failure they recovered from.
   const logged: Array<unknown> = [];
-
   const layer = Layer.mergeAll(
     Layer.succeed(
       ComposioClientSingleton,
@@ -182,7 +182,6 @@ describe('tool permissions', () => {
         broken: { expiresAt: 'soon' },
       },
     });
-
     const decoded = decodeCacheFileTolerant(raw);
 
     expect(decoded).toStrictEqual({
@@ -301,6 +300,7 @@ describe('tool permissions', () => {
       const cacheDir = yield* Config.String('COMPOSIO_CACHE_DIR').parse(ConfigProvider.fromEnv());
       // Key shape: `${orgId}:${projectId}:${consumerUserId}:${toolSlug}:${accountId}`.
       const allowKey = 'org_cached_allow:project_test:user_test:GMAIL_SEND_EMAIL:__none__';
+
       yield* fs.writeFileString(
         path.join(cacheDir, 'tool-permissions-cache.json'),
         JSON.stringify({
@@ -329,7 +329,6 @@ describe('tool permissions', () => {
           config: { enhanced_controls: true },
           permissions: { experimental: { permissions: { default: 'allow_all', overrides: {} } } },
         });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );
@@ -346,7 +345,6 @@ describe('tool permissions', () => {
     it.effect('applies the default policy to a user with no connected accounts', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({ config: { enhanced_controls: true } });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot({
           ...refreshParams,
           connectedAccountIds: [],
@@ -368,7 +366,6 @@ describe('tool permissions', () => {
     it.live('fails closed to ask_every_call when the policy call fails', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({ config: { enhanced_controls: true } });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );
@@ -392,7 +389,6 @@ describe('tool permissions', () => {
           config: { enhanced_controls: true },
           permissions: { experimental: { permissions: { default: 42 } } },
         });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );
@@ -407,7 +403,6 @@ describe('tool permissions', () => {
     it.live('returns no snapshot when the consumer config request fails', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({});
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );
@@ -427,7 +422,6 @@ describe('tool permissions', () => {
     it.effect('returns no snapshot when the consumer config does not match its schema', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({ config: { enhanced_controls: 'yes' } });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );
@@ -443,7 +437,6 @@ describe('tool permissions', () => {
     it.effect('returns no snapshot when a client cannot be built', () =>
       Effect.gen(function* () {
         const stub = permissionsClientLayer({ clientUnavailable: true });
-
         const snapshot = yield* refreshConsumerPermissionSnapshot(refreshParams).pipe(
           Effect.provide(stub.layer)
         );

@@ -38,6 +38,7 @@ const literalsOf = (file: string): ReadonlyArray<string> => {
     true
   );
   const texts: string[] = [];
+
   const visit = (node: ts.Node) => {
     if (
       ts.isStringLiteral(node) ||
@@ -48,8 +49,10 @@ const literalsOf = (file: string): ReadonlyArray<string> => {
     ) {
       texts.push(node.text);
     }
+
     ts.forEachChild(node, visit);
   };
+
   visit(source);
   return texts;
 };
@@ -85,10 +88,12 @@ const resolve = (words: ReadonlyArray<string>) => {
   } => {
     const [word, ...tail] = rest;
     const child = word === undefined ? undefined : childNamed(command, word);
+
     return child === undefined
       ? { command, names, next: word }
       : walk(child, [...names, child.name], tail);
   };
+
   return walk(root, [], words);
 };
 
@@ -102,6 +107,7 @@ const unresolved = references.flatMap(({ file, words }) => {
   const { command, names, next } = resolve(words);
   const stoppedInGroup =
     next !== undefined && (names.length === 0 || command.subcommands.length > 0);
+
   return stoppedInGroup ? [`${file}: composio ${words.join(' ')}`] : [];
 });
 
@@ -125,6 +131,7 @@ const treeOf = (names: ReadonlyArray<string>) => (names[0] === 'dev' ? 'dev' : '
 /** The `composio …` lines of the EXAMPLES section of a rendered help page. */
 const examplesOf = (help: string): ReadonlyArray<string> => {
   const [, section = ''] = help.split(/^EXAMPLES$/m);
+
   return section
     .split('\n')
     .map(line => line.trim())
@@ -145,11 +152,13 @@ describe('help examples', () => {
       const offTree = examplesOf(help).flatMap(example =>
         [...example.matchAll(REFERENCE)].flatMap(match => {
           const { names } = resolve(match[1]!.trim().split(' '));
+
           return names.length > 0 && treeOf(names) !== treeOf(path)
             ? [`${example} (names \`composio ${names.join(' ')}\`)`]
             : [];
         })
       );
+
       expect(offTree).toEqual([]);
     }).pipe(Effect.provide(TestLive()))
   );

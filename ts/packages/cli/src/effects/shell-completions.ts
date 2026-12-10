@@ -9,6 +9,7 @@ const sanitizeFishCompletionLine = (line: string): string => {
   }
 
   const descriptionIndex = line.indexOf(' -d ');
+
   if (descriptionIndex === -1) {
     return line;
   }
@@ -49,6 +50,7 @@ export const getCompletionScript = (
 ): Effect.Effect<Array<string>> => {
   const script = Completions.generate('composio', shell, toCompletionDescriptor(command));
   const lines = script.split('\n');
+
   return Effect.succeed(shell === 'fish' ? sanitizeFishCompletionLines(lines) : lines);
 };
 

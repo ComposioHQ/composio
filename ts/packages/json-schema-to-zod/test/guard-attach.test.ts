@@ -17,6 +17,7 @@ afterEach(() => {
  */
 const attachmentsOf = (schema: JsonSchemaObject): number => {
   const attachGuard = vi.spyOn(backend, 'attachGuard');
+
   parseObjectShape(schema, { path: [], seen: new Map(), root: schema });
   return attachGuard.mock.calls.length;
 };
@@ -35,6 +36,7 @@ const overrideAccepts = (value: unknown): boolean => {
     root: schema,
     parserOverride: node => ('not' in node ? backend.any() : undefined),
   });
+
   return shape.p.safeParse(value).success;
 };
 
@@ -44,6 +46,7 @@ describe('parseObjectShape guard attachments', () => {
       properties: { p: { $ref: '#/$defs/x' } },
       $defs: { x: { type: 'string' } },
     });
+
     expect(attachments).toBe(1);
   });
 
@@ -51,6 +54,7 @@ describe('parseObjectShape guard attachments', () => {
     const attachments = attachmentsOf({
       properties: { p: { properties: { a: { type: 'string' } } } },
     });
+
     expect(attachments).toBe(1);
   });
 
@@ -58,11 +62,13 @@ describe('parseObjectShape guard attachments', () => {
     const attachments = attachmentsOf({
       properties: { p: { type: 'array', uniqueItems: true } },
     });
+
     expect(attachments).toBe(1);
   });
 
   it('attaches no guard for a plain property', () => {
     const attachments = attachmentsOf({ properties: { p: { type: 'string' } } });
+
     expect(attachments).toBe(0);
   });
 });

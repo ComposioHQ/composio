@@ -16,7 +16,6 @@ describe('resolveToolRouterSessionConnections', () => {
   ])('resolves no connections when the API rejects $listing', ({ toolkits }) =>
     Effect.gen(function* () {
       const { client, requests } = stubComposioClient(forbidden);
-
       const context = yield* resolveToolRouterSessionConnections(client, 'user_1', { toolkits });
 
       expect(context).toEqual({

@@ -14,13 +14,17 @@ export default defineAgent({
   model: mockModel(({ lastUserMessage, userMessages, toolResults }) => {
     const scenario = String(userMessages[0] ?? '');
     const summary = `done: ${toolResults.map(result => JSON.stringify(result.output)).join(' | ')}`;
+
     if (scenario.startsWith('restart')) {
       return called(toolResults, 'LOCAL_IMESSAGE_SEND') ? summary : call('LOCAL_IMESSAGE_SEND');
     }
+
     if (!called(toolResults, 'GITHUB_GET_REPOSITORY')) return call('GITHUB_GET_REPOSITORY');
+
     if (scenario.startsWith('steer') && !String(lastUserMessage).startsWith('join')) {
       return 'no steering message arrived';
     }
+
     return called(toolResults, 'GMAIL_SEND_EMAIL') ? summary : call('GMAIL_SEND_EMAIL');
   }),
 });

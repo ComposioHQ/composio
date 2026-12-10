@@ -22,6 +22,7 @@ export const listTriggerTypes = action({
         ...(args.cursor !== undefined && { cursor: args.cursor }),
       })
     );
+
     return {
       items: page.items.map(item => ({
         slug: item.slug,
@@ -44,9 +45,11 @@ const assertOwnedTrigger = async (client: ComposioApi, userId: string, triggerId
     client.triggerInstances.listActive({ trigger_ids: [triggerId], show_disabled: true })
   );
   const trigger = page.items.find(item => item.id === triggerId);
+
   if (!trigger) {
     throw new ConvexError({ code: 'NOT_FOUND', message: 'Trigger instance not found' });
   }
+
   if (trigger.user_id !== userId) {
     throw new ConvexError({
       code: 'FORBIDDEN',
@@ -78,9 +81,11 @@ export const createTrigger = action({
   handler: async (ctx, args) => {
     const client = createComposioClient(args);
     const triggerConfig = parseJsonObject(args.triggerConfigJson, 'triggerConfigJson');
+
     if (args.connectedAccountId !== undefined) {
       await assertOwnedAccount(ctx, client, args.userId, args.connectedAccountId);
     }
+
     const result = await composioCall('triggerInstances.upsert', () =>
       client.triggerInstances.upsert(args.slug, {
         user_id: args.userId,
@@ -91,6 +96,7 @@ export const createTrigger = action({
         ...(args.version !== undefined && { version: args.version }),
       })
     );
+
     return {
       triggerId: result.trigger_id,
       type: result.type ?? null,
@@ -128,6 +134,7 @@ export const listActiveTriggers = action({
         ...(args.cursor !== undefined && { cursor: args.cursor }),
       })
     );
+
     return {
       items: page.items.map(item => ({
         triggerId: item.id,
@@ -151,6 +158,7 @@ const setTriggerStatus = (status: 'enable' | 'disable') =>
     returns: v.object({ triggerId: v.string(), status: v.literal(status) }),
     handler: async (_ctx, args) => {
       const client = createComposioClient(args);
+
       await assertOwnedTrigger(client, args.userId, args.triggerId);
       await composioCall(`triggerInstances.manage.update(${status})`, () =>
         client.triggerInstances.manage.update(args.triggerId, { status })
@@ -171,10 +179,12 @@ export const deleteTrigger = action({
   returns: v.object({ triggerId: v.string() }),
   handler: async (_ctx, args) => {
     const client = createComposioClient(args);
+
     await assertOwnedTrigger(client, args.userId, args.triggerId);
     const result = await composioCall('triggerInstances.manage.delete', () =>
       client.triggerInstances.manage.delete(args.triggerId)
     );
+
     return { triggerId: result.trigger_id };
   },
 });

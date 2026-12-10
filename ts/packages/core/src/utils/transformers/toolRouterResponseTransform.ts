@@ -52,6 +52,7 @@ export function assertNotInputRequired<
   Response extends SessionExecuteResponse | SessionProxyExecuteResponse,
 >(raw: Response, subject: string): asserts raw is Exclude<Response, InputRequiredResponse> {
   if (raw.result_type !== 'input_required') return;
+
   throw new ComposioToolInputRequiredError(subject, {
     inputRequests: Object.fromEntries(
       Object.entries(raw.input_requests).map(([id, request]) => [
@@ -192,6 +193,7 @@ function transformToolkitConnectionStatus(raw: RawToolkitConnectionStatus) {
  */
 export function transformSearchResponse(raw: RawSearchResponse) {
   const toolSchemas: Record<string, ReturnType<typeof transformToolSchema>> = {};
+
   for (const [slug, schema] of Object.entries(raw.tool_schemas)) {
     toolSchemas[slug] = transformToolSchema(schema);
   }
@@ -229,6 +231,7 @@ export function transformExecuteResponse(
   toolSlug: string
 ): ToolRouterSessionExecuteResponse {
   assertNotInputRequired(raw, `Tool ${toolSlug}`);
+
   if (raw.result_type === 'blocked') {
     // The agent reads `error`, so a blocked call reaches it as a failed call
     // with the hook's message.
@@ -242,13 +245,16 @@ export function transformExecuteResponse(
       ...(raw.instant_charge !== undefined && { instantCharge: raw.instant_charge }),
     };
   }
+
   const executed = ExecutedResponseSchema.safeParse(raw);
+
   if (!executed.success) {
     throw new ValidationError(
       `Tool ${toolSlug} returned an execute response without a known result_type`,
       { cause: executed.error }
     );
   }
+
   return {
     data: raw.data,
     error: raw.error,
@@ -269,6 +275,7 @@ export function transformProxyExecuteResponse(
   subject: string
 ): ToolRouterSessionProxyExecuteResponse {
   assertNotInputRequired(raw, subject);
+
   if (raw.result_type === 'blocked') {
     return {
       resultType: 'blocked',
@@ -277,6 +284,7 @@ export function transformProxyExecuteResponse(
       ...(raw.hook_results !== undefined && { hookResults: raw.hook_results }),
     };
   }
+
   return {
     resultType: 'completed',
     status: raw.status,

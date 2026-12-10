@@ -84,12 +84,15 @@ export const showRedirectUrl = (
 ) =>
   Effect.gen(function* () {
     const { canDecorate } = yield* ui.capabilities;
+
     if (!canDecorate) {
       if (options.waiting) {
         yield* ui.error(formatNonInteractiveAuthorizationInstructions(redirectUrl));
       }
+
       return;
     }
+
     yield* ui.log.step(
       options.manual
         ? 'Open this URL in your browser to authorize'
@@ -124,6 +127,7 @@ export const showExistingAccounts = (
 ) =>
   Effect.gen(function* () {
     const message = `A connected account already exists for ${scopeDescription}. Pass --alias to create another one.`;
+
     yield* printFailure(ui, message);
     yield* ui.note(formatExistingAccountLabels(items), 'Existing accounts');
     return yield* new ReportedFailure({ message });
@@ -144,6 +148,7 @@ export const showAliasConflict = (
 ) =>
   Effect.gen(function* () {
     const message = `Alias "${params.alias}" is already in use by connected account "${params.existingId}".`;
+
     yield* printFailure(ui, message);
     yield* ui.note(
       [

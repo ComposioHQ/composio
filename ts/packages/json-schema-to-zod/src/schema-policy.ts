@@ -72,16 +72,20 @@ const base64Pattern = '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]
 
 const normalizeExtensions = (source: SchemaObject, path: readonly string[]): SchemaObject => {
   if (source.$ref === '') source.$ref = '#';
+
   const types = Array.isArray(source.type) ? source.type : [source.type];
+
   if (
     source.multipleOf !== undefined &&
     !(typeof source.multipleOf === 'number' && source.multipleOf > 0)
   )
     throw new Error('Invalid JSON Schema multipleOf: expected a positive number.');
+
   if (Array.isArray(source.enum) && source.enum.length === 0) {
     delete source.enum;
     source.not = {};
   }
+
   for (const [alias, numeric, text, array] of [
     ['min', 'minimum', 'minLength', 'minItems'],
     ['max', 'maximum', 'maxLength', 'maxItems'],
@@ -97,16 +101,20 @@ const normalizeExtensions = (source: SchemaObject, path: readonly string[]): Sch
               : undefined
       )
     );
+
     for (const keyword of keywords) {
       if (keyword && typeof source[alias] === 'number' && source[keyword] === undefined)
         source[keyword] = source[alias];
     }
   }
+
   if (source.format === 'int64' || source.multipleOf === 1) {
     const normalized = types.map(type => (type === 'number' ? 'integer' : type));
+
     if (Array.isArray(source.type)) source.type = normalized;
     else if (source.type === 'number') source.type = 'integer';
   }
+
   for (const [bound, exclusive] of [
     ['minimum', 'exclusiveMinimum'],
     ['maximum', 'exclusiveMaximum'],
@@ -116,6 +124,7 @@ const normalizeExtensions = (source: SchemaObject, path: readonly string[]): Sch
       delete source[bound];
     } else if (typeof source[exclusive] === 'boolean') delete source[exclusive];
   }
+
   if (
     types.includes('string') &&
     typeof source.contentEncoding === 'string' &&
@@ -134,21 +143,27 @@ const normalizeExtensions = (source: SchemaObject, path: readonly string[]): Sch
         { pattern: base64Pattern },
       ];
   }
+
   if (typeof source.pattern === 'string')
     compilePattern('pattern', source.pattern, { path: [...path], maxLength: source.maxLength });
+
   if (isObject(source.patternProperties)) {
     for (const pattern of Object.keys(source.patternProperties))
       compilePattern('patternProperties', pattern, { path: [...path] });
   }
+
   if (source.nullable !== true) return source;
+
   delete source.nullable;
   const annotations: SchemaObject = {};
+
   for (const key of nullableOuterKeys) {
     if (Object.hasOwn(source, key)) {
       annotations[key] = source[key];
       delete source[key];
     }
   }
+
   return { ...annotations, anyOf: [source, { type: 'null' }] };
 };
 
@@ -159,12 +174,19 @@ export const schemaChildPosition = (
   draft?: Draft
 ): SchemaPosition => {
   if (position === 'schema-map' || position === 'schema-array') return 'schema';
+
   if (position === 'dependencies-map') return Array.isArray(value) ? 'value' : 'schema';
+
   if (position !== 'schema') return 'value';
+
   if (draft && inactiveKeyword(key, draft)) return 'value';
+
   if (schemaMaps.has(key)) return 'schema-map';
+
   if (schemaArrays.has(key) || (key === 'items' && Array.isArray(value))) return 'schema-array';
+
   if (schemaValues.has(key)) return 'schema';
+
   return dependencyMaps.has(key) ? 'dependencies-map' : 'value';
 };
 
@@ -181,6 +203,7 @@ export const schemaObjectOf = <T extends object>(
 /** The value a URI fragment's JSON Pointer addresses in `root`. */
 const resolvePointer = (root: unknown, fragment: string): unknown => {
   const parts = decodeJsonPointer(fragment);
+
   return parts?.reduce<unknown>(
     (value, key) =>
       typeof value === 'object' && value !== null && Object.hasOwn(value, key)
@@ -204,6 +227,7 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
   const ambiguous = new Set<string>();
   const bases = new WeakMap<object, string>();
   const indexed = new WeakSet<object>();
+
   const absolute = (reference: string, base: string): string => {
     try {
       return new URL(reference, base || 'https://composio.invalid/schema').href;
@@ -211,62 +235,88 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
       return reference;
     }
   };
+
   const register = (registry: Map<string, unknown>, id: string, node: unknown): void => {
     if (registry.has(id) && registry.get(id) !== node) ambiguous.add(id);
     else registry.set(id, node);
   };
+
   const index = (value: unknown, position: SchemaPosition, inherited: string): void => {
     if (typeof value !== 'object' || value === null || indexed.has(value)) return;
+
     if (Array.isArray(value) && position !== 'schema-array') return;
+
     indexed.add(value);
     let base = inherited;
+
     if (position === 'schema' && isObject(value)) {
       const id = value.$id ?? value.id;
+
       if (typeof id === 'string') base = absolute(id, inherited);
+
       bases.set(value, base);
+
       if (value === root || typeof id === 'string') {
         if (base.includes('#')) register(anchors, base, value);
         else register(resources, base, value);
+
         if (value === root) register(resources, base.split('#')[0], value);
       }
+
       if (typeof value.$anchor === 'string')
         register(anchors, `${base.split('#')[0]}#${value.$anchor}`, value);
     }
+
     for (const [key, child] of Object.entries(value)) {
       if (position === 'schema' && (literalKeywords.has(key) || inactiveKeyword(key, draft)))
         continue;
+
       const childPosition = schemaChildPosition(position, key, child);
+
       index(child, childPosition === 'value' ? 'schema' : childPosition, base);
     }
   };
+
   index(root, 'schema', '');
   const rootBase = isObject(root) ? bases.get(root)! : '';
+
   const referenceFor = (node: unknown, reference: string): string => {
     const base =
       (typeof node === 'object' && node !== null ? bases.get(node) : undefined) ?? rootBase;
+
     return reference.startsWith('#') || reference === ''
       ? `${base.split('#')[0]}${reference}`
       : absolute(reference, base);
   };
+
   return {
     isRegistered: node => isObject(node) && bases.has(node),
     reference(node, reference, relativeTo) {
       const resolved = referenceFor(node, reference);
+
       if (relativeTo === undefined) return resolved;
+
       const destination = referenceFor(relativeTo, '');
+
       try {
         const target = new URL(resolved, 'https://composio.invalid/schema');
         const base = new URL(destination || '#', 'https://composio.invalid/schema');
+
         if (target.protocol !== base.protocol || target.host !== base.host) return resolved;
+
         if (target.pathname === base.pathname && target.search === base.search)
           return target.hash || '#';
+
         if (base.protocol !== 'https:' && base.protocol !== 'http:') return resolved;
+
         const from = base.pathname.split('/').slice(1, -1);
         const to = target.pathname.split('/').slice(1);
+
         while (from.length && to.length && from[0] === to[0]) {
           from.shift();
           to.shift();
         }
+
         return `${'../'.repeat(from.length)}${to.join('/')}${target.search}${target.hash}`;
       } catch {
         return resolved;
@@ -276,7 +326,9 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
       const resolved = referenceFor(node, reference);
       const hash = resolved.indexOf('#');
       const uri = hash < 0 ? resolved : resolved.slice(0, hash);
+
       let anchor = resolved;
+
       if (hash >= 0 && !resolved.slice(hash + 1).startsWith('/')) {
         try {
           anchor = `${uri}#${decodeURIComponent(resolved.slice(hash + 1))}`;
@@ -284,10 +336,14 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
           return undefined;
         }
       }
+
       if (ambiguous.has(anchor) || ambiguous.has(uri))
         throw new Error(`Ambiguous JSON Schema resource ${JSON.stringify(reference)}.`);
+
       if (anchors.has(anchor)) return anchors.get(anchor);
+
       const resource = resources.get(uri);
+
       return resource === undefined
         ? undefined
         : resolvePointer(resource, hash < 0 ? '' : resolved.slice(hash + 1));
@@ -303,15 +359,20 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
 const assertSupportedJsonSchemaDialects = (root: unknown): void => {
   const draft = jsonSchemaDraft(root);
   const seen = new WeakSet<object>();
+
   const visit = (value: unknown, position: SchemaPosition): void => {
     if (position === 'value' || typeof value !== 'object' || value === null || seen.has(value))
       return;
+
     seen.add(value);
+
     if (position === 'schema' && isObject(value) && value.$schema !== undefined)
       declaredJsonSchemaDialect(value.$schema);
+
     for (const [key, child] of Object.entries(value))
       visit(child, schemaChildPosition(position, key, child, draft));
   };
+
   visit(root, 'schema');
 };
 
@@ -327,29 +388,41 @@ const assertReferenceGraph = (
   const annotations = new WeakSet<object>();
   const reachable = new Set<SchemaObject>();
   const edges = new Map<SchemaObject, SchemaObject[]>();
+
   const visit = (node: unknown): void => {
     if (!isObject(node) || reachable.has(node)) return;
+
     reachable.add(node);
+
     // An evaluated schema, including a reference target inside literal data,
     // must use a supported dialect with the root's vocabulary and profile.
     if (node.$schema !== undefined) {
       declaredJsonSchemaDialect(node.$schema);
+
       if (jsonSchemaDraft(node) !== draft || ignoresJsonSchemaReferenceSiblings(node) !== old)
         throw new Error(
           'Unsupported JSON Schema keyword $schema: schema nodes must use the root schema dialect and reference-sibling profile.'
         );
     }
+
     const same: SchemaObject[] = [];
+
     const child = (value: unknown, sameInstance: boolean): void => {
       if (!isObject(value)) return;
+
       if (finite || sameInstance) same.push(value);
+
       visit(value);
     };
+
     const ref = node.$ref;
+
     if (typeof ref === 'string') {
       const resolved = resolver.resolve(node, ref);
+
       if (typeof resolved !== 'boolean' && !isObject(resolved))
         throw new Error(`Unresolved JSON Schema reference ${JSON.stringify(ref)}.`);
+
       if (isObject(resolved) && !resolver.isRegistered(resolved) && !annotations.has(resolved)) {
         annotations.add(resolved);
         const complex = Object.entries(resolved).some(
@@ -357,6 +430,7 @@ const assertReferenceGraph = (
             ['$ref', ...UNSUPPORTED_KEYWORDS, '$id', 'id', '$anchor', '$schema'].includes(key) ||
             schemaChildPosition('schema', key, value, draft) !== 'value'
         );
+
         if (
           complex ||
           JSON.stringify(prepareJsonSchemaObjectPolicy(resolved)) !== JSON.stringify(resolved)
@@ -365,8 +439,10 @@ const assertReferenceGraph = (
             'Unsupported JSON Schema reference into annotation data: target requires normalization.'
           );
       }
+
       child(resolved, true);
     }
+
     if (!(old && typeof node.$ref === 'string')) {
       for (const keyword of sameInstanceMaps) {
         if (
@@ -376,13 +452,16 @@ const assertReferenceGraph = (
         )
           throw new Error(`Invalid JSON Schema ${keyword}: expected an object.`);
       }
+
       for (const [key, value] of Object.entries(node)) {
         if (key === '$defs' || key === 'definitions') continue;
+
         const position = schemaChildPosition('schema', key, value, draft);
         const sameInstance =
           compositions.some(keyword => keyword === key) ||
           sameInstanceValues.has(key) ||
           sameInstanceMaps.has(key);
+
         if (position === 'schema') child(value, sameInstance);
         else if (position !== 'value' && typeof value === 'object' && value !== null)
           for (const [entry, branch] of Object.entries(value))
@@ -390,11 +469,14 @@ const assertReferenceGraph = (
               child(branch, sameInstance);
       }
     }
+
     edges.set(node, same);
   };
+
   visit(root);
   const complete = new Set<SchemaObject>();
   const active = new Set<SchemaObject>();
+
   const check = (node: SchemaObject): void => {
     if (active.has(node))
       throw new Error(
@@ -402,13 +484,19 @@ const assertReferenceGraph = (
           ? 'Unsupported recursive JSON Schema reference in a finite schema declaration.'
           : 'Unsupported JSON Schema reference cycle without input progress.'
       );
+
     if (complete.has(node)) return;
+
     active.add(node);
+
     for (const child of edges.get(node)!) check(child);
+
     active.delete(node);
     complete.add(node);
   };
+
   for (const node of reachable) check(node);
+
   return reachable;
 };
 
@@ -432,43 +520,60 @@ const objectGroup = (
 ): Group => {
   const result: Group = { names: new Set(), patterns: new Set(), open: false, implicit: false };
   const seen = [new Set<object>(), new Set<object>()];
+
   const visit = (node: unknown, predicate = false): void => {
     const visited = seen[Number(predicate)];
+
     if (!isObject(node) || visited.has(node)) return;
+
     spend();
     visited.add(node);
+
     if (ignoreRefSiblings && typeof node.$ref === 'string') {
       visit(resolver.resolve(node, node.$ref), predicate);
       return;
     }
+
     if (isObject(node.properties)) {
       const names = Object.keys(node.properties);
+
       names.forEach(name => result.names.add(name));
+
       if (!predicate && names.length > 0 && node.additionalProperties === undefined)
         result.implicit = true;
     }
+
     if (isObject(node.patternProperties))
       Object.keys(node.patternProperties).forEach(pattern => result.patterns.add(pattern));
+
     if (!predicate && (node.additionalProperties === true || isObject(node.additionalProperties)))
       result.open = true;
+
     if (typeof node.$ref === 'string') {
       visit(resolver.resolve(node, node.$ref), predicate);
     }
+
     for (const keyword of compositions) {
       const branches = node[keyword];
+
       if (Array.isArray(branches)) branches.forEach(branch => visit(branch, predicate));
     }
+
     for (const keyword of sameInstanceValues)
       visit(node[keyword], predicate || predicates.has(keyword));
+
     for (const keyword of sameInstanceMaps) {
       if (inactiveKeyword(keyword, draft)) continue;
+
       const entries = node[keyword];
+
       if (isObject(entries)) {
         Object.keys(entries).forEach(trigger => result.names.add(trigger));
         Object.values(entries).forEach(branch => visit(branch, predicate));
       }
     }
   };
+
   visit(source);
   return result;
 };
@@ -480,11 +585,15 @@ const requiresObject = (
 ): boolean => {
   if (source.type === 'object' && !(ignoreRefSiblings && typeof source.$ref === 'string'))
     return true;
+
   if (typeof source.$ref === 'string') {
     const target = resolver.resolve(source, source.$ref);
+
     if (isObject(target) && requiresObject(target, resolver, ignoreRefSiblings)) return true;
+
     if (ignoreRefSiblings) return false;
   }
+
   if (
     Array.isArray(source.allOf) &&
     source.allOf.some(
@@ -492,8 +601,10 @@ const requiresObject = (
     )
   )
     return true;
+
   return ['anyOf', 'oneOf'].some(keyword => {
     const branches = source[keyword];
+
     return (
       Array.isArray(branches) &&
       branches.length > 0 &&
@@ -516,9 +627,13 @@ const createReferenceInliner = (
     active = new Set<object>()
   ): unknown => {
     if (position === 'value') return structuredClone(target);
+
     if (typeof target !== 'object' || target === null) return target;
+
     if (active.has(target)) throw new TypeError('JSON Schema must contain acyclic JSON data.');
+
     const next = new Set(active).add(target);
+
     if (Array.isArray(target))
       return target.map((child, index) =>
         inlineTarget(
@@ -528,6 +643,7 @@ const createReferenceInliner = (
           next
         )
       );
+
     const output = Object.fromEntries(
       Object.entries(target)
         .filter(([key]) => position !== 'schema' || !['$id', 'id', '$anchor'].includes(key))
@@ -543,9 +659,12 @@ const createReferenceInliner = (
               ),
         ])
     );
+
     if (position === 'schema') contexts.set(output, destination);
+
     return output;
   };
+
   return inlineTarget;
 };
 
@@ -567,6 +686,7 @@ const rewriteNullablePointers = (
 ): void => {
   const relocate = (parts: readonly string[]): string[] => {
     const output: string[] = [];
+
     for (let index = 0; index < parts.length; index++) {
       if (
         wrapped.some(
@@ -576,14 +696,20 @@ const rewriteNullablePointers = (
         !nullableOuterKeys.has(parts[index])
       )
         output.push('anyOf', '0');
+
       output.push(parts[index]);
     }
+
     return output;
   };
+
   const seen = new WeakSet<object>();
+
   const rewrite = (value: unknown, position: SchemaPosition): void => {
     if (typeof value !== 'object' || value === null || seen.has(value)) return;
+
     seen.add(value);
+
     if (position === 'schema' && isObject(value)) {
       if (typeof value.$ref === 'string') {
         const authored = value.$ref;
@@ -594,21 +720,26 @@ const rewriteNullablePointers = (
         const fragment = hash >= 0 ? absolute.slice(hash + 1) : '';
         const authoredHash = authored.indexOf('#');
         const prefix = authoredHash >= 0 ? authored.slice(0, authoredHash) : authored;
+
         if (root && fragment.startsWith('/')) {
           const parts = decodeJsonPointer(fragment);
+
           // Unused definitions may contain unresolved references. Evaluated
           // references have already passed the same decoding preflight.
           if (parts) {
             const target = relocate([...root, ...parts]).slice(relocate(root).length);
+
             value.$ref = `${prefix}#/${target.map(encodeFragmentToken).join('/')}`;
           }
         }
       }
     }
+
     Object.entries(value).forEach(([key, child]) =>
       rewrite(child, schemaChildPosition(position, key, child, draft))
     );
   };
+
   rewrite(effective, 'schema');
 };
 
@@ -617,10 +748,13 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const draft = jsonSchemaDraft(schema);
   const originalResolver = createJsonSchemaReferenceResolver(schema);
   const contexts = new WeakMap<object, unknown>();
+
   const context = (node: unknown): unknown => {
     while (isObject(node) && contexts.has(node)) node = contexts.get(node);
+
     return node;
   };
+
   const resolver: JsonSchemaReferenceResolver = {
     isRegistered: node => originalResolver.isRegistered(context(node)),
     resolve: (node, reference) => originalResolver.resolve(context(node), reference),
@@ -639,11 +773,14 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];
   const resources = new Map<string, readonly string[]>([['', []]]);
+
   let visits = 0;
+
   const spend = (): void => {
     if (++visits > MAX_DEREFERENCED_NODES)
       throw new RangeError(`JSON Schema normalization exceeds ${MAX_DEREFERENCED_NODES} visits.`);
   };
+
   const copy = (
     value: unknown,
     position: SchemaPosition,
@@ -654,26 +791,38 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     literal = false
   ): unknown => {
     spend();
+
     if (typeof value === 'number' && !Number.isFinite(value))
       throw new TypeError('JSON Schema must contain finite JSON numbers.');
+
     if (position === 'value' && !literal && isObject(value) && evaluated.has(value))
       position = 'schema';
+
     if (typeof value !== 'object' || value === null) return value;
+
     const cacheKey = `${position}:${deferred}:${predicate}`;
+
     let cache = caches.get(cacheKey);
+
     if (!cache) {
       cache = new WeakMap();
       caches.set(cacheKey, cache);
     }
+
     const previous = cache.get(value);
+
     if (previous !== undefined) {
       if (active.has(value)) throw new TypeError('JSON Schema must contain acyclic JSON data.');
+
       return previous;
     }
+
     active.add(value);
+
     try {
       if (Array.isArray(value)) {
         const output: unknown[] = [];
+
         cache.set(value, output);
         value.forEach((child, index) =>
           output.push(
@@ -690,7 +839,9 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
         );
         return output;
       }
+
       const source = value as SchemaObject;
+
       if (position === 'schema') {
         for (const keyword of compositions) {
           if (
@@ -699,15 +850,18 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           )
             throw new Error(`Invalid JSON Schema ${keyword}: expected a nonempty array.`);
         }
+
         for (const keyword of SCHEMA_MAP_SHAPE_KEYWORDS) {
           if (Object.hasOwn(source, keyword) && !isObject(source[keyword]))
             throw new Error(`Invalid JSON Schema ${keyword}: expected an object.`);
         }
+
         for (const keyword of UNSUPPORTED_KEYWORDS) {
           if (Object.hasOwn(source, keyword))
             throw new Error(`Unsupported JSON Schema keyword ${keyword}.`);
         }
       }
+
       if (
         position === 'schema' &&
         !explicitOld &&
@@ -730,16 +884,19 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
         )
       ) {
         const siblings = { ...source };
+
         delete siblings.$ref;
         const reference = { $ref: source.$ref };
         const combined = {
           ...siblings,
           allOf: [...(Array.isArray(siblings.allOf) ? siblings.allOf : []), reference],
         };
+
         contexts.set(reference, source);
         contexts.set(combined, source);
         return copy(combined, position, deferred, predicate, references, path);
       }
+
       if (
         position === 'schema' &&
         deferred &&
@@ -748,20 +905,27 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
         !references.has(source.$ref)
       ) {
         const target = resolver.resolve(source, source.$ref);
+
         if ((isObject(target) && !active.has(target)) || typeof target === 'boolean') {
           const siblings = { ...source };
+
           delete siblings.$ref;
           const expanded = {
             ...siblings,
             allOf: [inlineTarget(target, source)],
           };
+
           contexts.set(expanded, source);
           const next = new Set(references).add(source.$ref);
+
           return copy(expanded, 'schema', true, predicate, next, path);
         }
       }
+
       const output: SchemaObject = {};
+
       cache.set(value, output);
+
       for (const [key, child] of Object.entries(source)) {
         const childPosition = schemaChildPosition(position, key, child, draft);
         const sameLocation =
@@ -773,6 +937,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           sameLocation ||
           ((position === 'schema-map' || position === 'dependencies-map') && deferred);
         const nextPredicate = predicate || (position === 'schema' && predicates.has(key));
+
         Object.defineProperty(output, key, {
           configurable: true,
           enumerable: true,
@@ -788,10 +953,13 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           ),
         });
       }
+
       if (position !== 'schema') return output;
+
       const group = objectGroup(source, resolver, spend, draft, explicitOld);
       const named = isObject(source.properties) && Object.keys(source.properties).length > 0;
       const composed = compositions.some(keyword => Array.isArray(source[keyword]));
+
       if (deferred || predicate) {
         if (source.additionalProperties === undefined && named) output.additionalProperties = true;
       } else if (
@@ -807,12 +975,15 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             ...Object.fromEntries([...group.names].map(name => [name, true])),
             ...(isObject(output.properties) ? output.properties : {}),
           };
+
           if (group.patterns.size > 0)
             output.patternProperties = {
               ...Object.fromEntries([...group.patterns].map(pattern => [pattern, true])),
               ...(isObject(output.patternProperties) ? output.patternProperties : {}),
             };
+
           output.additionalProperties = false;
+
           if (
             composed &&
             source.type === undefined &&
@@ -821,21 +992,29 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             output.type = 'object';
         }
       }
+
       const effective =
         explicitOld && typeof output.$ref === 'string' ? output : normalizeExtensions(output, path);
+
       if (effective !== output) wrapped.push([...path]);
+
       originals.set(output, source);
       originals.set(effective, source);
+
       if (typeof effective.$id === 'string') resources.set(resolver.reference(source, ''), path);
+
       cache.set(value, effective);
       return effective;
     } finally {
       active.delete(value);
     }
   };
+
   const effective = copy(schema, 'schema');
+
   if (wrapped.length > 0)
     rewriteNullablePointers(effective, { wrapped, resources, originals, resolver, draft });
+
   return effective as T;
 };
 
@@ -854,21 +1033,29 @@ export const projectJsonSchemaAnnotations = <T>(
   const draft = jsonSchemaDraft(projected);
   const evaluated = assertReferenceGraph(projected, false);
   const seen = new WeakSet<object>();
+
   const visit = (value: unknown, position: SchemaPosition, literal = false): void => {
     if (typeof value !== 'object' || value === null || literal || seen.has(value)) return;
+
     if (position === 'value' && isObject(value) && evaluated.has(value)) position = 'schema';
+
     seen.add(value);
+
     if (position === 'schema' && isObject(value)) {
       if (options.withoutDefaults) delete value.default;
+
       if (options.withoutDescribes)
         for (const key of ['description', 'title', 'example', 'examples']) delete value[key];
+
       if (options.withoutAnnotations) {
         if (typeof value.format === 'string' && !Object.hasOwn(jsonSchemaFormats, value.format))
           delete value.format;
+
         delete value.contentEncoding;
         delete value.contentMediaType;
       }
     }
+
     for (const [key, child] of Object.entries(value))
       visit(
         child,
@@ -876,6 +1063,7 @@ export const projectJsonSchemaAnnotations = <T>(
         position === 'schema' && literalKeywords.has(key)
       );
   };
+
   visit(projected, 'schema');
   assertJsonSchemaReferences(projected);
   return projected;

@@ -15,6 +15,7 @@ describe('CLI: composio agent inbox', () => {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
         const fs = yield* FileSystem.FileSystem;
         const cacheDir = yield* setupCacheDir;
+
         expect((yield* fs.stat(path.join(cacheDir, 'agent.json'))).mode & 0o777).toBe(0o600);
         const inbox = {
           count: 1,

@@ -9,11 +9,11 @@ import { extractSchemaProperties } from 'src/ui/extract-schema-properties';
  */
 export function formatToolsTable(tools: ReadonlyArray<Tool>): string {
   const header = `${bold('Slug'.padEnd(35))} ${bold('Name'.padEnd(20))} ${bold('Description')}`;
-
   const rows = tools.map(t => {
     const slug = truncate(t.slug, 35).padEnd(35);
     const name = truncate(t.name, 20).padEnd(20);
     const desc = gray(truncate(t.description, 50));
+
     return `${slug} ${name} ${desc}`;
   });
 
@@ -42,6 +42,7 @@ export function formatToolsJson(tools: ReadonlyArray<Tool>): string {
  */
 function formatSchemaProperties(schema: Record<string, unknown>): string {
   const entries = extractSchemaProperties(schema);
+
   if (entries.length === 0) {
     return '  (none)';
   }
@@ -53,6 +54,7 @@ function formatSchemaProperties(schema: Record<string, unknown>): string {
   return entries
     .map(e => {
       const desc = e.description ? `  ${gray(`"${truncate(e.description, 50)}"`)}` : '';
+
       return `  ${e.name.padEnd(nameWidth)} ${e.type.padEnd(typeWidth)} ${e.label.padEnd(labelWidth)}${desc}`;
     })
     .join('\n');

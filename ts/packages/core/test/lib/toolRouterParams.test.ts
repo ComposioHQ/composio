@@ -21,6 +21,7 @@ describe('transformToolRouterMultiAccountParams', () => {
 
   it('should transform enable only', () => {
     const result = transformToolRouterMultiAccountParams({ enable: true });
+
     expect(result).toEqual({
       enable: true,
       max_accounts_per_toolkit: undefined,
@@ -34,6 +35,7 @@ describe('transformToolRouterMultiAccountParams', () => {
       maxAccountsPerToolkit: 3,
       requireExplicitSelection: true,
     });
+
     expect(result).toEqual({
       enable: true,
       max_accounts_per_toolkit: 3,
@@ -43,6 +45,7 @@ describe('transformToolRouterMultiAccountParams', () => {
 
   it('should transform with enable false', () => {
     const result = transformToolRouterMultiAccountParams({ enable: false });
+
     expect(result).toEqual({
       enable: false,
       max_accounts_per_toolkit: undefined,
@@ -52,6 +55,7 @@ describe('transformToolRouterMultiAccountParams', () => {
 
   it('should transform maxAccountsPerToolkit only', () => {
     const result = transformToolRouterMultiAccountParams({ maxAccountsPerToolkit: 7 });
+
     expect(result).toEqual({
       enable: undefined,
       max_accounts_per_toolkit: 7,
@@ -64,6 +68,7 @@ describe('transformToolRouterTagsParams', () => {
   describe('with undefined input', () => {
     it('should return undefined when params is undefined', () => {
       const result = transformToolRouterTagsParams(undefined);
+
       expect(result).toBeUndefined();
     });
   });
@@ -370,6 +375,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       toolkits: ['github', 'gmail'],
     });
+
     expect(result).toEqual({
       toolkits: { enable: ['github', 'gmail'] },
     });
@@ -381,6 +387,7 @@ describe('transformToolRouterUpdateParams', () => {
         github: ['GITHUB_CREATE_REPO'],
       },
     });
+
     expect(result).toEqual({
       tools: {
         github: { enable: ['GITHUB_CREATE_REPO'] },
@@ -392,6 +399,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       tags: ['readOnlyHint'],
     });
+
     expect(result).toEqual({
       tags: { enable: ['readOnlyHint'] },
     });
@@ -401,6 +409,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       manageConnections: null,
     });
+
     expect(result).toEqual({
       manage_connections: null,
     });
@@ -410,6 +419,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       sandbox: null,
     });
+
     expect(result).toEqual({
       workbench: null,
     });
@@ -419,6 +429,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       workbench: null,
     });
+
     expect(result).toEqual({
       workbench: null,
     });
@@ -428,6 +439,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       multiAccount: null,
     });
+
     expect(result).toEqual({
       multi_account: null,
     });
@@ -437,6 +449,7 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       toolkits: ['github'],
     });
+
     // Should only have toolkits, not tools, tags, manage_connections, etc.
     expect(result).toEqual({
       toolkits: { enable: ['github'] },
@@ -453,6 +466,7 @@ describe('transformToolRouterUpdateParams', () => {
 
   it('should return empty object when no fields are set', () => {
     const result = transformToolRouterUpdateParams({});
+
     expect(result).toEqual({});
   });
 
@@ -460,10 +474,12 @@ describe('transformToolRouterUpdateParams', () => {
     const result = transformToolRouterUpdateParams({
       manageConnections: { callbackUrl: 'https://example.com/callback' },
     });
+
     // Should not have enable: true injected
     expect(result.manage_connections).toBeDefined();
     expect(result.manage_connections).not.toBeNull();
     const mc = result.manage_connections as Record<string, unknown>;
+
     expect(mc).not.toHaveProperty('enable');
     expect(mc).toHaveProperty('callback_url', 'https://example.com/callback');
   });
@@ -473,6 +489,7 @@ describe('transformToolRouterUpdateParams', () => {
       sandbox: { enableProxyExecution: true },
     });
     const wb = result.workbench as Record<string, unknown>;
+
     expect(wb).not.toHaveProperty('enable');
     expect(wb).toHaveProperty('enable_proxy_execution', true);
   });
@@ -482,6 +499,7 @@ describe('transformToolRouterUpdateParams', () => {
       workbench: { enableProxyExecution: true },
     });
     const wb = result.workbench as Record<string, unknown>;
+
     expect(wb).not.toHaveProperty('enable');
     expect(wb).toHaveProperty('enable_proxy_execution', true);
   });
@@ -491,6 +509,7 @@ describe('transformToolRouterUpdateParams', () => {
       manageConnections: { enable: false, callbackUrl: 'https://example.com' },
     });
     const mc = result.manage_connections as Record<string, unknown>;
+
     expect(mc).toHaveProperty('enable', false);
     expect(mc).toHaveProperty('callback_url', 'https://example.com');
   });

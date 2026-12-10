@@ -35,9 +35,11 @@ type AiJsonSchema = Parameters<typeof jsonSchema>[0];
  */
 const toolInputSchema = (schema: Record<string, unknown>) => {
   const validator = jsonSchemaToZod(schema as JsonSchema);
+
   return jsonSchema(schema as AiJsonSchema, {
     validate: async value => {
       const result = await validator.safeParseAsync(value);
+
       return result.success
         ? { success: true, value: result.data }
         : { success: false, error: result.error };
@@ -146,6 +148,7 @@ export class VercelProvider extends BaseAgenticProvider<
     // Under strict mode optional parameters are emitted as required-nullable,
     // so a `null` the tool's own schema does not accept means "omitted".
     let strictSource: Record<string, unknown> | undefined;
+
     if (this.strict && inputParams) {
       // Structured outputs enforce their contract at every depth: all
       // properties required, closed objects, no annotation keywords. The
@@ -153,10 +156,12 @@ export class VercelProvider extends BaseAgenticProvider<
       // and reports constructs it cannot express; such a tool keeps its
       // original schema rather than a narrower one.
       const strict = toStrictJsonSchema(composioTool.inputParameters!);
+
       if (strict.unsupported.length > 0) {
         const reasons = strict.unsupported
           .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
           .join('; ');
+
         logger.warn(
           `VercelProvider: tool "${composioTool.slug}" keeps its non-strict schema because it cannot be expressed as strict structured outputs: ${reasons}`
         );
@@ -168,6 +173,7 @@ export class VercelProvider extends BaseAgenticProvider<
               .join('; ')}`
           );
         }
+
         parameters = strict.schema;
         strictSource = strict.source;
       }
@@ -185,6 +191,7 @@ export class VercelProvider extends BaseAgenticProvider<
       execute: async params => {
         // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
         const normalized = normalizeToolArguments(params, composioTool.slug);
+
         return await executeTool(
           composioTool.slug,
           await sourceValidator.parseAsync(

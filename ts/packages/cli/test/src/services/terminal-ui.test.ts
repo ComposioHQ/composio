@@ -39,6 +39,7 @@ const makeSink = (isTTY: boolean) => {
       callback();
     },
   });
+
   return Object.assign(sink, { isTTY, chunks });
 };
 
@@ -46,6 +47,7 @@ const makeStreamedUi = (tty: { stdin: boolean; stdout: boolean; stderr: boolean 
   const stdout = makeSink(tty.stdout);
   const stderr = makeSink(tty.stderr);
   const ui = makeTerminalUI({ stdin: { isTTY: tty.stdin }, stdout, stderr });
+
   return { ui, stdout, stderr };
 };
 
@@ -78,6 +80,7 @@ describe('TerminalUI', () => {
     it.effect('maps prompt cancellation to false for confirmation and the first selection', () =>
       Effect.gen(function* () {
         const { ui } = makeStreamedUi({ stdin: true, stdout: true, stderr: true });
+
         mocked(p.confirm).mockResolvedValue(CANCEL_SYMBOL);
         mocked(p.select).mockResolvedValue(CANCEL_SYMBOL);
         expect(yield* ui.confirm('proceed?', { defaultValue: true })).toBe(false);
@@ -99,8 +102,8 @@ describe('TerminalUI', () => {
             stdout: true,
             stderr: true,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: false });
+
           expect(confirmed).toBe(false);
           expect(p.confirm).not.toHaveBeenCalled();
 
@@ -108,6 +111,7 @@ describe('TerminalUI', () => {
             { value: 'first', label: 'First' },
             { value: 'second', label: 'Second' },
           ]);
+
           expect(selected).toBe('first');
           expect(p.select).not.toHaveBeenCalled();
 
@@ -132,8 +136,8 @@ describe('TerminalUI', () => {
             stdout: false,
             stderr: true,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: true });
+
           expect(p.confirm).toHaveBeenCalledTimes(1);
           expect(confirmed).toBe(false);
 
@@ -154,8 +158,8 @@ describe('TerminalUI', () => {
             stdout: true,
             stderr: false,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: true });
+
           expect(confirmed).toBe(true);
           expect(p.confirm).not.toHaveBeenCalled();
 
@@ -202,11 +206,13 @@ describe('TerminalUI', () => {
         },
       });
       const emit = sink.emit.bind(sink);
+
       sink.emit = ((event: string | symbol, ...args: unknown[]) => {
         if (event === 'error' && sink.listenerCount('error') === 0) {
           unhandled.push(args[0]);
           return false;
         }
+
         return emit(event, ...args);
       }) as typeof sink.emit;
       return Object.assign(sink, { isTTY: false, attempts, unhandled });
@@ -239,6 +245,7 @@ describe('TerminalUI', () => {
           stderr: makeSink(false),
         });
         const closed = yield* Effect.forkChild(ui.stdoutClosed);
+
         yield* Effect.yieldNow;
         expect(closed.pollUnsafe()).toBeUndefined();
 
@@ -269,7 +276,6 @@ describe('TerminalUI', () => {
       Effect.gen(function* () {
         const stdout = failingStdout('EIO');
         const ui = makeTerminalUI({ stdin: { isTTY: false }, stdout, stderr: makeSink(false) });
-
         const exit = yield* Effect.exit(ui.output('{"machine":"data"}'));
 
         assert(Exit.isFailure(exit));
@@ -292,6 +298,7 @@ describe('TerminalUI', () => {
 
     it('keeps printable text, backslashes, combining marks and astral characters', () => {
       const printable = 'plain C:\\temp \\u0007 e\u0301 \u{1f600} \u00a0 \u00e9';
+
       expect(escapeTerminalText(printable)).toBe(printable);
       expect(escapeTerminalLines(printable)).toBe(printable);
     });
@@ -305,6 +312,7 @@ describe('TerminalUI', () => {
     it('keeps serialized JSON decodable to the same value', () => {
       const value = { 'key\u0085': 'v\u007f\u0007', lines: 'a\r\nb', nested: [{ c: '\u0086' }] };
       const shown = escapeTerminalLines(JSON.stringify(value, null, 2));
+
       expect(shown).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u);
       expect(JSON.parse(shown)).toEqual(value);
     });
@@ -317,6 +325,7 @@ describe('TerminalUI', () => {
 
     it('truncates a message longer than the row budget with an ellipsis', () => {
       const clamped = clampSpinnerMessage(40, 'x'.repeat(100));
+
       expect(clamped).toBe(`${'x'.repeat(32)}…`);
       expect(clamped).toHaveLength(40 - 7);
     });
@@ -327,6 +336,7 @@ describe('TerminalUI', () => {
 
     it('never slices a message containing ANSI escape sequences', () => {
       const colored = `\u001b[32m${'x'.repeat(100)}\u001b[0m`;
+
       expect(clampSpinnerMessage(40, colored)).toBe(colored);
     });
 
@@ -335,26 +345,31 @@ describe('TerminalUI', () => {
       // columns they sit under a `.length` budget of 33 and over a width one.
       // A length-based clamp would pass them through and let the frame wrap.
       const message = '\u4f60\u597d'.repeat(10);
+
       expect(message).toHaveLength(20);
       expect(stringWidth(message)).toBe(40);
 
       const clamped = clampSpinnerMessage(40, message);
+
       expect(clamped.endsWith('…')).toBe(true);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(40 - 7);
     });
 
     it('measures and truncates whole grapheme clusters', () => {
       const keycap = '1\uFE0F\u20E3';
+
       expect(stringWidth(keycap)).toBe(2);
       expect(Array.from(keycap).reduce((width, char) => width + stringWidth(char), 0)).toBe(1);
 
       const clamped = clampSpinnerMessage(20, keycap.repeat(20));
+
       expect(clamped).toMatch(/^(?:1\uFE0F\u20E3)*…$/u);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(20 - 7);
     });
 
     it('never cuts a surrogate pair in half', () => {
       const clamped = clampSpinnerMessage(20, '\u{1f600}'.repeat(40));
+
       expect(clamped).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(20 - 7);
     });
@@ -368,6 +383,7 @@ describe('TerminalUI', () => {
     it('keeps the rendered frame within the row at the exact budget boundary', () => {
       const columns = 20;
       const clamped = clampSpinnerMessage(columns, 'x'.repeat(100));
+
       // frame (1) + two spaces (2) + message + three animated dots (3).
       expect(1 + 2 + stringWidth(clamped) + 3).toBeLessThanOrEqual(columns);
     });
@@ -376,7 +392,6 @@ describe('TerminalUI', () => {
     // reaching the three dots SPINNER_RENDER_OVERHEAD reserves takes 24 ticks.
     // A shorter advance renders a frame with no dots and never exercises them.
     const TICKS_PAST_THREE_DOTS = 2000;
-
     const LONG_UPGRADE_MESSAGE =
       'New version available: @composio/cli@0.4.0 (current: @composio/cli@0.3.2). Downloading...';
 
@@ -384,6 +399,7 @@ describe('TerminalUI', () => {
       const stdout = makeSink(true);
       const stderr = Object.assign(makeSink(true), { columns });
       const ui = makeTerminalUI({ stdin: { isTTY: true }, stdout, stderr });
+
       return { ui, stderr };
     };
 
@@ -412,6 +428,7 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version available: @composio');
           // A wrapped frame is what leaks lines on every redraw tick.
@@ -436,6 +453,7 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version available: @composio');
           expect(frames).not.toContainEqual(expect.stringContaining('\n'));
@@ -458,6 +476,7 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version');
           expect(frames).not.toContainEqual(expect.stringContaining('\n'));
@@ -481,6 +500,7 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version');
           expect(frames).not.toContainEqual(expect.stringContaining('\n'));
@@ -500,6 +520,7 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames).not.toContainEqual(expect.stringContaining('\n'));
         })
@@ -515,9 +536,11 @@ describe('TerminalUI', () => {
     it.effect('output writes raw data capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.output('ak_test123');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('ak_test123');
       })
     );
@@ -525,9 +548,11 @@ describe('TerminalUI', () => {
     it.effect('error writes raw diagnostics capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.error('diagnostic');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('diagnostic');
       })
     );
@@ -539,9 +564,11 @@ describe('TerminalUI', () => {
     it.effect('log.info writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.info('hello from info');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('hello from info');
       })
     );
@@ -549,9 +576,11 @@ describe('TerminalUI', () => {
     it.effect('log.success writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.success('operation succeeded');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('operation succeeded');
       })
     );
@@ -559,9 +588,11 @@ describe('TerminalUI', () => {
     it.effect('log.warn writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.warn('something is off');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('something is off');
       })
     );
@@ -569,9 +600,11 @@ describe('TerminalUI', () => {
     it.effect('log.error writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.error('something broke');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('something broke');
       })
     );
@@ -579,9 +612,11 @@ describe('TerminalUI', () => {
     it.effect('log.step writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.step('step completed');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('step completed');
       })
     );
@@ -589,10 +624,12 @@ describe('TerminalUI', () => {
     it.effect('note writes title and message capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.note('api_key_123', 'API Key');
 
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('api_key_123');
         expect(output).toContain('API Key');
       })
@@ -601,11 +638,13 @@ describe('TerminalUI', () => {
     it.effect('intro and outro write text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.intro('my command');
         yield* ui.outro('all done');
 
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('my command');
         expect(output).toContain('all done');
       })
@@ -624,6 +663,7 @@ describe('TerminalUI', () => {
 
         expect(result).toBe(42);
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('loaded 42 items');
       })
     );
@@ -646,7 +686,6 @@ describe('TerminalUI', () => {
     it.effect('useMakeSpinner auto-stops spinner on error', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-
         const failure = yield* ui
           .useMakeSpinner('fetching data', _spinner =>
             Effect.fail(new TestFailure({ message: 'API returned 400' }))
@@ -657,6 +696,7 @@ describe('TerminalUI', () => {
 
         // The spinner error message should be captured
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('fetching data');
       })
     );
@@ -672,6 +712,7 @@ describe('TerminalUI', () => {
         );
 
         const lines = yield* MockConsole.getLines();
+
         // Should see the user's stop message, not the auto-cleanup
         expect(lines).toContain('done processing');
         // Should NOT see the default message as an error (which would happen with double-stop)
@@ -692,6 +733,7 @@ describe('TerminalUI', () => {
         );
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('finished');
       })
     );
@@ -699,7 +741,6 @@ describe('TerminalUI', () => {
     it.effect('useMakeSpinner returns the value from the use callback', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-
         const result = yield* ui.useMakeSpinner('computing', spinner =>
           Effect.gen(function* () {
             yield* spinner.stop('computed');
@@ -716,7 +757,6 @@ describe('TerminalUI', () => {
       () =>
         Effect.gen(function* () {
           const ui = yield* TerminalUI;
-
           const failure = yield* ui
             .useMakeSpinner('fetching', spinner =>
               Effect.gen(function* () {
@@ -730,6 +770,7 @@ describe('TerminalUI', () => {
           expect(failure).toEqual(new TestFailure({ message: 'timed out' }));
 
           const lines = yield* MockConsole.getLines();
+
           // Should see the user's error message
           expect(lines).toContain('Login timed out. Please try again.');
           // Should NOT see the default spinner message as a second error

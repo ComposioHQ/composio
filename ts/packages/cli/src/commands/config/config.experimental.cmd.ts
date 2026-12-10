@@ -32,9 +32,9 @@ const rebuildSkill = Effect.gen(function* () {
   const cliConfig = yield* ComposioCliUserConfig;
   const hasManifestSkill = Option.isSome(yield* readInstalledSkillMetadata);
   const roots = yield* discoverSkillRoots(os.homedir, { canonicalFallback: !hasManifestSkill });
-
   // Build the feature overrides from the current config
   const featureOverrides: Partial<Record<SkillFeatureFlag, boolean>> = {};
+
   for (const name of knownFeatures) {
     featureOverrides[name] = cliConfig.isExperimentalFeatureEnabled(name);
   }
@@ -56,6 +56,7 @@ const rebuildSkill = Effect.gen(function* () {
         : `Rebuilt skill in ${roots.length} locations`
     );
   }
+
   if (hasManifestSkill) {
     yield* ui.log.info('The Composio skill refreshes from the published manifest.');
   }
@@ -73,10 +74,12 @@ export const configExperimentalCmd = Command.make(
       if (Option.isNone(feature)) {
         const features = cliConfig.data.experimentalFeatures;
         const lines: string[] = [];
+
         for (const name of knownFeatures) {
           const enabled = cliConfig.isExperimentalFeatureEnabled(name);
           const configured = name in features;
           const suffix = configured ? '' : ` (default, channel: ${cliConfig.channel})`;
+
           lines.push(`  ${name}: ${enabled ? 'on' : 'off'}${suffix}`);
         }
 
@@ -93,6 +96,7 @@ export const configExperimentalCmd = Command.make(
           yield* ui.note(lines.join('\n'), 'Experimental Features');
           yield* ui.output(JSON.stringify(features));
         }
+
         return;
       }
 
@@ -101,12 +105,14 @@ export const configExperimentalCmd = Command.make(
       // Feature name only: show current state
       if (Option.isNone(state)) {
         const enabled = cliConfig.isExperimentalFeatureEnabled(featureName);
+
         yield* ui.log.info(`${featureName}: ${enabled ? 'on' : 'off'}`);
         yield* ui.output(enabled ? 'on' : 'off');
         return;
       }
 
       const stateValue = state.value.toLowerCase();
+
       if (stateValue !== 'on' && stateValue !== 'off') {
         return yield* Effect.fail(
           invalidState(`Invalid state "${state.value}". Use "on" or "off".`, '<state>')
@@ -114,6 +120,7 @@ export const configExperimentalCmd = Command.make(
       }
 
       const enabled = stateValue === 'on';
+
       yield* cliConfig.update({
         experimentalFeatures: {
           ...cliConfig.data.experimentalFeatures,

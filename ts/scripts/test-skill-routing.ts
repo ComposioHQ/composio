@@ -23,9 +23,11 @@ const readDescription = (skillName: string) => {
   const file = path.join(skillsRoot, skillName, 'SKILL.md');
   const content = fs.readFileSync(file, 'utf8');
   const match = content.match(/^description:\s*(.*)$/m);
+
   if (!match) {
     throw new Error(`${skillName}: SKILL.md has no description`);
   }
+
   return match[1].replace(/^"(.*)"$/, '$1').trim();
 };
 
@@ -187,6 +189,7 @@ const failures: string[] = [];
 
 // Coverage: every skill must have at least one probe so routing tracks the taxonomy.
 const covered = new Set(probes.map(probe => probe.expect));
+
 for (const name of skillNames) {
   if (!covered.has(name)) {
     failures.push(`skill "${name}" has no routing probe; add one to test-skill-routing.ts`);
@@ -204,9 +207,9 @@ for (const probe of probes) {
       (total, term) => total + (description.includes(term.toLowerCase()) ? 1 : 0),
       0
     );
+
     return { name, score };
   });
-
   const maxScore = Math.max(...scores.map(entry => entry.score));
   const winners = scores.filter(entry => entry.score === maxScore).map(entry => entry.name);
   const expectScore = scores.find(entry => entry.name === probe.expect)?.score ?? 0;
@@ -222,6 +225,7 @@ for (const probe of probes) {
       .slice(0, 4)
       .map(entry => `${entry.name}=${entry.score}`)
       .join(', ');
+
     failures.push(
       `probe "${probe.task}": expected unique winner "${probe.expect}" (score ${expectScore}) but top was [${top}]`
     );

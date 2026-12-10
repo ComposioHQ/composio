@@ -78,9 +78,11 @@ vi.mock('../../src/models/Tools', () => ({
 
 const getLatestToolsInstance = (): MockedToolsInstance => {
   const instance = toolsMockState.latestInstance;
+
   if (!instance) {
     throw new Error('Expected the Tools mock to have been instantiated');
   }
+
   return instance;
 };
 
@@ -208,6 +210,7 @@ describe('ToolRouter.create() with customTools', () => {
     });
 
     const payload = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload.experimental.custom_tools).toEqual([
       {
         slug: 'GET_USER_CONTEXT',
@@ -226,6 +229,7 @@ describe('ToolRouter.create() with customTools', () => {
     });
 
     const payload = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload.experimental.custom_tools[0].extends_toolkit).toBe('meta_ads');
   });
 
@@ -245,6 +249,7 @@ describe('ToolRouter.create() with customTools', () => {
     });
 
     const payload = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload.experimental.custom_tools[0].preload).toBe(true);
   });
 
@@ -264,17 +269,20 @@ describe('ToolRouter.create() with customTools', () => {
     });
 
     const payload = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload.experimental.custom_tools[0]).not.toHaveProperty('preload');
   });
 
   it('should not send experimental.custom_tools when customTools is omitted or empty', async () => {
     await router.create('user_1', { toolkits: ['gmail'] });
     const payload1 = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload1.experimental).toBeUndefined();
 
     vi.clearAllMocks();
     await router.create('user_1', { experimental: { customTools: [] } });
     const payload2 = mockClient.toolRouter.session.create.mock.calls[0][0];
+
     expect(payload2.experimental).toBeUndefined();
   });
 
@@ -333,6 +341,7 @@ describe('ToolRouter.create() with localTools', () => {
     });
 
     const [[localPayload], [customPayload]] = mockClient.toolRouter.session.create.mock.calls;
+
     expect(localPayload.experimental).toEqual({
       custom_tools: [expect.objectContaining({ slug: 'GET_USER_CONTEXT' })],
       custom_toolkits: [expect.objectContaining({ slug: 'DEV_TOOLS' })],
@@ -344,7 +353,6 @@ describe('ToolRouter.create() with localTools', () => {
     const session = await router.create('user_1', {
       experimental: { localTools: [customToolHandle] },
     });
-
     const result = await session.execute('GET_USER_CONTEXT', { category: 'all' });
 
     expect(result.error).toBeNull();
@@ -429,7 +437,6 @@ describe('ToolRouterSession execution routing', () => {
   describe('session.execute() routing', () => {
     it('should route local tool by original slug to in-process execution', async () => {
       const session = createSession(mockClient, [customToolHandle]);
-
       const result = await session.execute('GET_USER_CONTEXT', { category: 'prefs' });
 
       expect(result.data).toEqual({ local_result: true });
@@ -444,7 +451,6 @@ describe('ToolRouterSession execution routing', () => {
 
     it('should route local tool by prefixed slug to in-process execution', async () => {
       const session = createSession(mockClient, [customToolHandle]);
-
       const result = await session.execute('LOCAL_GET_USER_CONTEXT', { category: 'all' });
 
       expect(result.data).toEqual({ local_result: true });
@@ -454,7 +460,6 @@ describe('ToolRouterSession execution routing', () => {
 
     it('should route extendsToolkit tool by prefixed slug', async () => {
       const session = createSession(mockClient, [sessionToolHandle]);
-
       // sessionToolHandle has extendsToolkit: 'meta_ads' → LOCAL_META_ADS_GET_AD_ACCOUNTS
       const result = await session.execute('LOCAL_META_ADS_GET_AD_ACCOUNTS', { fields: 'id' });
 
@@ -465,7 +470,6 @@ describe('ToolRouterSession execution routing', () => {
 
     it('should be case-insensitive for local tool lookup', async () => {
       const session = createSession(mockClient, [customToolHandle]);
-
       const result = await session.execute('get_user_context', { category: 'test' });
 
       expect(result.data).toEqual({ local_result: true });
@@ -500,7 +504,6 @@ describe('ToolRouterSession execution routing', () => {
   describe('session.proxyExecute()', () => {
     it('should expose the same proxy response shape used by SessionContext', async () => {
       const session = createSession(mockClient, [customToolHandle]);
-
       const result = await session.proxyExecute({
         toolkit: 'github',
         endpoint: 'https://api.github.com/user',
@@ -546,17 +549,17 @@ describe('ToolRouterSession execution routing', () => {
         .fn()
         .mockImplementation(async (input: Record<string, unknown>, ctx: SessionContext) => {
           const inner = await ctx.execute('GMAIL_SEND_EMAIL', { to: input.to });
+
           return { inner_result: inner.data };
         });
-
       const chainedTool = createCustomTool('CHAINED_TOOL', {
         name: 'Chained',
         description: 'Calls another tool',
         inputParams: z.object({ to: z.string() }),
         execute: chainedExecute,
       });
-
       const session = createSession(mockClient, [chainedTool]);
+
       await session.execute('CHAINED_TOOL', { to: 'test@test.com' });
 
       expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -577,11 +580,11 @@ describe('ToolRouterSession execution routing', () => {
         inputParams: z.object({ key: z.string() }),
         execute: siblingExecute,
       });
-
       const toolAExecute = vi
         .fn()
         .mockImplementation(async (input: Record<string, unknown>, ctx: SessionContext) => {
           const inner = await ctx.execute('TOOL_B', { key: input.value });
+
           return { fromA: true, fromB: inner.data };
         });
       const toolA = createCustomTool('TOOL_A', {
@@ -590,7 +593,6 @@ describe('ToolRouterSession execution routing', () => {
         inputParams: z.object({ value: z.string() }),
         execute: toolAExecute,
       });
-
       const session = createSession(mockClient, [toolA, toolB]);
       const result = await session.execute('TOOL_A', { value: 'hello' });
 
@@ -616,7 +618,6 @@ describe('ToolRouterSession execution routing', () => {
           throw new Error('boom');
         },
       });
-
       const session = createSession(mockClient, [throwingTool]);
       const result = await session.execute('THROWING_TOOL', {});
 
@@ -634,7 +635,6 @@ describe('ToolRouterSession execution routing', () => {
           throw new Error('');
         },
       });
-
       const session = createSession(mockClient, [throwingTool]);
       const result = await session.execute('SILENT_THROW', {});
 
@@ -646,14 +646,12 @@ describe('ToolRouterSession execution routing', () => {
       const defaultExecute = vi.fn().mockImplementation(async (input: Record<string, unknown>) => ({
         category: input.category,
       }));
-
       const toolWithDefaults = createCustomTool('DEFAULTS_TOOL', {
         name: 'Defaults',
         description: 'Tool with default values',
         inputParams: z.object({ category: z.string().default('all') }),
         execute: defaultExecute,
       });
-
       const session = createSession(mockClient, [toolWithDefaults]);
       const result = await session.execute('DEFAULTS_TOOL', {});
 
@@ -668,7 +666,6 @@ describe('ToolRouterSession execution routing', () => {
         inputParams: z.object({ count: z.number() }),
         execute: vi.fn(),
       });
-
       const session = createSession(mockClient, [strictTool]);
       const result = await session.execute('STRICT_TOOL', { count: 'not-a-number' });
 
@@ -685,7 +682,6 @@ describe('ToolRouterSession execution routing', () => {
           throw 'string error';
         },
       });
-
       const session = createSession(mockClient, [throwingTool]);
       const result = await session.execute('STRING_THROW', {});
 
@@ -701,7 +697,6 @@ describe('ToolRouterSession execution routing', () => {
 
       await session.tools();
       const executeFn = getExecuteFn();
-
       const result = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [{ tool_slug: 'LOCAL_GET_USER_CONTEXT', arguments: { category: 'test' } }],
         sync_response_to_workbench: false,
@@ -721,7 +716,6 @@ describe('ToolRouterSession execution routing', () => {
 
       await session.tools();
       const executeFn = getExecuteFn();
-
       const result = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [{ tool_slug: 'GET_USER_CONTEXT', arguments: { category: 'no-prefix' } }],
         sync_response_to_workbench: false,
@@ -741,7 +735,6 @@ describe('ToolRouterSession execution routing', () => {
 
       await session.tools();
       const executeFn = getExecuteFn();
-
       const result = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'test@test.com' } }],
         sync_response_to_workbench: false,
@@ -758,7 +751,6 @@ describe('ToolRouterSession execution routing', () => {
 
       await session.tools();
       const executeFn = getExecuteFn();
-
       const result = await executeFn('COMPOSIO_SEARCH_TOOLS', {
         queries: [{ use_case: 'send email' }],
       });
@@ -776,7 +768,6 @@ describe('ToolRouterSession execution routing', () => {
           url: 'https://api.composio.dev/api/v3/tool_router/session/sess_123',
         }
       );
-
       const result = await session.tools();
 
       expect(result).toBe('wrapped-tools');
@@ -791,9 +782,11 @@ describe('ToolRouterSession execution routing', () => {
       const provider = new MockProvider();
       const getExecuteFn = captureExecuteFn(provider);
       const session = createSessionWithProvider(client, provider, customTools);
+
       await session.tools();
       const executeFn = getExecuteFn();
       const toolsInstance = getLatestToolsInstance();
+
       return { executeFn, toolsInstance, provider, session };
     };
 
@@ -811,6 +804,7 @@ describe('ToolRouterSession execution routing', () => {
         ...(r.error ? { error: r.error } : {}),
       }));
       const errorCount = results.filter(r => r.error).length;
+
       return {
         data: {
           results: items,
@@ -840,12 +834,13 @@ describe('ToolRouterSession execution routing', () => {
         ],
         sync_response_to_workbench: false,
       });
-
       const { results } = result.data;
+
       expect(results).toHaveLength(2);
 
       const remote = findResult(results, 'GMAIL_SEND_EMAIL')!;
       const local = findResult(results, 'LOCAL_GET_USER_CONTEXT')!;
+
       expect(remote.response.data).toEqual({ sent: true });
       expect(local.response.data).toEqual({ local_result: true });
       expect(local.response.successful).toBe(true);
@@ -856,7 +851,6 @@ describe('ToolRouterSession execution routing', () => {
         customToolHandle,
         sessionToolHandle,
       ]);
-
       const result = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [
           { tool_slug: 'LOCAL_GET_USER_CONTEXT', arguments: { category: 'batch' } },
@@ -875,6 +869,7 @@ describe('ToolRouterSession execution routing', () => {
       );
 
       const { results } = result.data;
+
       expect(results).toHaveLength(2);
       expect(findResult(results, 'LOCAL_GET_USER_CONTEXT')).toBeDefined();
       expect(findResult(results, 'LOCAL_META_ADS_GET_AD_ACCOUNTS')).toBeDefined();
@@ -902,8 +897,8 @@ describe('ToolRouterSession execution routing', () => {
         ],
         sync_response_to_workbench: false,
       });
-
       const { results } = result.data;
+
       expect(results).toHaveLength(4);
       expect(findResult(results, 'LOCAL_GET_USER_CONTEXT')).toBeDefined();
       expect(findResult(results, 'LOCAL_META_ADS_GET_AD_ACCOUNTS')).toBeDefined();
@@ -917,6 +912,7 @@ describe('ToolRouterSession execution routing', () => {
       ]);
 
       const backendTools = toolsInstance.executeSessionTool.mock.calls[0][1].arguments.tools;
+
       expect(backendTools).toHaveLength(2);
       expect(backendTools.map((t: { tool_slug: string }) => t.tool_slug)).toEqual([
         'GMAIL_SEND_EMAIL',
@@ -961,7 +957,6 @@ describe('ToolRouterSession execution routing', () => {
         execute: localWrite,
       });
       const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [writeHandle]);
-
       // What `executeSessionTool` throws when the API answers `input_required`.
       const inputRequired = new ComposioToolInputRequiredError('Tool COMPOSIO_MULTI_EXECUTE_TOOL', {
         inputRequests: {
@@ -974,6 +969,7 @@ describe('ToolRouterSession execution routing', () => {
         },
         requestState: 'opaque-state-token',
       });
+
       toolsInstance.executeSessionTool.mockRejectedValueOnce(inputRequired);
 
       const error = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
@@ -1044,7 +1040,6 @@ describe('ToolRouterSession execution routing', () => {
           throw new Error('batch-boom');
         },
       });
-
       const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [
         customToolHandle,
         throwingHandle,
@@ -1070,19 +1065,22 @@ describe('ToolRouterSession execution routing', () => {
         ],
         sync_response_to_workbench: false,
       });
-
       const { results } = result.data;
+
       expect(results).toHaveLength(4);
 
       const localOk = findResult(results, 'LOCAL_GET_USER_CONTEXT')!;
+
       expect(localOk.response.successful).toBe(true);
 
       const localErr = findResult(results, 'LOCAL_MIXED_THROWER')!;
+
       expect(localErr.response.successful).toBe(false);
       expect(localErr.response.error).toBe('batch-boom');
       expect(localErr.error).toBe('batch-boom');
 
       const remoteErr = findResult(results, 'SLACK_POST_MESSAGE')!;
+
       expect(remoteErr.response.error).toBe('auth failed');
 
       expect(result.successful).toBe(false);
@@ -1169,12 +1167,12 @@ describe('ToolRouterSession execution routing', () => {
         expect.objectContaining({ userId: 'user_1' })
       );
       const { results } = result.data;
+
       expect(findResult(results, 'LOCAL_GET_USER_CONTEXT')).toBeDefined();
     });
 
     it('should await the remote half before running local tools of a mixed batch', async () => {
       const callOrder: string[] = [];
-
       const localHandle = createCustomTool('ORDERED_LOCAL', {
         name: 'Ordered local',
         description: 'Records local execution',
@@ -1185,10 +1183,10 @@ describe('ToolRouterSession execution routing', () => {
           return { local: true };
         },
       });
-
       const provider = new MockProvider();
       const getExecuteFn = captureExecuteFn(provider);
       const session = createSessionWithProvider(mockClient, provider, [localHandle]);
+
       await session.tools();
       const executeFn = getExecuteFn();
       const toolsInstance = getLatestToolsInstance();
@@ -1237,6 +1235,7 @@ describe('ToolRouterSession execution routing', () => {
       await session.tools();
 
       const latestToolsInstance = getLatestToolsInstance();
+
       latestToolsInstance.executeSessionTool.mockResolvedValueOnce({
         data: {
           results: [
@@ -1260,7 +1259,6 @@ describe('ToolRouterSession execution routing', () => {
       });
 
       const executeFn = getExecuteFn();
-
       const result = await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [
           { tool_slug: 'LOCAL_GET_USER_CONTEXT', arguments: { category: 'prefs' } },
@@ -1269,8 +1267,8 @@ describe('ToolRouterSession execution routing', () => {
         ],
         sync_response_to_workbench: false,
       });
-
       const { results } = result.data;
+
       expect(results).toHaveLength(3);
 
       const local = results.find(r => r.tool_slug === 'LOCAL_GET_USER_CONTEXT')!;
@@ -1286,7 +1284,6 @@ describe('ToolRouterSession execution routing', () => {
   describe('provider guard — session.tools() throws without provider', () => {
     it('should throw when provider is not configured but local tools exist', async () => {
       const customToolsMap = buildCustomToolsMap([customToolHandle]);
-
       const session = new ToolRouterSession(
         mockClient as unknown as ComposioClient,
         { apiKey: 'key' } as unknown as ComposioConfig<MockProvider>,

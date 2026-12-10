@@ -37,6 +37,7 @@ describe('TestLive invocation hooks and telemetry sink', () => {
         yield* (yield* PluginHint).run(invocation);
         yield* (yield* BackgroundUpdateCheck).run(invocation);
         const telemetry = yield* CommandLifecycleTelemetry;
+
         yield* telemetry.invoked(context);
         yield* telemetry.succeeded(context);
         yield* telemetry.failed(context, cause);

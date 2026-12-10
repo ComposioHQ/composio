@@ -124,6 +124,7 @@ function emptyClassDoc(name: string) {
 
 function usageMdxFor(name: string): string {
   const paths = accessPathsFor(sdkTypeDocFixture());
+
   return generateClassMdx(emptyClassDoc(name), paths.get(name));
 }
 
@@ -193,6 +194,7 @@ describe('generate-docs usage blocks', () => {
   it('imports Composio and calls no method in every Usage block', () => {
     for (const name of ['CustomToolkits', 'MCP', 'Tools', 'Usage', 'WebhookEndpoints']) {
       const mdx = usageMdxFor(name);
+
       expect(mdx).toContain("import { Composio } from '@composio/core';");
       expect(mdx).not.toContain('.list()');
       expect(mdx).not.toMatch(/const \w+ = composio[\w.]*\(/);
@@ -203,6 +205,7 @@ describe('generate-docs usage blocks', () => {
     const fixture = sdkTypeDocFixture();
     // Drop `kind` from the Composio class node.
     const composioModule = fixture.children[0] as { children: Array<Record<string, unknown>> };
+
     delete composioModule.children[0].kind;
 
     expect(() => parseTypeDocGraph(fixture)).toThrow(/children\[0\]\.children\[0\]\.kind/);
@@ -265,6 +268,7 @@ describe('generate-docs code fences', () => {
         'Or with a version:\n```typescript\nawait second();\n```\n'
     );
     const exampleSection = mdx.slice(mdx.indexOf('**Example**'));
+
     expect(exampleSection.match(/^```/gm)).toHaveLength(4);
   });
 
@@ -342,7 +346,6 @@ class Example {
 }
 `;
     const line = source.split('\n').findIndex(line => line.includes('async list(')) + 1;
-
     const signature = parseSourceSignatureTypesAtLine(source, line);
 
     expect(signature?.parameters.get('query')).toBe('AuthConfigListParams');
@@ -359,7 +362,6 @@ class Example {
 }
 `;
     const line = source.split('\n').findIndex(line => line.includes('getResult(')) + 1;
-
     const signature = parseSourceSignatureTypesAtLine(source, line);
 
     expect(signature?.parameters.get('input')).toBe("{ id: string; mode?: 'fast' | 'safe' }");
@@ -380,7 +382,6 @@ class Example {
 }
 `;
     const line = source.split('\n').findIndex(line => line.includes('async toolkits(')) + 1;
-
     const signature = parseSourceSignatureTypesAtLine(source, line);
 
     expect(signature?.parameters.get('options')).toBe('ToolRouterToolkitsOptions');
@@ -397,7 +398,6 @@ class Example {
 }
 `;
     const line = source.split('\n').findIndex(line => line.includes('subscribe(')) + 1;
-
     const signature = parseSourceSignatureTypesAtLine(source, line);
 
     expect(signature?.parameters.get('fn')).toBe('(event: TriggerEvent) => void');
@@ -486,6 +486,7 @@ describe('generate-docs command construction', () => {
 
   it('keeps only plainly named model files and drops shell metacharacter names', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
     for (const name of [
       'Files.ts',
       'tool_router.ts',
@@ -506,6 +507,7 @@ describe('generate-docs command construction', () => {
   it('runs TypeDoc with Node and passes every entry point as its own argument', async () => {
     const typedocBin = join(modelsDir, 'typedoc');
     const outputJson = join(modelsDir, 'typedoc-args.txt');
+
     await writeFile(
       typedocBin,
       `const { writeFileSync } = require('node:fs');
@@ -522,6 +524,7 @@ writeFileSync(outputJson, args.join('\\n'));
     });
 
     const args = (await readFile(outputJson, 'utf8')).split('\n');
+
     expect(args[0]).toBe('--json');
     expect(args).toContain('src/models/a b.ts');
     expect(args[args.indexOf('--displayBasePath') + 1]).toBe(modelsDir);
@@ -585,6 +588,7 @@ describe('TypeDoc class catalog', () => {
     const empty = new TypeDocClassCatalog(
       parseTypeDocGraph({ id: 0, name: 'SDK', kind: 1, children: [classNode(1, 'Tools')] })
     );
+
     expect(empty.documentedNames()).toEqual(['Composio', 'Tools']);
     expect(empty.byName('Composio')).toBeUndefined();
     expect(() => empty.accessPaths()).toThrow('TypeDoc output has no Composio class');
@@ -628,6 +632,7 @@ describe('TypeDoc class catalog', () => {
         classNode(4, 'Hidden'),
       ],
     });
+
     expect([...paths]).toEqual([
       ['Nested', { path: ['toolkits', 'nested'], deprecated: false }],
       ['Toolkits', { path: ['toolkits'], deprecated: false }],
@@ -657,6 +662,7 @@ describe('access path ranking', () => {
         sources: [{ fileName: 'src/composio.ts', line: 10, character: 2 }],
       }),
     ]);
+
     expect(paths.get('Target')?.path).toEqual(['declaredFirst']);
   });
 
@@ -668,6 +674,7 @@ describe('access path ranking', () => {
       ],
       [property(22, 'cycle', reference(1)), property(23, 'other', reference(3))]
     );
+
     expect(paths.get('Other')).toEqual({ path: ['target', 'other'], deprecated: false });
     expect(paths.has('Composio')).toBe(false);
   });
@@ -683,11 +690,13 @@ describe('access path ranking', () => {
       ],
       [property(25, 'nestedOther', reference(3))]
     );
+
     expect(paths.get('Other')?.path).toEqual(['other']);
   });
 
   it('renders a quoted property with bracket access and a valid local binding', () => {
     const access = rank([property(20, 'webhook-endpoints', reference(2))]).get('Target');
+
     expect(generateClassMdx(emptyClassDoc('Target'), access)).toContain(
       usageBlock('composio["webhook-endpoints"]', 'instance')
     );
@@ -711,6 +720,7 @@ describe('authored reference fence validation', () => {
     const quoted = '> ```typescript\n> const valid = true;\n> ```';
     const page = classMdxWithMethod([quoted]);
     const fences = Effect.runSync(parsePage('tools.mdx', page));
+
     expect(fences.map(({ meta, code }) => ({ meta, code }))).toEqual([
       { meta: 'signature', code: 'async execute(slug: string): Promise<string>' },
       { meta: null, code: 'const valid = true;' },
@@ -720,6 +730,7 @@ describe('authored reference fence validation', () => {
   it('preserves a tilde fence in an ordered list inside a blockquote', () => {
     const example = '> 12) ~~~ts\n>     const valid = true;\n>     ~~~';
     const page = classMdxWithMethod([example]);
+
     expect(page).toContain('> 12) ~~~typescript\n>     const valid = true;\n>     ~~~');
   });
 });
@@ -733,6 +744,7 @@ it('executes the generated Quick Start with the real SDK and a stub client', asy
     'utf8'
   );
   const example = /## Quick Start\s+```typescript\n([\s\S]*?)\n```/.exec(reference)?.[1];
+
   expect(example).toContain("import { Composio } from '@composio/core';");
   const tool = {
     ...toolMocks.rawTool,
@@ -742,6 +754,7 @@ it('executes the generated Quick Start with the real SDK and a stub client', asy
   const execute = vi.fn().mockResolvedValue(toolMocks.rawToolExecuteResponse);
   const list = vi.fn().mockResolvedValue({ items: [tool], total_pages: 1, current_page: 1 });
   const retrieve = vi.fn().mockResolvedValue(tool);
+
   class TestComposio extends Composio {
     constructor(config: ConstructorParameters<typeof Composio>[0]) {
       super(config);
@@ -752,6 +765,7 @@ it('executes the generated Quick Start with the real SDK and a stub client', asy
   }
 
   const code = example?.replace("import { Composio } from '@composio/core';", '');
+
   await runInNewContext(`(async () => {\n${code}\n})()`, {
     Composio: TestComposio,
     process: { env: { COMPOSIO_API_KEY: 'test-key' } },

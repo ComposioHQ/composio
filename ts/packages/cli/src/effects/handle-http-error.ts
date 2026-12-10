@@ -31,13 +31,17 @@ interface ErrorReport {
 
 const reportOf = (e: ClientApiError): Effect.Effect<ErrorReport> => {
   if (isClientDecodeError(e)) return Effect.succeed(describeDecodeError(e));
+
   // A temporary failure's remedy is to run the command again, whatever the caller's hint says.
   if (isSafeToRetry(e)) {
     const message = isAPIError(e) ? e.details?.message : undefined;
+
     return Effect.succeed({ message, hint: retryHint('safe'), retryable: true });
   }
+
   if (isAPIError(e)) {
     const statusReport = { message: e.details?.message, suggestedFix: e.details?.suggested_fix };
+
     return isUnauthorized(e)
       ? Effect.map(
           unauthorizedHint(e),
@@ -48,6 +52,7 @@ const reportOf = (e: ClientApiError): Effect.Effect<ErrorReport> => {
         )
       : Effect.succeed(statusReport);
   }
+
   return Effect.succeed({});
 };
 
@@ -97,6 +102,7 @@ export const handleClientApiError =
       const report = yield* reportOf(e);
       const message = report.message ?? opts.fallbackMessage;
       const hint = report.hint ?? opts.hint;
+
       // The API's own suggested fix comes first, then the caller's hint — or the
       // "Did you mean?" suggestions that replace it.
       const withHint = (suffix: string) =>
@@ -106,10 +112,11 @@ export const handleClientApiError =
         const suggestions = yield* opts
           .searchForSuggestions()
           .pipe(Effect.catch(() => Effect.succeed(noSuggestions)));
-
         const [first] = suggestions;
+
         if (first) {
           const lines = suggestions.map(s => `  ${s.label}`).join('\n');
+
           return yield* reportFailure(
             ui,
             message,

@@ -11,6 +11,7 @@ export const isSkillRefreshInvocation = (path: ReadonlyArray<string>): boolean =
 
 const launchSkillRefresh = Effect.gen(function* () {
   const { command, args } = yield* getDetachedWorkerSpawnArgs(SKILL_REFRESH_WORKER_FLAG);
+
   yield* spawnDetached(command, args);
 });
 
@@ -26,6 +27,7 @@ export const queueSkillRefresh = (launch = launchSkillRefresh) =>
     const stampPath = path.join(directory, `${slot}.stamp`);
 
     if (yield* fs.exists(stampPath)) return;
+
     yield* fs.makeDirectory(directory, { recursive: true });
 
     const claimed = yield* Effect.scoped(fs.open(stampPath, { flag: 'wx' })).pipe(
@@ -34,6 +36,7 @@ export const queueSkillRefresh = (launch = launchSkillRefresh) =>
     );
 
     if (!claimed) return;
+
     yield* launch.pipe(
       Effect.catch(() => fs.remove(stampPath, { force: true }).pipe(Effect.ignore))
     );

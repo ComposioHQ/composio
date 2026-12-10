@@ -95,6 +95,7 @@ describe('JsPackageManagerDetector', () => {
         );
 
         const subDir = path.join(rootDir, 'subdir');
+
         yield* fs.makeDirectory(subDir);
 
         const result = yield* detector.detectJsPackageManager(subDir);

@@ -71,6 +71,7 @@ const matchingToolkits = (search: string | null): ReadonlyArray<typeof GMAIL_TOO
   }
 
   const normalized = search.toLowerCase();
+
   if (normalized === 'gmail' || normalized === 'gmai') {
     return [GMAIL_TOOLKIT];
   }
@@ -81,6 +82,7 @@ const matchingToolkits = (search: string | null): ReadonlyArray<typeof GMAIL_TOO
 const parseLimit = (req: IncomingMessage): number => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
   const parsed = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
+
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
 };
 
@@ -91,10 +93,10 @@ export async function startMockToolkitsListServer(options?: {
   const host = options?.host ?? '0.0.0.0';
   const port = options?.port ?? 0;
   const requests: string[] = [];
-
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
     const method = req.method ?? 'GET';
+
     requests.push(`${method} ${url.pathname}${url.search}`);
 
     if (
@@ -102,6 +104,7 @@ export async function startMockToolkitsListServer(options?: {
       (url.pathname === '/api/v3/toolkits' || url.pathname === '/api/v3.1/toolkits')
     ) {
       const items = matchingToolkits(url.searchParams.get('search')).slice(0, parseLimit(req));
+
       sendJson(res, 200, {
         items,
         total_items: items.length,
@@ -150,6 +153,7 @@ export async function startMockToolkitsListServer(options?: {
   });
 
   const address = server.address();
+
   if (address === null || typeof address === 'string') {
     throw new Error('Failed to bind mock toolkits list server to a TCP port');
   }
@@ -161,6 +165,7 @@ export async function startMockToolkitsListServer(options?: {
           reject(error);
           return;
         }
+
         resolve();
       });
     });
@@ -175,9 +180,11 @@ export async function startMockToolkitsListServer(options?: {
 
 const parsePortArg = (): number | undefined => {
   const index = process.argv.indexOf('--port');
+
   if (index === -1) return undefined;
 
   const value = Number.parseInt(process.argv[index + 1] ?? '', 10);
+
   return Number.isFinite(value) ? value : undefined;
 };
 

@@ -79,6 +79,7 @@ export const spawn = (command: string, args: ReadonlyArray<string>, options: Com
         [text(handle.stdout), text(handle.stderr), handle.exitCode],
         { concurrency: 'unbounded' }
       );
+
       return { exitCode: Number(exitCode), stdout, stderr } satisfies CommandResult;
     })
   );
@@ -107,6 +108,7 @@ export const inDirectory =
 export const readFile = (path: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     return yield* fs.readFileString(path);
   });
 
@@ -119,12 +121,14 @@ export const readOptionalFile = (path: string) =>
 export const writeFile = (path: string, contents: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     yield* fs.writeFileString(path, contents);
   });
 
 export const appendFile = (path: string, text: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     yield* fs.writeFileString(path, text, { flag: 'a' });
   });
 
@@ -144,6 +148,7 @@ export const writeJson = (path: string, value: unknown) => writeFile(path, forma
 export const sha256Hex = (bytes: Uint8Array | string) =>
   Effect.gen(function* () {
     const digest = yield* Digest.Digest;
+
     return yield* digest.digestHex(
       Digest.sha256,
       typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes

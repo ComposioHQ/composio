@@ -44,9 +44,11 @@ function getDockerToolchain(repoRoot: string): DockerToolchain {
 function getCliPackageVersion(repoRoot: string): string {
   const pkg = readFileSync(resolve(repoRoot, 'ts/packages/cli/package.json'), 'utf-8');
   const parsed = JSON.parse(pkg) as { version?: string };
+
   if (!parsed.version) {
     throw new Error('Missing version in ts/packages/cli/package.json');
   }
+
   return String(parsed.version).trim();
 }
 
@@ -153,7 +155,6 @@ async function main() {
   const currentCliVersion = getCliPackageVersion(repoRoot);
   const envNodeVersion = Bun.env.COMPOSIO_E2E_NODE_VERSION;
   const envCliVersion = Bun.env.COMPOSIO_E2E_CLI_VERSION;
-
   const nodeVersions = new Set<string>();
   const cliVersions = new Set<string>();
 
@@ -170,10 +171,13 @@ async function main() {
         nodeVersions.add(version);
       }
     }
+
     if (nodeVersions.size > 0) {
       console.log('Building Docker images for Node.js versions:');
+
       for (const v of nodeVersions) {
         const isCurrent = v === currentNodeVersion ? ' (current)' : '';
+
         console.log(`  - ${v}${isCurrent}`);
       }
     }
@@ -195,6 +199,7 @@ async function main() {
   for (const version of nodeVersions) {
     total++;
     const success = await buildNodeImage(version, repoRoot);
+
     if (!success) {
       failed++;
     }
@@ -204,6 +209,7 @@ async function main() {
   for (const version of cliVersions) {
     total++;
     const success = await buildCliImage(version, dockerToolchain, repoRoot);
+
     if (!success) {
       failed++;
     }

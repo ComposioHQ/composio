@@ -12,19 +12,23 @@
  */
 const isEscaped = (code: number, keepLineBreaks: boolean): boolean => {
   if (keepLineBreaks && (code === 0x0a || code === 0x09)) return false;
+
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
 };
 
 const escapeControls = (text: string, keepLineBreaks: boolean): string => {
   let escaped = '';
   let start = 0;
+
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);
+
     if (isEscaped(code, keepLineBreaks)) {
       escaped += `${text.slice(start, index)}\\u${code.toString(16).padStart(4, '0')}`;
       start = index + 1;
     }
   }
+
   return start === 0 ? text : escaped + text.slice(start);
 };
 

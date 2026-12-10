@@ -33,6 +33,7 @@ if (process.argv.includes('--update')) {
     console.error('\nFix the malformed disables above before regenerating the manifest.');
     process.exit(1);
   }
+
   fs.writeFileSync(manifestPath, `${JSON.stringify(found, null, 2)}\n`);
   console.log(
     `Wrote ${path.relative(packageRoot, manifestPath)} (${Object.keys(found).length} files).`

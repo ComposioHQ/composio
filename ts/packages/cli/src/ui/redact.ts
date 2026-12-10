@@ -19,5 +19,6 @@ export function redact<const Prefix extends string = string>({
   prefix?: Prefix;
 }): `${Prefix}${string}` {
   if (!ciRedactionEnabled) return value as `${Prefix}${string}`;
+
   return `${prefix ?? ''}<REDACTED>` as `${Prefix}${string}`;
 }

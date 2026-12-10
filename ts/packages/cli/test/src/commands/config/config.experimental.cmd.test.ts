@@ -26,6 +26,7 @@ describe('config experimental skill discovery', () => {
         const path = yield* Path.Path;
         const home = tempy.temporaryDirectory();
         const canonicalRoot = path.join(home, '.agents', 'skills');
+
         yield* fs.makeDirectory(path.join(canonicalRoot, 'composio-cli'), { recursive: true });
 
         expectRootsExactlyOnce(yield* discoverSkillRoots(home), [canonicalRoot]);
@@ -41,6 +42,7 @@ describe('config experimental skill discovery', () => {
         const home = tempy.temporaryDirectory();
         const canonicalRoot = path.join(home, '.agents', 'skills');
         const claudeRoot = path.join(home, '.claude', 'skills');
+
         yield* fs.makeDirectory(path.join(canonicalRoot, 'composio-cli'), { recursive: true });
         yield* fs.makeDirectory(path.join(claudeRoot, 'composio-cli'), { recursive: true });
 
@@ -58,6 +60,7 @@ describe('config experimental skill discovery', () => {
         const canonicalRoot = path.join(home, '.agents', 'skills');
         const canonicalSkill = path.join(canonicalRoot, 'composio-cli');
         const claudeSkill = path.join(home, '.claude', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(canonicalSkill, { recursive: true });
         yield* fs.makeDirectory(path.dirname(claudeSkill), { recursive: true });
         yield* fs.symlink(path.relative(path.dirname(claudeSkill), canonicalSkill), claudeSkill);
@@ -75,6 +78,7 @@ describe('config experimental skill discovery', () => {
         const home = tempy.temporaryDirectory();
         const canonicalRoot = path.join(home, '.agents', 'skills');
         const claudeSkill = path.join(home, '.claude', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(path.dirname(claudeSkill), { recursive: true });
         yield* fs.symlink('../missing-composio-cli', claudeSkill);
 
@@ -105,6 +109,7 @@ describe('config experimental skill discovery', () => {
         const externalRoot = path.join(home, 'shared-skills');
         const externalSkill = path.join(externalRoot, 'composio-cli');
         const claudeSkill = path.join(home, '.claude', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(externalSkill, { recursive: true });
         yield* fs.makeDirectory(path.dirname(claudeSkill), { recursive: true });
         yield* fs.symlink(path.relative(path.dirname(claudeSkill), externalSkill), claudeSkill);
@@ -171,6 +176,7 @@ layer(TestLive())('config experimental with a manifest skill', it => {
       expect(yield* fs.exists(path.join(skillRoot, 'composio-cli'))).toBe(false);
 
       const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(output).toContain('The Composio skill refreshes from the published manifest.');
 
       if (hasLegacySkill) {

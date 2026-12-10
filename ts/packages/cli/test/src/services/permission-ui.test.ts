@@ -32,6 +32,7 @@ const detectAgent = (
     const signals = yield* HOST_CONFIG.CALLER_AGENT_SIGNALS.pipe(
       Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env }))
     );
+
     return yield* detectPermissionCallerAgentEffect(signals);
   }).pipe(Effect.provide(layer));
 

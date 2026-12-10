@@ -65,18 +65,21 @@ e2e(import.meta.url, {
 
       it('stdout is a valid JSON object', () => {
         const obj = parseJsonStdout(validResult);
+
         expect(typeof obj).toBe('object');
         expect(Array.isArray(obj)).toBe(false);
       });
 
       it('has the correct name and slug', () => {
         const obj = parseJsonStdout(validResult) as Record<string, unknown>;
+
         expect(obj.name).toBe('Gmail');
         expect(obj.slug).toBe('gmail');
       });
 
       it('has meta with description and logo', () => {
         const obj = parseJsonStdout(validResult) as Record<string, Record<string, unknown>>;
+
         expect(obj.meta).toHaveProperty('description');
         expect(typeof obj.meta.description).toBe('string');
         expect(obj.meta).toHaveProperty('logo');
@@ -84,17 +87,20 @@ e2e(import.meta.url, {
 
       it('has is_no_auth and enabled', () => {
         const obj = parseJsonStdout(validResult) as Record<string, unknown>;
+
         expect(typeof obj.is_no_auth).toBe('boolean');
         expect(typeof obj.enabled).toBe('boolean');
       });
 
       it('has composio_managed_auth_schemes array', () => {
         const obj = parseJsonStdout(validResult) as Record<string, unknown>;
+
         expect(Array.isArray(obj.composio_managed_auth_schemes)).toBe(true);
       });
 
       it('has connected_account (object or null)', () => {
         const obj = parseJsonStdout(validResult) as Record<string, unknown>;
+
         expect(obj).toHaveProperty('connected_account');
       });
     });
@@ -115,6 +121,7 @@ e2e(import.meta.url, {
       it('out.json contains valid JSON with slug "gmail"', () => {
         const content = redirectResult.files['out.json'];
         const obj = JSON.parse(sanitizeOutput(content));
+
         expect(obj.slug).toBe('gmail');
       });
     });

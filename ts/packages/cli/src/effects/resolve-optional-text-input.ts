@@ -22,16 +22,20 @@ export const resolveExplicitTextInput = (
     if (Option.isNone(input)) {
       return undefined;
     }
+
     const value = input.value.trim();
+
     if (value === '-' || value === '@-') {
       return yield* readStdin;
     }
+
     if (!value.startsWith('@')) {
       return value;
     }
 
     const invalidInput = commandInputError(options.command);
     const filePath = value.slice(1).trim();
+
     if (!filePath) {
       return yield* invalidInput('Expected a file path after "@".', options.flag);
     }
@@ -42,6 +46,7 @@ export const resolveExplicitTextInput = (
       ? yield* Effect.orDie(APP_CONFIG.RUN_STAGED_FILES_FILE)
       : undefined;
     const scope = yield* localFileScope(path, manifestPath);
+
     return yield* resolveScopedLocalFile({
       fs,
       path,

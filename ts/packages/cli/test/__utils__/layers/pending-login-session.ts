@@ -34,6 +34,7 @@ export const PendingLoginSessionTest = (initial: Option.Option<PendingLogin> = O
         cached = Option.filter(cached, login => login.key !== key);
       }),
   });
+
   return {
     layer: Layer.succeed(PendingLoginSession, service),
     current: () => cached,

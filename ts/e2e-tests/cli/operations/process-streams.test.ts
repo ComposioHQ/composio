@@ -64,6 +64,7 @@ describe('process: signals', () => {
       `SIG${signal} while \`link\` waits: exits ${status} with nothing on stdout`,
       async () => {
         const result = await rig.run(interrupted(`composio link ${toolkit}`, signal, '/api/v3/s/'));
+
         expect(result.stdout).not.toContain('never ready');
         expect(result.stdout).toContain(`status=${status}`);
         expect(result.stdout).toContain('stdout-bytes=0');
@@ -88,6 +89,7 @@ describe('process: signals', () => {
           5
         )
       );
+
       expect(result.stdout).not.toContain('never ready');
       expect(result.stdout).toContain('status=130');
       expect(result.stdout).toContain('stdout-bytes=0');
@@ -101,6 +103,7 @@ describe('process: signals', () => {
       // Killed while it waits: whatever it printed, it printed before the authorization.
       const result = await rig.run('composio link gmail --no-browser', { timeoutSeconds: 6 });
       const connection = rig.fake.world.connections.at(-1);
+
       expect(result.exitCode).toBe(124);
       expect(result.stderr).toContain(`${rig.fake.docker.http}/api/v3/s/${connection?.id}`);
       expect(result.stderr).toContain('For agents: Show the URL above to the user');
@@ -115,8 +118,10 @@ describe('process: signals', () => {
     '`link --no-wait` prints the authorization URL and returns at once',
     async () => {
       const result = await rig.run('composio link gmail --no-wait');
+
       expect(result.exitCode).toBe(0);
       const connection = rig.fake.world.connections.at(-1);
+
       expect(
         stdoutJson(result, z.looseObject({ status: z.string(), redirect_url: z.string() }))
       ).toMatchObject({
@@ -156,6 +161,7 @@ describe('streams', () => {
     'a reader that closes stdout early does not fail the command',
     async () => {
       const result = await rig.run(CLOSED_EARLY);
+
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe('0\n');
       expect(result.stderr).not.toContain('EPIPE');
@@ -169,6 +175,7 @@ describe('streams', () => {
       const result = await rig.run('composio execute SLACK_SEND_MESSAGE -d -', {
         stdin: '{"channel":"general","text":"from stdin"}',
       });
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, ExecutionResult).data).toMatchObject({
         message: { text: 'from stdin' },
@@ -183,6 +190,7 @@ describe('streams', () => {
       const result = await rig.run('composio execute SLACK_SEND_MESSAGE -d -', {
         timeoutSeconds: 10,
       });
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toContain('Invalid JSON input');
@@ -195,6 +203,7 @@ describe('streams', () => {
     'no terminal at all: stdout is the JSON and stderr is empty',
     async () => {
       const result = await rig.run('composio whoami');
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, Whoami).email).toBe(MEMBER.email);
       expect(result.stderr).toBe('');
@@ -206,8 +215,10 @@ describe('streams', () => {
     'stdout piped, stderr a terminal: the JSON goes to the pipe, decoration to the terminal',
     async () => {
       const result = await runWithTerminal(rig, 'composio whoami > /tmp/tty.out');
+
       expect(result.exitCode).toBe(0);
       const piped = await rig.journey.readFile('/tmp/tty.out');
+
       expect(Whoami.parse(JSON.parse(piped)).email).toBe(MEMBER.email);
       expect(result.terminal).toContain(MEMBER.email);
       // The terminal shows the human rendering, not a second copy of the data.
@@ -220,6 +231,7 @@ describe('streams', () => {
     'stdout a terminal, stderr redirected: no data leaks onto the terminal',
     async () => {
       const result = await runWithTerminal(rig, 'composio whoami 2> /tmp/tty.err');
+
       expect(result.exitCode).toBe(0);
       expect(result.terminal).not.toContain('"account_type"');
       expect(await rig.journey.readFile('/tmp/tty.err')).toBe('');
@@ -232,13 +244,16 @@ describe('streams', () => {
     async () => {
       await seedUpdateAvailable();
       const piped = await rig.run('composio whoami');
+
       expect(stdoutJson(piped, Whoami).email).toBe(MEMBER.email);
       expect(piped.stdout).not.toContain(UPDATE_NOTICE);
 
       const withTerminal = await runWithTerminal(rig, 'composio whoami > /tmp/notice.out');
+
       expect(withTerminal.terminal).toContain(`${UPDATE_NOTICE}:`);
       expect(withTerminal.terminal).toContain('99.0.0');
       const data = await rig.journey.readFile('/tmp/notice.out');
+
       expect(Whoami.parse(JSON.parse(data)).email).toBe(MEMBER.email);
     },
     TEST_TIMEOUT_MS
@@ -248,6 +263,7 @@ describe('streams', () => {
     'the plugin hint under an agent host is written to stderr, never stdout',
     async () => {
       const result = await rig.run(`CLAUDECODE=1 ${SEARCH_SLACK}`);
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, SearchResult).results).toHaveLength(1);
       expect(result.stdout).not.toContain(PLUGIN_HINT);
@@ -260,6 +276,7 @@ describe('streams', () => {
     'today: `search --human` off a terminal prints nothing and exits 0',
     async () => {
       const result = await rig.run(`${SEARCH_SLACK} --human`);
+
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe('');
       expect(result.stderr).toBe('');
@@ -272,6 +289,7 @@ describe('streams', () => {
     '`search --human` off a terminal still prints the results',
     async () => {
       const result = await rig.run(`${SEARCH_SLACK} --human`);
+
       expect(`${result.stdout}${result.stderr}`).toContain('SLACK_SEND_MESSAGE');
     },
     TEST_TIMEOUT_MS

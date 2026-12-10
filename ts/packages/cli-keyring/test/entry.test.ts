@@ -33,7 +33,9 @@ class MemoryStore implements CredentialStore {
 
   async getSecret(service: string, user: string) {
     const v = this.items.get(this.key(service, user));
+
     if (v === undefined) throw new KeyringError({ kind: 'NoEntry' });
+
     return v;
   }
 
@@ -58,6 +60,7 @@ describe('Entry', () => {
 
   it('rejects empty service', () => {
     expect(() => new Entry('', 'user')).toThrowError(KeyringError);
+
     try {
       new Entry('', 'user');
     } catch (err) {
@@ -72,12 +75,14 @@ describe('Entry', () => {
 
   it('roundtrips a UTF-8 password', async () => {
     const entry = new Entry('com.composio.cli', 'default');
+
     await entry.setPassword('hunter2-😀');
     expect(await entry.getPassword()).toBe('hunter2-😀');
   });
 
   it('throws NoEntry when reading a missing credential', async () => {
     const entry = new Entry('com.composio.cli', 'nobody');
+
     await expect(entry.getPassword()).rejects.toSatisfy(
       (err: unknown) => err instanceof KeyringError && err.kind === 'NoEntry'
     );
@@ -85,6 +90,7 @@ describe('Entry', () => {
 
   it('throws BadEncoding when stored bytes are not valid UTF-8', async () => {
     const entry = new Entry('com.composio.cli', 'binaryuser');
+
     await entry.setSecret(new Uint8Array([0xff, 0xfe, 0xfd]));
     await expect(entry.getPassword()).rejects.toSatisfy(
       (err: unknown) => err instanceof KeyringError && err.kind === 'BadEncoding'
@@ -94,13 +100,16 @@ describe('Entry', () => {
   it('roundtrips raw binary bytes', async () => {
     const entry = new Entry('com.composio.cli', 'binaryuser');
     const bytes = new Uint8Array([0, 1, 2, 3, 4, 255]);
+
     await entry.setSecret(bytes);
     const got = await entry.getSecret();
+
     expect(Array.from(got)).toEqual(Array.from(bytes));
   });
 
   it('deleteCredential removes the entry and future reads throw NoEntry', async () => {
     const entry = new Entry('com.composio.cli', 'default');
+
     await entry.setPassword('secret');
     await entry.deleteCredential();
     await expect(entry.getPassword()).rejects.toSatisfy(
@@ -111,6 +120,7 @@ describe('Entry', () => {
   it('overrides the default store via constructor argument', async () => {
     const other = new MemoryStore();
     const entry = new Entry('svc', 'user', {}, other);
+
     await entry.setPassword('x');
     // Default store should still be empty.
     await expect(new Entry('svc', 'user').getPassword()).rejects.toSatisfy(
@@ -124,6 +134,7 @@ describe('Entry', () => {
     expect(hasDefaultStore()).toBe(false);
     expect(() => getDefaultStore()).toThrowError(KeyringError);
     const entry = new Entry('svc', 'user');
+
     await expect(entry.getPassword()).rejects.toSatisfy(
       (err: unknown) => err instanceof KeyringError && err.kind === 'NoDefaultStore'
     );

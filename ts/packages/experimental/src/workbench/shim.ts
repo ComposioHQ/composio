@@ -12,9 +12,11 @@ export interface PythonWorkbenchHelperSourceOptions {
 
 function trimTrailingSlashes(value: string): string {
   let end = value.length;
+
   while (end > 0 && value.charCodeAt(end - 1) === 47) {
     end -= 1;
   }
+
   return value.slice(0, end);
 }
 
@@ -44,5 +46,6 @@ export function experimental_createPythonWorkbenchHelperSource(
   const prologue =
     `import json as _composio_internal_json\n` +
     `_INTERNAL = _composio_internal_json.loads(${JSON.stringify(JSON.stringify(config))})\n`;
+
   return prologue + PYTHON_WORKBENCH_HELPER_SOURCE;
 }

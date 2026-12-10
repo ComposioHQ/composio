@@ -112,6 +112,7 @@ describe('atomicWritePrivateFileString', () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         let collisionPath: string | undefined;
         const collidingFs = collideWithTmpWrites(fs, 1, collidedPath => {
           collisionPath = collidedPath;
@@ -140,7 +141,6 @@ describe('atomicWritePrivateFileString', () => {
         const collidingFs = collideWithTmpWrites(fs, Number.POSITIVE_INFINITY, collisionPath => {
           collisionPaths.push(collisionPath);
         });
-
         const error = yield* atomicWritePrivateFileString({
           fs: collidingFs,
           target,
@@ -165,6 +165,7 @@ describe('atomicWritePrivateFileString', () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"old"}\n');
         yield* fs.chmod(target, 0o600);
         const staged = yield* Deferred.make<void>();
@@ -182,6 +183,7 @@ describe('atomicWritePrivateFileString', () => {
 
         yield* Deferred.await(staged);
         const interruptFiber = yield* Fiber.interrupt(fiber).pipe(Effect.forkChild);
+
         yield* Effect.yieldNow;
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(interruptFiber);
@@ -200,6 +202,7 @@ describe('atomicWritePrivateFileString', () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"old"}\n');
         yield* fs.chmod(target, 0o600);
 
@@ -231,6 +234,7 @@ describe('ensurePrivateFileMode', () => {
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
         const contents = '{"api_key":"valid"}\n';
+
         yield* fs.writeFileString(target, contents);
         yield* fs.chmod(target, 0o644);
 
@@ -254,6 +258,7 @@ describe('ensurePrivateFileMode', () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"valid"}\n');
         yield* fs.chmod(target, 0o600);
 
@@ -261,6 +266,7 @@ describe('ensurePrivateFileMode', () => {
         const failingFs = failChmod(fs, () => {
           chmodAttempts += 1;
         });
+
         yield* ensurePrivateFileMode({ fs: failingFs, target });
 
         expect(chmodAttempts).toBe(0);

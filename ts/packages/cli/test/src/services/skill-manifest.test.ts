@@ -56,6 +56,7 @@ describe('selectSkillVariant', () => {
         bucketKey: 'install-1',
         overrideVariant: Option.some('web-first'),
       });
+
       expect(selected.variant).toBe('web-first');
     })
   );
@@ -74,6 +75,7 @@ describe('selectSkillVariant', () => {
         manifest: Option.getOrThrow(decodeSkillManifest(JSON.stringify(reordered))),
         bucketKey: 'user-42',
       });
+
       expect(first).toEqual(second);
     })
   );
@@ -85,6 +87,7 @@ describe('selectSkillVariant', () => {
         selectSkillVariant({ manifest: parsedSample, bucketKey })
       );
       const seen = new Set(results.map(item => item.variant));
+
       expect(seen.has('control')).toBe(true);
       expect(seen.has('web-first')).toBe(true);
     })
@@ -97,6 +100,7 @@ describe('selectSkillVariant', () => {
         bucketKey: 'any-key',
         stickyVariant: Option.some('web-first'),
       });
+
       expect(selected.variant).toBe('web-first');
     })
   );
@@ -106,6 +110,7 @@ describe('resolveSkillBundleSource', () => {
   it('restricts default manifest bundles to official ComposioHQ/plugins HTTPS releases', () => {
     const manifest = { kind: 'official', url: new URL(DEFAULT_SKILL_MANIFEST_URL) } as const;
     const release = 'https://github.com/ComposioHQ/plugins/releases/download/skills-abc1234';
+
     expect(
       resolveSkillBundleSource(new URL(`${release}/composio-skill-control-abc1234.zip`), manifest)
     ).toEqual(
@@ -129,6 +134,7 @@ describe('resolveSkillBundleSource', () => {
       kind: 'override',
       url: new URL('https://skills.example.test/manifest.json'),
     } as const;
+
     expect(
       resolveSkillBundleSource(new URL('https://skills.example.test/bundle.zip'), manifest)
     ).toEqual(Option.some({ kind: 'override' }));
@@ -145,6 +151,7 @@ describe('decodeSkillManifest', () => {
     const control = { ...SAMPLE_MANIFEST.variants.control, sha256: 'A'.repeat(64) };
     const manifest = { ...SAMPLE_MANIFEST, variants: { control } };
     const decoded = Option.getOrThrow(decodeSkillManifest(JSON.stringify(manifest)));
+
     expect(decoded.defaultVariant).toMatchObject({
       variant: 'control',
       url: new URL(control.url),
@@ -186,6 +193,7 @@ describe('fetchSkillManifest', () => {
         client,
         new URL('https://example.test/manifest.json')
       );
+
       expect(Option.isSome(result)).toBe(true);
       expect(Option.getOrThrow(result).defaultVariant.variant).toBe('control');
     })
@@ -201,6 +209,7 @@ describe('fetchSkillManifest', () => {
           HttpClientResponse.fromWeb(req, new Response('{"schemaVersion":99}', { status: 200 }))
         )
       );
+
       expect(
         Option.isNone(
           yield* fetchSkillManifest(notFound, new URL('https://example.test/manifest.json'))
@@ -223,11 +232,12 @@ describe('readInstalledSkillMetadata', () => {
         TestPlatform,
         Layer.succeed(NodeOs, defaultNodeOs({ homedir: home }))
       );
-
       const absent = yield* readInstalledSkillMetadata.pipe(Effect.provide(layer));
+
       expect(Option.isNone(absent)).toBe(true);
 
       const skillDir = join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
+
       mkdirSync(skillDir, { recursive: true });
       writeFileSync(
         join(skillDir, SKILL_METADATA_FILENAME),
@@ -240,17 +250,20 @@ describe('readInstalledSkillMetadata', () => {
       );
 
       const loaded = yield* readInstalledSkillMetadata.pipe(Effect.provide(layer));
+
       expect(Option.isSome(loaded)).toBe(true);
       expect(Option.getOrThrow(loaded).variant).toBe('web-first');
 
       if (process.platform !== 'win32') {
         const outside = join(home, 'outside.json');
+
         writeFileSync(
           outside,
           JSON.stringify({ version: '1', variant: 'x', sha256: 'y', installedAt: 'z' })
         );
         const symlinkHome = yield* withTempDir;
         const symDir = join(symlinkHome, '.agents', 'skills', MANAGED_SKILL_NAME);
+
         mkdirSync(symDir, { recursive: true });
         symlinkSync(outside, join(symDir, SKILL_METADATA_FILENAME));
         const symLayer = Layer.mergeAll(
@@ -258,6 +271,7 @@ describe('readInstalledSkillMetadata', () => {
           Layer.succeed(NodeOs, defaultNodeOs({ homedir: symlinkHome }))
         );
         const symResult = yield* readInstalledSkillMetadata.pipe(Effect.provide(symLayer));
+
         expect(Option.isNone(symResult)).toBe(true);
       }
     }).pipe(Effect.scoped)
