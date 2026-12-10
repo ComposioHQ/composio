@@ -724,9 +724,6 @@ describe('the command line in replay mode', () => {
       expect(ran.summary.rows.length).toBeGreaterThan(0);
       expect(ran.summary.rows.every(row => row.status === 'blocked')).toBe(true);
       expect(ran.summary.rows.some(row => row.blocked === 'no-recording')).toBe(true);
-      expect(ran.summary.rows.some(row => row.blocked === 'replay-transport-unsupported')).toBe(
-        false
-      );
       expect(ran.summary.problems).toHaveLength(1);
       expect(ran.summary.problems[0]).toContain('no row was executed');
       expect(ran.exitCode).toBe(1);

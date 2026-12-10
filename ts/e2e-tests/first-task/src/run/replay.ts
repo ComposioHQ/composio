@@ -475,9 +475,8 @@ export interface BatchProblemParams {
  * Where a planned variant stands with the committed bundles, named so the gate can be read:
  *
  * - `deliberately-unrecorded`: no bundle is expected. A host variant on another OS
- *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), a historical
- *   unsupported replay (`replay-transport-unsupported`), and a variant the plan already blocks (its row
- *   carries that block's own reason, never `no-recording`).
+ *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), and a variant
+ *   the plan already blocks (its row carries that block's own reason, never `no-recording`).
  * - `missing`: a variant of this matrix that should have a bundle and has none.
  * - `unexercised`: a committed bundle that was not exercised, because its row did not run.
  */
@@ -512,7 +511,6 @@ export const coverageOf = (
   if (
     row.status === 'excluded' ||
     reason === 'replay-platform-mismatch' ||
-    reason === 'replay-transport-unsupported' ||
     recordedElsewhere(row.surface, platform)
   ) {
     return 'deliberately-unrecorded';

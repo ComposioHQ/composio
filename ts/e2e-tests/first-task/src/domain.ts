@@ -60,8 +60,6 @@ export const BlockReason = Schema.Literals([
   'budget-exhausted',
   /** The batch's own wall clock passed, or the process was signalled, before this variant started. */
   'batch-cut-short',
-  'replay-transport-unsupported',
-  'replay-not-implemented',
   'replay-platform-mismatch',
   'reference-changed',
   'fixture-drift',

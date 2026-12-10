@@ -347,6 +347,6 @@ describe('what keeps a batch from being green', () => {
     const empty = mkdtempSync(join(tmpdir(), 'first-task-no-bundles-'));
     const row = await replayRow(unrecorded?.rowId ?? '', empty);
     expect(row.status).toBe('blocked');
-    expect(['no-recording', 'replay-transport-unsupported']).toContain(row.blocked?.reason ?? '');
+    expect(row.blocked?.reason).toBe('no-recording');
   });
 });

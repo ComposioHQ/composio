@@ -82,7 +82,7 @@ release report counts it, and CI replays its bundles.
 
 Raise `scorerRevision` when the grader changes. Offline `regrade` can update the verdict
 when the recorded traffic still answers the same requests. A changed user prompt or
-session needs a new recording. See [Migration notes](RUNBOOK.md#migration-notes).
+session needs a new recording. See [After a grader change](RUNBOOK.md#after-a-grader-change).
 
 ## Add a grader
 

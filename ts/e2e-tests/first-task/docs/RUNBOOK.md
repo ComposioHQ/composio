@@ -7,7 +7,6 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 ## Contents
 
 - [Run a prompt change](#run-a-prompt-change)
-- [Migration notes](#migration-notes)
 - [Modes: what is real in live, record, and replay](#modes-what-is-real-in-live-record-and-replay)
   - [What is verified in replay today](#what-is-verified-in-replay-today)
 - [Credentials](#credentials)
@@ -51,22 +50,6 @@ A live run measures changes to the prompt, model, or tools. The default `eval` m
 reproducibility using an indexed SDK bundle. For a standalone grader test, use
 `recordTrace` and `replayGrade` with a saved trace. See
 [Add a controlled evaluation](AUTHORING.md#add-a-controlled-evaluation).
-
-## Migration notes
-
-| If you have                                                               | What to do                                                                                                                                                                                        |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An indexed product bundle                                                 | Keep its files and index entry. The format, row IDs, and replay checks are compatible with prior recordings. New recordings use the compact model fixture layout.                                 |
-| An existing product case                                                  | Keep its registry and matrix rule. Retain the case ID to preserve row IDs. Use `eval` for a local SDK comparison.                                                                                 |
-| A new experiment without a product matrix rule                            | Use a standalone `EvaluationCase`, or register a `FirstTaskCase` in `ALL_CASES` and run `eval --mode live`. Add a matrix rule and replay recordings when the experiment becomes release coverage. |
-| A grader-only update                                                      | Bump `scorerRevision` and try offline `regrade`. Use the resulting `needsLiveRerun` list to identify rows that need a new recording.                                                              |
-| Changed user turns, session, model ID, or SDK or host version             | Preview and refresh the affected product rows. Restore missing or edited files from Git when the recorded inputs still match.                                                                     |
-| A script using `plan`, `run`, or `preflight --skip-hosts`                 | Keep the command. To examine a real host, pass `--allow-host-variants` explicitly.                                                                                                                |
-| A harness import from `src/loop/agent-loop.ts` or `src/hosts/adapters.ts` | Use `src/core/agent-loop.ts` or `HOST_DESCRIPTORS` from `src/hosts/descriptors.ts`. The shared `turnCommand` reads the descriptor's invocation and permissions.                                   |
-
-A core trace recording is a separate input to `replayGrade`. Leave it with the authored
-evaluation. The product fixture index lists validated SDK, CLI, and host bundles.
-See [Refresh a bundle](#refresh-a-bundle) and [After a grader change](#after-a-grader-change).
 
 ## Modes: what is real in live, record, and replay
 
@@ -618,32 +601,30 @@ bun --no-env-file src/judge/run-trace-audit.ts --report /path/to/completed-revie
 
 A `blocked` row always names one of these reasons, with a detail and the evidence for it.
 
-| Reason                         | Meaning                                                                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `missing-credential`           | A key the variant needs is not in the environment. The detail names the key.                                                                     |
-| `model-not-listed`             | The config marks the model as absent from its provider's catalog.                                                                                |
-| `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one.                                                              |
-| `model-unavailable`            | The provider rejected the model, or the host could not select it.                                                                                |
-| `model-silent-fallback`        | The provider or host answered with a different model than the one requested.                                                                     |
-| `provider-timeout`             | The provider did not answer within the configured timeout.                                                                                       |
-| `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.                                                                    |
-| `provider-error`               | The provider kept answering with a server error through the configured retries.                                                                  |
-| `variant-timeout`              | The variant ran longer than `budget.variantWallTimeSeconds` and was cut off.                                                                     |
-| `host-not-installed`           | The host CLI is missing and could not be installed.                                                                                              |
-| `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                                                    |
-| `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                                                      |
-| `host-variants-not-enabled`    | A run selected host variants without `--allow-host-variants`.                                                                                    |
-| `cli-replay-not-enabled`       | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                          |
-| `condition-not-established`    | The host session did not show the plugin state that the variant's condition requires.                                                            |
-| `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                                                 |
-| `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                                                     |
-| `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                                                |
-| `budget-exhausted`             | The batch budget was spent before the variant started.                                                                                           |
-| `batch-cut-short`              | The batch's own wall clock passed, or the process was signalled, before the variant started. Restart it, or raise `budget.batchWallTimeSeconds`. |
-| `replay-transport-unsupported` | Earlier batches only: Gemini replay before the suite captured provider response bodies.                                                          |
-| `replay-not-implemented`       | Earlier batches only: a host variant, before host variants could be replayed.                                                                    |
-| `replay-platform-mismatch`     | A host variant replayed on an OS other than `recording.hostPlatform`: the system tools on a variant's PATH differ by OS.                         |
-| `no-recording`                 | Replay mode found no bundle for the row.                                                                                                         |
+| Reason                       | Meaning                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `missing-credential`         | A key the variant needs is not in the environment. The detail names the key.                                                                     |
+| `model-not-listed`           | The config marks the model as absent from its provider's catalog.                                                                                |
+| `model-ambiguous`            | More than one catalog entry could be the model, and the config does not choose one.                                                              |
+| `model-unavailable`          | The provider rejected the model, or the host could not select it.                                                                                |
+| `model-silent-fallback`      | The provider or host answered with a different model than the one requested.                                                                     |
+| `provider-timeout`           | The provider did not answer within the configured timeout.                                                                                       |
+| `provider-rate-limited`      | The provider kept answering with a rate limit through the configured retries.                                                                    |
+| `provider-error`             | The provider kept answering with a server error through the configured retries.                                                                  |
+| `variant-timeout`            | The variant ran longer than `budget.variantWallTimeSeconds` and was cut off.                                                                     |
+| `host-not-installed`         | The host CLI is missing and could not be installed.                                                                                              |
+| `host-version-mismatch`      | The host CLI reports a version other than the configured one.                                                                                    |
+| `host-cannot-run-unattended` | The host could not run without a person, or its output could not be parsed.                                                                      |
+| `host-variants-not-enabled`  | A run selected host variants without `--allow-host-variants`.                                                                                    |
+| `cli-replay-not-enabled`     | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                          |
+| `condition-not-established`  | The host session did not show the plugin state that the variant's condition requires.                                                            |
+| `environment-unreachable`    | The backend did not answer as the configured origin, or setup against it failed.                                                                 |
+| `tool-catalog-missing`       | A toolkit or tool the cases depend on is not in the catalog.                                                                                     |
+| `reference-changed`          | An official page a case is graded against no longer states what the case expects.                                                                |
+| `budget-exhausted`           | The batch budget was spent before the variant started.                                                                                           |
+| `batch-cut-short`            | The batch's own wall clock passed, or the process was signalled, before the variant started. Restart it, or raise `budget.batchWallTimeSeconds`. |
+| `replay-platform-mismatch`   | A host variant replayed on an OS other than `recording.hostPlatform`: the system tools on a variant's PATH differ by OS.                         |
+| `no-recording`               | Replay mode found no bundle for the row.                                                                                                         |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,
 binary, version check, checksum, or plugin setup gives a `failed` row at the funnel's setup
