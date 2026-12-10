@@ -135,7 +135,8 @@ const geminiAnswerOf = (body: unknown): CapturedAnswer | null => {
   if (parsed.length === 0) return null;
   return {
     // On macOS, `/private/var/...` can split across two SSE text chunks as `.../private` + `<cell:root>...`.
-    text: parsed.map(item => item.text).join('').replace(/\/private(?=<variant:)/g, ''),
+    // `<cell:` is the persisted placeholder prefix (see PLACEHOLDERS in normalize.ts), not the suite's term.
+    text: parsed.map(item => item.text).join('').replace(/\/private(?=<cell:)/g, ''),
     calls: parsed.flatMap(item => item.calls),
   };
 };
