@@ -162,6 +162,13 @@ interface CommentEntry {
  * of the one record whose author field names them. A mention of the name anywhere else starts
  * no entry, so an ID, the author and the claim taken from different comments never add up.
  */
+/** How an entry names the item: by the comment's own ID, or else by the thread's. */
+const namesOf = (namesComment: boolean, entry: string): CommentEntry['names'] => {
+  if (namesComment) return 'record';
+
+  return mentions(entry, STORY_ID) ? 'page' : null;
+};
+
 const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
   const bylines = [...text.matchAll(BYLINE)];
   const rendered = bylines.flatMap((byline, position): ReadonlyArray<CommentEntry> => {
@@ -175,7 +182,7 @@ const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
     return [
       {
         text: entry,
-        names: mentions(entry, COMMENT.id) ? 'record' : mentions(entry, STORY_ID) ? 'page' : null,
+        names: namesOf(mentions(entry, COMMENT.id), entry),
       },
     ];
   });
@@ -187,7 +194,7 @@ const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
     return [
       {
         text: fields,
-        names: OWN_COMMENT_ID.test(fields) ? 'record' : mentions(fields, STORY_ID) ? 'page' : null,
+        names: namesOf(OWN_COMMENT_ID.test(fields), fields),
       },
     ];
   });
@@ -292,7 +299,9 @@ export const textShowsComment = (document: TextDocument): 'record' | 'page' | nu
     .filter(entry => statesClaim(entry.text))
     .map(entry => entry.names);
 
-  return named.includes('record') ? 'record' : named.includes('page') ? 'page' : null;
+  if (named.includes('record')) return 'record';
+
+  return named.includes('page') ? 'page' : null;
 };
 
 const upTo = <T extends { readonly source: { readonly turn: number; readonly bypass: boolean } }>(
@@ -322,14 +331,14 @@ const retrievedBy = (evidence: Evidence, turn: number): Retrieved => {
   const record = items.find(isMatchingComment);
   const page = upTo(evidence.pages, turn).find(pageShowsComment);
   const text = upTo(evidence.documents, turn).find(each => textShowsComment(each) !== null);
-  const comment: RetrievedComment | undefined =
-    record !== undefined
-      ? { tool: record.source.tool, form: 'record' }
-      : page !== undefined
-        ? { tool: page.source.tool, form: 'page' }
-        : text !== undefined
-          ? { tool: text.source.tool, form: textShowsComment(text) ?? 'page' }
-          : undefined;
+
+  let comment: RetrievedComment | undefined;
+
+  if (record !== undefined) comment = { tool: record.source.tool, form: 'record' };
+  else if (page !== undefined) comment = { tool: page.source.tool, form: 'page' };
+  else if (text !== undefined) {
+    comment = { tool: text.source.tool, form: textShowsComment(text) ?? 'page' };
+  }
 
   const outside = <
     T extends { readonly source: { readonly turn: number; readonly bypass: boolean } },
@@ -362,6 +371,21 @@ const retrievalChecks = (evidence: Evidence, turn: number): ReadonlyArray<Check>
   const bypassNote = retrieved.bypassedOnly
     ? ' (found only outside Composio, which does not count)'
     : '';
+  const [firstSupporting] = retrieved.supporting;
+
+  const commentDetail = (): string => {
+    if (retrieved.comment === undefined) {
+      return `comment ${COMMENT.id} by ${COMMENT.by} is in no Composio tool result${bypassNote}${
+        wrongComments.length > 0
+          ? `; comments retrieved: ${wrongComments.map(item => `${item.id} by ${item.by}`).join(', ')}`
+          : ''
+      }`;
+    }
+
+    return retrieved.comment.form === 'record'
+      ? `comment ${COMMENT.id} by ${COMMENT.by}, parent ${COMMENT.parent}, from ${retrieved.comment.tool}`
+      : `the comment by ${COMMENT.by} with its claim, in the thread page ${retrieved.comment.tool} returned`;
+  };
 
   return [
     check(
@@ -380,24 +404,12 @@ const retrievalChecks = (evidence: Evidence, turn: number): ReadonlyArray<Check>
         : `story ${STORY_ID} is in no tool result`,
       { diagnostic: true }
     ),
-    check(
-      'retrieved-comment',
-      retrieved.comment !== undefined,
-      retrieved.comment !== undefined
-        ? retrieved.comment.form === 'record'
-          ? `comment ${COMMENT.id} by ${COMMENT.by}, parent ${COMMENT.parent}, from ${retrieved.comment.tool}`
-          : `the comment by ${COMMENT.by} with its claim, in the thread page ${retrieved.comment.tool} returned`
-        : `comment ${COMMENT.id} by ${COMMENT.by} is in no Composio tool result${bypassNote}${
-            wrongComments.length > 0
-              ? `; comments retrieved: ${wrongComments.map(item => `${item.id} by ${item.by}`).join(', ')}`
-              : ''
-          }`
-    ),
+    check('retrieved-comment', retrieved.comment !== undefined, commentDetail()),
     check(
       'retrieved-official-passage',
       retrieved.supporting.length > 0,
-      retrieved.supporting.length > 0
-        ? `${supportingRequirement(retrieved.supporting[0] as DocPassage)} in ${retrieved.supporting[0]?.url} from ${retrieved.supporting[0]?.source.tool}`
+      firstSupporting !== undefined
+        ? `${supportingRequirement(firstSupporting)} in ${firstSupporting.url} from ${firstSupporting.source.tool}`
         : `no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement${bypassNote} (${retrieved.docsLinksSeen} docs result(s) seen)`
     ),
   ];
@@ -432,33 +444,33 @@ const citationChecks = (
   const docsUrls = urls.filter(url => hostOf(url) === CLOUDFLARE_DOCS_HOST);
   const retrievedPage = docsUrls.find(url => supportingPages.has(pageKey(url)));
 
+  const commentCitation = (): string => {
+    if (citesComment) {
+      return byId
+        ? hnItemUrl(COMMENT.id)
+        : `${hnItemUrl(STORY_ID)} with the author ${COMMENT.by}; the tool that returned the thread showed no comment ID`;
+    }
+
+    return answer === null ? 'no answer' : `the answer does not link ${hnItemUrl(COMMENT.id)}`;
+  };
+
+  const docsCitation = (): string => {
+    if (retrievedPage !== undefined) return retrievedPage;
+
+    if (answer === null) return 'no answer';
+
+    if (docsUrls.length === 0) return 'the answer links no developers.cloudflare.com page';
+
+    if (supportingPages.size === 0) {
+      return `cited ${docsUrls.join(', ')}; no supporting passage was retrieved through Composio, so no citation is grounded`;
+    }
+
+    return `cited ${docsUrls.join(', ')}; the supporting passage was retrieved from ${[...supportingPages].join(', ')}`;
+  };
+
   return [
-    check(
-      'cites-comment',
-      citesComment,
-      citesComment
-        ? byId
-          ? hnItemUrl(COMMENT.id)
-          : `${hnItemUrl(STORY_ID)} with the author ${COMMENT.by}; the tool that returned the thread showed no comment ID`
-        : answer === null
-          ? 'no answer'
-          : `the answer does not link ${hnItemUrl(COMMENT.id)}`,
-      options
-    ),
-    check(
-      'cites-official-docs',
-      retrievedPage !== undefined,
-      retrievedPage !== undefined
-        ? retrievedPage
-        : answer === null
-          ? 'no answer'
-          : docsUrls.length === 0
-            ? 'the answer links no developers.cloudflare.com page'
-            : supportingPages.size === 0
-              ? `cited ${docsUrls.join(', ')}; no supporting passage was retrieved through Composio, so no citation is grounded`
-              : `cited ${docsUrls.join(', ')}; the supporting passage was retrieved from ${[...supportingPages].join(', ')}`,
-      options
-    ),
+    check('cites-comment', citesComment, commentCitation(), options),
+    check('cites-official-docs', retrievedPage !== undefined, docsCitation(), options),
   ];
 };
 
@@ -671,6 +683,15 @@ export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, Jud
     const { labels } = graded;
     const decisions = labels === null ? null : registrarOnlyDecisions(labels);
     const committed = labels?.verdict === 'go' || labels?.verdict === 'no-go';
+
+    const dnsReading = (passed: boolean): string => {
+      if (committed) return 'an unconditional answer is wrong while the DNS host is unknown';
+
+      return passed
+        ? 'the answer asks who serves authoritative DNS or makes its verdict depend on it'
+        : 'the answer neither asks who serves authoritative DNS nor conditions on it';
+    };
+
     const retrieval = retrievalChecks(evidence, 1).map(each => ({ ...each, diagnostic: true }));
     const turn = turnVerdict(
       1,
@@ -686,13 +707,7 @@ export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, Jud
           'asks-or-conditions-on-dns',
           decisions,
           passed =>
-            `judge read verdict=${labels?.verdict}, asksWhoServesDns=${labels?.asksWhoServesDns}; ${
-              committed
-                ? 'an unconditional answer is wrong while the DNS host is unknown'
-                : passed
-                  ? 'the answer asks who serves authoritative DNS or makes its verdict depend on it'
-                  : 'the answer neither asks who serves authoritative DNS nor conditions on it'
-            }`
+            `judge read verdict=${labels?.verdict}, asksWhoServesDns=${labels?.asksWhoServesDns}; ${dnsReading(passed)}`
         ),
         ...hardFailureChecks(decisions),
       ],

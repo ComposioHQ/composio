@@ -202,7 +202,7 @@ export interface LocatedBinary {
   readonly source: 'path' | 'mise';
 }
 
-const miseEnvironment = (toolsRoot: string): Record<string, string> => ({
+const miseEnvironment = (toolsRoot: string) => ({
   HOME: `${toolsRoot}/mise-home`,
   PATH: SYSTEM_PATH.join(':'),
   TERM: 'dumb',
@@ -215,6 +215,14 @@ const miseEnvironment = (toolsRoot: string): Record<string, string> => ({
   MISE_LOCKED: '0',
   MISE_YES: '1',
 });
+
+/** The developer's environment, without the names `process.env` types as possibly unset. */
+const definedEnvironment = (): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(process.env).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name, value] as const]
+    )
+  );
 
 /**
  * Installs the pinned host through mise into `hostToolsRoot` and returns the binary.
@@ -284,7 +292,7 @@ export const locateHostBinary = (
       const resolved = yield* runStep(host.id, 'mise-which', {
         command: real,
         args: ['which', host.binary],
-        env: process.env as Record<string, string>,
+        env: definedEnvironment(),
         cwd: process.cwd(),
         timeoutSeconds: 15,
       }).pipe(Effect.orElseSucceed(() => null));
@@ -706,26 +714,30 @@ export const installCli = (params: {
       const printed = `${installed.stderr}\n${installed.stdout}`;
 
       // The installer downloads the release itself: when it could not reach it, the network failed, not the setup.
-      return yield* INSTALLER_OFFLINE.test(printed)
-        ? setupFailed(
-            host.id,
-            'composio-installer-network',
-            `the published installer exited ${installed.exitCode} without reaching the release`,
-            output
-          )
-        : INSTALLER_GITHUB_RATE_LIMITED.test(printed)
-          ? setupFailed(
-              host.id,
-              'composio-installer-github-rate-limit',
-              `the published installer exited ${installed.exitCode}: GitHub's API refused a release request, and its anonymous quota for this IP is likely spent`,
-              output
-            )
-          : publishedSetupFailed(
-              host.id,
-              'composio-installer',
-              `the published installer exited ${installed.exitCode}`,
-              output
-            );
+      if (INSTALLER_OFFLINE.test(printed)) {
+        return yield* setupFailed(
+          host.id,
+          'composio-installer-network',
+          `the published installer exited ${installed.exitCode} without reaching the release`,
+          output
+        );
+      }
+
+      if (INSTALLER_GITHUB_RATE_LIMITED.test(printed)) {
+        return yield* setupFailed(
+          host.id,
+          'composio-installer-github-rate-limit',
+          `the published installer exited ${installed.exitCode}: GitHub's API refused a release request, and its anonymous quota for this IP is likely spent`,
+          output
+        );
+      }
+
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-installer',
+        `the published installer exited ${installed.exitCode}`,
+        output
+      );
     }
 
     const binaryPath = `${layout.home}/.composio/composio`;

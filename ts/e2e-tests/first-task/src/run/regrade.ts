@@ -308,7 +308,7 @@ const traceFileProblem = (row: Row, file: StoredTraceFile): string | null => {
     ['repoSha', file.stored.repoSha, row.repoSha],
     ['case.id', file.storedCase.id, row.case.id],
   ];
-  const differing = held.filter(([, stored, own]) => stored !== own).map(([name]) => name);
+  const differing = held.flatMap(([name, stored, own]) => (stored !== own ? [name] : []));
 
   return differing.length === 0
     ? null
@@ -444,6 +444,17 @@ const gradeOffline = (
     )
   );
 
+/** Why a judge request found no recorded exchange, given where the row's recording came from. */
+const unmatchedJudgeCause = (recording: Recording): string => {
+  if (recording.kind !== 'none') {
+    return 'the rubric, the judge prompt or the answer put to the judge is not the recorded one';
+  }
+
+  return recording.otherRun
+    ? 'the recording this batch holds for the row is of another run than the stored trace'
+    : 'no judge exchange was kept for this row';
+};
+
 /**
  * Why the judge's recorded exchanges do not carry this regrade, or null when they do. A
  * question with no recorded answer always disqualifies. For a bundle, so does anything a
@@ -455,12 +466,7 @@ const judgeProblem = (
   judge: AimockReplayReport
 ): string | null => {
   if (judge.unmatched.length > 0) {
-    const why =
-      recording.kind !== 'none'
-        ? 'the rubric, the judge prompt or the answer put to the judge is not the recorded one'
-        : recording.otherRun
-          ? 'the recording this batch holds for the row is of another run than the stored trace'
-          : 'no judge exchange was kept for this row';
+    const why = unmatchedJudgeCause(recording);
 
     return `${judge.unmatched.length} judge request(s) have no recorded exchange (${why}): ${judge.unmatched.join('; ')}`;
   }
@@ -527,6 +533,20 @@ type Outcome =
       /** The bundle to store; null when the row has none or it already holds this verdict. */
       readonly bundle: PreparedRegrade | null;
     };
+
+/** The progress line printed once a row is regraded. */
+const progressLine = (outcome: Outcome): string => {
+  switch (outcome.kind) {
+    case 'needs-live-rerun':
+      return `needs live rerun  ${outcome.rowId}  ${outcome.reason.slice(0, 200)}`;
+    case 'unchanged':
+      return `unchanged         ${outcome.rowId}`;
+    case 'regraded':
+      return outcome.verdictChanged
+        ? `changed           ${outcome.rowId}  ${outcome.before.status} (${outcome.before.firstFailedCheck ?? 'no failed check'}) -> ${outcome.after.status} (${outcome.after.firstFailedCheck ?? 'no failed check'})`
+        : `rehashed          ${outcome.rowId}`;
+  }
+};
 
 /** Grades one row again and lays out what would be written for it. Writes nothing. */
 const regradeRow = (
@@ -833,17 +853,7 @@ export const regradeBatch = (
       graded,
       ({ row, kase }) =>
         Effect.tap(regradeRow(input, row, kase), outcome =>
-          Effect.sync(() =>
-            input.progress(
-              outcome.kind === 'needs-live-rerun'
-                ? `needs live rerun  ${outcome.rowId}  ${outcome.reason.slice(0, 200)}`
-                : outcome.kind === 'unchanged'
-                  ? `unchanged         ${outcome.rowId}`
-                  : outcome.verdictChanged
-                    ? `changed           ${outcome.rowId}  ${outcome.before.status} (${outcome.before.firstFailedCheck ?? 'no failed check'}) -> ${outcome.after.status} (${outcome.after.firstFailedCheck ?? 'no failed check'})`
-                    : `rehashed          ${outcome.rowId}`
-            )
-          )
+          Effect.sync(() => input.progress(progressLine(outcome)))
         ),
       { concurrency: CONCURRENCY }
     );

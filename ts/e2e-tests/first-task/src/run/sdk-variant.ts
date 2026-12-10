@@ -201,11 +201,17 @@ const runSubject = (
  * The configured judge over its own endpoints, counting what each of its requests used. The
  * endpoints decide what answers: the provider live, a recorder, or a strict replayer.
  */
+/** A judge, and a reading of the model and token usage it has spent so far. */
+export interface MeteredJudge {
+  readonly judge: JudgeShape;
+  readonly use: () => JudgeUse;
+}
+
 export const meteredJudge = (
   http: HttpClient.HttpClient,
   endpoints: EndpointsShape,
   policy: TransportPolicy = policyFromConfig()
-): { readonly judge: JudgeShape; readonly use: () => JudgeUse } => {
+): MeteredJudge => {
   const usages: Array<TokenUsage> = [];
   const model = modelByLabel(firstTaskConfig.judge.model) ?? null;
   const transport = makeTransport(http, policy);
@@ -305,10 +311,8 @@ const observedIdOf = (trace: Trace): string | null =>
     event.type === 'model' && event.observedModelId !== '' ? [event.observedModelId] : []
   )[0] ?? null;
 
-const judgeCostOf = (judge: JudgeUse): Row['cost'] =>
-  judge.model === null
-    ? NO_COST
-    : sumCosts(judge.usages.map(usage => costOf(usage, judge.model as ModelConfig)));
+const judgeCostOf = ({ model, usages }: JudgeUse): Row['cost'] =>
+  model === null ? NO_COST : sumCosts(usages.map(usage => costOf(usage, model)));
 
 export { JUDGE_COST_ARTIFACT };
 

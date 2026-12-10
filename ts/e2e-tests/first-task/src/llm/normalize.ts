@@ -205,20 +205,22 @@ export const hostNormalizer = (machine: {
   };
 };
 
-/** `value` with `f` applied to every string in it, keys excepted. Other values are kept. */
-export const mapStrings = <A>(value: A, f: (text: string) => string): A => {
-  const map = (inner: unknown): unknown => {
-    if (typeof inner === 'string') return f(inner);
+/**
+ * `value` with `f` applied to every string in it, keys excepted. Other values are kept.
+ * Strings are replaced with strings and every other shape is kept, so the type holds.
+ */
+export function mapStrings<A>(value: A, f: (text: string) => string): A;
 
-    if (Array.isArray(inner)) return inner.map(map);
+export function mapStrings(value: unknown, f: (text: string) => string) {
+  if (typeof value === 'string') return f(value);
 
-    if (inner !== null && typeof inner === 'object') {
-      return Object.fromEntries(Object.entries(inner).map(([key, item]) => [key, map(item)]));
-    }
+  if (Array.isArray(value)) return value.map(item => mapStrings(item, f));
 
-    return inner;
-  };
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, mapStrings(item, f)])
+    );
+  }
 
-  // Strings are replaced with strings and every other shape is kept.
-  return map(value) as A;
-};
+  return value;
+}

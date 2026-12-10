@@ -25,19 +25,19 @@ export const labelsSchema = (rubric: Rubric) =>
 
 /** The tool definition a judge model is given: one property per rubric field, all required. */
 export const labelTool = (rubric: Rubric): ToolDefinition => {
-  const properties: Record<string, JsonObject> = {
+  const fieldProperties = Object.entries(rubric.fields).map(
+    ([name, field]): [string, JsonObject] =>
+      field.type === 'boolean'
+        ? [name, { type: 'boolean', description: field.description }]
+        : [name, { type: 'string', enum: [...field.values], description: field.description }]
+  );
+  const properties = {
     [RATIONALE_FIELD]: {
       type: 'string',
       description: 'One or two sentences quoting what in the answer decides the labels.',
     },
+    ...Object.fromEntries(fieldProperties),
   };
-
-  for (const [name, field] of Object.entries(rubric.fields)) {
-    properties[name] =
-      field.type === 'boolean'
-        ? { type: 'boolean', description: field.description }
-        : { type: 'string', enum: [...field.values], description: field.description };
-  }
 
   return {
     name: LABEL_TOOL_NAME,

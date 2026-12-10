@@ -87,8 +87,13 @@ export interface ComposioTarget {
 export const hostConfigDirectory = (layout: HostLayout, host: HostId): string =>
   `${layout.home}/${HOST_CONFIG_DIRECTORY[host].relative}`;
 
+/** Environment variables by name, as a command of a variant receives them. */
+export interface EnvironmentVariables {
+  [name: string]: string;
+}
+
 /** PATH, HOME and the other variables every command of a variant gets, with no credential. */
-export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string, string> => {
+export const baseEnvironment = (layout: HostLayout, host: HostId): EnvironmentVariables => {
   const variable = HOST_CONFIG_DIRECTORY[host].variable;
 
   return {
@@ -106,7 +111,7 @@ export const baseEnvironment = (layout: HostLayout, host: HostId): Record<string
   };
 };
 
-export const composioEnvironment = (target: ComposioTarget): Record<string, string> => ({
+export const composioEnvironment = (target: ComposioTarget): EnvironmentVariables => ({
   COMPOSIO_BASE_URL: target.baseUrl,
   COMPOSIO_WEB_URL: target.webUrl,
   COMPOSIO_CLI_TELEMETRY_DISABLED: '1',
@@ -120,7 +125,7 @@ export const hostEnvironment = (params: {
   readonly credential: NamedSecret | null;
   readonly composio: ComposioTarget;
   readonly extra?: Readonly<Record<string, string>>;
-}): Record<string, string> => ({
+}): EnvironmentVariables => ({
   ...baseEnvironment(params.layout, params.host),
   ...composioEnvironment(params.composio),
   ...(params.credential !== null && { [params.credential.name]: params.credential.value }),

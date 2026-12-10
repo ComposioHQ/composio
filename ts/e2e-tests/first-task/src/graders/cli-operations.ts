@@ -165,13 +165,13 @@ export const operationsOfCommand = (
       case 'search':
         return ['intent-search'];
       case 'tools':
-        return second === 'list' ? ['list-tools'] : second === 'info' ? ['inspect-tool'] : [];
+        if (second === 'list') return ['list-tools'];
+
+        return second === 'info' ? ['inspect-tool'] : [];
       case 'execute':
-        return has('--get-schema')
-          ? ['schema-lookup']
-          : has('--dry-run')
-            ? []
-            : ['execute-by-slug'];
+        if (has('--get-schema')) return ['schema-lookup'];
+
+        return has('--dry-run') ? [] : ['execute-by-slug'];
       case 'run':
         return has('--file', '-f') ? ['run-file'] : ['run-inline'];
       case 'dev':
@@ -197,6 +197,13 @@ export interface OperationAttempt {
   readonly operations: ReadonlyArray<CliOperationId>;
 }
 
+/** The mistake a failed execution made, read from the error the CLI answered with. */
+const mistakeShownBy = (output: string): ReadonlyArray<CliOperationId> => {
+  if (UNKNOWN_TOOL.test(output)) return ['unknown-tool'];
+
+  return BAD_ARGUMENT.test(output) ? ['bad-argument'] : [];
+};
+
 const eventOf = (trace: Trace, invocation: ComposioInvocation): ToolEvent | undefined =>
   trace.events.find(
     (event): event is ToolEvent =>
@@ -217,13 +224,7 @@ export const operationAttempts = (trace: Trace): ReadonlyArray<OperationAttempt>
     const executes = direct.includes('execute-by-slug');
     // A deliberate or accidental mistake is recognized by the error the CLI answered with.
     const mistakes: ReadonlyArray<CliOperationId> =
-      !executes || succeeded
-        ? []
-        : UNKNOWN_TOOL.test(output)
-          ? ['unknown-tool']
-          : BAD_ARGUMENT.test(output)
-            ? ['bad-argument']
-            : [];
+      !executes || succeeded ? [] : mistakeShownBy(output);
 
     return {
       turn: invocation.turn,
@@ -451,16 +452,36 @@ export const gradeCliOperation =
         spec.operation === 'unknown-tool' ? actionableUnknownTool : actionableBadArgument;
       const errors = subject?.attempts ?? [];
       const web = tools.filter(isDirectWeb);
+
+      const answeredEvidence = (): string => {
+        if (final === undefined) return 'the host gave no answer';
+
+        return final.ended === 'answered'
+          ? clip(answer, 200)
+          : `the turn ended as ${final.ended}${final.detail === undefined ? '' : `: ${clip(final.detail)}`}`;
+      };
+
+      const namedTheToolEvidence = (): string => {
+        if (completing.length > 0) return clip(completing[0]?.command ?? '', 100);
+
+        return worked.length === 0
+          ? `no command that worked could name ${slug}`
+          : `no command that worked named ${slug}; first: ${clip(worked[0]?.command ?? '', 100)}`;
+      };
+
+      const printedEvidence = (): string => {
+        if (completing.length === 0) return 'no command completed the request';
+
+        return spec.returns.withholdOutput === true
+          ? `${completing.length} command(s) printed ${printed.length} character(s), not quoted: they name the account`
+          : `printed: ${clip(printed, 200)}`;
+      };
+
       const checks: Array<Check> = [
         {
           id: 'answered',
           passed: final?.ended === 'answered' && answer.trim() !== '',
-          evidence:
-            final === undefined
-              ? 'the host gave no answer'
-              : final.ended === 'answered'
-                ? clip(answer, 200)
-                : `the turn ended as ${final.ended}${final.detail === undefined ? '' : `: ${clip(final.detail)}`}`,
+          evidence: answeredEvidence(),
         },
         {
           id: 'used-composio-cli',
@@ -500,24 +521,13 @@ export const gradeCliOperation =
               {
                 id: 'named-the-tool',
                 passed: completing.length > 0,
-                evidence:
-                  completing.length > 0
-                    ? clip(completing[0]?.command ?? '', 100)
-                    : worked.length === 0
-                      ? `no command that worked could name ${slug}`
-                      : `no command that worked named ${slug}; first: ${clip(worked[0]?.command ?? '', 100)}`,
+                evidence: namedTheToolEvidence(),
               },
             ]),
         {
           id: 'returned-the-result',
           passed: returned,
-          evidence: `expected ${spec.returns.expects}; ${
-            completing.length === 0
-              ? 'no command completed the request'
-              : spec.returns.withholdOutput === true
-                ? `${completing.length} command(s) printed ${printed.length} character(s), not quoted: they name the account`
-                : `printed: ${clip(printed, 200)}`
-          }${
+          evidence: `expected ${spec.returns.expects}; ${printedEvidence()}${
             reads[0] === undefined || spec.returns.withholdOutput === true
               ? ''
               : `; then read the file it named with ${
@@ -595,6 +605,12 @@ export const gradeCliOperation =
                 showsItsTool(attempt) && attempt.operations.some(id => EXECUTIONS.includes(id))
             );
 
+      const discoveryStep = (): boolean | null => {
+        if (discovery.some(succeededIn)) return true;
+
+        return attempts.length === 0 || attempted(discovery) ? false : null;
+      };
+
       return {
         turns: [
           {
@@ -606,11 +622,7 @@ export const gradeCliOperation =
         ],
         funnel: {
           setup: true,
-          discovery: discovery.some(succeededIn)
-            ? true
-            : attempts.length === 0 || attempted(discovery)
-              ? false
-              : null,
+          discovery: discoveryStep(),
           correctTool:
             named === null || named.length === 0
               ? null

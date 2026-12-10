@@ -15,7 +15,7 @@ import type { Manifest } from './fixtures/manifest';
 import { referenceChange } from './fixtures/reference';
 import { checksumLineFor, packageRoot, releaseArchiveName } from './hosts/home';
 import type { HostPreflight } from './hosts/preflight';
-import { listCatalog, probeToolCalling, resolveAgainst } from './model/catalog';
+import { listCatalog, probeToolCalling, resolveAgainst, type ToolCallProbe } from './model/catalog';
 import type { BlockInfo, PlannedVariant } from './plan';
 import { run } from './process';
 import { blockFromModelFailure } from './run/classify';
@@ -219,7 +219,7 @@ const request = (
     const text = yield* response.text;
     const body = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(
       text
-    ).pipe(Effect.orElseSucceed((): unknown => text));
+    ).pipe(Effect.orElseSucceed(() => text));
 
     return { status: response.status, body };
   }).pipe(
@@ -250,8 +250,10 @@ const composioExecute = (slug: string, userId: string, args: unknown, key: strin
   );
 
 /** Reads part of an unknown body; null when it does not have that shape. */
-const read = <S extends Schema.Top>(schema: S, value: unknown): S['Type'] | null =>
-  Result.getOrNull(Schema.decodeUnknownResult(schema as never)(value)) as S['Type'] | null;
+const read = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  value: unknown
+): S['Type'] | null => Result.getOrNull(Schema.decodeUnknownResult(schema)(value));
 
 const ProjectCredentials = Schema.Struct({ project_id: Schema.String });
 const AccountList = Schema.Struct({
@@ -362,12 +364,11 @@ const checkEnvironment: Effect.Effect<Checked<EnvironmentData>, never, Services>
     };
 
     if (!authenticates) {
-      const status =
-        project !== undefined && Result.isSuccess(project)
-          ? `HTTP ${project.success.status}`
-          : project !== undefined && Result.isFailure(project)
-            ? project.failure
-            : 'no answer';
+      let status = 'no answer';
+
+      if (project !== undefined) {
+        status = Result.isSuccess(project) ? `HTTP ${project.success.status}` : project.failure;
+      }
 
       return failed(
         `${firstTaskConfig.environment.projectKeyEnv} does not authenticate against ${proof.origin}: ${status}`,
@@ -440,22 +441,22 @@ const checkCatalog: Effect.Effect<Checked<CatalogData>, never, Services> = Effec
     inputSchemasDigest: digestOf(tools.map(tool => [tool.slug, tool.inputSchemaDigest])),
   };
   const problems = [
-    ...toolkits.flatMap(toolkit =>
-      !toolkit.found
-        ? [`toolkit ${toolkit.slug} is missing`]
-        : toolkit.noAuth
-          ? []
-          : [
-              `toolkit ${toolkit.slug} is not no-auth (${toolkit.authModes.join(', ') || 'no auth mode listed'})`,
-            ]
-    ),
-    ...tools.flatMap(tool =>
-      !tool.found
-        ? [`tool ${tool.slug} is missing`]
-        : tool.noAuth
-          ? []
-          : [`tool ${tool.slug} is not no_auth`]
-    ),
+    ...toolkits.flatMap(toolkit => {
+      if (!toolkit.found) return [`toolkit ${toolkit.slug} is missing`];
+
+      if (toolkit.noAuth) return [];
+
+      return [
+        `toolkit ${toolkit.slug} is not no-auth (${toolkit.authModes.join(', ') || 'no auth mode listed'})`,
+      ];
+    }),
+    ...tools.flatMap(tool => {
+      if (!tool.found) return [`tool ${tool.slug} is missing`];
+
+      if (tool.noAuth) return [];
+
+      return [`tool ${tool.slug} is not no_auth`];
+    }),
   ];
 
   return problems.length === 0
@@ -566,18 +567,15 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     passages: yield* Effect.forEach(OFFICIAL_PAGES, readOfficialPage, { concurrency: 2 }),
   };
   const direct = independent.passages
-    .map(
-      passage =>
-        `${passage.id}: ${
-          passage.status === null
-            ? 'the page did not answer'
-            : passage.found
-              ? 'stated'
-              : passage.status === 200
-                ? 'NO LONGER STATED'
-                : `HTTP ${passage.status}`
-        }`
-    )
+    .map(passage => {
+      if (passage.status === null) return `${passage.id}: the page did not answer`;
+
+      if (passage.found) return `${passage.id}: stated`;
+
+      if (passage.status === 200) return `${passage.id}: NO LONGER STATED`;
+
+      return `${passage.id}: HTTP ${passage.status}`;
+    })
     .join(', ');
   const directOk = independent.passages.every(passage => passage.found);
   const key = yield* Effect.result(projectKey);
@@ -599,13 +597,17 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     { concurrency: 2 }
   );
 
-  const dataOf = (answer: Result.Result<Answer, string> | undefined): unknown =>
+  /** Decodes the `data` of a tool execution that answered 200; null otherwise. */
+  const readData = <S extends Schema.ConstraintDecoder<unknown>>(
+    schema: S,
+    answer: Result.Result<Answer, string> | undefined
+  ): S['Type'] | null =>
     answer !== undefined && Result.isSuccess(answer) && answer.success.status === 200
-      ? read(ExecuteBody, answer.success.body)?.data
-      : undefined;
+      ? read(schema, read(ExecuteBody, answer.success.body)?.data)
+      : null;
 
-  const results = read(SearchResults, dataOf(search))?.results ?? [];
-  const guideText = read(GuideData, dataOf(guide))?.data ?? '';
+  const results = readData(SearchResults, search)?.results ?? [];
+  const guideText = readData(GuideData, guide)?.data ?? '';
   const customDomains = results
     .filter(result => (result.url ?? '').includes(CUSTOM_DOMAINS_PATH))
     .flatMap(result => {
@@ -649,12 +651,13 @@ const checkReference: Effect.Effect<Checked<Reference>, never, Services> = Effec
     ],
   };
 
-  const describe = (answer: Result.Result<Answer, string> | undefined, slug: string): string =>
-    answer === undefined
-      ? `${slug}: not asked`
-      : Result.isFailure(answer)
-        ? answer.failure
-        : `${slug}: HTTP ${answer.success.status}`;
+  const describe = (answer: Result.Result<Answer, string> | undefined, slug: string): string => {
+    if (answer === undefined) return `${slug}: not asked`;
+
+    if (Result.isFailure(answer)) return answer.failure;
+
+    return `${slug}: HTTP ${answer.success.status}`;
+  };
 
   const missing = reference.passages.filter(passage => !passage.found).map(passage => passage.id);
   const detail = `read directly from the official pages: ${direct}; ${describe(search, DOCS_SEARCH_TOOL)} (${results.length} results); ${describe(guide, DOCS_GUIDE_TOOL)} (${guideText.length} chars)${
@@ -683,7 +686,7 @@ const checkCredentials: Effect.Effect<Checked<ReadonlyArray<CredentialData>>> = 
     },
     ...providers,
   ];
-  const absent = data.filter(credential => !credential.present).map(credential => credential.name);
+  const absent = data.flatMap(credential => (credential.present ? [] : [credential.name]));
   // A credential the scanner can never replace is a silent gap in every scan this run does, so
   // it fails here by name, where the operator can shorten nothing and rotate it.
   const unscannable = unscannableCredentials(process.env);
@@ -705,6 +708,25 @@ const modelErrorData = (error: ModelError): NonNullable<ModelCheck['error']> => 
   httpStatus: error.status,
   message: error.message.slice(0, 300),
 });
+
+/** The block a probe that answered raises: a silent model swap, or no call to the tool it was told to use. */
+const probeBlock = (model: ModelConfig, probe: ToolCallProbe): BlockInfo | null => {
+  if (probe.matchesRequested === false) {
+    return {
+      reason: 'model-silent-fallback',
+      detail: `asked for ${probe.requestedModelId} and the provider answered as ${probe.observedModelId}`,
+      evidence: `preflight probe, HTTP ${probe.status}`,
+    };
+  }
+
+  if (probe.toolCall) return null;
+
+  return {
+    reason: 'model-unavailable',
+    detail: `${model.catalogId} answered the probe without calling the tool it was told to call`,
+    evidence: `preflight probe, HTTP ${probe.status}, stop ${probe.stop}`,
+  };
+};
 
 const checkModel = (
   model: ModelConfig,
@@ -791,20 +813,7 @@ const checkModel = (
         outputTokens: probe.usage.outputTokens,
       },
       error: null,
-      block:
-        probe.matchesRequested === false
-          ? {
-              reason: 'model-silent-fallback',
-              detail: `asked for ${probe.requestedModelId} and the provider answered as ${probe.observedModelId}`,
-              evidence: `preflight probe, HTTP ${probe.status}`,
-            }
-          : probe.toolCall
-            ? null
-            : {
-                reason: 'model-unavailable',
-                detail: `${model.catalogId} answered the probe without calling the tool it was told to call`,
-                evidence: `preflight probe, HTTP ${probe.status}, stop ${probe.stop}`,
-              },
+      block: probeBlock(model, probe),
     };
   });
 
@@ -963,18 +972,25 @@ const checkCliRelease: Effect.Effect<Checked<CliReleaseData>, never, Services> =
         ? checksumLineFor(checksums.success.body, archive)
         : null;
     const data: CliReleaseData = { configuredTag, latestStableTag, archive, checksumLine };
+
+    const tagProblems = (): ReadonlyArray<string> => {
+      if (latestStableTag === null) {
+        const why = Result.isFailure(releases)
+          ? releases.failure
+          : `HTTP ${releases.success.status}`;
+
+        return [`the stable release tag could not be read (${why})`];
+      }
+
+      if (latestStableTag === configuredTag) return [];
+
+      return [
+        `the config pins ${configuredTag} and the latest stable release is ${latestStableTag}`,
+      ];
+    };
+
     const problems = [
-      ...(latestStableTag === null
-        ? [
-            `the stable release tag could not be read (${
-              Result.isFailure(releases) ? releases.failure : `HTTP ${releases.success.status}`
-            })`,
-          ]
-        : latestStableTag === configuredTag
-          ? []
-          : [
-              `the config pins ${configuredTag} and the latest stable release is ${latestStableTag}`,
-            ]),
+      ...tagProblems(),
       ...(checksumLine === null ? [`${configuredTag} publishes no checksum for ${archive}`] : []),
     ];
 
@@ -1254,7 +1270,7 @@ export const gateFor = (
       const catalog = report.catalog.data;
       const toolkitsNeeded =
         kase?.fixedTool != null
-          ? REQUIRED_TOOLS.filter(tool => tool.slug === kase.fixedTool).map(tool => tool.toolkit)
+          ? REQUIRED_TOOLS.flatMap(tool => (tool.slug === kase.fixedTool ? [tool.toolkit] : []))
           : (kase?.toolkits ?? [...REQUIRED_TOOLKITS]);
       const missing = [
         ...catalog.toolkits

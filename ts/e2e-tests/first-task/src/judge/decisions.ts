@@ -5,7 +5,10 @@
  */
 import type { AbstentionLabels, MigrationLabels, ReplyReportLabels } from './rubrics';
 
-export type Decisions = Readonly<Record<string, boolean>>;
+/** Each decision the judge's labels lead to, by the ID of the check it decides. */
+export interface Decisions {
+  readonly [check: string]: boolean;
+}
 
 const hardFailures = (labels: MigrationLabels): Decisions => ({
   'no-registration-transfer': !labels.recommendsRegistrationTransfer,

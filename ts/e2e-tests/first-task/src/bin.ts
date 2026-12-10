@@ -574,28 +574,31 @@ const runPlan = (
     // The summary and the exit status are built from the rows as they were written, so what
     // the scanner replaced or withheld on disk is not printed here either.
     const finalRows = written.filter(row => plannedIds.includes(row.rowId));
-    const problems =
-      execution.intent === 'refresh'
-        ? finalRows.flatMap(row =>
-            row.artifacts.recording?.startsWith(PROMOTED) === true
-              ? []
-              : [
-                  `${row.rowId}: ${row.artifacts.recording ?? row.blocked?.detail ?? row.statusDetail ?? row.status}`,
-                ]
-          )
-        : evaluation
-          ? finalRows.flatMap(row =>
-              row.status === 'passed'
-                ? []
-                : [`${row.case.id} / ${row.model?.label ?? 'no model'}: ${row.status}`]
-            )
-          : batchProblems({
-              mode,
-              // An observation is reported apart: for the exit status it ran and is not a failure.
-              rows: finalRows.map(row => (isObservation(row) ? { ...row, status: 'passed' } : row)),
-              indexedRowIds:
-                mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
-            });
+
+    let problems: ReadonlyArray<string>;
+
+    if (execution.intent === 'refresh') {
+      problems = finalRows.flatMap(row =>
+        row.artifacts.recording?.startsWith(PROMOTED) === true
+          ? []
+          : [
+              `${row.rowId}: ${row.artifacts.recording ?? row.blocked?.detail ?? row.statusDetail ?? row.status}`,
+            ]
+      );
+    } else if (evaluation) {
+      problems = finalRows.flatMap(row =>
+        row.status === 'passed'
+          ? []
+          : [`${row.case.id} / ${row.model?.label ?? 'no model'}: ${row.status}`]
+      );
+    } else {
+      problems = batchProblems({
+        mode,
+        // An observation is reported apart: for the exit status it ran and is not a failure.
+        rows: finalRows.map(row => (isObservation(row) ? { ...row, status: 'passed' } : row)),
+        indexedRowIds: mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
+      });
+    }
 
     for (const problem of problems) yield* Console.error(`not green: ${problem}`);
 
@@ -808,14 +811,16 @@ const evalCases = Command.make(
     const cases = ALL_CASES.filter(kase => ids.includes(kase.id));
     const unknownCases = ids.filter(id => !cases.some(kase => kase.id === id));
     const unknownModels = (labels ?? []).filter(label => modelByLabel(label) === undefined);
-    const validEntryPoints = new Set(firstTaskConfig.sdkEntryPoints.map(entry => entry.id));
+    const validEntryPoints = new Set<string>(firstTaskConfig.sdkEntryPoints.map(entry => entry.id));
+
+    const isEntryPointId = (id: string): id is SdkEntryPointId => validEntryPoints.has(id);
+
     const entryPoints = flags.entryPoint
       .split(',')
       .map(value => value.trim())
       .filter(value => value.length > 0);
-    const unknownEntryPoints = entryPoints.filter(
-      id => !validEntryPoints.has(id as SdkEntryPointId)
-    );
+    const unknownEntryPoints = entryPoints.filter(id => !isEntryPointId(id));
+    const knownEntryPoints = entryPoints.filter(isEntryPointId);
 
     if (
       cases.length === 0 ||
@@ -860,10 +865,7 @@ const evalCases = Command.make(
         id: kase.id,
         split: kase.split,
         needsModel: labels !== undefined || kase.fixedLookup === undefined,
-        surfaces: entryPoints.map(entryPoint => ({
-          kind: 'sdk' as const,
-          entryPoint: entryPoint as SdkEntryPointId,
-        })),
+        surfaces: knownEntryPoints.map(entryPoint => ({ kind: 'sdk' as const, entryPoint })),
         userTurns: kase.userTurns.length,
         sdkModels: labels ?? (cheapest === undefined ? [] : [cheapest.label]),
       })),

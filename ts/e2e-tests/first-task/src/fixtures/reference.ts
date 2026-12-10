@@ -54,13 +54,26 @@ export const referenceChange = (
   };
 };
 
-/** The reference as row artifacts: when it was read, and whether each source still states it. */
-export const referenceArtifacts = (
-  reference: Reference | undefined
-): Readonly<Record<string, string>> => {
-  if (reference === undefined) return {};
+/** Whether what the tools returned states every passage: `not-found` names the ones it does not. */
+const viaToolsState = (reference: Reference): string => {
+  if (reference.passages.length === 0) return 'not-asked';
 
   const viaTools = reference.passages.filter(passage => !passage.found).map(passage => passage.id);
+
+  return viaTools.length === 0 ? 'found' : 'not-found: ' + viaTools.join(',');
+};
+
+/** The row artifacts a reference adds. A row with no reference gets none of them. */
+export interface ReferenceArtifacts {
+  readonly referenceFetchedAt?: string;
+  readonly referenceIndependent?: ReferenceState;
+  readonly referenceIndependentPassages?: string;
+  readonly referenceViaTools?: string;
+}
+
+/** The reference as row artifacts: when it was read, and whether each source still states it. */
+export const referenceArtifacts = (reference: Reference | undefined): ReferenceArtifacts => {
+  if (reference === undefined) return {};
 
   return {
     referenceFetchedAt: reference.independent?.fetchedAt ?? reference.fetchedAt,
@@ -70,12 +83,7 @@ export const referenceArtifacts = (
         .map(passage => passage.id + '=' + (passage.found ? 'found' : 'not-found'))
         .join(','),
     }),
-    referenceViaTools:
-      reference.passages.length === 0
-        ? 'not-asked'
-        : viaTools.length === 0
-          ? 'found'
-          : 'not-found: ' + viaTools.join(','),
+    referenceViaTools: viaToolsState(reference),
   };
 };
 

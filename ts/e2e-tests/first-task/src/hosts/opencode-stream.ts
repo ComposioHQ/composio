@@ -67,19 +67,23 @@ const OpenCodeEvent = Schema.Struct({
 
 const OpenCodeLine = Schema.fromJsonString(OpenCodeEvent);
 
-const STOP: Readonly<Record<string, StopReason>> = {
+/** The stop reason each OpenCode finish reason stands for. */
+interface StopByFinishReason {
+  readonly [reason: string]: StopReason;
+}
+
+const STOP: StopByFinishReason = {
   'tool-calls': 'tool_use',
   tool_use: 'tool_use',
   stop: 'end',
   length: 'max_tokens',
 };
 
-const errorText = (error: (typeof OpenCodeEvent.Type)['error']): string | null =>
-  typeof error === 'string'
-    ? error
-    : error !== undefined && error.message !== undefined
-      ? error.message
-      : null;
+const errorText = (error: (typeof OpenCodeEvent.Type)['error']): string | null => {
+  if (typeof error === 'string') return error;
+
+  return error !== undefined && error.message !== undefined ? error.message : null;
+};
 
 export const opencodeCostOnLine = (line: string): number | null => {
   const { events } = decodeLines(OpenCodeLine, [line]);
@@ -170,12 +174,10 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
   }
 
   acc.setFact('eventTypes', names(stream.map(item => item.type)));
-  const fallback =
-    lastError !== null && lastAnswer === ''
-      ? finalEvent(turn, '', 'error', lastError)
-      : lastAnswer !== ''
-        ? finalEvent(turn, lastAnswer, 'answered')
-        : null;
 
-  return acc.finish(fallback);
+  if (lastError !== null && lastAnswer === '') {
+    return acc.finish(finalEvent(turn, '', 'error', lastError));
+  }
+
+  return acc.finish(lastAnswer !== '' ? finalEvent(turn, lastAnswer, 'answered') : null);
 };

@@ -53,15 +53,24 @@ export type ModelProbe = (
 const needsCredential = (probe: Probe): string =>
   `${probe.host.binary} lists models only with ${probe.host.credentialEnv} set`;
 
+/** What one listing command says about a model: unknown when it failed, else listed or not. */
+const listedBy = (command: string, exitCode: number, listed: boolean): ModelAvailability => {
+  if (exitCode !== 0) return { resolvable: null, detail: `\`${command}\` exited ${exitCode}` };
+
+  return listed
+    ? { resolvable: true, detail: `listed by \`${command}\`` }
+    : { resolvable: false, detail: `not listed by \`${command}\`` };
+};
+
 export const probeCodexModels: ModelProbe = (probe, models) =>
   probeOutput(probe, ['debug', 'models']).pipe(
     Effect.map(listing =>
       models.map(model =>
-        listing.exitCode !== 0
-          ? { resolvable: null, detail: `\`codex debug models\` exited ${listing.exitCode}` }
-          : listing.text.includes(`"slug":"${model.catalogId}"`)
-            ? { resolvable: true, detail: 'listed by `codex debug models`' }
-            : { resolvable: false, detail: 'not listed by `codex debug models`' }
+        listedBy(
+          'codex debug models',
+          listing.exitCode,
+          listing.text.includes(`"slug":"${model.catalogId}"`)
+        )
       )
     )
   );
@@ -71,14 +80,11 @@ export const probeOpenCodeModels: ModelProbe = (probe, models) =>
     ? probeOutput(probe, ['models', '--standalone'], 90).pipe(
         Effect.map(listing =>
           models.map(model =>
-            listing.exitCode !== 0
-              ? {
-                  resolvable: null,
-                  detail: `\`opencode models --standalone\` exited ${listing.exitCode}`,
-                }
-              : listing.text.includes(`openrouter/${model.catalogId}`)
-                ? { resolvable: true, detail: 'listed by `opencode models --standalone`' }
-                : { resolvable: false, detail: 'not listed by `opencode models --standalone`' }
+            listedBy(
+              'opencode models --standalone',
+              listing.exitCode,
+              listing.text.includes(`openrouter/${model.catalogId}`)
+            )
           )
         )
       )
@@ -118,18 +124,16 @@ export const probeAgyModels: ModelProbe = (probe, models) =>
     const listing = yield* probeOutput(probe, ['models'], 90);
     const slugs = listing.text.split('\n').flatMap(line => line.split('\t')[0]?.trim() ?? []);
 
-    return models.map(model => {
+    return models.map((model): ModelAvailability => {
       const variants = slugs.filter(slug => slug.startsWith(`${model.catalogId}-`));
 
-      return listing.exitCode !== 0
-        ? { resolvable: null, detail: `\`agy models\` exited ${listing.exitCode}` }
-        : slugs.includes(model.catalogId)
-          ? { resolvable: true, detail: 'listed by `agy models`' }
-          : variants.length > 0
-            ? {
-                resolvable: true,
-                detail: `listed per reasoning effort only: ${variants.join(', ')}`,
-              }
-            : { resolvable: false, detail: 'not listed by `agy models`' };
+      if (listing.exitCode === 0 && !slugs.includes(model.catalogId) && variants.length > 0) {
+        return {
+          resolvable: true,
+          detail: `listed per reasoning effort only: ${variants.join(', ')}`,
+        };
+      }
+
+      return listedBy('agy models', listing.exitCode, slugs.includes(model.catalogId));
     });
   });

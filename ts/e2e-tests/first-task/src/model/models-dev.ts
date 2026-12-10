@@ -61,10 +61,12 @@ export const syncModelsDevPrices = (
 
       if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
 
-      const catalog = (await response.json()) as Record<
+      // Not validated: each level under the top is read with optional access, and a price
+      // counts only when it is a number.
+      const catalog: Record<
         string,
         { models?: Record<string, { cost?: { input?: number; output?: number } }> }
-      >;
+      > = await response.json();
       const updated: Record<string, ModelsDevPriceEntry> = {};
 
       for (const model of models) {
@@ -72,12 +74,11 @@ export const syncModelsDevPrices = (
 
         const providerKey = MODELS_DEV_PROVIDER[model.provider];
         const cost = catalog[providerKey]?.models?.[model.catalogId]?.cost;
+        const carried = snapshot.models[model.catalogId];
 
         if (typeof cost?.input === 'number' && typeof cost?.output === 'number') {
           updated[model.catalogId] = { input: cost.input, output: cost.output };
-        } else if (snapshot.models[model.catalogId] !== undefined) {
-          const carried = snapshot.models[model.catalogId]!;
-
+        } else if (carried !== undefined) {
           updated[model.catalogId] = {
             input: carried.input,
             output: carried.output,

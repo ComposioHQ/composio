@@ -2,7 +2,7 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Data, Effect, FileSystem, Layer, Result, Schema } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { join } from 'node:path';
-import { Judge } from '../case';
+import { type CaseVerdict, Judge } from '../case';
 import { migrationDecision } from '../cases/migration';
 import { sourceHashOf } from '../cases/index';
 import { firstTaskConfig, modelByLabel } from '../config';
@@ -107,6 +107,15 @@ const reviewPacket = (entries: AuditSample, ids?: ReadonlySet<string>) =>
     }));
 
 const decodeVerdict = Schema.decodeUnknownEffect(AuditSubmission);
+
+/** The baseline judge's outcome: insufficient evidence when it could not use its own labels. */
+const baselineStatus = (verdict: CaseVerdict): 'insufficient-evidence' | 'pass' | 'fail' => {
+  if (verdict.turns.some(turn => turn.checks.some(check => check.id === GRADED_CHECK))) {
+    return 'insufficient-evidence';
+  }
+
+  return casePassed(verdict) ? 'pass' : 'fail';
+};
 
 const asAttempt = <A, E, R>(effect: Effect.Effect<A, E, R>, use: TokenUsage[]) =>
   Effect.gen(function* () {
@@ -282,11 +291,7 @@ const run = Effect.gen(function* () {
         const baseline = migrationDecision.grade(bundle.trace).pipe(
           Effect.provideService(Judge, baselineJudge),
           Effect.map(verdict => ({
-            status: verdict.turns.some(turn => turn.checks.some(check => check.id === GRADED_CHECK))
-              ? 'insufficient-evidence'
-              : casePassed(verdict)
-                ? 'pass'
-                : 'fail',
+            status: baselineStatus(verdict),
             turns: verdict.turns,
           }))
         );

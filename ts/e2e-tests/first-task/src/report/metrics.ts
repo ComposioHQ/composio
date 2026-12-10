@@ -332,10 +332,13 @@ export const ungradedSpend = (
   rows: ReadonlyArray<Row>,
   observation: ReadonlySet<string> = observationCaseIds()
 ): ReadonlyArray<{ readonly row: Row; readonly spend: number }> =>
-  rows
-    .filter(row => !gradedWith(observation)(row))
-    .map(row => ({ row, spend: spendOf(row) }))
-    .filter(entry => entry.spend > 0);
+  rows.flatMap(row => {
+    if (gradedWith(observation)(row)) return [];
+
+    const spend = spendOf(row);
+
+    return spend > 0 ? [{ row, spend }] : [];
+  });
 
 /** Repeated trials of one variant: same case, surface and model. */
 export interface TrialGroup {
@@ -394,6 +397,15 @@ export interface DependencyTally {
   readonly real: 'all' | 'some' | 'none' | 'unused';
 }
 
+/** Whether all, some or none of the `used` rows that used a dependency used the real one. */
+const realShare = (real: number, used: number): DependencyTally['real'] => {
+  if (used === 0) return 'unused';
+
+  if (real === used) return 'all';
+
+  return real === 0 ? 'none' : 'some';
+};
+
 export const dependencyTallies = (rows: ReadonlyArray<Row>): ReadonlyArray<DependencyTally> =>
   (['model', 'backend', 'judge'] as const).map(dependency => {
     const kinds: Record<string, number> = {};
@@ -413,6 +425,6 @@ export const dependencyTallies = (rows: ReadonlyArray<Row>): ReadonlyArray<Depen
     return {
       dependency,
       kinds,
-      real: used === 0 ? 'unused' : real === used ? 'all' : real === 0 ? 'none' : 'some',
+      real: realShare(real, used),
     };
   });

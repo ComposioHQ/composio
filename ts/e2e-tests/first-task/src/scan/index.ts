@@ -181,7 +181,9 @@ export const unscannableCredentials = (
 
 const uniqueIdentities = (identities: ReadonlyArray<Identity>): ReadonlyArray<Identity> => [
   ...new Map(
-    identities.filter(isPrivateIdentity).map(identity => [identityKey(identity), identity])
+    identities.flatMap(identity =>
+      isPrivateIdentity(identity) ? [[identityKey(identity), identity] as const] : []
+    )
   ).values(),
 ];
 
@@ -190,12 +192,8 @@ const uniqueIdentities = (identities: ReadonlyArray<Identity>): ReadonlyArray<Id
  * learned for the rest of the process.
  */
 const contextOf = (options: ScanOptions | undefined, input?: unknown): ScanContext => {
-  const shown =
-    input === undefined
-      ? []
-      : options?.identities === undefined
-        ? learnIdentities(input)
-        : identitiesIn(input);
+  const identitiesOf = options?.identities === undefined ? learnIdentities : identitiesIn;
+  const shown = input === undefined ? [] : identitiesOf(input);
   const known = options?.identities ?? [...usernamesFromEnv(process.env), ...learned.values()];
 
   return {
@@ -276,14 +274,18 @@ export const scrub = (text: string, options?: ScanOptions): string =>
 const sensitiveKeys = new Set(SENSITIVE_HEADERS.flatMap(name => [name, name.replace(/-/g, '_')]));
 
 /** What replaces a string under `key` whole, or null for a key whose value is scrubbed. */
-const wholeValuePlaceholder = (key: string): string | null =>
-  sensitiveKeys.has(key.toLowerCase())
-    ? HEADER_PLACEHOLDER
-    : isSecretField(key)
-      ? SECRET_PLACEHOLDER
-      : null;
+const wholeValuePlaceholder = (key: string): string | null => {
+  if (sensitiveKeys.has(key.toLowerCase())) return HEADER_PLACEHOLDER;
 
-const scrubValue = (value: unknown, context: ScanContext, placeholder: string | null): unknown => {
+  if (isSecretField(key)) return SECRET_PLACEHOLDER;
+
+  return null;
+};
+
+/** Scrubbing replaces strings with strings and keeps every other shape, so the type holds. */
+function scrubValue<A>(value: A, context: ScanContext, placeholder: string | null): A;
+
+function scrubValue(value: unknown, context: ScanContext, placeholder: string | null) {
   if (typeof value === 'string') {
     if (placeholder === null) return scrubWith(value, context);
 
@@ -304,7 +306,7 @@ const scrubValue = (value: unknown, context: ScanContext, placeholder: string | 
   }
 
   return value;
-};
+}
 
 /**
  * `scrub` for a JSON value: every string and key is scrubbed in place, and the value under a
@@ -312,10 +314,9 @@ const scrubValue = (value: unknown, context: ScanContext, placeholder: string | 
  * which scrubbing serialized text cannot promise for every input.
  */
 export const scrubJson = <A>(value: A, options?: ScanOptions): A =>
-  // Scrubbing replaces strings with strings and keeps every other shape.
-  scrubValue(value, contextOf(options, value), null) as A;
+  scrubValue(value, contextOf(options, value), null);
 
-const position = (text: string, offset: number): { line: number; column: number } => {
+const position = (text: string, offset: number) => {
   const before = text.slice(0, offset);
   const lastBreak = before.lastIndexOf('\n');
 
@@ -353,7 +354,9 @@ const scanFindingsIn = (
       hit => !kept.some(earlier => hit.start < earlier.end && earlier.start < hit.end)
     );
 
-    return [...kept, ...fresh];
+    kept.push(...fresh);
+
+    return kept;
   }, []).sort((a, b) => a.start - b.start);
 
   if (hits.length === 0) return [];

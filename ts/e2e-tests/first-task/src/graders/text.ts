@@ -1,7 +1,12 @@
 /** Text handling shared by the graders: entity decoding, URLs, and JSON found inside strings. */
 import { Option, Schema } from 'effect';
 
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+/** A table from a name found in text to the text it stands for. */
+interface TextByName {
+  readonly [name: string]: string;
+}
+
+const NAMED_ENTITIES: TextByName = {
   amp: '&',
   lt: '<',
   gt: '>',
@@ -169,13 +174,27 @@ export const embeddedJson = (text: string): ReadonlyArray<unknown> => {
   return found;
 };
 
-const PYTHON_CONSTANTS: Readonly<Record<string, string>> = {
+const PYTHON_CONSTANTS: TextByName = {
   True: 'true',
   False: 'false',
   None: 'null',
 };
 
-const PYTHON_ESCAPES: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', '0': '\0' };
+const PYTHON_ESCAPES: TextByName = { n: '\n', t: '\t', r: '\r', '0': '\0' };
+
+/** How many hex digits follow `\x`, `\u` or `\U`; 0 after any other escape letter. */
+const hexEscapeWidth = (letter: string): number => {
+  switch (letter) {
+    case 'x':
+      return 2;
+    case 'u':
+      return 4;
+    case 'U':
+      return 8;
+    default:
+      return 0;
+  }
+};
 
 /**
  * Rewrites the Python literal that starts at `start` (a dict, list or tuple as `print` shows
@@ -205,7 +224,7 @@ const pythonLiteralAt = (
         }
 
         const escaped = text[cursor + 1] ?? '';
-        const width = escaped === 'x' ? 2 : escaped === 'u' ? 4 : escaped === 'U' ? 8 : 0;
+        const width = hexEscapeWidth(escaped);
 
         if (width > 0) {
           const code = Number.parseInt(text.slice(cursor + 2, cursor + 2 + width), 16);

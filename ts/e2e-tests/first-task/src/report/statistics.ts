@@ -44,8 +44,14 @@ export const passHatK = (n: number, c: number, k: number): number => {
   return ratio(c, n, k);
 };
 
+/** A pass-rate interval, both ends between 0 and 1. */
+export interface Interval {
+  low: number;
+  high: number;
+}
+
 /** The 95% Wilson score interval for c passes in n trials. */
-export const wilson = (c: number, n: number): { low: number; high: number } => {
+export const wilson = (c: number, n: number): Interval => {
   if (n === 0) return { low: 0, high: 1 };
 
   const z = 1.96;

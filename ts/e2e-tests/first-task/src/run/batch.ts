@@ -189,6 +189,11 @@ type Stop =
   | { readonly kind: 'deadline'; readonly passedAtMs: number }
   | { readonly kind: 'signal'; readonly signal: BatchSignal };
 
+/** The stop that ended a batch, filled in by the first variant that sees one. */
+interface StopSeen {
+  current: Stop | null;
+}
+
 const minutesOf = (ms: number): number => Math.max(1, Math.round(ms / 60_000));
 
 /** The cause in one line: the rows that never started and the summary both carry it. */
@@ -279,7 +284,7 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
     /** The variants the batch never started because it was cut short. */
     const cutShortIds: Array<string> = [];
     /** The stop that ended this batch, taken from the first variant that saw it. */
-    const stopSeen: { current: Stop | null } = { current: null };
+    const stopSeen: StopSeen = { current: null };
     /**
      * The ceiling each variant still running has reserved. Reservations are what stop variants that
      * start together from spending past the cap between them; each is released when its variant

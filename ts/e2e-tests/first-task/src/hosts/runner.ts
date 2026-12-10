@@ -245,11 +245,15 @@ export const runHostVariant = (
     // allowed, either case falls through to installing the pinned release below.
     const binaryOptions = { method: descriptor.install.method, enforceVersion: true };
     const early = linkHostBinary(layout, host, { ...binaryOptions, allowMise: false });
-    const linkedEarly: HostBinary | null = !allowMise
-      ? yield* early
-      : onPath
-        ? yield* early.pipe(Effect.orElseSucceed(() => null))
-        : null;
+
+    let linkedEarly: HostBinary | null = null;
+
+    if (!allowMise) {
+      linkedEarly = yield* early;
+    } else if (onPath) {
+      linkedEarly = yield* early.pipe(Effect.orElseSucceed(() => null));
+    }
+
     const credential: NamedSecret = {
       name: descriptor.credentialEnv ?? host.credentialEnv,
       value: yield* endpoints
@@ -439,6 +443,14 @@ export const runHostVariant = (
       pluginId === null ? null : (descriptor.sessionLoadedPlugin?.(sessionFacts, pluginId) ?? null);
     const loaded = sessionSaid ?? probe?.loaded ?? null;
 
+    const pluginLoadedSource = (): string => {
+      if (pluginId === null) return 'the host has no Composio plugin';
+
+      return sessionSaid !== null
+        ? "the session's own init event"
+        : (probe?.source ?? 'not reported by host');
+    };
+
     return {
       trace,
       artifacts: {
@@ -479,12 +491,7 @@ export const runHostVariant = (
         cliInstallerSha256: cli.installerSha256,
         ...inventoryArtifacts(after, pluginId),
         [CONDITION_ARTIFACTS.pluginLoaded]: pluginLoadedOf(pluginId, loaded),
-        [CONDITION_ARTIFACTS.pluginLoadedSource]:
-          pluginId === null
-            ? 'the host has no Composio plugin'
-            : sessionSaid !== null
-              ? "the session's own init event"
-              : (probe?.source ?? 'not reported by host'),
+        [CONDITION_ARTIFACTS.pluginLoadedSource]: pluginLoadedSource(),
         [CONDITION_ARTIFACTS.conditionDifferences]: JSON.stringify(
           conditionDifferences(before, after, pluginId)
         ),

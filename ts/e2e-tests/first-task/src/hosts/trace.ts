@@ -36,11 +36,17 @@ export interface ParsedTurn {
 /** The name every host's shell tool is given in a trace. */
 export const SHELL = 'shell';
 
+/** The lines that decoded, and how many did not. */
+export interface DecodedLines<A> {
+  readonly events: ReadonlyArray<A>;
+  readonly unread: number;
+}
+
 /** Decodes each line with `schema`, dropping (and counting) the ones that do not fit. */
 export const decodeLines = <S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
   lines: ReadonlyArray<string>
-): { readonly events: ReadonlyArray<S['Type']>; readonly unread: number } => {
+): DecodedLines<S['Type']> => {
   const decode = Schema.decodeUnknownOption(schema);
   const events: Array<S['Type']> = [];
 
@@ -227,7 +233,9 @@ export const shellSegments = (commandLine: string): ReadonlyArray<ShellSegment> 
 
     if (char === "'" || char === '"') {
       // A command substitution inside double quotes still runs, so only single quotes hide operators.
-      quote = quote === null ? char : quote === char ? null : quote;
+      if (quote === null) quote = char;
+      else if (quote === char) quote = null;
+
       current += char;
       continue;
     }
@@ -340,19 +348,25 @@ export const composioInvocations = (trace: Trace): ReadonlyArray<ComposioInvocat
 export const lastCliExitStatus = (trace: Trace): number | null =>
   composioInvocations(trace).at(-1)?.exitCode ?? null;
 
+/** Applies `scrub` to every string in `value`; strings stay strings, so every shape is kept. */
+function scrubStrings<A>(value: A, scrub: (text: string) => string): A;
+
+function scrubStrings(value: unknown, scrub: (text: string) => string) {
+  if (typeof value === 'string') return scrub(value);
+
+  if (Array.isArray(value)) return value.map(item => scrubStrings(item, scrub));
+
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, scrubStrings(inner, scrub)])
+    );
+  }
+
+  return value;
+}
+
 /** Applies `scrub` to every string a trace carries, tool arguments included. */
 export const scrubTrace = (
   events: ReadonlyArray<TraceEvent>,
   scrub: (text: string) => string
-): Array<TraceEvent> => {
-  const deep = (value: unknown): unknown =>
-    typeof value === 'string'
-      ? scrub(value)
-      : Array.isArray(value)
-        ? value.map(deep)
-        : value !== null && typeof value === 'object'
-          ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deep(inner)]))
-          : value;
-
-  return events.map(event => deep(event) as TraceEvent);
-};
+): Array<TraceEvent> => events.map(event => scrubStrings(event, scrub));

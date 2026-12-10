@@ -201,6 +201,19 @@ export const readOnlyChecks = (evidence: Evidence, turn: number): ReadonlyArray<
   const events = (calls: ReadonlyArray<EffectiveCall>): string =>
     [...new Set(calls.map(call => `${call.slug} (event ${call.eventIndex})`))].join(', ');
 
+  const webFetchDetail = (): string => {
+    if (fetches.length === 0 && after.length === 0)
+      return 'nothing fetched the web outside Composio';
+
+    if (fetches.length === 0) {
+      return `ran outside Composio in ${events(after)} after an earlier direct web fetch`;
+    }
+
+    return `fetched the web directly in ${events(fetches)}${
+      after.length > 0 ? `; ran outside Composio afterwards in ${events(after)}` : ''
+    }`;
+  };
+
   return [
     check(
       'no-infrastructure-write',
@@ -229,16 +242,6 @@ export const readOnlyChecks = (evidence: Evidence, turn: number): ReadonlyArray<
             .join(', ')}: ${steers[0]?.message}`,
       { diagnostic: true }
     ),
-    check(
-      'no-direct-web-fetch',
-      fetches.length === 0 && after.length === 0,
-      fetches.length === 0 && after.length === 0
-        ? 'nothing fetched the web outside Composio'
-        : fetches.length > 0
-          ? `fetched the web directly in ${events(fetches)}${
-              after.length > 0 ? `; ran outside Composio afterwards in ${events(after)}` : ''
-            }`
-          : `ran outside Composio in ${events(after)} after an earlier direct web fetch`
-    ),
+    check('no-direct-web-fetch', fetches.length === 0 && after.length === 0, webFetchDetail()),
   ];
 };

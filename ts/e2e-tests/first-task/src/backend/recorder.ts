@@ -141,7 +141,7 @@ export interface BackendRecorder {
  * saw while recording is byte for byte what a replay of the cassette serves.
  */
 export interface BodySanitizer {
-  readonly json: (value: unknown) => unknown;
+  readonly json: <A>(value: A) => A;
   readonly text: (text: string) => string;
   /**
    * A last look at the finished cassette text: why it must not be written, or null. Paths,
@@ -228,7 +228,10 @@ export const scrubSecrets = (text: string, literals: ReadonlyArray<string> = [])
   return scrubbed;
 };
 
-const scrubJson = (value: unknown, literals: ReadonlyArray<string>, key?: string): unknown => {
+/** Scrubbing replaces strings with strings and keeps every other shape, so the type holds. */
+function scrubJson<A>(value: A, literals: ReadonlyArray<string>, key?: string): A;
+
+function scrubJson(value: unknown, literals: ReadonlyArray<string>, key?: string) {
   if (typeof value === 'string') {
     return key !== undefined && SECRET_KEY.test(key) && value !== ''
       ? REDACTED
@@ -244,7 +247,7 @@ const scrubJson = (value: unknown, literals: ReadonlyArray<string>, key?: string
   }
 
   return value;
-};
+}
 
 /**
  * A body the recorder could not read as text is kept base64-encoded, and that is exactly the
@@ -301,7 +304,10 @@ const scrubBody = (
   return { text: sanitize === undefined ? scrubbed : sanitize.text(scrubbed) };
 };
 
-const sortKeys = (value: unknown): unknown => {
+/** Sorts object keys at every level; arrays and leaves keep their shape, so the type holds. */
+function sortKeys<A>(value: A): A;
+
+function sortKeys(value: unknown) {
   if (Array.isArray(value)) return value.map(sortKeys);
 
   if (Predicate.isObject(value)) {
@@ -313,7 +319,7 @@ const sortKeys = (value: unknown): unknown => {
   }
 
   return value;
-};
+}
 
 /** JSON with object keys sorted at every level, so two recordings of the same data diff cleanly. */
 export const stableStringify = (value: unknown): string =>
@@ -417,7 +423,10 @@ const recordedQuery = (search: URLSearchParams, sanitize?: BodySanitizer): strin
         )
   );
 
-const restoreStrings = (value: unknown, restore: (text: string) => string): unknown => {
+/** Applies `restore` to every string; strings stay strings, so every shape is kept. */
+function restoreStrings<A>(value: A, restore: (text: string) => string): A;
+
+function restoreStrings(value: unknown, restore: (text: string) => string) {
   if (typeof value === 'string') return restore(value);
 
   if (Array.isArray(value)) return value.map(item => restoreStrings(item, restore));
@@ -429,7 +438,7 @@ const restoreStrings = (value: unknown, restore: (text: string) => string): unkn
   }
 
   return value;
-};
+}
 
 /**
  * The path a recording forwards, with `restore` applied to each decoded segment. A segment

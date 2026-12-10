@@ -615,16 +615,21 @@ const wordLiteral = (
  */
 const identityRule = (kind: IdentityKind): Rule => ({
   id: IDENTITY_RULE_IDS[kind],
-  find: (text, context) =>
-    withoutOverlaps(
-      [...new Set(context.identities.filter(each => each.kind === kind).map(each => each.value))]
-        .filter(value => isPrivateIdentity({ kind, value }))
+  find: (text, context) => {
+    // The ordinal counts only the private values, so they are filtered before numbering.
+    const values = [
+      ...new Set(context.identities.flatMap(each => (each.kind === kind ? [each.value] : []))),
+    ].filter(value => isPrivateIdentity({ kind, value }));
+
+    return withoutOverlaps(
+      values
         .map((value, ordinal) => ({ value, replacement: identityPlaceholder(kind, ordinal) }))
         .sort((a, b) => b.value.length - a.value.length || a.value.localeCompare(b.value))
         .flatMap(({ value, replacement }) =>
           encodings(value).flatMap(encoded => wordLiteral(kind, encoded, replacement, text))
         )
-    ),
+    );
+  },
 });
 
 /**

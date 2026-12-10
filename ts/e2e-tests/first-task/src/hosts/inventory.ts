@@ -340,7 +340,7 @@ export const conditionDifferences = (
   pluginId: string | null
 ): ReadonlyArray<string> => {
   const added = (kind: string, was: ReadonlyArray<string>, is: ReadonlyArray<string>) =>
-    is.filter(name => !was.includes(name)).map(name => `${kind}:${name}`);
+    is.flatMap(name => (was.includes(name) ? [] : [`${kind}:${name}`]));
 
   return [
     ...added(
@@ -390,10 +390,7 @@ export const pluginSetupFault = (
 };
 
 /** The inventory as report artifacts: names and versions only. */
-export const inventoryArtifacts = (
-  inventory: HostInventory,
-  pluginId: string | null
-): Record<string, string> => {
+export const inventoryArtifacts = (inventory: HostInventory, pluginId: string | null) => {
   const plugin = inventory.plugins.find(candidate => candidate.id === pluginId) ?? null;
 
   return {

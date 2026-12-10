@@ -7,7 +7,7 @@ import type { FileSystem, Path } from 'effect';
 import { Clock, Effect, Result } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
-import { Judge, type JudgeShape } from '../case';
+import { Judge, type CaseVerdict, type JudgeShape } from '../case';
 import type { FirstTaskCase } from '../cases/types';
 import { firstTaskConfig, modelByLabel, type ModelConfig } from '../config';
 import type { Row, TokenUsage } from '../domain';
@@ -40,6 +40,15 @@ import {
 } from './host-outcome';
 import { JUDGE_COST_ARTIFACT } from './sdk-variant';
 import { writeTraceFile } from './trace-file';
+
+const rowStatusOf = (
+  blocked: BlockInfo | null,
+  passed: boolean
+): 'blocked' | 'passed' | 'failed' => {
+  if (blocked !== null) return 'blocked';
+
+  return passed ? 'passed' : 'failed';
+};
 
 export interface HostVariantInput {
   readonly variant: PlannedVariant;
@@ -143,28 +152,32 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
         ),
     });
 
-    const graded =
-      conditionBlock !== null
-        ? Result.fail('not graded: the condition was not established')
-        : judgeModel === null
-          ? Result.fail(`judge model ${firstTaskConfig.judge.model} is not in the config`)
-          : yield* kase.grade(run.trace).pipe(
-              Effect.provideService(
-                Judge,
-                makeModelJudge(
-                  {
-                    open: params =>
-                      openConversation(transport, params).pipe(
-                        Effect.provideService(Endpoints, judgeEndpoints),
-                        Effect.map(metered)
-                      ),
-                  },
-                  { model: judgeModel, maxOutputTokens: firstTaskConfig.judge.maxOutputTokens }
-                ) satisfies JudgeShape
-              ),
-              Effect.mapError(error => `JudgeError for rubric ${error.rubric}: ${error.message}`),
-              Effect.result
-            );
+    let graded: Result.Result<CaseVerdict, string>;
+
+    if (conditionBlock !== null) {
+      graded = Result.fail('not graded: the condition was not established');
+    } else if (judgeModel === null) {
+      graded = Result.fail(`judge model ${firstTaskConfig.judge.model} is not in the config`);
+    } else {
+      graded = yield* kase.grade(run.trace).pipe(
+        Effect.provideService(
+          Judge,
+          makeModelJudge(
+            {
+              open: params =>
+                openConversation(transport, params).pipe(
+                  Effect.provideService(Endpoints, judgeEndpoints),
+                  Effect.map(metered)
+                ),
+            },
+            { model: judgeModel, maxOutputTokens: firstTaskConfig.judge.maxOutputTokens }
+          ) satisfies JudgeShape
+        ),
+        Effect.mapError(error => `JudgeError for rubric ${error.rubric}: ${error.message}`),
+        Effect.result
+      );
+    }
+
     const verdict = Result.isSuccess(graded) ? graded.success : null;
     const fallback: BlockInfo | null =
       model.catalogId !== null &&
@@ -243,7 +256,7 @@ export const runHostRow = (input: HostVariantInput): Effect.Effect<Row, never, H
         observedId: run.observedModelId,
       },
       trial: variant.trial,
-      status: blocked !== null ? 'blocked' : passed ? 'passed' : 'failed',
+      status: rowStatusOf(blocked, passed),
       blocked,
       ...gradedFieldsOf(run.trace, verdict),
       artifacts: {

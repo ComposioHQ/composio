@@ -34,14 +34,19 @@ export const describeFailure = (row: Row): string => {
     .join(' / ');
 };
 
-const NEXT_BY_STEP: Readonly<Record<string, string>> = {
-  setup: "Check Composio's install path, or the host's plugin or skill setup.",
-  discovery: 'Check tool search, and what the session tells the model.',
-  correctTool: "Check search ranking, tool descriptions and the session's toolkits.",
-  execution:
+const NEXT_BY_STEP = new Map<string, string>([
+  ['setup', "Check Composio's install path, or the host's plugin or skill setup."],
+  ['discovery', 'Check tool search, and what the session tells the model.'],
+  ['correctTool', "Check search ranking, tool descriptions and the session's toolkits."],
+  [
+    'execution',
     'Check the tool, its arguments or auth. On a host, compare the cli-direct control to tell a CLI defect from a model failure.',
-  groundedAnswer: "Check the model or the prompt. Read the failed check's evidence and the trace.",
-};
+  ],
+  [
+    'groundedAnswer',
+    "Check the model or the prompt. Read the failed check's evidence and the trace.",
+  ],
+]);
 
 /** The replay runner's own reasons for failing a row whose recording it could not reproduce. */
 const REPLAY_DISAGREEMENT =
@@ -62,7 +67,7 @@ export const nextStepOf = (row: Row): string | null => {
 
       const { step, check } = failureOf(row);
 
-      if (step !== null) return NEXT_BY_STEP[step] ?? null;
+      if (step !== null) return NEXT_BY_STEP.get(step) ?? null;
 
       return check === null
         ? "No graded check failed. Read the row's detail."

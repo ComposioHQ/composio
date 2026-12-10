@@ -63,9 +63,13 @@ const emailsIn = (text: string): ReadonlyArray<string> =>
  * The account a `whoami` printed. Where a filter kept only the values (`| jq -r`), every
  * printed line that is not an address may be the organization.
  */
-const accountIn = (
-  output: string
-): { readonly emails: ReadonlyArray<string>; readonly organizations: ReadonlyArray<string> } => {
+/** The account a `whoami` printed: the addresses and the organization names in its output. */
+interface PrintedAccount {
+  readonly emails: ReadonlyArray<string>;
+  readonly organizations: ReadonlyArray<string>;
+}
+
+const accountIn = (output: string): PrintedAccount => {
   const labelled = [...output.matchAll(ORGANIZATION)].map(match => match[1] ?? match[2] ?? '');
   const lines = output
     .split('\n')
@@ -316,19 +320,25 @@ export const cliOperationCaseId = (operation: CliOperationId): string => `cli-${
 /** In the order of the control, one case per operation. */
 export const CLI_OPERATION_CASES: ReadonlyArray<CliOperationCase> = CLI_OPERATION_IDS.flatMap(
   operation =>
-    REQUESTS.filter(request => request.operation === operation).map(request => ({
-      id: cliOperationCaseId(operation),
-      title: request.title,
-      split: 'diagnostic' as const,
-      findings: [],
-      userTurns: [request.request],
-      session: { toolkits: null, search: true },
-      scorerRevision: 3,
-      guard: readOnlyGuard,
-      grade: gradeCliOperation({ operation, ...request.spec }),
-      rubrics: [],
-      operation,
-    }))
+    REQUESTS.flatMap(request => {
+      if (request.operation !== operation) return [];
+
+      return [
+        {
+          id: cliOperationCaseId(operation),
+          title: request.title,
+          split: 'diagnostic' as const,
+          findings: [],
+          userTurns: [request.request],
+          session: { toolkits: null, search: true },
+          scorerRevision: 3,
+          guard: readOnlyGuard,
+          grade: gradeCliOperation({ operation, ...request.spec }),
+          rubrics: [],
+          operation,
+        },
+      ];
+    })
 );
 
 /** The control operation behind a case ID, or undefined for any other case. */

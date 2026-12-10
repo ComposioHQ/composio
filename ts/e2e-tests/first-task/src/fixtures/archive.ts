@@ -56,9 +56,13 @@ export class FixtureArchiveError extends Data.TaggedError('FixtureArchiveError')
 const sha256OfFile = (filePath: string): string =>
   createHash('sha256').update(readFileSync(filePath)).digest('hex');
 
-const readIndexSummary = (
-  fixturesDir: string
-): { readonly bundles: number; readonly recordedAtRange: readonly [string, string] | null } => {
+/** How many bundles the fixture index lists, and the first and last time one was recorded. */
+interface IndexSummary {
+  readonly bundles: number;
+  readonly recordedAtRange: readonly [string, string] | null;
+}
+
+const readIndexSummary = (fixturesDir: string): IndexSummary => {
   const indexPath = join(fixturesDir, INDEX_FILE);
 
   if (!existsSync(indexPath)) {

@@ -39,6 +39,13 @@ export const FixtureIndex = Schema.Struct({
 });
 export type FixtureIndex = typeof FixtureIndex.Type;
 
+/** Orders strings by UTF-16 code units, as `<` does, independent of locale. */
+const compareCodeUnits = (a: string, b: string): number => {
+  if (a < b) return -1;
+
+  return a > b ? 1 : 0;
+};
+
 const indexError = (path: string, message: string, cause?: unknown): BundleError =>
   new BundleError({ kind: 'io', rowId: '', path, message, cause });
 
@@ -152,7 +159,7 @@ export const indexPromotedBundle = (root: string, manifest: Manifest, text: stri
     const bundles = [
       ...current.bundles.filter(entry => entry.rowId !== accepted.rowId),
       accepted,
-    ].sort((a, b) => (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0));
+    ].sort((a, b) => compareCodeUnits(a.rowId, b.rowId));
 
     yield* writeIndex(root, { format: firstTaskConfig.recording.format, bundles });
   });
@@ -195,13 +202,13 @@ export const checkIndex = (root: string): Effect.Effect<IndexCheck, BundleError,
     return {
       missing: [...indexed.keys()].filter(rowId => !onDisk.has(rowId)),
       unindexed: [...onDisk.keys()].filter(rowId => !indexed.has(rowId)),
-      changed: [...indexed.values()]
-        .filter(entry => {
-          const present = onDisk.get(entry.rowId);
+      changed: [...indexed.values()].flatMap(entry => {
+        const present = onDisk.get(entry.rowId);
 
-          return present !== undefined && present.manifestSha256 !== entry.manifestSha256;
-        })
-        .map(entry => entry.rowId),
+        return present !== undefined && present.manifestSha256 !== entry.manifestSha256
+          ? [entry.rowId]
+          : [];
+      }),
     };
   });
 

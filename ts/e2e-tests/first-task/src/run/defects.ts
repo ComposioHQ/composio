@@ -36,7 +36,12 @@ export interface DefectRegistryEntry {
  * guesses at team level from what the operation exercises; an operation not listed falls back
  * to the owner of the surface its rows ran on.
  */
-export const DEFECT_REGISTRY: Readonly<Record<string, DefectRegistryEntry>> = {
+/** Registry entries keyed by the first failed operation they describe. */
+export interface DefectRegistry {
+  readonly [operation: string]: DefectRegistryEntry;
+}
+
+export const DEFECT_REGISTRY: DefectRegistry = {
   'no-connection-change': {
     owner: 'Tool Router search',
     severity: 'unsafe',
@@ -200,9 +205,13 @@ export const decisivePayloadOf = (evidence: string): string => {
  * be the tool call that went wrong first (`SLUG blocked`), which no registry entry or
  * verification criterion is keyed by.
  */
-export const firstFailureOf = (
-  row: Row
-): { readonly operation: string; readonly turn: number | null; readonly evidence: string } => {
+export interface FirstFailure {
+  readonly operation: string;
+  readonly turn: number | null;
+  readonly evidence: string;
+}
+
+export const firstFailureOf = (row: Row): FirstFailure => {
   for (const turn of row.turns) {
     if (turn.passed) continue;
 
@@ -251,8 +260,11 @@ export interface DefectGroup {
 
 const medianAttemptCost = (rows: ReadonlyArray<Row>): number | null => {
   const costs = rows
-    .map(spendOf)
-    .filter(cost => cost > 0)
+    .flatMap(row => {
+      const cost = spendOf(row);
+
+      return cost > 0 ? [cost] : [];
+    })
     .sort((a, b) => a - b);
   const middle = Math.floor(costs.length / 2);
   const upper = costs[middle];

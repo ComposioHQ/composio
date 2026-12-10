@@ -73,13 +73,13 @@ export const replayIssues = (
       ...expected.filter(turn => !present.has(turn)).map(issue('missing')),
       ...expected.filter(turn => present.has(turn) && !servedOnce.has(turn)).map(issue('unused')),
       ...(report[channel]?.unmatched ?? []).map(request => issue('unmatched')(scrub(request))),
-      ...[...servedOnce]
-        .filter(turn => served.indexOf(turn) !== served.lastIndexOf(turn))
-        .map(issue('duplicate')),
-      ...[...servedOnce].filter(turn => !expected.includes(turn)).map(issue('foreign')),
-      ...[...new Set([...held, ...(report[channel]?.loaded ?? [])])]
-        .filter(turn => !expected.includes(turn) && !servedOnce.has(turn))
-        .map(issue('unlisted')),
+      ...[...servedOnce].flatMap(turn =>
+        served.indexOf(turn) === served.lastIndexOf(turn) ? [] : [issue('duplicate')(turn)]
+      ),
+      ...[...servedOnce].flatMap(turn => (expected.includes(turn) ? [] : [issue('foreign')(turn)])),
+      ...[...new Set([...held, ...(report[channel]?.loaded ?? [])])].flatMap(turn =>
+        expected.includes(turn) || servedOnce.has(turn) ? [] : [issue('unlisted')(turn)]
+      ),
     ];
   });
 
@@ -107,8 +107,11 @@ export type LiveVerdictFields = Pick<
 const FUNNEL_STEPS = ['setup', 'discovery', 'correctTool', 'execution', 'groundedAnswer'] as const;
 
 /** A funnel step as a sentence's object: reached, missed, or never got there. */
-const funnelState = (value: boolean | null): string =>
-  value === null ? 'not reached' : value ? 'reached' : 'missed';
+const funnelState = (value: boolean | null): string => {
+  if (value === null) return 'not reached';
+
+  return value ? 'reached' : 'missed';
+};
 
 /**
  * How a replayed verdict differs from the last live one: a turn that passed on one side

@@ -197,22 +197,36 @@ const decodeJsonObject = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 );
 
-/** True when a Gemini SSE frame carries only a single non-thought text part. */
-const plainTextOf = (frame: Readonly<Record<string, unknown>>): string | null => {
-  const candidates = frame.candidates;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
 
-  if (!Array.isArray(candidates) || candidates.length !== 1) return null;
+/** The only element of `list` when it is an array of exactly one object; null otherwise. */
+const soleRecord = (list: unknown): Record<string, unknown> | null => {
+  if (!Array.isArray(list) || list.length !== 1) return null;
 
-  const candidate = candidates[0] as Record<string, unknown> | undefined;
-  const content = candidate?.content as Record<string, unknown> | undefined;
-  const parts = content?.parts;
+  const [only]: ReadonlyArray<unknown> = list;
 
-  if (!Array.isArray(parts) || parts.length !== 1) return null;
+  return isRecord(only) ? only : null;
+};
 
-  const part = parts[0] as Record<string, unknown> | undefined;
+/** A Gemini SSE frame whose single candidate carries a single non-thought text part. */
+interface PlainTextFrame {
+  readonly text: string;
+  readonly candidate: Record<string, unknown>;
+  readonly content: Record<string, unknown>;
+}
+
+/** The text of a Gemini SSE frame that carries only a single non-thought text part; null otherwise. */
+const plainTextOf = (frame: Readonly<Record<string, unknown>>): PlainTextFrame | null => {
+  const candidate = soleRecord(frame.candidates);
+  const content = candidate?.content;
+
+  if (candidate === null || !isRecord(content)) return null;
+
+  const part = soleRecord(content.parts);
 
   if (
-    part === undefined ||
+    part === null ||
     typeof part.text !== 'string' ||
     part.thought === true ||
     part.functionCall !== undefined ||
@@ -221,7 +235,7 @@ const plainTextOf = (frame: Readonly<Record<string, unknown>>): string | null =>
     return null;
   }
 
-  return part.text;
+  return { text: part.text, candidate, content };
 };
 
 /**
@@ -236,23 +250,19 @@ export const coalesceSseFrames = (
   const merged: Array<Readonly<Record<string, unknown>>> = [];
 
   for (const frame of frames) {
-    const text = plainTextOf(frame);
+    const curr = plainTextOf(frame);
     const prev = merged.at(-1);
-    const prevText = prev === undefined ? null : plainTextOf(prev);
+    const prevPlain = prev === undefined ? null : plainTextOf(prev);
 
-    if (text !== null && prev !== undefined && prevText !== null) {
-      const prevCandidate = (prev.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
-      const currCandidate = (frame.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
-      const prevContent = prevCandidate.content as Record<string, unknown>;
-
+    if (curr !== null && prev !== undefined && prevPlain !== null) {
       merged[merged.length - 1] = {
         ...prev,
         ...frame,
         candidates: [
           {
-            ...prevCandidate,
-            ...currCandidate,
-            content: { ...prevContent, parts: [{ text: prevText + text }] },
+            ...prevPlain.candidate,
+            ...curr.candidate,
+            content: { ...prevPlain.content, parts: [{ text: prevPlain.text + curr.text }] },
           },
         ],
       };

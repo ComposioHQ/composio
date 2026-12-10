@@ -64,9 +64,13 @@ const AgyLine = Schema.fromJsonString(AgyEvent);
  * `run_command` reports as prose: timestamps, `Command exited with code N.`, then the output
  * after `Command output:`.
  */
-export const commandOutput = (
-  output: string
-): { readonly exitCode: number | undefined; readonly text: string } => {
+/** What a `run_command` result holds once its prose is read. */
+export interface CommandOutput {
+  readonly exitCode: number | undefined;
+  readonly text: string;
+}
+
+export const commandOutput = (output: string): CommandOutput => {
   const code = /Command exited with code (-?\d+)\./.exec(output)?.[1];
   const marker = output.indexOf('Command output:\n');
 

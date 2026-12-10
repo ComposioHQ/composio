@@ -17,6 +17,9 @@ export type JudgeScript =
   | ReadonlyArray<RubricLabels>
   | ((request: JudgeRequest, position: number) => RubricLabels);
 
+const isLabelList = (script: JudgeScript): script is ReadonlyArray<RubricLabels> =>
+  Array.isArray(script);
+
 export const ScriptedJudge = (
   script: JudgeScript,
   /** Every request the judge receives is appended here. */
@@ -33,7 +36,7 @@ export const ScriptedJudge = (
 
           if (typeof script === 'function') return Effect.succeed(script(request, position));
 
-          if (!Array.isArray(script)) return Effect.succeed(script as RubricLabels);
+          if (!isLabelList(script)) return Effect.succeed(script);
 
           const labels: RubricLabels | undefined = script[position];
 

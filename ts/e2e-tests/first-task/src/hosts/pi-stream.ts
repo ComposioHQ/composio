@@ -68,11 +68,11 @@ const PiEvent = Schema.Struct({
 
 const PiLine = Schema.fromJsonString(PiEvent);
 
-const STOP: Readonly<Record<string, StopReason>> = {
-  toolUse: 'tool_use',
-  stop: 'end',
-  length: 'max_tokens',
-};
+const STOP = new Map<string, StopReason>([
+  ['toolUse', 'tool_use'],
+  ['stop', 'end'],
+  ['length', 'max_tokens'],
+]);
 
 const textOf = (content: (typeof Message.Type)['content']): string =>
   typeof content === 'string'
@@ -160,7 +160,7 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
     acc.addModel({
       text,
       toolCalls,
-      stop: STOP[message.stopReason ?? ''] ?? 'other',
+      stop: STOP.get(message.stopReason ?? '') ?? 'other',
       observedModelId: served ?? '',
       inputTokens:
         (message.usage?.input ?? 0) +

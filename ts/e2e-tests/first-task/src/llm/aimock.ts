@@ -269,17 +269,27 @@ interface Answer {
 
 const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
-const sortedKeys = (value: unknown): unknown => {
+/** Code-unit order, the order `<` gives two keys. */
+const byKey = ([left]: readonly [string, unknown], [right]: readonly [string, unknown]): number => {
+  if (left < right) return -1;
+
+  return left > right ? 1 : 0;
+};
+
+/** Sorts object keys at every level; arrays and leaves keep their shape, so the type holds. */
+function sortedKeys<A>(value: A): A;
+
+function sortedKeys(value: unknown) {
   if (Array.isArray(value)) return value.map(sortedKeys);
 
   if (value === null || typeof value !== 'object') return value;
 
   return Object.fromEntries(
     Object.entries(value)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .sort(byKey)
       .map(([key, inner]) => [key, sortedKeys(inner)])
   );
-};
+}
 
 /** Arguments arrive as a JSON string or as the parsed object; no arguments is `{}`. */
 const canonicalArguments = (value: unknown): string => {
@@ -556,9 +566,11 @@ export interface AimockReplay extends AimockHandle {
 export const replayProblems = (report: ReplayReport): ReadonlyArray<string> => [
   ...report.unmatched.map(request => `unmatched request: ${request}`),
   ...report.unused.map(turn => `unused fixture: ${turn}`),
-  ...[...new Set(report.served)]
-    .filter(turn => report.served.indexOf(turn) !== report.served.lastIndexOf(turn))
-    .map(turn => `fixture served more than once: ${turn}`),
+  ...[...new Set(report.served)].flatMap(turn =>
+    report.served.indexOf(turn) === report.served.lastIndexOf(turn)
+      ? []
+      : [`fixture served more than once: ${turn}`]
+  ),
   ...report.toolDrift.map(turn => `tool definitions changed since recording: ${turn}`),
 ];
 
@@ -1112,12 +1124,13 @@ export const startRecording = (
                 ? `${userText.length} chars ${sha256(userText).slice(0, 8)}`
                 : 'none';
 
-            const open = proxied
-              .filter(candidate => !claimed.has(candidate.order))
-              .map(
-                candidate =>
-                  `#${candidate.order} turn ${candidate.key.turnIndex} of ${candidate.key.model} (user text ${describe(candidate.userText)})`
-              );
+            const open = proxied.flatMap(candidate =>
+              claimed.has(candidate.order)
+                ? []
+                : [
+                    `#${candidate.order} turn ${candidate.key.turnIndex} of ${candidate.key.model} (user text ${describe(candidate.userText)})`,
+                  ]
+            );
 
             return yield* new AimockError({
               operation: 'finish-recording',

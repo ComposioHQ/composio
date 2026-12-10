@@ -8,19 +8,29 @@ import type { ToolDefinition } from '../domain';
 
 export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-const ordered = (value: unknown): unknown => {
+/** Code-unit order, the same on every machine (unlike `localeCompare`). */
+const compareText = (a: string, b: string): number => {
+  if (a < b) return -1;
+
+  return a > b ? 1 : 0;
+};
+
+/** Sorts object keys at every level; arrays and leaves keep their shape, so the type holds. */
+function ordered<A>(value: A): A;
+
+function ordered(value: unknown) {
   if (Array.isArray(value)) return value.map(ordered);
 
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .sort(([a], [b]) => compareText(a, b))
         .map(([key, item]) => [key, ordered(item)])
     );
   }
 
   return value;
-};
+}
 
 /** JSON with object keys in a fixed order, so equal values give equal text. */
 export const stableStringify = (value: unknown): string => JSON.stringify(ordered(value));
@@ -34,7 +44,7 @@ export const digestOf = (value: unknown): string => 'sha256:' + sha256(stableStr
 export const toolSchemaDigest = (tools: ReadonlyArray<ToolDefinition>): string =>
   digestOf(
     [...tools]
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .sort((a, b) => compareText(a.name, b.name))
       .map(tool => ({
         name: tool.name,
         description: tool.description,

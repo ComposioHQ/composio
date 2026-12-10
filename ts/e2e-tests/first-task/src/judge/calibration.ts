@@ -73,12 +73,11 @@ export const CalibrationFile = Schema.fromJsonString(
   })
 );
 
-export const rubricOf = (item: CalibrationItem): Rubric =>
-  item.rubric === 'abstention'
-    ? abstentionRubric
-    : item.rubric === 'reply-report'
-      ? replyReportRubric
-      : migrationRubric;
+export const rubricOf = (item: CalibrationItem): Rubric => {
+  if (item.rubric === 'abstention') return abstentionRubric;
+
+  return item.rubric === 'reply-report' ? replyReportRubric : migrationRubric;
+};
 
 /** The check outcomes a set of labels leads to in the item's scenario. */
 export const decisionsFor = (
@@ -97,12 +96,10 @@ export const decisionsFor = (
     );
   }
 
-  const decide =
-    item.scenario === 'turn-1'
-      ? firstTurnDecisions
-      : item.scenario === 'turn-2'
-        ? correctionTurnDecisions
-        : registrarOnlyDecisions;
+  let decide = registrarOnlyDecisions;
+
+  if (item.scenario === 'turn-1') decide = firstTurnDecisions;
+  else if (item.scenario === 'turn-2') decide = correctionTurnDecisions;
 
   return decodeTyped(migrationRubric, MigrationLabels, labels).pipe(Effect.map(decide));
 };
@@ -143,12 +140,25 @@ export const compareLabels = (
 
 const variant = (labels: RubricLabels): string =>
   Object.entries(labels)
-    .map(([name, value]) => (typeof value === 'boolean' ? (value ? name : '') : value))
+    .map(([name, value]) => {
+      if (typeof value !== 'boolean') return value;
+
+      return value ? name : '';
+    })
     .filter(part => part !== '')
     .join(', ');
 
 /** What the table calls the set's labels, so no reader takes them for a person's. */
 export const LABEL_COLUMN = 'author label (pending human review)';
+
+/** The last column of the agreement table: whether the judge agrees on what decides a check. */
+const decisiveAgreement = (row: Agreement): string => {
+  if (row.decisiveDisagreements.length > 0) return `NO: ${row.decisiveDisagreements.join(', ')}`;
+
+  return row.otherDifferences.length === 0
+    ? 'yes'
+    : `yes (differs on ${row.otherDifferences.join(', ')}, which decides nothing here)`;
+};
 
 /** The agreement table as Markdown, one row per answer. */
 export const agreementTable = (rows: ReadonlyArray<Agreement>): string =>
@@ -157,12 +167,6 @@ export const agreementTable = (rows: ReadonlyArray<Agreement>): string =>
     '| --- | --- | --- | --- | --- |',
     ...rows.map(
       row =>
-        `| ${row.id}${row.needsHumanReview ? ' (recorded answer, label proposed)' : ''} | ${row.scenario} | ${variant(row.expected)} | ${variant(row.judge)} | ${
-          row.decisiveDisagreements.length === 0
-            ? row.otherDifferences.length === 0
-              ? 'yes'
-              : `yes (differs on ${row.otherDifferences.join(', ')}, which decides nothing here)`
-            : `NO: ${row.decisiveDisagreements.join(', ')}`
-        } |`
+        `| ${row.id}${row.needsHumanReview ? ' (recorded answer, label proposed)' : ''} | ${row.scenario} | ${variant(row.expected)} | ${variant(row.judge)} | ${decisiveAgreement(row)} |`
     ),
   ].join('\n');

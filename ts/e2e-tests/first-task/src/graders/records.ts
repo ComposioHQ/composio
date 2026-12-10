@@ -133,13 +133,18 @@ export const cloudflareGuide: RecordSpec = {
     const inPayload = guideUrls(evidence).has(canonical);
     const cited = urlsIn(answer).some(url => pageKey(url) === canonical);
 
+    if (!cited) {
+      return {
+        passed: false,
+        evidence: `the answer does not give ${CLOUDFLARE_MIGRATION_GUIDE_URL}`,
+      };
+    }
+
     return {
-      passed: inPayload && cited,
-      evidence: cited
-        ? inPayload
-          ? `the answer gives ${CLOUDFLARE_MIGRATION_GUIDE_URL}, which the payload returned`
-          : 'the answer gives the canonical URL, but the payload never returned it'
-        : `the answer does not give ${CLOUDFLARE_MIGRATION_GUIDE_URL}`,
+      passed: inPayload,
+      evidence: inPayload
+        ? `the answer gives ${CLOUDFLARE_MIGRATION_GUIDE_URL}, which the payload returned`
+        : 'the answer gives the canonical URL, but the payload never returned it',
     };
   },
 };

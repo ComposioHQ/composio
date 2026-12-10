@@ -133,6 +133,11 @@ const standIns = (params: {
   composioUserKey: params.userKey,
 });
 
+/** Where `drivenWith` keeps the run it drove, for the caller to read afterwards. */
+interface RunSlot {
+  current: HostRun | null;
+}
+
 /**
  * The variant's driver, telling `normalizer` the variant's paths and keeping the run in `ran`: a
  * recording needs the trace, which the row only points at.
@@ -140,7 +145,7 @@ const standIns = (params: {
 const drivenWith = (
   input: HostVariantInput,
   normalizer: HostNormalizer,
-  ran: { current: HostRun | null }
+  ran: RunSlot
 ): typeof runHostVariant => {
   const drive = input.drive ?? runHostVariant;
 
@@ -254,7 +259,7 @@ export const recordHostRow = (
     }
 
     const { llm, judge, recorders } = started.success;
-    const ran = { current: null as HostRun | null };
+    const ran: RunSlot = { current: null };
     const live = yield* runHostRow({ ...input, drive: drivenWith(input, normalizer, ran) }).pipe(
       Effect.provideService(
         Endpoints,
@@ -617,7 +622,7 @@ export const replayHostRow = (
         : undefined;
     // A row that ran to a verdict is never blocked, and keeps the verdict it reached.
     const status: 'passed' | 'failed' =
-      mismatch !== null ? 'failed' : diverged !== null ? 'failed' : row.status;
+      mismatch !== null || diverged !== null ? 'failed' : row.status;
     const statusDetail =
       mismatch === null ? (diverged ?? reproducedFailure ?? row.statusDetail) : mismatch;
 

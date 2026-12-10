@@ -186,6 +186,17 @@ export const Row = Schema.Struct({
 });
 export type Row = typeof Row.Type;
 
+/** The surface part of a row ID. */
+const surfaceSlug = (surface: Surface): string => {
+  if (surface.kind === 'sdk') return `sdk-${surface.entryPoint}`;
+
+  if (surface.kind === 'host') return `host-${surface.host}-${surface.condition}`;
+
+  if (surface.kind === 'example') return `example-${surface.language}`;
+
+  return surface.kind;
+};
+
 /** `case/environment/surface/model/trial`, lower-case, safe as a file name. */
 export const rowIdOf = (parts: {
   readonly caseId: string;
@@ -194,19 +205,10 @@ export const rowIdOf = (parts: {
   readonly modelLabel: string | null;
   readonly trial: number;
 }): string => {
-  const surface =
-    parts.surface.kind === 'sdk'
-      ? `sdk-${parts.surface.entryPoint}`
-      : parts.surface.kind === 'host'
-        ? `host-${parts.surface.host}-${parts.surface.condition}`
-        : parts.surface.kind === 'example'
-          ? `example-${parts.surface.language}`
-          : parts.surface.kind;
-
   return [
     parts.caseId,
     parts.environment,
-    surface,
+    surfaceSlug(parts.surface),
     parts.modelLabel ?? 'no-model',
     `t${parts.trial}`,
   ]

@@ -30,8 +30,11 @@ export interface ErrorDetails {
   readonly labels: ReadonlyArray<string>;
 }
 
-const scalar = (value: unknown): string | undefined =>
-  typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined;
+const scalar = (value: unknown): string | undefined => {
+  if (typeof value === 'string') return value;
+
+  return typeof value === 'number' ? String(value) : undefined;
+};
 
 /** How much of a provider's error body is quoted in `ErrorDetails.message`. */
 const MAX_MESSAGE = 500;
@@ -42,10 +45,11 @@ export const errorDetails = (body: string): ErrorDetails =>
     onSome: decoded => {
       const detail = typeof decoded.error === 'string' ? { message: decoded.error } : decoded.error;
       const fields: { type?: unknown; code?: unknown; status?: unknown } = detail ?? {};
-      const labels = [fields.type, fields.code, fields.status, decoded.type]
-        .map(scalar)
-        .filter(label => label !== undefined)
-        .map(label => label.toLowerCase());
+      const labels = [fields.type, fields.code, fields.status, decoded.type].flatMap(field => {
+        const label = scalar(field);
+
+        return label === undefined ? [] : [label.toLowerCase()];
+      });
       const message = scalar(detail?.message) ?? scalar(decoded.message) ?? body.trim();
 
       return { message: clip(message, MAX_MESSAGE), labels };

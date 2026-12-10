@@ -100,6 +100,20 @@ const turnsOf = (row: Row): string =>
     ? 'no graded turn'
     : row.turns.map(turn => 'T' + turn.turn + ' ' + (turn.passed ? 'pass' : 'fail')).join(', ');
 
+/** What the row recorded about whether the host loaded the plugin in its session. */
+const pluginLoadedNote = (loaded: string | undefined): string => {
+  switch (loaded) {
+    case 'true':
+      return ', loaded in the session';
+    case 'false':
+      return ', not loaded in the session';
+    case 'unknown':
+      return ', the session did not report whether it loaded';
+    default:
+      return '';
+  }
+};
+
 /**
  * What a row actually exercised, from the artifacts it recorded: the SDK package, version and
  * artifact kind, or the host version, CLI version, permission mode and plugin state. Null for
@@ -139,15 +153,7 @@ const exercisedOf = (row: Row): string | null => {
         (a.pluginId === undefined ? '' : code(a.pluginId) + ' ') +
         (a.pluginVersion === undefined ? '' : a.pluginVersion + ' ') +
         (a.pluginInstalled === 'true' ? 'installed' : 'not installed') +
-        (a.pluginLoadedInSession === undefined
-          ? ''
-          : a.pluginLoadedInSession === 'true'
-            ? ', loaded in the session'
-            : a.pluginLoadedInSession === 'false'
-              ? ', not loaded in the session'
-              : a.pluginLoadedInSession === 'unknown'
-                ? ', the session did not report whether it loaded'
-                : '')
+        pluginLoadedNote(a.pluginLoadedInSession)
     );
   }
 
@@ -158,6 +164,13 @@ const exercisedOf = (row: Row): string | null => {
   return parts.length === 0 ? null : tableText(parts.join('; '));
 };
 
+/** How a passed row passed: the first text on the first attempt, the second after recovery. */
+const recoveryNote = (row: Row, onFirstAttempt: string, afterRecovery: string): string => {
+  if (row.firstAttempt) return onFirstAttempt;
+
+  return row.recovered ? afterRecovery : '';
+};
+
 /** What one entry of a case's table says about its rows. */
 const outcome = (row: Row, observation: ReadonlySet<string>): string => {
   switch (outcomeOf(row, observation)) {
@@ -166,7 +179,7 @@ const outcome = (row: Row, observation: ReadonlySet<string>): string => {
     case 'passed':
       return (
         turnsOf(row) +
-        (row.firstAttempt ? '; first attempt' : row.recovered ? '; after recovery' : '') +
+        recoveryNote(row, '; first attempt', '; after recovery') +
         (regradeChangedStatus(row) ? '; regraded' : '')
       );
     case 'failed':
@@ -199,6 +212,12 @@ const matrixEntry = (rows: ReadonlyArray<Row>, observation: ReadonlySet<string>)
         })
         .join('<br>');
 
+const startedRange = (first: string | undefined, last: string | undefined): string => {
+  if (first === undefined || last === undefined) return 'no rows';
+
+  return first === last ? first : first + ' to ' + last;
+};
+
 const header = (rows: ReadonlyArray<Row>, title: string): string => {
   const started = rows.map(row => row.startedAt).sort();
   const first = started[0];
@@ -214,12 +233,7 @@ const header = (rows: ReadonlyArray<Row>, title: string): string => {
     '- Mode: ' + list(unique(rows.map(row => row.mode))),
     '- Repository: ' + list(unique(rows.map(row => row.repoSha))),
     '- Environment: ' + list(unique(rows.map(row => row.environment))),
-    '- Started: ' +
-      (first === undefined || last === undefined
-        ? 'no rows'
-        : first === last
-          ? first
-          : first + ' to ' + last),
+    '- Started: ' + startedRange(first, last),
   ].join('\n');
 };
 
@@ -314,7 +328,12 @@ const dependenciesSection = (rows: ReadonlyArray<Row>): string => {
   ].join('\n');
 };
 
-const ROLE_TITLES: Readonly<Record<string, string>> = {
+/** The heading text of each case split, by split name. */
+interface SplitTitles {
+  readonly [split: string]: string;
+}
+
+const ROLE_TITLES: SplitTitles = {
   dev: 'shared task',
   'held-out': 'held-out',
   diagnostic: 'diagnostic',
@@ -359,8 +378,9 @@ const byCaseSection = (
     const graded = passed.length + failed.length;
     const notRan = (['blocked', 'stale', 'excluded', 'not-run'] as const).flatMap(status => {
       const ofStatus = withOutcome(status);
+      const [firstOfStatus] = ofStatus;
 
-      if (ofStatus.length === 0) return [];
+      if (firstOfStatus === undefined) return [];
 
       const reasons = [
         ...ofStatus
@@ -381,7 +401,7 @@ const byCaseSection = (
           ofStatus.length +
           (reasons.length === 0 ? '' : ' (' + reasons.join(', ') + ')') +
           '. ' +
-          (nextStepOf(ofStatus[0]!) ?? ''),
+          (nextStepOf(firstOfStatus) ?? ''),
       ];
     });
 
@@ -453,7 +473,9 @@ const matrixSection = (
     const rank = (label: string): number => {
       const index = config.models.findIndex(model => model.label === label);
 
-      return label === '' ? Number.MAX_SAFE_INTEGER : index === -1 ? config.models.length : index;
+      if (label === '') return Number.MAX_SAFE_INTEGER;
+
+      return index === -1 ? config.models.length : index;
     };
 
     const models = [...unique(ofCase.map(row => row.model?.label ?? ''))].sort(
@@ -563,6 +585,31 @@ const funnelSection = (
 const withoutCost = (stats: SurfaceStats): string =>
   stats.rowsWithoutCost + (stats.rowsWithoutCost === 1 ? ' row' : ' rows') + ' without a cost';
 
+/**
+ * A cost summed over rows some of which have none: the sum when every row has a cost, unknown
+ * when none has, and otherwise a lower bound followed by `lowerBoundNote`.
+ */
+const partialCost = (
+  rowsWithoutCost: number,
+  executed: number,
+  known: string,
+  lowerBoundNote = ''
+): string => {
+  if (rowsWithoutCost === 0) return known;
+
+  if (rowsWithoutCost === executed) return 'unknown';
+
+  return 'at least ' + known + lowerBoundNote;
+};
+
+const surfacePerSuccess = (stats: SurfaceStats, currency: string): string => {
+  if (stats.passed === 0) return 'undefined (no row passed)';
+
+  if (stats.costPerSuccessfulTask === null) return 'unknown (' + withoutCost(stats) + ')';
+
+  return money(currency, stats.costPerSuccessfulTask);
+};
+
 const surfaceSection = (surfaces: ReadonlyArray<SurfaceStats>, currency: string): string =>
   [
     '## Per surface',
@@ -595,16 +642,13 @@ const surfaceSection = (surfaces: ReadonlyArray<SurfaceStats>, currency: string)
         String(stats.firstAttempt),
         String(stats.recovered),
         String(stats.failed),
-        stats.rowsWithoutCost === 0
-          ? money(currency, stats.knownCost)
-          : stats.rowsWithoutCost === stats.executed
-            ? 'unknown'
-            : 'at least ' + money(currency, stats.knownCost) + ' (' + withoutCost(stats) + ')',
-        stats.passed === 0
-          ? 'undefined (no row passed)'
-          : stats.costPerSuccessfulTask === null
-            ? 'unknown (' + withoutCost(stats) + ')'
-            : money(currency, stats.costPerSuccessfulTask),
+        partialCost(
+          stats.rowsWithoutCost,
+          stats.executed,
+          money(currency, stats.knownCost),
+          ' (' + withoutCost(stats) + ')'
+        ),
+        surfacePerSuccess(stats, currency),
         stats.firstAttemptMs.median === null
           ? 'n/a'
           : seconds(stats.firstAttemptMs.median) +
@@ -616,15 +660,20 @@ const surfaceSection = (surfaces: ReadonlyArray<SurfaceStats>, currency: string)
     ),
   ].join('\n');
 
-const perSuccess = (cost: CaseCost, currency: string): string =>
-  cost.passed === 0
-    ? 'undefined (no row passed)'
-    : cost.costPerSuccessfulTask === null
-      ? 'unknown (' +
-        cost.rowsWithoutCost +
-        (cost.rowsWithoutCost === 1 ? ' row' : ' rows') +
-        ' without a cost)'
-      : money(currency, cost.costPerSuccessfulTask);
+const perSuccess = (cost: CaseCost, currency: string): string => {
+  if (cost.passed === 0) return 'undefined (no row passed)';
+
+  if (cost.costPerSuccessfulTask === null) {
+    return (
+      'unknown (' +
+      cost.rowsWithoutCost +
+      (cost.rowsWithoutCost === 1 ? ' row' : ' rows') +
+      ' without a cost)'
+    );
+  }
+
+  return money(currency, cost.costPerSuccessfulTask);
+};
 
 const costTable = (
   costs: ReadonlyArray<CaseCost>,
@@ -647,11 +696,7 @@ const costTable = (
       tableText(cost.key),
       String(cost.executed),
       String(cost.passed),
-      cost.rowsWithoutCost === 0
-        ? money(currency, cost.subjectCost)
-        : cost.rowsWithoutCost === cost.executed
-          ? 'unknown'
-          : 'at least ' + money(currency, cost.subjectCost),
+      partialCost(cost.rowsWithoutCost, cost.executed, money(currency, cost.subjectCost)),
       money(currency, cost.judgeCost),
       perSuccess(cost, currency),
     ])
@@ -879,12 +924,14 @@ const blockedSection = (rows: ReadonlyArray<Row>): string => {
 
 const RUNNER_FAILURE = 'the runner itself failed';
 
-const whyNotExecuted = (row: Row): string =>
-  row.status === 'stale'
-    ? (row.statusDetail ?? 'the recording no longer matches its source')
-    : row.status === 'excluded'
-      ? (row.statusDetail ?? 'out of scope by rule')
-      : (row.statusDetail ?? 'planned and never started');
+const whyNotExecuted = (row: Row): string => {
+  if (row.status === 'stale')
+    return row.statusDetail ?? 'the recording no longer matches its source';
+
+  if (row.status === 'excluded') return row.statusDetail ?? 'out of scope by rule';
+
+  return row.statusDetail ?? 'planned and never started';
+};
 
 const otherSection = (rows: ReadonlyArray<Row>): string => {
   const other = rows.filter(
@@ -922,8 +969,11 @@ const otherSection = (rows: ReadonlyArray<Row>): string => {
   ].join('\n');
 };
 
-const yesNo = (value: boolean | null): string =>
-  value === null ? 'not reached' : value ? 'yes' : 'no';
+const yesNo = (value: boolean | null): string => {
+  if (value === null) return 'not reached';
+
+  return value ? 'yes' : 'no';
+};
 
 const costLine = (row: Row): string => {
   const subject = subjectCostOf(row);
@@ -961,7 +1011,7 @@ const appendixEntry = (
           turn.turn +
           ' ' +
           code(check.id) +
-          (observed ? (check.passed ? ' (yes)' : ' (no)') : '') +
+          (observed ? ' (' + yesNo(check.passed) + ')' : '') +
           ': ' +
           tableText(check.evidence)
       )
@@ -1015,11 +1065,7 @@ const appendixEntry = (
     '- Turns: ' +
       turnsOf(row) +
       (row.status === 'passed'
-        ? row.firstAttempt
-          ? '; passed on the first attempt'
-          : row.recovered
-            ? '; passed after recovery'
-            : ''
+        ? recoveryNote(row, '; passed on the first attempt', '; passed after recovery')
         : '') +
       (firstFailed.length === 0 ? '' : '; first failed operation: ' + firstFailed.join(', ')),
     ...(failedChecks.length === 0

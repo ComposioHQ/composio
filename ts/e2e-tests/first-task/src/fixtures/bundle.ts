@@ -57,6 +57,13 @@ export type WireCaptures = Readonly<Partial<Record<'llm' | 'judge', WireCapture>
 
 const AIMOCK_CHANNELS = ['llm', 'judge'] as const;
 
+/** Orders strings by UTF-16 code units, as `<` does, independent of locale. */
+const compareCodeUnits = (a: string, b: string): number => {
+  if (a < b) return -1;
+
+  return a > b ? 1 : 0;
+};
+
 const AimockFixtureFileView = Schema.Struct({ fixtures: Schema.Array(Schema.Unknown) });
 const BackendCassetteView = Schema.Struct({
   interactions: Schema.Array(Schema.Struct({ id: Schema.String })),
@@ -291,7 +298,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         : [{ path: DASHBOARD_CASSETTE_FILE, text: toRecordedJsonText(clean.dashboard) }]),
       { path: 'trace.json', text: toRecordedJsonText(trace) },
       { path: VERDICT_FILE, text: toRecordedJsonText(verdict) },
-    ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    ].sort((a, b) => compareCodeUnits(a.path, b.path));
     const manifest: Manifest = {
       format: firstTaskConfig.recording.format,
       rowId,
@@ -643,6 +650,8 @@ const readRecording = (
           Effect.gen(function* () {
             const read = yield* readListed(file, AimockFixtureFileView);
             // The view proved the shape; the raw value keeps the fields the view does not name.
+            // SAFETY: read.text decoded as AimockFixtureFileView above, so `fixtures` is an array;
+            // AimockFixtureFile types every other field as unknown.
             const raw = (yield* parse(file, read.text)) as AimockFixtureFile;
 
             return [file.slice(channel.length + 1), raw] as const;
@@ -664,8 +673,12 @@ const readRecording = (
     });
     const wireCapture: WireCaptures = Object.fromEntries(captures.flat());
     const cassette = yield* readListed(BACKEND_CASSETTE_FILE, BackendCassetteView);
+    // SAFETY: cassette.text decoded as BackendCassetteView, so every interaction has a string
+    // `id`; BackendCassette types every other field as unknown.
     const backend = (yield* parse(BACKEND_CASSETTE_FILE, cassette.text)) as BackendCassette;
     // Only a CLI recording lists a dashboard cassette; listed, it is read like every listed file.
+    // SAFETY: the text parsed here decoded as BackendCassetteView in readListed, so every
+    // interaction has a string `id`; BackendCassette types every other field as unknown.
     const dashboard = digests.has(DASHBOARD_CASSETTE_FILE)
       ? ((yield* parse(
           DASHBOARD_CASSETTE_FILE,

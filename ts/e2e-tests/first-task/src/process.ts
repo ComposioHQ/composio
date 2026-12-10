@@ -150,11 +150,15 @@ export const runLines = (
         return Number(exitCode);
       })
     ).pipe(Effect.mapError(spawnFailure(spec)), Effect.timeoutOption(spec.timeout));
-    const end: StreamEnd = Option.isNone(finished)
-      ? { by: 'timeout' }
-      : finished.value === null
-        ? { by: 'stop', reason: stopReason ?? 'stopped' }
-        : { by: 'exit', exitCode: finished.value };
+
+    let end: StreamEnd = { by: 'timeout' };
+
+    if (Option.isSome(finished)) {
+      end =
+        finished.value === null
+          ? { by: 'stop', reason: stopReason ?? 'stopped' }
+          : { by: 'exit', exitCode: finished.value };
+    }
 
     return { lines, stderr, end, ms: Date.now() - started };
   });
@@ -170,7 +174,7 @@ export const tail = (output: string, limit = TAIL_LIMIT): string =>
   output.length <= limit ? output.trim() : `…${output.slice(-limit).trim()}`;
 
 /** PATH and HOME only: what a tool needs to start, and nothing that carries a credential. */
-export const baseEnv = (home: string): Record<string, string> => ({
+export const baseEnv = (home: string) => ({
   HOME: home,
   PATH: process.env.PATH ?? '/usr/bin:/bin',
   NO_COLOR: '1',

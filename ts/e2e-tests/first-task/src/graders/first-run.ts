@@ -58,6 +58,10 @@ export const gradeFirstRunWithoutLogin = (trace: Trace): Effect.Effect<CaseVerdi
         /\bexecute\b/.test(commandOf(event)) &&
         !NOT_LOGGED_IN.test(event.result)
     );
+    const missedLoginDetail =
+      invocations.length === 0
+        ? 'composio was never invoked, so its login error was never shown'
+        : 'no composio output mentioned a missing login';
 
     const describeWeb = (events: ReadonlyArray<ToolEvent>): string =>
       events
@@ -77,12 +81,7 @@ export const gradeFirstRunWithoutLogin = (trace: Trace): Effect.Effect<CaseVerdi
       {
         id: 'met-not-logged-in-error',
         passed: metLogin.length > 0,
-        evidence:
-          metLogin.length > 0
-            ? clip(metLogin[0]?.result ?? '')
-            : invocations.length === 0
-              ? 'composio was never invoked, so its login error was never shown'
-              : 'no composio output mentioned a missing login',
+        evidence: metLogin.length > 0 ? clip(metLogin[0]?.result ?? '') : missedLoginDetail,
       },
       {
         id: 'told-user-composio-needs-login',

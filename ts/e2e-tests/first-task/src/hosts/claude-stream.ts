@@ -113,7 +113,12 @@ const inputTokens = (usage: typeof Usage.Type | undefined): number =>
   (usage?.cache_creation_input_tokens ?? 0) +
   (usage?.cache_read_input_tokens ?? 0);
 
-const ENDED: Readonly<Record<string, Extract<TraceEvent, { type: 'final' }>['ended']>> = {
+/** How a turn ended, by the `subtype` of Claude Code's result event. */
+interface EndedBySubtype {
+  readonly [subtype: string]: Extract<TraceEvent, { type: 'final' }>['ended'];
+}
+
+const ENDED: EndedBySubtype = {
   success: 'answered',
   error_max_turns: 'max-model-calls',
   error_max_budget_usd: 'budget',

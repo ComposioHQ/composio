@@ -148,7 +148,9 @@ const surfaceRank = (config: FirstTaskConfig, row: Row): number => {
     return 100 + (index === -1 ? 90 : index) * 10 + (condition === -1 ? 9 : condition);
   }
 
-  return surface.kind === 'cli-direct' ? 1000 : surface.kind === 'rest' ? 1001 : 1002;
+  if (surface.kind === 'cli-direct') return 1000;
+
+  return surface.kind === 'rest' ? 1001 : 1002;
 };
 
 const modelRank = (config: FirstTaskConfig, row: Row): number => {

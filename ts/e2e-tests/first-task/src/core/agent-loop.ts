@@ -150,10 +150,11 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
       effect: () =>
         params.tools === undefined
           ? bounded(params.session.tools)
-          : Effect.succeed({ kind: 'ok', value: params.tools, ms: 0 } as Bounded<
-              ReadonlyArray<ToolDefinition>,
-              SdkDriverError
-            >),
+          : Effect.succeed<Bounded<ReadonlyArray<ToolDefinition>, SdkDriverError>>({
+              kind: 'ok',
+              value: params.tools,
+              ms: 0,
+            }),
     });
     const callModel = createEffectLogic({
       effect: ({

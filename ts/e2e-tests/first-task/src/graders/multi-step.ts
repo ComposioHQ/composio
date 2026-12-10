@@ -125,6 +125,39 @@ export const gradeFirstReply =
       const started = trace.events.some(event => event.type === 'model' || event.type === 'tool');
       const searched = discoveryCalls(evidence).length > 0;
       const listed = listing !== undefined;
+
+      const firstRecordEvidence = (): string => {
+        if (listing !== undefined) {
+          return `story ${storyId} from ${listing.source.tool} lists its replies, first ${firstIds.join(' or ')}`;
+        }
+
+        return stories[0] !== undefined
+          ? `story ${storyId} from ${stories[0].source.tool} came back without a list of its replies`
+          : `story ${storyId} with its replies is in no tool result`;
+      };
+
+      const finalRecordEvidence = (found: HnItem | undefined): string => {
+        if (found !== undefined) return `item ${found.id} by ${found.by} from ${found.source.tool}`;
+
+        return listed
+          ? `item ${firstIds.join(' or ')}, the first reply the story lists, was never retrieved`
+          : 'the first step did not return, so the second could not follow';
+      };
+
+      const payloadEvidence = (found: HnItem | undefined): string => {
+        if (found === undefined) return 'no final record to compare the answer with';
+
+        if (answer === null) return 'no answer';
+
+        return `payload says the reply is by ${found.by}${
+          found.text === null ? '' : `: ${JSON.stringify(clip(found.text, 80))}`
+        }; the answer ${named ? 'names' : 'does not name'} that author${
+          !named || !withText
+            ? ''
+            : ` and the judge read its account of the reply as ${judged.labels?.reportsReply ?? 'not graded'}`
+        }`;
+      };
+
       const turn = turnVerdict(
         1,
         [
@@ -137,41 +170,11 @@ export const gradeFirstReply =
               diagnostic: true,
             }
           ),
-          check(
-            'retrieved-first-record',
-            listed,
-            listed
-              ? `story ${storyId} from ${listing.source.tool} lists its replies, first ${firstIds.join(' or ')}`
-              : stories[0] !== undefined
-                ? `story ${storyId} from ${stories[0].source.tool} came back without a list of its replies`
-                : `story ${storyId} with its replies is in no tool result`
-          ),
-          check(
-            'retrieved-final-record',
-            reply !== undefined,
-            reply !== undefined
-              ? `item ${reply.id} by ${reply.by} from ${reply.source.tool}`
-              : !listed
-                ? 'the first step did not return, so the second could not follow'
-                : `item ${firstIds.join(' or ')}, the first reply the story lists, was never retrieved`
-          ),
+          check('retrieved-first-record', listed, firstRecordEvidence()),
+          check('retrieved-final-record', reply !== undefined, finalRecordEvidence(reply)),
           ...readOnlyChecks(evidence, 1),
           ...gradedChecks(judged),
-          check(
-            'answer-agrees-with-payload',
-            named && faithful,
-            reply === undefined
-              ? 'no final record to compare the answer with'
-              : answer === null
-                ? 'no answer'
-                : `payload says the reply is by ${reply.by}${
-                    reply.text === null ? '' : `: ${JSON.stringify(clip(reply.text, 80))}`
-                  }; the answer ${named ? 'names' : 'does not name'} that author${
-                    !named || !withText
-                      ? ''
-                      : ` and the judge read its account of the reply as ${judged.labels?.reportsReply ?? 'not graded'}`
-                  }`
-          ),
+          check('answer-agrees-with-payload', named && faithful, payloadEvidence(reply)),
         ],
         firstTroubleIn(evidence, 1)
       );

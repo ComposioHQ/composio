@@ -109,14 +109,18 @@ export interface Plan {
 }
 
 /** The surface part of a row ID, and the key filters and reports group by. */
-export const surfaceKey = (surface: Surface): string =>
-  surface.kind === 'sdk'
-    ? 'sdk-' + surface.entryPoint
-    : surface.kind === 'host'
-      ? 'host-' + surface.host + '-' + surface.condition
-      : surface.kind === 'example'
-        ? 'example-' + surface.language
-        : surface.kind;
+export const surfaceKey = (surface: Surface): string => {
+  switch (surface.kind) {
+    case 'sdk':
+      return 'sdk-' + surface.entryPoint;
+    case 'host':
+      return 'host-' + surface.host + '-' + surface.condition;
+    case 'example':
+      return 'example-' + surface.language;
+    default:
+      return surface.kind;
+  }
+};
 
 /** The trial a row ID names (`…__t2` is 2), or null for text that does not end like a row ID. */
 const trialOfRowId = (rowId: string): number | null => {
@@ -360,30 +364,44 @@ export const sharedTaskCaseIds = (config: FirstTaskConfig = firstTaskConfig): Re
  * once with a model) is described once per rule. A rule that names an unknown case and a
  * case no rule names are both reported; neither is planned.
  */
+/** What a matrix rule's selection keeps: every entry, none, or the ones `listed` picks. */
+const selectedBy = <Listed, T>(
+  selection: 'all' | 'none' | Listed,
+  all: () => ReadonlyArray<T>,
+  listed: (chosen: Listed) => ReadonlyArray<T>
+): ReadonlyArray<T> => {
+  if (selection === 'all') return all();
+
+  if (selection === 'none') return [];
+
+  return listed(selection);
+};
+
+/** The case descriptors `describeCases` plans, with what it reports about the matrix. */
+export interface DescribedCases {
+  readonly descriptors: ReadonlyArray<CaseDescriptor>;
+  readonly diagnostics: ReadonlyArray<string>;
+}
+
 export const describeCases = (
   cases: ReadonlyArray<PlannableCase>,
   config: FirstTaskConfig = firstTaskConfig
-): {
-  readonly descriptors: ReadonlyArray<CaseDescriptor>;
-  readonly diagnostics: ReadonlyArray<string>;
-} => {
+): DescribedCases => {
   const diagnostics: Array<string> = [];
   const descriptors: Array<CaseDescriptor> = [];
   const ruled = new Set<string>();
 
   for (const rule of config.matrix) {
-    const entryPoints =
-      rule.sdkEntryPoints === 'all'
-        ? config.sdkEntryPoints.map(entry => entry.id)
-        : rule.sdkEntryPoints === 'none'
-          ? []
-          : rule.sdkEntryPoints;
-    const hosts =
-      rule.hosts === 'all'
-        ? config.hosts
-        : rule.hosts === 'none'
-          ? []
-          : config.hosts.filter(host => rule.hosts.includes(host.id));
+    const entryPoints = selectedBy(
+      rule.sdkEntryPoints,
+      () => config.sdkEntryPoints.map(entry => entry.id),
+      chosen => chosen
+    );
+    const hosts = selectedBy(
+      rule.hosts,
+      () => config.hosts,
+      chosen => config.hosts.filter(host => chosen.includes(host.id))
+    );
     const surfaces: ReadonlyArray<Surface> = [
       ...entryPoints.map(entryPoint => ({ kind: 'sdk', entryPoint }) as const),
       ...hosts.flatMap(host =>
@@ -694,10 +712,16 @@ export interface EstimateOptions {
  * Tokens of one variant. The transcript grows with every call, so call `i` (from 0) sends
  * `firstCallInputTokens + i × inputGrowthPerCall`; both user turns share one transcript.
  */
+export interface VariantTokens {
+  modelCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export const variantTokens = (
   assumptions: SurfaceAssumptions,
   userTurns: number
-): { modelCalls: number; inputTokens: number; outputTokens: number } => {
+): VariantTokens => {
   // A measured median can be fractional per turn; a variant makes whole calls.
   const modelCalls = Math.ceil(assumptions.modelCallsPerTurn * userTurns);
 
@@ -881,9 +905,9 @@ export const estimateCost = (
       maxBatchCost: config.budget.maxBatchCost,
       withinBatchBudget: total <= config.budget.maxBatchCost,
       maxVariantCost: config.budget.maxVariantCost,
-      variantsOverVariantBudget: variants
-        .filter(variant => variant.cost > config.budget.maxVariantCost)
-        .map(variant => variant.rowId),
+      variantsOverVariantBudget: variants.flatMap(variant =>
+        variant.cost > config.budget.maxVariantCost ? [variant.rowId] : []
+      ),
       examplesCeiling: config.budget.maxBatchCost,
       cycleEstimate: total + config.budget.maxBatchCost,
       cycleCeiling: JOBS_PER_CYCLE * config.budget.maxBatchCost,
@@ -924,6 +948,12 @@ export const cycleProblems = (estimate: CostEstimate): ReadonlyArray<string> => 
   return problems;
 };
 
+const variantStatus = (variant: PlannedVariant): string => {
+  if (variant.model === null) return 'no-model';
+
+  return variant.blocked === null ? 'ok' : 'blocked:' + variant.blocked.reason;
+};
+
 /** One planned variant as a text line: its status, the row ID a rerun needs, and its cost. */
 const variantLine = (
   variant: PlannedVariant,
@@ -931,15 +961,10 @@ const variantLine = (
   priced: ReadonlyMap<string, number>,
   unpriced: ReadonlySet<string>
 ): string => {
-  const status =
-    variant.model === null
-      ? 'no-model'
-      : variant.blocked === null
-        ? 'ok'
-        : 'blocked:' + variant.blocked.reason;
+  const status = variantStatus(variant);
   const amount = priced.get(variant.rowId);
-  const cost =
-    amount !== undefined ? money(currency, amount) : unpriced.has(variant.rowId) ? 'unpriced' : '-';
+  const unpricedCost = unpriced.has(variant.rowId) ? 'unpriced' : '-';
+  const cost = amount !== undefined ? money(currency, amount) : unpricedCost;
 
   return '    ' + status.padEnd(8) + ' ' + variant.rowId + '  ' + cost;
 };

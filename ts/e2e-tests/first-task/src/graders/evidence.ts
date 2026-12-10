@@ -627,6 +627,8 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
       entries === null
         ? event.outcome === 'executed'
         : entry !== undefined && responseSucceeded(entry);
+    // An unsplit batch payload belongs to the first call only.
+    const firstPayload = position === 0 ? payload : undefined;
 
     return {
       ...base,
@@ -645,7 +647,7 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
             host: null,
           }),
       troubled: !successful,
-      payload: entries === null ? (position === 0 ? payload : undefined) : entry?.response,
+      payload: entries === null ? firstPayload : entry?.response,
     };
   });
 };

@@ -41,8 +41,13 @@ export type FindingRule =
 /** The planted-fault tests of the graders: what decides finding 11. */
 export const MUTATION_TESTS = 'test/grader-mutation.test.ts';
 
+/** Finding rules keyed by the title of the map entry each one decides. */
+export interface FindingRules {
+  readonly [title: string]: FindingRule;
+}
+
 /** The rule for each runnable entry of the map, by the entry's title. */
-export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
+export const FINDING_RULES: FindingRules = {
   'An app with several toolkit variants gets one of them, with no mention of the others': {
     kind: 'checks',
     checks: ['allowed-toolkit'],

@@ -420,14 +420,16 @@ export const replayVariant = (
             .map(turn => `turn ${turn.turn} (${failedCheckIds(turn).join(', ')})`)
             .join('; ')}`
         : undefined;
-    const status: Row['status'] =
-      mismatch !== null
-        ? 'failed'
-        : drift !== null
-          ? 'stale'
-          : diverged !== null
-            ? 'failed'
-            : outcome.status;
+
+    const replayedStatus = (): Row['status'] => {
+      if (mismatch !== null) return 'failed';
+
+      if (drift !== null) return 'stale';
+
+      return diverged !== null ? 'failed' : outcome.status;
+    };
+
+    const status = replayedStatus();
     const statusDetail = mismatch ?? drift ?? diverged ?? reproducedFailure ?? outcome.statusDetail;
     const traceRef = input.writeTrace
       ? yield* writeTraceFile({

@@ -166,8 +166,11 @@ export const resolveAgainst = (
   const nearest = advertised
     ? []
     : catalog
-        .map(id => ({ id, score: resemblance(wanted, id) }))
-        .filter(candidate => candidate.score >= MIN_RESEMBLANCE)
+        .flatMap(id => {
+          const score = resemblance(wanted, id);
+
+          return score >= MIN_RESEMBLANCE ? [{ id, score }] : [];
+        })
         .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
         .slice(0, NEAREST_LIMIT)
         .map(candidate => candidate.id);

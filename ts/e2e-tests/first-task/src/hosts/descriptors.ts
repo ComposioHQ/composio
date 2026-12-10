@@ -692,7 +692,10 @@ const opencode = {
     'none in the host; the runner stops the stream once the cost each step_finish reports passes what is left of the variant ceiling, and bounds wall time and model calls per turn',
 } satisfies HostDescriptor;
 
-export const HOST_DESCRIPTORS: { readonly [Id in HostId]: HostDescriptor & { readonly id: Id } } = {
+/** One descriptor per host, each under its own host ID. */
+type HostDescriptorRegistry = { readonly [Id in HostId]: HostDescriptor & { readonly id: Id } };
+
+export const HOST_DESCRIPTORS: HostDescriptorRegistry = {
   claude,
   codex,
   agy,

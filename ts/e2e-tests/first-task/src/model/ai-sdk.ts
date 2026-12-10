@@ -43,23 +43,27 @@ export interface AiSdkConversationParams {
   readonly policy: TransportPolicy;
 }
 
-const STOP_MAP: Readonly<Record<string, StopReason>> = {
-  stop: 'end',
-  'tool-calls': 'tool_use',
-  length: 'max_tokens',
-};
+const STOP_MAP = new Map<string, StopReason>([
+  ['stop', 'end'],
+  ['tool-calls', 'tool_use'],
+  ['length', 'max_tokens'],
+]);
 
 const isJsonObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const urlOf = (input: URL | Request): string =>
+  input instanceof URL ? input.toString() : input.url;
 
 /** Bridges standard `fetch` calls from Vercel AI SDK onto Effect's `HttpClient`. */
 const effectFetch = (
   httpClient: HttpClient.HttpClient,
   onBody?: (body: unknown) => void
 ): typeof fetch =>
+  // SAFETY: AI SDK only calls the function itself; `typeof fetch` also declares runtime extras
+  // such as Bun's `fetch.preconnect`, which this bridge does not provide and the SDK never uses.
   (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const url =
-      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url = typeof input === 'string' ? input : urlOf(input);
     const method = (
       init?.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
@@ -86,9 +90,7 @@ const effectFetch = (
       );
     }
 
-    const request = HttpClientRequest.make(
-      (HttpMethod.isHttpMethod(method) ? method : 'POST') as HttpMethod.HttpMethod
-    )(url, {
+    const request = HttpClientRequest.make(HttpMethod.isHttpMethod(method) ? method : 'POST')(url, {
       headers,
       ...(body !== undefined && { body }),
     });
@@ -142,7 +144,7 @@ const effectFetch = (
 
     return new Response(response.body, {
       status: response.status,
-      headers: response.headers as Record<string, string>,
+      headers: response.headers,
     });
   }) as typeof fetch;
 
@@ -188,6 +190,8 @@ const toAiSdkTools = (tools: ReadonlyArray<ToolDefinition>): ToolSet =>
       definition.name,
       tool({
         description: definition.description,
+        // SAFETY: `ToolDefinition.inputSchema` holds a JSON Schema document (see its docs in
+        // core/trace.ts); `JsonObject` is only the looser shape it is stored as.
         inputSchema: jsonSchema(definition.inputSchema as Parameters<typeof jsonSchema>[0]),
       }),
     ])
@@ -340,7 +344,7 @@ export const openAiSdkConversation = (
             name: call.toolName,
             arguments: isJsonObject(call.input) ? call.input : {},
           })),
-          stop: STOP_MAP[result.finishReason] ?? 'other',
+          stop: STOP_MAP.get(result.finishReason) ?? 'other',
           observedModelId:
             observedModelIdOf(lastRawBody) || observedModelIdOf(result.response.body),
           usage: {

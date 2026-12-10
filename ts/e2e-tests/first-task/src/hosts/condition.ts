@@ -23,8 +23,30 @@ export const CONDITION_ARTIFACTS = {
 
 export type PluginLoaded = 'true' | 'false' | 'unknown' | 'not-applicable';
 
-export const pluginLoadedOf = (pluginId: string | null, loaded: boolean | null): PluginLoaded =>
-  pluginId === null ? 'not-applicable' : loaded === null ? 'unknown' : `${loaded}`;
+export const pluginLoadedOf = (pluginId: string | null, loaded: boolean | null): PluginLoaded => {
+  if (pluginId === null) return 'not-applicable';
+
+  return loaded === null ? 'unknown' : `${loaded}`;
+};
+
+/** Why a session's reported plugin state does not establish the condition its row is filed under. */
+const conditionMismatch = (
+  condition: HostCondition,
+  pluginLoaded: PluginLoaded,
+  plugin: string
+): string => {
+  if (pluginLoaded === 'unknown') {
+    return `the ${condition} condition could not be confirmed: the session did not report whether ${plugin} was loaded`;
+  }
+
+  if (pluginLoaded === 'not-applicable') {
+    return `the ${condition} condition needs a plugin and this host has none configured`;
+  }
+
+  return `the variant is filed under ${condition} and the session reported ${plugin} as ${
+    pluginLoaded === 'true' ? 'loaded' : 'not loaded'
+  }`;
+};
 
 const Differences = Schema.fromJsonString(Schema.Array(Schema.String));
 
@@ -71,15 +93,7 @@ export const conditionStateOf = (
   const source = read('pluginLoadedSource') ?? 'not reported by host';
   const established = pluginLoaded === EXPECTED[condition];
   const plugin = pluginId ?? 'the Composio plugin';
-  const detail = established
-    ? ''
-    : pluginLoaded === 'unknown'
-      ? `the ${condition} condition could not be confirmed: the session did not report whether ${plugin} was loaded`
-      : pluginLoaded === 'not-applicable'
-        ? `the ${condition} condition needs a plugin and this host has none configured`
-        : `the variant is filed under ${condition} and the session reported ${plugin} as ${
-            pluginLoaded === 'true' ? 'loaded' : 'not loaded'
-          }`;
+  const detail = established ? '' : conditionMismatch(condition, pluginLoaded, plugin);
   const evidence = [
     `${CONDITION_ARTIFACTS.pluginLoaded}=${pluginLoaded} (${source})`,
     ...[
