@@ -56,6 +56,7 @@ const isKnownWebURL = (webURL: string) =>
  */
 const storedWebURL = (login: StoredBackend): Option.Option<string> => {
   const own = knownWebURLFor(login.baseURL);
+
   return Option.map(login.webURL, webURL =>
     own !== undefined &&
     isKnownWebURL(webURL) &&
@@ -81,6 +82,7 @@ export const withoutTrailingSlashes = (url: string) => url.replace(/\/+$/u, '');
  */
 export const knownWebURLFor = (baseURL: string): string | undefined => {
   const base = withoutTrailingSlashes(baseURL).toLowerCase();
+
   return KNOWN_BACKENDS.find(known => withoutTrailingSlashes(known.baseURL) === base)?.webURL;
 };
 

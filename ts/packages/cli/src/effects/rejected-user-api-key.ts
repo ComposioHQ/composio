@@ -28,17 +28,24 @@ export const isUnauthorized = (value: unknown): boolean => findApiError(value)?.
 const shellWord = (value: string) =>
   /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 
+/** The variable that selects the backend at `base`, and the Dashboard it implies. */
+const backendSelection = (base: string): readonly [variable: string, impliedWebURL: string] => {
+  if (base === withoutTrailingSlashes(constants.DEFAULT_BASE_URL)) {
+    return ['', constants.DEFAULT_WEB_URL];
+  }
+
+  if (base === withoutTrailingSlashes(constants.STAGING_BASE_URL)) {
+    return ['COMPOSIO_ENVIRONMENT=staging ', constants.STAGING_WEB_URL];
+  }
+
+  return [
+    `COMPOSIO_BASE_URL=${shellWord(base)} `,
+    knownWebURLFor(base) ?? constants.DEFAULT_WEB_URL,
+  ];
+};
+
 const loginTargetPrefix = (baseURL: string, webURL: string) => {
-  const base = withoutTrailingSlashes(baseURL);
-  const [backendVar, impliedWebURL] =
-    base === withoutTrailingSlashes(constants.DEFAULT_BASE_URL)
-      ? ['', constants.DEFAULT_WEB_URL]
-      : base === withoutTrailingSlashes(constants.STAGING_BASE_URL)
-        ? ['COMPOSIO_ENVIRONMENT=staging ', constants.STAGING_WEB_URL]
-        : [
-            `COMPOSIO_BASE_URL=${shellWord(base)} `,
-            knownWebURLFor(base) ?? constants.DEFAULT_WEB_URL,
-          ];
+  const [backendVar, impliedWebURL] = backendSelection(withoutTrailingSlashes(baseURL));
   const web = withoutTrailingSlashes(webURL);
   const webVar =
     web === withoutTrailingSlashes(impliedWebURL) ? '' : `COMPOSIO_WEB_URL=${shellWord(web)} `;
