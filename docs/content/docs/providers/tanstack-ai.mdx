@@ -1,0 +1,364 @@
+---
+title: TanStack AI
+description: Run Composio tools from TanStack AI chat(), and pause the calls you choose until the user approves them.
+keywords:
+  [tanstack, tanstack ai, chat, provider, typescript, approval, interrupts, human in the loop]
+---
+
+{/* code-example: single-language-page reason="TanStack AI and @composio/tanstack-ai are TypeScript-only" */}
+
+{/* TODO: remove the `@errors: 2307` twoslash markers below once docs/package.json pins a published @composio/tanstack-ai. */}
+
+The TanStack AI provider wraps each Composio tool as a [TanStack AI](https://tanstack.com/ai) server tool. Pass `session.tools()` to `chat()`, and the model can search, connect, and run tools across %TOOLKIT_COUNT% apps. You can also pause the calls you choose until the user approves them.
+
+## Usage
+
+<Steps>
+<Step>
+**Install**
+
+```bash
+npm install @composio/core @composio/tanstack-ai @tanstack/ai @tanstack/ai-openai
+```
+
+`@composio/tanstack-ai` needs Node.js 22.22.3 or newer and `@tanstack/ai` 1.11 or later. The package is ESM-only, so use `import` instead of CommonJS `require()`.
+
+This guide uses the OpenAI adapter as an example. Any TanStack AI text adapter works.
+
+</Step>
+
+<Step>
+**Configure API keys**
+
+<Callout type="info">
+  Set `COMPOSIO_API_KEY` with your API key from
+  [Settings](https://dashboard.composio.dev/~/project/settings/api-keys?utm_source=docs&utm_medium=content&utm_campaign=docs-providers-tanstack-ai)
+  and `OPENAI_API_KEY` with your [OpenAI API key](https://platform.openai.com/api-keys).
+</Callout>
+
+```txt title=".env"
+COMPOSIO_API_KEY=xxxxxxxxx
+OPENAI_API_KEY=xxxxxxxxx
+```
+
+</Step>
+
+<Step>
+**Create a session and run**
+
+```typescript
+// @errors: 2307
+import { Composio } from '@composio/core';
+import { TanStackAIProvider } from '@composio/tanstack-ai';
+import { chat } from '@tanstack/ai';
+import { openaiText } from '@tanstack/ai-openai';
+
+const composio = new Composio({ provider: new TanStackAIProvider() });
+
+// Create a session for your user
+const session = await composio.create('user_123');
+const tools = await session.tools();
+
+const { text } = await chat({
+  adapter: openaiText('gpt-5.5'),
+  messages: [{ role: 'user', content: 'Star the repository composiohq/composio on GitHub' }],
+  threadId: 'thread_1',
+  tools,
+  stream: false,
+});
+
+console.log(text);
+```
+
+The model calls Composio tools through the session, and `text` holds its final answer. If GitHub isn't connected yet, the answer includes a link to connect it.
+
+In a real app:
+
+- To stream the run to a browser, leave `stream` unset and return `toServerSentEventsResponse(stream)` from a server route, as in [Forward the answer through your route](#forward-the-answer-through-your-route).
+- Keep `COMPOSIO_API_KEY` on the server, where the tools run.
+- For multi-turn chats, store `session.sessionId` and reuse the session with `composio.use(sessionId)` instead of creating one each turn.
+
+</Step>
+</Steps>
+
+## How tool calls run
+
+- Each tool is named after its tool slug, such as `GITHUB_STAR_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER`.
+- The tool's input schema reaches the model adapter as JSON Schema, including `$defs` and `$ref` pointers.
+- The provider validates the model's arguments against that schema, in place of the check `chat()` runs on plain JSON Schema tools. That check can reject valid arguments or rewrite them, for example `"5"` to `5`. Invalid arguments fail the call before anything reaches Composio.
+- Valid arguments run through Composio for the user or session that produced the tools. The Composio response becomes the tool result the model sees, and a failed call returns to the model as data instead of throwing.
+- Every tool is marked `replay: 'never'`. A host that recovers a run cut short by a crash doesn't run a Composio call a second time.
+
+## Require approval
+
+<Callout type="warn" title="Experimental">
+  Approvals are experimental, and their options can change between releases.
+</Callout>
+
+Pass `requireApproval` to pause a call until the user approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives. Wiring approval takes three parts:
+
+1. Choose which calls pause in the provider.
+2. Forward the answer from your route back to `chat()`.
+3. Show the pause in your UI and send the user's answer.
+
+### Choose which calls pause
+
+List the tool slugs that need approval:
+
+```typescript
+// @errors: 2307
+import { TanStackAIProvider } from '@composio/tanstack-ai';
+
+const provider = new TanStackAIProvider({
+  requireApproval: ['GMAIL_SEND_EMAIL', 'GITHUB_CREATE_AN_ISSUE'],
+});
+```
+
+With a slug list:
+
+- Slugs match case-insensitively.
+- The provider also checks the tools inside `COMPOSIO_MULTI_EXECUTE_TOOL`. A batch that holds a listed tool pauses as a whole. A batch with no listed tool runs without pausing.
+- `COMPOSIO_REMOTE_WORKBENCH`, `COMPOSIO_REMOTE_BASH_TOOL`, and `COMPOSIO_PROXY_EXECUTE` calls always pause, because they can reach any connected app.
+
+To decide per call, pass a predicate instead. The provider calls it once for each target in the call, and pauses the call when it returns `true` for any of them:
+
+```typescript
+// @errors: 2307
+import { TanStackAIProvider, type ToolCallTarget } from '@composio/tanstack-ai';
+
+const provider = new TanStackAIProvider({
+  requireApproval: (target: ToolCallTarget) =>
+    target.kind === 'opaque' || /_(SEND|DELETE)_/.test(target.slug),
+});
+```
+
+Each target has a `slug` and a `kind`. The `kind` is `tool` for a single tool, direct or inside a batch, and `opaque` for remote workbench, remote bash, and proxy execute calls.
+
+<Callout type="warn">
+  A predicate replaces the default protection. Remote workbench, remote bash, and proxy execute
+  calls pause only when your predicate returns `true` for them. A batch entry the provider can't
+  read always pauses, without calling the predicate.
+</Callout>
+
+A session can also ask for approval itself, when you create it with [approval settings](/docs/governance/approvals#choosing-which-tools-need-approval). The provider turns that request into the same pause, and answers the session after the user approves. A call that both `requireApproval` and the session protect pauses once.
+
+Session approval settings are enabled per project while approvals are experimental. In a project without them, creating a session with approval settings fails with a `400` error. `requireApproval` needs no project setting.
+
+### Forward the answer through your route
+
+The browser sends the user's answer with the next request. Your route must pass `parentRunId` and `resume` from that request to `chat()`:
+
+```typescript title="server/chat.ts"
+// @errors: 2307
+import { Composio } from '@composio/core';
+import { TanStackAIProvider } from '@composio/tanstack-ai';
+import { chat, chatParamsFromRequest, toServerSentEventsResponse } from '@tanstack/ai';
+import { openaiText } from '@tanstack/ai-openai';
+
+// Create the provider once per process, not per request
+const composio = new Composio({
+  provider: new TanStackAIProvider({ requireApproval: ['GMAIL_SEND_EMAIL'] }),
+});
+
+export async function POST(request: Request) {
+  const params = await chatParamsFromRequest(request);
+  // Use the signed-in user's ID
+  const session = await composio.create('user_123');
+
+  const stream = chat({
+    adapter: openaiText('gpt-5.5'),
+    messages: params.messages,
+    threadId: params.threadId,
+    runId: params.runId,
+    // An approval answer arrives as parentRunId and resume
+    parentRunId: params.parentRunId,
+    resume: params.resume,
+    tools: await session.tools(),
+  });
+
+  return toServerSentEventsResponse(stream);
+}
+```
+
+<Callout type="warn">
+  Send the full message history with the resumed request, including the tool result of every call
+  that already ran in the paused turn. If the model made several calls in one turn and only one
+  paused, a missing result makes TanStack AI run the other call a second time. `useChat` sends this
+  history for you. A route that builds `messages` itself must include those results.
+</Callout>
+
+When a call pauses, the run finishes with `outcome.type` set to `interrupt`. The interrupt's ID is `mcp_input_<toolCallId>` and its reason is `composio_approval`.
+
+Create the provider once per process. By default, each provider instance signs its pauses with a random key and remembers used approvals in memory, so the answer must reach the same instance. To serve one conversation from several processes, see [Run more than one server process](#run-more-than-one-server-process).
+
+`chatParamsFromRequest` throws a `400` `Response` for a malformed body. Return it yourself in frameworks that don't handle a thrown `Response`.
+
+### Answer the pause in the browser
+
+`readComposioApproval` from `@composio/tanstack-ai/client` reads a pause into a message, the calls it would run, and two answers. The entry point doesn't load `@composio/core`, so it stays small in a browser bundle.
+
+```tsx
+// @errors: 2307
+import { readComposioApproval } from '@composio/tanstack-ai/client';
+import { fetchServerSentEvents, useChat } from '@tanstack/ai-react';
+
+export function ApprovalPrompts() {
+  const { interrupts } = useChat({
+    connection: fetchServerSentEvents('/api/chat'),
+    threadId: 'thread_1',
+  });
+
+  return interrupts.map(interrupt => {
+    if (interrupt.kind !== 'generic') return null;
+    // undefined for interrupts that Composio didn't raise
+    const approval = readComposioApproval(interrupt);
+    if (!approval) return null;
+
+    return (
+      <div key={interrupt.id}>
+        <p>{approval.message}</p>
+        <pre>{JSON.stringify(approval.calls, null, 2)}</pre>
+        <button onClick={() => interrupt.resolveInterrupt(approval.approve())}>Approve</button>
+        <button onClick={() => interrupt.resolveInterrupt(approval.deny('The user declined'))}>
+          Deny
+        </button>
+      </div>
+    );
+  });
+}
+```
+
+`approve()` and `deny(reason)` return the payload for `resolveInterrupt`: `{ decision, ticket, reason? }`. The ticket is signed and bound to the thread, the call, and its arguments.
+
+- A denied call never runs. The model receives a tool result that says the call did not run, with your reason when you give one. Calling `interrupt.cancel()` has the same effect.
+- Each paused call takes one answer. An approved call runs at most once, and a call that was denied or cancelled doesn't run when an approval for it arrives later. A second answer returns a result that says the call was already answered.
+- If the call's arguments changed after the pause, or the answer arrives after the ticket expires, the call pauses again. `approval.notice` explains why. Tickets expire after 900 seconds by default. Set `approvals.ttlSeconds` to change that.
+- The ticket ties an answer to one call, not to a person. Serve answers from the same authenticated route as the chat, and check that the signed-in user owns the thread before you pass `resume` to `chat()`.
+- The ticket binds the arguments the model sent, which the user sees. Modifiers you set on the session still run after the approval, as they do for every call.
+
+### Run more than one server process
+
+When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.claim` backed by shared storage. Pass both together: a `secret` without a `claim` throws when you create the provider, because an in-memory claim in each process would let one approval run once per process.
+
+The claim function receives an ID for the paused call and the time to keep it until, in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
+
+```typescript
+// @errors: 2307
+declare const redis: {
+  set(key: string, value: string, options: { NX: true; PXAT: number }): Promise<string | null>;
+};
+// ---cut---
+import { TanStackAIProvider } from '@composio/tanstack-ai';
+
+const provider = new TanStackAIProvider({
+  requireApproval: ['GMAIL_SEND_EMAIL'],
+  approvals: {
+    // The same secret on every process that serves the conversation
+    secret: process.env.COMPOSIO_APPROVAL_SECRET,
+    // Shared storage: return true only the first time an ID is claimed
+    claim: async (id: string, expiresAt: number) =>
+      (await redis.set(`composio-approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+  },
+});
+```
+
+If a single process serves every request but you want a fixed `secret`, pass `claim: inMemoryClaim()`, exported from `@composio/tanstack-ai`.
+
+### Check the flow without a model
+
+`fakeText()` from `@tanstack/ai/testing` scripts the model's answers, so you can run a pause and its answer without a model API key. This script denies the call, so it never reaches GitHub and needs no connected account:
+
+```typescript
+// @errors: 2307
+import { Composio } from '@composio/core';
+import { TanStackAIProvider } from '@composio/tanstack-ai';
+import { readComposioApproval } from '@composio/tanstack-ai/client';
+import { chat, type ModelMessage } from '@tanstack/ai';
+import { fakeText } from '@tanstack/ai/testing';
+
+const STAR = 'GITHUB_STAR_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER';
+const composio = new Composio({
+  provider: new TanStackAIProvider({ requireApproval: [STAR] }),
+});
+const tools = await composio.tools.get('user_123', { tools: [STAR] });
+
+// A scripted model: it calls the tool, then answers in text
+const model = fakeText();
+const call = { id: 'call_1', name: STAR, input: { owner: 'composiohq', repo: 'composio' } };
+model.setResponses([{ toolCalls: [call] }, { text: 'OK, I left the repository unstarred.' }]);
+
+const question: ModelMessage = { role: 'user', content: 'Star composiohq/composio' };
+
+// First run: the listed call pauses before it reaches Composio
+const first = await chat({
+  adapter: model,
+  messages: [question],
+  threadId: 'thread_1',
+  tools,
+  stream: false,
+});
+const finished = first.chunks.filter(chunk => chunk.type === 'RUN_FINISHED').at(-1);
+if (finished?.type !== 'RUN_FINISHED' || finished.outcome?.type !== 'interrupt') {
+  throw new Error('Expected the run to pause');
+}
+const interrupt = finished.outcome.interrupts[0]!;
+const approval = readComposioApproval(interrupt);
+if (!approval) throw new Error('Expected a Composio approval');
+console.log(interrupt.id, approval.message);
+
+// Second run: send the answer, with the assistant message that made the call
+const second = await chat({
+  adapter: model,
+  messages: [
+    question,
+    {
+      role: 'assistant',
+      content: null,
+      toolCalls: [
+        {
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.input) },
+        },
+      ],
+    },
+  ],
+  threadId: 'thread_1',
+  tools,
+  stream: false,
+  parentRunId: finished.runId,
+  resume: [{ interruptId: interrupt.id, status: 'resolved', payload: approval.deny('Not today') }],
+});
+
+for (const chunk of second.chunks) {
+  if (chunk.type === 'TOOL_CALL_RESULT') console.log(chunk.content);
+}
+console.log(second.text);
+```
+
+The second run sends the assistant message that made the tool call, the first run's ID as `parentRunId`, and the answer in `resume`. This turn made only one call. When other calls in the paused turn already ran, add their `tool` result messages after the assistant message, or they run again. The [TanStack AI example](https://github.com/ComposioHQ/composio/tree/next/ts/examples/tanstack-ai) shows a turn with one paused call and one that ran.
+
+The script prints the pause, then the tool result and the model's reply:
+
+```txt
+mcp_input_call_1 Approve GITHUB_STAR_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER? It will run GITHUB_STAR_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER.
+{"data":{},"error":"The user denied this call: Not today. The call did not run. Do not retry it as it is.","successful":false}
+OK, I left the repository unstarred.
+```
+
+To cancel instead, send `{ interruptId, status: 'cancelled' }` in `resume`.
+
+## Next
+
+<Card
+  icon={<BookOpen />}
+  title="Approvals"
+  href="/docs/governance/approvals"
+  description="How sessions ask the user before a tool runs, and which tools need approval."
+/>
+<Card
+  icon={<BookOpen />}
+  title="What is a session?"
+  href="/docs/sessions"
+  description="How sessions scope users, tools, and auth, and how to reuse them across requests."
+/>
