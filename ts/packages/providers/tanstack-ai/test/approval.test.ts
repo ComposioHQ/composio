@@ -286,6 +286,40 @@ describe('answers that do not run the call', () => {
 
     expect(execute).toHaveBeenCalledOnce();
     expect(JSON.stringify(replay.chunks)).toContain('already answered');
+    expect(JSON.stringify(replay.chunks)).not.toContain('did not run');
+  });
+
+  it.each([
+    { name: 'denial', later: (pause: Approval) => pause.deny('Too late') },
+    { name: 'cancellation', later: () => 'cancel' as const },
+  ])("doesn't say an approved call never ran when a $name arrives later", async ({ later }) => {
+    const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+    const provider = new TanStackAIProvider(emailPolicy);
+    const paused = await runTurn({
+      provider,
+      tools: [multiExecute],
+      execute,
+      responses: [{ toolCalls: [batchCall] }],
+    });
+    const interrupt = paused.interrupts[0]!;
+    const approval = readComposioApproval(interrupt)!;
+    const resume = (answer: ComposioApprovalAnswer | 'cancel') =>
+      runTurn({
+        provider,
+        tools: [multiExecute],
+        execute,
+        responses: [{ text: 'Done.' }],
+        messages: [userMessage, assistantCalling([batchCall])],
+        parentRunId: paused.runId,
+        resume: { interruptId: interrupt.id, answer },
+      });
+
+    await resume(approval.approve());
+    const second = await resume(later(approval));
+
+    expect(execute).toHaveBeenCalledOnce();
+    expect(JSON.stringify(second.chunks)).toContain('already answered');
+    expect(JSON.stringify(second.chunks)).not.toContain('did not run');
   });
 
   it.each([

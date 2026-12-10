@@ -82,6 +82,13 @@ const notRun = (reason: string): ToolExecuteResponse => ({
   successful: false,
 });
 
+// An earlier answer may have run the call, so this result can't say it didn't.
+const alreadyAnswered = (): ToolExecuteResponse => ({
+  data: {},
+  error: 'This call was already answered, so this answer was not used.',
+  successful: false,
+});
+
 class UnsupportedInputRequest extends Error {}
 
 const approveAll = (
@@ -208,7 +215,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     switch (answer.kind) {
       case 'declined':
         // Record the denial, so a later approval of this call can't run it.
-        await this.tickets.answer(call);
+        if (!(await this.tickets.answer(call))) return alreadyAnswered();
         return notRun(
           answer.reason
             ? `The user denied this call: ${answer.reason.replace(/[.!?]+$/, '')}.`
@@ -241,9 +248,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
           );
         }
         if (ticket.status !== 'valid') return pause(NOTICES[ticket.status]);
-        if (!(await this.tickets.answer(call, ticket.expiresAt))) {
-          return notRun('This call was already answered, so this approval was not used.');
-        }
+        if (!(await this.tickets.answer(call, ticket.expiresAt))) return alreadyAnswered();
         return this.execute(
           executeTool,
           toolName,
