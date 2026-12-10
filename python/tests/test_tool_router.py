@@ -3930,6 +3930,17 @@ class TestSessionUpdateContract:
     def test_session_tracks_config_version(self, session):
         assert session.config_version == 7
 
+    def test_session_config_id_none_is_sent_as_null(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+
+        session.update(experimental={"session_config_id": None})
+
+        body = json.loads(requests[-1].content)
+        assert body["experimental"] == {"session_config_id": None}
+
     @pytest.mark.parametrize(
         ("proxy_execute", "expected"),
         [
