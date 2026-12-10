@@ -4,10 +4,10 @@
   "jsPlugins": [
     { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
     { "name": "stylistic", "specifier": "@stylistic/eslint-plugin" },
-    { "name": "anti-slop", "specifier": "./tools/oxlint/vendor/anti-slop/index.ts" },
+    { "name": "anti-slop", "specifier": "oxlint-plugin-anti-slop" },
     {
       "name": "anti-slop-effect",
-      "specifier": "./tools/oxlint/vendor/anti-slop/effect/index.ts"
+      "specifier": "./node_modules/oxlint-plugin-anti-slop/src/effect/index.ts"
     }
   ],
   "categories": {

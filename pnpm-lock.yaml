@@ -45,6 +45,9 @@ catalogs:
     '@modelcontextprotocol/sdk':
       specifier: ^1.32.2
       version: 1.32.2
+    '@oxlint/plugins':
+      specifier: 1.96.0
+      version: 1.96.0
     '@types/bun':
       specifier: ^1.4.5
       version: 1.4.5
@@ -116,6 +119,7 @@ catalogs:
       version: 4.1.12
 
 overrides:
+  oxlint-plugin-anti-slop>@oxlint/plugins: 1.96.0
   cross-spawn@>=7.0.0 <7.1.2: '>=7.1.2 <8'
   ws@>=8.0.0 <8.23.0: '>=8.23.0 <9'
   uuid@>=9.0.0 <11.1.1: '>=11.1.1 <12'
@@ -209,7 +213,7 @@ importers:
         specifier: ^3.1.1
         version: 3.1.1
       '@oxlint/plugins':
-        specifier: 1.96.0
+        specifier: 'catalog:'
         version: 1.96.0
       '@stylistic/eslint-plugin':
         specifier: 6.0.1
@@ -253,6 +257,9 @@ importers:
       oxlint:
         specifier: 1.96.0
         version: 1.96.0(oxlint-tsgolint@7.0.2009)
+      oxlint-plugin-anti-slop:
+        specifier: github:dmmulroy/anti-slop#63dbb09f73438e550a6991dc6d778f979ffbf183
+        version: https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183
       oxlint-plugin-eslint:
         specifier: 1.96.0
         version: 1.96.0
@@ -7134,6 +7141,10 @@ packages:
     resolution: {integrity: sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==}
     engines: {node: '>=22'}
 
+  oxlint-plugin-anti-slop@https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183:
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183}
+    version: 0.1.2
+
   oxlint-plugin-eslint@1.96.0:
     resolution: {integrity: sha512-jonf/kI04NlzJdcV01WZmXlJG0kx4TkBDqOZbonv8hdf4J+ZrY9J19f4VcCqjnkvlbteuvZzNwwBL/Lx/3OOIg==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -13246,6 +13257,10 @@ snapshots:
       log-symbols: 7.0.1
       stdin-discarder: 0.3.2
       string-width: 8.3.0
+
+  oxlint-plugin-anti-slop@https://codeload.github.com/dmmulroy/anti-slop/tar.gz/63dbb09f73438e550a6991dc6d778f979ffbf183:
+    dependencies:
+      '@oxlint/plugins': 1.96.0
 
   oxlint-plugin-eslint@1.96.0: {}
 

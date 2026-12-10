@@ -204,8 +204,12 @@ it safe. The CLI also checks Effect-specific branching and tagged errors.
 See the [TypeScript readability rules](.oxlintrc.readability.json) and the
 [plugins repository change](https://github.com/ComposioHQ/plugins/pull/6).
 
+Bun loads the TypeScript rule sources from the [pinned anti-slop Git dependency](https://github.com/dmmulroy/anti-slop/tree/63dbb09f73438e550a6991dc6d778f979ffbf183).
+The package exports its general plugin. The readability config loads the Effect
+plugin from its source path at the same revision.
+
 To fix spacing, run
-`pnpm exec oxlint -c .oxlintrc.readability.json --fix path/to/file.ts`,
+`bun run --bun oxlint -c .oxlintrc.readability.json --fix path/to/file.ts`,
 then `pnpm exec prettier --write path/to/file.ts`. Review the diff before
 staging it.
 
