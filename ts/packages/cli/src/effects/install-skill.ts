@@ -10,16 +10,17 @@ import {
   MAX_SKILL_ZIP_BYTES,
   readInstalledSkillMetadata,
   resolveSkillBundleSource,
-  resolveSkillManifestUrl,
+  resolveSkillManifestSource,
   resolveSkillVariantOverride,
   selectSkillVariant,
   SKILL_METADATA_FILENAME,
   SKILL_ZIP_DOWNLOAD_TIMEOUT,
   type InstalledSkillMetadata,
   type SelectedSkillVariant,
+  type SkillManifestSource,
 } from 'src/services/skill-manifest';
 import { TerminalUI } from 'src/services/terminal-ui';
-import { APP_CONFIG, GITHUB_CONFIG, type GitHubConfig } from 'src/config';
+import { GITHUB_CONFIG, type GitHubConfig } from 'src/config';
 import { APP_VERSION, type CliReleaseChannel } from 'src/constants';
 import { resolveRunningCliReleaseTag } from 'src/services/run-companion-modules';
 import {
@@ -357,7 +358,7 @@ const removeLegacyManagedSkillForTarget = ({
     }
   }).pipe(Effect.catchCause(() => Effect.void));
 
-const downloadBoundedZip = (httpClient: HttpClient.HttpClient, url: string) =>
+const downloadBoundedZip = (httpClient: HttpClient.HttpClient, url: URL) =>
   httpClient.get(url).pipe(
     Effect.flatMap(response =>
       response.status >= 200 && response.status < 300
@@ -375,26 +376,22 @@ const downloadBoundedZip = (httpClient: HttpClient.HttpClient, url: string) =>
     Effect.orElseSucceed(() => Option.none<Uint8Array>())
   );
 
-type ResolvedManifestSkill = SelectedSkillVariant & { readonly publishedManifestUrl?: string };
-
 const resolveManifestSkill = ({
   bucketKey,
   httpClient,
-  isExplicitManifestOverride,
-  manifestUrl,
+  source,
   overrideVariant,
   stickyVariant,
 }: {
   readonly bucketKey: string;
   readonly httpClient: HttpClient.HttpClient;
-  readonly isExplicitManifestOverride: boolean;
-  readonly manifestUrl: string;
-  readonly overrideVariant?: string;
-  readonly stickyVariant?: string;
+  readonly source: SkillManifestSource;
+  readonly overrideVariant: Option.Option<string>;
+  readonly stickyVariant: Option.Option<string>;
 }) =>
   Effect.gen(function* () {
-    const manifest = yield* fetchSkillManifest(httpClient, manifestUrl);
-    if (Option.isNone(manifest)) return Option.none<ResolvedManifestSkill>();
+    const manifest = yield* fetchSkillManifest(httpClient, source.url);
+    if (Option.isNone(manifest)) return Option.none<SelectedSkillVariant>();
 
     const selected = yield* selectSkillVariant({
       manifest: manifest.value,
@@ -402,37 +399,30 @@ const resolveManifestSkill = ({
       overrideVariant,
       stickyVariant,
     });
-    if (Option.isNone(selected)) return selected;
-
-    const { url, sha256 } = selected.value;
-    const digest = readSha256(sha256);
-    const source = resolveSkillBundleSource(url, manifestUrl, isExplicitManifestOverride);
-    if (!digest || !source) {
-      return Option.none<ResolvedManifestSkill>();
-    }
-    return Option.some({ ...selected.value, ...source, sha256: digest });
+    return Option.map(resolveSkillBundleSource(selected.url, source), bundleSource => ({
+      ...selected,
+      source: bundleSource,
+    }));
   });
 
 type ManifestSkillBundle = {
+  readonly kind: 'manifest';
   readonly zipData: Uint8Array;
   readonly selected: SelectedSkillVariant;
 };
 
-const downloadManifestSkill = (
-  httpClient: HttpClient.HttpClient,
-  selected: ResolvedManifestSkill
-) =>
+const downloadManifestSkill = (httpClient: HttpClient.HttpClient, selected: SelectedSkillVariant) =>
   Effect.gen(function* () {
-    if (selected.publishedManifestUrl !== undefined) {
-      // The live manifest chooses a variant. The release it points to must vouch for the bundle.
-      const published = yield* fetchSkillManifest(httpClient, selected.publishedManifestUrl);
+    if (selected.source.kind === 'official') {
+      // The live manifest chooses the variant. The published release confirms the bundle.
+      const published = yield* fetchSkillManifest(httpClient, selected.source.publishedManifestUrl);
       const matches = Option.exists(published, manifest => {
-        if (!Object.hasOwn(manifest.variants, selected.variant)) return false;
-        const variant = manifest.variants[selected.variant]!;
+        const variant = manifest.variants.get(selected.variant);
         return (
+          variant !== undefined &&
           variant.version === selected.version &&
-          variant.url === selected.url &&
-          readSha256(variant.sha256) === selected.sha256
+          variant.url.href === selected.url.href &&
+          variant.sha256 === selected.sha256
         );
       });
       if (!matches) return Option.none<ManifestSkillBundle>();
@@ -450,7 +440,7 @@ const downloadManifestSkill = (
       Effect.orElseSucceed(() => false)
     );
     if (!verified) return Option.none<ManifestSkillBundle>();
-    return Option.some({ zipData: zipData.value, selected });
+    return Option.some<ManifestSkillBundle>({ kind: 'manifest', zipData: zipData.value, selected });
   });
 
 /**
@@ -533,29 +523,28 @@ const replaceManifestSkill = ({
     );
 
     yield* assertManagedOrAbsent({ agentSkillDir, fs, path, targetSkillPath });
-    const backup = (yield* fs.exists(agentSkillDir))
-      ? path.join(directory, `.composio-skill-backup-${crypto.randomUUID()}`)
-      : undefined;
-    if (backup !== undefined) yield* fs.rename(agentSkillDir, backup);
+    if (!(yield* fs.exists(agentSkillDir))) {
+      yield* fs.rename(staged, agentSkillDir);
+      return;
+    }
 
+    const backup = path.join(directory, `.composio-skill-backup-${crypto.randomUUID()}`);
+    yield* fs.rename(agentSkillDir, backup);
     yield* fs.rename(staged, agentSkillDir).pipe(
       Effect.tapError(installError =>
-        backup === undefined
-          ? Effect.void
-          : fs.rename(backup, agentSkillDir).pipe(
-              Effect.mapError(
-                restoreError =>
-                  new SkillInstallError({
-                    cause: { installError, restoreError },
-                    message: `Could not restore the previous skill. Its backup is at ${backup}.`,
-                    phase: 'extract',
-                  })
-              )
-            )
+        fs.rename(backup, agentSkillDir).pipe(
+          Effect.mapError(
+            restoreError =>
+              new SkillInstallError({
+                cause: { installError, restoreError },
+                message: `Could not restore the previous skill. Its backup is at ${backup}.`,
+                phase: 'extract',
+              })
+          )
+        )
       )
     );
-    if (backup !== undefined)
-      yield* fs.remove(backup, { recursive: true, force: true }).pipe(Effect.ignore);
+    yield* fs.remove(backup, { recursive: true, force: true }).pipe(Effect.ignore);
   }).pipe(Effect.scoped);
 
 interface SkillInstallOptions {
@@ -577,7 +566,14 @@ interface SkillInstallOptions {
  *
  * Returns whether the install changed the skill.
  */
-export const installSkill = (options?: SkillInstallOptions) =>
+export const installSkill = ({
+  releaseTag,
+  channel,
+  target = 'claude',
+  skillName: requestedName,
+  silent = false,
+  manifestOnly = false,
+}: SkillInstallOptions = {}) =>
   Effect.gen(function* () {
     const os = yield* NodeOs;
     const ui = yield* TerminalUI;
@@ -585,28 +581,23 @@ export const installSkill = (options?: SkillInstallOptions) =>
     const path = yield* Path.Path;
     const httpClient = yield* HttpClient.HttpClient;
     const githubConfig = yield* GITHUB_CONFIG;
-    const explicitManifestUrl = yield* Effect.orDie(APP_CONFIG.SKILL_MANIFEST_URL);
     const home = os.homedir;
-    const target = options?.target ?? 'claude';
-
-    const canUseManifest =
-      options?.releaseTag === undefined &&
-      githubConfig.tag === undefined &&
-      (explicitManifestUrl !== undefined || isOfficialReleaseSource(githubConfig));
-
+    const manifestSource = yield* resolveSkillManifestSource;
     const existingManifestMeta = yield* readInstalledSkillMetadata;
-    const selected = canUseManifest
-      ? yield* resolveManifestSkill({
-          bucketKey: Option.getOrElse(yield* readInstallId, () => home),
-          httpClient,
-          isExplicitManifestOverride: explicitManifestUrl !== undefined,
-          manifestUrl: yield* resolveSkillManifestUrl,
-          overrideVariant: yield* resolveSkillVariantOverride,
-          stickyVariant: Option.map(existingManifestMeta, meta => meta.variant).pipe(
-            Option.getOrUndefined
-          ),
-        })
-      : Option.none<ResolvedManifestSkill>();
+
+    const selected =
+      releaseTag === undefined &&
+      githubConfig.tag === undefined &&
+      Option.isSome(manifestSource) &&
+      (manifestSource.value.kind === 'override' || isOfficialReleaseSource(githubConfig))
+        ? yield* resolveManifestSkill({
+            bucketKey: Option.getOrElse(yield* readInstallId, () => home),
+            httpClient,
+            source: manifestSource.value,
+            overrideVariant: yield* resolveSkillVariantOverride,
+            stickyVariant: Option.map(existingManifestMeta, meta => meta.variant),
+          })
+        : Option.none<SelectedSkillVariant>();
 
     const managedCanonical = path.join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
     const managedTarget = resolveTargetSkillPath({
@@ -616,7 +607,7 @@ export const installSkill = (options?: SkillInstallOptions) =>
       target,
     });
     const linkedManifestMeta =
-      !options?.skillName && (yield* isSymlinkTo(fs, path, managedTarget, managedCanonical))
+      !requestedName && (yield* isSymlinkTo(fs, path, managedTarget, managedCanonical))
         ? existingManifestMeta
         : Option.none<InstalledSkillMetadata>();
     if (
@@ -626,7 +617,7 @@ export const installSkill = (options?: SkillInstallOptions) =>
         entry =>
           entry.version === linkedManifestMeta.value.version &&
           entry.variant === linkedManifestMeta.value.variant &&
-          entry.sha256 === readSha256(linkedManifestMeta.value.sha256)
+          entry.sha256 === linkedManifestMeta.value.sha256
       ) &&
       (yield* fs.lstat(managedCanonical).pipe(
         Effect.map(info => info.type === 'Directory'),
@@ -643,52 +634,47 @@ export const installSkill = (options?: SkillInstallOptions) =>
     const manifestBundle = Option.isSome(selected)
       ? yield* downloadManifestSkill(httpClient, selected.value)
       : Option.none<ManifestSkillBundle>();
-    const isManifestInstall = Option.isSome(manifestBundle);
-
-    // Refreshes keep the installed skill when the manifest or bundle is unavailable.
-    // Other callers also preserve an active manifest skill instead of adding a competing legacy copy.
-    if (!isManifestInstall && (options?.manifestOnly || Option.isSome(linkedManifestMeta))) {
+    // Preserve an active managed skill when an update is unavailable.
+    if (Option.isNone(manifestBundle) && (manifestOnly || Option.isSome(linkedManifestMeta))) {
       return false;
     }
 
-    const skillName = options?.skillName
-      ? resolveInstalledSkillName(options.skillName)
-      : isManifestInstall
+    const bundle = yield* Option.match(manifestBundle, {
+      onSome: Effect.succeed,
+      onNone: () =>
+        Effect.gen(function* () {
+          const tag = yield* resolveSkillReleaseTag({
+            channel,
+            githubConfig,
+            httpClient,
+            installedReleaseTag: yield* resolveRunningCliReleaseTag(process.execPath, APP_VERSION),
+            releaseTag,
+          });
+          const directDownload = isOfficialReleaseSource(githubConfig)
+            ? yield* downloadOfficialSkill({ githubConfig, httpClient, tag })
+            : Option.none<Uint8Array>();
+          const zipData = yield* Option.match(directDownload, {
+            onSome: Effect.succeed,
+            onNone: () => downloadSkillFromReleaseApi({ githubConfig, httpClient, tag }),
+          });
+          return { kind: 'legacy' as const, zipData, tag };
+        }),
+    });
+
+    const skillName = requestedName
+      ? resolveInstalledSkillName(requestedName)
+      : bundle.kind === 'manifest'
         ? MANAGED_SKILL_NAME
         : SKILL_NAME;
-
     const agentSkillDir = path.join(home, '.agents', 'skills', skillName);
     const targetSkillPath = resolveTargetSkillPath({ home, path, skillName, target });
-
-    let zipData: Uint8Array;
-    let legacyTag: string | undefined;
-
-    if (Option.isSome(manifestBundle)) {
-      zipData = manifestBundle.value.zipData;
-    } else {
-      legacyTag = yield* resolveSkillReleaseTag({
-        channel: options?.channel,
-        githubConfig,
-        httpClient,
-        installedReleaseTag: yield* resolveRunningCliReleaseTag(process.execPath, APP_VERSION),
-        releaseTag: options?.releaseTag,
-      });
-
-      const directDownload = isOfficialReleaseSource(githubConfig)
-        ? yield* downloadOfficialSkill({ githubConfig, httpClient, tag: legacyTag })
-        : Option.none<Uint8Array>();
-      zipData = yield* Option.match(directDownload, {
-        onSome: Effect.succeed,
-        onNone: () => downloadSkillFromReleaseApi({ githubConfig, httpClient, tag: legacyTag! }),
-      });
-    }
 
     // Extract to a unique temp dir so concurrent installs never clobber each other.
     const tmpDir = yield* fs.makeTempDirectory({ prefix: 'composio-skill-install-' });
 
     yield* Effect.gen(function* () {
       const zipPath = path.join(tmpDir, SKILL_ASSET_NAME);
-      yield* fs.writeFile(zipPath, zipData);
+      yield* fs.writeFile(zipPath, bundle.zipData);
 
       yield* Effect.tryPromise({
         try: () => extractZipSafely(zipPath, tmpDir),
@@ -700,14 +686,11 @@ export const installSkill = (options?: SkillInstallOptions) =>
           }),
       });
 
-      const manifestDir = path.join(tmpDir, MANAGED_SKILL_NAME);
-      const legacyDir = path.join(tmpDir, SKILL_NAME);
-      const extractedDir = (yield* fs.exists(manifestDir))
-        ? manifestDir
-        : (yield* fs.exists(legacyDir))
-          ? legacyDir
-          : undefined;
-      if (!extractedDir) {
+      const extractedDir = yield* Effect.findFirst(
+        [path.join(tmpDir, MANAGED_SKILL_NAME), path.join(tmpDir, SKILL_NAME)],
+        directory => fs.exists(directory)
+      );
+      if (Option.isNone(extractedDir)) {
         return yield* Effect.fail(
           new SkillInstallError({
             message: 'Extracted skill directory not found',
@@ -715,39 +698,39 @@ export const installSkill = (options?: SkillInstallOptions) =>
           })
         );
       }
-
-      const installedAt = DateTime.formatIso(yield* DateTime.now);
+      const sourceDirectory = extractedDir.value;
 
       yield* Effect.gen(function* () {
-        if (Option.isSome(manifestBundle)) {
+        if (bundle.kind === 'manifest') {
           yield* replaceManifestSkill({
             fs,
             path,
-            extractedDir,
+            extractedDir: sourceDirectory,
             agentSkillDir,
             targetSkillPath,
             metadata: {
-              version: manifestBundle.value.selected.version,
-              variant: manifestBundle.value.selected.variant,
-              sha256: manifestBundle.value.selected.sha256,
-              installedAt,
+              version: bundle.selected.version,
+              variant: bundle.selected.variant,
+              sha256: bundle.selected.sha256,
+              installedAt: DateTime.formatIso(yield* DateTime.now),
             },
           });
         } else {
           yield* fs.remove(agentSkillDir, { recursive: true, force: true });
           yield* fs.makeDirectory(path.dirname(agentSkillDir), { recursive: true });
-          yield* fs.copy(extractedDir, agentSkillDir, { overwrite: true });
-          if (legacyTag !== undefined) {
-            yield* fs.writeFileString(
-              path.join(agentSkillDir, SKILL_RELEASE_TAG_FILENAME),
-              `${legacyTag}\n`
-            );
-          }
+          yield* fs.copy(sourceDirectory, agentSkillDir, { overwrite: true });
+          yield* fs.writeFileString(
+            path.join(agentSkillDir, SKILL_RELEASE_TAG_FILENAME),
+            `${bundle.tag}\n`
+          );
         }
 
-        if (!isManifestInstall || !(yield* isSymlinkTo(fs, path, targetSkillPath, agentSkillDir))) {
+        if (
+          bundle.kind === 'legacy' ||
+          !(yield* isSymlinkTo(fs, path, targetSkillPath, agentSkillDir))
+        ) {
           yield* fs.makeDirectory(path.dirname(targetSkillPath), { recursive: true });
-          if (!isManifestInstall)
+          if (bundle.kind === 'legacy')
             yield* fs.remove(targetSkillPath, { recursive: true, force: true });
           yield* os.platform === 'win32'
             ? Effect.tryPromise({
@@ -765,7 +748,7 @@ export const installSkill = (options?: SkillInstallOptions) =>
               );
         }
 
-        if (isManifestInstall && skillName === MANAGED_SKILL_NAME) {
+        if (bundle.kind === 'manifest' && skillName === MANAGED_SKILL_NAME) {
           yield* removeLegacyManagedSkillForTarget({ fs, home, path, target });
         }
       }).pipe(Effect.uninterruptible);
@@ -773,7 +756,7 @@ export const installSkill = (options?: SkillInstallOptions) =>
       Effect.ensuring(fs.remove(tmpDir, { recursive: true, force: true }).pipe(Effect.orDie))
     );
 
-    if (!options?.silent) {
+    if (!silent) {
       yield* ui.log.success(`Installed ${skillName} skill for ${resolveTargetLabel(target)}`);
     }
     return true;
@@ -782,14 +765,14 @@ export const installSkill = (options?: SkillInstallOptions) =>
 /**
  * Wrapped version that catches all errors and logs a warning instead of failing.
  */
-export const installSkillSafe = (options?: SkillInstallOptions) =>
+export const installSkillSafe = (options: SkillInstallOptions = {}) =>
   installSkill(options).pipe(
     Effect.sandbox,
     Effect.catch(cause =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
         yield* Effect.logDebug('Skill install failed:', cause);
-        const targetLabel = resolveTargetLabel(options?.target ?? 'claude');
+        const targetLabel = resolveTargetLabel(options.target ?? 'claude');
         yield* ui.log.warn(`Could not install ${targetLabel} skill (non-fatal)`);
       })
     ),

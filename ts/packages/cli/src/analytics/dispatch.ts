@@ -170,6 +170,18 @@ const readAnalyticsState = Effect.gen(function* () {
   return yield* readOptionalJson<AnalyticsState>(paths.analyticsStatePath);
 });
 
+const decodeInstallId = Schema.decodeUnknownOption(
+  Schema.Struct({ install_id: Schema.NonEmptyString })
+);
+const installIdFromState = (state: unknown) =>
+  Option.map(decodeInstallId(state), decoded => decoded.install_id);
+
+/** Read-only lookup of the persisted install_id, without creating or locking analytics.json. */
+export const readInstallId = readAnalyticsState.pipe(
+  Effect.map(installIdFromState),
+  Effect.orElseSucceed(() => Option.none<string>())
+);
+
 /**
  * The stored analytics install ID, for first-party requests that should join
  * the CLI's own events. `None` when telemetry is disabled or no ID is stored or
@@ -179,11 +191,8 @@ export const readInstallIdWhenTelemetryEnabled = Effect.gen(function* () {
   if (!(yield* postHogEnabled)) {
     return Option.none<string>();
   }
-  const state = yield* readAnalyticsState;
-  return typeof state?.install_id === 'string' && state.install_id.length > 0
-    ? Option.some(state.install_id)
-    : Option.none<string>();
-}).pipe(Effect.catch(() => Effect.succeed(Option.none<string>())));
+  return yield* readInstallId;
+});
 
 const recoverStaleAnalyticsStateLock = (
   fs: FileSystem.FileSystem,
@@ -278,9 +287,8 @@ const getOrCreateInstallIdUnlocked = Effect.gen(function* () {
     .pipe(Effect.catch(() => Effect.void));
 
   const state = yield* readOptionalJson<AnalyticsState>(paths.analyticsStatePath);
-  if (typeof state?.install_id === 'string' && state.install_id.length > 0) {
-    return state.install_id;
-  }
+  const storedInstallId = installIdFromState(state);
+  if (Option.isSome(storedInstallId)) return storedInstallId.value;
 
   const installId = yield* makeInstallId;
   const createdAt = DateTime.formatIso(yield* DateTime.now);
@@ -300,21 +308,10 @@ const getOrCreateInstallIdUnlocked = Effect.gen(function* () {
 // path, and an unlocked write here could clobber a concurrent state merge.
 const adoptOrMintInstallId = Effect.gen(function* () {
   const state = yield* readAnalyticsState;
-  if (typeof state?.install_id === 'string' && state.install_id.length > 0) {
-    return state.install_id;
-  }
+  const storedInstallId = installIdFromState(state);
+  if (Option.isSome(storedInstallId)) return storedInstallId.value;
   return yield* makeInstallId;
 });
-
-/** Read-only lookup of the persisted install_id, without creating or locking analytics.json. */
-export const readInstallId = readAnalyticsState.pipe(
-  Effect.map(state =>
-    typeof state?.install_id === 'string' && state.install_id.length > 0
-      ? Option.some(state.install_id)
-      : Option.none<string>()
-  ),
-  Effect.orElseSucceed(() => Option.none<string>())
-);
 
 const getOrCreateInstallId = withAnalyticsStateLock(getOrCreateInstallIdUnlocked).pipe(
   Effect.catch(() => adoptOrMintInstallId)

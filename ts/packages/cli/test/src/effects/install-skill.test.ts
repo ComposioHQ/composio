@@ -22,7 +22,7 @@ import {
 import { GITHUB_CONFIG } from 'src/config';
 import { CliReleaseResolutionError } from 'src/effects/resolve-cli-release';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
-import { DEFAULT_SKILL_MANIFEST_URL, type SkillManifest } from 'src/services/skill-manifest';
+import { DEFAULT_SKILL_MANIFEST_URL } from 'src/services/skill-manifest';
 import { sha256Hex } from 'src/utils/checksums';
 
 const TEST_RELEASE_TAG = '@composio/cli@0.3.0-test';
@@ -876,7 +876,7 @@ describe('install-skill', () => {
           const releaseManifestUrl = `${releaseUrl}/manifest.json`;
           const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
           const control = { version: '0.1.0+abc1234', weight: 100, url: zipUrl, sha256: hash };
-          const liveManifest: SkillManifest = {
+          const liveManifest = {
             schemaVersion: 1,
             generatedAt: '2026-12-09T00:00:00.000Z',
             commit: 'abc1234567890abcdef1234567890abcdef12345',

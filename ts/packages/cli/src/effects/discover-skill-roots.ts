@@ -13,7 +13,7 @@ const SKILL_NAME = 'composio-cli';
  */
 export const discoverSkillRoots = (
   home: string,
-  options?: { readonly canonicalFallback: boolean }
+  { canonicalFallback = true }: { readonly canonicalFallback?: boolean } = {}
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -46,7 +46,7 @@ export const discoverSkillRoots = (
 
     // The fallback creates a legacy skill, so callers with a manifest skill disable it.
     const agentSkillsRoot = path.join(home, '.agents', 'skills');
-    if (options?.canonicalFallback !== false && !seen.has(agentSkillsRoot)) {
+    if (canonicalFallback && !seen.has(agentSkillsRoot)) {
       roots.push(agentSkillsRoot);
     }
 

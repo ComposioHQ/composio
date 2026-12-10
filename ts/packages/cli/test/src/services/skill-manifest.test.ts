@@ -8,6 +8,7 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as tempy from 'tempy';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import {
+  decodeSkillManifest,
   DEFAULT_SKILL_MANIFEST_URL,
   fetchSkillManifest,
   MANAGED_SKILL_NAME,
@@ -15,10 +16,9 @@ import {
   resolveSkillBundleSource,
   selectSkillVariant,
   SKILL_METADATA_FILENAME,
-  type SkillManifest,
 } from 'src/services/skill-manifest';
 
-const SAMPLE_MANIFEST: SkillManifest = {
+const SAMPLE_MANIFEST = {
   schemaVersion: 1,
   generatedAt: '2026-12-09T00:00:00.000Z',
   commit: 'abcdef1234567890abcdef1234567890abcdef12',
@@ -39,6 +39,8 @@ const SAMPLE_MANIFEST: SkillManifest = {
   },
 };
 
+const parsedSample = Option.getOrThrow(decodeSkillManifest(JSON.stringify(SAMPLE_MANIFEST)));
+
 const TestPlatform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
 const withTempDir = Effect.acquireRelease(
@@ -50,26 +52,28 @@ describe('selectSkillVariant', () => {
   it.effect('honors explicit overrideVariant when present in manifest', () =>
     Effect.gen(function* () {
       const selected = yield* selectSkillVariant({
-        manifest: SAMPLE_MANIFEST,
+        manifest: parsedSample,
         bucketKey: 'install-1',
-        overrideVariant: 'web-first',
+        overrideVariant: Option.some('web-first'),
       });
-      expect(Option.isSome(selected)).toBe(true);
-      expect(Option.getOrThrow(selected).variant).toBe('web-first');
+      expect(selected.variant).toBe('web-first');
     })
   );
 
   it.effect('is deterministic for a given bucketKey regardless of variant key order', () =>
     Effect.gen(function* () {
-      const reordered: SkillManifest = {
+      const reordered = {
         ...SAMPLE_MANIFEST,
         variants: {
-          'web-first': SAMPLE_MANIFEST.variants['web-first']!,
-          control: SAMPLE_MANIFEST.variants.control!,
+          'web-first': SAMPLE_MANIFEST.variants['web-first'],
+          control: SAMPLE_MANIFEST.variants.control,
         },
       };
-      const first = yield* selectSkillVariant({ manifest: SAMPLE_MANIFEST, bucketKey: 'user-42' });
-      const second = yield* selectSkillVariant({ manifest: reordered, bucketKey: 'user-42' });
+      const first = yield* selectSkillVariant({ manifest: parsedSample, bucketKey: 'user-42' });
+      const second = yield* selectSkillVariant({
+        manifest: Option.getOrThrow(decodeSkillManifest(JSON.stringify(reordered))),
+        bucketKey: 'user-42',
+      });
       expect(first).toEqual(second);
     })
   );
@@ -78,9 +82,9 @@ describe('selectSkillVariant', () => {
     Effect.gen(function* () {
       const keys = Array.from({ length: 40 }, (_, i) => `install-${i}`);
       const results = yield* Effect.forEach(keys, bucketKey =>
-        selectSkillVariant({ manifest: SAMPLE_MANIFEST, bucketKey })
+        selectSkillVariant({ manifest: parsedSample, bucketKey })
       );
-      const seen = new Set(results.map(item => Option.getOrThrow(item).variant));
+      const seen = new Set(results.map(item => item.variant));
       expect(seen.has('control')).toBe(true);
       expect(seen.has('web-first')).toBe(true);
     })
@@ -89,54 +93,81 @@ describe('selectSkillVariant', () => {
   it.effect('keeps stickyVariant when active and no explicit override is set', () =>
     Effect.gen(function* () {
       const selected = yield* selectSkillVariant({
-        manifest: SAMPLE_MANIFEST,
+        manifest: parsedSample,
         bucketKey: 'any-key',
-        stickyVariant: 'web-first',
+        stickyVariant: Option.some('web-first'),
       });
-      expect(Option.getOrThrow(selected).variant).toBe('web-first');
+      expect(selected.variant).toBe('web-first');
     })
   );
 });
 
 describe('resolveSkillBundleSource', () => {
   it('restricts default manifest bundles to official ComposioHQ/plugins HTTPS releases', () => {
+    const manifest = { kind: 'official', url: new URL(DEFAULT_SKILL_MANIFEST_URL) } as const;
     const release = 'https://github.com/ComposioHQ/plugins/releases/download/skills-abc1234';
-    const bundle = `${release}/composio-skill-control-abc1234.zip`;
-    expect(resolveSkillBundleSource(bundle, DEFAULT_SKILL_MANIFEST_URL, false)).toEqual({
-      url: bundle,
-      publishedManifestUrl: `${release}/manifest.json`,
-    });
     expect(
-      resolveSkillBundleSource(
-        'https://evil.example/payload.zip',
-        DEFAULT_SKILL_MANIFEST_URL,
-        false
-      )
-    ).toBeUndefined();
+      resolveSkillBundleSource(new URL(`${release}/composio-skill-control-abc1234.zip`), manifest)
+    ).toEqual(
+      Option.some({ kind: 'official', publishedManifestUrl: new URL(`${release}/manifest.json`) })
+    );
     expect(
-      resolveSkillBundleSource(
-        'http://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/x.zip',
-        DEFAULT_SKILL_MANIFEST_URL,
-        false
+      Option.isNone(resolveSkillBundleSource(new URL('https://evil.example/payload.zip'), manifest))
+    ).toBe(true);
+    expect(
+      Option.isNone(
+        resolveSkillBundleSource(
+          new URL('http://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/x.zip'),
+          manifest
+        )
       )
-    ).toBeUndefined();
+    ).toBe(true);
   });
 
   it('allows same-origin URLs when COMPOSIO_SKILL_MANIFEST_URL is explicitly overridden', () => {
+    const manifest = {
+      kind: 'override',
+      url: new URL('https://skills.example.test/manifest.json'),
+    } as const;
     expect(
-      resolveSkillBundleSource(
-        'https://skills.example.test/bundle.zip',
-        'https://skills.example.test/manifest.json',
-        true
-      )
-    ).toEqual({ url: 'https://skills.example.test/bundle.zip' });
+      resolveSkillBundleSource(new URL('https://skills.example.test/bundle.zip'), manifest)
+    ).toEqual(Option.some({ kind: 'override' }));
     expect(
-      resolveSkillBundleSource(
-        'https://other.example.test/bundle.zip',
-        'https://skills.example.test/manifest.json',
-        true
+      Option.isNone(
+        resolveSkillBundleSource(new URL('https://other.example.test/bundle.zip'), manifest)
       )
-    ).toBeUndefined();
+    ).toBe(true);
+  });
+});
+
+describe('decodeSkillManifest', () => {
+  it('normalizes the digest and resolves the default variant at decode time', () => {
+    const control = { ...SAMPLE_MANIFEST.variants.control, sha256: 'A'.repeat(64) };
+    const manifest = { ...SAMPLE_MANIFEST, variants: { control } };
+    const decoded = Option.getOrThrow(decodeSkillManifest(JSON.stringify(manifest)));
+    expect(decoded.defaultVariant).toMatchObject({
+      variant: 'control',
+      url: new URL(control.url),
+      sha256: 'a'.repeat(64),
+    });
+  });
+
+  it.each([
+    { ...SAMPLE_MANIFEST, defaultVariant: 'missing' },
+    {
+      ...SAMPLE_MANIFEST,
+      variants: { control: { ...SAMPLE_MANIFEST.variants.control, url: 'invalid' } },
+    },
+    {
+      ...SAMPLE_MANIFEST,
+      variants: { control: { ...SAMPLE_MANIFEST.variants.control, sha256: 'invalid' } },
+    },
+    {
+      ...SAMPLE_MANIFEST,
+      variants: { control: { ...SAMPLE_MANIFEST.variants.control, version: 'current' } },
+    },
+  ])('rejects an unusable manifest', manifest => {
+    expect(Option.isNone(decodeSkillManifest(JSON.stringify(manifest)))).toBe(true);
   });
 });
 
@@ -151,9 +182,12 @@ describe('fetchSkillManifest', () => {
           )
         )
       );
-      const result = yield* fetchSkillManifest(client, 'https://example.test/manifest.json');
+      const result = yield* fetchSkillManifest(
+        client,
+        new URL('https://example.test/manifest.json')
+      );
       expect(Option.isSome(result)).toBe(true);
-      expect(Option.getOrThrow(result).defaultVariant).toBe('control');
+      expect(Option.getOrThrow(result).defaultVariant.variant).toBe('control');
     })
   );
 
@@ -168,10 +202,14 @@ describe('fetchSkillManifest', () => {
         )
       );
       expect(
-        Option.isNone(yield* fetchSkillManifest(notFound, 'https://example.test/manifest.json'))
+        Option.isNone(
+          yield* fetchSkillManifest(notFound, new URL('https://example.test/manifest.json'))
+        )
       ).toBe(true);
       expect(
-        Option.isNone(yield* fetchSkillManifest(invalid, 'https://example.test/manifest.json'))
+        Option.isNone(
+          yield* fetchSkillManifest(invalid, new URL('https://example.test/manifest.json'))
+        )
       ).toBe(true);
     })
   );

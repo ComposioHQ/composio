@@ -1,7 +1,8 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { HttpClient } from 'effect/http';
-import { Duration, Effect, Option, Schema } from 'effect';
+import { Duration, Effect, Option, Schema, SchemaGetter } from 'effect';
+import semver from 'semver';
 import { APP_CONFIG } from 'src/config';
 import { sha256Hex } from 'src/utils/checksums';
 import { NodeOs } from './node-os';
@@ -21,11 +22,23 @@ const MAX_METADATA_FILE_SIZE = 16 * 1024;
 const OFFICIAL_RELEASE_BUNDLE_PATH =
   /^\/ComposioHQ\/plugins\/releases\/download\/skills-[a-f0-9]{7}\/[A-Za-z0-9._-]+\.zip$/u;
 
+const SkillVersionSchema = Schema.NonEmptyString.check(
+  Schema.makeFilter(version => semver.valid(version) !== null)
+);
+
+const Sha256Schema = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-f0-9]{64}$/iu)),
+  Schema.decodeTo(Schema.String, {
+    decode: SchemaGetter.transform(value => value.toLowerCase()),
+    encode: SchemaGetter.passthrough(),
+  })
+);
+
 const SkillManifestVariantSchema = Schema.Struct({
-  version: Schema.String,
+  version: SkillVersionSchema,
   weight: Schema.Int,
-  url: Schema.String,
-  sha256: Schema.String,
+  url: Schema.URLFromString,
+  sha256: Sha256Schema,
 });
 
 const SkillManifestSchema = Schema.fromJsonString(
@@ -33,172 +46,160 @@ const SkillManifestSchema = Schema.fromJsonString(
     schemaVersion: Schema.Literal(1),
     generatedAt: Schema.String,
     commit: Schema.String,
-    defaultVariant: Schema.String,
-    variants: Schema.Record(Schema.String, SkillManifestVariantSchema),
+    defaultVariant: Schema.NonEmptyString,
+    variants: Schema.Record(Schema.NonEmptyString, SkillManifestVariantSchema),
   })
 );
 
-export type SkillManifest = Schema.Schema.Type<typeof SkillManifestSchema>;
-export type SkillManifestVariant = Schema.Schema.Type<typeof SkillManifestVariantSchema>;
+type SkillVariant = Schema.Schema.Type<typeof SkillManifestVariantSchema> & {
+  readonly variant: string;
+};
+
+type SkillManifest = {
+  readonly defaultVariant: SkillVariant;
+  readonly variants: ReadonlyMap<string, SkillVariant>;
+};
+
+const decodeManifest = Schema.decodeUnknownOption(SkillManifestSchema);
+
+export const decodeSkillManifest = (text: string): Option.Option<SkillManifest> =>
+  Option.flatMap(decodeManifest(text), manifest => {
+    const variants = new Map(
+      Object.entries(manifest.variants).map(([variant, value]) => [variant, { ...value, variant }])
+    );
+    return Option.map(
+      Option.fromUndefinedOr(variants.get(manifest.defaultVariant)),
+      defaultVariant => ({
+        defaultVariant,
+        variants,
+      })
+    );
+  });
 
 const InstalledSkillMetadataSchema = Schema.fromJsonString(
   Schema.Struct({
-    version: Schema.String,
-    variant: Schema.String,
-    sha256: Schema.String,
+    version: SkillVersionSchema,
+    variant: Schema.NonEmptyString,
+    sha256: Sha256Schema,
     installedAt: Schema.String,
   })
 );
 
 export type InstalledSkillMetadata = Schema.Schema.Type<typeof InstalledSkillMetadataSchema>;
 
-export interface SelectedSkillVariant {
-  readonly variant: string;
-  readonly version: string;
-  readonly url: string;
-  readonly sha256: string;
-}
-
-const decodeManifest = Schema.decodeUnknownOption(SkillManifestSchema);
 const decodeInstalledMetadata = Schema.decodeUnknownOption(InstalledSkillMetadataSchema);
 
-/**
- * Resolves the official bundle and its release manifest, or a same-origin bundle for an
- * explicit `COMPOSIO_SKILL_MANIFEST_URL` override.
- */
+export type SkillManifestSource = {
+  readonly kind: 'official' | 'override';
+  readonly url: URL;
+};
+
+type SkillBundleSource =
+  { readonly kind: 'official'; readonly publishedManifestUrl: URL } | { readonly kind: 'override' };
+
+export type SelectedSkillVariant = SkillVariant & { readonly source: SkillBundleSource };
+
 export const resolveSkillBundleSource = (
-  bundleUrl: string,
-  manifestUrl: string,
-  isExplicitManifestOverride: boolean
-): { readonly url: string; readonly publishedManifestUrl?: string } | undefined => {
-  const parsedBundle = URL.parse(bundleUrl);
-  if (!parsedBundle || parsedBundle.username || parsedBundle.password) return undefined;
-  if (!isExplicitManifestOverride) {
-    if (
-      parsedBundle.origin !== 'https://github.com' ||
-      !OFFICIAL_RELEASE_BUNDLE_PATH.test(parsedBundle.pathname) ||
-      parsedBundle.search ||
-      parsedBundle.hash
-    ) {
-      return undefined;
-    }
-    return {
-      url: parsedBundle.href,
-      publishedManifestUrl: new URL('manifest.json', parsedBundle).href,
-    };
+  bundle: URL,
+  manifest: SkillManifestSource
+): Option.Option<SkillBundleSource> => {
+  if (bundle.username || bundle.password) return Option.none();
+  if (manifest.kind === 'override') {
+    return (bundle.protocol === 'https:' || bundle.protocol === 'http:') &&
+      bundle.origin === manifest.url.origin
+      ? Option.some({ kind: 'override' })
+      : Option.none();
   }
-  const parsedManifest = URL.parse(manifestUrl);
+
   if (
-    (parsedBundle.protocol !== 'https:' && parsedBundle.protocol !== 'http:') ||
-    parsedBundle.origin !== parsedManifest?.origin
+    bundle.origin !== 'https://github.com' ||
+    !OFFICIAL_RELEASE_BUNDLE_PATH.test(bundle.pathname) ||
+    bundle.search ||
+    bundle.hash
   ) {
-    return undefined;
+    return Option.none();
   }
-  return { url: parsedBundle.href };
+  return Option.some({ kind: 'official', publishedManifestUrl: new URL('manifest.json', bundle) });
 };
 
 /**
- * Deterministically selects a skill variant from `manifest`:
- * 1. Explicit `overrideVariant` when it names a variant in `manifest.variants`.
- * 2. Previously installed `stickyVariant` when it still has `weight > 0` in `manifest.variants`.
- * 3. Weighted SHA-256 bucketing of `bucketKey` over variants sorted by name.
- * 4. `manifest.defaultVariant` fallback.
+ * Selects an explicit override, an active sticky variant, a weighted bucket, or the
+ * decoded default. Sorting by name keeps assignment independent of manifest key order.
  */
-export const selectSkillVariant = (params: {
+export const selectSkillVariant = ({
+  manifest,
+  bucketKey,
+  overrideVariant = Option.none<string>(),
+  stickyVariant = Option.none<string>(),
+}: {
   readonly manifest: SkillManifest;
   readonly bucketKey: string;
-  readonly overrideVariant?: string;
-  readonly stickyVariant?: string;
-}): Effect.Effect<Option.Option<SelectedSkillVariant>> =>
+  readonly overrideVariant?: Option.Option<string>;
+  readonly stickyVariant?: Option.Option<string>;
+}) =>
   Effect.gen(function* () {
-    const { manifest, bucketKey, overrideVariant, stickyVariant } = params;
-    const trimmedOverride = overrideVariant?.trim();
-    if (
-      trimmedOverride &&
-      Object.prototype.hasOwnProperty.call(manifest.variants, trimmedOverride)
-    ) {
-      const chosen = manifest.variants[trimmedOverride]!;
-      return Option.some({
-        variant: trimmedOverride,
-        version: chosen.version,
-        url: chosen.url,
-        sha256: chosen.sha256,
-      });
-    }
+    const findVariant = (name: string) => Option.fromUndefinedOr(manifest.variants.get(name));
+    const preferred = Option.orElse(Option.flatMap(overrideVariant, findVariant), () =>
+      Option.flatMap(stickyVariant, findVariant).pipe(Option.filter(variant => variant.weight > 0))
+    );
+    if (Option.isSome(preferred)) return preferred.value;
 
-    if (
-      stickyVariant &&
-      Object.prototype.hasOwnProperty.call(manifest.variants, stickyVariant) &&
-      manifest.variants[stickyVariant]!.weight > 0
-    ) {
-      const chosen = manifest.variants[stickyVariant]!;
-      return Option.some({
-        variant: stickyVariant,
-        version: chosen.version,
-        url: chosen.url,
-        sha256: chosen.sha256,
-      });
-    }
+    const entries = [...manifest.variants.values()]
+      .filter(entry => entry.weight > 0)
+      .sort((a, b) => (a.variant < b.variant ? -1 : a.variant > b.variant ? 1 : 0));
+    const totalWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);
+    if (totalWeight === 0) return manifest.defaultVariant;
 
-    const entries = Object.entries(manifest.variants)
-      .filter(([, entry]) => entry.weight > 0)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-
-    const totalWeight = entries.reduce((sum, [, entry]) => sum + entry.weight, 0);
-    if (totalWeight > 0) {
-      const digest = yield* Effect.tryPromise({
-        try: () => sha256Hex(new TextEncoder().encode(bucketKey)),
-        catch: () => undefined,
-      }).pipe(Effect.orElseSucceed(() => undefined));
-
-      if (digest !== undefined) {
+    return yield* Effect.tryPromise({
+      try: () => sha256Hex(new TextEncoder().encode(bucketKey)),
+      catch: cause => cause,
+    }).pipe(
+      Effect.map(digest => {
         const bucket = Number.parseInt(digest.slice(0, 8), 16) % totalWeight;
         let cursor = 0;
-        for (const [variant, entry] of entries) {
+        for (const entry of entries) {
           cursor += entry.weight;
-          if (bucket < cursor) {
-            return Option.some({
-              variant,
-              version: entry.version,
-              url: entry.url,
-              sha256: entry.sha256,
-            });
-          }
+          if (bucket < cursor) return entry;
         }
-      }
-    }
-
-    if (!Object.prototype.hasOwnProperty.call(manifest.variants, manifest.defaultVariant)) {
-      return Option.none<SelectedSkillVariant>();
-    }
-    const fallback = manifest.variants[manifest.defaultVariant]!;
-    return Option.some({
-      variant: manifest.defaultVariant,
-      version: fallback.version,
-      url: fallback.url,
-      sha256: fallback.sha256,
-    });
+        return manifest.defaultVariant;
+      }),
+      Effect.orElseSucceed(() => manifest.defaultVariant)
+    );
   });
 
-export const resolveSkillManifestUrl = Effect.map(
+export const resolveSkillManifestSource = Effect.map(
   Effect.orDie(APP_CONFIG.SKILL_MANIFEST_URL),
-  override => override ?? DEFAULT_SKILL_MANIFEST_URL
+  override => {
+    if (override === undefined) {
+      return Option.some<SkillManifestSource>({
+        kind: 'official',
+        url: new URL(DEFAULT_SKILL_MANIFEST_URL),
+      });
+    }
+    return Option.map(Schema.decodeUnknownOption(Schema.URLFromString)(override), url => ({
+      kind: 'override' as const,
+      url,
+    }));
+  }
 );
 
-export const resolveSkillVariantOverride = Effect.orDie(APP_CONFIG.SKILL_VARIANT);
+export const resolveSkillVariantOverride = Effect.map(
+  Effect.orDie(APP_CONFIG.SKILL_VARIANT),
+  Option.fromUndefinedOr
+);
 
 /**
  * Fetches and decodes the decoupled skill manifest with a single timeout covering both
  * headers and body and a 256 KiB size cap. Returns `None` on any error.
  */
-export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: string) =>
+export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: URL) =>
   httpClient.get(url).pipe(
     Effect.flatMap(response =>
       response.status >= 200 && response.status < 300
         ? response.text.pipe(
             Effect.map(text =>
               new TextEncoder().encode(text).byteLength <= MAX_MANIFEST_BYTES
-                ? decodeManifest(text)
+                ? decodeSkillManifest(text)
                 : Option.none<SkillManifest>()
             )
           )
