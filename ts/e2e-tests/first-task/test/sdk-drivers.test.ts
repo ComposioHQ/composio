@@ -14,7 +14,11 @@ import {
   REPLAY_MISS_STATUS,
   startBackendRecorder,
 } from '../src/backend/recorder';
-import { firstTaskConfig, type SdkEntryPointConfig } from '../src/config';
+import {
+  effectiveSdkEntryPoint,
+  firstTaskConfig,
+  type SdkEntryPointConfig,
+} from '../src/config';
 import { classifyDriverFailure, describeArtifact, SdkDriverLive } from '../src/sdk/driver';
 import {
   backendOnlyEndpoints,
@@ -34,7 +38,8 @@ const FIXTURES = `${import.meta.dirname}/fixtures/backend`;
 /** Covers a cold start: the first run installs the artifact. */
 const TIMEOUT_MS = 300_000;
 
-const entryPoints = firstTaskConfig.sdkEntryPoints;
+// PR replay sets FIRST_TASK_SDK_SOURCE=checkout, so the artifact that runs is the effective one.
+const entryPoints = firstTaskConfig.sdkEntryPoints.map(entry => effectiveSdkEntryPoint(entry));
 
 const run = <A, E>(
   effect: Effect.Effect<A, E, Scope.Scope | FileSystem.FileSystem | Path.Path>

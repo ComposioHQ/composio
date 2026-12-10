@@ -594,7 +594,13 @@ const packageCopy = (): string => {
   for (const name of ['src', 'drivers', firstTaskConfig.recording.fixturesDir]) {
     cpSync(join(packageRoot, name), join(copy, name), { recursive: true });
   }
-  for (const name of ['first-task.config.ts', 'package.json', 'tsconfig.json']) {
+  for (const name of [
+    'first-task.config.ts',
+    'package.json',
+    'tsconfig.json',
+    'models.dev.prices.json',
+    'fixtures.lock.json',
+  ]) {
     cpSync(join(packageRoot, name), join(copy, name));
   }
   mkdirSync(join(packageRoot, '.cache'), { recursive: true });

@@ -15,6 +15,9 @@ const cases: ReadonlyArray<readonly [Provider, unknown]> = [
   [
     'anthropic',
     {
+      id: 'msg-1',
+      type: 'message',
+      role: 'assistant',
       model: 'claude-haiku-5-5',
       usage: { input_tokens: 1, output_tokens: 32 },
       stop_reason: 'max_tokens',
@@ -24,11 +27,20 @@ const cases: ReadonlyArray<readonly [Provider, unknown]> = [
   [
     'openai',
     {
+      id: 'resp-1',
+      object: 'response',
       model: 'gpt-6.1-terra',
       status: 'incomplete',
       incomplete_details: { reason: 'max_output_tokens' },
       output: [
-        { type: 'function_call', call_id: 'call-1', name: 'lookup_story', arguments: '{"rank":1}' },
+        {
+          type: 'function_call',
+          id: 'fc-1',
+          call_id: 'call-1',
+          name: 'lookup_story',
+          arguments: '{"rank":1}',
+          status: 'completed',
+        },
       ],
     },
   ],
