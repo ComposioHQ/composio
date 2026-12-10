@@ -35,6 +35,32 @@ Sign in at [dashboard-eu.composio.dev](https://dashboard-eu.composio.dev?utm_sou
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your-eu-project-api-key",
+        base_url="https://backend-eu.composio.dev",
+    ) as composio:
+        session = await composio.create(
+            user_id="user_123",
+            toolkits=["linear", "notion"],
+            mcp=True,
+        )
+
+        print(session.mcp.url)
+        # https://backend-eu.composio.dev/tool_router/trs_.../mcp
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -52,6 +78,8 @@ session = composio.create(
 print(session.mcp.url)
 # https://backend-eu.composio.dev/tool_router/trs_.../mcp
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
