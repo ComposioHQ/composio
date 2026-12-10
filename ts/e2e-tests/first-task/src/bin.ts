@@ -708,10 +708,20 @@ const refresh = Command.make(
   })
 ).pipe(Command.withDescription('Record and verify one product bundle before replacing it'));
 
+/** `eval --list`: the cases in the three roles a reader needs to tell apart. */
+const CASE_ROLES = [
+  { split: 'dev', heading: 'Shared task. Its pass rate is the headline result, and eval runs it by default.' },
+  { split: 'held-out', heading: 'Held-out rewordings of the shared task. Never tune prompts against them.' },
+  { split: 'diagnostic', heading: 'Diagnostic cases. Each isolates one step of the funnel.' },
+] as const;
+
 const evalCases = Command.make(
   'eval',
   {
-    case: filterFlags.case,
+    case: Flag.String('case').pipe(
+      Flag.withDescription('Case IDs, comma-separated; defaults to the shared task (see --list)'),
+      Flag.optional
+    ),
     model: filterFlags.model,
     list: Flag.Boolean('list').pipe(
       Flag.withDescription('List controlled cases and configured model labels'),
@@ -735,11 +745,19 @@ const evalCases = Command.make(
   },
   Effect.fn(function* (flags) {
     if (flags.list) {
-      for (const kase of ALL_CASES) yield* Console.log(`${kase.id}  ${kase.title}`);
+      for (const role of CASE_ROLES) {
+        yield* Console.log(role.heading);
+        for (const kase of ALL_CASES.filter(each => each.split === role.split)) {
+          const noModel = kase.fixedLookup === undefined ? '' : '  (runs without a model unless --model is given)';
+          yield* Console.log(`  ${kase.id}  ${kase.title}${noModel}`);
+        }
+        yield* Console.log('');
+      }
       yield* Console.log(`Models: ${firstTaskConfig.models.map(model => model.label).join(', ')}`);
       return;
     }
-    const ids = listOf(flags.case) ?? [];
+    const ids =
+      listOf(flags.case) ?? ALL_CASES.filter(kase => kase.split === 'dev').map(kase => kase.id);
     const labels = listOf(flags.model);
     const cases = ALL_CASES.filter(kase => ids.includes(kase.id));
     const unknownCases = ids.filter(id => !cases.some(kase => kase.id === id));

@@ -53,6 +53,30 @@ test('eval lists controlled cases and configured models without running them', (
   expect(result.stdout.toString()).not.toContain('first-run-without-login');
 });
 
+test('eval --list puts the shared task first, apart from held-out and diagnostic cases', () => {
+  const result = Bun.spawnSync([process.execPath, 'run', 'src/bin.ts', 'eval', '--list'], { cwd });
+  const text = result.stdout.toString();
+  const shared = text.indexOf('Shared task.');
+  const heldOut = text.indexOf('Held-out rewordings');
+  const diagnostic = text.indexOf('Diagnostic cases.');
+  expect(shared).toBe(0);
+  expect(text.indexOf('  migration-decision  ')).toBeLessThan(heldOut);
+  expect(text.indexOf('  migration-decision-paraphrase  ')).toBeGreaterThan(heldOut);
+  expect(text.indexOf('  seed-hn-8863  ')).toBeGreaterThan(diagnostic);
+});
+
+test('eval with no --case selects the shared task', () => {
+  const result = Bun.spawnSync(
+    [process.execPath, 'run', 'src/bin.ts', 'eval', '--model', 'haiku-5.5', '--dry-run'],
+    { cwd }
+  );
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.toString().trim().split('\n')).toEqual([
+    'migration-decision / haiku-5.5',
+    'Replay has no provider spend.',
+  ]);
+});
+
 test('refresh dry-run selects a single product row', () => {
   const row = 'seed-hn-8863__staging__sdk-typescript__no-model__t1';
   const result = Bun.spawnSync(

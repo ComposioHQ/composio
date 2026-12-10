@@ -909,6 +909,14 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
       plan.totals.blocked +
       '; trials per variant: ' +
       plan.trials,
+    ...(plan.totals.host > 0
+      ? [
+          'Host variants start a real coding agent, so run starts them only with --allow-host-variants. ' +
+            'Without it, each one gets a blocked row with the reason ' +
+            HOST_VARIANTS_REASON +
+            '.',
+        ]
+      : []),
     '',
     'Expected cost (' + (estimate.assumptions.basis ?? 'assumptions, not measurements') + '):',
     ...estimate.perProvider.map(

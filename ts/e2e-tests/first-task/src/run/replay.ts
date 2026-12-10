@@ -161,7 +161,8 @@ const noRecordingBlock = (rowId: string): BlockInfo => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
   return {
     reason: 'no-recording',
-    detail: 'no accepted recording exists for this row',
+    detail:
+      'this variant has no recording. Run it with --mode live, or run bun run fixtures:fetch if fixtures/ is empty',
     evidence: `${fixtures}/${rowId}/manifest.json is absent and ${fixtures}/${INDEX_FILE} does not list the row`,
   };
 };
