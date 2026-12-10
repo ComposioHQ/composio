@@ -151,8 +151,8 @@ The browser sends the user's answer with the next request. Your route must pass 
 ```typescript title="server/chat.ts"
 // @errors: 2307
 declare const sessionIds: {
-  get(threadId: string): Promise<string | undefined>;
-  set(threadId: string, sessionId: string): Promise<void>;
+  get(userId: string, threadId: string): Promise<string | undefined>;
+  set(userId: string, threadId: string, sessionId: string): Promise<void>;
 };
 // ---cut---
 import { Composio } from '@composio/core';
@@ -167,12 +167,12 @@ const composio = new Composio({
 
 export async function POST(request: Request) {
   const params = await chatParamsFromRequest(request);
-  // Reuse the conversation's session, so later turns and answers keep its state
-  const sessionId = await sessionIds.get(params.threadId);
-  const session = sessionId
-    ? await composio.use(sessionId)
-    : await composio.create('user_123'); // Use the signed-in user's ID
-  if (!sessionId) await sessionIds.set(params.threadId, session.sessionId);
+  // Use the signed-in user's ID
+  const userId = 'user_123';
+  // Reuse this user's session for the conversation, so later turns and answers keep its state
+  const sessionId = await sessionIds.get(userId, params.threadId);
+  const session = sessionId ? await composio.use(sessionId) : await composio.create(userId);
+  if (!sessionId) await sessionIds.set(userId, params.threadId, session.sessionId);
 
   const stream = chat({
     adapter: openaiText('gpt-5.5'),
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
 
 When a call pauses, the run finishes with `outcome.type` set to `interrupt`. The interrupt's ID is `mcp_input_<toolCallId>` and its reason is `composio_approval`.
 
-`sessionIds` stands for your own storage, such as a database table keyed by thread. Reusing the session keeps its tool memory and workbench files across turns and approval answers.
+`sessionIds` stands for your own storage, such as a database table keyed by user and thread. Reusing the session keeps its tool memory and workbench files across turns and approval answers. Look it up with the signed-in user's ID, never the thread ID alone, so a request that sends another user's thread ID can't load their session.
 
 Create the provider once per process. By default, each provider instance signs its pauses with a random key and remembers used approvals in memory, so the answer must reach the same instance. To serve one conversation from several processes, see [Run more than one server process](#run-more-than-one-server-process).
 
