@@ -11,6 +11,7 @@ A tool call can also hit the connected app's own quota. Check the full error bef
 | Limit | What it measures | Where to look |
 | --- | --- | --- |
 | Composio API rate limit | Requests across your organization in one minute | The rate limit response and headers below |
+| Managed app rate limit | Calls per organization to a shared Composio managed app | A `429` with error code `7800` and `X-RateLimit-Scope: managed_app`. See [Managed app rate limits](#managed-app-rate-limits) |
 | Composio plan usage | Your plan's tool-call allowance | Your Composio usage and billing |
 | Provider quota | Requests or operations allowed by the connected app | The provider error in the tool result, including its quota name and request ID |
 
@@ -54,6 +55,63 @@ When you exceed the rate limit, you'll receive a `429 Too Many Requests` respons
 3. **Cache what doesn't change.** Keep tool definitions and other static data client-side so you don't spend requests re-fetching them.
 
 For retry code in Python and TypeScript, telling Composio limits from provider quotas, and capping concurrency per connected account, see [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits).
+
+## Managed app rate limits
+
+A [Composio managed OAuth app](/toolkits/managed-auth) has one quota from the provider, shared by every organization that uses it. To keep one workload from using it up, Composio limits how fast each organization can call a managed app. Limits are set per toolkit, and some toolkits also limit individual operations. Toolkits without a limit are not throttled by Composio. When you reach it, Composio refuses the call before it reaches the provider.
+
+These limits apply only to Composio managed apps. Connections made with [your own OAuth app](/docs/authentication/custom-app-vs-managed-app) are not subject to them, though the provider's own limits still apply.
+
+### Limits by plan
+
+Higher Composio plans get higher managed app rate limits. Enterprise limits are set per contract. If you need more than your plan allows, [talk to us](https://composio.dev/contact?utm_source=docs&cta_placement=docs-rate-limits) or move the toolkit to your own OAuth app.
+
+### The rate limit response
+
+A call refused by a managed app rate limit returns HTTP `429 Too Many Requests` with error code `7800`:
+
+```json
+{
+  "error": {
+    "message": "Managed app rate limit reached for toolkit \"NOTION\": 60 requests per minute. Retry after 12s.",
+    "code": 7800,
+    "slug": "ManagedAppRateLimit_Exceeded",
+    "status": 429,
+    "request_id": "req_abc123def456",
+    "suggested_fix": "Wait the number of seconds in the Retry-After header before retrying. The limit shares a Composio managed app's quota fairly across orgs; use your own auth config to avoid it, or contact support to raise it."
+  }
+}
+```
+
+The message names the toolkit, the limit and its window, and the wait. When the limit covers one operation rather than the whole toolkit, the message says "for this operation".
+
+### Response headers
+
+| Header | Description |
+|--------|-------------|
+| `Retry-After` | Seconds to wait before retrying. Always present on a managed app rate limit response. |
+| `X-RateLimit-Scope` | `managed_app`, so you can tell this limit apart from Composio's organization API limit (`org`). |
+
+A managed app rate limit response does not include the `X-RateLimit`, `X-RateLimit-Remaining` or `X-RateLimit-Window-Size` headers. Those describe Composio's [organization API limit](#rate-limits-by-plan) and appear on other responses.
+
+### Tell it apart from a provider limit
+
+A provider can still refuse a call that Composio let through. That looks different:
+
+| | Managed app rate limit | Provider rate limit |
+|---|---|---|
+| HTTP status | `429` | `200` |
+| Who refused | Composio, before calling the provider | The provider |
+| Body | `error.code` `7800`, `ManagedAppRateLimit_Exceeded` | `successful: false`, with the provider's error and status code in the result |
+| When to retry | `Retry-After` header | The provider's retry hint, if any, inside the error |
+
+### Recover from a managed app rate limit
+
+1. Wait at least the `Retry-After` seconds before retrying. Retrying sooner fails again.
+2. Spread calls over time instead of sending them in bursts, and cap concurrency per toolkit.
+3. If you hit the limit regularly, upgrade your plan, or use your own OAuth app so your connections draw on your own provider quota.
+
+See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) for retry code.
 
 ## Provider quota errors
 
