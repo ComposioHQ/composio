@@ -4,12 +4,23 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
-      "outputs": ["dist/*.mjs", "dist/*.d.mts", "dist/services/**"]
+      "outputs": [
+        "dist/*.mjs",
+        "dist/*.d.mts",
+        "dist/services/**",
+        "!dist/generation-runtime.mjs",
+        "!dist/run-helpers-runtime.mjs"
+      ]
     },
     "build:binary": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
-      "outputs": ["dist/composio"]
+      "outputs": [
+        "dist/composio",
+        "dist/generation-runtime.mjs",
+        "dist/run-helpers-runtime.mjs",
+        "dist/services/**"
+      ]
     },
     "build:binary:all": {
       "dependsOn": ["build"],
