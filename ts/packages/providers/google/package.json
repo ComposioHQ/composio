@@ -52,7 +52,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@google/genai": "^3.7.0",
+    "@google/genai": "^3.8.0",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },
