@@ -150,8 +150,6 @@
     {
       // Scripts that run on Bun with Effect platform services only.
       "files": [
-        "scripts/lib/**/*.ts",
-        "scripts/issue-triage/**/*.ts",
         "ts/packages/cli/scripts/_github-releases.ts",
         "ts/packages/cli/scripts/upgrade-from-release.ts"
       ],
@@ -669,6 +667,21 @@
             "name": "Bun",
             "message": "Use Effect platform services, or add a helper to scripts/lib/platform.ts."
           }
+        ],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
         ]
       }
     },
@@ -677,6 +690,76 @@
       "files": ["scripts/lib/**"],
       "rules": {
         "no-restricted-globals": "off"
+      }
+    },
+    {
+      // Scripts that run on Bun with Effect platform services only.
+      "files": ["scripts/lib/**/*.ts", "scripts/issue-triage/**/*.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared runner is the one place that reads the process arguments.
+      "files": ["scripts/lib/runtime.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          }
+        ]
       }
     },
     {

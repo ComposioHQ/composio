@@ -115,6 +115,9 @@ jobs:
       - name: Typecheck repository scripts
         run: bun run typecheck:scripts
 
+      - name: Check repository scripts declare effect/cli commands
+        run: bun test ./test/scripts-pattern.test.ts
+
       - name: Verify resumable task and evidence contracts
         run: bun run test:agent-workflow
 
