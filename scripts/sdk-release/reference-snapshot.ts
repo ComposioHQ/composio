@@ -3,7 +3,7 @@ import { Command } from 'effect/cli';
 import { renderSnapshotPages } from '../../docs/lib/sdk-reference-content';
 import { promoteSnapshot, snapshotDirectory } from '../../docs/lib/sdk-reference-snapshot';
 import { LANGUAGES, PYTHON_RELEASE_MARKER, REGISTRY_VERSION, type Language } from './lanes';
-import { posixPath } from '../lib/platform';
+import { hostPath } from '../lib/platform';
 import { runCommand } from '../lib/runtime';
 import { readJson } from '../lib/files';
 import { BATCH_PATH, channelOf, ReleaseBatch } from './source';
@@ -51,9 +51,9 @@ const main = Effect.gen(function* () {
 
     const outcome = yield* Effect.try(() =>
       promoteSnapshot(
-        snapshotDirectory(posixPath.join('next', 'docs'), language),
+        snapshotDirectory(hostPath.join('next', 'docs'), language),
         renderSnapshotPages(
-          posixPath.join('docs/content/reference/sdk-reference', language),
+          hostPath.join('docs/content/reference/sdk-reference', language),
           language,
           {
             version,

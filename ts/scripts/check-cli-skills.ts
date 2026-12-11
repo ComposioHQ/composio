@@ -3,7 +3,7 @@ import { Console, Data, Effect, FileSystem, Runtime } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { spawn as spawnCommand } from '../../scripts/lib/command';
 import { attempt } from '../../scripts/lib/errors';
-import { posixPath as path } from '../../scripts/lib/platform';
+import { hostPath as path } from '../../scripts/lib/platform';
 import { runCommand } from '../../scripts/lib/runtime';
 
 const root = path.resolve(import.meta.dirname, '../..');

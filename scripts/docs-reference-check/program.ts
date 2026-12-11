@@ -163,6 +163,7 @@ export const createReferenceHost = (
       // Each fence is a standalone consumer. Only SDK-internal source imports get the private aliases.
       if (
         fence &&
+        // A module specifier, not a host path: only a '/'-rooted specifier is absolute.
         (specifier.startsWith('.') || specifier.startsWith('#') || posixPath.isAbsolute(specifier))
       ) {
         return missing;

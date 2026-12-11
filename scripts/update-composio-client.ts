@@ -17,12 +17,12 @@ import { FetchHttpClient, HttpClientRequest } from 'effect/http';
 import { compare, valid } from 'semver';
 import { spawn } from './lib/command';
 import { fetchText } from './lib/http';
-import { posixPath, which } from './lib/platform';
+import { hostPath, which } from './lib/platform';
 import { requireSubcommand, runCommand } from './lib/runtime';
 
-// `prepare` and `applyArtifact` need only a FileSystem; path math is pure, and commands and
-// registry requests bring their own services.
-const { dirname, resolve } = posixPath;
+// `prepare` and `applyArtifact` need only a FileSystem; path math uses the host's rules without
+// the Path service, and commands and registry requests bring their own services.
+const { dirname, resolve } = hostPath;
 const Spawner = BunChildProcessSpawner.layer.pipe(Layer.provide(BunPath.layer));
 
 export const branch = 'chore/update-composio-client';

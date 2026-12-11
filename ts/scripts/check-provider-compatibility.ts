@@ -3,7 +3,7 @@ import { Command, Flag } from 'effect/cli';
 import semver from 'semver';
 import { spawn } from '../../scripts/lib/command';
 import { ScriptError, attempt, fail } from '../../scripts/lib/errors';
-import { isWindows, posixPath as path } from '../../scripts/lib/platform';
+import { hostPath as path, isWindows } from '../../scripts/lib/platform';
 import { runCommand, runPromise } from '../../scripts/lib/runtime';
 import { resolveCorePeerRange } from './core-peer-range';
 

@@ -20,7 +20,7 @@ import {
   bunVersion,
   isWindows,
   onSignals,
-  posixPath as path,
+  hostPath as path,
   processExists,
   processId,
   sha256,

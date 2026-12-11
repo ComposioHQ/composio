@@ -1,3 +1,4 @@
+import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Path } from 'effect';
 
 /*
@@ -107,8 +108,18 @@ export const sha256 = () =>
   new Bun.CryptoHasher('sha256');
 
 /**
- * Effect's POSIX `Path` implementation as a plain value, for module-level constants and pure
- * helpers that cannot thread the `Path` service through.
+ * The host platform's `Path` (win32 on Windows, POSIX elsewhere) as a plain value, for module-level
+ * constants and pure helpers that resolve real filesystem paths without the `Path` service.
+ */
+export const hostPath: Path.Path = Effect.runSync(
+  Effect.gen(function* () {
+    return yield* Path.Path;
+  }).pipe(Effect.provide(BunPath.layer))
+);
+
+/**
+ * Effect's POSIX `Path` implementation as a plain value, only for paths that use `/` on every
+ * platform, such as module specifiers. Use `hostPath` for real filesystem paths.
  */
 export const posixPath: Path.Path = Effect.runSync(
   Effect.gen(function* () {
