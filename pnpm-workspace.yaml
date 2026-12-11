@@ -56,7 +56,7 @@ catalog:
   ai: 7.1.0
   dotenv: ^18.0.10
   effect: ^4.2.0
-  hono: ^4.13.23
+  hono: ^5.0.0
   knotkit: 0.1.0
   openai: ^7.69.0
   picocolors: ^1.1.1
