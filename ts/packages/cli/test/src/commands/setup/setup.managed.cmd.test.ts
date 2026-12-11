@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from 'bun:test';
+import { expect, setDefaultTimeout, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
 import { runHook, writeFile } from 'test/__utils__/agent-hooks';
 
 const unreachableSource = { COMPOSIO_SKILL_MANIFEST_URL: 'invalid URL' };
+
+// Each test spawns the CLI from source several times; under the parallel suite a spawn can take seconds.
+setDefaultTimeout(60_000);
 
 test('verifies a linked skill, registers hooks in the same Codex home, and retains the plugin', () =>
   temporaryDirectoryTask(home => {
