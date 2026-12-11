@@ -131,12 +131,14 @@ describe('isBlockedIp', () => {
 
   it('fails closed for non-IP strings', () => {
     expect(isBlockedIp('not-an-ip')).toBe(true);
+
     // Encoded forms of 168.63.129.16 are not valid literals for `isIP`; they are
     // refused here, and a hostname spelled this way reaches the guard through
     // `lookup`, which returns the canonical address checked above.
     for (const encoded of ['2822734096', '0xa83f8110', '0250.0077.0201.0020']) {
       expect(isBlockedIp(encoded), encoded).toBe(true);
     }
+
     expect(isBlockedIp('')).toBe(true);
   });
 });
