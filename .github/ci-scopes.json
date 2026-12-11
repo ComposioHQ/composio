@@ -106,6 +106,7 @@
         "test/fixtures/json-schema/**",
         ".changeset/**",
         "ts/**",
+        "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.test.yml",
         "mise.toml",
@@ -126,6 +127,7 @@
       "workflow": "ts.typecheck.yml",
       "paths": [
         "ts/**",
+        "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.typecheck.yml",
         "mise.toml",
@@ -139,6 +141,8 @@
       "workflow": "ts.build.yml",
       "paths": [
         "ts/**",
+        "scripts/lib/**",
+        "harness/**",
         ".oxlintrc.json",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.build.yml",
