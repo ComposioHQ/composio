@@ -24,7 +24,7 @@
 
 # Composio
 
-Composio gives your AI agents 1000+ pre-authenticated toolkits, per-user sessions, authentication, triggers, and a sandbox, so you can ship agents that turn intent into action.
+Composio gives your AI agents 2000+ pre-authenticated toolkits, per-user sessions, authentication, triggers, and a sandbox, so you can ship agents that turn intent into action.
 
 This is the Composio SDK monorepo. It contains:
 
@@ -35,7 +35,7 @@ This is the Composio SDK monorepo. It contains:
 
 ## Quickstart
 
-Create a session for a user, hand its tools to your agent, and let the agent take action across 1000+ apps. Grab a `COMPOSIO_API_KEY` from the [dashboard](https://dashboard.composio.dev/settings) first.
+Create a session for a user, hand its tools to your agent, and let the agent take action across 2000+ apps. Grab a `COMPOSIO_API_KEY` from the [dashboard](https://dashboard.composio.dev/settings) first.
 
 ### TypeScript
 
