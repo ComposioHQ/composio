@@ -34,8 +34,10 @@ jobs:
         with:
           enable-turbo-cache: 'true'
 
+      # Building the CLI's dependencies and running its tests needs no dependency
+      # lifecycle script.
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Package-scoped turbo invocation so the CLI's dependency builds
       # (test dependsOn ^build) still run before its Bun test suite.
