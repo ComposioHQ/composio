@@ -255,14 +255,18 @@ export function ApprovalPrompts() {
 
 ### Run more than one server process
 
-When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.claim` backed by shared storage. Pass both together: a `secret` without a `claim` throws when you create the provider, because an in-memory claim in each process would let one approval run once per process.
+When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.store` backed by shared storage. Pass both together: a `secret` without a `store` throws when you create the provider, because an in-memory store in each process would let one approval run once per process.
 
-The claim function receives an ID for the paused call and the time to keep it until, in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
+The store records which calls were answered. It has two functions, and both must see the same data from every process:
+
+- `claim(id, expiresAt)` receives an ID for the paused call and the time to keep it until, in milliseconds. It must return `true` only the first time an ID is claimed.
+- `has(id)` returns `true` when the ID was claimed and has not expired. The provider checks it before pausing, so a call that was already answered doesn't pause again.
 
 ```typescript
 // @errors: 2307
 declare const redis: {
   set(key: string, value: string, options: { NX: true; PXAT: number }): Promise<string | null>;
+  exists(key: string): Promise<number>;
 };
 // ---cut---
 import { TanStackAIProvider } from '@composio/tanstack-ai';
@@ -272,14 +276,17 @@ const provider = new TanStackAIProvider({
   approvals: {
     // The same secret on every process that serves the conversation
     secret: process.env.COMPOSIO_APPROVAL_SECRET,
-    // Shared storage: return true only the first time an ID is claimed
-    claim: async (id: string, expiresAt: number) =>
-      (await redis.set(`composio-approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+    store: {
+      // Return true only the first time an ID is claimed
+      claim: async (id: string, expiresAt: number) =>
+        (await redis.set(`composio-approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+      has: async (id: string) => (await redis.exists(`composio-approval:${id}`)) === 1,
+    },
   },
 });
 ```
 
-If a single process serves every request but you want a fixed `secret`, pass `claim: inMemoryClaim()`, exported from `@composio/tanstack-ai`.
+If a single process serves every request but you want a fixed `secret`, pass `store: inMemoryStore()`, exported from `@composio/tanstack-ai`.
 
 ### Check the flow without a model
 
