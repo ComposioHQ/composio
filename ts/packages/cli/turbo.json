@@ -4,7 +4,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
-      "outputs": ["dist/bin.mjs", "dist/bin.d.mts"]
+      "outputs": ["dist/*.mjs", "dist/*.d.mts", "dist/services/**"]
     },
     "build:binary": {
       "dependsOn": ["build"],
