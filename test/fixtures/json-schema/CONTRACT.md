@@ -159,7 +159,7 @@ The `invalid-schema-map` check applies to active `properties`, `patternPropertie
 | Case files in this directory      | Reviewed expected answers. Never regenerate them with the implementation under test.                              |
 | `test/json-schema-corpus.test.ts` | Case files are consistent with each other and with `contract.json`.                                               |
 | `test/json-schema-oracle.ts`      | An independent Ajv grader applying this contract's dialect table, format profile, and leading pattern flag group. |
-| `generated/` constants            | Derived from `contract.json` by `generate-contract-constants.mjs`.                                                |
+| `generated/` constants            | Derived from `contract.json` by `generate-contract-constants.ts`.                                                 |
 | Official suite lane               | Runs the pinned JSON-Schema-Test-Suite for drift. Informational, never gating.                                    |
 
 The investigation that produced this contract is recorded in [`provenance/investigation-history.json`](./provenance/investigation-history.json). No test reads it.

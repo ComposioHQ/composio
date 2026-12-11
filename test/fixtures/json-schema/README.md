@@ -14,7 +14,7 @@ Python and TypeScript read this directory directly. The rules these files encode
 | `question-cases.json`     | Exact TypeSafe question projection, options, required arguments, and explicit open-ended fields.                                                                                   |
 | `official-cases.json`     | A pinned selection from the official JSON Schema validation suite: 21 groups and 65 instances, with provenance. See `OFFICIAL-SUITE-LICENSE`.                                      |
 | `provider-contracts.json` | All 13 TypeScript and 13 Python provider packages, their mode families, framework boundaries, upstream sources, and limits. An inventory entry is not execution evidence.          |
-| `generated/`              | Constants derived from `contract.json`. Run `node test/fixtures/json-schema/generate-contract-constants.mjs` after editing it.                                                     |
+| `generated/`              | Constants derived from `contract.json`. Run `bun test/fixtures/json-schema/generate-contract-constants.ts` after editing it.                                                       |
 | `provenance/`             | The investigation record behind contract version 1. No test reads it.                                                                                                              |
 
 Run the data checks and the Ajv oracle self-tests from the repository root:
@@ -26,11 +26,11 @@ pnpm test:schema:corpus
 Run the full official suite through the Ajv reference adapter (informational):
 
 ```sh
-node test/fixtures/json-schema/run-official-suite.mjs
+bun test/fixtures/json-schema/run-official-suite.ts
 ```
 
 Run it through the TypeScript converter after building it with `pnpm --filter @composio/json-schema-to-zod build`:
 
 ```sh
-node test/fixtures/json-schema/run-official-suite.mjs --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs
+bun test/fixtures/json-schema/run-official-suite.ts --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs
 ```

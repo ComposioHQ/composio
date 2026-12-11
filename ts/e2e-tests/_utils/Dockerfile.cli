@@ -59,6 +59,9 @@ COPY patches/ ./patches/
 # Copy all ts/packages (pre-built)
 COPY ts/packages/ ./ts/packages/
 
+# The CLI's build scripts run through the repository script kit
+COPY scripts/lib/ ./scripts/lib/
+
 # Install dependencies using pnpm
 # Note: We intentionally don't use --mount=type=cache for the pnpm store here
 # because it causes native binding issues across builds

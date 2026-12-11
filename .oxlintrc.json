@@ -148,80 +148,6 @@
       }
     },
     {
-      // Scripts that run on Bun with Effect platform services only.
-      "files": [
-        "ts/packages/cli/scripts/_github-releases.ts",
-        "ts/packages/cli/scripts/upgrade-from-release.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              { "name": "crypto", "message": "Use Web Crypto API instead." },
-              { "name": "node:crypto", "message": "Use Web Crypto API instead." },
-              { "name": "buffer", "message": "Use Uint8Array instead." },
-              { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              {
-                "name": "process",
-                "message": "Read environment variables through effect/Config and arguments through Stdio."
-              },
-              {
-                "name": "node:process",
-                "message": "Read environment variables through effect/Config and arguments through Stdio."
-              },
-              {
-                "name": "os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              {
-                "name": "node:os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              {
-                "name": "child_process",
-                "message": "Use ChildProcess from effect/process instead."
-              },
-              {
-                "name": "node:child_process",
-                "message": "Use ChildProcess from effect/process instead."
-              },
-              { "name": "fs", "message": "Use FileSystem from effect instead." },
-              { "name": "node:fs", "message": "Use FileSystem from effect instead." },
-              { "name": "path", "message": "Use Path from effect instead." },
-              { "name": "node:path", "message": "Use Path from effect instead." }
-            ],
-            "patterns": [
-              { "group": ["fs/*", "node:fs/*"], "message": "Use FileSystem from effect instead." }
-            ]
-          }
-        ],
-        "eslint-js/no-restricted-syntax": [
-          "error",
-          {
-            "selector": "TryStatement",
-            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
-          },
-          {
-            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          }
-        ]
-      }
-    },
-    {
       "files": ["ts/packages/cli/src/**/*.{ts,tsx}"],
       "excludeFiles": [
         "**/*.test.*",
@@ -637,8 +563,19 @@
       }
     },
     {
-      // Repository scripts are Effect programs on Bun; see scripts/README.md.
-      "files": ["scripts/**/*.ts", "ts/scripts/**/*.ts"],
+      // Repository scripts and the SDK and CLI tooling are Effect programs on Bun; see
+      // scripts/README.md.
+      "files": [
+        "scripts/**/*.ts",
+        "ts/scripts/**/*.ts",
+        "ts/packages/*/scripts/**/*.ts",
+        "ts/e2e-tests/_utils/scripts/**/*.ts",
+        "ts/e2e-tests/cli/agent-journeys/{eval,mutate,record}.ts",
+        "ts/e2e-tests/cli/fake-backend/src/main.ts",
+        "test/fixtures/json-schema/*.ts",
+        "test/fixtures/mime/*.ts",
+        "harness/*.ts"
+      ],
       "rules": {
         "typescript/no-require-imports": "error",
         "no-restricted-imports": [
@@ -670,6 +607,35 @@
         ],
         "eslint-js/no-restricted-syntax": [
           "error",
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // These CLI release scripts also keep their error handling in Effect. This override comes
+      // after the scripts one, which would otherwise replace its restricted syntax.
+      "files": [
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
           {
             "selector": "MemberExpression[property.name='args']",
             "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."

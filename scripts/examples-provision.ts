@@ -35,7 +35,7 @@
 import { Config, Console, Duration, Effect, Option, Redacted, Schema } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { HttpBody, HttpClientRequest } from 'effect/http';
-import { resolveBackendBaseUrl, STAGING_BASE_URL } from '../harness/backend-url.mjs';
+import { resolveBackendBaseUrl, STAGING_BASE_URL } from '../harness/backend-url';
 import {
   BROWSER_GRANT_TOOLKITS,
   DEMO_TOOLKIT,
@@ -45,7 +45,7 @@ import {
   requiredBrowserGrantToolkits,
   requiresDemoToolkit,
   selectManifestEntries,
-} from '../harness/manifest.mjs';
+} from '../harness/manifest';
 import { attempt, exitWithFailure, fail } from './lib/errors';
 import { fetchText, type Answer } from './lib/http';
 import { runCommand } from './lib/runtime';

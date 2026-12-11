@@ -18,7 +18,7 @@ import {
   simplifyTypeForSignature,
   simplifyTypeForTable,
   TypeDocClassCatalog,
-} from '../../scripts/generate-docs';
+} from '../../scripts/sdk-reference';
 
 import { parsePage } from '../../../../../scripts/docs-reference-check/pages';
 import { Composio } from '../../src/composio';
@@ -517,7 +517,7 @@ writeFileSync(outputJson, args.join('\\n'));
 `
     );
 
-    runTypeDocCommand(['src/composio.ts', 'src/models/a b.ts'], {
+    await runTypeDocCommand(['src/composio.ts', 'src/models/a b.ts'], {
       outputJson,
       packageDir: modelsDir,
       typedocBin,

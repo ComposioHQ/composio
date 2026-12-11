@@ -1,5 +1,5 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { Effect, FileSystem, Path } from 'effect';
+import { globFiles } from '../../../../scripts/lib/platform';
 
 export interface BoundarySite {
   readonly rule: string;
@@ -29,13 +29,12 @@ const compareBoundarySites = (left: BoundarySite, right: BoundarySite): number =
 const formatBoundarySite = (site: BoundarySite): string =>
   `"${site.rule}" -- ${site.reason} -> ${JSON.stringify(site.target)}`;
 
-export const listSourceFiles = (dir: string): string[] =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const full = path.join(dir, entry.name);
+export const listSourceFiles = (dir: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const files = yield* globFiles('**/*.{ts,tsx}', dir);
 
-    if (entry.isDirectory()) return listSourceFiles(full);
-
-    return entry.isFile() && /\.tsx?$/.test(entry.name) ? [full] : [];
+    return files.map(file => path.join(dir, file));
   });
 
 export const parseBoundarySites = (
@@ -81,26 +80,26 @@ export const parseBoundarySites = (
   return { errors, sites };
 };
 
-export const collectBoundaryManifest = (
-  packageRoot: string,
-  srcRoot: string
-): CollectedBoundaries => {
-  const manifest: BoundaryManifest = {};
-  const errors: string[] = [];
+export const collectBoundaryManifest = (packageRoot: string, srcRoot: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const manifest: BoundaryManifest = {};
+    const errors: string[] = [];
 
-  for (const file of listSourceFiles(srcRoot).sort()) {
-    const relative = path.relative(packageRoot, file).split(path.sep).join('/');
-    const parsed = parseBoundarySites(relative, fs.readFileSync(file, 'utf8'));
+    for (const file of (yield* listSourceFiles(srcRoot)).sort()) {
+      const relative = path.relative(packageRoot, file).split(path.sep).join('/');
+      const parsed = parseBoundarySites(relative, yield* fs.readFileString(file));
 
-    errors.push(...parsed.errors);
+      errors.push(...parsed.errors);
 
-    if (parsed.sites.length > 0) {
-      manifest[relative] = [...parsed.sites].sort(compareBoundarySites);
+      if (parsed.sites.length > 0) {
+        manifest[relative] = [...parsed.sites].sort(compareBoundarySites);
+      }
     }
-  }
 
-  return { errors, manifest };
-};
+    return { errors, manifest } satisfies CollectedBoundaries;
+  });
 
 const countSites = (sites: readonly BoundarySite[]): Map<string, number> => {
   const counts = new Map<string, number>();

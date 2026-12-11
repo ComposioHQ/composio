@@ -9,48 +9,109 @@
  *   Builds images for all versions in WELL_KNOWN_NODE_VERSIONS.
  */
 
-import { $ } from 'bun';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { Config, Console, Effect, Option, Path, Schema, Stdio, Stream } from 'effect';
+import { Command } from 'effect/cli';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { run } from '../../../../scripts/lib/command';
+import { attempt, exitWithFailure, fail } from '../../../../scripts/lib/errors';
+import { readJson } from '../../../../scripts/lib/files';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import { WELL_KNOWN_NODE_VERSIONS, nodeDigestFor } from '../src/const';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 type DockerToolchain = {
   nodeVersion: string;
 };
 
-function getRepoRoot(): string {
-  // From scripts/ to repo root: scripts -> _utils -> e2e-tests -> ts -> composio
-  return resolve(__dirname, '../../../..');
-}
+// From scripts/ to repo root: scripts -> _utils -> e2e-tests -> ts -> composio
+const repoRoot = Effect.map(Path.Path, path => path.resolve(import.meta.dir, '../../../..'));
 
 // bun and pnpm are installed inside the images from mise.toml/mise.lock, so only the
 // matrixed runtime (node) needs to be resolved on the host and threaded as a build arg.
-function getMiseVersion(repoRoot: string, tool: 'node'): string {
-  try {
-    return execFileSync('mise', ['current', tool], { cwd: repoRoot, encoding: 'utf-8' }).trim();
-  } catch (err) {
-    throw new Error(`Failed to resolve ${tool} version from mise.toml: ${(err as Error).message}`);
-  }
-}
+const getMiseVersion = (repoRoot: string, tool: 'node') =>
+  run('mise', ['current', tool], { cwd: repoRoot }).pipe(
+    Effect.map(version => version.trim()),
+    Effect.mapError(
+      error => new Error(`Failed to resolve ${tool} version from mise.toml: ${error.message}`)
+    )
+  );
 
-function getDockerToolchain(repoRoot: string): DockerToolchain {
-  return { nodeVersion: getMiseVersion(repoRoot, 'node') };
-}
+const CliPackageJson = Schema.Struct({ version: Schema.optional(Schema.String) });
 
-function getCliPackageVersion(repoRoot: string): string {
-  const pkg = readFileSync(resolve(repoRoot, 'ts/packages/cli/package.json'), 'utf-8');
-  const parsed = JSON.parse(pkg) as { version?: string };
+const getCliPackageVersion = Effect.fnUntraced(function* (repoRoot: string) {
+  const path = yield* Path.Path;
+  const parsed = yield* readJson(
+    CliPackageJson,
+    path.resolve(repoRoot, 'ts/packages/cli/package.json')
+  );
 
   if (!parsed.version) {
-    throw new Error('Missing version in ts/packages/cli/package.json');
+    return yield* fail('Missing version in ts/packages/cli/package.json');
   }
 
-  return String(parsed.version).trim();
-}
+  return parsed.version.trim();
+});
+
+/** `docker build` label flags, one per label. */
+export const labelArgs = (labels: Record<string, string>): ReadonlyArray<string> =>
+  Object.entries(labels).map(([k, v]) => `--label=${k}=${v}`);
+
+/**
+ * Runs a command with its output shown as it arrives, and returns its exit code with what it
+ * printed, so a failure can print the output again.
+ */
+const runShown = (command: string, args: ReadonlyArray<string>, cwd: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const stdio = yield* Stdio.Stdio;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, { cwd, extendEnv: true, stdin: 'ignore' })
+      );
+
+      const shown = <E>(
+        stream: Stream.Stream<Uint8Array, E>,
+        show: ReturnType<typeof stdio.stdout>
+      ) => {
+        const decoder = new TextDecoder();
+
+        let text = '';
+
+        return stream.pipe(
+          Stream.tap(chunk => Effect.sync(() => (text += decoder.decode(chunk, { stream: true })))),
+          Stream.run(show),
+          Effect.map(() => text + decoder.decode())
+        );
+      };
+
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          shown(handle.stdout, stdio.stdout()),
+          shown(handle.stderr, stdio.stderr()),
+          handle.exitCode,
+        ],
+        { concurrency: 'unbounded' }
+      );
+
+      return { exitCode: Number(exitCode), stdout, stderr };
+    })
+  );
+
+const dockerBuild = Effect.fnUntraced(function* (
+  imageTag: string,
+  args: ReadonlyArray<string>,
+  repoRoot: string
+) {
+  const result = yield* runShown('docker', ['build', ...args, '-t', imageTag, repoRoot], repoRoot);
+
+  if (result.exitCode !== 0) {
+    yield* Console.error(`  Failed to build ${imageTag}:`);
+    yield* Console.error(result.stderr || result.stdout);
+    return false;
+  }
+
+  yield* Console.log(`  Built ${imageTag}`);
+  return true;
+});
 
 // ============================================================================
 // Node.js image building
@@ -68,30 +129,28 @@ function defaultNodeLabels(nodeVersion: string): Record<string, string> {
   };
 }
 
-async function buildNodeImage(nodeVersion: string, repoRoot: string): Promise<boolean> {
-  const dockerfilePath = resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.node');
-  const imageTag = imageTagForNodeVersion(nodeVersion);
-  const labels = defaultNodeLabels(nodeVersion);
-  const labelArgs = Object.entries(labels)
-    .map(([k, v]) => `--label=${k}=${v}`)
-    .join(' ');
+const buildNodeImage = Effect.fnUntraced(function* (nodeVersion: string, repoRoot: string) {
+  const path = yield* Path.Path;
+  const dockerfilePath = path.resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.node');
 
-  console.log(`\nBuilding image for Node.js ${nodeVersion}...`);
+  yield* Console.log(`\nBuilding image for Node.js ${nodeVersion}...`);
 
-  const result =
-    await $`docker build -f ${dockerfilePath} --build-arg NODE_VERSION=${nodeVersion} --build-arg NODE_VERSION_DIGEST=${nodeDigestFor(nodeVersion)} ${{ raw: labelArgs }} -t ${imageTag} ${repoRoot}`
-      .cwd(repoRoot)
-      .nothrow();
+  const digest = yield* attempt(() => nodeDigestFor(nodeVersion));
 
-  if (result.exitCode !== 0) {
-    console.error(`  Failed to build ${imageTag}:`);
-    console.error(result.stderr.toString() || result.stdout.toString());
-    return false;
-  }
-
-  console.log(`  Built ${imageTag}`);
-  return true;
-}
+  return yield* dockerBuild(
+    imageTagForNodeVersion(nodeVersion),
+    [
+      '-f',
+      dockerfilePath,
+      '--build-arg',
+      `NODE_VERSION=${nodeVersion}`,
+      '--build-arg',
+      `NODE_VERSION_DIGEST=${digest}`,
+      ...labelArgs(defaultNodeLabels(nodeVersion)),
+    ],
+    repoRoot
+  );
+});
 
 // ============================================================================
 // CLI image building
@@ -109,76 +168,76 @@ function defaultCliLabels(cliVersion: string): Record<string, string> {
   };
 }
 
-async function buildCliImage(
+const buildCliImage = Effect.fnUntraced(function* (
   cliVersion: string,
   toolchain: DockerToolchain,
   repoRoot: string
-): Promise<boolean> {
-  const dockerfilePath = resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.cli');
-  const imageTag = imageTagForCliVersion(cliVersion);
+) {
+  const path = yield* Path.Path;
+  const dockerfilePath = path.resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.cli');
+  const revision = (yield* run('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })).trim();
   const labels = {
     ...defaultCliLabels(cliVersion),
-    'org.opencontainers.image.revision': execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    }).trim(),
+    'org.opencontainers.image.revision': revision,
   };
-  const labelArgs = Object.entries(labels)
-    .map(([k, v]) => `--label=${k}=${v}`)
-    .join(' ');
 
-  console.log(`\nBuilding image for CLI ${cliVersion}...`);
+  yield* Console.log(`\nBuilding image for CLI ${cliVersion}...`);
 
-  const result =
-    await $`docker build -f ${dockerfilePath} --build-arg CLI_VERSION=${cliVersion} --build-arg NODE_VERSION=${toolchain.nodeVersion} --build-arg NODE_VERSION_DIGEST=${nodeDigestFor(toolchain.nodeVersion)} ${{ raw: labelArgs }} -t ${imageTag} ${repoRoot}`
-      .cwd(repoRoot)
-      .nothrow();
+  const digest = yield* attempt(() => nodeDigestFor(toolchain.nodeVersion));
 
-  if (result.exitCode !== 0) {
-    console.error(`  Failed to build ${imageTag}:`);
-    console.error(result.stderr.toString() || result.stdout.toString());
-    return false;
-  }
-
-  console.log(`  Built ${imageTag}`);
-  return true;
-}
+  return yield* dockerBuild(
+    imageTagForCliVersion(cliVersion),
+    [
+      '-f',
+      dockerfilePath,
+      '--build-arg',
+      `CLI_VERSION=${cliVersion}`,
+      '--build-arg',
+      `NODE_VERSION=${toolchain.nodeVersion}`,
+      '--build-arg',
+      `NODE_VERSION_DIGEST=${digest}`,
+      ...labelArgs(labels),
+    ],
+    repoRoot
+  );
+});
 
 // ============================================================================
 // Main
 // ============================================================================
 
-async function main() {
-  const repoRoot = getRepoRoot();
-  const dockerToolchain = getDockerToolchain(repoRoot);
+const optionalVersion = (name: string) =>
+  Config.option(Config.String(name)).pipe(
+    Config.map(value => Option.filter(value, version => version !== ''))
+  );
+
+const main = Effect.gen(function* () {
+  const root = yield* repoRoot;
+  const dockerToolchain: DockerToolchain = { nodeVersion: yield* getMiseVersion(root, 'node') };
   const currentNodeVersion = dockerToolchain.nodeVersion;
-  const currentCliVersion = getCliPackageVersion(repoRoot);
-  const envNodeVersion = Bun.env.COMPOSIO_E2E_NODE_VERSION;
-  const envCliVersion = Bun.env.COMPOSIO_E2E_CLI_VERSION;
+  const currentCliVersion = yield* getCliPackageVersion(root);
+  const envNodeVersion = Option.getOrUndefined(yield* optionalVersion('COMPOSIO_E2E_NODE_VERSION'));
+  const envCliVersion = Option.getOrUndefined(yield* optionalVersion('COMPOSIO_E2E_CLI_VERSION'));
   const nodeVersions = new Set<string>();
   const cliVersions = new Set<string>();
 
   // Determine which Node.js versions to build
   if (envNodeVersion) {
     nodeVersions.add(envNodeVersion);
-    console.log(`Building Docker image for CI matrix Node.js version: ${envNodeVersion}`);
+    yield* Console.log(`Building Docker image for CI matrix Node.js version: ${envNodeVersion}`);
   } else if (!envCliVersion) {
     // Build all Node.js versions only if no specific runtime was requested
     for (const version of WELL_KNOWN_NODE_VERSIONS) {
-      if (version === 'current') {
-        nodeVersions.add(currentNodeVersion);
-      } else {
-        nodeVersions.add(version);
-      }
+      nodeVersions.add(version === 'current' ? currentNodeVersion : version);
     }
 
     if (nodeVersions.size > 0) {
-      console.log('Building Docker images for Node.js versions:');
+      yield* Console.log('Building Docker images for Node.js versions:');
 
       for (const v of nodeVersions) {
         const isCurrent = v === currentNodeVersion ? ' (current)' : '';
 
-        console.log(`  - ${v}${isCurrent}`);
+        yield* Console.log(`  - ${v}${isCurrent}`);
       }
     }
   }
@@ -186,10 +245,10 @@ async function main() {
   // Determine which CLI versions to build
   if (envCliVersion) {
     cliVersions.add(envCliVersion);
-    console.log(`Building Docker image for CI matrix CLI version: ${envCliVersion}`);
+    yield* Console.log(`Building Docker image for CI matrix CLI version: ${envCliVersion}`);
   } else if (!envNodeVersion) {
     cliVersions.add(currentCliVersion);
-    console.log(`Building Docker image for CLI version: ${currentCliVersion}`);
+    yield* Console.log(`Building Docker image for CLI version: ${currentCliVersion}`);
   }
 
   let failed = 0;
@@ -198,32 +257,29 @@ async function main() {
   // Build Node.js images
   for (const version of nodeVersions) {
     total++;
-    const success = await buildNodeImage(version, repoRoot);
 
-    if (!success) {
-      failed++;
-    }
+    if (!(yield* buildNodeImage(version, root))) failed++;
   }
 
   // Build CLI images
   for (const version of cliVersions) {
     total++;
-    const success = await buildCliImage(version, dockerToolchain, repoRoot);
 
-    if (!success) {
-      failed++;
-    }
+    if (!(yield* buildCliImage(version, dockerToolchain, root))) failed++;
   }
 
-  console.log('\n---');
-  console.log(`Built ${total - failed}/${total} images.`);
+  yield* Console.log('\n---');
+  yield* Console.log(`Built ${total - failed}/${total} images.`);
 
   if (failed > 0) {
-    process.exit(1);
+    return yield* exitWithFailure;
   }
-}
-
-main().catch(err => {
-  console.error('Error:', err);
-  process.exit(1);
 });
+
+const command = Command.make('docker-build', {}, () => main).pipe(
+  Command.withDescription(
+    'Build the Node.js and CLI e2e Docker images: every well-known Node.js version and the current CLI, or only the versions COMPOSIO_E2E_NODE_VERSION and COMPOSIO_E2E_CLI_VERSION name.'
+  )
+);
+
+if (import.meta.main) runCommand(command);

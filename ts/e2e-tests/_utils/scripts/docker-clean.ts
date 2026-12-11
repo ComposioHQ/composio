@@ -4,76 +4,84 @@
  * Images are identified by the label `composio.e2e=true`.
  */
 
-import { $ } from 'bun';
+import { Console, Effect } from 'effect';
+import { Command } from 'effect/cli';
+import { spawn } from '../../../../scripts/lib/command';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
-async function cleanImages(runtime: 'node' | 'cli'): Promise<number> {
-  const runtimeLabel = runtime === 'node' ? 'Node.js' : 'CLI';
-
-  console.log(`Finding e2e ${runtimeLabel} Docker images...`);
-
-  // Find all images with the e2e labels
-  const result =
-    await $`docker images --filter label=composio.e2e=true --filter label=composio.runtime=${runtime} --format {{.Repository}}:{{.Tag}}`
-      .nothrow()
-      .quiet();
-
-  if (result.exitCode !== 0) {
-    console.error(`Failed to list Docker images:`, result.stderr.toString());
-    return 1;
-  }
-
-  const images = result.stdout
-    .toString()
+/** The image names in `docker images` output, without untagged images. */
+export const imageNames = (output: string): ReadonlyArray<string> =>
+  output
     .trim()
     .split('\n')
     .filter(img => img.length > 0 && !img.includes('<none>'));
 
+const cleanImages = Effect.fnUntraced(function* (runtime: 'node' | 'cli') {
+  const runtimeLabel = runtime === 'node' ? 'Node.js' : 'CLI';
+
+  yield* Console.log(`Finding e2e ${runtimeLabel} Docker images...`);
+
+  // Find all images with the e2e labels
+  const result = yield* spawn('docker', [
+    'images',
+    '--filter',
+    'label=composio.e2e=true',
+    '--filter',
+    `label=composio.runtime=${runtime}`,
+    '--format',
+    '{{.Repository}}:{{.Tag}}',
+  ]);
+
+  if (result.exitCode !== 0) {
+    yield* Console.error(`Failed to list Docker images:`, result.stderr);
+    return 1;
+  }
+
+  const images = imageNames(result.stdout);
+
   if (images.length === 0) {
-    console.log(`No e2e ${runtimeLabel} Docker images found.`);
+    yield* Console.log(`No e2e ${runtimeLabel} Docker images found.`);
     return 0;
   }
 
-  console.log(`Found ${images.length} image(s) to remove:`);
+  yield* Console.log(`Found ${images.length} image(s) to remove:`);
 
   for (const img of images) {
-    console.log(`  - ${img}`);
+    yield* Console.log(`  - ${img}`);
   }
 
-  console.log('\nRemoving images...');
+  yield* Console.log('\nRemoving images...');
 
   // Remove images one by one to safely handle each image name
   let removeFailures = 0;
 
   for (const img of images) {
-    const removeResult = await $`docker rmi ${img}`.nothrow().quiet();
+    const removeResult = yield* spawn('docker', ['rmi', img]);
 
     if (removeResult.exitCode !== 0) {
-      console.error(`  Failed to remove ${img}:`, removeResult.stderr.toString());
+      yield* Console.error(`  Failed to remove ${img}:`, removeResult.stderr);
       removeFailures++;
     }
   }
 
   return removeFailures;
-}
+});
 
-async function main() {
-  let totalFailures = 0;
-
-  // Clean Node.js images
-  totalFailures += await cleanImages('node');
-
-  // Clean CLI images
-  totalFailures += await cleanImages('cli');
+const main = Effect.gen(function* () {
+  // Clean Node.js images, then CLI images
+  const totalFailures = (yield* cleanImages('node')) + (yield* cleanImages('cli'));
 
   if (totalFailures > 0) {
-    console.error(`\nFailed to remove ${totalFailures} image(s).`);
-    process.exit(1);
+    yield* Console.error(`\nFailed to remove ${totalFailures} image(s).`);
+    return yield* exitWithFailure;
   }
 
-  console.log('\nDone.');
-}
-
-main().catch(err => {
-  console.error('Error:', err);
-  process.exit(1);
+  yield* Console.log('\nDone.');
 });
+
+const command = Command.make('docker-clean', {}, () => main).pipe(
+  Command.withDescription('Remove every Docker image built for the Node.js and CLI e2e tests.')
+);
+
+if (import.meta.main) runCommand(command);

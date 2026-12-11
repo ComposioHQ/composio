@@ -1073,11 +1073,11 @@ if (!(packageSkillsIdx < generateChecksumsIdx)) {
 }
 
 if (
-  !generateChecksumsScript.includes("from './_teardown'") ||
+  !generateChecksumsScript.includes("from './_logging'") ||
   generateChecksumsScript.includes("from './_shared'")
 ) {
   throw new Error(
-    'CLI checksum generation must use the dependency-light teardown without loading CLI runtime helpers'
+    'CLI checksum generation must use the dependency-light logging without loading CLI runtime helpers'
   );
 }
 
@@ -1197,7 +1197,8 @@ if (!buildCliWorkflow.includes('RELEASE_TAG: ${{ needs.prepare.outputs.release_t
 }
 
 if (
-  !cliBuildSharedScript.includes('...buildCliReleaseVersionDefineArgs(process.env.RELEASE_TAG)')
+  !cliBuildSharedScript.includes("Config.String('RELEASE_TAG')") ||
+  !cliBuildSharedScript.includes('...buildCliReleaseVersionDefineArgs(env.releaseTag)')
 ) {
   throw new Error('CLI binary compilation must embed the resolved GitHub release version');
 }

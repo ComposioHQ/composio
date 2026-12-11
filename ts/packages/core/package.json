@@ -125,7 +125,7 @@
     "test": "vitest run --exclude test/platform/convex.test.ts",
     "test:convex": "vitest run test/platform/convex.test.ts",
     "typecheck": "tsc --noEmit --skipLibCheck && tsc --noEmit --skipLibCheck -p tsconfig.type-tests.json",
-    "generate:docs": "tsx scripts/generate-docs.ts",
+    "generate:docs": "bun scripts/generate-docs.ts",
     "test:schema:coverage": "vitest run --config vitest.schema.config.ts --coverage"
   },
   "keywords": [],
@@ -135,9 +135,11 @@
   ],
   "license": "ISC",
   "devDependencies": {
+    "@effect/platform-bun": "catalog:",
     "@hono/node-server": "^2.1.11",
     "@types/semver": "^7.8.0",
     "ajv": "^8.20.0",
+    "effect": "catalog:",
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "hono": "catalog:",

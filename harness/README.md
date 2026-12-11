@@ -4,9 +4,9 @@ Runs the entrypoints inventoried in `examples-manifest.json` against a live
 Composio backend, records every backend call each entry makes, and compares two
 runs call-for-call.
 
-- `harness/run.mjs` — sweeps entries, writes `results.jsonl` + one trace file per
+- `harness/run.ts` — sweeps entries, writes `results.jsonl` + one trace file per
   entry under `.artifacts/examples-parity/<run-id>/`.
-- `harness/parity.mjs` — compares two run directories.
+- `harness/parity.ts` — compares two run directories.
 - `harness/trace/register.mjs`, `harness/trace-py/sitecustomize.py` — the fetch
   and httpx tracers, injected by the runner. Examples never reference
   `COMPOSIO_TRACE_FILE` themselves.
@@ -43,13 +43,13 @@ change, compared by traced `(method, path-template)` pairs.
 out=$(bun scripts/examples-provision.ts) && eval "$out"
 
 # Baseline: the pinned client, from a checkout of the base branch.
-node harness/run.mjs sweep --client baseline --lang py --llm mock --ids "$IDS"
+bun harness/run.ts sweep --client baseline --lang py --llm mock --ids "$IDS"
 
 # Candidate: the same entries with the candidate client swapped in.
 COMPOSIO_CLIENT_WHEEL=/abs/path/composio_client-<version>-py3-none-any.whl \
-  node harness/run.mjs sweep --client candidate --lang py --llm mock --ids "$IDS"
+  bun harness/run.ts sweep --client candidate --lang py --llm mock --ids "$IDS"
 
-node harness/parity.mjs <baseline-run-dir> <candidate-run-dir>
+bun harness/parity.ts <baseline-run-dir> <candidate-run-dir>
 ```
 
 Pass `--ids` explicitly rather than relying on the default selection, so both
@@ -67,7 +67,7 @@ project through `pyWith`, and uv cannot satisfy that pin and the candidate wheel
 at once — without this, those entries fail to resolve and go red for a packaging
 reason, quietly shrinking the comparison.
 
-`parity.mjs` only compares entries green in **both** runs; anything red, skipped,
+`parity.ts` only compares entries green in **both** runs; anything red, skipped,
 or missing on either side becomes `parity: false` with a reason rather than
 failing the comparator. Read `compared` alongside `parityGreen`, and check that
 the traces are non-empty — parity over two empty traces holds vacuously.
@@ -75,11 +75,11 @@ the traces are non-empty — parity over two empty traces holds vacuously.
 ## Verifying the harness itself
 
 ```bash
-node harness/run.mjs selftest
+bun harness/run.ts selftest
 ```
 
 Covers backend-URL handling, the candidate-swap guards, the known-good and
 known-bad fixtures, both tracers, and the comparator's own accept/reject
-behaviour. `node harness/run.mjs neg` is the complementary check on the examples:
+behaviour. `bun harness/run.ts neg` is the complementary check on the examples:
 every entry must go red under garbage credentials, so an entry that swallows its
 errors cannot pass as coverage.
