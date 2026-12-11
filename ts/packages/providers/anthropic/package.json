@@ -48,7 +48,7 @@
     "@composio/core": "workspace:^"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
+    "@anthropic-ai/sdk": "^1.18.0",
     "@composio/core": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",
