@@ -4,13 +4,13 @@ import {
   Console,
   Effect,
   FileSystem,
+  Option,
   Order,
   Schema,
-  Stdio,
   Stream,
 } from 'effect';
-import { parseArgs } from '../lib/args.ts';
-import { runScript } from '../lib/runtime.ts';
+import { Command, Flag } from 'effect/cli';
+import { runCommand } from '../lib/runtime.ts';
 import { GitHub, PositiveInt, paginateArray } from '../lib/github.ts';
 import { JEV_MODEL, Jev, JevAnswers } from './jev.ts';
 import {
@@ -189,14 +189,8 @@ const scoreIssues = Effect.gen(function* () {
 });
 
 /** `bun scripts/issue-triage/calibrate.ts [--model <version>] [--cache <file>]`: scores live issues, or reuses the cache. */
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (model: string, cache: string | undefined) {
   const fs = yield* FileSystem.FileSystem;
-  const args = yield* (yield* Stdio.Stdio).args;
-  const { values } = parseArgs({
-    args: Array.from(args),
-    options: { model: { type: 'string' }, cache: { type: 'string' } },
-  });
-  const { model = JEV_MODEL, cache } = values;
 
   if (!/^jev-\d+\.\d+\.\d+$/.test(model)) {
     return yield* Effect.fail(new Error('Use a pinned Jev model version, for example jev-1.13.0.'));
@@ -220,4 +214,19 @@ const main = Effect.gen(function* () {
   yield* Console.log(JSON.stringify({ model, ...evaluate(scored, kinds, THRESHOLDS) }, null, 2));
 });
 
-if (import.meta.main) runScript(main);
+const command = Command.make(
+  'calibrate',
+  {
+    model: Flag.String('model').pipe(
+      Flag.withDescription('The pinned Jev model version to score with.'),
+      Flag.withDefault(JEV_MODEL)
+    ),
+    cache: Flag.String('cache').pipe(
+      Flag.withDescription('Reuse the scores in this file, or save them there.'),
+      Flag.optional
+    ),
+  },
+  ({ model, cache }) => main(model, Option.getOrUndefined(cache))
+).pipe(Command.withDescription('Score live issues and evaluate the triage thresholds.'));
+
+if (import.meta.main) runCommand(command);

@@ -1,9 +1,10 @@
-import { Console, Effect, Path, Schema, Stdio } from 'effect';
+import { Console, Effect, Path, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
 import { spawn } from './lib/command';
 import { attempt, exitWithFailure, fail } from './lib/errors';
 import { formatJson, readFile, writeFile } from './lib/files';
 import { isWindows } from './lib/platform';
-import { runScript } from './lib/runtime';
+import { runCommand } from './lib/runtime';
 
 const root = `${import.meta.dir}/..`;
 
@@ -125,14 +126,8 @@ export function compare(current: ReadonlyArray<Entry>, baseline: ReadonlyArray<u
   };
 }
 
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (prune: boolean) {
   const path = yield* Path.Path;
-  const args = yield* (yield* Stdio.Stdio).args;
-
-  if (args.length > 1 || (args.length === 1 && args[0] !== '--prune')) {
-    return yield* fail('Usage: bun scripts/check-antislop.ts [--prune]');
-  }
-
   const findings = yield* scan();
   const current = inventory(findings);
   const baselinePath = path.resolve(root, '.ast-grep/baseline.json');
@@ -158,7 +153,7 @@ const main = Effect.gen(function* () {
     return yield* exitWithFailure;
   }
 
-  if (args[0] === '--prune') {
+  if (prune) {
     yield* writeFile(baselinePath, formatJson(current));
     yield* Console.log('Pruned resolved anti-slop baseline entries. No allowances added.');
   } else if (stale.length) {
@@ -171,4 +166,15 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make(
+  'check-antislop',
+  {
+    prune: Flag.Boolean('prune').pipe(
+      Flag.withDescription('Remove resolved entries from the baseline. Never adds allowances.'),
+      Flag.withDefault(false)
+    ),
+  },
+  ({ prune }) => main(prune)
+).pipe(Command.withDescription('Reject new anti-slop findings and stale baseline entries.'));
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

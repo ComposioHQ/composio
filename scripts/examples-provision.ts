@@ -32,7 +32,8 @@
 // selected entries are provisioned; garbage collection remains project-wide
 // within the examples-* ownership boundary above.
 
-import { Config, Console, Duration, Effect, Redacted, Schema, Stdio } from 'effect';
+import { Config, Console, Duration, Effect, Option, Redacted, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
 import { HttpBody, HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
 import { resolveBackendBaseUrl, STAGING_BASE_URL } from '../harness/backend-url.mjs';
 import {
@@ -41,13 +42,12 @@ import {
   describeExclusions,
   emptySelectionMessage,
   loadManifest,
-  parseSelectionOptions,
   requiredBrowserGrantToolkits,
   requiresDemoToolkit,
   selectManifestEntries,
 } from '../harness/manifest.mjs';
 import { attempt, exitWithFailure, fail } from './lib/errors';
-import { runScript } from './lib/runtime';
+import { runCommand } from './lib/runtime';
 
 const report = (line: string) => Console.error(line);
 
@@ -99,8 +99,25 @@ const rateLimitDelayMs = (res: HttpClientResponse.HttpClientResponse, attempt: n
 // Follow cursor or page-number pagination according to the collection response.
 const MAX_PAGES = 50;
 
-const main = Effect.gen(function* () {
-  const argv = yield* (yield* Stdio.Stdio).args;
+interface ProvisionOptions {
+  readonly initiateMissing: boolean;
+  readonly gc: boolean;
+  readonly dryRun: boolean;
+  readonly lang: Option.Option<string>;
+  readonly ids: Option.Option<string>;
+  readonly tiers: string;
+  readonly excludeToolkits: Option.Option<string>;
+}
+
+const main = Effect.fnUntraced(function* ({
+  initiateMissing,
+  gc,
+  dryRun,
+  lang,
+  ids,
+  tiers,
+  excludeToolkits,
+}: ProvisionOptions) {
   const baseUrlValue = yield* Config.String('COMPOSIO_BASE_URL').pipe(
     Config.withDefault(STAGING_BASE_URL)
   );
@@ -109,11 +126,13 @@ const main = Effect.gen(function* () {
   const userId = yield* Config.String('COMPOSIO_EXAMPLES_USER_ID').pipe(
     Config.withDefault('examples')
   );
-  const initiateMissing = argv.includes('--initiate-missing');
-  const gc = argv.includes('--gc');
-  const dryRun = argv.includes('--dry-run');
   const selection = yield* attempt(() =>
-    selectManifestEntries(loadManifest(), parseSelectionOptions([...argv]))
+    selectManifestEntries(loadManifest(), {
+      lang: Option.getOrUndefined(lang),
+      ids: Option.getOrUndefined(ids),
+      tiers,
+      excludeToolkits: Option.getOrUndefined(excludeToolkits),
+    })
   );
 
   for (const line of describeExclusions(selection)) yield* report(line);
@@ -444,4 +463,44 @@ const main = Effect.gen(function* () {
   if (!ok) return yield* exitWithFailure;
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+// The selection flags match harness/run.mjs.
+const command = Command.make(
+  'examples-provision',
+  {
+    initiateMissing: Flag.Boolean('initiate-missing').pipe(
+      Flag.withDescription('Start an OAuth connection request for each missing account.'),
+      Flag.withDefault(false)
+    ),
+    gc: Flag.Boolean('gc').pipe(
+      Flag.withDescription('Delete stale resources the examples created. Destructive.'),
+      Flag.withDefault(false)
+    ),
+    dryRun: Flag.Boolean('dry-run').pipe(
+      Flag.withDescription('With --gc, list what would be deleted without deleting it.'),
+      Flag.withDefault(false)
+    ),
+    lang: Flag.String('lang').pipe(
+      Flag.withDescription('Select the entries of one language: ts or py.'),
+      Flag.optional
+    ),
+    ids: Flag.String('ids').pipe(
+      Flag.withDescription('Select entries by comma-separated id.'),
+      Flag.optional
+    ),
+    tiers: Flag.String('tiers').pipe(
+      Flag.withDescription('Select entries by comma-separated tier.'),
+      Flag.withDefault('1,2,3')
+    ),
+    excludeToolkits: Flag.String('exclude-toolkits').pipe(
+      Flag.withDescription('Skip entries that need any of these comma-separated toolkits.'),
+      Flag.optional
+    ),
+  },
+  main
+).pipe(
+  Command.withDescription(
+    'Check and provision the Composio project state the live example runs need.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

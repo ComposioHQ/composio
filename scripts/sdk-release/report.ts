@@ -1,4 +1,5 @@
-import { Config, Console, Effect, Option, Schema, Stdio, Stream } from 'effect';
+import { Config, Console, Effect, Option, Schema, Stream } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import semver from 'semver';
 import {
   GitHub,
@@ -11,7 +12,7 @@ import {
 } from './github';
 import { REGISTRY_VERSION } from './lanes';
 import { packageLabel } from './release-pr';
-import { runScript } from '../lib/runtime';
+import { requireSubcommand, runCommand } from '../lib/runtime';
 import { appendFile, readJson } from '../lib/files';
 import { ensure } from './runtime';
 import { BATCH_PATH, ReleaseBatch, channelOf } from './source';
@@ -223,15 +224,27 @@ const docsPinsMode = (manifestPath: string) =>
     yield* Console.log(docsPinSpecs(released, devDependencies).join(' '));
   });
 
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('status'), Stage]),
-  Schema.Tuple([Schema.Literal('docs-pins'), Schema.String]),
-]);
+const statusCommand = Command.make(
+  'status',
+  { stage: Argument.Literals('stage', Stage.literals) },
+  ({ stage }) => statusMode(stage)
+).pipe(
+  Command.withDescription("Write a stage's outcome to the run summary and the request issue.")
+);
 
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
+const docsPinsCommand = Command.make(
+  'docs-pins',
+  {
+    manifest: Argument.String('manifest').pipe(Argument.withDescription('The docs package.json.')),
+  },
+  ({ manifest }) => docsPinsMode(manifest)
+).pipe(
+  Command.withDescription("Print the bun add specs that move the docs to this tag's npm release.")
+);
 
-  yield* args[0] === 'status' ? statusMode(args[1]) : docsPinsMode(args[1]);
-});
+const command = Command.make('report', {}, () => requireSubcommand('report')).pipe(
+  Command.withDescription('Report the state of an SDK release.'),
+  Command.withSubcommands([statusCommand, docsPinsCommand])
+);
 
-if (import.meta.main) runScript(main, { annotate: false });
+if (import.meta.main) runCommand(command, { annotate: false });

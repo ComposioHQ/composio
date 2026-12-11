@@ -441,6 +441,6 @@ test('CLI reports a failed command once without dumping structured causes', () =
 
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString().trim()).toBe(
-    'Usage: bun scripts/update-composio-client.ts prepare|apply'
+    'ERROR\n  Unknown subcommand "invalid-command" for "update-composio-client"'
   );
 });

@@ -1,9 +1,9 @@
-import { Config, Duration, Effect, FileSystem, Layer, Schema, Stdio } from 'effect';
+import { Config, Duration, Effect, FileSystem, Layer, Option, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
 import { FetchHttpClient, HttpClient } from 'effect/http';
-import { parseArgs } from './lib/args';
 import { attempt, exitWithFailure, fromPromise } from './lib/errors';
 import { formatJson, parseJson, sha256Hex } from './lib/files';
-import { messageOf, runScript } from './lib/runtime';
+import { messageOf, runCommand } from './lib/runtime';
 
 interface Snippet {
   readonly source?: string;
@@ -183,12 +183,8 @@ export async function runSuite(
   return Effect.runPromise(program.pipe(Effect.provide(client)));
 }
 
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (output: Option.Option<string>) {
   const fs = yield* FileSystem.FileSystem;
-  const args = yield* (yield* Stdio.Stdio).args;
-  const { values } = yield* attempt(() =>
-    parseArgs({ args: [...args], options: { output: { type: 'string' } } })
-  );
   const suiteText = yield* fs.readFileString(`${import.meta.dir}/context7-queries.json`);
   const suite = yield* parseJson(Suite, suiteText);
   const suiteSha256 = yield* sha256Hex(suiteText);
@@ -196,12 +192,12 @@ const main = Effect.gen(function* () {
   const apiKey = yield* Config.String('CONTEXT7_API_KEY').pipe(Config.withDefault(''));
   const report = yield* fromPromise(() => runSuite(suite, { apiKey: apiKey || undefined }));
 
-  if (values.output) {
+  if (Option.isSome(output) && output.value) {
     const configText = yield* fs.readFileString(`${import.meta.dir}/../context7.json`);
     const config: unknown = yield* attempt(() => JSON.parse(configText));
 
     yield* fs.writeFileString(
-      values.output,
+      output.value,
       formatJson({
         startedAt,
         completedAt: new Date().toISOString(),
@@ -215,4 +211,15 @@ const main = Effect.gen(function* () {
   if (report.totals.FAIL || report.totals.ERROR) return yield* exitWithFailure;
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make(
+  'context7-check',
+  {
+    output: Flag.String('output').pipe(
+      Flag.withDescription('Write the retrieval report to this JSON file.'),
+      Flag.optional
+    ),
+  },
+  ({ output }) => main(output)
+).pipe(Command.withDescription('Check that Context7 retrieves the facts each query expects.'));
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

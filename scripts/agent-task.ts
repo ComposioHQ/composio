@@ -7,7 +7,6 @@ import {
   FileSystem,
   Fiber,
   Option,
-  Runtime,
   Semaphore,
   Stdio,
   Stream,
@@ -27,7 +26,7 @@ import {
   sha256,
   signalProcess,
 } from './lib/platform';
-import { messageOf, runScript } from './lib/runtime';
+import { messageOf, runCommand } from './lib/runtime';
 
 type State = 'pending' | 'running' | 'passed' | 'failed' | 'interrupted' | 'stale';
 type Signal = ChildProcess.Signal;
@@ -813,19 +812,12 @@ function taskArguments(args: readonly string[]): string[] {
   return result;
 }
 
-// The CLI already printed help and usage errors, so they only set the exit code.
-const exitQuietly = (error: unknown) => {
-  const exitCode = Runtime.getErrorExitCode(error);
-
-  return exitCode === 0 ? Effect.void : Effect.fail(new ReportedFailure({ exitCode }));
-};
-
 // Bind literal values before Effect scans built-in flags, so task text cannot activate help.
-const main = Effect.gen(function* () {
-  const args = yield* (yield* Stdio.Stdio).args;
-
-  yield* CliCommand.runWith(rootCommand, { version: '1' })(taskArguments(args));
-}).pipe(Effect.catchTags({ ShowHelp: exitQuietly, UserError: exitQuietly }));
-
 // Verification owns signal handling so its command groups stop before the worktree lock is released.
-runScript(main, { annotate: false, print: 'message', interruptOnSignal: false });
+if (import.meta.main)
+  runCommand(rootCommand, {
+    annotate: false,
+    print: 'message',
+    interruptOnSignal: false,
+    args: taskArguments,
+  });

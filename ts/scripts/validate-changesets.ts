@@ -1,10 +1,11 @@
 import readChangesets from '@changesets/read';
 import { getPackages } from '@manypkg/get-packages';
 import { Config, Console, Effect, Path, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import { run } from '../../scripts/lib/command';
 import { attempt, fail, fromPromise } from '../../scripts/lib/errors';
 import { readFile } from '../../scripts/lib/files';
-import { runPromise, runScript } from '../../scripts/lib/runtime';
+import { runPromise, runCommand } from '../../scripts/lib/runtime';
 
 const repositoryRoot = `${import.meta.dir}/../..`;
 /** The CLI ships as GitHub Release binaries. Its notes are changesets that only the CLI changelog consumes. */
@@ -238,4 +239,10 @@ const main = Effect.gen(function* () {
   yield* Console.log('changeset validation passed');
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make('validate-changesets', {}, () => main).pipe(
+  Command.withDescription(
+    'Validate pending changesets and, given SDK_RELEASE_NOTE_BASE, the release notes a change needs.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

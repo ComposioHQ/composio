@@ -1,10 +1,11 @@
-import { Console, Data, Effect, FileSystem, Glob, Option, Path, Schema, Stdio } from 'effect';
+import { Console, Data, Effect, FileSystem, Glob, Option, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import ts from 'typescript6';
 
 import { run } from './lib/command';
 import { parseJson, readJson } from './lib/files';
 import { spawnToFiles } from './lib/platform';
-import { runScript } from './lib/runtime';
+import { runCommand } from './lib/runtime';
 
 export const configFile = '.oxlintrc.readability.json';
 
@@ -304,10 +305,8 @@ const scanBase = (base: string, paths: ReadonlyMap<string, string>, cwd: string)
 const findingKey = (finding: Finding) =>
   JSON.stringify([finding.file, finding.ruleId, finding.identity]);
 
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (baseRef: string) {
   const path = yield* Path.Path;
-  const stdio = yield* Stdio.Stdio;
-  const [baseRef = 'HEAD'] = yield* stdio.args;
   const cwd = path.resolve('.');
   const base = (yield* run(
     'git',
@@ -396,4 +395,19 @@ const main = Effect.gen(function* () {
   yield* Console.log(`TypeScript readability passed for ${files.length} changed files.`);
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make(
+  'check-typescript-readability',
+  {
+    baseRef: Argument.String('base-ref').pipe(
+      Argument.withDescription('The revision to compare changed TypeScript files against.'),
+      Argument.withDefault('HEAD')
+    ),
+  },
+  ({ baseRef }) => main(baseRef)
+).pipe(
+  Command.withDescription(
+    'Reject new readability findings in TypeScript files changed since a base.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

@@ -2,7 +2,7 @@ import { readChangesets } from '@changesets/read';
 import { Config, Effect, FileSystem, Path, Stdio, Stream } from 'effect';
 import { Command } from 'effect/cli';
 import { CLI_RELEASE_TARGET, isCliChangeset } from './lanes';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 import { run } from '../lib/command';
 import { fromPromise } from '../lib/errors';
 import { ensure, fail, withoutReleaseTokens } from './runtime';
@@ -306,5 +306,4 @@ const command = Command.make('update-cli-changelog', {}, () => updateChangelog).
   )
 );
 
-if (import.meta.main)
-  runScript(Command.run(command, { version: '1', renderErrors: false }), { annotate: false });
+if (import.meta.main) runCommand(command, { annotate: false });

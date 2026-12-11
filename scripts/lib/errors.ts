@@ -32,7 +32,7 @@ export const attempt = <A>(evaluate: () => A) =>
   });
 
 /**
- * The script already reported why it failed: `runScript` exits with `exitCode` (1 by default)
+ * The script already reported why it failed: `runCommand` exits with `exitCode` (1 by default)
  * without printing or annotating anything more.
  */
 export class ReportedFailure extends Data.TaggedError('ReportedFailure')<{

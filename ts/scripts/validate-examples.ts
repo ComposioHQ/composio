@@ -1,10 +1,11 @@
 import { Console, Effect, FileSystem, Option, Path } from 'effect';
+import { Command } from 'effect/cli';
 // TS7 (tsgo) ships no JS compiler API yet
 // (see: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#the-road-forward).
 // Use the TS6 alias for transpileModule for now.
 import ts from 'typescript6';
 import { exitWithFailure } from '../../scripts/lib/errors';
-import { runScript } from '../../scripts/lib/runtime';
+import { runCommand } from '../../scripts/lib/runtime';
 
 const allowedSourceExtensions = new Set(['.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx', '.json']);
 
@@ -249,4 +250,8 @@ const main = Effect.gen(function* () {
   yield* Console.log(`Validated ${exampleDirs.length} example packages.`);
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make('validate-examples', {}, () => main).pipe(
+  Command.withDescription('Validate the TypeScript example packages.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

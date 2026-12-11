@@ -13,8 +13,9 @@
 // .github/workflows/agent-substrate.yml).
 
 import { Console, Effect, FileSystem, Path } from 'effect';
+import { Command } from 'effect/cli';
 import { exitWithFailure, fail } from '../../scripts/lib/errors';
-import { runScript } from '../../scripts/lib/runtime';
+import { runCommand } from '../../scripts/lib/runtime';
 
 const readDescription = (skillsRoot: string, skillName: string) =>
   Effect.gen(function* () {
@@ -245,4 +246,8 @@ const main = Effect.gen(function* () {
   );
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make('test-skill-routing', {}, () => main).pipe(
+  Command.withDescription('Check that each routing probe selects its expected skill.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

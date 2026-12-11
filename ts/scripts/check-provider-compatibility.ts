@@ -1,9 +1,10 @@
-import { Config, Console, Effect, FileSystem, Option, Schema, Stdio } from 'effect';
+import { Config, Console, Effect, FileSystem, Option, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
 import semver from 'semver';
 import { spawn } from '../../scripts/lib/command';
 import { ScriptError, attempt, fail } from '../../scripts/lib/errors';
 import { isWindows, posixPath as path } from '../../scripts/lib/platform';
-import { runPromise, runScript } from '../../scripts/lib/runtime';
+import { runCommand, runPromise } from '../../scripts/lib/runtime';
 import { resolveCorePeerRange } from './core-peer-range';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
@@ -106,11 +107,6 @@ export type CompatibilityLane = {
   // The release-blocking workspace lane installs exactly as a consumer does so install-time
   // lifecycle failures cannot pass the gate; the other lanes skip that cost.
   lifecycleScripts: 'run' | 'skip';
-};
-
-export type CliOptions = {
-  lanes: Set<'current' | 'minimum' | 'beta'>;
-  planOnly: boolean;
 };
 
 const decodeJson = <S extends Schema.Top>(filePath: string, schema: S, contents: string) =>
@@ -249,48 +245,15 @@ export function buildCompatibilityPlan(
   return lanes;
 }
 
-export function parseCliOptions(args: string[]): CliOptions {
-  const lanes = new Set<'current' | 'minimum' | 'beta'>();
+const LANE_CATEGORIES = ['current', 'minimum', 'beta'] as const;
 
-  let planOnly = false;
+type LaneCategory = (typeof LANE_CATEGORIES)[number];
 
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
+/** The lanes to run: every lane when none is named. */
+export const selectedLanes = (lanes: ReadonlyArray<LaneCategory>): Set<LaneCategory> =>
+  new Set(lanes.length > 0 ? lanes : LANE_CATEGORIES);
 
-    if (argument === '--') {
-      continue;
-    }
-
-    if (argument === '--plan') {
-      planOnly = true;
-      continue;
-    }
-
-    if (argument === '--lane') {
-      const lane = args[index + 1];
-
-      if (lane !== 'current' && lane !== 'minimum' && lane !== 'beta') {
-        throw new Error('--lane must be current, minimum, or beta');
-      }
-
-      lanes.add(lane);
-      index += 1;
-      continue;
-    }
-
-    throw new Error(`Unknown argument: ${argument}`);
-  }
-
-  if (lanes.size === 0) {
-    lanes.add('current');
-    lanes.add('minimum');
-    lanes.add('beta');
-  }
-
-  return { lanes, planOnly };
-}
-
-function laneCategory(lane: CompatibilityLane): 'current' | 'minimum' | 'beta' {
+function laneCategory(lane: CompatibilityLane): LaneCategory {
   if (lane.id === 'workspace-current') return 'current';
 
   if (lane.id === 'workspace-major-prerelease') return 'beta';
@@ -681,9 +644,10 @@ const runLane = (
     yield* Console.log(result);
   });
 
-const main = Effect.gen(function* () {
-  const args = yield* (yield* Stdio.Stdio).args;
-  const options = yield* attempt(() => parseCliOptions([...args]));
+const main = Effect.fnUntraced(function* (options: {
+  readonly lanes: Set<LaneCategory>;
+  readonly planOnly: boolean;
+}) {
   const providers = yield* discoverProviders;
   const prereleaseVersion =
     (yield* Config.String('COMPOSIO_CORE_PRERELEASE_VERSION').pipe(Config.withDefault(''))) ||
@@ -754,4 +718,21 @@ const main = Effect.gen(function* () {
   );
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make(
+  'check-provider-compatibility',
+  {
+    lanes: Flag.Literals('lane', LANE_CATEGORIES).pipe(
+      Flag.withDescription('Run only this lane. Repeat to run several; the default is every lane.'),
+      Flag.atLeast(0)
+    ),
+    planOnly: Flag.Boolean('plan').pipe(
+      Flag.withDescription('Print the providers and lanes as JSON without installing anything.'),
+      Flag.withDefault(false)
+    ),
+  },
+  ({ lanes, planOnly }) => main({ lanes: selectedLanes(lanes), planOnly })
+).pipe(
+  Command.withDescription('Install the packed providers against each supported core version.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

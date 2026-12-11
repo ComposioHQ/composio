@@ -11,13 +11,13 @@ import {
   Option,
   Path,
   Schema,
-  Stdio,
 } from 'effect';
+import { Command } from 'effect/cli';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import { compare, valid } from 'semver';
 import { spawn } from './lib/command';
 import { posixPath, which } from './lib/platform';
-import { runScript } from './lib/runtime';
+import { requireSubcommand, runCommand } from './lib/runtime';
 
 // `prepare` and `applyArtifact` need only a FileSystem; path math is pure, and commands and
 // registry requests bring their own services.
@@ -524,11 +524,9 @@ export const applyArtifact = (root: string, data: unknown, baseSha: string) =>
     return artifact.version;
   });
 
-const main = Effect.gen(function* () {
-  const root = (yield* Path.Path).resolve('.');
-  const [mode] = yield* (yield* Stdio.Stdio).args;
-
-  if (mode === 'prepare') {
+const prepareCommand = Command.make('prepare', {}, () =>
+  Effect.gen(function* () {
+    const root = (yield* Path.Path).resolve('.');
     const eventPath = yield* Config.String('GITHUB_EVENT_PATH').pipe(Config.withDefault(''));
     const eventText = eventPath ? yield* read(eventPath) : '{}';
 
@@ -542,7 +540,12 @@ const main = Effect.gen(function* () {
       ),
       event: yield* checked(() => JSON.parse(eventText)),
     });
-  } else if (mode === 'apply') {
+  })
+).pipe(Command.withDescription('Plan the client update named by the workflow event.'));
+
+const applyCommand = Command.make('apply', {}, () =>
+  Effect.gen(function* () {
+    const root = (yield* Path.Path).resolve('.');
     const head = yield* git(['rev-parse', 'HEAD'], root);
     const artifactText = yield* read(resolve(root, '.artifacts/client-update/update.json'));
     const version = yield* applyArtifact(
@@ -552,12 +555,14 @@ const main = Effect.gen(function* () {
     );
 
     yield* output('version', version);
-  } else
-    return yield* Effect.fail(
-      new ClientUpdateValidationError({
-        message: 'Usage: bun scripts/update-composio-client.ts prepare|apply',
-      })
-    );
-});
+  })
+).pipe(Command.withDescription('Apply a prepared client update artifact to this checkout.'));
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const updateCommand = Command.make('update-composio-client', {}, () =>
+  requireSubcommand('update-composio-client')
+).pipe(
+  Command.withDescription('Update the pinned @composio/client and composio-client versions.'),
+  Command.withSubcommands([prepareCommand, applyCommand])
+);
+
+if (import.meta.main) runCommand(updateCommand, { annotate: false, print: 'message' });

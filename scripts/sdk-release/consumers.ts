@@ -1,4 +1,5 @@
-import { Effect, FileSystem, Path, Schema, Stdio } from 'effect';
+import { Effect, FileSystem, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { HttpClient } from 'effect/http';
 import { Toml } from 'effect/encoding';
 import { getPackages } from '@manypkg/get-packages';
@@ -13,7 +14,7 @@ import { CHANNELS } from './channel';
 import { NPM_REGISTRY, REGISTRY_VERSION, type Language } from './lanes';
 import type { SdkReleasePlan } from './plan';
 import { discoverPythonPackages, publishedPythonPackages } from './python-metadata';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 import { fromPromise } from '../lib/errors';
 import { readJson, writeFile } from '../lib/files';
 import { ensure, fail, inDirectory, ReleaseError } from './runtime';
@@ -408,15 +409,26 @@ export const verifyCandidateConsumers = (cwd: string, plan: SdkReleasePlan, cand
   );
 
 /** `consumers.ts <candidate-dir>` installs a downloaded candidate like a user would. */
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (candidates: string) {
   const path = yield* Path.Path;
-  const [candidates] = yield* Schema.decodeUnknownEffect(Schema.Tuple([Schema.String]))(
-    yield* (yield* Stdio.Stdio).args
-  );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
 
   yield* prepareCandidateSource(path.resolve('.'), batch);
   yield* verifyCandidateConsumers(path.resolve('.'), batch.plan, path.resolve(candidates));
 });
 
-if (import.meta.main) runScript(main, { annotate: false });
+const command = Command.make(
+  'consumers',
+  {
+    candidates: Argument.String('candidate-dir').pipe(
+      Argument.withDescription('The downloaded candidate files.')
+    ),
+  },
+  ({ candidates }) => main(candidates)
+).pipe(
+  Command.withDescription(
+    'Install a downloaded candidate the way a user would and check its consumers.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 
 import { Console, Effect, FileSystem, Path, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import { exitWithFailure } from '../../scripts/lib/errors';
 import { readJson } from '../../scripts/lib/files';
-import { runScript } from '../../scripts/lib/runtime';
+import { runCommand } from '../../scripts/lib/runtime';
 
 // Canonical taxonomy gate. Keep in sync with the skill-routing list in `AGENTS.md`
 // and the taxonomy in `GOAL.md`; adding/removing a skill means editing all three.
@@ -495,4 +496,8 @@ const main = Effect.gen(function* () {
   );
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make('validate-agent-skills', {}, () => main).pipe(
+  Command.withDescription('Validate the agent skills and the guidance invariants.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

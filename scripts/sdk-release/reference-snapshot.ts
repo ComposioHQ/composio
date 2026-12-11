@@ -1,9 +1,10 @@
 import { Config, Console, Effect, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import { renderSnapshotPages } from '../../docs/lib/sdk-reference-content';
 import { promoteSnapshot, snapshotDirectory } from '../../docs/lib/sdk-reference-snapshot';
 import { LANGUAGES, PYTHON_RELEASE_MARKER, REGISTRY_VERSION, type Language } from './lanes';
 import { posixPath } from '../lib/platform';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 import { readJson } from '../lib/files';
 import { BATCH_PATH, channelOf, ReleaseBatch } from './source';
 
@@ -68,4 +69,8 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) runScript(main, { annotate: false });
+const command = Command.make('reference-snapshot', {}, () => main).pipe(
+  Command.withDescription('Promote the released SDK reference pages into the docs snapshot.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

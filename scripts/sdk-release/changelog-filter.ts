@@ -1,6 +1,6 @@
 import { Console, Effect, Option, Stdio, Stream } from 'effect';
 import { Command, Flag } from 'effect/cli';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 import { readOptionalFile } from '../lib/files';
 
 const isGeneratedRelease = (contents: string, skipCliReleases: boolean) => {
@@ -55,5 +55,4 @@ const command = Command.make(
   Command.withDescription('Filter generated release entries from changelog paths read on stdin.')
 );
 
-if (import.meta.main)
-  runScript(Command.run(command, { version: '1', renderErrors: false }), { annotate: false });
+if (import.meta.main) runCommand(command, { annotate: false });

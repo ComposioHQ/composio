@@ -1,4 +1,5 @@
-import { Console, Data, Effect, Equal, FileSystem, Path, Stdio } from 'effect';
+import { Console, Data, Effect, Equal, FileSystem, Option, Path } from 'effect';
+import { Argument, Command, Flag } from 'effect/cli';
 import type ts from 'typescript6';
 import { decodeFenceOptions } from './fences';
 import { parsePage, type PageFence } from './pages';
@@ -11,8 +12,7 @@ import {
   type Violation,
 } from './policy';
 import { formatText, type CheckResult, type OptOut } from './report';
-import { parseArgs } from '../lib/args';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 
 export type { CheckResult } from './report';
 
@@ -219,30 +219,21 @@ const USAGE =
   'Usage: bun scripts/docs-reference-check/main.ts [--json] [--package <dir> [--compare-packaged]] [directory]\n' +
   'Deprecated alias for --package: --installed-package <dir>';
 
-const main = Effect.gen(function* () {
-  const args = yield* (yield* Stdio.Stdio).args;
-  const { values, positionals } = yield* Effect.try({
-    try: () =>
-      parseArgs({
-        args: [...args],
-        allowPositionals: true,
-        options: {
-          json: { type: 'boolean' },
-          package: { type: 'string' },
-          // Remove this alias once #5530 lands.
-          'installed-package': { type: 'string' },
-          'compare-packaged': { type: 'boolean' },
-        },
-      }),
-    catch: cause => new UsageError({ message: `${String(cause)}\n${USAGE}` }),
-  });
-  const installedPackage = values['installed-package'];
-  const packageDir = values.package ?? installedPackage;
-  const comparePackaged = values['compare-packaged'] ?? false;
+interface MainOptions {
+  readonly json: boolean;
+  readonly package: Option.Option<string>;
+  readonly installedPackage: Option.Option<string>;
+  readonly comparePackaged: boolean;
+  readonly directory: Option.Option<string>;
+}
+
+const main = Effect.fnUntraced(function* (options: MainOptions) {
+  const installedPackage = Option.getOrUndefined(options.installedPackage);
+  const packageDir = Option.getOrUndefined(options.package) ?? installedPackage;
+  const comparePackaged = options.comparePackaged;
 
   if (
-    positionals.length > 1 ||
-    (installedPackage !== undefined && values.package !== undefined) ||
+    (installedPackage !== undefined && Option.isSome(options.package)) ||
     (comparePackaged && packageDir === undefined)
   ) {
     return yield* new UsageError({ message: USAGE });
@@ -252,9 +243,9 @@ const main = Effect.gen(function* () {
     yield* Console.error('--installed-package is deprecated. Use --package instead.');
 
   const path = yield* Path.Path;
-  const json = values.json ?? false;
+  const json = options.json;
   const result = yield* checkReferencePages(
-    positionals[0] ?? path.resolve(REPO_ROOT, DEFAULT_DIRECTORY),
+    Option.getOrElse(options.directory, () => path.resolve(REPO_ROOT, DEFAULT_DIRECTORY)),
     {
       packageDir,
       comparePackaged,
@@ -270,4 +261,32 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) runScript(main, { annotate: false });
+const command = Command.make(
+  'docs-reference-check',
+  {
+    json: Flag.Boolean('json').pipe(
+      Flag.withDescription('Print the result as JSON.'),
+      Flag.withDefault(false)
+    ),
+    package: Flag.String('package').pipe(
+      Flag.withDescription('Check against this built @composio/core package.'),
+      Flag.optional
+    ),
+    // Remove this alias once #5530 lands.
+    installedPackage: Flag.String('installed-package').pipe(
+      Flag.withDescription('Deprecated alias for --package.'),
+      Flag.optional
+    ),
+    comparePackaged: Flag.Boolean('compare-packaged').pipe(
+      Flag.withDescription('Also compare the pages the package ships with the repository.'),
+      Flag.withDefault(false)
+    ),
+    directory: Argument.String('directory').pipe(
+      Argument.withDescription('The reference pages to check.'),
+      Argument.optional
+    ),
+  },
+  main
+).pipe(Command.withDescription('Type-check the code blocks of the TypeScript reference pages.'));
+
+if (import.meta.main) runCommand(command, { annotate: false });

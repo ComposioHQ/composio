@@ -64,6 +64,10 @@ export const loadManifest = () =>
     JSON.parse(readFileSync(join(ROOT, 'examples-manifest.json'), 'utf8')).entries
   );
 
+/**
+ * @param {ReadonlyArray<any>} entries
+ * @param {{ lang?: string, ids?: string, tiers?: string, excludeToolkits?: string }} [options]
+ */
 export const selectManifestEntries = (
   entries,
   { lang, ids, tiers = '1,2,3', excludeToolkits } = {}
@@ -90,7 +94,7 @@ export const selectManifestEntries = (
   };
 };
 
-// Selection flags shared by harness/run.mjs and scripts/examples-provision.ts:
+// Selection flags of harness/run.mjs; scripts/examples-provision.ts declares the same flags:
 // [--lang ts|py] [--ids a,b] [--tiers 1,2,3] [--exclude-toolkits a,b]
 export const parseOption = (argv, name, fallback) => {
   const index = argv.indexOf(`--${name}`);

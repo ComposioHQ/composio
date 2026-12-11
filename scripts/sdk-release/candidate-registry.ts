@@ -1,12 +1,13 @@
 import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
-import { Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
+import { Effect, FileSystem, Option, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { Digest } from 'effect/crypto';
 import { Base64 } from 'effect/encoding';
 import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { PackedManifest, tarballName } from './candidates';
 import { readVerifiedCandidate } from './consumers';
 import { NPM_REGISTRY } from './lanes';
-import { runScript } from '../lib/runtime';
+import { runCommand } from '../lib/runtime';
 import { run } from '../lib/command';
 import { formatJson, readJson, writeFile } from '../lib/files';
 import { ensure, fail, withoutReleaseTokens } from './runtime';
@@ -283,14 +284,21 @@ export const installCandidateDocs = (docs: string, batch: ReleaseBatch, candidat
   );
 
 /** `candidate-registry.ts <candidate-dir>` installs the docs against a stable release's candidate. */
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (candidates: string) {
   const path = yield* Path.Path;
-  const [candidates] = yield* Schema.decodeUnknownEffect(Schema.Tuple([Schema.String]))(
-    yield* (yield* Stdio.Stdio).args
-  );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
 
   yield* installCandidateDocs(path.resolve('docs'), batch, path.resolve(candidates));
 });
 
-if (import.meta.main) runScript(main, { annotate: false });
+const command = Command.make(
+  'candidate-registry',
+  {
+    candidates: Argument.String('candidate-dir').pipe(
+      Argument.withDescription('The downloaded candidate files.')
+    ),
+  },
+  ({ candidates }) => main(candidates)
+).pipe(Command.withDescription('Install the docs against the candidate of a stable release.'));
+
+if (import.meta.main) runCommand(command, { annotate: false });

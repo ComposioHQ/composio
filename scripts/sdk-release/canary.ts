@@ -1,4 +1,5 @@
-import { Config, Console, Effect, Path, Schema, Stdio } from 'effect';
+import { Config, Console, Effect, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import {
   CANDIDATE_MANIFEST,
   CandidateManifest,
@@ -22,7 +23,7 @@ import {
   waitForRegistry,
 } from './registry';
 import { registryDeadline } from './registry-wait';
-import { runScript } from '../lib/runtime';
+import { requireSubcommand, runCommand } from '../lib/runtime';
 import {
   appendFile,
   formatJson,
@@ -210,28 +211,32 @@ const verifyPython = Effect.gen(function* () {
   yield* verifyPypiFiles(distributions, publisherOf(publication), deadline);
 });
 
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literals(['build', 'smoke'])]),
-  Schema.Tuple([Schema.Literal('publish'), Language]),
-  Schema.Tuple([Schema.Literal('verify'), Schema.Literal('python')]),
-]);
-
 /**
  * `canary.ts build` plans this run's canary and builds its files into sdk-canary/, `smoke`
  * installs them like a user, `publish typescript` publishes the npm files, `publish python`
  * stages the missing PyPI files for the upload action, and `verify python` checks what PyPI
  * serves. The publish modes read the build from sdk-publication/.
  */
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
+const command = Command.make('canary', {}, () => requireSubcommand('canary')).pipe(
+  Command.withDescription('Build, smoke-test and publish an SDK canary.'),
+  Command.withSubcommands([
+    Command.make('build', {}, () => build).pipe(
+      Command.withDescription("Plan this run's canary and build its files into sdk-canary/.")
+    ),
+    Command.make('smoke', {}, () => smoke).pipe(
+      Command.withDescription('Install the canary files the way a user would.')
+    ),
+    Command.make(
+      'publish',
+      { language: Argument.Literals('language', Language.literals) },
+      ({ language }) => (language === 'typescript' ? publishTypescript : stagePython)
+    ).pipe(Command.withDescription('Publish the npm files, or stage the missing PyPI files.')),
+    Command.make(
+      'verify',
+      { language: Argument.Literals('language', ['python']) },
+      () => verifyPython
+    ).pipe(Command.withDescription('Check what PyPI serves.')),
+  ])
+);
 
-  if (args[0] === 'build') return yield* build;
-
-  if (args[0] === 'smoke') return yield* smoke;
-
-  if (args[0] === 'verify') return yield* verifyPython;
-
-  return yield* args[1] === 'typescript' ? publishTypescript : stagePython;
-});
-
-if (import.meta.main) runScript(main, { annotate: false });
+if (import.meta.main) runCommand(command, { annotate: false });

@@ -1,8 +1,9 @@
 import { Console, Effect, FileSystem, Option, Path, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import semver from 'semver';
 import { attempt, exitWithFailure } from '../../scripts/lib/errors';
 import { readJson } from '../../scripts/lib/files';
-import { runScript } from '../../scripts/lib/runtime';
+import { runCommand } from '../../scripts/lib/runtime';
 import { resolveCorePeerRange } from './core-peer-range';
 
 const Manifest = Schema.Struct({
@@ -66,4 +67,8 @@ const main = Effect.gen(function* () {
   );
 });
 
-if (import.meta.main) runScript(main, { annotate: false, print: 'message' });
+const command = Command.make('check-peer-deps', {}, () => main).pipe(
+  Command.withDescription('Check that every provider accepts the current core version as a peer.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

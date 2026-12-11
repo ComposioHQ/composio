@@ -4,7 +4,7 @@ import { Command, Flag } from 'effect/cli';
 import { spawn as spawnCommand } from '../../scripts/lib/command';
 import { attempt } from '../../scripts/lib/errors';
 import { posixPath as path } from '../../scripts/lib/platform';
-import { runScript } from '../../scripts/lib/runtime';
+import { runCommand } from '../../scripts/lib/runtime';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const references = [
@@ -186,8 +186,5 @@ export const makeCheckCliSkillsCommand = (deps: CheckCliSkillsDeps = {}) => {
 export const checkCliSkillsCommand = makeCheckCliSkillsCommand();
 
 if (import.meta.main) {
-  runScript(Command.run(checkCliSkillsCommand, { version: '0.0.0' }), {
-    annotate: false,
-    print: 'log',
-  });
+  runCommand(checkCliSkillsCommand, { annotate: false, print: 'log' });
 }

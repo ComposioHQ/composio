@@ -10,8 +10,8 @@ import {
   Option,
   Path,
   Schema,
-  Stdio,
 } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { ChildProcessSpawner } from 'effect/process';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import semver from 'semver';
@@ -52,7 +52,7 @@ import {
   type RegistryDeadline,
 } from './registry-wait';
 import { publishedPythonPackages, pythonDistributionNames } from './python-metadata';
-import { runScript } from '../lib/runtime';
+import { requireSubcommand, runCommand } from '../lib/runtime';
 import { CommandError, run } from '../lib/command';
 import { appendFile, parseJson, readJson, sha256Hex } from '../lib/files';
 import { ReleaseError, ensure, fail, withoutReleaseTokens } from './runtime';
@@ -637,21 +637,13 @@ const Environment = Config.all({
   approved: Config.schema(Schema.fromJsonString(ApprovedCandidates), 'APPROVED_CANDIDATES'),
 });
 
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('publish'), Language]),
-  Schema.Tuple([Schema.Literal('verify'), Schema.Literal('python')]),
-]);
-
 /**
  * `registry.ts publish typescript` uploads to npm, moves the channel tag, checks provenance and
  * outputs the specs for a signature check; `publish python` stages the missing PyPI files for the
  * upload action; `verify python` waits until PyPI serves every file, checks each attestation's
  * publisher and outputs the file URLs for the signature check.
  */
-const main = Effect.gen(function* () {
-  const [mode, language] = yield* Schema.decodeUnknownEffect(Arguments)(
-    yield* (yield* Stdio.Stdio).args
-  );
+const main = Effect.fnUntraced(function* (mode: 'publish' | 'verify', language: Lang) {
   const env = yield* Environment;
   const cwd = (yield* Path.Path).resolve('.');
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
@@ -688,4 +680,21 @@ const main = Effect.gen(function* () {
   }).pipe(Effect.provide(NpmCli.layer(cwd)));
 });
 
-if (import.meta.main) runScript(main, { annotate: false });
+const publishCommand = Command.make(
+  'publish',
+  { language: Argument.Literals('language', Language.literals) },
+  ({ language }) => main('publish', language)
+).pipe(Command.withDescription('Publish the npm files, or stage the missing PyPI files.'));
+
+const verifyCommand = Command.make(
+  'verify',
+  { language: Argument.Literals('language', ['python']) },
+  ({ language }) => main('verify', language)
+).pipe(Command.withDescription('Wait until PyPI serves every file and check its attestations.'));
+
+const command = Command.make('registry', {}, () => requireSubcommand('registry')).pipe(
+  Command.withDescription('Publish a tagged SDK release to the registries.'),
+  Command.withSubcommands([publishCommand, verifyCommand])
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });
