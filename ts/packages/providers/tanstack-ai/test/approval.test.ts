@@ -15,6 +15,7 @@ import {
 import { fakeText } from '@tanstack/ai/testing';
 import { z } from 'zod';
 import { TanStackAIProvider, inMemoryStore, type TanStackAIProviderOptions } from '../src';
+import { ApprovalTickets, type ApprovalStore } from '../src/approval';
 import { readComposioApproval, type ComposioApprovalAnswer } from '../src/client';
 
 // SAFETY: the provider reads only these fields of a tool, so the rest stay unset.
@@ -804,6 +805,44 @@ describe('what an approval ticket binds', () => {
 
     expect(run.interrupts).toHaveLength(1);
     expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('ApprovalTickets', () => {
+  it('mints no ticket that outlives an answer recorded while it checks the store', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    try {
+      const binding = {
+        threadId: 'thread_1',
+        toolCallId: 'call_1',
+        toolName: 'X',
+        argsDigest: 'd',
+      };
+      const shared = inMemoryStore();
+      const tickets: ApprovalTickets = new ApprovalTickets({
+        store: {
+          claim: shared.claim,
+          // Another process answers the call right after this check reads the store.
+          has: async id => {
+            const answered = await shared.has(id);
+
+            await tickets.answer(binding);
+            vi.advanceTimersByTime(1_000);
+
+            return answered;
+          },
+        } satisfies ApprovalStore,
+      });
+      const ticket = await tickets.mint(binding);
+
+      // Half a second after the answer record expired.
+      vi.advanceTimersByTime(900_000 - 1_000 + 500);
+
+      expect(await tickets.check(ticket, binding)).toEqual({ status: 'expired' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -171,12 +171,15 @@ export class ApprovalTickets {
     this.ttlMs = (settings.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000;
   }
 
-  async mint(binding: TicketBinding): Promise<string> {
-    const claims: TicketClaims = {
-      v: 1,
-      exp: Date.now() + this.ttlMs,
-      ...binding,
-    };
+  /** Mints a ticket for the call, or returns `undefined` when it was already answered. */
+  async mint(binding: TicketBinding): Promise<string | undefined> {
+    // The expiry is fixed before the check, so an answer recorded after the
+    // check outlives this ticket.
+    const exp = Date.now() + this.ttlMs;
+
+    if (await this.store.has(await callId(binding))) return undefined;
+
+    const claims: TicketClaims = { v: 1, exp, ...binding };
     const body = toBase64Url(encoder.encode(JSON.stringify(claims)));
     const signature = await crypto.subtle.sign('HMAC', await this.key, encoder.encode(body));
 
@@ -192,11 +195,6 @@ export class ApprovalTickets {
    */
   async answer(call: PausedCall): Promise<boolean> {
     return this.store.claim(await callId(call), Date.now() + this.ttlMs);
-  }
-
-  /** Whether the call was answered, so a new pause can't mint a ticket that outlives the record. */
-  async answered(call: PausedCall): Promise<boolean> {
-    return this.store.has(await callId(call));
   }
 
   async check(ticket: unknown, binding: TicketBinding): Promise<TicketCheck> {

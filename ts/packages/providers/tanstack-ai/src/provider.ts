@@ -214,7 +214,9 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       (binding ??= digestArguments(input).then(argsDigest => ({ ...call, argsDigest })));
 
     const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
-      if (await this.tickets.answered(call)) throw new AlreadyAnswered();
+      const ticket = await this.tickets.mint(await getBinding());
+
+      if (ticket === undefined) throw new AlreadyAnswered();
 
       throw {
         name: 'MCPInputRequiredError',
@@ -223,7 +225,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         request: approvalRequest({
           toolName,
           targets,
-          ticket: await this.tickets.mint(await getBinding()),
+          ticket,
           ...(notice && { notice }),
           ...(serverMessages && { serverMessages }),
         }),
