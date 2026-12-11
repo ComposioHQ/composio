@@ -43,8 +43,6 @@ jobs:
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
-        with:
-          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -81,11 +79,6 @@ jobs:
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
-        with:
-          # Only push runs on next save caches: PR-scoped caches are invisible
-          # to other branches, so saving them costs post-job time and evicts
-          # reusable default-branch caches from the 10 GB repo quota.
-          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -99,42 +92,11 @@ jobs:
       - name: Decide whether CLI skill certification needs full CLI checks
         id: cli-skills-scope
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # Empty on push, which runs the full checks.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [[ "$EVENT_NAME" != pull_request ]]; then
-            echo "full=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          inputs=(
-            'ts/packages/cli/**'
-            'ts/packages/cli-keyring/**'
-            'ts/packages/json-schema-to-effect-schema/**'
-            'ts/scripts/check-cli-skills.ts'
-            'test/cli-skills.test.ts'
-            '.agents/skills/cli-command/**'
-            '.agents/skills/effect-v4/**'
-            '.agents/skills/typescript-testing/**'
-            '.github/workflows/agent-substrate.yml'
-            '.github/actions/setup-node-pnpm-bun/action.yml'
-            'package.json'
-            'pnpm-lock.yaml'
-            'pnpm-workspace.yaml'
-            'patches/**'
-            'mise.toml'
-            'mise.lock'
-            'turbo.jsonc'
-          )
-          if [[ -z "$PR_BASE_SHA" ]] || ! git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"; then
-            echo "full=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --quiet "$PR_BASE_SHA" HEAD -- "${inputs[@]/#/:(glob)}"; then
-            echo "No CLI or CLI-skill input changed; running excerpts-only check."
-            echo "full=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "full=true" >> "$GITHUB_OUTPUT"
-          fi
+          full=$(bash .github/scripts/ci/affected.sh --value "$BASE_SHA" cli-skills)
+          echo "full=$full" >> "$GITHUB_OUTPUT"
 
       - name: Certify CLI skill examples and invocation contracts
         env:
@@ -159,3 +121,6 @@ jobs:
 
       - name: Verify API client dependency reconciliation
         run: bun test test/composio-client-update.test.ts
+
+      - name: Verify CI scopes
+        run: bun run test:ci-scopes

@@ -4,6 +4,7 @@ This repository contains the Composio TypeScript SDK, Python SDK, CLI, docs site
 
 ## Table of Contents
 
+- [How do I…?](#how-do-i)
 - [Contribution Policy](#contribution-policy)
 - [Development Setup](#development-setup)
 - [Project Structure](#project-structure)
@@ -17,6 +18,28 @@ This repository contains the Composio TypeScript SDK, Python SDK, CLI, docs site
 - [Release Process](#release-process)
 - [Questions and Support](#questions-and-support)
 - [License](#license)
+
+## How do I…?
+
+Start here. Each row names the doc a person reads and the skill a coding agent runs for the same job. In Claude Code, type `/<skill>`; in other agents, ask it to use the skill by name. You can also read any skill directly at `.agents/skills/<skill>/SKILL.md`.
+
+| I want to…                                              | Read                                                                                                                  | Agent skill                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Release the TypeScript and Python SDKs (stable or beta) | [Request a release](ts/docs/internal/release.md#request)                                                              | `sdk-release`                                        |
+| Install or check a canary or beta                       | [Channels](ts/docs/internal/release.md#channels), [Canaries](ts/docs/internal/release.md#canaries)                    | `sdk-release`                                        |
+| Release the CLI                                         | [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries)                                              | `cli-release`                                        |
+| Add a release note (changeset)                          | [Add a release note](ts/docs/internal/release.md#add-a-release-note)                                                  | `sdk-release`, `cli-release`                         |
+| Add or change a CLI command                             | [CLI contributor guide](ts/packages/cli/CONTRIBUTING.md), [command catalog](ts/packages/cli/src/commands/COMMANDS.md) | `cli-command`, `effect-v4`                           |
+| Test the CLI end to end                                 | [CLI E2E](ts/e2e-tests/cli/README.md)                                                                                 | `cli-e2e`                                            |
+| Add an SDK method for a new API endpoint                | [New API endpoints](#new-api-endpoints), [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)   | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
+| Review a CLI pull request                               | [CLI rules](ts/packages/cli/AGENTS.md): Required Checks, Output Conventions, Effect Boundary Policy                   | `cli-command`, `effect-v4`                           |
+| Review an SDK pull request                              | [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)                                            | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
+| Know what protects a merge                              | [Merge checks](#merge-checks)                                                                                         | `repo-guidance`                                      |
+| Fix a failing check                                     | [Testing Guidelines](#testing-guidelines)                                                                             | `typescript-testing`, `python-testing`, `bug-fixing` |
+
+### New API endpoints
+
+A new backend endpoint reaches this repository through the generated API client, never by hand. The platform publishes the endpoint in its OpenAPI contract. `ComposioHQ/composio-client` regenerates and publishes `@composio/client` (npm) and `composio-client` (PyPI). Within the hour, [Update published API client](.github/workflows/client.update.yml) opens a `chore/update-composio-client` pull request here that bumps both pins. Once that merges, add the SDK method or CLI command by hand: a generated client method never becomes an SDK method or CLI command on its own. If the endpoint is missing from the client, fix it upstream rather than calling it with raw HTTP.
 
 ## Contribution Policy
 
@@ -296,6 +319,21 @@ Docs changes follow the [third-party links policy](#third-party-links-in-docs).
 
 7. Open a pull request against `next`. Fill in the template, link the issue for external contributions (or when one exists for team contributions), and describe how you tested the change. Request review from [@jkomyno](mailto:alberto@composio.dev).
 
+### Merge checks
+
+A pull request into `next` merges only after one approval and these checks pass:
+
+- **CI gate**: runs the unit tests, typechecks, builds, lint, examples, docs checks, and Python tests and checks that your change touches, and passes when each of them passed or was out of scope. Each suite's own result appears next to it. A release PR that the SDK release app opens leaves out the docs tests and docs typecheck, which install the published packages; its **SDK candidate docs** check runs them against the packages it will publish.
+- **SDK release note**, **SDK reference drift**, **Stable SDK reference**
+- **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
+- **Detect Secrets (GitHub Advanced Security)**
+
+End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
+
+Merging to `next` publishes an SDK canary and a CLI beta right away, so treat a green gate as the minimum, not the review.
+
+In an emergency, a repository admin can merge without waiting for the checks ("bypass rules"). Nobody else can. Say in the pull request why you bypassed. The one approval still applies to everyone, admins included.
+
 ## Creating New Providers
 
 For external contributions, open an issue before you build a new provider. Get maintainer agreement before implementing large changes. We may decline providers we can't maintain.
@@ -369,7 +407,7 @@ bun run lint:links
 SDKs ship on three channels: `latest`, `beta` and `canary`. Every merge to `next` that changes SDK code publishes a canary, so `npm i @composio/core@canary`, or `pip install composio==X.Y.Z.devN` pinned to the newest `.devN`, gets the merged code before the next release. Any active ComposioHQ member can request a stable or beta SDK release through the SDK release issue form. Repository writers can also run **SDK release** on `next`. A repository writer other than the PR author approves the final release PR, a person merges it, and automation publishes the candidates the PR built and checked. The requester may approve only with repository `admin` permission, checked at release time.
 Anyone with write access to this repository can authorize a stable CLI release on demand by running **Build CLI Binaries** with `action=promote-stable` on a tested beta tag. The dispatch is the authorization. See [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries) for the command and changelog steps.
 
-- TypeScript packages: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
+- TypeScript and Python SDKs, and the CLI: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
 - Python packages: [`python/docs/release.md`](python/docs/release.md)
 
 ## Questions and Support

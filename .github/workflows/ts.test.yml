@@ -1,27 +1,8 @@
 name: Test Typescript SDK
 
 on:
+  workflow_call:
   push:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - '.changeset/**'
-      - 'ts/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.test.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'package.json'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'test/release-workflow.test.ts'
-      - 'test/provider-compatibility.test.ts'
-      - 'test/json-schema-*.ts'
-      - 'tsconfig.json-schema.json'
-      - 'test/fixtures/mime/**'
-      - 'python/tests/fixtures/session-execution/**'
-      - 'turbo.jsonc'
-  pull_request:
     branches: [master, next, main]
     paths:
       - 'test/fixtures/json-schema/**'
@@ -43,7 +24,7 @@ on:
       - 'turbo.jsonc'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -88,6 +69,24 @@ jobs:
           && pnpm exec turbo run test --filter='./ts/packages/**' --filter='!@e2e-tests/*' --filter='!@composio/cli'
           && pnpm run test:schema:coverage
           && pnpm run test:examples
+
+  provider-compatibility:
+    name: Packed provider compatibility
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      # Building the packages and packing them needs no dependency lifecycle script; the
+      # check installs its fixtures with lifecycle scripts skipped too.
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Build packages for consumer compatibility
         run: pnpm run build:packages

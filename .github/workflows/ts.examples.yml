@@ -1,22 +1,8 @@
 name: Examples TypeScript SDK
 
 on:
+  workflow_call:
   push:
-    branches: [master, next, main]
-    paths:
-      - 'ts/examples/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/providers/**'
-      - '.oxlintrc.json'
-      - 'package.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.examples.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'turbo.jsonc'
-  pull_request:
     branches: [master, next, main]
     paths:
       - 'ts/examples/**'
@@ -33,7 +19,7 @@ on:
       - 'turbo.jsonc'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-examples-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

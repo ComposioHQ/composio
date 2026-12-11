@@ -1,16 +1,10 @@
 name: Docs - Lint and TypeScript Validation
 
 on:
-  pull_request:
-    paths:
-      - 'docs/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/docs-typescript-check.yml'
-      - 'mise.toml'
-      - 'mise.lock'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: docs-typescript-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -18,9 +12,8 @@ permissions:
 
 jobs:
   typescript-check:
-    # This job installs the published SDK packages. A release PR checks its docs against the
-    # packages it will publish instead, in the `SDK candidate docs` check.
-    if: ${{ !startsWith(github.head_ref, 'sdk-release/batch-') }}
+    # This job installs the published SDK packages. ci.yml leaves it out of a release PR's scope,
+    # which checks its docs against the packages it will publish in `SDK candidate docs`.
     runs-on: ubuntu-latest
     defaults:
       run:

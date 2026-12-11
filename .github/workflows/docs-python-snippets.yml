@@ -3,23 +3,10 @@ name: Docs - Python Snippets
 # Checks maintained Python fences for syntax and current SDK-attributed errors
 # against local SDK/provider source. See docs/agent-guidance/context/code-examples.md.
 on:
-  pull_request:
-    paths:
-      # Includes rendered/component-backed sources, package manifests/lockfiles,
-      # parser, checker, fixtures, and Python-free static tests.
-      - 'docs/**'
-      # Includes SDK/provider source, setup.py, and dependency-group metadata.
-      - 'python/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/actions/setup-python-uv/action.yml'
-      - '.github/workflows/docs-python-snippets.yml'
-      - 'mise.toml'
-      - 'mise.lock'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: docs-python-snippets-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
