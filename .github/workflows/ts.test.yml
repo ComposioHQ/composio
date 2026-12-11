@@ -83,8 +83,10 @@ jobs:
         with:
           enable-turbo-cache: 'true'
 
+      # Building the packages and packing them needs no dependency lifecycle script; the
+      # check installs its fixtures with lifecycle scripts skipped too.
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Build packages for consumer compatibility
         run: pnpm run build:packages
