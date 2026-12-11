@@ -307,6 +307,15 @@ importers:
 
   ts/e2e-tests/_utils:
     devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -325,9 +334,15 @@ importers:
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
       openai:
         specifier: 'catalog:'
         version: 7.69.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
@@ -352,6 +367,9 @@ importers:
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
