@@ -5,33 +5,49 @@ Every script in `scripts/` and `ts/scripts/` is a TypeScript [Effect](https://ef
 ## Rules
 
 - Run it with `bun`. Don't add `node`, `tsx` or `.mjs` entry points.
-- Reach the machine through Effect services: `FileSystem` and `Path` from `effect`, commands through `run` and `spawn` in `lib/command.ts`, `HttpClient` from `effect/http`, `Config` for environment variables, `Stdio.args` for arguments (`lib/args.ts` parses flags), `sha256Hex` in `lib/files.ts` for hashing, `Effect.sleep` for delays and `Schema` for validation.
+- Reach the machine through Effect services: `FileSystem` and `Path` from `effect`, commands through `run` and `spawn` in `lib/command.ts`, `HttpClient` from `effect/http`, `Config` for environment variables, `sha256Hex` in `lib/files.ts` for hashing, `Effect.sleep` for delays and `Schema` for validation.
 - Don't import `node:*` or the bare builtins (`fs`, `path`, `os`, `child_process`, `url`, `crypto`, `util`, `stream`, `module`, `buffer`), call `require()`, use the `process` or `Bun` globals, or import `zod`. Lint rejects all of them. When Effect has no API for what you need, add a small helper to `lib/platform.ts` and mark each use with `// oxlint-disable-next-line <rule> -- <reason>`.
 - Keep pure logic in plain exported functions; only I/O becomes an Effect. Guard the entry point with `if (import.meta.main)`, so tests can import the module.
-- Start the program with `runScript` from `lib/runtime.ts`. It provides the services, prints a failure to stderr, annotates it on a GitHub Actions run and sets the exit code.
+- Declare the arguments with `Command`, `Flag` and `Argument` from `effect/cli`, even when there are none: `Command.make(name)` still gives the script `--help`. Give a script with modes one subcommand per mode, and give the parent `requireSubcommand(name)` from `lib/runtime.ts` as its handler so a missing mode exits 1. Lint rejects reading the raw process arguments, or calling a hand-written parser, anywhere but `lib/runtime.ts`.
+- Start the command with `runCommand` from `lib/runtime.ts`. It parses the arguments, prints `--help` and usage errors, provides the services, prints any other failure to stderr, annotates it on a GitHub Actions run and sets the exit code. `test/scripts-pattern.test.ts` checks that every entry point imports `effect/cli` and starts through `runCommand`.
 
-The shared kit lives in `lib/`: `runtime.ts` (`runScript`, `ScriptServices`), `command.ts`, `files.ts`, `errors.ts`, `args.ts`, `platform.ts`, `actions.ts` (step outputs and annotations) and `github.ts`.
+The shared kit lives in `lib/`: `runtime.ts` (`runCommand`, `requireSubcommand`, `ScriptServices`), `command.ts`, `files.ts`, `errors.ts`, `platform.ts`, `actions.ts` (step outputs and annotations) and `github.ts`.
 
 ## Example
 
 ```ts
-import { Config, Console, Effect, FileSystem } from 'effect';
+import { Console, Effect, FileSystem } from 'effect';
+import { Argument, Command, Flag } from 'effect/cli';
 import { run } from './lib/command';
-import { runScript } from './lib/runtime';
+import { runCommand } from './lib/runtime';
 
 // Pure logic stays a plain exported function, so tests call it directly.
 export const countLines = (text: string) => text.split('\n').filter(Boolean).length;
 
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (base: string, output: string) {
   const fs = yield* FileSystem.FileSystem;
-  const base = yield* Config.String('BASE_REF').pipe(Config.withDefault('HEAD'));
   const changed = yield* run('git', ['diff', '--name-only', base]);
 
-  yield* fs.writeFileString('changed-files.txt', changed);
+  yield* fs.writeFileString(output, changed);
   yield* Console.log(`${countLines(changed)} changed files`);
 });
 
-if (import.meta.main) runScript(main);
+const command = Command.make(
+  'changed-files',
+  {
+    base: Argument.String('base').pipe(
+      Argument.withDescription('The revision to compare against.'),
+      Argument.withDefault('HEAD')
+    ),
+    output: Flag.String('output').pipe(
+      Flag.withDescription('Where to write the file list.'),
+      Flag.withDefault('changed-files.txt')
+    ),
+  },
+  ({ base, output }) => main(base, output)
+).pipe(Command.withDescription('List the files changed since a revision.'));
+
+if (import.meta.main) runCommand(command);
 ```
 
 ## Test
