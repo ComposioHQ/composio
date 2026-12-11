@@ -35,9 +35,12 @@ const trackedFilesContainingCompile = (root: string): ReadonlyArray<string> => {
     cwd: root,
     encoding: 'utf8',
   }).split('\0');
+
   entries.forEach(entry => {
     if (!/^100(644|755) /.test(entry)) return; // The index also lists symlinks and submodules.
+
     const relativePath = entry.slice(entry.indexOf('\t') + 1);
+
     if (!lstatSync(path.join(root, relativePath), { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`Expected a tracked regular file in the working tree: ${relativePath}`);
     }
@@ -60,9 +63,11 @@ const trackedFilesContainingCompile = (root: string): ReadonlyArray<string> => {
   );
 
   if (result.status === 1) return []; // git grep found no candidates.
+
   if (result.status !== 0) {
     throw new Error(`git grep failed: ${result.stderr}`, { cause: result.error });
   }
+
   return result.stdout.split('\0').filter(Boolean);
 };
 
@@ -70,6 +75,7 @@ describe('CLI executable builds', () => {
   it('compile only through compileExecutable in scripts/_shared.ts', () => {
     const offenders = trackedFilesContainingCompile(REPO_ROOT).flatMap(relativePath => {
       const contents = readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
+
       return findCompileFlags(relativePath, contents);
     });
 
@@ -79,6 +85,7 @@ describe('CLI executable builds', () => {
   it('fails when a tracked build file is missing from the working tree', async () => {
     await temporaryDirectoryTask(root => {
       const trackedFile = path.join(root, 'build.sh');
+
       execFileSync('git', ['init', '--quiet'], { cwd: root });
       writeFileSync(trackedFile, 'bun build ./src/bin.ts --compile\n');
       execFileSync('git', ['add', '--', 'build.sh'], { cwd: root });

@@ -22,6 +22,7 @@
     // The docs site has its own Bun dependency tree and nested oxlint config.
     "docs/**",
     "ts/vendor/**",
+    "tools/oxlint/vendor/**",
     "ts/packages/core/generated/**",
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
@@ -72,7 +73,7 @@
     "typescript/no-require-imports": "warn",
     "typescript/no-unsafe-function-type": "off",
     "no-prototype-builtins": "off",
-    "max-lines-per-function": ["error", 250],
+    "max-lines-per-function": ["error", { "max": 250, "skipBlankLines": true }],
     "typescript/ban-ts-comment": "warn",
     "no-constant-condition": "off",
     "no-ex-assign": "off",
@@ -144,82 +145,6 @@
         "typescript/ban-ts-comment": "off",
         "typescript/no-empty-object-type": "off",
         "typescript/no-namespace": "off"
-      }
-    },
-    {
-      // Scripts that run on Bun with Effect platform services only.
-      "files": [
-        "scripts/lib/**/*.ts",
-        "scripts/issue-triage/**/*.ts",
-        "ts/packages/cli/scripts/_github-releases.ts",
-        "ts/packages/cli/scripts/upgrade-from-release.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              { "name": "crypto", "message": "Use Web Crypto API instead." },
-              { "name": "node:crypto", "message": "Use Web Crypto API instead." },
-              { "name": "buffer", "message": "Use Uint8Array instead." },
-              { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              {
-                "name": "process",
-                "message": "Read environment variables through effect/Config and arguments through Stdio."
-              },
-              {
-                "name": "node:process",
-                "message": "Read environment variables through effect/Config and arguments through Stdio."
-              },
-              {
-                "name": "os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              {
-                "name": "node:os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              {
-                "name": "child_process",
-                "message": "Use ChildProcess from effect/process instead."
-              },
-              {
-                "name": "node:child_process",
-                "message": "Use ChildProcess from effect/process instead."
-              },
-              { "name": "fs", "message": "Use FileSystem from effect instead." },
-              { "name": "node:fs", "message": "Use FileSystem from effect instead." },
-              { "name": "path", "message": "Use Path from effect instead." },
-              { "name": "node:path", "message": "Use Path from effect instead." }
-            ],
-            "patterns": [
-              { "group": ["fs/*", "node:fs/*"], "message": "Use FileSystem from effect instead." }
-            ]
-          }
-        ],
-        "eslint-js/no-restricted-syntax": [
-          "error",
-          {
-            "selector": "TryStatement",
-            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
-          },
-          {
-            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          },
-          {
-            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
-            "message": "Read environment variables through effect/Config and arguments through Stdio."
-          }
-        ]
       }
     },
     {
@@ -635,6 +560,172 @@
       "files": ["ts/packages/experimental/src/pi/session-tools.ts"],
       "rules": {
         "max-lines-per-function": "off"
+      }
+    },
+    {
+      // Repository scripts and the SDK and CLI tooling are Effect programs on Bun; see
+      // scripts/README.md.
+      "files": [
+        "scripts/**/*.ts",
+        "ts/scripts/**/*.ts",
+        "ts/packages/*/scripts/**/*.ts",
+        "ts/e2e-tests/_utils/scripts/**/*.ts",
+        "ts/e2e-tests/cli/agent-journeys/{eval,mutate,record}.ts",
+        "ts/e2e-tests/cli/fake-backend/src/main.ts",
+        "test/fixtures/json-schema/*.ts",
+        "test/fixtures/mime/*.ts",
+        "harness/*.ts"
+      ],
+      "rules": {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              {
+                "regex": "^(fs|path|os|child_process|url|crypto|util|stream|module|buffer|process)(/.*)?$",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              { "regex": "^zod(/.*)?$", "message": "Use Schema from effect instead of zod." }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "process",
+            "message": "Read environment variables through Config and arguments through Stdio, or add a helper to scripts/lib/platform.ts."
+          },
+          {
+            "name": "Bun",
+            "message": "Use Effect platform services, or add a helper to scripts/lib/platform.ts."
+          }
+        ],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // These CLI release scripts also keep their error handling in Effect. This override comes
+      // after the scripts one, which would otherwise replace its restricted syntax.
+      "files": [
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared kit wraps the few process and Bun APIs Effect lacks.
+      "files": ["scripts/lib/**"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      // Scripts that run on Bun with Effect platform services only.
+      "files": ["scripts/lib/**/*.ts", "scripts/issue-triage/**/*.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared runner is the one place that reads the process arguments.
+      "files": ["scripts/lib/runtime.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          }
+        ]
       }
     },
     {

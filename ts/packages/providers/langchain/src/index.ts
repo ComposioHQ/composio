@@ -128,19 +128,24 @@ export class LangchainProvider extends BaseAgenticProvider<
     const toolName = tool.slug;
     const description = tool.description;
     const appName = tool.toolkit?.name?.toLowerCase();
+
     if (!appName) {
       throw new Error('App name is not defined');
     }
+
     if (!tool.inputParameters) {
       throw new Error('Tool input parameters are not defined');
     }
+
     const parameters = deduplicateJsonSchemaRequiredArrays(
       prepareJsonSchemaObjectPolicy(tool.inputParameters)
     );
     const validator = jsonSchemaToZod(parameters as JsonSchema);
+
     const func = async (...args: unknown[]): Promise<unknown> => {
       const input = await validator.parseAsync(normalizeToolArguments(args[0], toolName));
       const result = await executeTool(toolName, input);
+
       return JSON.stringify(result);
     };
 
@@ -153,6 +158,7 @@ export class LangchainProvider extends BaseAgenticProvider<
         .any()
         .superRefine((input, context) => {
           const result = validator.safeParse(input);
+
           if (!result.success) context.addIssue({ code: 'custom', message: result.error.message });
         })
         .meta({ $schema: 'http://json-schema.org/draft-07/schema#', ...parameters }),

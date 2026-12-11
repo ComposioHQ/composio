@@ -10,9 +10,11 @@ providerSchemaContract('typescript/claude-agent-sdk', async tool => {
   const server = createSdkMcpServer({ name: 'schema-contract', version: '1', tools: [wrapped] });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'schema-contract-client', version: '1' });
+
   await server.instance.server.connect(serverTransport);
   await client.connect(clientTransport);
   const { tools } = await client.listTools();
+
   return {
     schema: tools[0].inputSchema,
     invoke: args => recorder.observe(() => client.callTool({ name: tool.slug, arguments: args })),

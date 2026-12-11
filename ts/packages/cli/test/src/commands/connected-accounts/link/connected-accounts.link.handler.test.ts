@@ -179,6 +179,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
   const connectedAccounts = mockConnectedAccountResources(
     resolveConnectedAccountsTestData({ items: [...(fixture.accounts ?? [])] })
   );
+
   let retrieveAttempts = 0;
   const connectedAccountsResources = {
     ...connectedAccounts,
@@ -199,8 +200,10 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
       },
     },
   };
+
   const record = (operation: LinkRequest['operation'], requestParams: unknown) =>
     Effect.sync(() => requests.push({ operation, params: requestParams }));
+
   const clientFor = (scope: MockRequestScope): ComposioClientShape =>
     // The shadows answer only the fields the handlers read, so they do not satisfy the
     // client's full response types; `test-layer.ts` shadows its mock client the same way.
@@ -294,6 +297,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
     Layer.succeed(ComposioCliUserConfig, cliUserConfig),
     ConfigProvider.layer(hostOnlyEnvConfigProvider)
   );
+
   return { layer, requests, sessionUsers };
 };
 
@@ -303,6 +307,7 @@ const lines = MockConsole.getLines({ stripAnsi: true });
 const exitAndLines = <A, E, R>(handler: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(handler);
+
     return { exit, output: yield* lines };
   });
 
@@ -367,6 +372,7 @@ const runWithAdvancingClock = <A, E>(effect: Effect.Effect<A, E>) =>
       Effect.forever(Effect.andThen(Effect.yieldNow, () => TestClock.adjust('10 seconds')))
     );
     const result = yield* Fiber.join(run);
+
     yield* Fiber.interrupt(pump);
     return result;
   });
@@ -1114,6 +1120,7 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
             handleToolRouterLink(params({ toolkit: Option.some('gmail'), noWait: false }))
           );
           const output = yield* lines;
+
           return { error, output };
         }).pipe(Effect.provide(layer))
       );
@@ -1174,6 +1181,7 @@ describe('connected-accounts link handler: waiting off a terminal', () => {
     ({ account: accountId, redirectUrl, surface, directoryProject, link }) =>
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI();
+
         let stderrWhileWaiting: string | undefined;
         const { layer } = linkHandlerTest({
           ...(surface ? { surface } : {}),
@@ -1194,6 +1202,7 @@ describe('connected-accounts link handler: waiting off a terminal', () => {
           `${formatNonInteractiveAuthorizationInstructions(redirectUrl)}\n`
         );
         const stdout = terminal.stdout();
+
         expect(JSON.parse(stdout)).toMatchObject({ status: 'success', redirect_url: redirectUrl });
         expect(mocked(open)).not.toHaveBeenCalled();
       })

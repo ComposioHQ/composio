@@ -40,23 +40,29 @@ const toEveInputSchema = (
       tool.inputParameters ?? { type: 'object', properties: {}, additionalProperties: false }
     )
   );
+
   if (!strict) return { schema: params as JsonObject };
+
   const result = toStrictJsonSchema(tool.inputParameters ?? params);
+
   if (result.unsupported.length > 0) {
     const reasons = result.unsupported
       .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
       .join('; ');
+
     logger.warn(
       `EveProvider: tool ${JSON.stringify(tool.slug)} keeps its non-strict schema because its schema cannot be expressed as strict structured outputs: ${reasons}`
     );
     return { schema: params as JsonObject };
   }
+
   return { schema: result.schema as JsonObject, source: result.source };
 };
 
 /** Require approval for direct calls and matching entries inside a multi-execute call. */
 export const requireApprovalForTools = (...toolSlugs: string[]): EveNeedsApproval => {
   const protectedSlugs = new Set(toolSlugs.map(slug => slug.toUpperCase()));
+
   return (tool, context) =>
     protectedSlugs.has(tool.slug.toUpperCase()) ||
     toolCallTargets(tool.slug, context.toolInput ?? {}).some(
@@ -102,6 +108,7 @@ export class EveProvider extends BaseAgenticProvider<
     const validator = jsonSchemaToZod(
       prepareJsonSchemaObjectPolicy(tool.inputParameters ?? inputContract.schema) as JsonSchema
     );
+
     return defineTool<Record<string, unknown>, ToolExecuteResponse>({
       description: tool.description ?? tool.name,
       inputSchema: inputContract.schema,

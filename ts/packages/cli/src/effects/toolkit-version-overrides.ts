@@ -54,13 +54,17 @@ export const getToolkitVersionOverrides: Effect.Effect<
   Config.ConfigError
 > = Effect.map(APP_CONFIG.TOOLKIT_VERSIONS, maybeOverrides => {
   const result = new Map<Lowercase<string>, string>();
+
   for (const [key, value] of Object.entries(Option.getOrElse(maybeOverrides, () => ({})))) {
     if (!value || value === 'latest') continue;
+
     const sanitizedVersion = sanitizeVersionString(value);
+
     if (sanitizedVersion) {
       result.set(String.toLowerCase(key), sanitizedVersion);
     }
   }
+
   return result;
 });
 
@@ -82,6 +86,7 @@ export const buildToolkitVersionSpecs = (
 ): ReadonlyArray<ToolkitVersionSpec> =>
   toolkitSlugs.map(slug => {
     const normalizedSlug = String.toLowerCase(slug);
+
     return {
       toolkitSlug: normalizedSlug,
       toolkitVersion: overrides.get(normalizedSlug) ?? 'latest',
@@ -99,14 +104,17 @@ export const groupByVersion = (
   specs: ReadonlyArray<ToolkitVersionSpec>
 ): Map<string, Lowercase<string>[]> => {
   const grouped = new Map<string, Lowercase<string>[]>();
+
   for (const spec of specs) {
     const existing = grouped.get(spec.toolkitVersion);
+
     if (existing) {
       existing.push(spec.toolkitSlug);
     } else {
       grouped.set(spec.toolkitVersion, [spec.toolkitSlug]);
     }
   }
+
   return grouped;
 };
 
@@ -122,10 +130,12 @@ export const buildVersionMapFromSpecs = (
   specs: ReadonlyArray<ToolkitVersionSpec>
 ): ToolkitVersionOverrides => {
   const versionMap = new Map<Lowercase<string>, string>();
+
   for (const spec of specs) {
     if (spec.toolkitVersion !== 'latest') {
       versionMap.set(spec.toolkitSlug, spec.toolkitVersion);
     }
   }
+
   return versionMap;
 };

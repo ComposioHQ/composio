@@ -94,15 +94,20 @@ async function wrapSession(options: {
       pending -= 1;
       return inputRequiredResponse;
     }
+
     return backendCompleted(tools);
   });
+
   const fetch: typeof globalThis.fetch = async (_input, init) => {
     if (typeof init?.body !== 'string') {
       return Response.json({ items: [], next_cursor: null });
     }
+
     const { arguments: args } = batchBodySchema.parse(JSON.parse(init.body));
+
     return Response.json(executeRemote(args.tools));
   };
+
   const client = new ComposioClient({
     auth: Auth.project('test-api-key'),
     baseURL: 'https://backend.invalid',
@@ -127,21 +132,27 @@ async function wrapSession(options: {
     'user_test',
     { preloadedCustomToolSlugs: [matrix.localSlug] }
   );
+
   await session.tools(options.modifiers);
   const [tools, callback] = provider.wrapTools.mock.calls[0];
+
   expect(tools).toContainEqual(expect.objectContaining({ slug: matrix.localSlug }));
   const execute: (slug: string, params: Record<string, unknown>) => Promise<ToolExecuteResponse> =
     callback;
+
   return { executeLocal, executeRemote, execute };
 }
 
 const beforeExecute = () =>
   vi.fn<NonNullable<SessionMetaToolOptions['beforeExecute']>>(async ({ params }) => {
     const batch = batchArgumentsSchema.safeParse(params);
+
     if (!batch.success) {
       return { tag: matrix.beforeTag };
     }
+
     const { tools } = batch.data;
+
     return {
       ...params,
       tools: tools.map(({ tool_slug }) => item(tool_slug, matrix.beforeTag)),
@@ -154,6 +165,7 @@ const afterExecute = () =>
     const entries = batch.success
       ? batch.data.results.map(({ tool_slug, response }) => ({ tool_slug, tag: response.data.tag }))
       : [{ tool_slug: toolSlug, tag: localResultSchema.parse(result.data).tag }];
+
     return {
       ...result,
       data: {
@@ -188,6 +200,7 @@ const runCase = async (testCase: MatrixCase) => {
           harness.execute(matrix.batchSlug, {
             tools: testCase.tools.map(s => item(s, 'original')),
           });
+
   return { ...harness, before, after, call };
 };
 
@@ -199,7 +212,6 @@ it.each(happyPathCases.map(testCase => [testCase.name, testCase] as const))(
   'runs the configured modifiers once for %s',
   async (_name, testCase) => {
     const { call, executeLocal, executeRemote, before, after } = await runCase(testCase);
-
     const result = await call();
 
     expect(executeLocal).toHaveBeenCalledTimes(testCase.expected.localCalls);
@@ -212,6 +224,7 @@ it.each(happyPathCases.map(testCase => [testCase.name, testCase] as const))(
       toolkitSlug: testCase.kind === 'direct' ? 'custom' : 'composio',
       sessionId: 'sess_test',
     });
+
     if (testCase.expected.entries) {
       expect(z.object({ entries: z.array(z.unknown()) }).parse(result.data).entries).toEqual(
         testCase.expected.entries
@@ -274,6 +287,7 @@ it('writes nothing locally while an approval is pending, then once when it compl
   // An approval retry/transition simulation, not public provider approval resumption:
   // the same invocation is repeated and the fake backend changes its answer.
   const testCase = matrix.cases.find(candidate => candidate.pendingApprovals);
+
   assert(testCase && testCase.pendingApprovals);
   const { call, executeLocal, executeRemote, before, after } = await runCase(testCase);
 

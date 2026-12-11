@@ -16,7 +16,8 @@ export const runHook = (
   spawnSync(process.execPath, ['--no-env-file', 'run', 'src/bin.ts', ...args], {
     encoding: 'utf8',
     input,
-    timeout: 5_000,
+    // A cold `bun run src/bin.ts` under the parallel suite can take several seconds.
+    timeout: 20_000,
     env: {
       HOME: home,
       USERPROFILE: home,

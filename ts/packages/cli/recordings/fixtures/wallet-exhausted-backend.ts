@@ -13,6 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { USER_API_KEY, startFakeComposio } from '../../../../e2e-tests/cli/fake-backend/src/index';
 
 const directory = process.argv[2];
+
 if (!directory) throw new Error('usage: wallet-exhausted-backend.ts <directory>');
 
 const wallet = {

@@ -4,6 +4,7 @@ This repository contains the Composio TypeScript SDK, Python SDK, CLI, docs site
 
 ## Table of Contents
 
+- [How do I…?](#how-do-i)
 - [Contribution Policy](#contribution-policy)
 - [Development Setup](#development-setup)
 - [Project Structure](#project-structure)
@@ -17,6 +18,29 @@ This repository contains the Composio TypeScript SDK, Python SDK, CLI, docs site
 - [Release Process](#release-process)
 - [Questions and Support](#questions-and-support)
 - [License](#license)
+
+## How do I…?
+
+Start here. Each row names the doc a person reads and the skill a coding agent runs for the same job. In Claude Code, type `/<skill>`; in other agents, ask it to use the skill by name. You can also read any skill directly at `.agents/skills/<skill>/SKILL.md`.
+
+| I want to…                                              | Read                                                                                                                  | Agent skill                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Release the TypeScript and Python SDKs (stable or beta) | [Request a release](ts/docs/internal/release.md#request)                                                              | `sdk-release`                                        |
+| Install or check a canary or beta                       | [Channels](ts/docs/internal/release.md#channels), [Canaries](ts/docs/internal/release.md#canaries)                    | `sdk-release`                                        |
+| Release the CLI                                         | [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries)                                              | `cli-release`                                        |
+| Add a release note (changeset)                          | [Add a release note](ts/docs/internal/release.md#add-a-release-note)                                                  | `sdk-release`, `cli-release`                         |
+| Add or change a CLI command                             | [CLI contributor guide](ts/packages/cli/CONTRIBUTING.md), [command catalog](ts/packages/cli/src/commands/COMMANDS.md) | `cli-command`, `effect-v4`                           |
+| Test the CLI end to end                                 | [CLI E2E](ts/e2e-tests/cli/README.md)                                                                                 | `cli-e2e`                                            |
+| Add an SDK method for a new API endpoint                | [New API endpoints](#new-api-endpoints), [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)   | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
+| Review a CLI pull request                               | [CLI rules](ts/packages/cli/AGENTS.md): Required Checks, Output Conventions, Effect Boundary Policy                   | `cli-command`, `effect-v4`                           |
+| Review an SDK pull request                              | [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)                                            | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
+| Know what protects a merge                              | [Merge checks](#merge-checks)                                                                                         | `repo-guidance`                                      |
+| Fix a failing check                                     | [Testing Guidelines](#testing-guidelines)                                                                             | `typescript-testing`, `python-testing`, `bug-fixing` |
+| Write or change a repository script                     | [Repository scripts](scripts/README.md)                                                                               | `effect-v4`                                          |
+
+### New API endpoints
+
+A new backend endpoint reaches this repository through the generated API client, never by hand. The platform publishes the endpoint in its OpenAPI contract. `ComposioHQ/composio-client` regenerates and publishes `@composio/client` (npm) and `composio-client` (PyPI). Within the hour, [Update published API client](.github/workflows/client.update.yml) opens a `chore/update-composio-client` pull request here that bumps both pins. Once that merges, add the SDK method or CLI command by hand: a generated client method never becomes an SDK method or CLI command on its own. If the endpoint is missing from the client, fix it upstream rather than calling it with raw HTTP.
 
 ## Contribution Policy
 
@@ -136,7 +160,6 @@ pnpm lint:fix           # Fix lint issues where possible
 pnpm format             # Format supported files
 pnpm typecheck          # Type-check TypeScript packages
 pnpm check:peer-deps    # Check peer dependencies
-pnpm update:peer-deps   # Update peer dependencies
 
 pnpm create:provider <provider-name> [--agentic]   # New TypeScript provider
 pnpm create:example <example-name>                 # New TypeScript example
@@ -188,10 +211,38 @@ Using an agent doesn't change your responsibility: [read the code you submit](#r
 - Add focused tests for new behavior and bug fixes.
 - Use Oxlint and Prettier through the repository scripts.
 
+Run `pnpm lint:readability` to check your TypeScript changes against `HEAD`.
+The root `pnpm lint` command also runs this check.
+Stage new files so the check can see them. To check committed changes, pass
+the base ref, for example `pnpm lint:readability origin/next`. CI uses the
+pull request base or the previous push revision.
+
+The check runs Prettier on changed files. It uses the same Oxlint rules on both
+revisions and reports new readability findings. Leave a blank line around control flow,
+function declarations, and local function definitions. Group adjacent imports
+and short local constants. Prefer simple conditionals, type-only imports,
+and narrowing over assertions. If an assertion is necessary, put a
+`SAFETY:` comment immediately above it and state the invariant that makes
+it safe. The CLI also checks Effect-specific branching and tagged errors.
+See the [TypeScript readability rules](.oxlintrc.readability.json) and the
+[plugins repository change](https://github.com/ComposioHQ/plugins/pull/6).
+
+Bun loads the TypeScript rule sources from the [pinned anti-slop Git dependency](https://github.com/dmmulroy/anti-slop/tree/63dbb09f73438e550a6991dc6d778f979ffbf183).
+The package exports its general plugin. The readability config loads the Effect
+plugin from its source path at the same revision.
+
+To fix spacing, run
+`bun run --bun oxlint -c .oxlintrc.readability.json --fix path/to/file.ts`,
+then `pnpm exec prettier --write path/to/file.ts`. Review the diff before
+staging it.
+
 ### Python
 
 - Follow the existing layout under `python/`.
 - Use Ruff formatting and linting through the Python make targets.
+- Use `make fmt` from `python/` to sort imports and format code. `make chk`
+  checks the format, blank lines, redundant control flow and collection
+  operations, and rule-specific `noqa` comments.
 - Keep provider-specific changes inside the relevant `python/providers/*` package.
 - Add pytest coverage for behavior changes.
 
@@ -211,7 +262,7 @@ pnpm test:antislop          # rule fixtures and enforcement tests
 pnpm lint:antislop:scan     # inspect all findings, including existing ones
 ```
 
-These checks also run through `pnpm lint` and the **Anti-slop (TypeScript, Python, YAML)** CI job on every push and pull request to `next` or `master`. They supplement Oxlint and Ruff. They flag specific patterns; they cannot determine whether code was written by AI.
+These checks also run through `pnpm lint` and the **Anti-slop (TypeScript, Python, YAML)** CI job on every push and pull request to `next`, `main`, or `master`. They supplement Oxlint and Ruff. They flag specific patterns; they cannot determine whether code was written by AI.
 
 The rules in [`.ast-grep/rules`](.ast-grep/rules) cover handwritten TypeScript SDK and CLI packages, Python SDK and providers, maintenance scripts, GitHub workflows, and composite actions. TypeScript uses the TSX parser to cover `.ts`, `.tsx`, `.mts`, and `.cts` with the same rules. Generated code, dependencies, build output, and test files are excluded. Python examples are covered; TypeScript examples and the docs site are outside this check's scope.
 
@@ -267,6 +318,21 @@ Docs changes follow the [third-party links policy](#third-party-links-in-docs).
 6. Read your full diff and run the smallest meaningful checks locally.
 
 7. Open a pull request against `next`. Fill in the template, link the issue for external contributions (or when one exists for team contributions), and describe how you tested the change. Request review from [@jkomyno](mailto:alberto@composio.dev).
+
+### Merge checks
+
+A pull request into `next` merges only after one approval and these checks pass:
+
+- **CI gate**: runs the unit tests, typechecks, builds, lint, examples, docs checks, and Python tests and checks that your change touches, and passes when each of them passed or was out of scope. Each suite's own result appears next to it. A release PR that the SDK release app opens leaves out the docs tests and docs typecheck, which install the published packages; its **SDK candidate docs** check runs them against the packages it will publish.
+- **SDK release note**, **SDK reference drift**, **Stable SDK reference**
+- **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
+- **Detect Secrets (GitHub Advanced Security)**
+
+End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. [`.github/CI.md`](.github/CI.md) explains how the gate picks its suites and which workflows run outside it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
+
+Merging to `next` publishes an SDK canary and a CLI beta right away, so treat a green gate as the minimum, not the review.
+
+In an emergency, a repository admin can merge without waiting for the checks ("bypass rules"). Nobody else can. Say in the pull request why you bypassed. The one approval still applies to everyone, admins included.
 
 ## Creating New Providers
 
@@ -341,7 +407,7 @@ bun run lint:links
 SDKs ship on three channels: `latest`, `beta` and `canary`. Every merge to `next` that changes SDK code publishes a canary, so `npm i @composio/core@canary`, or `pip install composio==X.Y.Z.devN` pinned to the newest `.devN`, gets the merged code before the next release. Any active ComposioHQ member can request a stable or beta SDK release through the SDK release issue form. Repository writers can also run **SDK release** on `next`. A repository writer other than the PR author approves the final release PR, a person merges it, and automation publishes the candidates the PR built and checked. The requester may approve only with repository `admin` permission, checked at release time.
 Anyone with write access to this repository can authorize a stable CLI release on demand by running **Build CLI Binaries** with `action=promote-stable` on a tested beta tag. The dispatch is the authorization. See [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries) for the command and changelog steps.
 
-- TypeScript packages: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
+- TypeScript and Python SDKs, and the CLI: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
 - Python packages: [`python/docs/release.md`](python/docs/release.md)
 
 ## Questions and Support

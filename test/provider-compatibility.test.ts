@@ -7,8 +7,8 @@ import { resolveCorePeerRange } from '../ts/scripts/core-peer-range';
 import {
   buildCompatibilityPlan,
   discoverProviderCases,
-  parseCliOptions,
   repackCoreTarball,
+  selectedLanes,
 } from '../ts/scripts/check-provider-compatibility';
 
 describe('provider compatibility plan', () => {
@@ -32,25 +32,43 @@ describe('provider compatibility plan', () => {
     expect(beta?.lifecycleScripts).toBe('skip');
     expect(minimum.every(lane => lane.lifecycleScripts === 'skip')).toBe(true);
     expect(providers.every(provider => provider.coordinatedCore)).toBe(true);
-    expect(providers.every(provider => provider.advertisedMinimumCoreVersion === provider.verifiedMinimumCoreVersion)).toBe(true);
-
+    expect(
+      providers.every(
+        provider => provider.advertisedMinimumCoreVersion === provider.verifiedMinimumCoreVersion
+      )
+    ).toBe(true);
   });
 
   it('resolves coordinated peer ranges exactly as pnpm packs them', () => {
     expect(resolveCorePeerRange('workspace:^', '0.33.0')).toBe('^0.33.0');
     expect(resolveCorePeerRange('workspace:^', '1.0.0-beta.2')).toBe('^1.0.0-beta.2');
     expect(resolveCorePeerRange('>=0.33.0', '0.33.1')).toBe('>=0.33.0');
-    expect(() => resolveCorePeerRange('workspace:*', '0.33.0')).toThrow('Unsupported core workspace peer');
+    expect(() => resolveCorePeerRange('workspace:*', '0.33.0')).toThrow(
+      'Unsupported core workspace peer'
+    );
   });
 
   it('selects all lanes by default and accepts focused runs', () => {
-    expect([...parseCliOptions([]).lanes]).toEqual(['current', 'minimum', 'beta']);
-    expect([...parseCliOptions(['--', '--lane', 'current', '--plan']).lanes]).toEqual(['current']);
-    expect(parseCliOptions(['--', '--lane', 'current', '--plan']).planOnly).toBe(true);
-    expect(() => parseCliOptions(['--lane', 'future'])).toThrow(
-      '--lane must be current, minimum, or beta'
-    );
-    expect(() => parseCliOptions(['--unknown'])).toThrow('Unknown argument: --unknown');
+    expect([...selectedLanes([])]).toEqual(['current', 'minimum', 'beta']);
+    expect([...selectedLanes(['current', 'beta'])]).toEqual(['current', 'beta']);
+  });
+
+  it('parses the lane and plan flags', () => {
+    const script = path.join(import.meta.dir, '../ts/scripts/check-provider-compatibility.ts');
+
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [script, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, CI: 'true' },
+      });
+
+    const plan = run('--lane', 'current', '--plan');
+    const lanes = JSON.parse(plan.stdout).lanes.map((lane: { id: string }) => lane.id);
+
+    expect(plan.status).toBe(0);
+    expect(lanes).toEqual(['workspace-current']);
+    expect(run('--lane', 'future', '--plan').status).toBe(1);
+    expect(run('--unknown').status).toBe(1);
   });
 });
 
@@ -60,6 +78,7 @@ describe('repackCoreTarball', () => {
     callback: (tarball: string, artifactDirectory: string) => Promise<T>
   ): Promise<T> {
     const root = await mkdtemp(path.join(tmpdir(), 'composio-repack-test-'));
+
     try {
       await mkdir(path.join(root, 'source/package'), { recursive: true });
       await writeFile(path.join(root, 'source/package/package.json'), JSON.stringify(manifest));
@@ -71,7 +90,9 @@ describe('repackCoreTarball', () => {
         path.join(root, 'source'),
         'package',
       ]);
+
       if (packed.status !== 0) throw new Error(String(packed.stderr));
+
       return await callback(tarball, path.join(root, 'artifacts'));
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -99,11 +120,13 @@ describe('repackCoreTarball', () => {
           '@composio/core',
           options(artifactDirectory)
         );
+
         expect(path.basename(repacked)).toBe('composio-core-1.0.0-beta.0.tgz');
         const extracted = spawnSync('tar', ['-xzf', repacked, '-O', 'package/package.json'], {
           encoding: 'utf8',
         });
         const manifest = JSON.parse(extracted.stdout);
+
         expect(manifest.version).toBe('1.0.0-beta.0');
         expect(manifest.dependencies['@composio/json-schema-to-zod']).toBe(
           'file:/artifacts/composio-json-schema-to-zod-0.1.0.tgz'
@@ -116,19 +139,31 @@ describe('repackCoreTarball', () => {
 
   it('re-packs provider peers with the same candidate prerelease as core', async () => {
     await withPackedManifest(
-      { name: '@composio/langchain', version: '0.11.3',
+      {
+        name: '@composio/langchain',
+        version: '0.11.3',
         dependencies: { '@composio/json-schema-to-zod': '^0.1.0', zod: '^4.6.7' },
-        peerDependencies: { '@composio/core': '^0.33.0', '@langchain/core': '^1.1.4' } },
+        peerDependencies: { '@composio/core': '^0.33.0', '@langchain/core': '^1.1.4' },
+      },
       async (tarball, artifactDirectory) => {
         const repacked = await repackCoreTarball(tarball, '@composio/langchain', {
-          ...options(artifactDirectory), corePeerRange: '^1.0.0-beta.0',
+          ...options(artifactDirectory),
+          corePeerRange: '^1.0.0-beta.0',
         });
-        const extracted = spawnSync('tar', ['-xzf', repacked, '-O', 'package/package.json'], { encoding: 'utf8' });
+        const extracted = spawnSync('tar', ['-xzf', repacked, '-O', 'package/package.json'], {
+          encoding: 'utf8',
+        });
         const manifest = JSON.parse(extracted.stdout);
+
         expect(manifest.version).toBe('1.0.0-beta.0');
-        expect(manifest.peerDependencies).toEqual({ '@composio/core': '^1.0.0-beta.0', '@langchain/core': '^1.1.4' });
+        expect(manifest.peerDependencies).toEqual({
+          '@composio/core': '^1.0.0-beta.0',
+          '@langchain/core': '^1.1.4',
+        });
         expect(manifest.dependencies.zod).toBe('^4.6.7');
-        expect(manifest.dependencies['@composio/json-schema-to-zod']).toBe('file:/artifacts/composio-json-schema-to-zod-0.1.0.tgz');
+        expect(manifest.dependencies['@composio/json-schema-to-zod']).toBe(
+          'file:/artifacts/composio-json-schema-to-zod-0.1.0.tgz'
+        );
       }
     );
   });

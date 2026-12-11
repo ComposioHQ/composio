@@ -31,6 +31,7 @@ const issuesFor = (errors: OutputUnit[]) => {
       },
     }
   );
+
   expect(Option.isNone(Schema.decodeUnknownOption(model)({}))).toBe(true);
   return issues;
 };

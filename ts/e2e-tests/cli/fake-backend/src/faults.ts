@@ -50,6 +50,7 @@ export class FaultController {
   /** Arms a fault and returns a function that disarms it. */
   inject(target: FaultTarget): () => void {
     const entry: ArmedFault = { target, remaining: target.times ?? Number.POSITIVE_INFINITY };
+
     this.armed.push(entry);
     return () => {
       this.armed = this.armed.filter(candidate => candidate !== entry);
@@ -65,9 +66,12 @@ export class FaultController {
     const line = `${method} ${path}`;
     const match = this.armed.find(({ target, remaining }) => {
       if (remaining <= 0) return false;
+
       return typeof target.route === 'string' ? target.route === route : target.route.test(line);
     });
+
     if (!match) return undefined;
+
     match.remaining -= 1;
     return match.target.fault;
   }

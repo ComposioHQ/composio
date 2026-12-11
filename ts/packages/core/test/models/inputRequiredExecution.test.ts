@@ -56,6 +56,7 @@ const createClient = (body: unknown) => {
     baseURL: 'https://backend.invalid',
     transport: createFetchTransport({ fetch }),
   });
+
   return { client, fetch };
 };
 
@@ -125,7 +126,6 @@ describe('execution that requires user input', () => {
     '$name raises ComposioToolInputRequiredError',
     async ({ run, subject }) => {
       const { client, fetch } = createClient(inputRequired);
-
       const error = await run(client).catch((caught: unknown) => caught);
 
       assert(error instanceof ComposioToolInputRequiredError);
@@ -158,7 +158,6 @@ describe('execution that requires user input', () => {
   it('keeps requestState out of inspection, serialization and pretty printing', async () => {
     const { client } = createClient(inputRequired);
     const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
-
     const error = await createSession(client)
       .execute('GMAIL_SEND_EMAIL', {})
       .catch((caught: unknown) => caught);
@@ -167,6 +166,7 @@ describe('execution that requires user input', () => {
     expect(error.requestState).toBe('opaque-state-token');
 
     const inspected = inspect(error, { depth: null });
+
     expect(inspected).toContain('ComposioToolInputRequiredError');
     expect(inspected).toContain('approval_1');
     expect(inspected).not.toContain('opaque-state-token');
@@ -176,6 +176,7 @@ describe('execution that requires user input', () => {
     expect(format(error)).not.toContain('opaque-state-token');
 
     const serialized = JSON.stringify(error);
+
     expect(serialized).toContain('approval_1');
     expect(serialized).not.toContain('opaque-state-token');
     expect(JSON.parse(serialized)).not.toHaveProperty('requestState');
@@ -191,7 +192,6 @@ describe('execution that requires user input', () => {
 
   it('leaves requestState undefined when the API returns none', async () => {
     const { client } = createClient({ ...inputRequired, request_state: undefined });
-
     const error = await createSession(client)
       .execute('GMAIL_SEND_EMAIL', {})
       .catch((caught: unknown) => caught);
@@ -263,6 +263,7 @@ const answeringPaths: Array<{
 
 const sentBody = (fetch: ReturnType<typeof createClient>['fetch']): Record<string, unknown> => {
   const init = fetch.mock.calls[0]?.[1];
+
   assert(typeof init?.body === 'string');
   return z.record(z.unknown()).parse(JSON.parse(init.body));
 };
@@ -350,7 +351,6 @@ describe('custom tool whose body requires user input', () => {
     async ({ call, subject }) => {
       const { client, fetch } = createClient(inputRequired);
       const session = createSessionWithCustomTools(client, customToolCalling(call));
-
       const error = await session
         .execute('SEND_WELCOME_EMAIL', {})
         .catch((caught: unknown) => caught);
@@ -373,7 +373,6 @@ describe('custom tool whose body requires user input', () => {
         SESSION_ID,
         customToolCalling(call)
       );
-
       const error = await context
         .execute('SEND_WELCOME_EMAIL', {})
         .catch((caught: unknown) => caught);
@@ -433,7 +432,6 @@ describe('session execution success', () => {
     'provider-wrapped session tool: $name is successful=$successful',
     async answer => {
       const { client } = createClient(wireBody(answer));
-
       const result = await new Tools(client, { provider: new MockProvider() }).executeSessionTool(
         'GMAIL_SEND_EMAIL',
         { sessionId: SESSION_ID, arguments: {} }
@@ -453,7 +451,6 @@ describe('session execution success', () => {
     'provider tool call bound to a session: $name is successful=$successful',
     async answer => {
       const { client } = createClient(wireBody(answer));
-
       const result = await new TargetProvider().executeFor(createSession(client));
 
       expect(result.successful).toBe(answer.successful);
@@ -463,7 +460,6 @@ describe('session execution success', () => {
 
   it.each(executedAnswers)('session.execute: $name exposes resultType', async answer => {
     const { client } = createClient(wireBody(answer));
-
     const result = await createSession(client).execute('GMAIL_SEND_EMAIL', {});
 
     expect(result.resultType).toBe(answer.result_type);
@@ -474,7 +470,6 @@ describe('session execution success', () => {
     'custom tool context execute: $name exposes resultType',
     async answer => {
       const { client } = createClient(wireBody(answer));
-
       const result = await new SessionContextImpl(client, 'test-user', SESSION_ID).execute(
         'GMAIL_SEND_EMAIL',
         {}
@@ -502,7 +497,6 @@ const executePaths = executionPaths.filter(path => !path.name.includes('proxyExe
 describe.each(invalidAnswers)('session execute answer with $name', ({ body }) => {
   it.each(executePaths)('$name raises ValidationError', async ({ run, subject }) => {
     const { client, fetch } = createClient(body);
-
     const error = await run(client).catch((caught: unknown) => caught);
 
     assert(error instanceof ValidationError);

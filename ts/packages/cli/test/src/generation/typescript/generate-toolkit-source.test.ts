@@ -27,7 +27,6 @@ describe('generateTypeScriptToolkitSources', () => {
             typeableTools: { withTypes: false, tools: [] },
             triggerTypes: [],
           });
-
           const sources = yield* generateTypeScriptToolkitSources(banner)(index);
 
           expect(sources).toEqual([]);
@@ -43,14 +42,13 @@ describe('generateTypeScriptToolkitSources', () => {
               slug: 'slack',
             },
           ]);
-
           const index = createToolkitIndex({
             toolkits,
             typeableTools: { withTypes: false, tools: [] },
             triggerTypes: [],
           });
-
           const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
           expect(sources).toHaveLength(1);
           expect(sources[0]).toHaveLength(2);
           expect(sources[0][0]).toBe('slack.ts');
@@ -99,13 +97,11 @@ describe('generateTypeScriptToolkitSources', () => {
             ...TOOLS_TYPES_GITHUB[0],
             description: maliciousDescription,
           };
-
           const index = createToolkitIndex({
             toolkits,
             typeableTools: { withTypes: true, tools: [maliciousTool] },
             triggerTypes: [],
           });
-
           const sources = yield* generateTypeScriptToolkitSources(banner)(index);
           const source = sources[0][1];
 
@@ -138,7 +134,6 @@ describe('generateTypeScriptToolkitSources', () => {
                 slug: 'googledrive',
               },
             ]);
-
             const index = createToolkitIndex({
               toolkits,
               typeableTools: {
@@ -155,8 +150,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 ...TRIGGER_TYPES_GOOGLEDRIVE,
               ],
             });
-
             const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
             expect(sources).toHaveLength(4);
 
             expect(sources[0]).toHaveLength(2);
@@ -700,7 +695,6 @@ describe('generateTypeScriptToolkitSources', () => {
                 slug: 'googledrive',
               },
             ]);
-
             const index = createToolkitIndex({
               toolkits,
               typeableTools: {
@@ -717,8 +711,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 ...TRIGGER_TYPES_GOOGLEDRIVE,
               ],
             });
-
             const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
             expect(sources).toHaveLength(4);
 
             expect(sources[0]).toHaveLength(2);
@@ -1895,20 +1889,18 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'gmail',
                 },
               ]);
-
               const versionMap = new Map([['gmail', '20250901_00']]) as Map<
                 Lowercase<string>,
                 string
               >;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: { withTypes: false, tools: [] },
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(1);
               expect(sources[0][0]).toBe('gmail.ts');
               expect(sources[0][1]).toContain('@toolkit-version: 20250901_00');
@@ -1928,20 +1920,18 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'slack',
                 },
               ]);
-
               const versionMap = new Map([
                 ['gmail', '20250901_00'],
                 ['slack', '20250815_00'],
               ]) as Map<Lowercase<string>, string>;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: { withTypes: false, tools: [] },
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(2);
 
               // Gmail should have its version comment
@@ -1969,21 +1959,19 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'slack',
                 },
               ]);
-
               // Only gmail has a version override
               const versionMap = new Map([['gmail', '20250901_00']]) as Map<
                 Lowercase<string>,
                 string
               >;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: { withTypes: false, tools: [] },
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(2);
 
               // Gmail should have version comment
@@ -2006,17 +1994,15 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'gmail',
                 },
               ]);
-
               const versionMap = new Map() as Map<Lowercase<string>, string>;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: { withTypes: false, tools: [] },
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(1);
               expect(sources[0][0]).toBe('gmail.ts');
               expect(sources[0][1]).not.toContain('@toolkit-version');
@@ -2034,12 +2020,10 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'gmail',
                 },
               ]);
-
               const versionMap = new Map([['gmail', '20250901_00']]) as Map<
                 Lowercase<string>,
                 string
               >;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: {
@@ -2049,8 +2033,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(1);
               expect(sources[0][0]).toBe('gmail.ts');
               expect(sources[0][1]).toContain('@toolkit-version: 20250901_00');
@@ -2070,12 +2054,10 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'github',
                 },
               ]);
-
               const versionMap = new Map([
                 ['gmail', '20250901_00'],
                 ['github', '20250815_00'],
               ]) as Map<Lowercase<string>, string>;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: {
@@ -2085,8 +2067,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(2);
 
               // Gmail should have its version comment
@@ -2114,13 +2096,11 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'github',
                 },
               ]);
-
               // Only gmail has a version override
               const versionMap = new Map([['gmail', '20250901_00']]) as Map<
                 Lowercase<string>,
                 string
               >;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: {
@@ -2130,8 +2110,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(2);
 
               // Gmail should have version comment
@@ -2153,9 +2133,7 @@ describe('generateTypeScriptToolkitSources', () => {
                   slug: 'gmail',
                 },
               ]);
-
               const versionMap = new Map() as Map<Lowercase<string>, string>;
-
               const index = createToolkitIndex({
                 toolkits,
                 typeableTools: {
@@ -2165,8 +2143,8 @@ describe('generateTypeScriptToolkitSources', () => {
                 triggerTypes: [],
                 versionMap,
               });
-
               const sources = yield* generateTypeScriptToolkitSources(banner)(index);
+
               expect(sources).toHaveLength(1);
               expect(sources[0][0]).toBe('gmail.ts');
               expect(sources[0][1]).not.toContain('@toolkit-version');

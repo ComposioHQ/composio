@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "esModuleInterop": true
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "ts/scripts/**/*.ts",
+    "test/**/*.ts",
+    "ts/packages/core/scripts/**/*.ts",
+    "ts/packages/experimental/scripts/**/*.ts",
+    "ts/e2e-tests/_utils/scripts/**/*.ts",
+    "ts/e2e-tests/cli/agent-journeys/eval.ts",
+    "ts/e2e-tests/cli/agent-journeys/mutate.ts",
+    "ts/e2e-tests/cli/agent-journeys/record.ts",
+    "ts/e2e-tests/cli/fake-backend/src/main.ts",
+    "harness/*.ts"
+  ],
+  "exclude": ["test/release-workflow.test.ts"]
+}

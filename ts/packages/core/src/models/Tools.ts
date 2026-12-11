@@ -129,7 +129,9 @@ function sanitizeJsonSchemaNode(node: unknown): unknown {
   // nothing, which the strict subset (an object node) expresses as `not: {}`.
   // Coercing `false` to `{}` would invert the schema's meaning.
   if (typeof node === 'boolean') return node ? {} : { not: {} };
+
   if (Array.isArray(node)) return node.map(sanitizeJsonSchemaNode);
+
   if (!isSchemaRecord(node)) return node;
 
   const schema: JsonSchemaNode = { ...node };
@@ -139,6 +141,7 @@ function sanitizeJsonSchemaNode(node: unknown): unknown {
     ['exclusiveMaximum', 'maximum'],
   ] as const) {
     if (typeof schema[bound] !== 'boolean') continue;
+
     if (schema[bound] && typeof schema[limit] === 'number') {
       schema[bound] = schema[limit];
     } else {
@@ -148,10 +151,13 @@ function sanitizeJsonSchemaNode(node: unknown): unknown {
 
   for (const key of ['items', 'not', 'if', 'then', 'else', 'additionalProperties'] as const) {
     const child = schema[key];
+
     if (child === undefined) continue;
+
     // Every keyword here takes a schema node except `additionalProperties`,
     // which also accepts a boolean; the sanitizer coerces boolean nodes.
     if (key === 'additionalProperties' && typeof child === 'boolean') continue;
+
     schema[key] = sanitizeJsonSchemaNode(child);
   }
 
@@ -163,11 +169,15 @@ function sanitizeJsonSchemaNode(node: unknown): unknown {
 
   for (const key of ['properties', 'patternProperties', '$defs', 'definitions'] as const) {
     const children = schema[key];
+
     if (!isSchemaRecord(children)) continue;
+
     const mapped: JsonSchemaNode = {};
+
     for (const [name, child] of Object.entries(children)) {
       mapped[name] = sanitizeJsonSchemaNode(child);
     }
+
     schema[key] = mapped;
   }
 
@@ -193,7 +203,9 @@ function normalizeRawToolParameters(
   params: RawToolParameters | null | undefined
 ): RawToolParameters | undefined {
   if (params == null || Object.keys(params).length === 0) return undefined;
+
   const sanitized = sanitizeJsonSchemaNode(params);
+
   // A parameters root is a tool's named-argument object, so a bare combinator
   // root (`oneOf`/`anyOf`/`allOf` with no `type`) still needs `type: "object"`
   // to satisfy the strict schema.
@@ -206,6 +218,7 @@ function normalizeRawToolParameters(
   ) {
     return { ...sanitized, type: 'object' } as RawToolParameters;
   }
+
   return sanitized as RawToolParameters;
 }
 
@@ -261,6 +274,7 @@ export class Tools<
     if (!client) {
       throw new Error('ComposioClient is required');
     }
+
     if (!config?.provider) {
       throw new ComposioProviderNotDefinedError('Provider not passed into Tools instance');
     }
@@ -312,8 +326,8 @@ export class Tools<
       isDeprecated: tool.deprecated?.is_deprecated ?? false,
       isNoAuth: tool.no_auth,
     };
-
     const parsed = ToolSchema.safeParse(candidate);
+
     if (parsed.success) return parsed.data;
 
     // One malformed schema must not take down a whole toolkit's tool list
@@ -326,25 +340,35 @@ export class Tools<
     // parameters is genuinely broken data and stays loud — including alongside
     // a parameter failure, where skipping the tool would otherwise hide it.
     const failingSides = new Set<'inputParameters' | 'outputParameters'>();
+
     let hasNonParameterIssue = false;
+
     for (const issue of parsed.error.issues) {
       const root = issue.path[0];
+
       if (root === 'inputParameters' || root === 'outputParameters') {
         failingSides.add(root);
       } else {
         hasNonParameterIssue = true;
       }
     }
+
     if (hasNonParameterIssue || failingSides.size === 0) throw parsed.error;
 
     this.warnMalformedToolParameters(tool, parsed.error, [...failingSides]);
+
     if (failingSides.has('inputParameters')) return undefined;
+
     const degradedCandidate = { ...candidate };
+
     for (const side of failingSides) {
       degradedCandidate[side] = undefined;
     }
+
     const degraded = ToolSchema.safeParse(degradedCandidate);
+
     if (degraded.success) return degraded.data;
+
     throw parsed.error;
   }
 
@@ -359,9 +383,13 @@ export class Tools<
     droppedSides: Array<'inputParameters' | 'outputParameters'>
   ): void {
     const slug = typeof tool.slug === 'string' ? tool.slug : '';
+
     if (slug && this.warnedMalformedToolParametersSlugs.has(slug)) return;
+
     if (slug) this.warnedMalformedToolParametersSlugs.add(slug);
+
     const inputFailed = droppedSides.includes('inputParameters');
+
     logger.warn(
       `Tool "${sanitizeForLog(slug) || '(unknown slug)'}" has ${droppedSides.join(' and ')} that do not ` +
         `match the expected schema, so the tool was ` +
@@ -414,7 +442,9 @@ export class Tools<
     if (!this.autoUploadDownloadFiles) {
       return tools;
     }
+
     const fileToolModifier = new FileToolModifier(this.client, this.fileUploadPathOptions);
+
     return await Promise.all(tools.map(tool => fileToolModifier.modifyToolSchema(tool)));
   }
 
@@ -443,6 +473,7 @@ export class Tools<
     if (requestOptions?.signal?.aborted) {
       throw new ComposioRequestCancelledError();
     }
+
     let modifiedParams = await this.applyFileUploadModifiers(
       tool,
       { toolSlug, toolkitSlug, params },
@@ -458,6 +489,7 @@ export class Tools<
           toolkitSlug,
           params: modifiedParams,
         });
+
         if (requestOptions?.signal?.aborted) {
           throw new ComposioRequestCancelledError();
         }
@@ -465,6 +497,7 @@ export class Tools<
         throw new ComposioInvalidModifierError('Invalid beforeExecute modifier. Not a function.');
       }
     }
+
     return modifiedParams;
   }
 
@@ -488,18 +521,21 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolExecuteParams> {
     let modifiedParams = params;
+
     // if auto upload download files is enabled, upload the files to the Composio API
     if (this.autoUploadDownloadFiles) {
       const fileToolModifier = new FileToolModifier(this.client, {
         ...this.fileUploadPathOptions,
         beforeFileUpload,
       });
+
       modifiedParams = await fileToolModifier.fileUploadModifier(tool, {
         toolSlug,
         toolkitSlug,
         params: modifiedParams,
         signal: requestOptions?.signal,
       });
+
       if (requestOptions?.signal?.aborted) {
         throw new ComposioRequestCancelledError();
       }
@@ -536,6 +572,7 @@ export class Tools<
         );
       }
     }
+
     return modifiedParams;
   }
 
@@ -570,9 +607,11 @@ export class Tools<
     // (file_downloaded: false) rather than blocking, but it never skips
     // afterExecute.
     let modifiedResult = result;
+
     // if auto upload download files is enabled, download the files from the Composio API
     if (this.autoUploadDownloadFiles) {
       const fileToolModifier = new FileToolModifier(this.client, this.fileUploadPathOptions);
+
       modifiedResult = await fileToolModifier.fileDownloadModifier(tool, {
         toolSlug,
         toolkitSlug,
@@ -580,6 +619,7 @@ export class Tools<
         signal: requestOptions?.signal,
       });
     }
+
     // apply the after execute modifiers
     if (modifier) {
       if (typeof modifier === 'function') {
@@ -661,6 +701,7 @@ export class Tools<
     }
 
     const queryParams = ToolListParamsSchema.safeParse(query);
+
     if (queryParams.error) {
       throw new ValidationError('Invalid tool list parameters', {
         cause: queryParams.error,
@@ -675,7 +716,6 @@ export class Tools<
       // if the user provides a limit, do not apply the important flag
       !('limit' in queryParams.data) &&
       queryParams.data.important !== false;
-
     const effectiveImportant =
       'important' in queryParams.data ? queryParams.data.important : shouldAutoApplyImportant;
 
@@ -693,6 +733,7 @@ export class Tools<
 
     // if tools are provided, set the limit to 9999 so that all tools are fetched
     let limit = 'limit' in queryParams.data ? queryParams.data.limit : undefined;
+
     if ('tools' in queryParams.data) {
       limit = 9999;
     }
@@ -725,6 +766,7 @@ export class Tools<
     if (!tools) {
       return [];
     }
+
     const caseTransformedTools = tools.items
       .map(tool => this.transformToolCases(tool))
       .filter((tool): tool is Tool => tool !== undefined);
@@ -734,6 +776,7 @@ export class Tools<
     // apply local modifiers if they are provided
     if (options?.modifySchema) {
       const modifier = options.modifySchema;
+
       if (typeof modifier === 'function') {
         const modifiedPromises = modifiedTools.map(tool =>
           modifier({
@@ -742,6 +785,7 @@ export class Tools<
             schema: tool,
           })
         );
+
         modifiedTools = await Promise.all(modifiedPromises);
       } else {
         throw new ComposioInvalidModifierError('Invalid schema modifier. Not a function.');
@@ -773,6 +817,7 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolList> {
     const tools: ToolList = [];
+
     let cursor: string | null | undefined;
 
     do {
@@ -784,6 +829,7 @@ export class Tools<
         () => this.client.toolRouter.session.tools(sessionId, sessionToolsParams, requestOptions),
         requestOptions?.signal
       );
+
       tools.push(
         ...response.items
           .map(tool => this.transformToolCases(tool))
@@ -793,9 +839,11 @@ export class Tools<
     } while (cursor);
 
     let modifiedTools = tools;
+
     // apply local modifiers if they are provided
     if (options?.modifySchema) {
       const modifier = options.modifySchema;
+
       if (typeof modifier === 'function') {
         const modifiedPromises = modifiedTools.map(tool =>
           modifier({
@@ -804,6 +852,7 @@ export class Tools<
             schema: tool,
           })
         );
+
         modifiedTools = await Promise.all(modifiedPromises);
       } else {
         throw new ComposioInvalidModifierError('Invalid schema modifier. Not a function.');
@@ -869,6 +918,7 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<Tool> {
     let tool: ToolRetrieveResponse;
+
     try {
       // Build API call parameters based on version source
       const retrieveParams = options?.version
@@ -883,6 +933,7 @@ export class Tools<
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       if (isRateLimitResponse(error)) {
         throw new ComposioToolFetchRateLimitError(
           withApiErrorMessage(
@@ -893,6 +944,7 @@ export class Tools<
           { slug }
         );
       }
+
       // The tools endpoint reports an unknown slug as 404 (or 400 for a
       // malformed one). Anything else (401, 5xx, network) is not "not found",
       // so keep the client error reachable as `cause` under a generic error.
@@ -906,6 +958,7 @@ export class Tools<
           }
         );
       }
+
       const details = error instanceof APIError ? error.details : undefined;
       const originalMessage =
         error instanceof APIError && error.status !== undefined
@@ -913,6 +966,7 @@ export class Tools<
           : error instanceof Error
             ? error.message
             : undefined;
+
       throw new ComposioToolFetchError(
         withApiErrorMessage(`Unable to retrieve tool with slug ${slug}`, details, originalMessage),
         {
@@ -925,6 +979,7 @@ export class Tools<
 
     // change the case of the tool to camel case and apply default modifiers
     const transformedTool = this.transformToolCases(tool);
+
     if (transformedTool === undefined) {
       // The tool exists; its schema is what could not be parsed. Reporting that
       // as TOOL_NOT_FOUND makes a caller that treats the code as "no such tool"
@@ -934,10 +989,13 @@ export class Tools<
         { meta: { slug } }
       );
     }
+
     let [modifiedTool] = await this.applyDefaultSchemaModifiers([transformedTool]);
+
     // apply local modifiers if they are provided
     if (options?.modifySchema) {
       const modifier = options.modifySchema;
+
       if (typeof modifier === 'function') {
         modifiedTool = await modifier({
           toolSlug: slug,
@@ -948,6 +1006,7 @@ export class Tools<
         throw new ComposioInvalidModifierError('Invalid schema modifier. Not a function.');
       }
     }
+
     return modifiedTool;
   }
 
@@ -1029,12 +1088,14 @@ export class Tools<
     if (typeof arg2 === 'string') {
       const rawTool = await this.getRawComposioToolBySlug(arg2, undefined, requestOptions);
       const [tool] = await this.applySchemaModifiers([rawTool], options?.modifySchema);
+
       return this.wrapToolsForProvider(userId, [tool], modifiers as ExecuteToolModifiers, [
         rawTool,
       ]) as TToolCollection;
     } else {
       const rawTools = await this.getRawComposioTools(arg2, undefined, requestOptions);
       const tools = await this.applySchemaModifiers(rawTools, options?.modifySchema);
+
       return this.wrapToolsForProvider(
         userId,
         tools,
@@ -1051,9 +1112,11 @@ export class Tools<
     if (modifier && typeof modifier !== 'function') {
       throw new ComposioInvalidModifierError('Invalid schema modifier. Not a function.');
     }
+
     return Promise.all(
       tools.map(tool => {
         const schema = ToolSchema.parse(tool);
+
         return modifier
           ? modifier({
               toolSlug: tool.slug,
@@ -1099,6 +1162,7 @@ export class Tools<
     rawTools: Tool[] = tools.map(tool => ToolSchema.parse(tool))
   ): ReturnType<T['wrapTools']> {
     const executeToolFn = this.createExecuteToolFn(userId, modifiers, rawTools);
+
     return this.provider.wrapTools(tools, executeToolFn) as ReturnType<T['wrapTools']>;
   }
 
@@ -1118,6 +1182,7 @@ export class Tools<
     rawTools: Tool[] = tools.map(tool => ToolSchema.parse(tool))
   ): Tool[] {
     const executeToolFn = this.createExecuteToolFnForToolRouter(sessionId, rawTools, modifiers);
+
     return this.provider.wrapTools(tools, executeToolFn) as Tool[];
   }
 
@@ -1138,6 +1203,7 @@ export class Tools<
     tools: Tool[]
   ): ExecuteToolFn {
     const toolBySlug = new Map(tools.map(tool => [tool.slug.toUpperCase(), tool]));
+
     const executeToolFn = async (toolSlug: string, input: Record<string, unknown>) => {
       const body: ToolExecuteParams = {
         userId,
@@ -1147,10 +1213,12 @@ export class Tools<
         dangerouslySkipVersionCheck: true,
       };
       const tool = toolBySlug.get(toolSlug.toUpperCase());
+
       return tool
         ? this.executeWithTool(toolSlug, this.parseToolExecuteParams(body), modifiers, tool)
         : this.execute(toolSlug, body, modifiers);
     };
+
     return executeToolFn;
   }
 
@@ -1168,6 +1236,7 @@ export class Tools<
     modifiers?: SessionExecuteMetaModifiers
   ): ExecuteToolFn {
     const toolBySlug = new Map(tools.map(tool => [tool.slug.toUpperCase(), tool]));
+
     const executeToolFn = async (
       toolSlug: string,
       input: Record<string, unknown>,
@@ -1184,6 +1253,7 @@ export class Tools<
         callOptions?.onInputRequired ? callOptions : undefined
       );
     };
+
     return executeToolFn;
   }
 
@@ -1201,10 +1271,12 @@ export class Tools<
   ): Promise<ToolExecuteResponse> {
     const toolkitVersion =
       body.version ?? getToolkitVersion(tool.toolkit?.slug ?? 'unknown', this.toolkitVersions);
+
     // if the version is latest and dangerouslySkipVersionCheck is not true, throw an error
     if (toolkitVersion === 'latest' && !body.dangerouslySkipVersionCheck) {
       throw new ComposioToolVersionRequiredError();
     }
+
     try {
       const executeBody: ComposioToolExecuteParams = {
         allow_tracing: body.allowTracing,
@@ -1230,13 +1302,16 @@ export class Tools<
         () => this.client.tools.execute(tool.slug, executeBody, withoutRetries(requestOptions)),
         requestOptions?.signal
       );
+
       // transform the response to the ToolExecuteResponse format
       return this.transformToolExecuteResponse(result);
     } catch (error) {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       const toolError = handleToolExecutionError(tool.slug, error as Error);
+
       throw toolError;
     }
   }
@@ -1251,7 +1326,6 @@ export class Tools<
       options?.signal != null ? { signal: options.signal } : undefined;
     const { signal: _, ...modifiers } = options ?? {};
     const toolkitSlug = tool.toolkit?.slug ?? 'unknown';
-
     const params = await this.applyBeforeExecuteModifiers(
       tool,
       {
@@ -1281,9 +1355,11 @@ export class Tools<
 
   private parseToolExecuteParams(body: ToolExecuteParams): ToolExecuteParams {
     const executeParams = ToolExecuteParamsSchema.safeParse(body);
+
     if (!executeParams.success) {
       throw new ValidationError('Invalid tool execute parameters', { cause: executeParams.error });
     }
+
     return executeParams.data;
   }
 
@@ -1379,11 +1455,10 @@ export class Tools<
     options?: ExecuteToolModifiers & ComposioRequestOptions
   ): Promise<ToolExecuteResponse> {
     const executeParams = this.parseToolExecuteParams(body);
-
     const requestOptions: ComposioRequestOptions | undefined =
       options?.signal != null ? { signal: options.signal } : undefined;
-
     const tool = await this.getToolSchemaForExecute(slug, executeParams.version, requestOptions);
+
     return this.executeWithTool(slug, executeParams, options, tool);
   }
 
@@ -1399,6 +1474,7 @@ export class Tools<
   ): Promise<Tool> {
     const key = `${slug}\0${version ?? ''}`;
     const cached = this.executeToolSchemas.get(key);
+
     if (cached && cached.expiresAt > Date.now()) {
       return cached.tool;
     }
@@ -1408,12 +1484,15 @@ export class Tools<
     }
 
     const pending = this.pendingToolSchemas.get(key);
+
     if (pending) {
       return pending;
     }
+
     const fetching = this.fetchToolSchemaForExecute(key, slug, version, undefined).finally(() =>
       this.pendingToolSchemas.delete(key)
     );
+
     this.pendingToolSchemas.set(key, fetching);
     return fetching;
   }
@@ -1426,11 +1505,11 @@ export class Tools<
     requestOptions: ComposioRequestOptions | undefined
   ): Promise<Tool> {
     const tool = await this.getRawComposioToolBySlug(slug, { version }, requestOptions);
-
     const resolvedVersion =
       version ?? getToolkitVersion(tool.toolkit?.slug ?? 'unknown', this.toolkitVersions);
     const ttlMs =
       resolvedVersion === 'latest' ? LATEST_TOOL_SCHEMA_TTL_MS : PINNED_TOOL_SCHEMA_TTL_MS;
+
     this.executeToolSchemas.set(key, { tool, expiresAt: Date.now() + ttlMs });
     return tool;
   }
@@ -1455,6 +1534,7 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolExecuteResponse> {
     const executeParams = ToolExecuteMetaParamsSchema.safeParse(body);
+
     if (!executeParams.success) {
       throw new ValidationError('Invalid tool execute session parameters', {
         cause: executeParams.error,
@@ -1475,6 +1555,7 @@ export class Tools<
         undefined,
         requestOptions
       );
+
       modifiedParams = fileModifiedParams.arguments ?? {};
     }
 
@@ -1528,6 +1609,7 @@ export class Tools<
           });
         });
         const { data, error, logId, resultType, instantCharge } = transformed;
+
         return {
           data,
           error,
@@ -1633,9 +1715,11 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolProxyResponse> {
     const toolProxyParams = ToolProxyParamsSchema.safeParse(body);
+
     if (!toolProxyParams.success) {
       throw new ValidationError('Invalid tool proxy parameters', { cause: toolProxyParams.error });
     }
+
     // convert the headers and query to the composio format
     // { name: string, type: 'header' | 'query', value: string }
     const parameters: NonNullable<ComposioToolProxyParams['parameters']>[number][] = [];
@@ -1667,6 +1751,7 @@ export class Tools<
        */
       custom_connection_data: toolProxyParams.data.customConnectionData,
     } as ComposioToolProxyParams;
+
     return withCancellation(
       () => this.client.tools.proxy(proxyBody, withoutRetries(requestOptions)),
       requestOptions?.signal

@@ -20,7 +20,6 @@ describe('MCP Transformers', () => {
         mcp_url: 'https://mcp.example.com/server',
         commands: { claude: 'claude', cursor: 'cursor', windsurf: 'windsurf' },
       } as unknown;
-
       const result = transformMcpCreateResponse(snakeCaseResponse);
 
       expect(result).toStrictEqual({
@@ -45,7 +44,6 @@ describe('MCP Transformers', () => {
         id: 'mcp_123',
         name: 'test-server',
       } as unknown;
-
       const result = transformMcpCreateResponse(minimalResponse);
 
       expect(result).toEqual({
@@ -85,7 +83,6 @@ describe('MCP Transformers', () => {
           },
         ],
       } as unknown;
-
       const result = transformMcpListResponse(snakeCaseResponse);
 
       expect(result).toEqual({
@@ -110,7 +107,6 @@ describe('MCP Transformers', () => {
       const emptyResponse = {
         items: [],
       } as unknown;
-
       const result = transformMcpListResponse(emptyResponse);
 
       expect(result).toEqual({
@@ -120,7 +116,6 @@ describe('MCP Transformers', () => {
 
     it('should handle missing items', () => {
       const noItemsResponse = {} as unknown;
-
       const result = transformMcpListResponse(noItemsResponse);
 
       expect(result).toEqual({
@@ -146,7 +141,6 @@ describe('MCP Transformers', () => {
           windsurf: 'windsurf-command',
         },
       } as unknown;
-
       const result = transformMcpRetrieveResponse(snakeCaseResponse);
 
       expect(result).toEqual({
@@ -177,7 +171,6 @@ describe('MCP Transformers', () => {
           windsurf: 'windsurf-command',
         },
       } as unknown;
-
       const result = transformMcpRetrieveResponse(minimalResponse);
 
       expect(result).toEqual({
@@ -208,7 +201,6 @@ describe('MCP Transformers', () => {
         id: 'mcp_123',
         deleted: true,
       } as unknown;
-
       const result = transformMcpDeleteResponse(snakeCaseResponse);
 
       expect(result).toStrictEqual({
@@ -221,7 +213,6 @@ describe('MCP Transformers', () => {
       const minimalResponse = {
         id: 'mcp_123',
       } as unknown;
-
       const result = transformMcpDeleteResponse(minimalResponse);
 
       expect(result).toEqual({
@@ -240,7 +231,6 @@ describe('MCP Transformers', () => {
         toolkits: ['gmail', 'slack'],
         allowed_tools: ['GMAIL_FETCH_EMAILS', 'SLACK_SEND_MESSAGE'],
       } as unknown;
-
       const result = transformMcpUpdateResponse(snakeCaseResponse);
 
       expect(result).toEqual({
@@ -258,7 +248,6 @@ describe('MCP Transformers', () => {
         id: 'mcp_123',
         name: 'updated-server',
       } as unknown;
-
       const result = transformMcpUpdateResponse(minimalResponse);
 
       expect(result).toEqual({
@@ -290,7 +279,6 @@ describe('MCP Transformers', () => {
         user_ids_url: ['https://mcp.example.com/user1', 'https://mcp.example.com/user2'],
         mcp_url: 'https://mcp.example.com/server',
       };
-
       const result = transformMcpGenerateUrlResponse(snakeCaseResponse);
 
       expect(result).toEqual({
@@ -307,7 +295,6 @@ describe('MCP Transformers', () => {
       const minimalResponse = {
         mcp_url: 'https://mcp.example.com/server',
       };
-
       const result = transformMcpGenerateUrlResponse(minimalResponse);
 
       expect(result).toEqual({
@@ -320,7 +307,6 @@ describe('MCP Transformers', () => {
         connected_account_urls: ['https://mcp.example.com/account1'],
         mcp_url: 'https://mcp.example.com/server',
       };
-
       const result = transformMcpGenerateUrlResponse(partialResponse);
 
       expect(result).toEqual({
@@ -362,7 +348,6 @@ describe('MCP Transformers', () => {
         updated_at: null,
         status: null,
       } as unknown;
-
       const result = transformMcpCreateResponse(responseWithNulls);
 
       // The create response carries no timestamps or status; they are not read.
@@ -380,7 +365,6 @@ describe('MCP Transformers', () => {
         updated_at: undefined,
         status: undefined,
       } as unknown;
-
       const result = transformMcpCreateResponse(responseWithUndefined);
 
       expect(result).toEqual({
@@ -397,7 +381,6 @@ describe('MCP Transformers', () => {
         some_unknown_field: 'value',
         nested_object: { key: 'value' },
       } as unknown;
-
       const result = transformMcpCreateResponse(responseWithExtraFields);
 
       // Should only include known fields

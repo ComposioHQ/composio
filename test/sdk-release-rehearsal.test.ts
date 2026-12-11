@@ -11,7 +11,8 @@ import {
 } from '../scripts/sdk-release/batch';
 import { NpmCli, publishNpm, type Distribution } from '../scripts/sdk-release/registry';
 import { stageOutcome } from '../scripts/sdk-release/report';
-import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import { CommandError } from '../scripts/lib/command';
+import { sha256Hex } from '../scripts/lib/files';
 import type { ReleaseBatch } from '../scripts/sdk-release/source';
 import { STAGES, type ReleaseState, type StateName } from '../scripts/sdk-release/state';
 import {
@@ -55,14 +56,17 @@ function npmRegistry(
   const versions = new Map<string, Uint8Array>();
   const commands: string[] = [];
   const pending = new Map<string, Distribution>();
+
   let uploads = 0;
   let clock = () => 0;
+
   const sha512 = (bytes: Uint8Array) =>
     runRelease(
       Effect.gen(function* () {
         return yield* (yield* Digest.Digest).digestHex(Digest.sha512, bytes);
       })
     );
+
   const provenance = new Map<string, string>();
   const actionsEnv = ConfigProvider.layer(
     ConfigProvider.fromUnknown({
@@ -70,6 +74,7 @@ function npmRegistry(
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
     })
   );
+
   /** Stores `bytes` as `version` under the release-only tag, with provenance for those bytes. */
   const record = async (version: string, bytes: Uint8Array, releaseOnly: string) => {
     versions.set(version, bytes);
@@ -91,16 +96,21 @@ function npmRegistry(
         },
       },
     };
+
     provenance.set(version, Base64.encode(JSON.stringify(statement)));
   };
+
   const npmCli = Layer.succeed(NpmCli, {
     run: (args: ReadonlyArray<string>) =>
       Effect.promise(async () => {
         commands.push(args.join(' '));
         const [command, target] = args;
+
         if (command === 'publish') {
           const file = [...pending.values()].find(candidate => target.endsWith(candidate.file));
+
           if (!file) throw new Error(`Unexpected upload ${target}`);
+
           // npm 11.21.0 refuses a version the registry already holds, scanned or not.
           if (versions.has(file.version))
             return new CommandError({
@@ -110,6 +120,7 @@ function npmRegistry(
               ].join('\n'),
               exitCode: 1,
             });
+
           uploads++;
           await record(
             file.version,
@@ -117,8 +128,11 @@ function npmRegistry(
             args.find(arg => arg.startsWith('--tag='))!.slice('--tag='.length)
           );
         }
+
         if (command === 'dist-tag' && target === 'add') tags[args[3]] = args[2].split('@').at(-1)!;
+
         if (command === 'dist-tag' && target === 'rm') delete tags[args[3]];
+
         return '';
       }).pipe(
         Effect.flatMap(result =>
@@ -127,20 +141,29 @@ function npmRegistry(
       ),
   });
   const cli = Layer.mergeAll(npmCli, actionsEnv);
+
   const fetchAt =
     (now: () => number): Fetch =>
     async input => {
       clock = now;
       const url = fetchInputUrl(input);
+
       const respond = (data: unknown) => new Response(JSON.stringify(data));
+
       const notFound = new Response('{}', { status: 404 });
+
       const scanned = (version: string) =>
         versions.has(version) && now() >= (options.scanUntil ?? 0);
+
       if (url.startsWith(ID_TOKEN_REQUEST_URL)) return respond({ value: 'id-token' });
+
       if (url === `${NPM}/-/npm/v1/oidc/token/exchange/package/@composio%2fcore`)
         return respond({ token: 'exchanged-token' });
+
       if (url === `${NPM}/-/package/%40composio%2Fcore/dist-tags`) return respond(tags);
+
       const attestation = /\/-\/npm\/v1\/attestations\/%40composio%2Fcore@(.+)$/.exec(url);
+
       if (attestation)
         return scanned(attestation[1])
           ? respond({
@@ -152,9 +175,13 @@ function npmRegistry(
               ],
             })
           : notFound;
+
       const tarball = /\/@composio\/core\/-\/core-(.+)\.tgz$/.exec(url);
+
       if (tarball) return new Response((versions.get(tarball[1]) ?? new Uint8Array()).slice());
+
       const document = /^https:\/\/registry\.npmjs\.org\/%40composio%2Fcore\/(.+)$/.exec(url);
+
       if (document && semver.valid(document[1]))
         return scanned(document[1])
           ? respond({
@@ -163,15 +190,21 @@ function npmRegistry(
               dist: { tarball: `${NPM}/@composio/core/-/core-${document[1]}.tgz` },
             })
           : notFound;
+
       if (document) return document[1] in tags ? respond({ version: tags[document[1]] }) : notFound;
+
       throw new Error(`Unexpected registry request: ${url}`);
     };
+
   const fetcher = fetchAt(() => 0);
+
   const stage = async (file: Distribution) => {
     pending.set(file.file, file);
+
     // The earlier run was batch 8's, so its release-only tag is still in place.
     if (options.uploaded) await record(file.version, options.uploaded, 'sdk-release-8');
   };
+
   return {
     cli,
     fetcher,
@@ -187,6 +220,7 @@ function npmRegistry(
 const tarballOf = async (release: ReleaseBatch): Promise<Distribution> => {
   const version = release.plan.releases[0].newVersion;
   const bytes = new TextEncoder().encode(`reviewed tarball ${version}`);
+
   return {
     language: 'typescript',
     name: '@composio/core',
@@ -203,7 +237,6 @@ async function rehearse(release: ReleaseBatch, tags: Record<string, string>) {
   const github = fakeController({ beta });
   const ended: ReleaseState[] = [];
   const cwd = await resolvePath('.');
-
   // 1. request: an active member's request plans the batch.
   const planned = await runRelease(
     executeReleaseRequest(
@@ -223,6 +256,7 @@ async function rehearse(release: ReleaseBatch, tags: Record<string, string>) {
     ),
     github.fetcher
   );
+
   expect(planned.outcome).toMatchObject({
     _tag: 'Planned',
     batch: { id: release.id, plan: release.plan },
@@ -252,10 +286,13 @@ async function rehearse(release: ReleaseBatch, tags: Record<string, string>) {
   // 3. publish: the reviewed tarball reaches npm, and a re-run uploads nothing.
   const registry = npmRegistry(tags);
   const tarball = await tarballOf(release);
+
   await registry.stage(tarball);
   const publish = publishNpm(cwd, release, [tarball]).pipe(Effect.provide(registry.cli));
+
   await runRelease(publish, registry.fetcher);
   const firstRun = [...registry.commands];
+
   await runRelease(publish, registry.fetcher);
   ended.push(
     await runRelease(
@@ -274,6 +311,7 @@ async function rehearse(release: ReleaseBatch, tags: Record<string, string>) {
 describe('release rehearsal', () => {
   test('a stable release goes from request to npm latest, and a re-run changes nothing', async () => {
     const { ended, firstRun, registry } = await rehearse(batch, { latest: '1.0.0' });
+
     expect(ended.map(state => state._tag)).toEqual(['InReview', 'Tagged', 'Published']);
     expect(firstRun).toEqual([
       `publish ${await resolvePath('sdk-publication/typescript/composio-core-1.0.1.tgz')} --ignore-scripts --provenance --access=public --tag=sdk-release-8`,
@@ -289,6 +327,7 @@ describe('release rehearsal', () => {
       latest: '1.0.0',
       beta: '1.0.0-beta.7',
     });
+
     expect(ended.map(state => state._tag)).toEqual(['InReview', 'Tagged', 'Published']);
     expect(registry.tags).toEqual({ latest: '1.0.0', beta: '1.0.1-beta.8' });
     expect(registry.commands.some(command => command.includes('latest'))).toBe(false);
@@ -297,6 +336,7 @@ describe('release rehearsal', () => {
   test('provenance from another ref fails the publication before latest moves', async () => {
     const registry = npmRegistry({ latest: '1.0.0' }, { ref: 'refs/heads/next' });
     const tarball = await tarballOf(batch);
+
     await registry.stage(tarball);
     await expect(
       runRelease(
@@ -314,6 +354,7 @@ describe('release rehearsal', () => {
       { ref: 'refs/heads/next', workflow: 'sdk.release.canary.yml' }
     );
     const tarball = await tarballOf(batch);
+
     await registry.stage(tarball);
     await expect(
       runRelease(
@@ -327,6 +368,7 @@ describe('release rehearsal', () => {
   test('provenance that describes other bytes fails the publication', async () => {
     const registry = npmRegistry({ latest: '1.0.0' }, { otherBytes: true });
     const tarball = await tarballOf(batch);
+
     await registry.stage(tarball);
     await expect(
       runRelease(
@@ -342,6 +384,7 @@ describe('release rehearsal', () => {
       { latest: '1.0.0' },
       { uploaded: tarball.bytes, scanUntil: 15 * MINUTE }
     );
+
     await registry.stage(tarball);
     await runOnTestClock(
       publishNpm(await resolvePath('.'), batch, [tarball]).pipe(Effect.provide(registry.cli)),
@@ -363,6 +406,7 @@ describe('release rehearsal', () => {
       { latest: '1.0.0' },
       { uploaded: new TextEncoder().encode('other tarball'), scanUntil: MINUTE }
     );
+
     await registry.stage(tarball);
     await expect(
       runOnTestClock(
@@ -377,13 +421,16 @@ describe('release rehearsal', () => {
 
   test('every state a stage can end in is reached by a production handler', async () => {
     const reached = new Set<StateName>();
+
     for (const { ended } of [
       await rehearse(batch, { latest: '1.0.0' }),
       await rehearse(betaBatch, { beta: '1.0.0-beta.7' }),
     ])
       for (const state of ended) reached.add(state._tag);
+
     const review = async (options: Parameters<typeof fakeController>[0]) => {
       const { fetcher } = fakeController(options);
+
       return runRelease(
         Effect.flatMap(readReleasePull(9), ({ pull, batch: committed }) =>
           authorizeSourceTag(pull, committed, 'sdk-release-app')
@@ -391,8 +438,10 @@ describe('release rehearsal', () => {
         fetcher
       );
     };
+
     reached.add((await review({ closedUnmerged: true }))._tag);
     reached.add((await review({ reviewer: 'requester' }))._tag);
+
     const request = async (
       options: Parameters<typeof fakeController>[0],
       sourceSha: string,
@@ -400,6 +449,7 @@ describe('release rehearsal', () => {
       releases = batch.plan
     ) => {
       const { fetcher } = fakeController(options);
+
       return runRelease(
         Effect.map(
           executeReleaseRequest(
@@ -418,6 +468,7 @@ describe('release rehearsal', () => {
         fetcher
       );
     };
+
     reached.add((await request({}, base, Effect.fail('Use the form')))._tag as StateName);
     reached.add(
       (await request({ openRelease: 'sdk-release/batch-7' }, base, undefined))._tag as StateName
@@ -437,14 +488,17 @@ describe('release rehearsal', () => {
       ...Object.values(STAGES).flatMap(stage => stage.to as ReadonlyArray<StateName>),
       'Failed',
     ]);
+
     expect([...reached].toSorted()).toEqual([...ends].toSorted());
   });
 });
 
 describe('canary publication', () => {
   const run = { id: '412', plan: { choices: { channel: 'canary' as const } } };
+
   const canaryTarball = async (): Promise<Distribution> => {
     const bytes = new TextEncoder().encode('canary tarball 1.0.1-canary.412');
+
     return {
       language: 'typescript',
       name: '@composio/core',
@@ -454,6 +508,7 @@ describe('canary publication', () => {
       sha256: await runRelease(sha256Hex(bytes)),
     };
   };
+
   const tags = { latest: '1.0.0', beta: '1.0.1-beta.8', canary: '1.0.1-canary.411' };
 
   test('a canary reaches npm canary with provenance from sdk.release.canary.yml on next, and a re-run changes nothing', async () => {
@@ -462,10 +517,12 @@ describe('canary publication', () => {
       { ref: 'refs/heads/next', workflow: 'sdk.release.canary.yml' }
     );
     const tarball = await canaryTarball();
+
     await registry.stage(tarball);
     const publish = publishNpm(await resolvePath('.'), run, [tarball]).pipe(
       Effect.provide(registry.cli)
     );
+
     await runRelease(publish, registry.fetcher);
     await runRelease(publish, registry.fetcher);
     expect(registry.commands).toEqual([
@@ -480,6 +537,7 @@ describe('canary publication', () => {
   test('a canary whose provenance names the release workflow fails before canary moves', async () => {
     const registry = npmRegistry({ ...tags }, { ref: 'refs/tags/sdk-release/412' });
     const tarball = await canaryTarball();
+
     await registry.stage(tarball);
     await expect(
       runRelease(

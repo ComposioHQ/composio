@@ -42,8 +42,10 @@ const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined';
 export async function createMacOSStore(backend: MacOSBackend = 'auto'): Promise<CredentialStore> {
   if (backend === 'ffi' && isBun) {
     const mod = await import('./macos-security-ffi');
+
     return new mod.MacOSSecurityFFIStore();
   }
+
   return new MacOSSecuritySubprocessStore();
 }
 

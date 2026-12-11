@@ -21,7 +21,9 @@ describe('regex grammar compatibility and fallback budgets', () => {
   ])('matches escaped astral code points like the Unicode grammar: %s', pattern => {
     const native = new RegExp(pattern, 'u');
     const linear = compileLinearPattern(pattern);
+
     expect(linear).toBeDefined();
+
     for (const value of ['😀', 'x', '\ud83d', '\ude00', '😀😀']) {
       expect(linear!.test(value)).toBe(native.test(value));
     }
@@ -38,9 +40,11 @@ describe('regex grammar compatibility and fallback budgets', () => {
     String.raw`^\c$`,
   ])('preserves legacy escape matching: %s', pattern => {
     const converted = toUnicodePattern(pattern);
+
     expect(converted).toBeDefined();
     const native = new RegExp(pattern);
     const unicode = new RegExp(converted!, 'u');
+
     for (const value of [' 0', '?7', '9', '\u001f', '\u0019', 'xA', 'u12', '\\c', 'c', '']) {
       expect(unicode.test(value)).toBe(native.test(value));
     }
@@ -56,9 +60,11 @@ describe('regex grammar compatibility and fallback budgets', () => {
     String.raw`(?si)^[^a].$`,
   ])('runs the leading flag group of %s on RE2 like the native flags', pattern => {
     const matcher = createPatternMatcher(pattern);
+
     expect(matcher?.kind).toBe('linear');
     const [, flags, body] = /^\(\?([is]+)\)(.*)$/s.exec(pattern)!;
     const native = new RegExp(body, flags);
+
     for (const value of [
       'a',
       'A',
@@ -92,9 +98,12 @@ describe('regex grammar compatibility and fallback budgets', () => {
 
   it('treats incomplete brace quantifiers as literal text in the legacy grammar', () => {
     const pattern = '^a{z}(?=b)b$';
+
     expect(isSafeForBacktracking(pattern)).toBe(true);
     const matcher = createPatternMatcher(pattern);
+
     expect(matcher?.kind).toBe('backtracking');
+
     for (const value of ['a{z}b', 'azb', 'ab', 'a{z}c']) {
       expect(patternMatches(matcher!, value)).toBe(new RegExp(pattern).test(value));
     }
@@ -102,6 +111,7 @@ describe('regex grammar compatibility and fallback budgets', () => {
 
   it('rejects named backreferences for the native fallback', () => {
     const pattern = String.raw`^(?<letter>a)\k<letter>$`;
+
     expect(new RegExp(pattern).test('aa')).toBe(true);
     expect(isSafeForBacktracking(pattern)).toBe(false);
     expect(createPatternMatcher(pattern)).toBeUndefined();

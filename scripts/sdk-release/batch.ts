@@ -1,4 +1,5 @@
-import { Config, Effect, Option, Path, Schema, Stdio, Stream } from 'effect';
+import { Config, Effect, Option, Path, Schema, Stream } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { Base64 } from 'effect/encoding';
 import { mergeCommitOf, readReleasePull, trustedIssue, verifyReleaseGate } from './approval';
 import {
@@ -29,15 +30,9 @@ import {
   releasePullTitle,
 } from './release-pr';
 import { ReleaseRequest, parseReleaseRequest } from './request';
-import {
-  appendFile,
-  ensure,
-  fail,
-  readJson,
-  runMain,
-  sameJson,
-  type ReleaseServices,
-} from './runtime';
+import { requireSubcommand, runCommand, type ScriptServices } from '../lib/runtime';
+import { appendFile, readJson, sameJson } from '../lib/files';
+import { ensure, fail } from './runtime';
 import {
   BATCH_PATH,
   ReleaseBatch,
@@ -65,10 +60,13 @@ export const activeRelease = paginateArray(
 const committedRelease = (sha: string) =>
   Effect.gen(function* () {
     const committed = yield* fileAt(BATCH_PATH, sha);
+
     if (Option.isNone(committed)) return Option.none<string>();
+
     const { id } = yield* Schema.decodeUnknownEffect(
       Schema.fromJsonString(Schema.Struct({ id: RunId }))
     )(committed.value);
+
     return Option.some(id);
   });
 
@@ -79,11 +77,14 @@ const committedRelease = (sha: string) =>
 const untaggedRelease = (sha: string) =>
   Effect.gen(function* () {
     const id = yield* committedRelease(sha);
+
     if (Option.isNone(id)) return id;
+
     const tag = yield* requestOptional(
       `${REPOSITORY_PATH}/git/ref/tags/${releaseTag(id.value)}`,
       TagRef
     );
+
     return Option.isNone(tag) ? id : Option.none<string>();
   });
 
@@ -149,11 +150,14 @@ const decideRequest = <E, R>(
 ) =>
   Effect.gen(function* () {
     const requestIssue = Option.fromNullishOr(context.issueNumber);
+
     const decided = (outcome: ReleaseState, issue = requestIssue): RequestResult => ({
       outcome,
       issue,
     });
+
     const current = yield* activeRelease;
+
     if (Option.isSome(current) && current.value.head.ref === releaseBranch(context.runId)) {
       // A re-run of a dispatch has no issue in its event; its release PR's plan names it.
       const issue = Option.isSome(requestIssue)
@@ -161,15 +165,22 @@ const decideRequest = <E, R>(
         : yield* Effect.flatMap(readReleasePull(current.value.number), ({ pull, batch }) =>
             trustedIssue(pull, batch, context.appSlug)
           );
+
       return decided(ReleaseState.make({ _tag: 'InReview', pull: current.value.html_url }), issue);
     }
+
     if (Option.isSome(current))
       return decided(ReleaseState.make({ _tag: 'Waiting', pull: current.value.html_url }));
+
     const untagged = yield* untaggedRelease(context.sourceSha);
+
     if (Option.isSome(untagged))
       return decided(ReleaseState.make({ _tag: 'Blocked', release: untagged.value }));
+
     const selected = yield* plan(releaseRequest);
+
     if (!selected.releases.length) return decided(ReleaseState.make({ _tag: 'Empty' }));
+
     const issue = context.issueNumber ?? (yield* createRequestIssue(context.runId));
     const batch = yield* Schema.decodeUnknownEffect(ReleaseBatch)({
       id: context.runId,
@@ -179,6 +190,7 @@ const decideRequest = <E, R>(
       date: new Date().toISOString().slice(0, 10),
       plan: selected,
     });
+
     // The batch travels as one environment variable, which Linux caps at 128 KiB.
     yield* ensure(
       new TextEncoder().encode(JSON.stringify(batch)).length < 120_000,
@@ -231,6 +243,7 @@ const commitReleaseBranch = (batch: ReleaseBatch, patch: ReleasePatch) =>
       `${REPOSITORY_PATH}/git/ref/heads/${branch}`,
       CreatedRef
     );
+
     if (Option.isSome(existing))
       yield* request('PATCH', `${REPOSITORY_PATH}/git/refs/heads/${branch}`, CreatedRef, {
         sha: commit.sha,
@@ -241,6 +254,7 @@ const commitReleaseBranch = (batch: ReleaseBatch, patch: ReleasePatch) =>
         ref: `refs/heads/${branch}`,
         sha: commit.sha,
       });
+
     return branch;
   });
 
@@ -251,28 +265,35 @@ export const openReleasePull = (cwd: string, planned: ReleaseBatch, value: unkno
     const batch = yield* Schema.decodeUnknownEffect(ReleaseBatch)(planned);
     const patch = yield* Schema.decodeUnknownEffect(ReleasePatch)(value);
     const current = yield* activeRelease;
+
     // A re-run after the PR opened finds its own PR; any other open release PR wins.
     if (Option.isSome(current))
       return ReleaseState.make({
         _tag: current.value.head.ref === releaseBranch(batch.id) ? 'InReview' : 'Waiting',
         pull: current.value.html_url,
       });
+
     // Another release may have merged and failed its gate since this one was planned.
     const next = yield* request('GET', `${REPOSITORY_PATH}/git/ref/heads/next`, TagRef);
     const untagged = yield* untaggedRelease(next.object.sha);
+
     if (Option.isSome(untagged))
       return ReleaseState.make({ _tag: 'Blocked', release: untagged.value });
+
     const frozen = yield* Effect.forEach(
       patch.files,
       file => fileAtOrNull(file.path, batch.inputBase),
       { concurrency: CONTENT_CONCURRENCY }
     );
+
     for (const [index, file] of patch.files.entries())
       yield* ensure(
         frozen[index] === file.before,
         `Prepared input differs from frozen source: ${file.path}`
       );
+
     const planFile = patch.files.find(file => file.path === BATCH_PATH)?.after;
+
     yield* ensure(
       planFile !== undefined &&
         planFile !== null &&
@@ -283,6 +304,7 @@ export const openReleasePull = (cwd: string, planned: ReleaseBatch, value: unkno
       'Prepared release plan differs from the planned batch'
     );
     const outputs = yield* releaseOutputs(cwd, batch);
+
     yield* validateBatchDiff(patch.files, batch, outputs);
     const branch = yield* commitReleaseBranch(batch, patch);
     const pull = yield* request('POST', `${REPOSITORY_PATH}/pulls`, PullDetail, {
@@ -291,6 +313,7 @@ export const openReleasePull = (cwd: string, planned: ReleaseBatch, value: unkno
       base: 'next',
       body: releasePullBody(batch, branch, outputs),
     });
+
     return ReleaseState.make({ _tag: 'InReview', pull: pull.html_url });
   });
 
@@ -305,10 +328,12 @@ export const openReleasePull = (cwd: string, planned: ReleaseBatch, value: unkno
 export const authorizeSourceTag = (pull: PullDetail, batch: ReleaseBatch, appSlug: string) =>
   Effect.gen(function* () {
     if (!pull.merged) return ReleaseState.make({ _tag: 'Abandoned', pull: pull.html_url });
+
     const verdict = yield* verifyReleaseGate(pull, batch, appSlug).pipe(
       Effect.as(Option.none<string>()),
       Effect.catchTag('ReleaseError', error => Effect.succeedSome(error.message))
     );
+
     if (Option.isSome(verdict)) {
       yield* commentIssue(
         pull.number,
@@ -316,17 +341,20 @@ export const authorizeSourceTag = (pull: PullDetail, batch: ReleaseBatch, appSlu
       );
       return ReleaseState.make({ _tag: 'Refused', pull: pull.html_url, reason: verdict.value });
     }
+
     const merged = yield* request(
       'GET',
       `${REPOSITORY_PATH}/git/commits/${yield* mergeCommitOf(pull.number)}`,
       GitCommit
     );
+
     yield* ensure(
       merged.parents.some(parent => parent.sha === pull.head.sha) || merged.parents.length === 1,
       'Unrecognized release merge topology'
     );
     const tag = releaseTag(batch.id);
     const existing = yield* requestOptional(`${REPOSITORY_PATH}/git/ref/tags/${tag}`, TagRef);
+
     yield* Option.match(existing, {
       onSome: ref =>
         ensure(
@@ -352,7 +380,9 @@ export const authorizeSourceTag = (pull: PullDetail, batch: ReleaseBatch, appSlu
 export const carriedRelease = (sourceSha: string) =>
   Effect.gen(function* () {
     const id = yield* committedRelease(sourceSha);
+
     if (Option.isNone(id)) return yield* fail('Nothing to re-gate: `next` carries no release plan');
+
     const branch = releaseBranch(id.value);
     const closed = yield* Stream.runCollect(
       paginateArray(
@@ -368,7 +398,9 @@ export const carriedRelease = (sourceSha: string) =>
     const [release] = pulls.toSorted(
       (a, b) => Number(b.pull.merged) - Number(a.pull.merged) || b.pull.number - a.pull.number
     );
+
     if (!release) return yield* fail(`Nothing to re-gate: no closed release PR from ${branch}`);
+
     return release;
   });
 
@@ -387,7 +419,9 @@ export const regateRelease = (pull: PullDetail, batch: ReleaseBatch, appSlug: st
   Effect.gen(function* () {
     const tag = releaseTag(batch.id);
     const existing = yield* requestOptional(`${REPOSITORY_PATH}/git/ref/tags/${tag}`, TagRef);
+
     if (Option.isNone(existing)) return yield* authorizeSourceTag(pull, batch, appSlug);
+
     yield* ensure(
       existing.value.object.type === 'commit' && existing.value.object.sha === pull.head.sha,
       'Publication source tag already points to another source'
@@ -418,7 +452,7 @@ type Mode = (
   env: Environment,
   event: unknown,
   envelope: typeof EventEnvelope.Type
-) => Effect.Effect<void, unknown, GitHub | ReleaseServices>;
+) => Effect.Effect<void, unknown, GitHub | ScriptServices>;
 
 /** Writes the request issue, when known, for the stage's status job. */
 const outputIssue = (env: Environment, issue: Option.Option<number>) =>
@@ -444,16 +478,32 @@ const tagRelease = (
     const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
     const { pull, batch } = yield* find;
     const issue = yield* trustedIssue(pull, batch, appSlug);
+
     yield* outputIssue(env, issue);
     yield* outputState(env, yield* regateRelease(pull, batch, appSlug));
   });
 
-const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
+const releasePull =
+  (patchPath: string): Mode =>
+  (env: Environment) =>
+    Effect.gen(function* () {
+      const state = yield* openReleasePull(
+        (yield* Path.Path).resolve('.'),
+        yield* plannedBatch,
+        yield* readJson(Schema.Unknown, patchPath)
+      );
+
+      yield* outputState(env, state);
+    });
+
+const MODES: Record<'plan' | 'tag' | 'regate', Mode> = {
   plan: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
     Effect.gen(function* () {
       const cwd = (yield* Path.Path).resolve('.');
+
       // Known before planning, so a failure is still reported on the request issue.
       if (envelope.issue) yield* appendFile(env.outputPath, `issue=${envelope.issue.number}\n`);
+
       const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
       const { outcome, issue } = yield* executeReleaseRequest(
         Effect.try({
@@ -469,21 +519,11 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
         },
         choices => createSdkReleasePlan(cwd, { ...choices, run: env.runId })
       );
+
       yield* outcome._tag === 'Planned'
         ? appendFile(env.outputPath, `batch=${JSON.stringify(outcome.batch)}\n`)
         : outputState(env, outcome);
       yield* outputIssue(env, issue);
-    }),
-  'release-pr': (env: Environment) =>
-    Effect.gen(function* () {
-      const [, patchPath] = yield* (yield* Stdio.Stdio).args;
-      if (!patchPath) return yield* fail('Expected the prepared patch path');
-      const state = yield* openReleasePull(
-        (yield* Path.Path).resolve('.'),
-        yield* plannedBatch,
-        yield* readJson(Schema.Unknown, patchPath)
-      );
-      yield* outputState(env, state);
     }),
   // Only a merge into protected next pushes the plan, so whoever merged needs no membership check:
   // an outside collaborator with write access may merge an approved release.
@@ -493,15 +533,39 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
 };
 
 /** `batch.ts plan`, `batch.ts release-pr <patch>`, `batch.ts tag`, or `batch.ts regate`. */
-const main = Effect.gen(function* () {
-  const [argument] = yield* (yield* Stdio.Stdio).args;
-  const mode = yield* Schema.decodeUnknownEffect(
-    Schema.Literals(['plan', 'release-pr', 'tag', 'regate'])
-  )(argument);
-  const env = yield* Environment;
-  const event = yield* readJson(Schema.Unknown, env.eventPath);
-  const envelope = yield* Schema.decodeUnknownEffect(EventEnvelope)(event);
-  yield* MODES[mode](env, event, envelope).pipe(Effect.provide(GitHub.layer(env.token)));
-});
+const runMode = (mode: Mode) =>
+  Effect.gen(function* () {
+    const env = yield* Environment;
+    const event = yield* readJson(Schema.Unknown, env.eventPath);
+    const envelope = yield* Schema.decodeUnknownEffect(EventEnvelope)(event);
 
-if (import.meta.main) runMain(main);
+    yield* mode(env, event, envelope).pipe(Effect.provide(GitHub.layer(env.token)));
+  });
+
+const command = Command.make('batch', {}, () => requireSubcommand('batch')).pipe(
+  Command.withDescription('Plan, open, tag and re-gate an SDK release batch.'),
+  Command.withSubcommands([
+    Command.make('plan', {}, () => runMode(MODES.plan)).pipe(
+      Command.withDescription('Plan the batch a release request asks for.')
+    ),
+    Command.make(
+      'release-pr',
+      {
+        patchPath: Argument.String('patch').pipe(
+          Argument.withDescription('The release patch that prepare.ts wrote.')
+        ),
+      },
+      ({ patchPath }) => runMode(releasePull(patchPath))
+    ).pipe(Command.withDescription('Open the release pull request of the planned batch.')),
+    Command.make('tag', {}, () => runMode(MODES.tag)).pipe(
+      Command.withDescription('Tag the release that a merge into next carried.')
+    ),
+    Command.make('regate', {}, () => runMode(MODES.regate)).pipe(
+      Command.withDescription(
+        'Re-check the gate of a release pull request and tag it when it passes.'
+      )
+    ),
+  ])
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

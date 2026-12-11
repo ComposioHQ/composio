@@ -159,9 +159,11 @@ const resolveDashboardBase = (webURL: string) =>
  */
 export const resolveConsumerExecutionTransport = Effect.gen(function* () {
   const webURL = yield* Config.option(Config.String('COMPOSIO_WEB_URL'));
+
   if (Option.isSome(webURL)) return 'dashboard' as const;
 
   const baseURL = yield* Config.option(Config.String('COMPOSIO_BASE_URL'));
+
   if (Option.isNone(baseURL)) return 'dashboard' as const;
 
   const environment = yield* APP_CONFIG.ENVIRONMENT;
@@ -186,6 +188,7 @@ const makeDashboardToolExecution = Effect.gen(function* () {
     Effect.gen(function* () {
       // Read per call: a login earlier in the same process changes the key.
       const { apiKey, webURL } = userContext.data;
+
       if (Option.isNone(apiKey)) {
         return yield* new DashboardToolExecutionError({
           reason: 'unauthorized',
@@ -212,7 +215,6 @@ const makeDashboardToolExecution = Effect.gen(function* () {
         }),
         HttpClientRequest.bodyJsonUnsafe({ json: input })
       );
-
       // Sent exactly once: a retry, or a redirect followed by re-posting, could
       // run a tool that already acted.
       const { response, reply } = yield* Effect.gen(function* () {
@@ -239,6 +241,7 @@ const makeDashboardToolExecution = Effect.gen(function* () {
               })
           )
         );
+
         return { response, reply };
       }).pipe(
         // Expiry interrupts the request, which aborts it; nothing is resent.
@@ -257,6 +260,7 @@ const makeDashboardToolExecution = Effect.gen(function* () {
       if ('error' in reply) {
         const failure = reply.error.json;
         const unauthorized = failure.data?.code === 'UNAUTHORIZED';
+
         return yield* new DashboardToolExecutionError({
           reason: unauthorized ? 'unauthorized' : 'dashboard',
           status: failure.data?.httpStatus ?? response.status,
@@ -268,12 +272,15 @@ const makeDashboardToolExecution = Effect.gen(function* () {
       }
 
       const outcome = reply.result.data.json;
+
       if (!outcome.ok) {
         return yield* Effect.fail(relayedApiError('POST', url, outcome.status, outcome.error));
       }
+
       if (outcome.response.result_type === 'input_required') {
         return yield* toolInputRequiredError(`Tool ${slug}`, outcome.response);
       }
+
       // Not validated beyond `result_type`; see `ExecutionResult`.
       return outcome.response as DashboardExecutionResult;
     });

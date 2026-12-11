@@ -41,8 +41,8 @@
   ],
   "scripts": {
     "clean": "git clean -xdf node_modules",
-    "build:python-helpers": "tsx scripts/build-python-helpers.ts",
-    "check:python-helpers": "tsx scripts/build-python-helpers.ts && git diff --exit-code -- src/workbench/python-helpers.generated.ts",
+    "build:python-helpers": "bun scripts/build-python-helpers.ts",
+    "check:python-helpers": "bun scripts/build-python-helpers.ts && git diff --exit-code -- src/workbench/python-helpers.generated.ts",
     "build": "pnpm run build:python-helpers && pnpm exec tsdown",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
@@ -73,6 +73,8 @@
   "devDependencies": {
     "@composio/core": "workspace:*",
     "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

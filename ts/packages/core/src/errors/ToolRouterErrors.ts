@@ -102,6 +102,7 @@ export class ComposioToolInputRequiredError extends ComposioError {
     options: Omit<ComposioErrorOptions, 'code' | 'statusCode'> = {}
   ) {
     const count = Object.keys(details.inputRequests).length;
+
     super(
       `${subject} requires user input before it can run (${count} input request${count === 1 ? '' : 's'}) and was not executed. ` +
         "The questions are on `inputRequests`. Repeat the call with the answers in `inputResponses` and this error's `requestState`.",

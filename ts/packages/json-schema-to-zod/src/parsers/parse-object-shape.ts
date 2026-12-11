@@ -28,6 +28,7 @@ export function parseObjectShape(
   }
 
   const propertyKeys = Object.keys(objectSchema.properties);
+
   if (propertyKeys.length === 0) {
     return {};
   }
@@ -41,7 +42,6 @@ export function parseObjectShape(
       root: ctx.root ?? objectSchema,
       path: [...ctx.path, 'properties', key],
     };
-
     const parsedProperty = parseSchema(propJsonSchema, propCtx);
     // A permissive property (`$ref`, typeless constraints) already carries the
     // identical guard from the permissive branch of `selectParser`; attaching
@@ -57,7 +57,6 @@ export function parseObjectShape(
             createWholeSchemaGuard(guardSchemaAt(propJsonSchema, propCtx))
           )
         : parsedProperty;
-
     const required = Array.isArray(objectSchema.required)
       ? objectSchema.required.includes(key)
       : false;

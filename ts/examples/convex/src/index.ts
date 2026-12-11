@@ -19,10 +19,12 @@ import { api } from '../convex/_generated/api.js';
 
 const requireEnv = (name: string): string => {
   const value = process.env[name];
+
   if (!value) {
     console.error(`Set the ${name} environment variable.`);
     process.exit(1);
   }
+
   return value;
 };
 
@@ -31,6 +33,7 @@ const requireArg = (value: string | undefined, usage: string): string => {
     console.error(`Usage: pnpm client ${usage}`);
     process.exit(1);
   }
+
   return value;
 };
 
@@ -51,6 +54,7 @@ switch (command) {
         ...(args[1] !== undefined && { callbackUrl: args[1] }),
       }
     );
+
     console.log(`Connected account: ${connectedAccountId}`);
     console.log(`Open this URL to connect ${toolkit}:\n${redirectUrl}`);
     break;
@@ -60,33 +64,41 @@ switch (command) {
     // the account's status from the Composio API before trusting it.
     const connectedAccountId = requireArg(args[0], 'sync <connectedAccountId>');
     const connection = await client.action(api.composio.syncConnection, { connectedAccountId });
+
     console.log(`${connection.toolkitSlug}: ${connection.status}`);
     break;
   }
   case 'connections': {
     const connections = await client.query(api.composio.listConnections, {});
+
     for (const connection of connections) {
       console.log(
         `${connection.connectedAccountId}  ${connection.toolkitSlug}  ${connection.status}`
       );
     }
+
     if (connections.length === 0) console.log('No connections yet.');
+
     break;
   }
   case 'chat': {
     const prompt = requireArg(args[0], 'chat "<prompt>" [threadId]');
     const threadId = args[1] ?? (await client.mutation(api.agent.createThread, {}));
     const reply = await client.action(api.agent.chat, { threadId, prompt });
+
     console.log(reply);
     console.log(`\nThread: ${threadId} (pass it to continue the conversation)`);
     break;
   }
   case 'events': {
     const events = await client.query(api.composio.listTriggerEvents, { limit: 20 });
+
     for (const event of events) {
       console.log(`${new Date(event.receivedAt).toISOString()}  ${event.eventType}`);
     }
+
     if (events.length === 0) console.log('No webhook events yet.');
+
     break;
   }
   default:

@@ -171,6 +171,7 @@ export const reportLoginAccount = (params: {
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { stderrIsTTY } = yield* ui.capabilities;
+
     if (!stderrIsTTY) {
       yield* ui.error(formatLoginAccountLine(params));
     }
@@ -184,6 +185,7 @@ export const emitLoginComplete = (params: {
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* ui.log.success(formatLoginSuccessMessage(params));
     yield* reportLoginAccount(params);
     yield* ui.log.info(commandHintStep('Execute a tool directly', 'root.execute'));
@@ -240,6 +242,7 @@ const ended = (reason: LoginSessionEndReason, message: string, cause: unknown) =
 
 const sessionEnding = (error: unknown): Option.Option<LoginSessionEndedError> => {
   if (!isAPIError(error)) return Option.none();
+
   switch (error.status) {
     case 401:
       return ended('proof-rejected', LOGIN_PROOF_REJECTED_MESSAGE, error);
@@ -306,6 +309,7 @@ export const waitForLinkedSession = <E, R>(
     // still-pending login when no check has answered yet.
     const lastFailure = yield* Ref.make<Option.Option<E | LoginSessionError>>(Option.none());
     const isExpired = Effect.map(DateTime.now, now => !DateTime.isLessThan(now, pending.expiresAt));
+
     return yield* ui.useMakeSpinner('Waiting for login...', spinner =>
       Effect.flatMap(getSession, session => requireLinkedSession(session, pending)).pipe(
         Effect.tapError(error => Ref.set(lastFailure, Option.some(error))),
@@ -361,6 +365,7 @@ export const settlingPendingLogin =
   <A, E, R>(self: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const pendingLogin = yield* PendingLoginSession;
+
       return yield* self.pipe(
         Effect.tap(() => pendingLogin.clear(key)),
         Effect.tapError(error =>
@@ -400,13 +405,13 @@ export const storeCredentials = (params: {
         )
       )
     );
-
     // session/info is the canonical source of the org ID; the linked session may carry a
     // session-level identifier instead.
     const orgId = Option.match(sessionInfo, {
       onNone: () => params.initialOrgId,
       onSome: info => info.project.org.id,
     });
+
     if (orgId !== params.initialOrgId) {
       yield* Effect.logDebug(
         `orgId corrected: ${params.initialOrgId} -> ${orgId} (from session/info)`
@@ -418,6 +423,7 @@ export const storeCredentials = (params: {
       orgId,
       playgroundTestUserId(sessionInfo, ctx.data.testUserId)
     );
+
     // Linked only after the credential persists, so stitching cannot outlive a failed login.
     if (params.linkAnalytics) {
       yield* linkAnalyticsIdentityForOrg({
@@ -431,6 +437,7 @@ export const storeCredentials = (params: {
         ),
       });
     }
+
     yield* primeConsumerConnectedToolkitsCacheInBackground({ orgId });
 
     if (params.announce) {
@@ -460,7 +467,6 @@ const completeOrgSelection = (params: {
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
     const { uakApiKey, sessionInfo, linkedSession } = params;
-
     const selected = yield* runOrgSelection({ apiKey: uakApiKey }).pipe(
       Effect.map(Option.fromUndefinedOr),
       Effect.catch(error =>
@@ -471,6 +477,7 @@ const completeOrgSelection = (params: {
         })
       )
     );
+
     yield* Option.match(selected, {
       onNone: () => Effect.void,
       onSome: org =>
@@ -487,6 +494,7 @@ const completeOrgSelection = (params: {
       onNone: () => sessionInfo.project.org.id,
       onSome: org => org.id,
     });
+
     yield* linkAnalyticsIdentityForOrg({
       apiKey: uakApiKey,
       orgId,
@@ -509,6 +517,7 @@ const completeOrgSelection = (params: {
 const openLoginUrl = (url: string) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* Effect.tryPromise({
       try: () => open(url, { wait: false }),
       catch: cause => new LoginBrowserOpenError({ message: 'Failed to open the browser.', cause }),
@@ -552,14 +561,17 @@ export const browserLogin = (params: {
       scope: params.scope,
       codeChallenge: proof.challenge,
     });
+
     if (session.code_challenge_method !== CODE_CHALLENGE_METHOD) {
       return yield* new LoginProofNotAcknowledgedError({
         message: LOGIN_PROOF_NOT_ACKNOWLEDGED_MESSAGE,
       });
     }
+
     yield* Effect.logDebug(`Created session: ${session.id}`);
 
     const url = loginUrlFor(ctx.data.webURL, session.id);
+
     yield* pendingLogin.write({
       key: session.id,
       loginUrl: url,
@@ -578,11 +590,13 @@ export const browserLogin = (params: {
         pollCommand: POLL_COMMAND,
         scope: params.scope,
       });
+
       if (canDecorate) {
         yield* ui.log.info('Please login using the following URL:');
         yield* ui.note(url, 'Login URL');
         yield* ui.note(loginInstructions, 'Login instructions');
       }
+
       yield* ui.output(loginInstructions);
       return;
     }
@@ -593,6 +607,7 @@ export const browserLogin = (params: {
     yield* ui.note(url, 'Login URL');
     yield* ui.log.info(formatConfirmationCode(session.code));
     yield* ui.output(url);
+
     if (!effectiveNoBrowser) {
       yield* openLoginUrl(url);
     }
@@ -603,19 +618,23 @@ export const browserLogin = (params: {
         .pipe(mapSessionEnding(error => error)),
       { loginUrl: url, resumeCommand: POLL_COMMAND, expiresAt: session.expiresAt }
     ).pipe(settlingPendingLogin(session.id));
+
     yield* Effect.logDebug(`Linked session ID: ${linkedSession.id}`);
 
     // e.g., "uak_b813ydmoEYdB_xBxGHeW"
     const uakApiKey = linkedSession.api_key;
+
     // The API issues the key once: save it before any request that could fail.
     yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
+
     yield* Effect.logDebug('UAK session info:', {
       xProjectId: sessionInfo.project.nano_id,
       xOrgId: sessionInfo.project.org.id,
     });
 
     const willRunPicker = params.scope === 'user' && !params.skipOrgProjectPicker;
+
     yield* storeCredentials({
       uakApiKey,
       initialOrgId: sessionInfo.project.org.id,

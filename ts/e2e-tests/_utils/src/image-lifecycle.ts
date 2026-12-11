@@ -91,9 +91,11 @@ function defaultNodeLabels(nodeVersion?: string): Record<string, string> {
     'composio.e2e': 'true',
     'composio.runtime': 'node',
   };
+
   if (nodeVersion) {
     labels['composio.node_version'] = nodeVersion;
   }
+
   return labels;
 }
 
@@ -105,9 +107,11 @@ function defaultCliLabels(cliVersion?: string): Record<string, string> {
     'composio.e2e': 'true',
     'composio.runtime': 'cli',
   };
+
   if (cliVersion) {
     labels['composio.cli_version'] = cliVersion;
   }
+
   return labels;
 }
 
@@ -116,9 +120,11 @@ function defaultCliLabels(cliVersion?: string): Record<string, string> {
  */
 function labelsToArgs(labels: Record<string, string> = {}): string[] {
   const args: string[] = [];
+
   for (const [k, v] of Object.entries(labels)) {
     args.push('--label', `${k}=${v}`);
   }
+
   return args;
 }
 
@@ -128,10 +134,13 @@ function labelsToArgs(labels: Record<string, string> = {}): string[] {
  */
 function envToArgs(env: Record<string, string | undefined> = {}): string[] {
   const args: string[] = [];
+
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
+
     args.push('-e', `${k}=${v}`);
   }
+
   return args;
 }
 
@@ -141,6 +150,7 @@ function envToArgs(env: Record<string, string | undefined> = {}): string[] {
  */
 function addHostComposioMount(dockerArgs: string[], containerComposioPath: string): void {
   const hostComposioPath = resolve(homedir(), '.composio');
+
   if (!existsSync(hostComposioPath)) {
     return;
   }
@@ -182,6 +192,7 @@ async function exec(cmd: string, args: string[], options: ExecOptions = {}): Pro
  */
 export async function checkDocker(options: CheckDockerOptions = {}): Promise<ExecResult> {
   const repoRoot = options.repoRoot ?? getRepoRoot();
+
   return exec('docker', ['info'], { cwd: repoRoot });
 }
 
@@ -190,11 +201,13 @@ export async function checkDocker(options: CheckDockerOptions = {}): Promise<Exe
 async function getMiseVersion(tool: 'node', repoRoot: string): Promise<string> {
   const result = await exec('mise', ['current', tool], { cwd: repoRoot });
   const version = result.stdout.trim();
+
   if (result.exitCode !== 0 || !version) {
     throw new Error(
       `Failed to resolve ${tool} version from mise.toml: ${result.stderr || result.stdout}`
     );
   }
+
   return version;
 }
 
@@ -210,6 +223,7 @@ function imageTagForNodeVersion(nodeVersion: string): string {
  */
 function parseNodeVersionFromImageTag(imageTag: string): string | undefined {
   const match = /^composio-e2e-node:(.+)$/.exec(imageTag);
+
   return match?.[1];
 }
 
@@ -232,8 +246,8 @@ export async function ensureNodeImage(
   const dockerfilePath =
     options.dockerfilePath ?? resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.node');
   const imageTag = imageTagForNodeVersion(resolvedVersion);
-
   const inspect = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
+
   if (inspect.exitCode === 0) {
     return imageTag;
   }
@@ -251,20 +265,23 @@ export async function ensureNodeImage(
     imageTag,
     repoRoot,
   ];
-
   const built = await exec('docker', buildArgs, { cwd: repoRoot });
+
   if (built.exitCode !== 0) {
     // Handle race condition: concurrent builds may fail because another build
     // already tagged the image. If the image now exists, treat it as success.
     const output = built.stderr || built.stdout;
+
     if (output.includes('already exists')) {
       const recheck = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
+
       if (recheck.exitCode === 0) {
         return imageTag;
       }
     }
 
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -284,8 +301,8 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
   }
 
   const nodeVersion = parseNodeVersionFromImageTag(imageTag);
-
   const dockerArgs = ['run'];
+
   if (remove !== false) {
     dockerArgs.push('--rm');
   }
@@ -300,6 +317,7 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
   // Set the working directory inside the container, defaulting relative paths to /app.
   if (cwd) {
     const containerCwd = cwd.startsWith('/') ? cwd : `/app/${cwd}`;
+
     dockerArgs.push('--workdir', containerCwd);
   }
 
@@ -315,9 +333,12 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
       if (!m?.source || !m?.target) {
         throw new Error('runNodeContainer(...): each mount must have { source, target }');
       }
+
       const parts = [`type=bind`, `src=${m.source}`, `dst=${m.target}`];
+
       // Mark mount as read-only to prevent container from modifying host files.
       if (m.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -329,9 +350,12 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
       if (!v?.volume || !v?.target) {
         throw new Error('runNodeContainer(...): each volume must have { volume, target }');
       }
+
       const parts = [`type=volume`, `src=${v.volume}`, `dst=${v.target}`];
+
       // Mark mount as read-only if specified.
       if (v.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -392,6 +416,7 @@ function imageTagForCliVersion(cliVersion: string): string {
  */
 function parseCliVersionFromImageTag(imageTag: string): string | undefined {
   const match = /^composio-e2e-cli:(.+)$/.exec(imageTag);
+
   return match?.[1];
 }
 
@@ -411,10 +436,12 @@ export async function ensureCliImage(
     options.dockerfilePath ?? resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.cli');
   const imageTag = imageTagForCliVersion(cliVersion);
   const nodeVersion = await getMiseVersion('node', repoRoot);
-
   const revision = await exec('git', ['rev-parse', 'HEAD'], { cwd: repoRoot });
+
   if (revision.exitCode !== 0) throw new Error('Cannot identify the CLI checkout revision');
+
   const sourceRevision = revision.stdout.trim();
+
   // CI prebuilds this image from the checkout. Locally, always let Docker compare COPY
   // inputs, including dirty and ignored build outputs, against its content cache.
   if (process.env.GITHUB_ACTIONS === 'true') {
@@ -429,6 +456,7 @@ export async function ensureCliImage(
       ],
       { cwd: repoRoot }
     );
+
     if (inspect.exitCode === 0 && inspect.stdout.trim() === sourceRevision) return imageTag;
   }
 
@@ -450,12 +478,12 @@ export async function ensureCliImage(
     imageTag,
     repoRoot,
   ];
-
   const built = await exec('docker', buildArgs, { cwd: repoRoot });
+
   if (built.exitCode !== 0) {
     const output = built.stderr || built.stdout;
-
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -474,8 +502,8 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
   }
 
   const cliVersion = parseCliVersionFromImageTag(imageTag);
-
   const dockerArgs = ['run'];
+
   if (remove !== false) {
     dockerArgs.push('--rm');
   }
@@ -488,6 +516,7 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
 
   if (cwd) {
     const containerCwd = cwd.startsWith('/') ? cwd : `/app/${cwd}`;
+
     dockerArgs.push('--workdir', containerCwd);
   }
 
@@ -503,8 +532,11 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
       if (!m?.source || !m?.target) {
         throw new Error('runCliContainer(...): each mount must have { source, target }');
       }
+
       const parts = [`type=bind`, `src=${m.source}`, `dst=${m.target}`];
+
       if (m.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -514,8 +546,11 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
       if (!v?.volume || !v?.target) {
         throw new Error('runCliContainer(...): each volume must have { volume, target }');
       }
+
       const parts = [`type=volume`, `src=${v.volume}`, `dst=${v.target}`];
+
       if (v.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -592,6 +627,7 @@ export async function ensureInstallImage(
     ['image', 'inspect', '--format', '{{.Architecture}}', imageTag],
     { cwd: repoRoot }
   );
+
   if (inspect.exitCode === 0 && inspect.stdout.trim() === architecture) {
     return { imageTag, platform };
   }
@@ -613,22 +649,26 @@ export async function ensureInstallImage(
     ],
     { cwd: repoRoot }
   );
+
   if (built.exitCode !== 0) {
     // Handle race condition: concurrent builds may fail because another build
     // already tagged the image. If the image now exists, treat it as success.
     const output = built.stderr || built.stdout;
+
     if (output.includes('already exists')) {
       const recheck = await exec(
         'docker',
         ['image', 'inspect', '--format', '{{.Architecture}}', imageTag],
         { cwd: repoRoot }
       );
+
       if (recheck.exitCode === 0 && recheck.stdout.trim() === architecture) {
         return { imageTag, platform };
       }
     }
 
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -640,6 +680,7 @@ export async function runInstallContainer(
   options: RunInstallContainerOptions
 ): Promise<ExecResult> {
   const { imageTag, shell, platform, cmd, env, labels } = options;
+
   if (!Array.isArray(cmd) || cmd.length === 0) {
     throw new Error('runInstallContainer({ cmd, ... }): cmd must be a non-empty array');
   }

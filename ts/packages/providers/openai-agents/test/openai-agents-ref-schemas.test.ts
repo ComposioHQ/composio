@@ -18,9 +18,13 @@ vi.mock('@openai/agents', () => ({
 /** True when any node carries a `$ref` pointing inside this document. */
 const containsInternalRef = (value: unknown): boolean => {
   if (value === null || typeof value !== 'object') return false;
+
   if (Array.isArray(value)) return value.some(containsInternalRef);
+
   const node = value as Record<string, unknown>;
+
   if (typeof node.$ref === 'string' && node.$ref.startsWith('#')) return true;
+
   return Object.values(node).some(containsInternalRef);
 };
 
@@ -89,6 +93,7 @@ describe('OpenAIAgentsProvider $ref handling', () => {
   describe('strict mode must preserve references', () => {
     it('keeps $defs and the $ref pointer instead of inlining them', () => {
       const provider = new OpenAIAgentsProvider({ strict: true });
+
       provider._setExecuteToolFn(execute);
 
       const wrapped = provider.wrapTool(baseTool, execute) as unknown as MockedOpenAIAgentTool;
@@ -105,16 +110,18 @@ describe('OpenAIAgentsProvider $ref handling', () => {
 
     it('keeps recursion expressible — a recursive $defs is not flattened', () => {
       const provider = new OpenAIAgentsProvider({ strict: true });
+
       provider._setExecuteToolFn(execute);
 
       const wrapped = provider.wrapTool(recursiveTool, execute) as unknown as MockedOpenAIAgentTool;
-
       // Dereferencing a recursive schema replaces the recursive branch with a
       // permissive `{ type: 'object', additionalProperties: true }` sentinel.
       // Strict mode must not pay that price: the self-reference stays intact.
       const defs = wrapped.parameters.$defs as Record<string, Record<string, unknown>> | undefined;
+
       expect(defs?.Node).toBeDefined();
       const child = (defs?.Node.properties as Record<string, unknown>).child;
+
       // `child` is optional, so strict mode widens it to an `anyOf` with a
       // null branch. What matters is that the self-reference survives at all —
       // an inlining pass would have replaced it with a permissive sentinel.
@@ -124,6 +131,7 @@ describe('OpenAIAgentsProvider $ref handling', () => {
 
     it('rejects a dangling reference before choosing strict mode', () => {
       const provider = new OpenAIAgentsProvider({ strict: true });
+
       provider._setExecuteToolFn(execute);
 
       expect(() => provider.wrapTool(danglingTool, execute)).toThrow(/unresolved.*reference/i);
@@ -134,6 +142,7 @@ describe('OpenAIAgentsProvider $ref handling', () => {
     it('preserves the complete graph in non-strict mode', () => {
       const provider = new OpenAIAgentsProvider();
       const wrapped = provider.wrapTool(baseTool, execute) as unknown as MockedOpenAIAgentTool;
+
       expect(containsInternalRef(wrapped.parameters)).toBe(true);
       expect(wrapped.parameters).toMatchObject({
         properties: { message: { $ref: '#/$defs/Message' } },
@@ -145,6 +154,7 @@ describe('OpenAIAgentsProvider $ref handling', () => {
 
     it('rejects an undeclared definition', () => {
       const provider = new OpenAIAgentsProvider();
+
       provider._setExecuteToolFn(execute);
 
       expect(() => provider.wrapTool(danglingTool, execute)).toThrow(/unresolved.*reference/i);

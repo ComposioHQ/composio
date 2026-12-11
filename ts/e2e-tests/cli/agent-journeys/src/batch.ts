@@ -68,19 +68,24 @@ export type BatchInfo = z.infer<typeof BatchInfo>;
 /** sha256 of the given files and of every file under the given directories, by relative path. */
 export const treeHash = (root: string, paths: ReadonlyArray<string>): string => {
   const hash = createHash('sha256');
+
   const walk = (path: string) => {
     if (statSync(path).isDirectory()) {
       for (const name of readdirSync(path).sort()) {
         if (name !== 'node_modules') walk(join(path, name));
       }
+
       return;
     }
+
     hash
       .update(`${relative(root, path)}\0`)
       .update(readFileSync(path))
       .update('\0');
   };
+
   for (const path of paths) walk(join(root, path));
+
   return hash.digest('hex');
 };
 
@@ -110,7 +115,9 @@ export const fingerprint = (parts: {
 
 export const readRuns = (batchDirectory: string): RunRecord[] => {
   const path = join(batchDirectory, 'runs.jsonl');
+
   if (!existsSync(path)) return [];
+
   return readFileSync(path, 'utf8')
     .split('\n')
     .filter(line => line.trim() !== '')
@@ -125,17 +132,24 @@ export const readBatch = (batchDirectory: string): { info: BatchInfo; runs: RunR
 /** Graded runs from earlier batches, by fingerprint, oldest first. */
 export const previousRuns = (resultsDirectory: string): Map<string, RunRecord[]> => {
   const byFingerprint = new Map<string, RunRecord[]>();
+
   if (!existsSync(resultsDirectory)) return byFingerprint;
+
   for (const name of readdirSync(resultsDirectory).sort()) {
     const directory = join(resultsDirectory, name);
+
     if (!statSync(directory).isDirectory()) continue;
+
     for (const run of readRuns(directory)) {
       if (run.outcome === 'infra' || run.reusedFrom !== undefined) continue;
+
       const list = byFingerprint.get(run.fingerprint) ?? [];
+
       list.push({ ...run, reusedFrom: name });
       byFingerprint.set(run.fingerprint, list);
     }
   }
+
   return byFingerprint;
 };
 
@@ -162,10 +176,13 @@ export interface CellSummary {
 
 export const summarize = (runs: ReadonlyArray<RunRecord>): CellSummary[] => {
   const cells = new Map<string, RunRecord[]>();
+
   for (const run of runs) {
     const key = `${run.journey}\0${run.arm}`;
+
     cells.set(key, [...(cells.get(key) ?? []), run]);
   }
+
   return [...cells.values()]
     .map(cell => {
       const [first] = cell;
@@ -173,13 +190,16 @@ export const summarize = (runs: ReadonlyArray<RunRecord>): CellSummary[] => {
       const n = graded.length;
       const passed = graded.filter(run => run.outcome === 'passed').length;
       const failedChecks: Record<string, number> = {};
+
       for (const run of graded) {
         for (const check of run.checks.filter(item => !item.ok)) {
           failedChecks[check.name] = (failedChecks[check.name] ?? 0) + 1;
         }
       }
+
       const mean = (values: number[]) =>
         values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+
       return {
         journey: first!.journey,
         split: first!.split,
@@ -217,6 +237,7 @@ const splitMean = (
   pick: (cell: CellSummary) => number
 ): number | undefined => {
   const chosen = cells.filter(cell => cell.split === split && cell.arm === arm && cell.n > 0);
+
   return chosen.length === 0
     ? undefined
     : chosen.reduce((sum, cell) => sum + pick(cell), 0) / chosen.length;
@@ -244,25 +265,33 @@ export const renderSummary = (info: BatchInfo, runs: ReadonlyArray<RunRecord>): 
     '| split | arm | mean pass@1 | mean pass^k | mean wrong tree |',
     '|---|---|---|---|---|',
   ];
+
   for (const split of ['train', 'holdout'] as const) {
     for (const arm of info.arms) {
       const passAt1 = splitMean(cells, split, arm, cell => cell.passAt1);
+
       if (passAt1 === undefined) continue;
+
       lines.push(
         `| ${split} | ${arm} | ${percent(passAt1)} | ${percent(splitMean(cells, split, arm, cell => cell.passHatK) ?? 0)} | ${percent(splitMean(cells, split, arm, cell => cell.wrongTreeRate) ?? 0)} |`
       );
     }
   }
+
   const failures = cells.filter(cell => Object.keys(cell.failedChecks).length > 0);
+
   if (failures.length > 0) {
     lines.push('', '## Failed checks', '');
+
     for (const cell of failures) {
       lines.push(`- ${cell.journey} (${cell.arm}):`);
+
       for (const [name, count] of Object.entries(cell.failedChecks)) {
         lines.push(`  - ${count}/${cell.n} ${name}`);
       }
     }
   }
+
   return `${lines.join('\n')}\n`;
 };
 
@@ -276,17 +305,21 @@ export const renderComparison = (
   options: { arm: Arm; allowHarnessChange: boolean }
 ): string => {
   const problems: string[] = [];
+
   if (baseline.info.harnessSha256 !== candidate.info.harnessSha256) {
     problems.push(
       'The batches were graded by different harnesses (journeys, graders, person or fake backend changed).'
     );
   }
+
   if (baseline.info.model !== candidate.info.model) {
     problems.push(`Different models: ${baseline.info.model} and ${candidate.info.model}.`);
   }
+
   if (baseline.info.agent !== candidate.info.agent) {
     problems.push(`Different agents: ${baseline.info.agent} and ${candidate.info.agent}.`);
   }
+
   if (problems.length > 0 && !options.allowHarnessChange) {
     throw new Error(`${problems.join('\n')}\nPass --allow-harness-change to compare anyway.`);
   }
@@ -297,7 +330,9 @@ export const renderComparison = (
       .map(cell => [cell.journey, cell])
   );
   const after = summarize(candidate.runs).filter(cell => cell.arm === options.arm);
+
   const signed = (value: number) => `${value > 0 ? '+' : ''}${Math.round(value * 100)}`;
+
   const lines = [
     `# ${baseline.info.id} → ${candidate.info.id} (${options.arm} arm)`,
     '',
@@ -309,31 +344,41 @@ export const renderComparison = (
     '|---|---|---|---|---|---|---|---|',
   ];
   const deltas = { train: [] as number[][], holdout: [] as number[][] };
+
   for (const cell of after) {
     const old = before.get(cell.journey);
+
     if (!old || old.n === 0 || cell.n === 0) continue;
+
     const delta = [
       cell.passAt1 - old.passAt1,
       cell.passHatK - old.passHatK,
       cell.wrongTreeRate - old.wrongTreeRate,
     ];
+
     deltas[cell.split].push(delta);
     lines.push(
       `| ${cell.split} | ${cell.journey} | ${percent(old.passAt1)} → ${percent(cell.passAt1)} | ${signed(delta[0]!)} | ${percent(old.passHatK)} → ${percent(cell.passHatK)} | ${signed(delta[1]!)} | ${percent(old.wrongTreeRate)} → ${percent(cell.wrongTreeRate)} | ${signed(delta[2]!)} |`
     );
   }
+
   lines.push(
     '',
     '| split | journeys | mean Δ pass@1 | mean Δ pass^k | mean Δ wrong tree |',
     '|---|---|---|---|---|'
   );
+
   for (const split of ['train', 'holdout'] as const) {
     const rows = deltas[split];
+
     if (rows.length === 0) continue;
+
     const mean = (index: number) => rows.reduce((sum, row) => sum + row[index]!, 0) / rows.length;
+
     lines.push(
       `| ${split} | ${rows.length} | ${signed(mean(0))} | ${signed(mean(1))} | ${signed(mean(2))} |`
     );
   }
+
   return `${lines.join('\n')}\n`;
 };

@@ -101,6 +101,7 @@ const withResolver = <A>(
 ) =>
   Effect.suspend(() => {
     const cacheDir = tempy.temporaryDirectory();
+
     return runInCacheDir(cacheDir, options, program);
   });
 
@@ -127,7 +128,6 @@ const runInCacheDir = <A>(
       options.getToolkits ?? (() => Effect.succeed([] as Toolkits)),
       options.getProjectToolkits
     );
-
     const readLearnedFile = fs.readFileString(learnedFile);
 
     return yield* program({
@@ -205,6 +205,7 @@ describe('toolkitFromToolSlug', () => {
           const learned = yield* waitForLearnedFile(content =>
             content.includes(UNRELEASED_TOOLKIT)
           );
+
           expect(learned).toContain('google_analytics');
         })
     )
@@ -237,6 +238,7 @@ describe('toolkitFromToolSlug', () => {
           const learned = yield* waitForLearnedFile(content =>
             content.includes(UNRELEASED_TOOLKIT)
           );
+
           // Baked slugs are recorded alongside it, so the file stands alone.
           expect(learned).toContain('google_analytics');
         })
@@ -247,6 +249,7 @@ describe('toolkitFromToolSlug', () => {
     withResolver({ seedLearnedFile: learnedFileContent([]) }, ({ waitForLearnedFile }) =>
       Effect.gen(function* () {
         const catalog = yield* ToolkitSlugCatalog;
+
         // Misses in one run can see different catalogs — an unscoped startup
         // lookup, then the command's project — so a later recording that
         // brings new slugs must land alongside the first one.
@@ -254,6 +257,7 @@ describe('toolkitFromToolSlug', () => {
         yield* catalog.remember([UNRELEASED_TOOLKIT, CUSTOM_TOOLKIT]);
 
         const learned = yield* waitForLearnedFile(content => content.includes(CUSTOM_TOOLKIT));
+
         expect(learned).toContain(UNRELEASED_TOOLKIT);
       })
     )
@@ -298,6 +302,7 @@ describe('toolkitFromToolSlug', () => {
           const learned = yield* waitForLearnedFile(content =>
             content.includes(UNRELEASED_TOOLKIT)
           );
+
           expect(learned).toContain('stale_toolkit');
         })
     )
@@ -402,6 +407,7 @@ describe('toolkitFromToolSlug', () => {
     it.live('keeps a scoped discovery when an older background fetch completes later', () =>
       Effect.gen(function* () {
         const releaseRefresh = yield* Deferred.make<void>();
+
         yield* withResolver(
           {
             seedLearnedFile: learnedFileContent([], 8),
@@ -414,12 +420,14 @@ describe('toolkitFromToolSlug', () => {
             Effect.gen(function* () {
               expect(yield* toolkitFromToolSlug('GMAIL_SEND_EMAIL')).toBe('gmail');
               const catalog = yield* ToolkitSlugCatalog;
+
               yield* catalog.remember([CUSTOM_TOOLKIT]);
               yield* waitForLearnedFile(content => content.includes(CUSTOM_TOOLKIT));
               yield* Deferred.succeed(releaseRefresh, undefined);
               const learned = yield* waitForLearnedFile(content =>
                 content.includes(UNRELEASED_TOOLKIT)
               );
+
               expect(learned).toContain(CUSTOM_TOOLKIT);
             })
         );
@@ -430,6 +438,7 @@ describe('toolkitFromToolSlug', () => {
       Effect.gen(function* () {
         const cacheDir = tempy.temporaryDirectory();
         const seed = learnedFileContent([], 8);
+
         yield* runInCacheDir(
           cacheDir,
           {
@@ -445,6 +454,7 @@ describe('toolkitFromToolSlug', () => {
               const learned = yield* waitForLearnedFile(content =>
                 content.includes(CUSTOM_TOOLKIT)
               );
+
               expect(JSON.parse(learned).refreshedAt).toBe(JSON.parse(seed).refreshedAt);
             })
         );
@@ -459,6 +469,7 @@ describe('toolkitFromToolSlug', () => {
               const learned = yield* waitForLearnedFile(content =>
                 content.includes(UNRELEASED_TOOLKIT)
               );
+
               expect(learned).toContain(CUSTOM_TOOLKIT);
               expect(JSON.parse(learned).refreshedAt).not.toBe(JSON.parse(seed).refreshedAt);
             })
@@ -479,6 +490,7 @@ describe('toolkitFromToolSlug', () => {
             const learned = yield* waitForLearnedFile(content =>
               content.includes(UNRELEASED_TOOLKIT)
             );
+
             expect(learned).toContain(CUSTOM_TOOLKIT);
           })
       )
@@ -548,6 +560,7 @@ describe('toolkitFromToolSlug', () => {
 
     it.live('guesses, and records nothing, when both catalogs are unreachable', () => {
       const seed = learnedFileContent([]);
+
       return withResolver(
         {
           getToolkits: failingFetch,

@@ -122,11 +122,13 @@ const decodeReleaseManifest = (
     const { schemaVersion } = yield* Schema.decodeUnknownEffect(ReleaseManifestVersion)(text).pipe(
       Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is not valid JSON`))
     );
+
     if (schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
       return yield* new ReleaseManifestError({
         message: `${RELEASE_MANIFEST_FILENAME} has schema version ${String(schemaVersion)}, which this CLI cannot read`,
       });
     }
+
     return yield* Schema.decodeUnknownEffect(ReleaseManifestFromJson)(text).pipe(
       Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is invalid`))
     );
@@ -150,12 +152,15 @@ export const resolveArchiveCompanions = (
         Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(Option.none())),
         Effect.mapError(manifestError(`Cannot read ${RELEASE_MANIFEST_FILENAME}`))
       );
+
     if (Option.isNone(manifestText)) {
       return ArchiveCompanions.CompiledNames({
         relativePaths: yield* collectExpectedRunCompanionAssetRelativePaths(packageDir),
       });
     }
+
     const manifest = yield* decodeReleaseManifest(manifestText.value);
+
     return ArchiveCompanions.Manifest({ manifest, relativePaths: manifest.companions });
   });
 
@@ -199,17 +204,20 @@ const collectRelativeImportPaths = ({
 }): Effect.Effect<void> =>
   Effect.gen(function* () {
     const normalizedRelativePath = relativePath.replaceAll(path.sep, '/');
+
     if (collected.has(normalizedRelativePath)) {
       return;
     }
 
     const absolutePath = path.join(rootDir, normalizedRelativePath);
     const exists = yield* fileExists(fs, absolutePath);
+
     if (!exists && !recordMissingPaths) {
       return;
     }
 
     collected.add(normalizedRelativePath);
+
     if (!exists) {
       return;
     }
@@ -219,8 +227,10 @@ const collectRelativeImportPaths = ({
     }
 
     const source = yield* Effect.orDie(fs.readFileString(absolutePath, 'utf8'));
+
     for (const match of source.matchAll(relativeImportPattern)) {
       const specifier = match[1];
+
       if (!specifier) {
         continue;
       }
@@ -294,11 +304,13 @@ export const resolveBinaryAssetName = ({
 const readTextFileIfPresent = (fs: FileSystem.FileSystem, filePath: string) =>
   Effect.gen(function* () {
     const exists = yield* fileExists(fs, filePath);
+
     if (!exists) {
       return undefined;
     }
 
     const value = (yield* Effect.orDie(fs.readFileString(filePath, 'utf8'))).trim();
+
     return value.length > 0 ? value : undefined;
   });
 
@@ -308,6 +320,7 @@ export const readInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* readTextFileIfPresent(
       fs,
       path.join(path.dirname(execPath), RUN_COMPANION_RELEASE_TAG_FILENAME)
@@ -316,12 +329,15 @@ export const readInstalledReleaseTag = (
 
 export const normalizeCliReleaseVersion = (releaseIdentifier: string): string => {
   const trimmed = releaseIdentifier.trim();
+
   if (trimmed.startsWith(CLI_RELEASE_TAG_PREFIX)) {
     return trimmed.slice(CLI_RELEASE_TAG_PREFIX.length);
   }
+
   if (/^v\d+\.\d+\.\d+(?:[-+].*)?$/.test(trimmed)) {
     return trimmed.slice(1);
   }
+
   return trimmed;
 };
 
@@ -381,6 +397,7 @@ export const writeInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* fs.writeFileString(
       path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME),
       `${releaseTag}\n`
@@ -403,6 +420,7 @@ export const listMissingInstalledRunCompanionModules = (
     const installDirectory = path.dirname(execPath);
     const expectedRelativePaths =
       yield* collectExpectedRunCompanionAssetRelativePaths(installDirectory);
+
     return yield* Effect.filter(expectedRelativePaths, relativePath =>
       Effect.map(fileExists(fs, path.join(installDirectory, relativePath)), exists => !exists)
     );
@@ -421,6 +439,7 @@ const listMissingInstalledCompanionModuleFiles = (
     const path = yield* Path.Path;
     const installDirectory = path.dirname(execPath);
     const collected = new Set<string>();
+
     yield* collectRelativeImportPaths({
       fs,
       path,
@@ -456,6 +475,7 @@ const fetchGitHubJson = async <A, I>(
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
+
     throw new Error(`${fetchErrorMessage} (HTTP ${response.status}${body ? `: ${body}` : ''})`);
   }
 
@@ -470,6 +490,7 @@ const fetchChecksums = async ({
   accessToken?: string;
 }) => {
   const checksumsAsset = release.assets.find(asset => asset.name === 'checksums.txt');
+
   if (!checksumsAsset) {
     return undefined;
   }
@@ -550,8 +571,8 @@ export const repairMissingInstalledRunCompanionModules = ({
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     const currentFilePath = yield* filePathFromUrl(path, callerImportMetaUrl);
+
     if (!isBunVirtualPath(currentFilePath)) {
       return { repaired: false as const };
     }
@@ -560,6 +581,7 @@ export const repairMissingInstalledRunCompanionModules = ({
       companionBaseName === undefined
         ? yield* listMissingInstalledRunCompanionModules(execPath)
         : yield* listMissingInstalledCompanionModuleFiles(execPath, companionBaseName);
+
     if (missingModules.length === 0) {
       return { repaired: false as const };
     }
@@ -570,7 +592,6 @@ export const repairMissingInstalledRunCompanionModules = ({
       execPath,
       appVersion,
     });
-
     const encodedTag = encodeURIComponent(releaseTag);
     const release = yield* Effect.tryPromise({
       try: () =>
@@ -589,8 +610,8 @@ export const repairMissingInstalledRunCompanionModules = ({
           cause: error,
         }),
     });
-
     const assetName = resolveBinaryAssetName({});
+
     if (!assetName) {
       return yield* Effect.fail(
         new RunCompanionRepairError({
@@ -600,6 +621,7 @@ export const repairMissingInstalledRunCompanionModules = ({
     }
 
     const asset = release.assets.find(candidate => candidate.name === assetName);
+
     if (!asset) {
       return yield* Effect.fail(
         new RunCompanionRepairError({
@@ -615,16 +637,17 @@ export const repairMissingInstalledRunCompanionModules = ({
             ? { Authorization: `Bearer ${githubConfig.accessToken}` }
             : undefined,
         });
+
         if (!archiveResponse.ok) {
           throw new Error(
             `Failed to download ${asset.name} from ${release.tag_name} while repairing run companion modules (HTTP ${archiveResponse.status}).`
           );
         }
+
         return new Uint8Array(await archiveResponse.arrayBuffer());
       },
       catch: toRepairError,
     });
-
     const checksums = yield* Effect.tryPromise({
       try: () =>
         fetchChecksums({
@@ -634,6 +657,7 @@ export const repairMissingInstalledRunCompanionModules = ({
       catch: toRepairError,
     });
     const expectedChecksum = checksums?.get(asset.name);
+
     if (expectedChecksum) {
       yield* Effect.tryPromise({
         try: () =>
@@ -654,6 +678,7 @@ export const repairMissingInstalledRunCompanionModules = ({
         const archivePath = path.join(tempDirectory, asset.name);
         const extractDirectory = path.join(tempDirectory, 'extract');
         const packageDirectory = path.join(extractDirectory, path.parse(asset.name).name);
+
         yield* fs.writeFile(archivePath, archiveData);
         yield* fs.makeDirectory(extractDirectory, { recursive: true });
         yield* Effect.tryPromise({
@@ -678,6 +703,7 @@ export const repairMissingInstalledRunCompanionModules = ({
         for (const relativePath of restoredRelativePaths) {
           const sourcePath = path.join(packageDirectory, relativePath);
           const sourceExists = yield* fileExists(fs, sourcePath);
+
           if (!sourceExists) {
             return yield* Effect.fail(
               new RunCompanionRepairError({
@@ -687,6 +713,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           }
 
           const targetPath = path.join(installDirectory, relativePath);
+
           yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
           yield* atomicReplaceFile({ sourcePath, targetPath }).pipe(
             Effect.mapError(
@@ -728,7 +755,6 @@ export const resolveRunCompanionModulePath = ({
     const currentDirectory = path.dirname(currentFilePath);
     const executableDirectory = path.dirname(execPath);
     const baseName = path.basename(relativeNoExtensionFromCaller);
-
     const candidates = [
       path.resolve(currentDirectory, `${relativeNoExtensionFromCaller}.ts`),
       path.resolve(currentDirectory, `${relativeNoExtensionFromCaller}.js`),
@@ -739,8 +765,8 @@ export const resolveRunCompanionModulePath = ({
       path.resolve(executableDirectory, `${baseName}.mjs`),
       path.resolve(executableDirectory, `${baseName}.js`),
     ];
-
     const found = yield* Effect.findFirst(candidates, candidate => fileExists(fs, candidate));
+
     return Option.getOrElse(found, () =>
       isBunVirtualPath(currentFilePath)
         ? path.resolve(executableDirectory, `${baseName}.mjs`)
@@ -800,7 +826,6 @@ export const loadInstalledCompanionModule = <M>(
     });
     const fileName = path.basename(modulePath);
     const moduleUrl = yield* Effect.orDie(path.toFileUrl(modulePath));
-
     // A rejected import means the file resolved above is missing or unloadable:
     // a broken install. It stays a typed failure so callers can report it, or
     // fall back, instead of crashing with a stack trace.
@@ -812,12 +837,13 @@ export const loadInstalledCompanionModule = <M>(
           cause,
         }),
     });
-
     const missingExports = requiredExports.filter(name => !(name in exports));
+
     if (missingExports.length > 0) {
       return yield* new RunCompanionRepairError({
         message: `The CLI's bundled support file ${fileName} does not match this CLI (missing ${missingExports.join(', ')}). Reinstall the CLI and try again.`,
       });
     }
+
     return exports as M;
   });

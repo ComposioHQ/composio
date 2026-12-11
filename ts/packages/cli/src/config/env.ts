@@ -14,6 +14,7 @@ export const optionalString = (name: string): Config.Config<string | undefined> 
   Config.option(Config.String(name)).pipe(
     Config.map(value => {
       const trimmed = Option.getOrUndefined(value)?.trim();
+
       return trimmed ? trimmed : undefined;
     })
   );

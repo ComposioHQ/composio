@@ -6,5 +6,6 @@ import { TerminalUI } from 'src/services/terminal-ui';
 export const runDebugGenerateGraph = () =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* ui.output(JSON.stringify(renderCommandHintGraph(), null, 2), { force: true });
   });

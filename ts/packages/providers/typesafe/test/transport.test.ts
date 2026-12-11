@@ -23,6 +23,7 @@ const sdkError = (name: string, fields: Record<string, unknown> = {}) =>
 
 const decideWith = (error: unknown): Promise<TypesafeApiError> => {
   const provider = new TypesafeProvider({ client: failingClient(error).client });
+
   return provider.decide(provider.wrapTools([tickets]), STATE_SENTINEL).then(
     () => {
       throw new Error('decide resolved, so a failure was reported as a decision');
@@ -36,6 +37,7 @@ describe('SDK error mapping', () => {
     const error = await decideWith(
       sdkError('RateLimitError', { status: 429, requestId: 'req_429', retryAfterMs: 1500 })
     );
+
     expect(error).toBeInstanceOf(TypesafeApiError);
     expect(error).toMatchObject({
       reason: 'rate_limit',
@@ -50,8 +52,10 @@ describe('SDK error mapping', () => {
       inspect(error, { depth: 10, showHidden: true, getters: true }),
       JSON.stringify(error, Object.getOwnPropertyNames(error)),
     ].join('\n');
+
     for (const sentinel of [KEY_SENTINEL, STATE_SENTINEL, BODY_SENTINEL])
       expect(rendered).not.toContain(sentinel);
+
     expect(error.cause).toBeUndefined();
   });
 
@@ -75,6 +79,7 @@ describe('SDK error mapping', () => {
   it('rejects for an already-aborted signal without a request', async () => {
     const { client, systemOne } = mockClient(() => undefined);
     const provider = new TypesafeProvider({ client });
+
     await expect(
       provider.decide(provider.wrapTools([tickets]), 'open a ticket', {
         signal: AbortSignal.abort(),
@@ -87,6 +92,7 @@ describe('SDK error mapping', () => {
     const { client, systemOne } = mockClient(() => undefined);
     const provider = new TypesafeProvider({ client, model: 'jev-1.13' });
     const { signal } = new AbortController();
+
     await provider.decide(provider.wrapTools([tickets]), 'open a ticket', {
       signal,
       timeout: 2500,
@@ -108,8 +114,10 @@ describe('the client the provider builds', () => {
   it('constructs and wraps with no key and no request', () => {
     vi.stubEnv('TYPESAFE_API_KEY', '');
     const fetchSpy = vi.fn();
+
     vi.stubGlobal('fetch', fetchSpy);
     const provider = new TypesafeProvider();
+
     expect(provider.name).toBe('typesafe');
     expect(provider.wrapTool(tickets).slug).toBe('TICKETS_CREATE');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -134,17 +142,24 @@ describe('the client the provider builds', () => {
           headers: { 'content-type': 'application/json' },
         })
     );
+
     vi.stubGlobal('fetch', fetchSpy);
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const provider = new TypesafeProvider({ apiKey: KEY_SENTINEL });
-    const state = { request: STATE_SENTINEL, context: { values: [null, 7, false], text: 'x'.repeat(1024) } };
+    const state = {
+      request: STATE_SENTINEL,
+      context: { values: [null, 7, false], text: 'x'.repeat(1024) },
+    };
+
     await provider.decide(provider.wrapTools([corpusTool('no_input_parameters')]), state, {
       contextScope: 'all',
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const request = new Request(...fetchSpy.mock.calls[0]!);
+
     expect(request.headers.get('content-encoding')).toBe('zstd');
     const decoded = zstdDecompressSync(Buffer.from(await request.arrayBuffer())).toString('utf8');
+
     expect(JSON.parse(decoded)).toMatchObject({ state });
     expect(debug).not.toHaveBeenCalled();
   });
@@ -154,19 +169,25 @@ describe('the client the provider builds', () => {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.flushHeaders();
     }).listen(0, '127.0.0.1');
+
     try {
       await once(server, 'listening');
       const address = server.address();
+
       if (address === null || typeof address === 'string') throw new Error('Expected a TCP server');
+
       vi.stubEnv('TYPESAFE_BASE_URL', `http://127.0.0.1:${address.port}`);
       const controller = new AbortController();
       const realFetch = globalThis.fetch;
+
       vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
         const response = await realFetch(...args);
+
         setImmediate(() => controller.abort());
         return response;
       });
       const provider = new TypesafeProvider({ apiKey: KEY_SENTINEL });
+
       await expect(
         provider.decide(provider.wrapTools([tickets]), 'open a ticket', {
           signal: controller.signal,

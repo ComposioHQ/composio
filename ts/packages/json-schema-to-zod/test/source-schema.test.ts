@@ -20,8 +20,11 @@ const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
 const contractRegExp = Object.assign(
   (pattern: string, flags: string): RegExp => {
     const group = LEADING_FLAG_GROUP.exec(pattern);
+
     if (!group) return new RegExp(pattern, flags);
+
     const unicodeCase = group[1].includes('i') && !flags.includes('u') ? 'u' : '';
+
     return new RegExp(pattern.slice(group[0].length), flags + group[1] + unicodeCase);
   },
   { code: 'contractRegExp' }
@@ -38,6 +41,7 @@ const sourceOracle = (source: unknown) => {
   };
   const draft = schemaDraft(source);
   const oracle = draft === '2020-12' ? new Ajv2020(options) : new Ajv(options);
+
   return oracle.compile(source as object | boolean);
 };
 
@@ -46,15 +50,20 @@ describe.each(builders)('source schema contract ($name)', builder => {
     it(`advertises the declared acceptance of ${testCase.id}`, () => {
       const model = builder.convert(testCase.schema);
       const source = getJsonSchemaSource(model);
+
       expect(source).toBeDefined();
       const validator = sourceOracle(source);
+
       for (const instance of testCase.instances) {
         expect(validator(instance.input)).toBe(acceptedFor(instance, 'zod'));
       }
+
       expect(getJsonSchemaSource(model.describe('Updated'))).toMatchObject({
         description: 'Updated',
       });
+
       for (const instance of testCase.instances) model.safeParse(instance.input);
+
       expect(getJsonSchemaSource(model)).toBeDefined();
     });
   }
@@ -63,12 +72,16 @@ describe.each(builders)('source schema contract ($name)', builder => {
     it(`validates and advertises the shared projection ${testCase.id}`, () => {
       const model = builder.convert(testCase.schema);
       const source = getJsonSchemaSource(model);
+
       expect(source).toBeDefined();
       const validator = sourceOracle(source);
+
       for (const instance of testCase.instances) {
         expect(validator(instance.input), JSON.stringify(instance.input)).toBe(instance.accepted);
         const result = model.safeParse(instance.input);
+
         expect(result.success, JSON.stringify(instance.input)).toBe(instance.accepted);
+
         if (result.success && Object.hasOwn(instance, 'output'))
           expect(result.data).toEqual(instance.output);
       }
@@ -91,6 +104,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
         'invalid-schema-map': `Invalid JSON Schema ${keyword}: expected an object.`,
       };
       const message = messages[error];
+
       expect(() => builder.convert(schema)).toThrow(message);
     }
   );
@@ -103,6 +117,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
       x: extension,
     };
     const model = builder.convert(source);
+
     expect(model.safeParse({ value: 1 }).success).toBe(true);
     expect(getJsonSchemaSource(model)).toHaveProperty('x', extension);
   });
@@ -129,6 +144,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
     const model = builder.convert(source);
     const advertised = getJsonSchemaSource(model);
     const validate = sourceOracle(advertised);
+
     for (const [input, accepted] of [
       [{ parent: 'x', branch: 1 }, true],
       [{ parent: 'x' }, false],
@@ -157,6 +173,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
     };
     const model = builder.convert(source);
     const advertised = sourceOracle(getJsonSchemaSource(model));
+
     for (const [branch, accepted] of [
       [2, true],
       [0, false],
@@ -173,13 +190,16 @@ describe.each(builders)('source schema contract ($name)', builder => {
       properties: { value: { type: 'string' } },
       oneOf: [{ required: ['value'] }, { required: ['other'] }],
     }) as unknown as Record<string, (...args: unknown[]) => unknown>;
+
     for (const method of ['partial', 'extend', 'strict', 'refine']) {
       if (typeof model[method] === 'function')
         expect(() => model[method]({})).toThrow('Edit the JSON Schema source and convert it again');
     }
+
     const described = builder
       .convert({ type: 'object', properties: { value: { type: 'integer' } }, maxProperties: 1 })
       .describe('Updated') as unknown as Record<string, (...args: unknown[]) => unknown>;
+
     for (const method of ['partial', 'extend', 'strict']) {
       if (typeof described[method] === 'function')
         expect(() => described[method]({})).toThrow(
@@ -193,8 +213,10 @@ describe.each(builders)('source schema contract ($name)', builder => {
     const snapshot = structuredClone(source);
     const model = builder.convert(source);
     const first = getJsonSchemaSource(model);
+
     if (typeof first !== 'object' || !first.properties)
       throw new Error('Missing source properties');
+
     first.properties.value = false;
     expect(getJsonSchemaSource(model)).toMatchObject({
       properties: { value: { type: 'integer' } },
@@ -213,6 +235,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
         builder.convert({ type: 'object', $defs: { node: { [keyword]: '#node' } } })
       ).toThrow(`Unsupported JSON Schema keyword ${keyword}`);
       const schema = { type: 'object' as const, const: { [keyword]: '#node' } };
+
       expect(builder.convert(schema).safeParse({ [keyword]: '#node' }).success).toBe(true);
     }
   );
@@ -236,9 +259,11 @@ describe('source invalidation', () => {
       type: 'object',
       properties: { name: { type: 'string' } },
     }) as z.ZodObject;
+
     expect(getJsonSchemaSource(model.describe('New name'))).toMatchObject({
       description: 'New name',
     });
+
     for (const changed of [
       model.extend({ age: z.number() }),
       model.partial(),

@@ -12,8 +12,10 @@ export const captureErrorsFrom = <E>(cause: Cause<E>): readonly PrettyError[] =>
     if (isFailReason(reason)) {
       return [parseError(reason.error, reason)];
     }
+
     if (isDieReason(reason)) {
       return [parseError(reason.defect, reason)];
     }
+
     return [];
   });

@@ -17,6 +17,7 @@ export async function experimental_createLocalWorkbenchSession(
   }
 
   const { apiKey, baseURL } = composio.getConfig();
+
   if (!apiKey) {
     throw new Error('A Composio project API key is required to create a local workbench session');
   }

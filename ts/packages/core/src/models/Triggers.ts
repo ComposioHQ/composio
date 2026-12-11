@@ -72,6 +72,7 @@ import { invokeUserCallback } from '../utils/userCallback';
  */
 const toStringOrDefault = (value: unknown, defaultValue: string): string => {
   const str = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+
   return str.length > 0 ? str : defaultValue;
 };
 
@@ -162,6 +163,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggerInstances.listActive(listParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformTriggerInstanceListActiveResponse(result);
   }
 
@@ -212,6 +214,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
           ],
         });
       }
+
       throw error;
     }
 
@@ -273,6 +276,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggerInstances.manage.delete(triggerId, requestOptions),
       requestOptions?.signal
     );
+
     return {
       triggerId: result.trigger_id,
     };
@@ -286,6 +290,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    */
   async disable(triggerId: string, requestOptions?: ComposioRequestOptions) {
     const body = { status: 'disable' as const };
+
     return withCancellation(
       () => this.client.triggerInstances.manage.update(triggerId, body, requestOptions),
       requestOptions?.signal
@@ -300,6 +305,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    */
   async enable(triggerId: string, requestOptions?: ComposioRequestOptions) {
     const body = { status: 'enable' as const };
+
     return withCancellation(
       () => this.client.triggerInstances.manage.update(triggerId, body, requestOptions),
       requestOptions?.signal
@@ -323,7 +329,6 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     const parsedQuery = transform(query ?? {})
       .with(TriggersTypeListParamsSchema)
       .using(raw => raw);
-
     const listParams = {
       cursor: parsedQuery.cursor,
       limit: parsedQuery.limit,
@@ -357,6 +362,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggersTypes.retrieve(slug, retrieveParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformTriggerTypeRetrieveResponse(result);
   }
 
@@ -391,6 +397,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     // `<TOOLKIT>_`, so a filter also matches on that prefix.
     const toolkitSlug = data.toolkitSlug.toLowerCase();
     const triggerSlug = data.triggerSlug.toLowerCase();
+
     if (
       filters.toolkits?.length &&
       !filters.toolkits
@@ -543,6 +550,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       } {
     // Try V3 first (has 'composio.trigger.message' type)
     const v3Result = WebhookPayloadV3Schema.safeParse(data);
+
     if (v3Result.success) {
       return {
         ok: true,
@@ -554,6 +562,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V2 (has 'type', 'timestamp', 'log_id', and 'data')
     const v2Result = WebhookPayloadV2Schema.safeParse(data);
+
     if (v2Result.success) {
       return {
         ok: true,
@@ -565,6 +574,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V1 (has 'trigger_name', 'connection_id', 'trigger_id', 'payload', 'log_id')
     const v1Result = WebhookPayloadV1Schema.safeParse(data);
+
     if (v1Result.success) {
       return {
         ok: true,
@@ -589,6 +599,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   private parsePusherPayload(data: Record<string, unknown>): IncomingTriggerPayload {
     // Try V1/V2/V3 formats
     const versionedResult = this.tryParseVersionedPayload(data);
+
     if (versionedResult.ok) {
       logger.debug(`Parsed Pusher payload as ${versionedResult.version} format`);
       return versionedResult.normalizedPayload;
@@ -596,6 +607,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try legacy TriggerData format (for backwards compatibility)
     const legacyData = data as TriggerData;
+
     if (legacyData.metadata?.nanoId && legacyData.appName) {
       logger.debug('Parsed Pusher payload as legacy TriggerData format');
       return transformIncomingTriggerPayload(legacyData);
@@ -751,9 +763,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   ): Promise<VerifyWebhookResult> {
     // Extract the raw body and signature headers from either request shape.
     const { body, headers } = await readWebhookRequest(request, options?.maxBodyBytes);
-
     const verifySecret = options?.verifySecret;
-
     // Distinguish "caller omitted verifySecret" (explicit opt-out) from
     // "caller passed verifySecret but it resolved to empty" (almost always an
     // unset COMPOSIO_WEBHOOK_SECRET). The latter must fail loudly rather than
@@ -763,6 +773,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     if (optedOutOfVerification) {
       // No secret requested: parse without verifying the signature.
       const { version, rawPayload, normalizedPayload } = this.parseWebhookPayload(body);
+
       return {
         version,
         payload: normalizedPayload,
@@ -862,6 +873,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   async verifyWebhook(params: VerifyWebhookParams): Promise<VerifyWebhookResult> {
     // Validate input parameters
     const parsedParams = VerifyWebhookParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       // Extract missing required parameters for a more helpful error message
       const missingParams = parsedParams.error.issues
@@ -874,6 +886,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
             signature: 'webhook-signature',
           };
           const headerName = headerMap[paramName];
+
           return headerName ? `'${paramName}' (from '${headerName}' header)` : `'${paramName}'`;
         });
 
@@ -932,6 +945,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     normalizedPayload: IncomingTriggerPayload;
   } {
     let jsonPayload: unknown;
+
     try {
       jsonPayload = JSON.parse(payload);
     } catch (error) {
@@ -942,8 +956,10 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V1/V2/V3 formats using shared parsing logic
     const result = this.tryParseVersionedPayload(jsonPayload);
+
     if (result.ok) {
       const { ok: _ok, ...rest } = result;
+
       return rest;
     }
 
@@ -1010,7 +1026,6 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   ): IncomingTriggerPayload {
     const triggerSlug = payload.type.toUpperCase();
     const toolkitSlug = triggerSlug.split('_')[0] || 'UNKNOWN';
-
     // Extract data fields
     const { connection_id, connection_nano_id, trigger_nano_id, trigger_id, user_id, ...restData } =
       payload.data;
@@ -1050,6 +1065,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   ): IncomingTriggerPayload {
     // Check if this is a trigger event with trigger-specific metadata
     const triggerResult = WebhookTriggerPayloadV3Schema.safeParse(payload);
+
     if (triggerResult.success) {
       const triggerSlug = triggerResult.data.metadata.trigger_slug;
       const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN';

@@ -33,7 +33,9 @@ describe('provider schema contract inventory', () => {
         existsSync(path.join(providersDir, name, 'package.json')) &&
         existsSync(path.join(providersDir, name, 'src'))
     );
+
     expect(discovered.sort()).toEqual(Object.keys(contracts).sort());
+
     for (const [provider, suite] of Object.entries(contracts)) {
       expect(existsSync(path.join(providersDir, provider, suite)), `${provider}: ${suite}`).toBe(
         true

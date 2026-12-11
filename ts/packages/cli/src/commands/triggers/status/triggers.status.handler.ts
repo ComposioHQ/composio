@@ -76,7 +76,6 @@ export const runTriggersStatus = ({
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
     const project = yield* resolveDeveloperResourceProject;
-
     // An empty list (`--toolkits ","`) filters nothing.
     const toolkitFilter = Option.flatMap(toolkits, csv =>
       Arr.match(parseCsv(csv), {
@@ -84,7 +83,6 @@ export const runTriggersStatus = ({
         onNonEmpty: slugs => Option.some(Arr.map(slugs, slug => slug.toLowerCase())),
       })
     );
-
     const page = yield* ui
       .withSpinner(
         'Fetching trigger status...',
@@ -106,8 +104,8 @@ export const runTriggersStatus = ({
           })
         )
       );
-
     const { items, total } = filterByToolkits(page, toolkitFilter);
+
     yield* Arr.match(items, {
       onEmpty: () =>
         ui.log.warn(

@@ -14,7 +14,7 @@ export const prettyPrintFromCapturedErrors = (
 
   const title = formatTitle(errors.length);
   const formattedFailures = errors.map(formatCapturedError(errors.length, options));
-
   const message = [...title, ...formattedFailures].join('\r\n');
+
   return color.bgBlack(message);
 };

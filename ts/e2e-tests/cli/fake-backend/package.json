@@ -25,6 +25,7 @@
   "devDependencies": {
     "@composio/client": "catalog:",
     "@e2e-tests/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
     "@types/bun": "catalog:",
     "effect": "catalog:",
     "typescript": "catalog:",

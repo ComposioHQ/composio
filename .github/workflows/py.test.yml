@@ -1,43 +1,15 @@
 name: Test Python SDK
 
 on:
-  push:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - 'python/**/*.py'
-      - 'python/**/*.json'
-      - '.github/workflows/py.test.yml'
-      - '.github/actions/setup-python-uv/action.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'toolchain-versions.json'
-      - 'python/pyproject.toml'
-      - 'python/config/coverage-json-schema.toml'
-      - 'uv.lock'
-      - 'python/requirements*.txt'
-      # The MIME tables and cases both SDKs test against.
-      - 'test/fixtures/mime/**'
-  pull_request:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - 'python/**/*.py'
-      - 'python/**/*.json'
-      - '.github/workflows/py.test.yml'
-      - '.github/actions/setup-python-uv/action.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'toolchain-versions.json'
-      - 'python/pyproject.toml'
-      - 'python/config/coverage-json-schema.toml'
-      - 'uv.lock'
-      - 'python/requirements*.txt'
-      # The MIME tables and cases both SDKs test against.
-      - 'test/fixtures/mime/**'
+  workflow_call:
+    secrets:
+      COMPOSIO_API_KEY:
+        required: false
+      COMPOSIO_BASE_URL_STAGING:
+        required: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: py-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -259,9 +231,13 @@ jobs:
           ruff format --check --config config/ruff.toml examples/approvals.py examples/verify_approvals.py
 
   integration-tests:
+    # Calls the staging backend: an end-to-end check, so it reports but never blocks the CI gate.
+    # ast-grep-ignore: yaml-continue-on-error
     name: Integration Tests
     runs-on: ubuntu-22.04 # Use Ubuntu 22.04 for stability
-    permissions: read-all
+    permissions:
+      contents: read
+    continue-on-error: true
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       COMPOSIO_BASE_URL: ${{ secrets.COMPOSIO_BASE_URL_STAGING }}

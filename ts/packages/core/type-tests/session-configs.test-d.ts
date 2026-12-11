@@ -24,6 +24,7 @@ declare const composio: Composio;
 async function reads(): Promise<void> {
   const page: SessionConfigListResponse = await composio.sessionConfigs.list();
   const nextCursor: string | null = page.nextCursor;
+
   void nextCursor;
   await composio.sessionConfigs.list({ archived: true, limit: 50, cursor: 'c1' });
   // Deprecated and ignored, but still accepted so existing callers compile.
@@ -35,6 +36,7 @@ async function reads(): Promise<void> {
     signal: new AbortController().signal,
   });
   const description: string | null = sessionConfig.description;
+
   void description;
 }
 
@@ -45,6 +47,7 @@ function policyMatchesClient(
 ): void {
   const _fromClient: SessionConfigPolicy = clientPolicy;
   const _toClient: SessionConfigsRetrieveResponse['config'] = sdkPolicy;
+
   void _fromClient;
   void _toClient;
 }
@@ -152,11 +155,13 @@ async function createFromSavedConfig(): Promise<void> {
     experimental: { sessionConfigId: 'sc_1' },
   });
   const _url: string = mcpSession.mcp.url;
+
   void _url;
 
   const session = await composio.sessions.create('u', {
     experimental: { sessionConfigId: 'sc_1' },
   });
+
   // @ts-expect-error mcp is hidden from the type unless `{ mcp: true }` is passed
   void session.mcp;
 
@@ -220,6 +225,7 @@ async function updateRejectsMixedInputs(): Promise<void> {
 
 async function updateWithSavedConfig(): Promise<void> {
   const session = await composio.use('session_123');
+
   await session.update({
     authConfigs: { github: 'ac_1' },
     preload: null,

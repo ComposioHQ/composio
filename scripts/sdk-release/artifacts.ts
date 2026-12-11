@@ -2,7 +2,9 @@ import { Effect, FileSystem, Option, Schema, Stream } from 'effect';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import { GitHub, PositiveInt, REPOSITORY_PATH, Sha, paginate } from './github';
 import { Language } from './lanes';
-import { ensure, fail, run, sha256Hex, withoutReleaseTokens } from './runtime';
+import { run } from '../lib/command';
+import { sha256Hex } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 
 const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/));
 const IsoDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T/));
@@ -65,6 +67,7 @@ const ArtifactsPage = Schema.Struct({ artifacts: Schema.Array(ActionArtifact) })
 export const normalizeArtifactDigest = (value: unknown) =>
   Effect.gen(function* () {
     const digest = yield* Schema.decodeUnknownEffect(Schema.String)(value);
+
     return yield* Schema.decodeUnknownEffect(Digest)(
       digest.startsWith('sha256:') ? digest : `sha256:${digest}`
     );
@@ -84,9 +87,12 @@ export const reuseCandidate = (
 ) =>
   Effect.gen(function* () {
     const matching = artifacts.filter(artifact => artifact.name === name);
+
     yield* ensure(matching.length <= 1, 'Multiple immutable candidates have the same name');
     const [artifact] = matching;
+
     if (!artifact) return Option.none<CandidateArtifact>();
+
     yield* ensure(
       artifact.workflow_run.id === producerRun && artifact.workflow_run.head_sha === sourceSha,
       'Candidate source or producer does not match'
@@ -112,8 +118,10 @@ export const verifyCandidateFiles = (
 ) =>
   Effect.gen(function* () {
     yield* ensure(actual.size === expected.length, 'Candidate file inventory mismatch');
+
     for (const file of expected) {
       const bytes = actual.get(file.name);
+
       yield* ensure(
         bytes !== undefined &&
           bytes.length === file.size &&
@@ -127,6 +135,7 @@ export const readCandidateFiles = (directory: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const names = (yield* fs.readDirectory(directory)).filter(name => name !== CANDIDATE_MANIFEST);
+
     return new Map(
       yield* Effect.forEach(names, name =>
         Effect.map(fs.readFile(`${directory}/${name}`), bytes => [name, bytes] as const)
@@ -156,22 +165,27 @@ export const downloadCandidate = (artifact: { id: number; digest: string }, dire
       onNone: () => fail('Artifact download has no archive location'),
       onSome: value => Effect.try(() => new URL(value)),
     });
+
     yield* ensure(url.protocol === 'https:', 'Expected an HTTPS artifact archive');
     const archive = yield* client
       .get(url)
       .pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'error' }));
+
     yield* ensure(
       archive.status >= 200 && archive.status < 300,
       'Original artifact is unavailable'
     );
     const bytes = new Uint8Array(yield* archive.arrayBuffer);
+
     yield* verifyArchive(bytes, artifact.digest);
     const zip = `${directory}.zip`;
+
     yield* fs.makeDirectory(directory, { recursive: true });
     yield* fs.writeFile(zip, bytes);
     const paths = (yield* run('unzip', ['-Z1', zip], { env: withoutReleaseTokens }))
       .trim()
       .split('\n');
+
     yield* ensure(
       new Set(paths).size === paths.length && paths.every(path => ArchiveEntry.test(path)),
       'Unexpected artifact archive path'

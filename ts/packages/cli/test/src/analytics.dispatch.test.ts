@@ -109,6 +109,7 @@ const enableTelemetry = (apiKey = 'uak_test') => {
 const decodeWorkerPayload = <A>(encodedPayload: string): A => {
   const normalized = encodedPayload.replace(/-/gu, '+').replace(/_/gu, '/');
   const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+
   return JSON.parse(atob(padded)) as A;
 };
 
@@ -122,12 +123,14 @@ describe('CLI analytics dispatch', () => {
       removeListener: childProcessMocks.removeListener,
       unref: childProcessMocks.unref,
     };
+
     // spawnDetached resolves only after Node's 'spawn' confirmation event, so
     // the mock child fires it synchronously on registration.
     childProcessMocks.once.mockReset().mockImplementation((event: string, listener: () => void) => {
       if (event === 'spawn') {
         listener();
       }
+
       return child;
     });
     childProcessMocks.removeListener.mockReset().mockReturnValue(child);
@@ -145,12 +148,14 @@ describe('CLI analytics dispatch', () => {
       const home = tempy.temporaryDirectory();
       const cacheDir = tempy.temporaryDirectory();
       const cwd = '/workspace/project';
+
       stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
       stubEnv('COMPOSIO_BASE_URL', 'https://backend.example.test///');
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(
           path.join(cacheDir, 'consumer-short-term-cache.json'),
           JSON.stringify({
@@ -184,6 +189,7 @@ describe('CLI analytics dispatch', () => {
   it.effect('sends failures to the backend the stored login was issued by', () => {
     const home = tempy.temporaryDirectory();
     const cacheDir = tempy.temporaryDirectory();
+
     stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
     // Blank reads as unset, whatever the host environment holds.
     stubEnv('COMPOSIO_BASE_URL', '');
@@ -226,6 +232,7 @@ describe('CLI analytics dispatch', () => {
       .replace(/\+/gu, '-')
       .replace(/\//gu, '_')
       .replace(/=+$/u, '');
+
     enableTelemetry();
     // Direct-to-PostHog transport does NOT read the Composio base URL. Overriding
     // the ingest URL + a fake public key keeps the test off the real project.
@@ -244,6 +251,7 @@ describe('CLI analytics dispatch', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [endpoint, request] = fetchSpy.mock.calls[0]!;
+
       expect(String(endpoint)).toBe('https://posthog.example.test/i/v0/e/');
       expect<unknown>(request).toEqual(
         expect.objectContaining({
@@ -257,6 +265,7 @@ describe('CLI analytics dispatch', () => {
       // The public write key authenticates in-band; no user API key is attached.
       expect((request?.headers as Record<string, string>)['x-user-api-key']).toBeUndefined();
       const body = JSON.parse(new TextDecoder().decode(request?.body as Uint8Array));
+
       expect<unknown>(body).toEqual(
         expect.objectContaining({
           api_key: 'phc_test_key',
@@ -286,6 +295,7 @@ describe('CLI analytics dispatch', () => {
       .replace(/\+/gu, '-')
       .replace(/\//gu, '_')
       .replace(/=+$/u, '');
+
     enableTelemetry();
     // No project key -> the empty embedded placeholder, so the worker's delivery
     // is a safe no-op until the real key is baked in.
@@ -307,6 +317,7 @@ describe('CLI analytics dispatch', () => {
   it.effect('does not spawn a worker when no project key is configured', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     // Empty key: forks / local builds without a baked key must not spawn a
     // detached worker on every command just to have it no-op.
@@ -315,6 +326,7 @@ describe('CLI analytics dispatch', () => {
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliEventEffect({ name: 'producer_event', properties: { sample: 'value' } });
 
@@ -327,11 +339,13 @@ describe('CLI analytics dispatch', () => {
     it.effect('enqueues no event and links no identity with telemetry enabled and a key', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
         yield* trackCliEventEffect({ name: 'producer_event', properties: { sample: 'value' } });
         expect(yield* emitPostHogAlias('install_off', 'apollo_user_off')).toBe(false);
@@ -345,6 +359,7 @@ describe('CLI analytics dispatch', () => {
 
     it.effect('makes no capture request from an analytics worker', () => {
       const home = tempy.temporaryDirectory();
+
       enableTelemetry();
       stubEnv('COMPOSIO_POSTHOG_INGEST_URL', 'https://posthog.example.test/i/v0/e/');
       const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
@@ -371,6 +386,7 @@ describe('CLI analytics dispatch', () => {
   itPostHog('spawns a detached analytics worker with a decodable envelope', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     stubEnv('CLAUDECODE', '');
     stubEnv('CODEX_THREAD_ID', '');
@@ -379,6 +395,7 @@ describe('CLI analytics dispatch', () => {
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliEventEffect({
         name: 'producer_event',
@@ -391,6 +408,7 @@ describe('CLI analytics dispatch', () => {
         string[],
         { detached: boolean; stdio: unknown },
       ];
+
       expect(command).toBe(process.execPath);
       expect(args.slice(0, 2)).toEqual([scriptPath, '__analytics-worker']);
       expect(args).toHaveLength(3);
@@ -412,16 +430,19 @@ describe('CLI analytics dispatch', () => {
   itPostHog('stamps the enqueued envelope with the agent host it runs under', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     stubEnv('CLAUDECODE', '1');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliEventEffect({ name: 'producer_event' });
 
       const [, args] = childProcessMocks.spawn.mock.calls[0] as unknown as [string, string[]];
+
       expect(decodeWorkerPayload(args[2]!)).toMatchObject({
         properties: { agent_host_env: 'claude' },
       });
@@ -437,14 +458,17 @@ describe('CLI analytics dispatch', () => {
 
     const enqueuedEnvelope = (event: TrackEvent, home = tempy.temporaryDirectory()) => {
       const scriptPath = `${home}/composio.ts`;
+
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
         yield* trackCliEventEffect(event);
 
         const [, args] = childProcessMocks.spawn.mock.calls[0] as unknown as [string, string[]];
+
         return decodeWorkerPayload<{ properties: Record<string, unknown> }>(args[2]!);
       }).pipe(Effect.provide(makePlatformLayer(home)));
     };
@@ -473,6 +497,7 @@ describe('CLI analytics dispatch', () => {
     ])('reports the number $expected for $name', ({ contents, expected }) => {
       const home = tempy.temporaryDirectory();
       const hostDir = path.join(home, '.composio', 'agent-compactions', 'claude');
+
       mkdirSync(hostDir, { recursive: true });
       writeFileSync(path.join(hostDir, CLAUDE_SESSION), contents);
       enableTelemetry();
@@ -528,6 +553,7 @@ describe('CLI analytics dispatch', () => {
     it.effect("keeps the hosts' own session IDs out of the envelope", () => {
       const otherCodexSession = '00000000-0000-7000-8000-000000000003';
       const codexThread = '00000000-0000-7000-8000-000000000004';
+
       enableTelemetry();
       // The hook's pair wins over every host variable, and none of the four IDs is sent.
       stubEnv('COMPOSIO_AGENT_HOST', 'codex');
@@ -547,6 +573,7 @@ describe('CLI analytics dispatch', () => {
           agent_session_id: CODEX_AGENT_SESSION_ID,
         });
         const serialized = JSON.stringify(envelope);
+
         expect(serialized).not.toContain(CODEX_SESSION);
         expect(serialized).not.toContain(CLAUDE_SESSION);
         expect(serialized).not.toContain(otherCodexSession);
@@ -558,12 +585,14 @@ describe('CLI analytics dispatch', () => {
   itPostHog('propagates telemetry debug to the detached worker without an env write', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', 'true');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliEventEffect({ name: 'producer_event' });
 
@@ -572,6 +601,7 @@ describe('CLI analytics dispatch', () => {
         string[],
         { detached: boolean; stdio: unknown },
       ];
+
       expect(args).toHaveLength(4);
       expect(args.at(-1)).toBe('--telemetry-debug');
       expect(options.stdio).toEqual(['ignore', 'ignore', 'inherit']);
@@ -582,6 +612,7 @@ describe('CLI analytics dispatch', () => {
   it.effect('spawns a detached codact worker with a decodable failure body', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     stubEnv('COMPOSIO_CLI_INVOCATION_ORIGIN', 'agent');
     stubEnv('COMPOSIO_CLI_PARENT_RUN_ID', 'run_parent');
@@ -589,6 +620,7 @@ describe('CLI analytics dispatch', () => {
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliCodactFailureEffect({
         failureType: 'wrong_tool_input_param',
@@ -606,6 +638,7 @@ describe('CLI analytics dispatch', () => {
         string[],
         { detached: boolean; stdio: unknown },
       ];
+
       expect(command).toBe(process.execPath);
       expect(args.slice(0, 2)).toEqual([scriptPath, '__codact-failure-worker']);
       expect(args).toHaveLength(3);
@@ -639,11 +672,13 @@ describe('CLI analytics dispatch', () => {
     () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
         yield* trackCliCodactFailureEffect({
           failureType: 'wrong_tool_slug',
@@ -652,6 +687,7 @@ describe('CLI analytics dispatch', () => {
 
         expect(childProcessMocks.spawn).toHaveBeenCalledTimes(1);
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
+
         expect(decodeWorkerPayload(args[2]!)).toMatchObject({
           failure_type: 'wrong_tool_slug',
           session: {
@@ -671,6 +707,7 @@ describe('CLI analytics dispatch', () => {
 
   itPostHog('keeps both producer effects non-fatal when spawn throws', () => {
     const home = tempy.temporaryDirectory();
+
     enableTelemetry();
     childProcessMocks.spawn.mockImplementation(() => {
       throw new Error('spawn failed');
@@ -690,6 +727,7 @@ describe('CLI analytics dispatch', () => {
 
   it.effect('honors Effect boolean config when telemetry is disabled', () => {
     const home = tempy.temporaryDirectory();
+
     enableTelemetry();
     stubEnv('COMPOSIO_CLI_TELEMETRY_DISABLED', 'yes');
 
@@ -708,6 +746,7 @@ describe('CLI analytics dispatch', () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const exists = yield* fs.exists(path.join(home, '.composio', 'analytics.json'));
+
       expect(exists).toBe(false);
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -715,18 +754,21 @@ describe('CLI analytics dispatch', () => {
   itPostHog('keys pre-login events on the bare install_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     // No persisted apollo_user_id and no user API key -> anonymous device identity.
     enableTelemetry('');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
       yield* trackCliEventEffect({ name: CLI_ANALYTICS_EVENTS.CLI_SETUP_SUCCEEDED });
 
       expect(childProcessMocks.spawn).toHaveBeenCalledTimes(1);
       const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
       const payload = decodeWorkerPayload<{ distinctId: string; installId: string }>(args[2]!);
+
       // Pre-login, distinct_id is the raw install_id (not `anon_<id>`), so the
       // login-time alias can merge this exact person into the Apollo user.
       expect(payload.installId.length).toBeGreaterThan(0);
@@ -737,12 +779,14 @@ describe('CLI analytics dispatch', () => {
   itPostHog('uses one install_id across concurrent first-run events', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(scriptPath, '');
 
       yield* Effect.all(
@@ -758,13 +802,16 @@ describe('CLI analytics dispatch', () => {
       expect(childProcessMocks.spawn).toHaveBeenCalledTimes(16);
       const installIds = childProcessMocks.spawn.mock.calls.map(call => {
         const args = call[1] as string[];
+
         return decodeWorkerPayload<{ installId: string }>(args[2]!).installId;
       });
+
       expect(new Set(installIds).size).toBe(1);
 
       const persisted = JSON.parse(
         yield* fs.readFileString(path.join(home, '.composio', 'analytics.json'), 'utf8')
       ) as { install_id: string };
+
       expect(persisted.install_id).toBe(installIds[0]);
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -774,6 +821,7 @@ describe('CLI analytics dispatch', () => {
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
     const lockPath = path.join(composioDir, 'analytics.json.lock');
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
     mkdirSync(composioDir, { recursive: true });
@@ -785,6 +833,7 @@ describe('CLI analytics dispatch', () => {
       yield* trackCliEventEffect({ name: CLI_ANALYTICS_EVENTS.CLI_SETUP_SUCCEEDED });
 
       const fs = yield* FileSystem.FileSystem;
+
       expect(childProcessMocks.spawn).toHaveBeenCalledTimes(1);
       expect(yield* fs.exists(lockPath)).toBe(false);
     }).pipe(
@@ -798,6 +847,7 @@ describe('CLI analytics dispatch', () => {
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
     const lockPath = path.join(composioDir, 'analytics.json.lock');
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
     mkdirSync(composioDir, { recursive: true });
@@ -827,6 +877,7 @@ describe('CLI analytics dispatch', () => {
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
     const lockPath = path.join(composioDir, 'analytics.json.lock');
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
     mkdirSync(composioDir, { recursive: true });
@@ -843,16 +894,19 @@ describe('CLI analytics dispatch', () => {
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* trackCliEventEffect({ name: CLI_ANALYTICS_EVENTS.CLI_SETUP_SUCCEEDED });
 
       expect(childProcessMocks.spawn).toHaveBeenCalledTimes(1);
       const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
       const payload = decodeWorkerPayload<{ installId: string }>(args[2]!);
+
       expect(payload.installId).toBe('install_persisted');
 
       const persisted = JSON.parse(
         yield* fs.readFileString(path.join(composioDir, 'analytics.json'), 'utf8')
       ) as { install_id: string };
+
       expect(persisted.install_id).toBe('install_persisted');
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -860,11 +914,13 @@ describe('CLI analytics dispatch', () => {
   itPostHog('keys post-login events on the persisted apollo_user_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('uak_persisted');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
 
       // Establish the identity under this credential; the id is only trusted
@@ -877,6 +933,7 @@ describe('CLI analytics dispatch', () => {
       expect(childProcessMocks.spawn).toHaveBeenCalledTimes(1);
       const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
       const payload = decodeWorkerPayload<{ distinctId: string }>(args[2]!);
+
       expect(payload.distinctId).toBe('om_apollo_123');
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -884,14 +941,17 @@ describe('CLI analytics dispatch', () => {
   itPostHog('persists apollo_user_id and emits exactly one $create_alias at login', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(scriptPath, '');
       const composioDir = path.join(home, '.composio');
+
       yield* fs.makeDirectory(composioDir, { recursive: true });
       yield* fs.writeFileString(
         path.join(composioDir, 'analytics.json'),
@@ -909,6 +969,7 @@ describe('CLI analytics dispatch', () => {
         installId: string;
         properties: { distinct_id: string; alias: string };
       }>(args[2]!);
+
       expect(payload.event).toBe('$create_alias');
       expect(payload.distinctId).toBe('om_apollo_login');
       expect(payload.installId).toBe('install_login');
@@ -927,6 +988,7 @@ describe('CLI analytics dispatch', () => {
         pending_alias_apollo_user_id: string;
         created_at: string;
       };
+
       expect(persisted).toMatchObject({
         install_id: 'install_login',
         apollo_user_id: 'om_apollo_login',
@@ -940,6 +1002,7 @@ describe('CLI analytics dispatch', () => {
 
       stubEnv('COMPOSIO_POSTHOG_INGEST_URL', 'https://posthog.example.test/i/v0/e/');
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+
       yield* runBackgroundWorkerFromArgv([
         process.execPath,
         'composio',
@@ -953,6 +1016,7 @@ describe('CLI analytics dispatch', () => {
         aliased_apollo_user_id?: string;
         pending_alias_apollo_user_id?: string;
       };
+
       expect(acknowledged.aliased_apollo_user_id).toBe('om_apollo_login');
       expect(acknowledged.pending_alias_apollo_user_id).toBeUndefined();
     }).pipe(Effect.provide(makePlatformLayer(home)));
@@ -961,11 +1025,13 @@ describe('CLI analytics dispatch', () => {
   itPostHog('retries an alias after the worker reports a failed delivery', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+
       yield* fs.writeFileString(scriptPath, '');
 
       yield* linkApolloIdentityForAnalytics('om_alias_retry');
@@ -974,6 +1040,7 @@ describe('CLI analytics dispatch', () => {
 
       stubEnv('COMPOSIO_POSTHOG_INGEST_URL', 'https://posthog.example.test/i/v0/e/');
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 500 }));
+
       yield* runBackgroundWorkerFromArgv([
         process.execPath,
         'composio',
@@ -987,6 +1054,7 @@ describe('CLI analytics dispatch', () => {
         aliased_apollo_user_id?: string;
         pending_alias_apollo_user_id?: string;
       };
+
       expect(afterFailure.aliased_apollo_user_id).toBeUndefined();
       expect(afterFailure.pending_alias_apollo_user_id).toBeUndefined();
 
@@ -998,12 +1066,14 @@ describe('CLI analytics dispatch', () => {
   itPostHog('emits one alias across concurrent identity links', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('uak_concurrent');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(scriptPath, '');
 
       yield* Effect.all(
@@ -1021,6 +1091,7 @@ describe('CLI analytics dispatch', () => {
         pending_alias_apollo_user_id: string;
         api_key_fingerprint: string;
       };
+
       expect(persisted.apollo_user_id).toBe('om_concurrent');
       expect(persisted.pending_alias_apollo_user_id).toBe('om_concurrent');
       expect(persisted.api_key_fingerprint.length).toBeGreaterThan(0);
@@ -1030,6 +1101,7 @@ describe('CLI analytics dispatch', () => {
   itPostHog('retries the alias when the first attempt could not be enqueued', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry();
     stubEnv('COMPOSIO_POSTHOG_PROJECT_API_KEY', '');
     process.argv[1] = scriptPath;
@@ -1037,6 +1109,7 @@ describe('CLI analytics dispatch', () => {
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(scriptPath, '');
 
       // No key -> no analytics state or worker is created.
@@ -1051,6 +1124,7 @@ describe('CLI analytics dispatch', () => {
       const afterRetry = JSON.parse(
         yield* fs.readFileString(path.join(home, '.composio', 'analytics.json'), 'utf8')
       ) as { pending_alias_apollo_user_id?: string };
+
       expect(afterRetry.pending_alias_apollo_user_id).toBe('om_apollo_retry');
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -1058,14 +1132,17 @@ describe('CLI analytics dispatch', () => {
   itPostHog('clears the Apollo identity on logout so events revert to install_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
+
     enableTelemetry('');
     process.argv[1] = scriptPath;
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.writeFileString(scriptPath, '');
       const composioDir = path.join(home, '.composio');
+
       yield* fs.makeDirectory(composioDir, { recursive: true });
       yield* fs.writeFileString(
         path.join(composioDir, 'analytics.json'),
@@ -1077,6 +1154,7 @@ describe('CLI analytics dispatch', () => {
       const persisted = JSON.parse(
         yield* fs.readFileString(path.join(composioDir, 'analytics.json'), 'utf8')
       ) as { install_id: string; apollo_user_id?: string };
+
       expect(persisted.install_id).toBe('install_logout');
       expect(persisted.apollo_user_id).toBeUndefined();
 
@@ -1084,6 +1162,7 @@ describe('CLI analytics dispatch', () => {
       yield* trackCliEventEffect({ name: 'producer_event' });
       const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
       const payload = decodeWorkerPayload<{ distinctId: string }>(args[2]!);
+
       expect(payload.distinctId).toBe('install_logout');
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
@@ -1106,6 +1185,7 @@ describe('CLI analytics dispatch', () => {
       },
       request_id: 'req_worker',
     };
+
     enableTelemetry('uak_worker');
     const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -1119,6 +1199,7 @@ describe('CLI analytics dispatch', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [endpoint, request] = fetchSpy.mock.calls[0]!;
+
       expect(String(endpoint)).toBe('https://backend.example.test/api/v3/cli/codact_failures');
       expect<unknown>(request).toEqual(
         expect.objectContaining({
@@ -1137,6 +1218,7 @@ describe('CLI analytics dispatch', () => {
 
   it.effect('ignores malformed codact worker payloads', () => {
     const home = tempy.temporaryDirectory();
+
     enableTelemetry();
     const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -1154,6 +1236,7 @@ describe('CLI analytics dispatch', () => {
 
   it.effect('skips codact worker delivery without a user key', () => {
     const home = tempy.temporaryDirectory();
+
     enableTelemetry('');
     const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     const failureBody = {
@@ -1178,11 +1261,13 @@ describe('CLI analytics dispatch', () => {
     itPostHog('does not attribute events to a stale identity when the active key differs', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry('uak_user_a');
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
         yield* linkApolloIdentityForAnalytics('om_user_a');
         childProcessMocks.spawn.mockClear();
@@ -1193,6 +1278,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string; installId: string }>(args[2]!);
+
         expect(payload.distinctId).not.toBe('om_user_a');
         // The install_id is already merged into user A's PostHog person, so
         // reusing it would still attribute to A. Must be a never-merged id.
@@ -1204,6 +1290,7 @@ describe('CLI analytics dispatch', () => {
     itPostHog('binds identity to the credential the caller passes, not one read back', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       // Mirrors real login: identity is resolved BEFORE the credential is persisted,
       // so nothing readable from disk/env identifies the user yet.
       enableTelemetry('');
@@ -1211,6 +1298,7 @@ describe('CLI analytics dispatch', () => {
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
 
         yield* linkApolloIdentityForAnalytics('om_login_user', 'uak_fresh');
@@ -1222,6 +1310,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string }>(args[2]!);
+
         expect(payload.distinctId).toBe('om_login_user');
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
@@ -1229,11 +1318,13 @@ describe('CLI analytics dispatch', () => {
     itPostHog('does not reuse the aliased install_id after logout', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry('uak_logged_in');
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
 
         yield* linkApolloIdentityForAnalytics('om_logged_in', 'uak_logged_in');
@@ -1246,6 +1337,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string; installId: string }>(args[2]!);
+
         expect(payload.distinctId).not.toBe('om_logged_in');
         // Bare install_id now resolves to the logged-out user's person.
         expect(payload.distinctId).not.toBe(payload.installId);
@@ -1256,6 +1348,7 @@ describe('CLI analytics dispatch', () => {
     itPostHog('attaches org_id from user config to events', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       stubEnv('COMPOSIO_CACHE_DIR', `${home}/.composio`);
       process.argv[1] = scriptPath;
@@ -1263,8 +1356,10 @@ describe('CLI analytics dispatch', () => {
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
         const composioDir = path.join(home, '.composio');
+
         yield* fs.makeDirectory(composioDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(composioDir, USER_CONFIG_FILE_NAME),
@@ -1275,6 +1370,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ properties?: { org_id?: string } }>(args[2]!);
+
         expect(payload.properties?.org_id).toBe('org_acme');
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
@@ -1283,6 +1379,7 @@ describe('CLI analytics dispatch', () => {
       const home = tempy.temporaryDirectory();
       const cacheDir = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
       process.argv[1] = scriptPath;
@@ -1290,6 +1387,7 @@ describe('CLI analytics dispatch', () => {
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
         // The user config exists only in the relocated cache dir; ~/.composio
         // never receives a copy.
@@ -1302,12 +1400,14 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ properties?: { org_id?: string } }>(args[2]!);
+
         expect(payload.properties?.org_id).toBe('org_cache_dir');
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
     it.effect('does not create the identity file when logging out with telemetry disabled', () => {
       const home = tempy.temporaryDirectory();
+
       enableTelemetry();
       stubEnv('COMPOSIO_DISABLE_TELEMETRY', 'true');
 
@@ -1317,6 +1417,7 @@ describe('CLI analytics dispatch', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const exists = yield* fs.exists(path.join(home, '.composio', 'analytics.json'));
+
         expect(exists).toBe(false);
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
@@ -1324,12 +1425,14 @@ describe('CLI analytics dispatch', () => {
     itPostHog('rotates to a fresh install_id when a second Apollo user links', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
 
         yield* linkApolloIdentityForAnalytics('om_first_user');
@@ -1350,6 +1453,7 @@ describe('CLI analytics dispatch', () => {
           installId: string;
           properties: { alias: string };
         }>(secondArgs[2]!);
+
         expect(secondPayload.event).toBe('$create_alias');
         expect(secondPayload.distinctId).toBe('om_second_user');
         expect(secondPayload.installId).not.toBe(firstPayload.installId);
@@ -1362,6 +1466,7 @@ describe('CLI analytics dispatch', () => {
           apollo_user_id: string;
           pending_alias_apollo_user_id: string;
         };
+
         expect(persisted.install_id).toBe(secondPayload.installId);
         expect(persisted.apollo_user_id).toBe('om_second_user');
         expect(persisted.pending_alias_apollo_user_id).toBe('om_second_user');
@@ -1371,6 +1476,7 @@ describe('CLI analytics dispatch', () => {
     itPostHog('trusts the persisted identity when the api key lives in the OS keyring', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       // No env key and no plaintext api_key on disk -> no fingerprint.
       enableTelemetry('');
       stubEnv('COMPOSIO_CACHE_DIR', `${home}/.composio`);
@@ -1379,8 +1485,10 @@ describe('CLI analytics dispatch', () => {
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
         const composioDir = path.join(home, '.composio');
+
         yield* fs.makeDirectory(composioDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(composioDir, 'config.json'),
@@ -1404,6 +1512,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string }>(args[2]!);
+
         expect(payload.distinctId).toBe('om_keychain_user');
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
@@ -1411,6 +1520,7 @@ describe('CLI analytics dispatch', () => {
     itPostHog('does not reuse a stale keychain identity when logout loses the state lock', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry('');
       stubEnv('COMPOSIO_CACHE_DIR', `${home}/.composio`);
       process.argv[1] = scriptPath;
@@ -1418,8 +1528,10 @@ describe('CLI analytics dispatch', () => {
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
         const composioDir = path.join(home, '.composio');
+
         yield* fs.makeDirectory(composioDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(composioDir, 'config.json'),
@@ -1440,6 +1552,7 @@ describe('CLI analytics dispatch', () => {
           })
         );
         const lockPath = path.join(composioDir, 'analytics.json.lock');
+
         yield* fs.writeFileString(lockPath, 'other-process');
 
         // The clear is best-effort and times out while another process owns
@@ -1452,6 +1565,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string; installId: string }>(args[2]!);
+
         expect(payload.distinctId).not.toBe('om_logged_out_keychain_user');
         expect(payload.distinctId).toBe(`anon_${payload.installId}`);
       }).pipe(Effect.provide(makePlatformLayer(home)));
@@ -1460,6 +1574,7 @@ describe('CLI analytics dispatch', () => {
     itPostHog('does not trust a fingerprint-less identity outside keychain modes', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry('');
       stubEnv('COMPOSIO_CACHE_DIR', `${home}/.composio`);
       process.argv[1] = scriptPath;
@@ -1467,8 +1582,10 @@ describe('CLI analytics dispatch', () => {
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         yield* fs.writeFileString(scriptPath, '');
         const composioDir = path.join(home, '.composio');
+
         yield* fs.makeDirectory(composioDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(composioDir, 'config.json'),
@@ -1492,6 +1609,7 @@ describe('CLI analytics dispatch', () => {
 
         const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
         const payload = decodeWorkerPayload<{ distinctId: string }>(args[2]!);
+
         expect(payload.distinctId).toBe('anon_install_json');
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
@@ -1499,11 +1617,13 @@ describe('CLI analytics dispatch', () => {
     itPostHog('redacts secret-shaped tokens from event properties', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
+
       enableTelemetry();
       process.argv[1] = scriptPath;
 
       return Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
+
         yield* fs.writeFileString(scriptPath, '');
 
         yield* trackCliEventEffect({
@@ -1523,6 +1643,7 @@ describe('CLI analytics dispatch', () => {
             duration_ms: number;
           };
         }>(args[2]!);
+
         expect(payload.properties.error_message).toBe('Auth failed for [redacted] via [redacted]');
         expect(payload.properties.nested.tokens).toEqual(['[redacted]']);
         expect(payload.properties.duration_ms).toBe(42);

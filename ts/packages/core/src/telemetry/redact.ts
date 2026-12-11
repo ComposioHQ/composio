@@ -68,35 +68,45 @@ const activeQuotesAt = (
   offsets: ReadonlySet<number>
 ): ReadonlyMap<number, '"' | "'" | undefined> => {
   const activeQuotes = new Map<number, '"' | "'" | undefined>();
+
   let quote: '"' | "'" | undefined;
   let escaped = false;
   let lastOffset = -1;
+
   for (const offset of offsets) lastOffset = Math.max(lastOffset, offset);
 
   for (let position = 0; position < input.length; position += 1) {
     const character = input[position];
+
     if (offsets.has(position)) {
       activeQuotes.set(position, quote);
+
       if (position === lastOffset) break;
     }
+
     if (character === '\n' || character === '\r') {
       quote = undefined;
       escaped = false;
       continue;
     }
+
     const previous =
       position > 0 && !['\n', '\r'].includes(input[position - 1]) ? input[position - 1] : '';
     const following = input[position + 1] ?? '';
+
     if (!quote) {
       if (character === '"' || (character === "'" && !isWordCharacter(previous))) {
         quote = character;
       }
+
       continue;
     }
+
     if (escaped) escaped = false;
     else if (character === '\\') escaped = true;
     else if (character === quote) {
       if (quote === "'" && isWordCharacter(previous) && isWordCharacter(following)) continue;
+
       quote = undefined;
     }
   }
@@ -106,38 +116,50 @@ const activeQuotesAt = (
 
 const completesQuotedFieldAt = (input: string, index: number, quote: '"' | "'"): boolean => {
   let escaped = false;
+
   for (let position = index; position < input.length; position += 1) {
     const character = input[position];
+
     if (character === '\n' || character === '\r') return false;
+
     if (escaped) {
       escaped = false;
       continue;
     }
+
     if (character === '\\') {
       escaped = true;
       continue;
     }
+
     if (character !== quote) continue;
 
     let separator = position + 1;
+
     while (separator < input.length && /\s/.test(input[separator])) separator += 1;
+
     return input[separator] === ':' || input[separator] === '=';
   }
+
   return false;
 };
 
 const redactBareQuotedValue = (input: string, pattern: RegExp, quote: '"' | "'"): string => {
   pattern.lastIndex = 0;
   const matches = Array.from(input.matchAll(pattern));
+
   if (matches.length === 0) return input;
 
   const activeQuotes = activeQuotesAt(input, new Set(matches.map(match => match.index)));
   const parts: string[] = [];
+
   let cursor = 0;
 
   for (const match of matches) {
     const offset = match.index;
+
     parts.push(input.slice(cursor, offset));
+
     if (
       activeQuotes.get(offset) === quote &&
       (completesQuotedFieldAt(input, offset + match[0].length, quote) ||
@@ -147,6 +169,7 @@ const redactBareQuotedValue = (input: string, pattern: RegExp, quote: '"' | "'")
     } else {
       parts.push(`${match[1]}${match[2]}${quote}${REDACTED}${quote}`);
     }
+
     cursor = offset + match[0].length;
   }
 
@@ -160,10 +183,13 @@ const redactBareQuotedValue = (input: string, pattern: RegExp, quote: '"' | "'")
  */
 export const redactSensitiveText = (input: string | undefined): string | undefined => {
   if (!input) return input;
+
   let output = input;
+
   for (const [pattern, replacement] of REDACTION_RULES) {
     output = output.replace(pattern, replacement);
   }
+
   output = output.replace(BARE_KEY_ESCAPED_DOUBLE_QUOTED_VALUE, `$1$2\\"${REDACTED}\\"`);
   output = output.replace(BARE_KEY_ESCAPED_SINGLE_QUOTED_VALUE, `$1$2\\'${REDACTED}\\'`);
   output = redactBareQuotedValue(output, BARE_KEY_DOUBLE_QUOTED_VALUE, '"');

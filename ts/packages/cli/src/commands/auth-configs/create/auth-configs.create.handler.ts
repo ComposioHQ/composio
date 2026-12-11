@@ -96,8 +96,8 @@ export const runAuthConfigsCreate = ({
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
-
     const parsedCustomCredentials = parseCustomCredentials(customCredentials);
+
     if (Result.isFailure(parsedCustomCredentials)) {
       return yield* invalidInput(
         'Invalid JSON in --custom-credentials. Please provide valid JSON.\nExample:\n> composio dev auth-configs create "name" --toolkit "gmail" --custom-credentials \'{"client_id":"...","client_secret":"..."}\'',
@@ -113,7 +113,6 @@ export const runAuthConfigsCreate = ({
       customCredentials: parsedCustomCredentials.success,
     });
     const project = yield* resolveDeveloperResourceProject;
-
     const result = yield* ui
       .withSpinner('Creating auth config...', repo.createAuthConfig(project, request))
       .pipe(
@@ -130,6 +129,7 @@ export const runAuthConfigsCreate = ({
     yield* ui.note(formatAuthConfigCreated(result), 'New Auth Config');
 
     const redactedId = redact({ value: result.auth_config.id, prefix: 'ac_' });
+
     yield* ui.log.step(`To view details:\n> composio dev auth-configs info "${redactedId}"`);
 
     yield* ui.output(JSON.stringify(result, null, 2));

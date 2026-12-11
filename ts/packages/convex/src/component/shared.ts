@@ -39,6 +39,7 @@ export const composioCall = async <T>(operation: string, run: () => Promise<T>):
         message: error.message,
       });
     }
+
     throw error;
   }
 };
@@ -53,12 +54,15 @@ export const clampChars = (requested: number | undefined, fallback: number): num
  */
 export const capJson = (value: unknown, maxChars: number): { json: string; truncated: boolean } => {
   const json = JSON.stringify(value) ?? 'null';
+
   return capString(json, maxChars);
 };
 
 export const capString = (text: string, maxChars: number): { json: string; truncated: boolean } => {
   if (text.length <= maxChars) return { json: text, truncated: false };
+
   const end = isHighSurrogate(text.charCodeAt(maxChars - 1)) ? maxChars - 1 : maxChars;
+
   return { json: text.slice(0, end), truncated: true };
 };
 
@@ -69,6 +73,7 @@ const JsonObjectString = z
   .transform((text, ctx) => {
     try {
       const parsed: unknown = JSON.parse(text);
+
       return parsed;
     } catch {
       ctx.addIssue({ code: 'custom', message: 'Expected a JSON string' });
@@ -80,13 +85,16 @@ const JsonObjectString = z
 /** Parses a JSON object string from the app, such as tool arguments. */
 export const parseJsonObject = (text: string | undefined, field: string) => {
   if (text === undefined) return undefined;
+
   const parsed = JsonObjectString.safeParse(text);
+
   if (!parsed.success) {
     throw new ConvexError({
       code: 'INVALID_ARGUMENT',
       message: `${field} must be a JSON object string`,
     });
   }
+
   return parsed.data;
 };
 
@@ -95,7 +103,9 @@ export const canonicalJson = (value: unknown): string => JSON.stringify(sortKeys
 
 const sortKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortKeys);
+
   if (value === null || typeof value !== 'object') return value;
+
   return Object.fromEntries(
     Object.entries(value)
       .filter(([, entry]) => entry !== undefined)
@@ -111,6 +121,7 @@ const sortKeys = (value: unknown): unknown => {
  */
 export const sessionConfigKey = (config: SessionConfig | undefined): string => {
   const json = canonicalJson(config ?? {});
+
   return `v1_${cyrb53(json, 0x9e3779b1)}${cyrb53(json, 0x85ebca6b)}`;
 };
 
@@ -118,11 +129,14 @@ export const sessionConfigKey = (config: SessionConfig | undefined): string => {
 const cyrb53 = (text: string, seed: number): string => {
   let h1 = 0xdeadbeef ^ seed;
   let h2 = 0x41c6ce57 ^ seed;
+
   for (let i = 0; i < text.length; i++) {
     const ch = text.charCodeAt(i);
+
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }
+
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
@@ -137,7 +151,9 @@ const directToolsOff = (directTools: boolean) => (directTools ? { enable: false 
 
 const manageConnectionsBody = (value: SessionConfig['manageConnections'], directTools: boolean) => {
   if (value === undefined) return directToolsOff(directTools);
+
   if (typeof value === 'boolean') return { enable: value };
+
   return {
     enable: value.enable,
     callback_url: value.callbackUrl,
@@ -160,6 +176,7 @@ export const sessionCreateBody = (
           auto_offload_threshold: config.workbench.autoOffloadThreshold,
         };
   const preload = config.preload ?? (directTools ? 'all' : undefined);
+
   return {
     user_id: userId,
     toolkits: config.toolkits === undefined ? undefined : toFilter(config.toolkits),
@@ -200,18 +217,25 @@ export const collectPages = async <T>(
   ) => Promise<{ items: T[]; next_cursor?: string | null | undefined }>
 ): Promise<{ items: T[]; capped: boolean }> => {
   const items: T[] = [];
+
   let cursor: string | undefined;
+
   for (let page = 0; page < MAX_PAGES; page++) {
     const result = await fetchPage(cursor);
+
     items.push(...result.items);
+
     if (!result.next_cursor) return { items, capped: false };
+
     cursor = result.next_cursor;
   }
+
   return { items, capped: true };
 };
 
 /** Parses an ISO timestamp from the API, falling back to `fallback`. */
 export const parseTimestamp = (value: string | undefined, fallback: number): number => {
   const parsed = value === undefined ? Number.NaN : Date.parse(value);
+
   return Number.isNaN(parsed) ? fallback : parsed;
 };

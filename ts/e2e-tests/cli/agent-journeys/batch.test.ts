@@ -49,6 +49,7 @@ describe('summarize', () => {
       run({ attempt: 2, outcome: 'failed', checks: [{ name: 'it went to #general', ok: false }] }),
       run({ attempt: 3, outcome: 'infra' }),
     ]);
+
     expect(cell?.n).toBe(2);
     expect(cell?.infra).toBe(1);
     expect(cell?.passAt1).toBe(0.5);
@@ -60,6 +61,7 @@ describe('summarize', () => {
   it('counts a run with a detour toward the wrong-tree rate, passed or not', () => {
     const detour = [{ name: 'no `composio dev` command ran', ok: false }];
     const [cell] = summarize([run({ detours: detour }), run({ attempt: 2 })]);
+
     expect(cell?.wrongTreeRate).toBe(0.5);
     expect(cell?.passAt1).toBe(1);
   });
@@ -86,6 +88,7 @@ describe('fingerprint', () => {
 
   it('changes with the harness, the CLI and the model', () => {
     const base = fingerprint({ ...parts, arm: 'skill', skillSha256: 'a' });
+
     expect(fingerprint({ ...parts, arm: 'skill', skillSha256: 'a', harnessSha256: 'x' })).not.toBe(
       base
     );
@@ -107,11 +110,13 @@ describe('renderComparison', () => {
       runs: [run({}), run({ attempt: 2 })],
     };
     const text = renderComparison(baseline, candidate, { arm: 'skill', allowHarnessChange: false });
+
     expect(text).toContain('| train | consumer-slack-message | 50% → 100% | +50 |');
   });
 
   it('refuses batches graded by different harnesses', () => {
     const candidate = { info: info({ harnessSha256: 'harness-b' }), runs: [run({})] };
+
     expect(() =>
       renderComparison(baseline, candidate, { arm: 'skill', allowHarnessChange: false })
     ).toThrow(/different harnesses/);

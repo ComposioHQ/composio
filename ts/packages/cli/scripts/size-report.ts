@@ -20,34 +20,21 @@
  * with a size difference.
  */
 
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import process from 'node:process';
-import { parseArgs } from 'node:util';
-import { $ } from 'bun';
-import {
-  Config,
-  ConfigProvider,
-  Console,
-  Effect,
-  Logger,
-  Layer,
-  Match,
-  Option,
-  References,
-} from 'effect';
-import { FetchHttpClient } from 'effect/http';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
+import { Console, Effect, FileSystem, Layer, Logger, Match, Option, Path } from 'effect';
+import { Command, Flag } from 'effect/cli';
+import { run } from '../../../../scripts/lib/command';
+import { fail } from '../../../../scripts/lib/errors';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { NodeOs } from '../src/services/node-os';
 import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
+import { scriptLogging } from './_logging';
 import {
   archiveExecutableName,
   compiledBinaryFileName,
   RELEASE_TARGETS,
   type ReleaseTarget,
 } from './_release-artifacts';
-import { buildCompanionModules, compileExecutable, teardown } from './_shared';
+import { buildCompanionModules, compileExecutable } from './_shared';
 
 const HOST_TARGETS: Record<string, ReleaseTarget['bunTarget']> = {
   'darwin-arm64': 'bun-darwin-arm64',
@@ -79,57 +66,49 @@ type TargetReport = {
   readonly releaseZipBytes: number | undefined;
 };
 
-const parseOptions = (args: ReadonlyArray<string>): Options => {
-  const { values } = parseArgs({
-    args: [...args],
-    options: {
-      target: { type: 'string', multiple: true, default: [] },
-      all: { type: 'boolean', default: false },
-      release: { type: 'string' },
-      'no-release': { type: 'boolean', default: false },
-      json: { type: 'boolean', default: false },
-    },
-  });
-  const hostTarget = HOST_TARGETS[`${process.platform}-${process.arch}`];
-  const targetNames = values.all
-    ? RELEASE_TARGETS.map(({ bunTarget }) => bunTarget)
-    : values.target.length > 0
-      ? values.target
-      : hostTarget === undefined
-        ? []
-        : [hostTarget];
-  const targets = targetNames.map(name => {
-    const target = RELEASE_TARGETS.find(({ bunTarget }) => bunTarget === name);
-    if (target === undefined) {
-      throw new Error(
-        `Unknown target ${name}. Valid targets: ${RELEASE_TARGETS.map(({ bunTarget }) => bunTarget).join(', ')}`
-      );
-    }
-    return target;
-  });
-  if (targets.length === 0) {
-    throw new Error(
-      `No release target for this host (${process.platform}-${process.arch}); pass --target.`
-    );
-  }
-  return {
-    targets,
-    release: values['no-release']
-      ? { kind: 'none' }
-      : values.release === undefined
-        ? { kind: 'latest' }
-        : { kind: 'tag', tag: values.release },
-    json: values.json,
-  };
+const selectedTargets = (
+  requested: ReadonlyArray<ReleaseTarget>,
+  all: boolean,
+  hostTarget: string | undefined
+) => {
+  if (all) return RELEASE_TARGETS;
+
+  if (requested.length > 0) return requested;
+
+  return RELEASE_TARGETS.filter(({ bunTarget }) => bunTarget === hostTarget);
 };
 
-const sizeOf = async (target: string): Promise<number> => {
-  const info = await stat(target);
-  if (!info.isDirectory()) return info.size;
-  const entries = await readdir(target);
-  const sizes = await Promise.all(entries.map(entry => sizeOf(path.join(target, entry))));
-  return sizes.reduce((total, size) => total + size, 0);
+/** The targets to measure: every one with `all`, else the `--target` ones, else the host's. */
+const resolveTargets = (
+  requested: ReadonlyArray<ReleaseTarget>,
+  all: boolean,
+  host: { readonly platform: string; readonly arch: string }
+) => {
+  const hostTarget = HOST_TARGETS[`${host.platform}-${host.arch}`];
+  const targets = selectedTargets(requested, all, hostTarget);
+
+  return targets.length === 0
+    ? fail(`No release target for this host (${host.platform}-${host.arch}); pass --target.`)
+    : Effect.succeed(targets);
 };
+
+const sizeOf = (
+  target: string
+): Effect.Effect<number, unknown, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const info = yield* fs.stat(target);
+
+    if (info.type !== 'Directory') return Number(info.size);
+
+    const entries = yield* fs.readDirectory(target);
+    const sizes = yield* Effect.forEach(entries, entry => sizeOf(path.join(target, entry)), {
+      concurrency: 'unbounded',
+    });
+
+    return sizes.reduce((total, size) => total + size, 0);
+  });
 
 const releaseAssets = (release: Options['release']) =>
   Match.value(release).pipe(
@@ -152,23 +131,30 @@ const releaseAssets = (release: Options['release']) =>
   );
 
 /** Lay out an archive's files the way `package-binaries.ts` does, without the manifest and placeholders. */
-const archiveSizes = async (
+const archiveSizes = (
   workDir: string,
   artifact: string,
   executable: string,
   companionsDir: string
-): Promise<{ readonly zipBytes: number; readonly tarXzBytes: number }> => {
-  const stagingDir = path.join(workDir, `stage-${artifact}`);
-  const nestedDir = path.join(stagingDir, artifact);
-  await $`mkdir -p ${nestedDir}`.quiet();
-  await $`cp ${executable} ${path.join(nestedDir, archiveExecutableName(artifact))}`.quiet();
-  await $`cp -R ${companionsDir}/. ${nestedDir}`.quiet();
-  const zipPath = path.join(workDir, `${artifact}.zip`);
-  const tarXzPath = path.join(workDir, `${artifact}.tar.xz`);
-  await $`zip -q -r ${zipPath} ${artifact}`.cwd(stagingDir).quiet();
-  await $`tar -cf - ${artifact} | xz -9e -T0 > ${tarXzPath}`.cwd(stagingDir).quiet();
-  return { zipBytes: await sizeOf(zipPath), tarXzBytes: await sizeOf(tarXzPath) };
-};
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const stagingDir = path.join(workDir, `stage-${artifact}`);
+    const nestedDir = path.join(stagingDir, artifact);
+
+    yield* fs.makeDirectory(nestedDir, { recursive: true });
+    yield* fs.copyFile(executable, path.join(nestedDir, archiveExecutableName(artifact)));
+    yield* fs.copy(companionsDir, nestedDir);
+    const zipPath = path.join(workDir, `${artifact}.zip`);
+    const tarXzPath = path.join(workDir, `${artifact}.tar.xz`);
+
+    yield* run('zip', ['-q', '-r', zipPath, artifact], { cwd: stagingDir });
+    yield* run('sh', ['-c', 'tar -cf - "$1" | xz -9e -T0 > "$2"', 'sh', artifact, tarXzPath], {
+      cwd: stagingDir,
+    });
+    return { zipBytes: yield* sizeOf(zipPath), tarXzBytes: yield* sizeOf(tarXzPath) };
+  });
 
 const mib = (bytes: number | undefined): string =>
   bytes === undefined ? '—' : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
@@ -205,23 +191,22 @@ const markdownTable = (reports: ReadonlyArray<TargetReport>, releaseTag: string 
       .map(row => `| ${row} |`),
   ].join('\n');
 
-export function sizeReport(options: Options) {
-  return Effect.gen(function* () {
-    const workDir = yield* Effect.promise(() => mkdtemp(path.join(os.tmpdir(), 'composio-size-')));
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(() => rm(workDir, { recursive: true, force: true }))
-    );
-
+export const sizeReport = (options: Options) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-size-' });
     const floorEntry = path.join(workDir, 'floor.ts');
-    yield* Effect.promise(() => writeFile(floorEntry, 'console.log(process.argv.length);\n'));
+
+    yield* fs.writeFileString(floorEntry, 'console.log(process.argv.length);\n');
 
     const companionsDir = path.join(workDir, 'companions');
+
     yield* buildCompanionModules(companionsDir);
-    const companionBytes = yield* Effect.promise(() => sizeOf(companionsDir));
-
+    const companionBytes = yield* sizeOf(companionsDir);
     const release = yield* releaseAssets(options.release);
-
     const reports: TargetReport[] = [];
+
     for (const { bunTarget, artifact } of options.targets) {
       yield* Console.error(`Measuring ${artifact}...`);
       // Bun appends `.exe` to Windows executables; name them so the paths match.
@@ -232,11 +217,10 @@ export function sizeReport(options: Options) {
         floorEntry
       );
       const executable = yield* compileExecutable(path.join(workDir, executableName), bunTarget);
-      const floorBytes = yield* Effect.promise(() => sizeOf(floor));
-      const executableBytes = yield* Effect.promise(() => sizeOf(executable));
-      const archives = yield* Effect.promise(() =>
-        archiveSizes(workDir, artifact, executable, companionsDir)
-      );
+      const floorBytes = yield* sizeOf(floor);
+      const executableBytes = yield* sizeOf(executable);
+      const archives = yield* archiveSizes(workDir, artifact, executable, companionsDir);
+
       reports.push({
         artifact,
         floorBytes,
@@ -254,27 +238,60 @@ export function sizeReport(options: Options) {
         ? JSON.stringify({ release: release?.tag, targets: reports }, null, 2)
         : markdownTable(reports, release?.tag)
     );
-  });
-}
+  }).pipe(Effect.scoped);
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Warn'));
-
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  sizeReport(parseOptions(process.argv.slice(2))).pipe(
-    Effect.provide(ConfigLive),
-    // Logs go to stderr so `--json` output stays parseable.
-    Effect.provide(
-      Layer.merge(Logger.layer([Logger.consolePretty()]), Layer.succeed(Logger.LogToStderr, true))
+const command = Command.make(
+  'size-report',
+  {
+    target: Flag.ChoiceWithValue(
+      'target',
+      RELEASE_TARGETS.map(target => [target.bunTarget, target] as const)
+    ).pipe(
+      Flag.withDescription('A release target to measure; repeat for several. Default: the host.'),
+      Flag.atLeast(0)
     ),
-    Effect.provide(Layer.merge(BunServices.layer, FetchHttpClient.layer)),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+    all: Flag.Boolean('all').pipe(
+      Flag.withDescription('Measure every release target.'),
+      Flag.withDefault(false)
+    ),
+    release: Flag.String('release').pipe(
+      Flag.withDescription('The release tag to compare against. Default: the latest stable one.'),
+      Flag.optional
+    ),
+    noRelease: Flag.Boolean('no-release').pipe(
+      Flag.withDescription('Compare against no published release.'),
+      Flag.withDefault(false)
+    ),
+    json: Flag.Boolean('json').pipe(
+      Flag.withDescription('Print the report as JSON.'),
+      Flag.withDefault(false)
+    ),
+  },
+  ({ target, all, release, noRelease, json }) =>
+    Effect.gen(function* () {
+      const targets = yield* resolveTargets(target, all, yield* NodeOs);
+
+      yield* sizeReport({
+        targets,
+        release: noRelease
+          ? { kind: 'none' }
+          : Option.match(release, {
+              onNone: () => ({ kind: 'latest' }) as const,
+              onSome: tag => ({ kind: 'tag', tag }) as const,
+            }),
+        json,
+      });
+    }).pipe(
+      Effect.provide(
+        // Logs go to stderr so `--json` output stays parseable.
+        Layer.merge(scriptLogging('Warn'), Layer.succeed(Logger.LogToStderr, true))
+      ),
+      Effect.provide(NodeOs.Default)
+    )
+).pipe(
+  Command.withDescription(
+    'Report what the CLI weighs per release target, next to the Bun runtime floor and a published release.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { print: 'log' });

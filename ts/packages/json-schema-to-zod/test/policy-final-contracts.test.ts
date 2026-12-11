@@ -10,6 +10,7 @@ it('keeps a modern reference to a scalar branch from inferring an object-only un
     ],
     $defs: { String: { type: 'string' as const } },
   };
+
   expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
   expect(createJsonSchemaValidator(source)('valid').valid).toBe(true);
 });
@@ -17,6 +18,7 @@ it('keeps composition-wide inferred closure open without inventing own propertie
   const source = {
     allOf: [{ properties: { name: { type: 'string' as const } } }, { additionalProperties: true }],
   };
+
   expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('properties');
   expect(createJsonSchemaValidator(source)({ name: 'value', extra: 1 }).valid).toBe(true);
 });
@@ -35,6 +37,7 @@ it('relocates valid nullable pointers while preserving malformed references in u
     },
   };
   const prepared = prepareJsonSchemaObjectPolicy(source);
+
   expect(prepared.properties.value.$ref).toBe('#/$defs/Nullable/anyOf/0/properties/name');
   expect(prepared.$defs.Unused.$ref).toBe('#/%FF');
   expect(source.properties.value.$ref).toBe('#/$defs/Nullable/properties/name');
@@ -45,6 +48,7 @@ it('relocates valid nullable pointers while preserving malformed references in u
 
 it('rejects an unresolved anchor instead of treating its name as a JSON pointer', () => {
   const source = { properties: { value: { $ref: '#foo' } }, oo: { type: 'integer' } };
+
   expect(() => prepareJsonSchemaObjectPolicy(source)).toThrow(
     'Unresolved JSON Schema reference "#foo"'
   );

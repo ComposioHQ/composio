@@ -7,5 +7,6 @@ export const runDebugWhoIsMyMaster = () =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const master = yield* detectMasterFromHost;
+
     yield* ui.output(JSON.stringify({ master }, null, 2), { force: true });
   });

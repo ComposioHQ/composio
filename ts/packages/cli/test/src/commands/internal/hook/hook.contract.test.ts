@@ -12,6 +12,7 @@ test.each(RELEASED_EVENTS.flatMap(event => RELEASED_HOSTS.map(host => [event, ho
   (event, host) =>
     temporaryDirectoryTask(home => {
       const run = runHook(home, ['internal', 'hook', event, '--host', host], '{}');
+
       expect(run.status).toBe(0);
       expect(run.stderr).toBe('');
     })

@@ -34,6 +34,7 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
   beforeAll(async () => {
     // Import dynamically — never touch this module from Node.
     const mod = await import('../src/stores/macos-security-ffi');
+
     store = new mod.MacOSSecurityFFIStore();
     setDefaultStore(store);
   });
@@ -49,8 +50,10 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
 
   it('roundtrips a password', async () => {
     const entry = new Entry(`com.composio.cli.ffi.${randomUUID()}`, 'default');
+
     try {
       const password = `ffi-${randomUUID()}`;
+
       await entry.setPassword(password);
       expect(await entry.getPassword()).toBe(password);
     } finally {
@@ -64,6 +67,7 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
 
   it('overwrites on repeated setPassword without duplicate error', async () => {
     const entry = new Entry(`com.composio.cli.ffi.${randomUUID()}`, 'default');
+
     try {
       await entry.setPassword('first');
       await entry.setPassword('second');
@@ -80,6 +84,7 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
 
   it('throws NoEntry for a missing credential', async () => {
     const entry = new Entry(`com.composio.cli.ffi.nonexistent.${randomUUID()}`, 'default');
+
     await expect(entry.getPassword()).rejects.toSatisfy(
       (err: unknown) => err instanceof KeyringError && err.kind === 'NoEntry'
     );
@@ -87,11 +92,15 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
 
   it('roundtrips arbitrary binary bytes', async () => {
     const entry = new Entry(`com.composio.cli.ffi.bin.${randomUUID()}`, 'default');
+
     try {
       const bytes = new Uint8Array(256);
+
       for (let i = 0; i < 256; i++) bytes[i] = i;
+
       await entry.setSecret(bytes);
       const got = await entry.getSecret();
+
       expect(Array.from(got)).toEqual(Array.from(bytes));
     } finally {
       try {
@@ -104,6 +113,7 @@ suite('ffi: MacOSSecurityFFIStore roundtrip', () => {
 
   it('delete then read throws NoEntry', async () => {
     const entry = new Entry(`com.composio.cli.ffi.del.${randomUUID()}`, 'default');
+
     await entry.setPassword('x');
     await entry.deleteCredential();
     await expect(entry.getPassword()).rejects.toSatisfy(

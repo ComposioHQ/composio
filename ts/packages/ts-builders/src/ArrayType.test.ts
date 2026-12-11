@@ -25,5 +25,6 @@ test('with function type', () => {
 
 test('with union type', () => {
   const union = unionType(A).addVariant(B).addVariant(C);
+
   expect(stringify(array(union))).toMatchInlineSnapshot(`"(A | B | C)[]"`);
 });

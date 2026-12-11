@@ -77,6 +77,7 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('names `composio search` in the invalid-toolkit hint', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['triggers', 'list', 'nonexistent']).pipe(Effect.flip);
+
           expect<unknown>(failure).toEqual(
             expect.objectContaining({
               _tag: 'commands/CommandInputError',
@@ -102,6 +103,7 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('requires a toolkit positional argument', () =>
         Effect.gen(function* () {
           const exit = yield* cli(['triggers', 'list']).pipe(Effect.exit);
+
           expect(JSON.stringify(exit)).toContain('toolkit');
         })
       );
@@ -178,6 +180,7 @@ describe('CLI: composio dev triggers list', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'triggers', 'list', 'gmail']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -206,6 +209,7 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('shows hint about verifying toolkit slug', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['dev', 'triggers', 'list', 'nonexistent']).pipe(Effect.flip);
+
           expect<unknown>(failure).toEqual(
             expect.objectContaining({
               _tag: 'commands/CommandInputError',

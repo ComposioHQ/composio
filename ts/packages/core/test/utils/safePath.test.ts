@@ -63,6 +63,7 @@ describe('safeBasename', () => {
 
     it('keeps a filename at the byte limit unchanged', () => {
       const name = 'x'.repeat(MAX_FILENAME_BYTES);
+
       expect(safeBasename(name)).toBe(name);
     });
   });
@@ -160,6 +161,7 @@ describe('safeBasename', () => {
 
     it('truncates a long name to the byte limit and keeps its extension', () => {
       const result = safeBasename(`${'x'.repeat(200)}.pdf`);
+
       expect(result).toMatch(tagged('x'.repeat(MAX_FILENAME_BYTES - TAG_BYTES - 4), '.pdf'));
       expect(result).toHaveLength(MAX_FILENAME_BYTES);
     });
@@ -168,6 +170,7 @@ describe('safeBasename', () => {
       // Each CJK character is one UTF-16 code unit but three UTF-8 bytes, and
       // each emoji is two code units but four bytes.
       const cjk = safeBasename(`${'請'.repeat(70)}.pdf`);
+
       expect(cjk).toMatch(tagged('請'.repeat(35), '.pdf'));
       expect(new TextEncoder().encode(cjk).length).toBeLessThanOrEqual(MAX_FILENAME_BYTES);
       expect(safeBasename('😀'.repeat(33))).toMatch(tagged('😀'.repeat(27)));
@@ -175,11 +178,13 @@ describe('safeBasename', () => {
 
     it('truncates an over-long extension with the rest of the name', () => {
       const result = safeBasename(`report.${'x'.repeat(200)}`);
+
       expect(result).toMatch(tagged(`report.${'x'.repeat(MAX_FILENAME_BYTES - TAG_BYTES - 7)}`));
     });
 
     it('drops a trailing dot exposed by truncation', () => {
       const name = `${'x'.repeat(MAX_FILENAME_BYTES - 1)}.${'y'.repeat(40)}`;
+
       expect(safeBasename(name)).toMatch(tagged('x'.repeat(MAX_FILENAME_BYTES - TAG_BYTES)));
     });
   });
@@ -198,11 +203,13 @@ describe('safeBasename', () => {
 
     it('writes distinct names that normalize alike to distinct files', () => {
       const names = ['report?.png', 'report*.png', 'report:.png', 'report_.png'];
+
       expect(new Set(names.map(name => safeBasename(name))).size).toBe(names.length);
     });
 
     it('writes distinct long names that share a truncated prefix to distinct files', () => {
       const prefix = 'a'.repeat(200);
+
       expect(safeBasename(`${prefix}-1.txt`)).not.toBe(safeBasename(`${prefix}-2.txt`));
     });
 
@@ -212,6 +219,7 @@ describe('safeBasename', () => {
 
     it('treats a tagged name as already portable', () => {
       const written = safeBasename('report?.png');
+
       expect(safeBasename(written)).toBe(written);
     });
   });

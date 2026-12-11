@@ -1,36 +1,10 @@
 name: Build Typescript SDK
 
 on:
-  push:
-    branches: [next, main]
-    paths:
-      - 'ts/**'
-      - '.oxlintrc.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.build.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'turbo.jsonc'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsdown.config.base.ts'
-  pull_request:
-    paths:
-      - 'ts/**'
-      - '.oxlintrc.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.build.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'turbo.jsonc'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsdown.config.base.ts'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -53,10 +27,6 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm-bun
         with:
           enable-turbo-cache: 'true'
-          # Only push runs on next save caches: PR-scoped caches are invisible
-          # to other branches, so saving them costs post-job time and evicts
-          # reusable default-branch caches from the 10 GB repo quota.
-          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile

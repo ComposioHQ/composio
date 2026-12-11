@@ -11,6 +11,7 @@ describe('entry point types', () => {
     const schema = root.jsonSchemaToZod({ type: 'string' });
     // @ts-expect-error a zod 4 schema is not a zod 3 schema
     const asV3: z3.ZodTypeAny = schema;
+
     void asV3;
   });
 });

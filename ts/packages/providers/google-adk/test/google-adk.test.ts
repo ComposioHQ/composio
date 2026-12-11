@@ -35,6 +35,7 @@ function call(wrapped: FunctionTool, args: unknown) {
 describe('GoogleAdkProvider', () => {
   it('is an agentic provider named google-adk', () => {
     const provider = new GoogleAdkProvider();
+
     expect(provider.name).toBe('google-adk');
     expect(provider._isAgentic).toBe(true);
   });
@@ -193,6 +194,7 @@ describe('GoogleAdkProvider', () => {
       [tool, { ...tool, slug: 'GITHUB_CREATE_ISSUE' }],
       executor()
     );
+
     expect(wrapped.map(entry => entry.name)).toEqual(['GITHUB_LIST_ISSUES', 'GITHUB_CREATE_ISSUE']);
   });
 });

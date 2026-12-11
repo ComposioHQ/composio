@@ -110,6 +110,7 @@ function inputResponseParams(
     ...(options?.requestState !== undefined && { request_state: options.requestState }),
   };
 }
+
 export const DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX =
   '[Direct tool - call directly, no search needed beforehand.]';
 
@@ -188,9 +189,11 @@ export class ToolRouterSession<
       preload: { tools: [] },
       instant: false,
     };
+
     if (customToolsMap && !userId) {
       throw new Error('userId is required when custom tools are bound to a session.');
     }
+
     this.sessionId = sessionId;
     this.mcp = mcp;
     this.experimental = {
@@ -302,7 +305,9 @@ export class ToolRouterSession<
               )
           );
         }
+
         const customTool = findCustomTool(this.customToolsMap, toolSlug);
+
         if (customTool) {
           // The canonical bound slug and the toolkit the emitted schema advertises,
           // so a hook matches the tool whatever spelling the caller used.
@@ -317,6 +322,7 @@ export class ToolRouterSession<
             params => executeCustomTool(customTool, params, this.sessionContext!)
           );
         }
+
         assertUnambiguousCustomToolSlug(this.customToolsMap, toolSlug);
         return this.executeBackendSessionTool(
           ToolsModel,
@@ -334,6 +340,7 @@ export class ToolRouterSession<
             'Pass a provider in the Composio constructor.'
         );
       }
+
       return this.sdkConfig.provider.wrapTools(sessionTools, routingExecuteFn) as ReturnType<
         TProvider['wrapTools']
       >;
@@ -343,6 +350,7 @@ export class ToolRouterSession<
     const wrappedTools = modifiers?.modifySchema
       ? ToolsModel.wrapToolsForToolRouter(this.sessionId, sessionTools, modifiers, rawTools)
       : ToolsModel.wrapToolsForToolRouter(this.sessionId, sessionTools, modifiers);
+
     return wrappedTools as ReturnType<TProvider['wrapTools']>;
   }
 
@@ -353,9 +361,11 @@ export class ToolRouterSession<
     if (!modifier) {
       return tools;
     }
+
     if (typeof modifier !== 'function') {
       throw new ComposioInvalidModifierError('Invalid schema modifier. Not a function.');
     }
+
     return Promise.all(
       tools.map(tool =>
         modifier({
@@ -372,12 +382,14 @@ export class ToolRouterSession<
     modifiers?: SessionMetaToolOptions
   ): Promise<Tool[]> {
     const customTools = await this.getPreloadedCustomToolSchemas(modifiers);
+
     if (!customTools.length) {
       return tools;
     }
 
     const existingSlugs = new Set(tools.map(tool => tool.slug.toUpperCase()));
     const appendedTools = customTools.filter(tool => !existingSlugs.has(tool.slug.toUpperCase()));
+
     if (!appendedTools.length) {
       return tools;
     }
@@ -391,13 +403,16 @@ export class ToolRouterSession<
     }
 
     const tools: Tool[] = [];
+
     for (const slug of this.preloadedCustomToolSlugs) {
       const entry = findCustomToolMapEntryByFinalSlug(this.customToolsMap, slug);
+
       if (!entry) {
         continue;
       }
 
       let tool = this.customToolEntryToTool(entry);
+
       if (modifiers?.modifySchema) {
         tool = await modifiers.modifySchema({
           toolSlug: tool.slug,
@@ -405,8 +420,10 @@ export class ToolRouterSession<
           schema: tool,
         });
       }
+
       tools.push(tool);
     }
+
     return tools;
   }
 
@@ -475,6 +492,7 @@ export class ToolRouterSession<
    */
   localToolkits(): RegisteredLocalToolkit[] {
     const toolkits = this.customToolsMap?.toolkits;
+
     if (!toolkits?.length) return [];
 
     return toolkits.map(tk => ({
@@ -491,6 +509,7 @@ export class ToolRouterSession<
           (bare?.toolkit && bare.toolkit.toLowerCase() === tk.slug.toLowerCase()
             ? bare
             : undefined);
+
         return {
           slug: entry?.finalSlug ?? tool.slug,
           name: tool.name,
@@ -538,11 +557,13 @@ export class ToolRouterSession<
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectionRequest> {
     const parsedAuthorizeOptions = AuthorizeOptionsSchema.safeParse(options ?? {});
+
     if (!parsedAuthorizeOptions.success) {
       throw new ValidationError('Failed to parse tool router authorize options', {
         cause: parsedAuthorizeOptions.error,
       });
     }
+
     const opts = parsedAuthorizeOptions.data;
     const experimentalWire = serializeExperimentalForWire(opts.experimental);
     const body: SessionLinkParams = {
@@ -555,6 +576,7 @@ export class ToolRouterSession<
     };
 
     let response;
+
     try {
       response = await withCancellation(
         () => this.client.toolRouter.session.link(this.sessionId, body, requestOptions),
@@ -566,6 +588,7 @@ export class ToolRouterSession<
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       // The server rejects ACL on PRIVATE connections — surface that as a
       // typed error mirroring `composio.connectedAccounts.link()`.
       if (
@@ -575,6 +598,7 @@ export class ToolRouterSession<
       ) {
         throw new ComposioAclOnlyForSharedError(error.message, { cause: error });
       }
+
       throw error;
     }
 
@@ -623,20 +647,23 @@ export class ToolRouterSession<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolRouterSessionEnsureConnectedResult> {
     const parsedOptions = ToolRouterSessionEnsureConnectedOptionsSchema.safeParse(options ?? {});
+
     if (!parsedOptions.success) {
       throw new ValidationError('Failed to parse tool router ensureConnected options', {
         cause: parsedOptions.error,
       });
     }
-    const { callbackUrl, alias, experimental, timeout } = parsedOptions.data;
 
+    const { callbackUrl, alias, experimental, timeout } = parsedOptions.data;
     const state = await this.toolkits({ toolkits: [toolkit] }, requestOptions);
     const existing = state.items.find(item => item.slug.toLowerCase() === toolkit.toLowerCase());
 
     if (existing?.isNoAuth) {
       return { toolkit: existing.slug, wasConnected: true };
     }
+
     const activeAccount = existing?.connection?.connectedAccount;
+
     if (existing?.connection?.isActive && activeAccount) {
       return {
         toolkit: existing.slug,
@@ -669,6 +696,7 @@ export class ToolRouterSession<
    */
   async toolkits(options?: ToolRouterToolkitsOptions, requestOptions?: ComposioRequestOptions) {
     const toolkitOptions = ToolRouterToolkitsOptionsSchema.safeParse(options ?? {});
+
     if (!toolkitOptions.success) {
       throw new ValidationError('Failed to parse toolkits options', {
         cause: toolkitOptions.error,
@@ -686,7 +714,6 @@ export class ToolRouterSession<
       () => this.client.toolRouter.session.toolkits(this.sessionId, toolkitsParams, requestOptions),
       requestOptions?.signal
     );
-
     const toolkitConnectedStates = result.items.map(item => {
       const connectedState = transform(item)
         .with(ToolkitConnectionStateSchema)
@@ -712,6 +739,7 @@ export class ToolRouterSession<
                   : undefined,
               },
         }));
+
       return connectedState;
     });
 
@@ -743,6 +771,7 @@ export class ToolRouterSession<
       requestOptions?.signal
     );
     const transformed = transformSearchResponse(response);
+
     return ToolRouterSessionSearchResponseSchema.parse(transformed);
   }
 
@@ -771,6 +800,7 @@ export class ToolRouterSession<
   ): Promise<ToolRouterSessionExecuteResponse> {
     // Check if this is a local tool (by original or final slug)
     const entry = findCustomTool(this.customToolsMap, toolSlug);
+
     if (entry) {
       // Bail before invoking user code if the caller has already aborted.
       // Custom-tool execution is *cooperative*: long-running user code
@@ -780,9 +810,11 @@ export class ToolRouterSession<
       if (requestOptions?.signal?.aborted) {
         throw new ComposioRequestCancelledError();
       }
+
       const result = await executeCustomTool(entry, arguments_ ?? {}, this.sessionContext!, {
         signal: requestOptions?.signal,
       });
+
       return {
         data: result.data,
         error: result.error,
@@ -790,6 +822,7 @@ export class ToolRouterSession<
         resultType: result.successful ? 'completed' : 'failed',
       };
     }
+
     assertUnambiguousCustomToolSlug(this.customToolsMap, toolSlug);
 
     // Remote execution
@@ -798,9 +831,11 @@ export class ToolRouterSession<
       arguments: arguments_ ?? {},
       ...inputResponseParams(options),
     };
+
     if (options?.account) {
       executeParams.account = options.account;
     }
+
     if (this.inlineCustomToolsPayload) {
       executeParams.experimental = this.inlineCustomToolsPayload;
     }
@@ -817,6 +852,7 @@ export class ToolRouterSession<
       throw handleToolExecutionError(toolSlug, error as Error);
     });
     const transformed = transformExecuteResponse(response, toolSlug);
+
     return ToolRouterSessionExecuteResponseSchema.parse(transformed);
   }
 
@@ -852,6 +888,7 @@ export class ToolRouterSession<
       arguments: arguments_ ?? {},
       ...inputResponseParams(options),
     };
+
     if (this.inlineCustomToolsPayload) {
       executeMetaParams.experimental = this.inlineCustomToolsPayload;
     }
@@ -868,6 +905,7 @@ export class ToolRouterSession<
       throw handleToolExecutionError(slug, error as Error);
     });
     const transformed = transformExecuteResponse(response, slug);
+
     return ToolRouterSessionExecuteResponseSchema.parse(transformed);
   }
 
@@ -884,6 +922,7 @@ export class ToolRouterSession<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolRouterSessionProxyExecuteResponse> {
     const validated = SessionProxyExecuteParamsSchema.safeParse(params);
+
     if (!validated.success) {
       throw new ValidationError('Invalid proxy execute parameters', { cause: validated.error });
     }
@@ -947,11 +986,13 @@ export class ToolRouterSession<
     const body = transformToolRouterUpdateParams(parsed);
     const expectedConfigVersion =
       parsed.expectedConfigVersion === false ? undefined : parsed.expectedConfigVersion;
+
     if (expectedConfigVersion !== undefined) {
       body.expected_config_version = expectedConfigVersion;
     }
 
     let response: SessionPatchResponse;
+
     try {
       response = await withCancellation(
         () =>
@@ -968,6 +1009,7 @@ export class ToolRouterSession<
     } catch (error) {
       if (error instanceof ConflictError) {
         const sessionConfigId = parsed.experimental?.sessionConfigId;
+
         if (sessionConfigId !== undefined) {
           throw new ComposioSessionConfigConflictError(
             `Session ${this.sessionId} or Session config ${sessionConfigId} changed while the config was being applied; re-fetch the session and retry the update`,
@@ -977,6 +1019,7 @@ export class ToolRouterSession<
             }
           );
         }
+
         throw new ComposioSessionConfigConflictError(
           expectedConfigVersion === undefined
             ? `Session ${this.sessionId} configuration changed while this update was in flight; re-fetch the session and retry the update`
@@ -987,6 +1030,7 @@ export class ToolRouterSession<
           }
         );
       }
+
       throw error;
     }
 
@@ -1030,11 +1074,13 @@ export class ToolRouterSession<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolRouterSessionListConfigHistoryResponse> {
     const parsedOptions = ToolRouterSessionListConfigHistoryOptionsSchema.safeParse(options ?? {});
+
     if (!parsedOptions.success) {
       throw new ValidationError('Failed to parse config history options', {
         cause: parsedOptions.error,
       });
     }
+
     const query = {
       cursor: parsedOptions.data.cursor,
       limit: parsedOptions.data.limit,
@@ -1043,6 +1089,7 @@ export class ToolRouterSession<
       () => this.client.toolRouter.session.configHistory(this.sessionId, query, requestOptions),
       requestOptions?.signal
     );
+
     return {
       items: response.items.map(item => ({
         version: item.version,
@@ -1087,7 +1134,9 @@ export class ToolRouterSession<
     if (typeof item !== 'object' || item === null) {
       return { tool_slug: '', arguments: {} };
     }
+
     const obj = item as Record<string, unknown>;
+
     return {
       tool_slug: typeof obj.tool_slug === 'string' ? obj.tool_slug : '',
       arguments: (obj.arguments as Record<string, unknown> | undefined) ?? {},
@@ -1105,18 +1154,20 @@ export class ToolRouterSession<
     isCallerHookError: (error: unknown) => boolean = () => false
   ): Promise<ToolExecuteResponse> {
     const toolItems = input.tools as unknown[];
+
     if (!Array.isArray(toolItems) || toolItems.length === 0) {
       // Fallback: send to backend as-is
       return executeRemoteBatch(input);
     }
 
     const parsed = toolItems.map(item => this.parseToolItem(item));
-
     // Partition into local (with resolved entry) and remote
     const localItems: Array<{ index: number; entry: CustomToolsMapEntry }> = [];
     const remoteIndices: number[] = [];
+
     for (let i = 0; i < parsed.length; i++) {
       const entry = findCustomTool(this.customToolsMap, parsed[i].tool_slug);
+
       if (entry) {
         localItems.push({ index: i, entry });
       } else {
@@ -1132,17 +1183,21 @@ export class ToolRouterSession<
 
     // A remote input request must reach the caller before any local handler runs.
     const ctx = this.sessionContext!;
+
     let remoteResult: ToolExecuteResponse | undefined;
     let remoteErrorMessage: string | null = null;
+
     if (remoteIndices.length > 0) {
       const remoteToolItems = remoteIndices.map(i => toolItems[i]);
       const remoteInput = { ...input, tools: remoteToolItems };
+
       try {
         remoteResult = await executeRemoteBatch(remoteInput);
       } catch (error) {
         if (error instanceof ComposioToolInputRequiredError || isCallerHookError(error)) {
           throw error;
         }
+
         remoteErrorMessage =
           (error instanceof Error ? error.message : String(error)) ||
           'Remote tool execution failed';
@@ -1178,7 +1233,6 @@ export class ToolRouterSession<
       : ((Array.isArray(remoteData.results) ? remoteData.results : []) as Array<
           Record<string, unknown>
         >);
-
     // Build local result entries matching backend format
     const localEntries = localResults.map(({ index, result }) => ({
       response: {
@@ -1190,7 +1244,6 @@ export class ToolRouterSession<
       index,
       ...(result.error ? { error: result.error } : {}),
     }));
-
     // Restore original request order, then re-index sequentially so there are no collisions.
     const merged: Array<Record<string, unknown>> = [
       ...remoteResults.map((entry, remotePosition) => ({
@@ -1208,6 +1261,7 @@ export class ToolRouterSession<
       ...remoteData,
       results: allResults,
     };
+
     if (
       localEntries.length > 0 &&
       (remoteErrorMessage ||
@@ -1217,6 +1271,7 @@ export class ToolRouterSession<
       mergedData.success_count = allResults.length - failedCount;
       mergedData.error_count = failedCount;
     }
+
     const remoteError =
       remoteErrorMessage ?? (typeof remoteResult?.error === 'string' ? remoteResult.error : null);
     // A failed execution can carry no error text, so success is read from each

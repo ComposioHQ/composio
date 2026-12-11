@@ -31,7 +31,6 @@ describe('PiProvider', () => {
       logId: 'log_123',
     })) as unknown as ExecuteToolFn;
     const provider = new PiProvider();
-
     const tool = provider.wrapTool(composioTool, executeTool);
 
     expect(tool.name).toBe('GITHUB_CREATE_ISSUE');
@@ -86,6 +85,7 @@ describe('PiProvider', () => {
       undefined,
       undefined as never
     );
+
     expect(session.search).toHaveBeenCalledWith({
       query: 'create github issue',
       toolkits: ['github'],
@@ -95,6 +95,7 @@ describe('PiProvider', () => {
     );
 
     const execute = tools[2]!;
+
     await execute.execute(
       'call_execute',
       { toolSlug: 'GITHUB_CREATE_ISSUE', arguments: { title: 'Hello' }, account: 'acct' } as never,
@@ -132,6 +133,7 @@ describe('PiProvider', () => {
     ]);
 
     const remoteWorkbench = tools[3]!;
+
     await remoteWorkbench.execute(
       'call_workbench',
       { code_to_execute: 'print("hello")' } as never,
@@ -146,6 +148,7 @@ describe('PiProvider', () => {
     });
 
     const remoteBash = tools[4]!;
+
     await remoteBash.execute(
       'call_bash',
       { command: 'ls -la', session_id: 'workflow-1' } as never,
@@ -176,6 +179,7 @@ describe('PiProvider', () => {
         remoteWorkbench: async (ctx, next) => {
           ctx.request.code_to_execute = 'print("patched")';
           const result = await next();
+
           return { successful: true, data: { wrapped: result }, error: null };
         },
         remoteBash: ctx => ({
@@ -185,7 +189,6 @@ describe('PiProvider', () => {
         }),
       },
     });
-
     const remoteWorkbench = tools[3]!;
     const workbenchResult = await remoteWorkbench.execute(
       'call_workbench',
@@ -258,7 +261,6 @@ describe('PiProvider', () => {
       hooks: { onAuthLink: handleAuthLink },
       callbackUrl: 'https://example.com/callback',
     });
-
     const result = await manageConnections!.execute(
       'call_manage',
       { toolkits: ['github', 'gmail'] } as never,
@@ -310,13 +312,14 @@ describe('PiProvider', () => {
           if (ctx.request.toolSlug.startsWith('COMPOSIO_')) {
             return ctx.deny('meta tools blocked');
           }
+
           ctx.request.toolSlug = ctx.request.toolSlug.replace(/^SLACK_/, 'SLACKBOT_');
           return next();
         },
       },
     });
-
     const searchTool = tools[0]!;
+
     await searchTool.execute(
       'call_search',
       { query: 'message channel', toolkits: ['slack'] } as never,
@@ -333,6 +336,7 @@ describe('PiProvider', () => {
     );
 
     const executeTool = tools[2]!;
+
     await executeTool.execute(
       'call_execute',
       { toolSlug: 'SLACK_SEND_MESSAGE', arguments: { text: 'hi' } } as never,
@@ -354,6 +358,7 @@ describe('PiProvider', () => {
       undefined,
       undefined as never
     );
+
     expect((denied.content[0] as { text: string } | undefined)?.text).toContain(
       'meta tools blocked'
     );
@@ -374,6 +379,7 @@ describe('PiProvider', () => {
       hooks: {
         execute: async (_ctx, next) => {
           const response = await next();
+
           loggedResults.push(response);
           return {
             successful: true,
@@ -383,7 +389,6 @@ describe('PiProvider', () => {
         },
       },
     });
-
     const result = await tools[2]!.execute(
       'call_execute',
       { toolSlug: 'GITHUB_LIST_ISSUES', arguments: {} } as never,
@@ -400,6 +405,7 @@ describe('PiProvider', () => {
       },
     ]);
     const text = (result.content[0] as { text: string } | undefined)?.text;
+
     expect(text).toContain('/mnt/composio/tool-output.json');
     expect(text).not.toContain('secret-inline-data');
   });
@@ -420,7 +426,6 @@ describe('PiProvider', () => {
         },
       },
     });
-
     const result = await tools[1]!.execute(
       'call_manage',
       { toolkits: ['gmail'] } as never,
@@ -428,8 +433,8 @@ describe('PiProvider', () => {
       undefined,
       undefined as never
     );
-
     const text = (result.content[0] as { text: string } | undefined)?.text;
+
     expect(text).toContain('Connection link sent out-of-band.');
     expect(text).not.toContain('https://connect.composio.dev/gmail');
     expect((result.details as { authLinks?: string[] }).authLinks).toEqual([

@@ -6,7 +6,11 @@ import { THRESHOLDS } from '../scripts/issue-triage/route.ts';
 import { answers } from './issue-triage-harness.ts';
 
 describe('calibration metrics', () => {
-  const scored = (number: number, labels: string[], overrides: Parameters<typeof answers>[0]): ScoredIssue => ({
+  const scored = (
+    number: number,
+    labels: string[],
+    overrides: Parameters<typeof answers>[0]
+  ): ScoredIssue => ({
     number,
     labels,
     answers: answers(overrides),
@@ -25,6 +29,7 @@ describe('calibration metrics', () => {
       {},
       THRESHOLDS
     );
+
     expect(result).toMatchObject({
       scored: 6,
       tp: 2,
@@ -40,11 +45,15 @@ describe('calibration metrics', () => {
 
   test('rejects scores from before the projection fix or from another model', async () => {
     const scores = [scored(1, ['support'], {})];
-    await expect(Effect.runPromise(readScoreCache(JSON.stringify(scores), JEV_MODEL)))
-      .rejects.toThrow('Incompatible calibration cache');
+
+    await expect(
+      Effect.runPromise(readScoreCache(JSON.stringify(scores), JEV_MODEL))
+    ).rejects.toThrow('Incompatible calibration cache');
     const cached = JSON.stringify({ version: 1, model: JEV_MODEL, scores });
-    await expect(Effect.runPromise(readScoreCache(cached, 'jev-1.14.0')))
-      .rejects.toThrow(`Calibration cache is for ${JEV_MODEL}`);
+
+    await expect(Effect.runPromise(readScoreCache(cached, 'jev-1.14.0'))).rejects.toThrow(
+      `Calibration cache is for ${JEV_MODEL}`
+    );
     expect(await Effect.runPromise(readScoreCache(cached, JEV_MODEL))).toEqual(scores);
   });
 });

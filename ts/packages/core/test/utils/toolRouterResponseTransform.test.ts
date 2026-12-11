@@ -52,7 +52,6 @@ describe('toolRouterResponseTransform', () => {
           message: 'UTC time',
         },
       };
-
       const result = transformSearchResponse(raw);
 
       expect(result.success).toBe(true);
@@ -124,8 +123,8 @@ describe('toolRouterResponseTransform', () => {
           message: 'UTC',
         },
       };
-
       const result = transformSearchResponse(raw);
+
       expect(result.toolSchemas.TOOL_X.schemaRef).toEqual({
         args: { toolSlugs: ['TOOL_X'] },
         message: 'Fetch schema',
@@ -166,9 +165,9 @@ describe('toolRouterResponseTransform', () => {
           message: 'UTC',
         },
       };
-
       const [instantAccount, notInstantAccount] =
         transformSearchResponse(raw).toolkitConnectionStatuses;
+
       expect(instantAccount.instantAccount).toEqual({ allowedToolSlugs: ['EXA_SEARCH'] });
       expect(notInstantAccount).not.toHaveProperty('instantAccount');
     });
@@ -197,8 +196,8 @@ describe('toolRouterResponseTransform', () => {
           message: 'UTC',
         },
       };
-
       const parsed = ToolRouterSessionSearchResponseSchema.parse(transformSearchResponse(raw));
+
       expect(parsed.toolkitConnectionStatuses[0].instantAccount).toEqual({
         allowedToolSlugs: ['EXA_SEARCH'],
         prices,
@@ -214,7 +213,6 @@ describe('toolRouterResponseTransform', () => {
         error: null,
         log_id: 'log_abc',
       };
-
       const result = transformExecuteResponse(raw, 'GMAIL_SEND_EMAIL');
 
       expect(result.data).toEqual({ tool_slug: 'GMAIL_SEND_EMAIL', id: 'msg_123' });
@@ -229,7 +227,6 @@ describe('toolRouterResponseTransform', () => {
         error: 'Connection not found',
         log_id: 'log_err',
       };
-
       const result = transformExecuteResponse(raw, 'GMAIL_SEND_EMAIL');
 
       expect(result.error).toBe('Connection not found');

@@ -1,6 +1,8 @@
-import * as path from 'node:path';
-
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, it } from 'bun:test';
+import { layer } from '@voila.dev/effect-bun-test';
+import { Effect, Layer, Path } from 'effect';
 
 import {
   checkCommandTests,
@@ -138,14 +140,20 @@ describe('command test layout', () => {
       'stale exemption: gone.cmd.ts is not a command under src/commands/; remove it from COMMAND_TEST_EXEMPTIONS.',
     ]);
   });
+});
 
-  it('holds for the current package tree', () => {
-    const packageRoot = path.resolve(import.meta.dirname, '../../..');
-    expect(
-      checkCommandTests({
-        ...collectCommandTests(packageRoot),
-        exemptions: COMMAND_TEST_EXEMPTIONS,
-      })
-    ).toEqual([]);
-  });
+layer(Layer.mergeAll(BunFileSystem.layer, BunPath.layer))('command test layout on disk', it => {
+  it.effect('holds for the current package tree', () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const packageRoot = path.resolve(import.meta.dirname, '../../..');
+
+      expect(
+        checkCommandTests({
+          ...(yield* collectCommandTests(packageRoot)),
+          exemptions: COMMAND_TEST_EXEMPTIONS,
+        })
+      ).toEqual([]);
+    })
+  );
 });

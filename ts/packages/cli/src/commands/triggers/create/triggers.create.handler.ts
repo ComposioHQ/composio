@@ -70,6 +70,7 @@ export const runTriggersCreate = ({
     }
 
     const parsedTriggerConfig = parseTriggerConfig(triggerConfig);
+
     if (Result.isFailure(parsedTriggerConfig)) {
       return yield* invalidTriggerConfig(parsedTriggerConfig.failure);
     }
@@ -79,7 +80,6 @@ export const runTriggersCreate = ({
     // names it on stderr.
     const acting = yield* devActingUserOption(project);
     const resolvedUserId = Option.map(acting, found => found.userId);
-
     const created = yield* ui
       .withSpinner(
         `Creating trigger "${triggerName.value}"...`,

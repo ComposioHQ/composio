@@ -1,25 +1,22 @@
-#!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Config, Console, Effect, FileSystem, Option, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
 import semver from 'semver';
-import { z } from 'zod';
+import { spawn } from '../../scripts/lib/command';
+import { ScriptError, attempt, fail } from '../../scripts/lib/errors';
+import { hostPath as path, isWindows } from '../../scripts/lib/platform';
+import { runCommand, runPromise } from '../../scripts/lib/runtime';
 import { resolveCorePeerRange } from './core-peer-range';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const repoRoot = path.resolve(import.meta.dirname, '../..');
 const providersDir = path.join(repoRoot, 'ts/packages/providers');
 const coreDir = path.join(repoRoot, 'ts/packages/core');
 const jsonSchemaToZodDir = path.join(repoRoot, 'ts/packages/json-schema-to-zod');
-const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const npmBin = isWindows ? 'npm.cmd' : 'npm';
+const pnpmBin = isWindows ? 'pnpm.cmd' : 'pnpm';
+const DEFAULT_PRERELEASE_VERSION = '1.0.0-beta.0';
 
 // Coordinated workspace peers are tested with the candidate core artifact.
-const PROVIDER_CONTRACTS: Record<
-  string,
-  { agentic: boolean; exportName: string }
-> = {
+const PROVIDER_CONTRACTS: Record<string, { agentic: boolean; exportName: string }> = {
   '@composio/anthropic': {
     agentic: false,
     exportName: 'AnthropicProvider',
@@ -78,17 +75,19 @@ const PROVIDER_CONTRACTS: Record<
   },
 };
 
-const StringRecordSchema = z.record(z.string(), z.string());
-const PackageManifestSchema = z
-  .object({
-    name: z.string().min(1),
-    version: z.string().min(1),
-    peerDependencies: StringRecordSchema.default({}),
-    dependencies: StringRecordSchema.default({}),
-  })
-  .passthrough();
+const StringRecordSchema = Schema.Record(Schema.String, Schema.String);
+// Unknown keys survive decoding: a repacked manifest is written back whole.
+const PackageManifestSchema = Schema.StructWithRest(
+  Schema.Struct({
+    name: Schema.NonEmptyString,
+    version: Schema.NonEmptyString,
+    peerDependencies: StringRecordSchema.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+    dependencies: StringRecordSchema.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)]
+);
 const JSON_SCHEMA_TO_ZOD = '@composio/json-schema-to-zod';
-const InstalledPackageManifestSchema = z.object({ version: z.string().min(1) }).passthrough();
+const InstalledPackageManifestSchema = Schema.Struct({ version: Schema.NonEmptyString });
 
 export type ProviderCompatibilityCase = {
   directory: string;
@@ -114,77 +113,82 @@ export type CompatibilityLane = {
   lifecycleScripts: 'run' | 'skip';
 };
 
-export type CliOptions = {
-  lanes: Set<'current' | 'minimum' | 'beta'>;
-  planOnly: boolean;
-};
+const decodeJson = <S extends Schema.Top>(filePath: string, schema: S, contents: string) =>
+  Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
+    Effect.mapError(
+      error =>
+        new ScriptError({
+          message: `Invalid JSON in ${path.relative(repoRoot, filePath)}: ${error.message}`,
+        })
+    )
+  );
 
-async function readJsonFile<T>(filePath: string, schema: z.ZodType<T>): Promise<T> {
-  const raw: unknown = JSON.parse(await readFile(filePath, 'utf8'));
-  const result = schema.safeParse(raw);
-  if (!result.success) {
-    throw new Error(
-      `Invalid JSON in ${path.relative(repoRoot, filePath)}: ${result.error.message}`
-    );
-  }
-  return result.data;
-}
+const readJsonFile = <S extends Schema.Top>(filePath: string, schema: S) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* decodeJson(filePath, schema, yield* fs.readFileString(filePath));
+  });
 
 function installedPeerManifestPath(providerDirectory: string, peerName: string): string {
   return path.join(providerDirectory, 'node_modules', ...peerName.split('/'), 'package.json');
 }
 
-async function readInstalledPeerVersion(
-  providerDirectory: string,
-  peerName: string
-): Promise<string> {
-  const manifestPath = installedPeerManifestPath(providerDirectory, peerName);
-  try {
-    const manifest = await readJsonFile(manifestPath, InstalledPackageManifestSchema);
-    return manifest.version;
-  } catch (error) {
-    throw new Error(
-      `Could not resolve installed peer ${peerName} for ${path.relative(repoRoot, providerDirectory)}. Run pnpm install first.`,
-      { cause: error }
-    );
-  }
-}
+const readInstalledPeerVersion = (providerDirectory: string, peerName: string) =>
+  readJsonFile(
+    installedPeerManifestPath(providerDirectory, peerName),
+    InstalledPackageManifestSchema
+  ).pipe(
+    Effect.map(manifest => manifest.version),
+    Effect.mapError(
+      () =>
+        new ScriptError({
+          message: `Could not resolve installed peer ${peerName} for ${path.relative(repoRoot, providerDirectory)}. Run pnpm install first.`,
+        })
+    )
+  );
 
-export async function discoverProviderCases(): Promise<ProviderCompatibilityCase[]> {
-  const entries = await readdir(providersDir, { withFileTypes: true });
-  const core = await readJsonFile(path.join(coreDir, 'package.json'), PackageManifestSchema);
+const discoverProviders = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const entries = yield* fs.readDirectoryEntries(providersDir);
+  const core = yield* readJsonFile(path.join(coreDir, 'package.json'), PackageManifestSchema);
   const providers: ProviderCompatibilityCase[] = [];
 
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (entry.type !== 'Directory') continue;
 
     const directory = path.join(providersDir, entry.name);
     const manifestPath = path.join(directory, 'package.json');
-    try {
-      await access(manifestPath);
-    } catch {
-      continue;
-    }
 
-    const manifest = await readJsonFile(manifestPath, PackageManifestSchema);
+    if (!(yield* fs.exists(manifestPath))) continue;
+
+    const manifest = yield* readJsonFile(manifestPath, PackageManifestSchema);
     const coreRange = manifest.peerDependencies['@composio/core'];
+
     if (!coreRange) {
-      throw new Error(`${manifest.name} must declare @composio/core as a peer dependency`);
+      return yield* fail(`${manifest.name} must declare @composio/core as a peer dependency`);
     }
 
-    const minimumCore = semver.minVersion(resolveCorePeerRange(coreRange, core.version));
+    const minimumCore = yield* attempt(() =>
+      semver.minVersion(resolveCorePeerRange(coreRange, core.version))
+    );
+
     if (!minimumCore) {
-      throw new Error(`${manifest.name} has an invalid @composio/core peer range: ${coreRange}`);
+      return yield* fail(`${manifest.name} has an invalid @composio/core peer range: ${coreRange}`);
     }
+
     const contract = PROVIDER_CONTRACTS[manifest.name];
+
     if (!contract) {
-      throw new Error(`${manifest.name} must define a packed consumer contract`);
+      return yield* fail(`${manifest.name} must define a packed consumer contract`);
     }
 
     const externalPeers: Record<string, string> = {};
+
     for (const peerName of Object.keys(manifest.peerDependencies).sort()) {
       if (peerName === '@composio/core') continue;
-      externalPeers[peerName] = await readInstalledPeerVersion(directory, peerName);
+
+      externalPeers[peerName] = yield* readInstalledPeerVersion(directory, peerName);
     }
 
     providers.push({
@@ -201,15 +205,18 @@ export async function discoverProviderCases(): Promise<ProviderCompatibilityCase
   }
 
   if (providers.length === 0) {
-    throw new Error('No provider packages were found');
+    return yield* fail('No provider packages were found');
   }
 
   return providers.sort((left, right) => left.name.localeCompare(right.name));
-}
+});
+
+export const discoverProviderCases = (): Promise<ProviderCompatibilityCase[]> =>
+  runPromise(discoverProviders);
 
 export function buildCompatibilityPlan(
   providers: ProviderCompatibilityCase[],
-  prereleaseVersion = process.env.COMPOSIO_CORE_PRERELEASE_VERSION || '1.0.0-beta.0'
+  prereleaseVersion = DEFAULT_PRERELEASE_VERSION
 ): CompatibilityLane[] {
   const providerNames = providers.map(provider => provider.name);
   const lanes: CompatibilityLane[] = [
@@ -242,382 +249,428 @@ export function buildCompatibilityPlan(
   return lanes;
 }
 
-export function parseCliOptions(args: string[]): CliOptions {
-  const lanes = new Set<'current' | 'minimum' | 'beta'>();
-  let planOnly = false;
+const LANE_CATEGORIES = ['current', 'minimum', 'beta'] as const;
 
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--') {
-      continue;
-    }
-    if (argument === '--plan') {
-      planOnly = true;
-      continue;
-    }
-    if (argument === '--lane') {
-      const lane = args[index + 1];
-      if (lane !== 'current' && lane !== 'minimum' && lane !== 'beta') {
-        throw new Error('--lane must be current, minimum, or beta');
-      }
-      lanes.add(lane);
-      index += 1;
-      continue;
-    }
-    throw new Error(`Unknown argument: ${argument}`);
-  }
+type LaneCategory = (typeof LANE_CATEGORIES)[number];
 
-  if (lanes.size === 0) {
-    lanes.add('current');
-    lanes.add('minimum');
-    lanes.add('beta');
-  }
+/** The lanes to run: every lane when none is named. */
+export const selectedLanes = (lanes: ReadonlyArray<LaneCategory>): Set<LaneCategory> =>
+  new Set(lanes.length > 0 ? lanes : LANE_CATEGORIES);
 
-  return { lanes, planOnly };
-}
-
-function laneCategory(lane: CompatibilityLane): 'current' | 'minimum' | 'beta' {
+function laneCategory(lane: CompatibilityLane): LaneCategory {
   if (lane.id === 'workspace-current') return 'current';
+
   if (lane.id === 'workspace-major-prerelease') return 'beta';
+
   return 'minimum';
 }
 
-function run(command: string, args: string[], cwd = repoRoot): string {
-  const result = spawnSync(command, args, {
+const run = (command: string, args: string[], cwd = repoRoot) =>
+  spawn(command, args, {
     cwd,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      FORCE_COLOR: '0',
-      NO_COLOR: '1',
-      npm_config_update_notifier: 'false',
-    },
-  });
+    env: { FORCE_COLOR: '0', NO_COLOR: '1', npm_config_update_notifier: 'false' },
+  }).pipe(
+    Effect.flatMap(result => {
+      if (result.exitCode === 0) return Effect.succeed(result.stdout.trim());
 
-  if (result.status !== 0) {
-    const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
-    const lines = output.split('\n');
-    const relevantOutput =
-      lines.length > 120
-        ? [
-            ...lines.slice(0, 40),
-            `... ${lines.length - 120} lines omitted ...`,
-            ...lines.slice(-80),
-          ].join('\n')
-        : output;
-    throw new Error(
-      [`Command failed: ${command} ${args.join(' ')}`, relevantOutput].filter(Boolean).join('\n')
-    );
-  }
+      const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
+      const lines = output.split('\n');
+      const relevantOutput =
+        lines.length > 120
+          ? [
+              ...lines.slice(0, 40),
+              `... ${lines.length - 120} lines omitted ...`,
+              ...lines.slice(-80),
+            ].join('\n')
+          : output;
 
-  return result.stdout.trim();
-}
+      return fail(
+        [`Command failed: ${command} ${args.join(' ')}`, relevantOutput].filter(Boolean).join('\n')
+      );
+    })
+  );
 
 function packageTarballName(packageName: string, version: string): string {
   return `${packageName.replace(/^@/, '').replaceAll('/', '-')}-${version}.tgz`;
 }
 
-async function packPackage(
+const packPackage = (
   packageDirectory: string,
   packageName: string,
   version: string,
   artifactDirectory: string
-): Promise<string> {
-  run(pnpmBin, [
-    '--dir',
-    packageDirectory,
-    'pack',
-    '--pack-destination',
-    artifactDirectory,
-    '--silent',
-  ]);
-  const tarballPath = path.join(artifactDirectory, packageTarballName(packageName, version));
-  await access(tarballPath);
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
 
-  const contents = run('tar', ['-tzf', tarballPath]);
-  for (const requiredPath of [
-    'package/package.json',
-    'package/dist/index.mjs',
-    'package/dist/index.d.mts',
-  ]) {
-    if (!contents.split('\n').includes(requiredPath)) {
-      throw new Error(`${packageName} tarball is missing ${requiredPath}`);
+    yield* run(pnpmBin, [
+      '--dir',
+      packageDirectory,
+      'pack',
+      '--pack-destination',
+      artifactDirectory,
+      '--silent',
+    ]);
+    const tarballPath = path.join(artifactDirectory, packageTarballName(packageName, version));
+
+    yield* fs.access(tarballPath);
+
+    const contents = yield* run('tar', ['-tzf', tarballPath]);
+
+    for (const requiredPath of [
+      'package/package.json',
+      'package/dist/index.mjs',
+      'package/dist/index.d.mts',
+    ]) {
+      if (!contents.split('\n').includes(requiredPath)) {
+        return yield* fail(`${packageName} tarball is missing ${requiredPath}`);
+      }
     }
-  }
 
-  return tarballPath;
-}
+    return tarballPath;
+  });
 
-async function packWorkspaceArtifacts(
+const packWorkspaceArtifacts = (
   providers: ProviderCompatibilityCase[],
   artifactDirectory: string,
   prereleaseVersion: string
-): Promise<Map<string, string>> {
-  const coreManifest = await readJsonFile(
-    path.join(coreDir, 'package.json'),
-    PackageManifestSchema
-  );
-  const jsonSchemaManifest = await readJsonFile(
-    path.join(jsonSchemaToZodDir, 'package.json'),
-    PackageManifestSchema
-  );
-  const tarballs = new Map<string, string>();
-
-  const jsonSchemaTarball = await packPackage(
-    jsonSchemaToZodDir,
-    jsonSchemaManifest.name,
-    jsonSchemaManifest.version,
-    artifactDirectory
-  );
-  const packedCore = await packPackage(
-    coreDir,
-    coreManifest.name,
-    coreManifest.version,
-    artifactDirectory
-  );
-  tarballs.set(
-    coreManifest.name,
-    await repackCoreTarball(packedCore, coreManifest.name, {
-      version: coreManifest.version,
-      jsonSchemaTarball,
-      artifactDirectory: path.join(artifactDirectory, 'core-workspace'),
-    })
-  );
-  tarballs.set(
-    `${coreManifest.name}@prerelease`,
-    await repackCoreTarball(packedCore, coreManifest.name, {
-      version: prereleaseVersion,
-      jsonSchemaTarball,
-      artifactDirectory: path.join(artifactDirectory, 'core-prerelease'),
-    })
-  );
-
-  for (const provider of providers) {
-    const packedProvider = await packPackage(
-      provider.directory,
-      provider.name,
-      provider.version,
-      artifactDirectory
-    );
-    const providerManifest = await readJsonFile(
-      path.join(provider.directory, 'package.json'),
+) =>
+  Effect.gen(function* () {
+    const coreManifest = yield* readJsonFile(
+      path.join(coreDir, 'package.json'),
       PackageManifestSchema
     );
-    // A provider that imports the helper directly needs the workspace build too: the
-    // registry copy of the same version may predate the entry point it imports.
+    const jsonSchemaManifest = yield* readJsonFile(
+      path.join(jsonSchemaToZodDir, 'package.json'),
+      PackageManifestSchema
+    );
+    const tarballs = new Map<string, string>();
+    const jsonSchemaTarball = yield* packPackage(
+      jsonSchemaToZodDir,
+      jsonSchemaManifest.name,
+      jsonSchemaManifest.version,
+      artifactDirectory
+    );
+    const packedCore = yield* packPackage(
+      coreDir,
+      coreManifest.name,
+      coreManifest.version,
+      artifactDirectory
+    );
+
     tarballs.set(
-      provider.name,
-      providerManifest.dependencies[JSON_SCHEMA_TO_ZOD]
-        ? await repackCoreTarball(packedProvider, provider.name, {
+      coreManifest.name,
+      yield* repack(packedCore, coreManifest.name, {
+        version: coreManifest.version,
+        jsonSchemaTarball,
+        artifactDirectory: path.join(artifactDirectory, 'core-workspace'),
+      })
+    );
+    tarballs.set(
+      `${coreManifest.name}@prerelease`,
+      yield* repack(packedCore, coreManifest.name, {
+        version: prereleaseVersion,
+        jsonSchemaTarball,
+        artifactDirectory: path.join(artifactDirectory, 'core-prerelease'),
+      })
+    );
+
+    for (const provider of providers) {
+      const packedProvider = yield* packPackage(
+        provider.directory,
+        provider.name,
+        provider.version,
+        artifactDirectory
+      );
+      const providerManifest = yield* readJsonFile(
+        path.join(provider.directory, 'package.json'),
+        PackageManifestSchema
+      );
+
+      // A provider that imports the helper directly needs the workspace build too: the
+      // registry copy of the same version may predate the entry point it imports.
+      tarballs.set(
+        provider.name,
+        providerManifest.dependencies[JSON_SCHEMA_TO_ZOD]
+          ? yield* repack(packedProvider, provider.name, {
+              version: provider.version,
+              jsonSchemaTarball,
+              artifactDirectory: path.join(
+                artifactDirectory,
+                `provider-${path.basename(provider.directory)}`
+              ),
+            })
+          : packedProvider
+      );
+
+      if (provider.coordinatedCore) {
+        tarballs.set(
+          `${provider.name}@prerelease`,
+          yield* repack(packedProvider, provider.name, {
             version: provider.version,
             jsonSchemaTarball,
+            corePeerRange: `^${prereleaseVersion}`,
             artifactDirectory: path.join(
               artifactDirectory,
-              `provider-${path.basename(provider.directory)}`
+              `provider-prerelease-${path.basename(provider.directory)}`
             ),
           })
-        : packedProvider
-    );
-    if (provider.coordinatedCore) {
-      tarballs.set(`${provider.name}@prerelease`, await repackCoreTarball(packedProvider, provider.name, {
-        version: provider.version,
-        jsonSchemaTarball,
-        corePeerRange: `^${prereleaseVersion}`,
-        artifactDirectory: path.join(artifactDirectory, `provider-prerelease-${path.basename(provider.directory)}`),
-      }));
+        );
+      }
     }
-  }
 
-  return tarballs;
-}
+    return tarballs;
+  });
 
-export async function repackCoreTarball(
+type RepackOptions = {
+  version: string;
+  jsonSchemaTarball: string;
+  artifactDirectory: string;
+  corePeerRange?: string;
+};
+
+const repack = (tarballPath: string, packageName: string, options: RepackOptions) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    // Consumers install core and providers only, so the unpublished workspace helper must reach
+    // them through core's own dependency declaration. A release gate also cannot depend on a
+    // prerelease that has not been published yet, so the same repack re-versions the exact
+    // workspace tarball for the prerelease peer lane.
+    const stagingDirectory = path.join(options.artifactDirectory, 'staging');
+
+    yield* fs.makeDirectory(stagingDirectory, { recursive: true });
+    yield* run('tar', ['-xzf', tarballPath, '-C', stagingDirectory]);
+
+    const manifestPath = path.join(stagingDirectory, 'package/package.json');
+    const manifest = yield* readJsonFile(manifestPath, PackageManifestSchema);
+
+    if (!manifest.dependencies[JSON_SCHEMA_TO_ZOD]) {
+      return yield* fail(
+        `${packageName} packed manifest must declare ${JSON_SCHEMA_TO_ZOD} as a dependency`
+      );
+    }
+
+    const peerDependencies =
+      options.corePeerRange === undefined
+        ? manifest.peerDependencies
+        : { ...manifest.peerDependencies, '@composio/core': options.corePeerRange };
+
+    yield* fs.writeFileString(
+      manifestPath,
+      `${JSON.stringify(
+        {
+          ...manifest,
+          version: options.version,
+          peerDependencies,
+          dependencies: {
+            ...manifest.dependencies,
+            [JSON_SCHEMA_TO_ZOD]: `file:${options.jsonSchemaTarball}`,
+          },
+        },
+        null,
+        2
+      )}\n`
+    );
+
+    const repackedTarball = path.join(
+      options.artifactDirectory,
+      packageTarballName(packageName, options.version)
+    );
+
+    yield* run('tar', ['-czf', repackedTarball, '-C', stagingDirectory, 'package']);
+    return repackedTarball;
+  });
+
+export const repackCoreTarball = (
   tarballPath: string,
   packageName: string,
-  options: { version: string; jsonSchemaTarball: string; artifactDirectory: string; corePeerRange?: string }
-): Promise<string> {
-  // Consumers install core and providers only, so the unpublished workspace helper must reach
-  // them through core's own dependency declaration. A release gate also cannot depend on a
-  // prerelease that has not been published yet, so the same repack re-versions the exact
-  // workspace tarball for the prerelease peer lane.
-  const stagingDirectory = path.join(options.artifactDirectory, 'staging');
-  await mkdir(stagingDirectory, { recursive: true });
-  run('tar', ['-xzf', tarballPath, '-C', stagingDirectory]);
-
-  const manifestPath = path.join(stagingDirectory, 'package/package.json');
-  const manifest = await readJsonFile(manifestPath, PackageManifestSchema);
-  if (!manifest.dependencies[JSON_SCHEMA_TO_ZOD]) {
-    throw new Error(
-      `${packageName} packed manifest must declare ${JSON_SCHEMA_TO_ZOD} as a dependency`
-    );
-  }
-  manifest.version = options.version;
-  manifest.dependencies[JSON_SCHEMA_TO_ZOD] = `file:${options.jsonSchemaTarball}`;
-  if (options.corePeerRange !== undefined) manifest.peerDependencies['@composio/core'] = options.corePeerRange;
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-  const repackedTarball = path.join(
-    options.artifactDirectory,
-    packageTarballName(packageName, options.version)
-  );
-  run('tar', ['-czf', repackedTarball, '-C', stagingDirectory, 'package']);
-  return repackedTarball;
-}
+  options: RepackOptions
+): Promise<string> => runPromise(repack(tarballPath, packageName, options));
 
 function mergeExternalPeers(providers: ProviderCompatibilityCase[]): Record<string, string> {
   const peers: Record<string, string> = {};
+
   for (const provider of providers) {
     for (const [peerName, version] of Object.entries(provider.externalPeers)) {
       const existingVersion = peers[peerName];
+
       if (existingVersion && existingVersion !== version) {
         throw new Error(
           `${peerName} resolves to both ${existingVersion} and ${version} across provider fixtures`
         );
       }
+
       peers[peerName] = version;
     }
   }
+
   return peers;
 }
 
-async function writeConsumerFixture(
+const writeConsumerFixture = (
   fixtureDirectory: string,
   lane: CompatibilityLane,
   providers: ProviderCompatibilityCase[],
   tarballs: Map<string, string>
-): Promise<void> {
-  const dependencies: Record<string, string> = {
-    ...mergeExternalPeers(providers),
-    typescript: (
-      await readJsonFile(
-        path.join(repoRoot, 'node_modules/typescript/package.json'),
-        InstalledPackageManifestSchema
-      )
-    ).version,
-  };
-
-  for (const provider of providers) {
-    const tarball = tarballs.get(lane.core.kind === 'workspace-prerelease' && provider.coordinatedCore ? `${provider.name}@prerelease` : provider.name);
-    if (!tarball) throw new Error(`Missing packed artifact for ${provider.name}`);
-    dependencies[provider.name] = `file:${tarball}`;
-  }
-
-  if (lane.core.kind !== 'registry') {
-    const coreTarball = tarballs.get(
-      lane.core.kind === 'workspace' ? '@composio/core' : '@composio/core@prerelease'
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const externalPeers = yield* attempt(() => mergeExternalPeers(providers));
+    const typescript = yield* readJsonFile(
+      path.join(repoRoot, 'node_modules/typescript/package.json'),
+      InstalledPackageManifestSchema
     );
-    if (!coreTarball) {
-      throw new Error('Missing packed core workspace artifact');
+    const dependencies = new Map(Object.entries(externalPeers)).set(
+      'typescript',
+      typescript.version
+    );
+
+    for (const provider of providers) {
+      const tarball = tarballs.get(
+        lane.core.kind === 'workspace-prerelease' && provider.coordinatedCore
+          ? `${provider.name}@prerelease`
+          : provider.name
+      );
+
+      if (!tarball) return yield* fail(`Missing packed artifact for ${provider.name}`);
+
+      dependencies.set(provider.name, `file:${tarball}`);
     }
-    dependencies['@composio/core'] = `file:${coreTarball}`;
-  } else {
-    dependencies['@composio/core'] = lane.core.specifier;
-  }
 
-  const imports = providers.map((provider, index) => ({
-    identifier: `provider${index}`,
-    name: provider.name,
-    exportName: provider.providerExportName,
-    agentic: provider.agentic,
-  }));
+    if (lane.core.kind !== 'registry') {
+      const coreTarball = tarballs.get(
+        lane.core.kind === 'workspace' ? '@composio/core' : '@composio/core@prerelease'
+      );
 
-  await writeFile(
-    path.join(fixtureDirectory, 'package.json'),
-    `${JSON.stringify({ private: true, type: 'module', dependencies }, null, 2)}\n`
-  );
-  await writeFile(
-    path.join(fixtureDirectory, 'index.ts'),
-    `import type { ExecuteToolFn, Tool } from '@composio/core';\n${imports
-      .map(item => `import { ${item.exportName} as ${item.identifier} } from '${item.name}';`)
-      .join(
-        '\n'
-      )}\nconst tool: Tool = { slug: 'COMPATIBILITY_CHECK', name: 'Compatibility check', description: 'Checks packed provider conversion', inputParameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] }, toolkit: { slug: 'compatibility', name: 'Compatibility' }, tags: [] };\nconst executeTool: ExecuteToolFn = async () => ({ data: {}, error: null, successful: true });\n${imports
-      .map(
-        item =>
-          `const ${item.identifier}Instance = new ${item.identifier}();\nconst ${item.identifier}Tool = ${item.identifier}Instance.wrapTool(tool${item.agentic ? ', executeTool' : ''});\nvoid ${item.identifier}Tool;`
-      )
-      .join('\n')}\n`
-  );
-  await writeFile(
-    path.join(fixtureDirectory, 'index.mjs'),
-    `const providerContracts = ${JSON.stringify(imports.map(item => [item.name, item.exportName, item.agentic]))};\nconst tool = { slug: 'COMPATIBILITY_CHECK', name: 'Compatibility check', description: 'Checks packed provider conversion', inputParameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] }, toolkit: { slug: 'compatibility', name: 'Compatibility' }, tags: [] };\nconst executeTool = async () => ({ data: {}, error: null, successful: true });\nfor (const [packageName, exportName, agentic] of providerContracts) {\n  const packageExports = await import(packageName);\n  const Provider = packageExports[exportName];\n  if (typeof Provider !== 'function') throw new Error(\`\${packageName} does not export \${exportName}\`);\n  const provider = new Provider();\n  const wrappedTool = provider.wrapTool(tool, ...(agentic ? [executeTool] : []));\n  if ((typeof wrappedTool !== 'object' || wrappedTool === null) && typeof wrappedTool !== 'function') throw new Error(\`\${packageName} did not wrap a minimal tool\`);\n}\nconst core = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./node_modules/@composio/core/package.json', import.meta.url), 'utf8'));\nconsole.log(\`${lane.id}: wrapped a tool with \${providerContracts.length} providers and @composio/core@\${core.version}\`);\n`
-  );
-  await writeFile(
-    path.join(fixtureDirectory, 'tsconfig.json'),
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          strict: true,
-          noEmit: true,
-          // This aggregate fixture owns Composio's package boundary. Provider-specific
-          // strict fixtures own upstream declaration compatibility so unrelated framework
-          // internals cannot make every provider's packaging result unreadable.
-          skipLibCheck: true,
-          target: 'ES2022',
-          module: 'NodeNext',
-          moduleResolution: 'NodeNext',
+      if (!coreTarball) {
+        return yield* fail('Missing packed core workspace artifact');
+      }
+
+      dependencies.set('@composio/core', `file:${coreTarball}`);
+    } else {
+      dependencies.set('@composio/core', lane.core.specifier);
+    }
+
+    const imports = providers.map((provider, index) => ({
+      identifier: `provider${index}`,
+      name: provider.name,
+      exportName: provider.providerExportName,
+      agentic: provider.agentic,
+    }));
+
+    yield* fs.writeFileString(
+      path.join(fixtureDirectory, 'package.json'),
+      `${JSON.stringify({ private: true, type: 'module', dependencies: Object.fromEntries(dependencies) }, null, 2)}\n`
+    );
+    yield* fs.writeFileString(
+      path.join(fixtureDirectory, 'index.ts'),
+      `import type { ExecuteToolFn, Tool } from '@composio/core';\n${imports
+        .map(item => `import { ${item.exportName} as ${item.identifier} } from '${item.name}';`)
+        .join(
+          '\n'
+        )}\nconst tool: Tool = { slug: 'COMPATIBILITY_CHECK', name: 'Compatibility check', description: 'Checks packed provider conversion', inputParameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] }, toolkit: { slug: 'compatibility', name: 'Compatibility' }, tags: [] };\nconst executeTool: ExecuteToolFn = async () => ({ data: {}, error: null, successful: true });\n${imports
+        .map(
+          item =>
+            `const ${item.identifier}Instance = new ${item.identifier}();\nconst ${item.identifier}Tool = ${item.identifier}Instance.wrapTool(tool${item.agentic ? ', executeTool' : ''});\nvoid ${item.identifier}Tool;`
+        )
+        .join('\n')}\n`
+    );
+    yield* fs.writeFileString(
+      path.join(fixtureDirectory, 'index.mjs'),
+      `const providerContracts = ${JSON.stringify(imports.map(item => [item.name, item.exportName, item.agentic]))};\nconst tool = { slug: 'COMPATIBILITY_CHECK', name: 'Compatibility check', description: 'Checks packed provider conversion', inputParameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] }, toolkit: { slug: 'compatibility', name: 'Compatibility' }, tags: [] };\nconst executeTool = async () => ({ data: {}, error: null, successful: true });\nfor (const [packageName, exportName, agentic] of providerContracts) {\n  const packageExports = await import(packageName);\n  const Provider = packageExports[exportName];\n  if (typeof Provider !== 'function') throw new Error(\`\${packageName} does not export \${exportName}\`);\n  const provider = new Provider();\n  const wrappedTool = provider.wrapTool(tool, ...(agentic ? [executeTool] : []));\n  if ((typeof wrappedTool !== 'object' || wrappedTool === null) && typeof wrappedTool !== 'function') throw new Error(\`\${packageName} did not wrap a minimal tool\`);\n}\nconst core = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./node_modules/@composio/core/package.json', import.meta.url), 'utf8'));\nconsole.log(\`${lane.id}: wrapped a tool with \${providerContracts.length} providers and @composio/core@\${core.version}\`);\n`
+    );
+    yield* fs.writeFileString(
+      path.join(fixtureDirectory, 'tsconfig.json'),
+      `${JSON.stringify(
+        {
+          compilerOptions: {
+            strict: true,
+            noEmit: true,
+            // This aggregate fixture owns Composio's package boundary. Provider-specific
+            // strict fixtures own upstream declaration compatibility so unrelated framework
+            // internals cannot make every provider's packaging result unreadable.
+            skipLibCheck: true,
+            target: 'ES2022',
+            module: 'NodeNext',
+            moduleResolution: 'NodeNext',
+          },
+          include: ['index.ts'],
         },
-        include: ['index.ts'],
-      },
-      null,
-      2
-    )}\n`
-  );
-}
+        null,
+        2
+      )}\n`
+    );
+  });
 
-async function runLane(
+const runLane = (
   lane: CompatibilityLane,
   allProviders: ProviderCompatibilityCase[],
   tarballs: Map<string, string>,
   runDirectory: string
-): Promise<void> {
-  const providers = lane.providerNames.map(name => {
-    const provider = allProviders.find(candidate => candidate.name === name);
-    if (!provider) throw new Error(`Unknown provider in compatibility plan: ${name}`);
-    return provider;
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const providers: ProviderCompatibilityCase[] = [];
+
+    for (const name of lane.providerNames) {
+      const provider = allProviders.find(candidate => candidate.name === name);
+
+      if (!provider) return yield* fail(`Unknown provider in compatibility plan: ${name}`);
+
+      providers.push(provider);
+    }
+
+    const fixtureDirectory = path.join(runDirectory, lane.id);
+
+    yield* fs.makeDirectory(fixtureDirectory, { recursive: true });
+    yield* writeConsumerFixture(fixtureDirectory, lane, providers, tarballs);
+
+    const installArgs = [
+      'install',
+      ...(lane.lifecycleScripts === 'skip' ? ['--ignore-scripts'] : []),
+      '--package-lock=false',
+      '--no-audit',
+      '--no-fund',
+    ];
+
+    yield* Console.log(
+      `${lane.id}: installing ${providers.length} packed provider package(s), lifecycle scripts: ${lane.lifecycleScripts}`
+    );
+    yield* run(npmBin, installArgs, fixtureDirectory);
+    yield* run(
+      path.join(fixtureDirectory, 'node_modules/.bin/tsc'),
+      ['--noEmit'],
+      fixtureDirectory
+    );
+    // The fixture is a Node consumer, so it runs under Node rather than the script's runtime.
+    const result = yield* run('node', ['index.mjs'], fixtureDirectory);
+
+    yield* Console.log(result);
   });
-  const fixtureDirectory = path.join(runDirectory, lane.id);
-  await mkdir(fixtureDirectory, { recursive: true });
-  await writeConsumerFixture(fixtureDirectory, lane, providers, tarballs);
 
-  const installArgs = [
-    'install',
-    ...(lane.lifecycleScripts === 'skip' ? ['--ignore-scripts'] : []),
-    '--package-lock=false',
-    '--no-audit',
-    '--no-fund',
-  ];
-  console.log(
-    `${lane.id}: installing ${providers.length} packed provider package(s), lifecycle scripts: ${lane.lifecycleScripts}`
-  );
-  run(npmBin, installArgs, fixtureDirectory);
-  run(path.join(fixtureDirectory, 'node_modules/.bin/tsc'), ['--noEmit'], fixtureDirectory);
-  const result = run(process.execPath, ['index.mjs'], fixtureDirectory);
-  console.log(result);
-}
-
-async function main(): Promise<void> {
-  const options = parseCliOptions(process.argv.slice(2));
-  const providers = await discoverProviderCases();
-  const plan = buildCompatibilityPlan(providers).filter(lane =>
+const main = Effect.fnUntraced(function* (options: {
+  readonly lanes: Set<LaneCategory>;
+  readonly planOnly: boolean;
+}) {
+  const providers = yield* discoverProviders;
+  const prereleaseVersion =
+    (yield* Config.String('COMPOSIO_CORE_PRERELEASE_VERSION').pipe(Config.withDefault(''))) ||
+    DEFAULT_PRERELEASE_VERSION;
+  const plan = buildCompatibilityPlan(providers, prereleaseVersion).filter(lane =>
     options.lanes.has(laneCategory(lane))
   );
-  const prereleaseLane = plan.find(lane => lane.core.kind === 'workspace-prerelease');
-  const prereleaseVersion =
-    prereleaseLane?.core.kind === 'workspace-prerelease'
-      ? prereleaseLane.core.version
-      : process.env.COMPOSIO_CORE_PRERELEASE_VERSION || '1.0.0-beta.0';
 
   if (options.planOnly) {
-    console.log(JSON.stringify({ providers, lanes: plan }, null, 2));
+    yield* Console.log(JSON.stringify({ providers, lanes: plan }, null, 2));
     return;
   }
 
   const deferredFloorCorrections = providers.filter(
     provider => provider.advertisedMinimumCoreVersion !== provider.verifiedMinimumCoreVersion
   );
+
   if (deferredFloorCorrections.length > 0) {
-    console.log(
+    yield* Console.log(
       `Using verified core floors without changing published 0.x ranges: ${deferredFloorCorrections
         .map(
           provider =>
@@ -627,40 +680,63 @@ async function main(): Promise<void> {
     );
   }
 
-  const runDirectory = await mkdtemp(path.join(tmpdir(), 'composio-provider-compatibility-'));
-  try {
-    const artifactDirectory = path.join(runDirectory, 'artifacts');
-    await mkdir(artifactDirectory, { recursive: true });
-    const tarballs = await packWorkspaceArtifacts(providers, artifactDirectory, prereleaseVersion);
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const runDirectory = yield* fs.makeTempDirectoryScoped({
+        prefix: 'composio-provider-compatibility-',
+      });
+      const artifactDirectory = path.join(runDirectory, 'artifacts');
 
-    console.log(
-      `Checking ${providers.length} providers across ${plan.length} compatibility lanes...`
-    );
-    const failures: string[] = [];
-    for (const lane of plan) {
-      try {
-        await runLane(lane, providers, tarballs, runDirectory);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(`${lane.id}: failed\n${message}`);
-        failures.push(lane.id);
-      }
-    }
-    if (failures.length > 0) {
-      throw new Error(
-        `Provider compatibility failed in ${failures.length} lane(s): ${failures.join(', ')}`
+      yield* fs.makeDirectory(artifactDirectory, { recursive: true });
+      const tarballs = yield* packWorkspaceArtifacts(
+        providers,
+        artifactDirectory,
+        prereleaseVersion
       );
-    }
-    console.log('Packed provider compatibility checks passed.');
-  } finally {
-    await rm(runDirectory, { recursive: true, force: true });
-  }
-}
 
-const entrypoint = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : '';
-if (import.meta.url === entrypoint) {
-  main().catch(error => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  });
-}
+      yield* Console.log(
+        `Checking ${providers.length} providers across ${plan.length} compatibility lanes...`
+      );
+      const failures: string[] = [];
+
+      for (const lane of plan) {
+        yield* runLane(lane, providers, tarballs, runDirectory).pipe(
+          Effect.catch(error =>
+            Effect.gen(function* () {
+              yield* Console.error(`${lane.id}: failed\n${error.message}`);
+              failures.push(lane.id);
+            })
+          )
+        );
+      }
+
+      if (failures.length > 0) {
+        return yield* fail(
+          `Provider compatibility failed in ${failures.length} lane(s): ${failures.join(', ')}`
+        );
+      }
+
+      yield* Console.log('Packed provider compatibility checks passed.');
+    })
+  );
+});
+
+const command = Command.make(
+  'check-provider-compatibility',
+  {
+    lanes: Flag.Literals('lane', LANE_CATEGORIES).pipe(
+      Flag.withDescription('Run only this lane. Repeat to run several; the default is every lane.'),
+      Flag.atLeast(0)
+    ),
+    planOnly: Flag.Boolean('plan').pipe(
+      Flag.withDescription('Print the providers and lanes as JSON without installing anything.'),
+      Flag.withDefault(false)
+    ),
+  },
+  ({ lanes, planOnly }) => main({ lanes: selectedLanes(lanes), planOnly })
+).pipe(
+  Command.withDescription('Install the packed providers against each supported core version.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

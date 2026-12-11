@@ -78,6 +78,7 @@ function propertySchema(
   depth = 0
 ): fc.Arbitrary<SchemaRecord> {
   if (depth >= 2) return leafKeywords;
+
   const nested = propertySchema(compositions, depth + 1);
   const branches = fc.array(nested, { minLength: 1, maxLength: 3 });
   const composition: Record<Composition, fc.Arbitrary<SchemaRecord>> = {
@@ -93,6 +94,7 @@ function propertySchema(
         ...(otherwise === null ? {} : { else: otherwise }),
       })),
   };
+
   return fc
     .tuple(
       leafKeywords,
@@ -113,9 +115,13 @@ const toolSchema = (property: SchemaRecord): SchemaRecord => ({
 /** Whether any node carries `keyword` (with `value`, when given). */
 const mentions = (node: unknown, keyword: string, value?: unknown): boolean => {
   if (Array.isArray(node)) return node.some(item => mentions(item, keyword, value));
+
   if (typeof node !== 'object' || node === null) return false;
+
   const record = node as SchemaRecord;
+
   if (keyword in record && (value === undefined || record[keyword] === value)) return true;
+
   return Object.values(record).some(child => mentions(child, keyword, value));
 };
 
@@ -143,6 +149,7 @@ const referenceGraph: fc.Arbitrary<Record<string, SchemaRecord>> = fc
         [keyword]: extra === null ? references : [...references, extra],
       }));
     const definition = fc.oneof({ arbitrary: leaf, weight: 1 }, { arbitrary: composed, weight: 4 });
+
     return fc
       .tuple(...names.map(() => definition))
       .map(definitions =>
@@ -154,18 +161,25 @@ function leastFixedPoint(definitions: Record<string, SchemaRecord>): Record<stri
   const accepted: Record<string, boolean> = Object.fromEntries(
     Object.keys(definitions).map(name => [name, false])
   );
+
   const holds = (node: SchemaRecord): boolean => {
     if (typeof node.$ref === 'string') return accepted[node.$ref.slice('#/$defs/'.length)];
+
     if (Array.isArray(node.anyOf)) return node.anyOf.some(holds);
+
     if (Array.isArray(node.allOf)) return node.allOf.every(holds);
+
     return node.type !== 'string';
   };
+
   for (let changed = true; changed;) {
     changed = false;
+
     for (const [name, definition] of Object.entries(definitions)) {
       if (!accepted[name] && holds(definition)) accepted[name] = changed = true;
     }
   }
+
   return accepted;
 }
 
@@ -174,7 +188,9 @@ describe('strict-mode null semantics', () => {
     fc.assert(
       fc.property(referenceGraph, definitions => {
         const names = Object.keys(definitions);
+
         const reference = (name: string) => ({ $ref: `#/$defs/${name}` });
+
         const source = {
           type: 'object',
           properties: Object.fromEntries(names.map(name => [name, reference(name)])),
@@ -182,12 +198,14 @@ describe('strict-mode null semantics', () => {
         };
         const expected = leastFixedPoint(definitions);
         const input = Object.fromEntries(names.map(name => [name, null]));
+
         expect(omitNullToolArguments(input, source)).toEqual(
           Object.fromEntries(names.filter(name => expected[name]).map(name => [name, null]))
         );
 
         // `allOf` makes the tool unsupported, but its properties are still widened.
         const properties = toStrictJsonSchema(source).schema.properties as SchemaRecord;
+
         for (const name of names) {
           expect(properties[name]).toEqual(
             expected[name] ? reference(name) : { anyOf: [reference(name), { type: 'null' }] }
@@ -204,6 +222,7 @@ describe('strict-mode null semantics', () => {
         const source = toolSchema(property);
         const snapshot = structuredClone(source);
         const result = toStrictJsonSchema(source);
+
         expect(source).toEqual(snapshot);
         fc.pre(result.unsupported.length === 0);
 
@@ -212,18 +231,21 @@ describe('strict-mode null semantics', () => {
 
         expect(strict({ value: null })).toBe(true);
         const sent = omitNullToolArguments({ value: null }, result.source);
+
         expect(original(sent)).toBe(true);
         expect(sent).toEqual(original({ value: null }) ? { value: null } : {});
 
         if (!mentions(property, '$ref', TYPELESS_OBJECT_REF)) {
           for (const sample of SAMPLES) {
             const args = { value: sample };
+
             if (original(args)) expect(strict(args)).toBe(true);
             else if (!mentions(property, 'oneOf')) expect(strict(args)).toBe(false);
           }
         }
 
         const again = toStrictJsonSchema(result.schema);
+
         expect(again.schema).toEqual(result.schema);
         expect(again.changes).toEqual([]);
       }),
@@ -236,6 +258,7 @@ describe('strict-mode null semantics', () => {
       fc.property(propertySchema(ALL_COMPOSITIONS), property => {
         const source = toolSchema(property);
         const accepted = validatorFor(source)({ value: null });
+
         expect(omitNullToolArguments({ value: null }, source)).toEqual(
           accepted ? { value: null } : {}
         );

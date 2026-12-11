@@ -13,7 +13,6 @@ describe('AuthScheme', () => {
         access_token: 'test_token',
         token_type: 'Bearer',
       };
-
       const result = AuthScheme.OAuth2(params);
 
       expect(result).toEqual({
@@ -43,7 +42,6 @@ describe('AuthScheme', () => {
           scope: 'user_scope',
         },
       };
-
       const result = AuthScheme.OAuth2(params);
 
       expect(result).toEqual({
@@ -100,7 +98,6 @@ describe('AuthScheme', () => {
       const params = {
         oauth_token: 'test_token',
       };
-
       const result = AuthScheme.OAuth1(params);
 
       expect(result).toEqual({
@@ -122,7 +119,6 @@ describe('AuthScheme', () => {
         redirectUrl: 'http://example.com/callback',
         callback_url: 'http://example.com/callback',
       };
-
       const result = AuthScheme.OAuth1(params);
 
       expect(result).toEqual({
@@ -142,7 +138,6 @@ describe('AuthScheme', () => {
         oauth_token: 'test_token',
         oauth_token_secret: 'test_secret',
       };
-
       const result = AuthScheme.OAuth1(params);
 
       expect(result).toEqual({
@@ -182,7 +177,6 @@ describe('AuthScheme', () => {
       const params = {
         api_key: 'test_api_key',
       };
-
       const result = AuthScheme.APIKey(params);
 
       expect(result).toEqual({
@@ -204,7 +198,6 @@ describe('AuthScheme', () => {
         username: 'test_user',
         password: 'test_pass',
       };
-
       const result = AuthScheme.Basic(params);
 
       expect(result).toEqual({
@@ -226,7 +219,6 @@ describe('AuthScheme', () => {
       const params = {
         token: 'test_token',
       };
-
       const result = AuthScheme.BearerToken(params);
 
       expect(result).toEqual({
@@ -247,7 +239,6 @@ describe('AuthScheme', () => {
       const params = {
         credentials_json: '{"key": "value"}',
       };
-
       const result = AuthScheme.GoogleServiceAccount(params);
 
       expect(result).toEqual({
@@ -285,7 +276,6 @@ describe('AuthScheme', () => {
         username: 'test_user',
         password: 'test_pass',
       };
-
       const result = AuthScheme.BasicWithJWT(params);
 
       expect(result).toEqual({
@@ -324,7 +314,6 @@ describe('AuthScheme', () => {
         sessionId: 'test_session',
         devKey: 'test_key',
       };
-
       const result = AuthScheme.BillcomAuth(params);
 
       expect(result).toEqual({

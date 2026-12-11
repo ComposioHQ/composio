@@ -67,13 +67,16 @@ export function removeDiscriminators(obj: unknown): unknown {
   }
 
   const result: Record<string, unknown> = {};
+
   for (const [key, value] of Object.entries(obj)) {
     if (key === 'discriminator' && isOpenApiDiscriminator(value)) {
       // Skip OpenAPI discriminator objects (must have `propertyName` per spec)
       continue;
     }
+
     result[key] = removeDiscriminators(value);
   }
+
   return result;
 }
 

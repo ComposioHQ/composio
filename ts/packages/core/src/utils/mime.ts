@@ -19,16 +19,22 @@ export function getExtensionFromMimeType(mimeType: string): string {
   }
 
   const parts = cleanMimeType.split('/');
+
   if (parts.length !== 2) return 'bin';
+
   const subtype = parts[1];
+
   if (!subtype) return 'txt';
 
   // `application/atom+xml` -> `atom`, `application/vnd.api+json` -> `json`.
   const plusParts = subtype.split('+');
+
   if (plusParts.length > 1 && ['svg', 'atom', 'rss'].includes(plusParts[0])) {
     return plusParts[0];
   }
+
   const extension = plusParts[plusParts.length - 1];
+
   // The subtype comes from a server's Content-Type header and ends up in a file
   // name, so only a plausible extension is kept.
   return SAFE_EXTENSION.test(extension) ? extension : 'bin';
@@ -51,9 +57,12 @@ export { DEFAULT_MIME_TYPE, MIME_TYPES_BY_EXTENSION };
 export const getMimeTypeFromFileName = (fileName: string): string => {
   const baseName = fileName.split(/[\\/]/).pop() ?? '';
   const dot = baseName.lastIndexOf('.');
+
   // A leading dot is a hidden file's name (`.env`), not an extension.
   if (dot <= 0) return DEFAULT_MIME_TYPE;
+
   const extension = baseName.slice(dot + 1).toLowerCase();
+
   // An own property only: `report.constructor` must not reach Object.prototype.
   return Object.hasOwn(MIME_TYPES_BY_EXTENSION, extension)
     ? MIME_TYPES_BY_EXTENSION[extension]

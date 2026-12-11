@@ -43,10 +43,13 @@ describe('Session config verification', () => {
 
   test('surfaces cleanup errors and still tries the remaining Sessions', async () => {
     const attempted: string[] = [];
+
     await expect(
       cleanupVerificationSessions(['trs_failed', 'trs_ok'], async id => {
         attempted.push(id);
+
         if (id === 'trs_failed') throw new Error('Deletion failed');
+
         return { deleted: true };
       })
     ).rejects.toThrow('Could not delete session trs_failed');

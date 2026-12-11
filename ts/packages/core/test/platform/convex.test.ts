@@ -67,6 +67,7 @@ describe('package.json "convex" condition', () => {
     'maps $specifier to the Convex build between "node" and "default"',
     ({ specifier, convex }) => {
       const conditions = ImportConditionsSchema.parse(manifest.imports[specifier]);
+
       expect(Object.keys(conditions)).toEqual(CONDITION_ORDER);
       expect(conditions.convex).toBe(`./${convex}`);
     }
@@ -77,6 +78,7 @@ describe('package.json "convex" condition', () => {
     ({ specifier, convex }) => {
       const subpath = specifier.replace('@composio/core', '.');
       const conditions = ExportConditionsSchema.parse(manifest.exports[subpath]);
+
       expect(Object.keys(conditions)).toEqual(CONDITION_ORDER);
       expect(conditions.convex).toEqual({
         types: `./${convex.replace(/\.mjs$/, '.d.mts')}`,
@@ -129,19 +131,22 @@ const bundleBuiltPackage = async (options: {
       },
     ],
   });
-
   const resolved = new Map<string, Set<string>>();
   const unresolvedBuiltins = new Set<string>();
+
   for (const input of Object.values(result.metafile.inputs)) {
     for (const imported of input.imports) {
       if (imported.external) {
         unresolvedBuiltins.add(imported.path);
         continue;
       }
+
       const specifier = imported.original ?? imported.path;
+
       resolved.set(specifier, (resolved.get(specifier) ?? new Set()).add(imported.path));
     }
   }
+
   return { inputs: Object.keys(result.metafile.inputs), resolved, unresolvedBuiltins };
 };
 
@@ -167,6 +172,7 @@ describe('bundling the built package under Convex conditions', () => {
 
     it('bundles none of the node builds', () => {
       const nodeBuilds = TARGETS.map(target => target.node);
+
       expect(bundle.inputs.filter(input => nodeBuilds.includes(input))).toEqual([]);
     });
   });
@@ -186,6 +192,7 @@ describe('bundling the built package under Convex conditions', () => {
 
     it('bundles none of the Convex builds', () => {
       const convexBuilds = TARGETS.map(target => target.convex);
+
       expect(bundle.inputs.filter(input => convexBuilds.includes(input))).toEqual([]);
     });
   });
@@ -193,6 +200,7 @@ describe('bundling the built package under Convex conditions', () => {
 
 it('rejects file transfers in the default Convex runtime before fetching', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected fetch'));
+
   try {
     await expect(ssrfSafeFetchWhereSupported('https://example.com/file')).rejects.toMatchObject({
       code: 'TS-SDK::BLOCKED_INTERNAL_URL',

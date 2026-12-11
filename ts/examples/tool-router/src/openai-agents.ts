@@ -24,6 +24,7 @@ const rl = createInterface({ input: process.stdin, output: process.stdout });
 
 for (let input: string | AgentInputItem[] = await rl.question('You: '); input !== 'exit';) {
   const result = await run(agent, input);
+
   console.log(`Agent: ${result.finalOutput}\n`);
   input = [
     ...result.history,

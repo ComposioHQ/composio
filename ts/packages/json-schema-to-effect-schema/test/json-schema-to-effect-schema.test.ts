@@ -68,6 +68,7 @@ describe('jsonSchemaToEffectSchema', () => {
 
   it('honors the OpenAPI boolean exclusive bound in either supported dialect', () => {
     const schema = { type: 'number', minimum: 1, exclusiveMinimum: true } satisfies JsonSchema;
+
     const accepts = (input: unknown, draft?: '7' | '2020-12'): boolean =>
       Option.isSome(Schema.decodeUnknownOption(jsonSchemaToEffectSchema(schema, { draft }))(input));
 
@@ -113,6 +114,7 @@ describe('jsonSchemaToEffectSchema', () => {
         },
       },
     } satisfies JsonSchema;
+
     let captured: ReadonlyArray<JsonSchemaValidationIssue> = [];
     const effectSchema = jsonSchemaToEffectSchema(schema, {
       formatIssues: issues => {
@@ -120,7 +122,6 @@ describe('jsonSchemaToEffectSchema', () => {
         return issues.map(issue => issue.message);
       },
     });
-
     const result = Schema.decodeUnknownOption(effectSchema, { errors: 'all' })({
       email: 42,
       profile: { age: 'old', extra: true },
@@ -152,6 +153,7 @@ describe('shared cross-SDK object corpus', () => {
           )(instance.input);
 
           expect(Option.isSome(result)).toBe(expected);
+
           if (Option.isSome(result) && instance.effect && 'output' in instance.effect) {
             // Effect decoding is validation-only: a successful decode returns the
             // input value unchanged, with no default materialization.
@@ -170,9 +172,12 @@ describe('shared cross-SDK projection corpus', () => {
       const validate = Schema.decodeUnknownOption(jsonSchemaToEffectSchema(schema), {
         errors: 'all',
       });
+
       for (const instance of instances) {
         const result = validate(instance.input);
+
         expect(Option.isSome(result), JSON.stringify(instance.input)).toBe(instance.accepted);
+
         if (Option.isSome(result)) expect(result.value).toEqual(instance.input);
       }
     }
@@ -301,6 +306,7 @@ describe('input the interpreter cannot represent stays an input failure', () => 
   for (const [label, input] of unrepresentable) {
     it(`rejects ${label} without throwing`, () => {
       const schema = jsonSchemaToEffectSchema({ type: 'object' });
+
       expect(() => Schema.decodeUnknownOption(schema)(input)).not.toThrow();
       expect(Option.isSome(Schema.decodeUnknownOption(schema)(input))).toBe(false);
     });
@@ -310,9 +316,11 @@ describe('input the interpreter cannot represent stays an input failure', () => 
 it('uses the explicit draft for normalization and reference preflight', () => {
   const source = { type: 'array', prefixItems: [{ type: 'integer' }], items: false };
   const modern = Schema.decodeUnknownOption(jsonSchemaToEffectSchema(source, { draft: '2020-12' }));
+
   expect(Option.isSome(modern([1]))).toBe(true);
   expect(Option.isSome(modern(['bad']))).toBe(false);
   const legacy = Schema.decodeUnknownOption(jsonSchemaToEffectSchema(source, { draft: '7' }));
+
   expect(Option.isSome(legacy([1]))).toBe(false);
   expect(source).not.toHaveProperty('$schema');
   expect(() =>
@@ -322,6 +330,7 @@ it('uses the explicit draft for normalization and reference preflight', () => {
     )
   ).toThrow('Unresolved JSON Schema reference');
   const ref = { $ref: '#/$defs/N', maximum: 2, $defs: { N: { type: 'integer' } } };
+
   expect(Option.isSome(Schema.decodeUnknownOption(jsonSchemaToEffectSchema(ref))(3))).toBe(false);
   expect(
     Option.isSome(Schema.decodeUnknownOption(jsonSchemaToEffectSchema(ref, { draft: '7' }))(3))

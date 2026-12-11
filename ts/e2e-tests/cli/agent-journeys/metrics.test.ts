@@ -37,6 +37,7 @@ describe('pass@k and pass^k', () => {
 describe('wilson', () => {
   it('brackets the observed rate', () => {
     const interval = wilson(2, 3);
+
     expect(interval.low).toBeLessThan(2 / 3);
     expect(interval.high).toBeGreaterThan(2 / 3);
   });

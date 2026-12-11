@@ -47,6 +47,7 @@ const decodeConfigJson = Schema.decodeUnknownEffect(Schema.fromJsonString(JsonRe
 export const resolveCliConfigPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* setupCacheDir;
+
   return path.join(configDir, constants.CLI_CONFIG_FILE_NAME);
 });
 
@@ -96,6 +97,7 @@ const makeCliUserConfig = (initialize: boolean) =>
       if (!('enabled' in existingDeveloper) && 'developer_mode_enabled' in record) {
         existingDeveloper.enabled = record.developer_mode_enabled;
       }
+
       if (
         !('destructive_actions' in existingDeveloper) &&
         'developer_dangerous_commands_enabled' in record
@@ -113,6 +115,7 @@ const makeCliUserConfig = (initialize: boolean) =>
     const persist = (next: CliUserConfig) =>
       Effect.gen(function* () {
         const encoded = yield* cliUserConfigToJSON(next);
+
         yield* fs.writeFileString(jsonConfigPath, encoded);
         rawConfig = next;
       });
@@ -130,6 +133,7 @@ const makeCliUserConfig = (initialize: boolean) =>
     const load = Effect.gen(function* () {
       const configJson = yield* fs.readFileString(jsonConfigPath, 'utf8');
       const parsed = yield* decodeConfigJson(configJson);
+
       rawConfig = yield* cliUserConfigFromJSON(JSON.stringify(normalizeRawConfigJson(parsed)));
       return rawConfig;
     });
@@ -138,6 +142,7 @@ const makeCliUserConfig = (initialize: boolean) =>
 
     const isExperimentalFeatureEnabled = (feature: string) => {
       const configured = resolveConfig(rawConfig, channel).experimentalFeatures[feature];
+
       return configured ?? isExperimentalFeatureEnabledByDefault(feature, channel);
     };
 

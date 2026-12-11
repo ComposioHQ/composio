@@ -24,6 +24,7 @@ const TelemetryLive = Layer.provide(
 // The root commands these tests run are named after their families, except generic `whoami`.
 const contextFor = (args: ReadonlyArray<string>) => {
   const [name = 'whoami'] = args;
+
   return commandTelemetryContext(args, {
     path: [name],
     family: name === 'whoami' ? 'command' : (name as TelemetryFamily),
@@ -37,6 +38,7 @@ const report = (
   args: ReadonlyArray<string>
 ) => {
   const context = contextFor(args);
+
   switch (outcome) {
     case 'invoked':
       return telemetry.invoked(context);
@@ -65,6 +67,7 @@ describe('CommandLifecycleTelemetry', () => {
     ({ args, outcome, event }) =>
       Effect.gen(function* () {
         const telemetry = yield* CommandLifecycleTelemetry;
+
         yield* report(telemetry, outcome, args);
         expect(trackedEvents.map(tracked => tracked.name)).toEqual([event]);
       }).pipe(Effect.provide(TelemetryLive))
@@ -73,6 +76,7 @@ describe('CommandLifecycleTelemetry', () => {
   it.effect('[Given] a failure cause [Then] tracks the squashed error', () =>
     Effect.gen(function* () {
       const telemetry = yield* CommandLifecycleTelemetry;
+
       yield* telemetry.failed(
         contextFor(['run', 'script.ts']),
         Cause.fail(new ChildProcessExited({ code: 3 }))

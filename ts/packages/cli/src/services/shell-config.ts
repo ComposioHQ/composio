@@ -50,6 +50,7 @@ export const isUnsafePath = (p: string): boolean => UNSAFE_PATH_CHARS.test(p);
 /** The supported shell named by `$SHELL`'s basename, if any. */
 export const detectShellFromEnv = (path: Path.Path, shellEnv: string): Option.Option<Shell> => {
   const base = path.basename(shellEnv);
+
   return Arr.findFirst(SHELLS, shell => shell === base);
 };
 
@@ -59,12 +60,15 @@ export const detectShellFromEnv = (path: Path.Path, shellEnv: string): Option.Op
  */
 export const renderWithHome = (dir: string, homedir: string): string => {
   if (dir === homedir) return '$HOME';
+
   if (dir.startsWith(`${homedir}/`)) return `$HOME/${dir.slice(homedir.length + 1)}`;
+
   return dir;
 };
 
 export const pathBlockForShell = (shell: Shell, binDir: string, homedir: string): string => {
   const rendered = renderWithHome(binDir, homedir);
+
   return shell === 'fish'
     ? [MARKER, `set --export PATH "${rendered}" $PATH`].join('\n')
     : [MARKER, `export PATH="${rendered}:$PATH"`].join('\n');
@@ -111,14 +115,19 @@ export const resolveBashLoginFile = (
 ): Effect.Effect<BashLoginFile, PlatformError> =>
   Effect.gen(function* () {
     const bashProfile = path.join(homedir, '.bash_profile');
+
     if (yield* fs.exists(bashProfile)) {
       return { file: bashProfile, seedsProfilePassthrough: false };
     }
+
     const bashLogin = path.join(homedir, '.bash_login');
+
     if (yield* fs.exists(bashLogin)) {
       return { file: bashLogin, seedsProfilePassthrough: false };
     }
+
     const profileExists = yield* fs.exists(path.join(homedir, '.profile'));
+
     return { file: bashProfile, seedsProfilePassthrough: profileExists };
   });
 
@@ -142,6 +151,7 @@ export const pathFilesForShell = (
       // shadows .profile, so the block lands in both. The override also stays
       // a named value because the restart hint reports it separately.
       const bashrc = path.join(homedir, '.bashrc');
+
       return bashLoginFile ? [bashrc, bashLoginFile] : [bashrc];
     }
   }
@@ -187,6 +197,7 @@ export type ManagedPathBlockState =
  */
 const isManagedPathAssignment = (line: string): boolean => {
   const trimmed = line.trim();
+
   return (
     (trimmed.startsWith('export PATH="') && trimmed.endsWith(':$PATH"')) ||
     (trimmed.startsWith('set --export PATH "') && trimmed.endsWith('" $PATH'))
@@ -208,6 +219,7 @@ const isQuotedAssignment = (line: string, prefix: string): boolean =>
 
 const isLegacyInstallDirAssignment = (line: string): boolean => {
   const trimmed = line.trim();
+
   return (
     isQuotedAssignment(trimmed, LEGACY_POSIX_INSTALL_DIR_PREFIX) ||
     isQuotedAssignment(trimmed, LEGACY_FISH_INSTALL_DIR_PREFIX)
@@ -223,7 +235,9 @@ const isLegacyInstallDirAssignment = (line: string): boolean => {
  */
 const isLegacyManagedPair = (first: string, second: string): boolean => {
   if (!isLegacyInstallDirAssignment(first)) return false;
+
   const secondTrimmed = second.trim();
+
   return first.trim().startsWith(LEGACY_POSIX_INSTALL_DIR_PREFIX)
     ? secondTrimmed === 'export PATH="$COMPOSIO_INSTALL_DIR:$PATH"'
     : secondTrimmed === 'set --export PATH $COMPOSIO_INSTALL_DIR $PATH';
@@ -236,6 +250,7 @@ const isLegacyManagedPair = (first: string, second: string): boolean => {
  */
 export const appendManagedBlocks = (contents: string, blocks: readonly string[]): string => {
   const base = contents === '' || contents.endsWith('\n') ? contents : `${contents}\n`;
+
   return `${base}\n${blocks.join('\n\n')}\n`;
 };
 
@@ -266,9 +281,11 @@ export const reconcileManagedPathBlock = (
   const lines = contents.split('\n');
   const markerIndexes = lines.flatMap((line, index) => (line === MARKER ? [index] : []));
   const firstMarkerIndex = markerIndexes[0];
+
   if (firstMarkerIndex === undefined) return { state: 'absent' };
 
   const blockLines = pathBlock.split('\n');
+
   if (markerIndexes.length === 1 && lines[firstMarkerIndex + 1] === blockLines[1]) {
     return { state: 'current' };
   }
@@ -280,21 +297,26 @@ export const reconcileManagedPathBlock = (
   const managedLineIndexes = new Set<number>(
     markerIndexes.flatMap(markerIndex => {
       const assignment = lines[markerIndex + 1];
+
       if (assignment === undefined) return [markerIndex];
+
       if (isManagedPathAssignment(assignment)) return [markerIndex, markerIndex + 1];
+
       const legacyPathLine = lines[markerIndex + 2];
+
       if (legacyPathLine !== undefined && isLegacyManagedPair(assignment, legacyPathLine)) {
         return [markerIndex, markerIndex + 1, markerIndex + 2];
       }
+
       return [markerIndex];
     })
   );
-
   // Like the awk rewrite, kept content is a sequence of newline-terminated
   // lines: drop the split's trailing sentinel and re-terminate the last line.
   const keptLines = lines.filter((_, index) => !managedLineIndexes.has(index));
   const contentLines = keptLines[keptLines.length - 1] === '' ? keptLines.slice(0, -1) : keptLines;
   const kept = contentLines.length === 0 ? '' : contentLines.join('\n') + '\n';
+
   return { state: 'stale', reconciled: appendManagedBlocks(kept, [pathBlock]) };
 };
 

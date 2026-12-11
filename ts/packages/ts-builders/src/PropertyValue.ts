@@ -42,6 +42,7 @@ export class PropertyValue implements BasicBuilder {
     if (this.isOptional) {
       writer.write('?');
     }
+
     writer.write(': ').write(this.value);
   }
 }

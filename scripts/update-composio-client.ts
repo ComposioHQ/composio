@@ -1,8 +1,29 @@
-import { dirname, resolve } from 'node:path';
-import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { Data, Effect, FileSystem, Schema } from 'effect';
+import * as BunChildProcessSpawner from '@effect/platform-bun/BunChildProcessSpawner';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import {
+  Config,
+  Console,
+  Data,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+} from 'effect';
+import { Command } from 'effect/cli';
+import { FetchHttpClient, HttpClientRequest } from 'effect/http';
 import { compare, valid } from 'semver';
+import { spawn } from './lib/command';
+import { fetchText } from './lib/http';
+import { hostPath, which } from './lib/platform';
+import { requireSubcommand, runCommand } from './lib/runtime';
+
+// `prepare` and `applyArtifact` need only a FileSystem; path math uses the host's rules without
+// the Path service, and commands and registry requests bring their own services.
+const { dirname, resolve } = hostPath;
+const Spawner = BunChildProcessSpawner.layer.pipe(Layer.provide(BunPath.layer));
 
 export const branch = 'chore/update-composio-client';
 export const paths = [
@@ -67,8 +88,10 @@ export function validateEvent(name: string, payload: unknown) {
   if (name === 'repository_dispatch') {
     return decodeExact(dispatch)(decode(dispatchEvent)(payload).client_payload);
   }
+
   if (name !== 'schedule' && name !== 'workflow_dispatch')
     throw new Error(`Unsupported event: ${name}`);
+
   return undefined;
 }
 
@@ -78,15 +101,19 @@ export function commonStableVersion(npmData: unknown, pypiData: unknown): string
   const versions = Object.keys(npm.versions).filter(
     version => isStableVersion(version) && pypi.releases[version]?.some(file => !file.yanked)
   );
+
   versions.sort(compare);
   const latest = versions.at(-1);
+
   if (!latest) throw new Error('npm and PyPI have no common stable composio-client release');
+
   return latest;
 }
 
 export function verifyReleases(version: string, npmData: unknown, pypiData: unknown) {
   const npm = decode(npmRelease)(npmData);
   const pypi = decode(pypiRelease)(pypiData);
+
   if (
     npm.version !== version ||
     pypi.info.version !== version ||
@@ -103,13 +130,17 @@ const pythonPattern = /("composio-client==)([^"\s]+)(")/g;
 
 function onePin(content: string, pattern: RegExp, label: string): string {
   const matches = [...content.matchAll(pattern)];
+
   if (matches.length !== 1) throw new Error(`Expected exactly one ${label} pin`);
+
   return decode(stableVersion)(matches[0]?.[2]);
 }
 
 function required(files: Record<string, string>, path: string): string {
   const content = files[path];
+
   if (content === undefined) throw new Error(`Missing ${path}`);
+
   return content;
 }
 
@@ -118,6 +149,7 @@ export function catalogVersion(content: string) {
 }
 
 const pinPaths = ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const;
+
 function clientPins(files: Record<string, string>) {
   return [
     catalogVersion(required(files, 'pnpm-workspace.yaml')),
@@ -135,8 +167,10 @@ export function planUpdates(
   const target = decode(stableVersion)(targetInput);
   const current = clientPins(files);
   const pending = openPrFiles ? clientPins(openPrFiles) : [];
+
   if (current[1] !== current[2])
     throw new Error('Python client pins disagree; reconcile metadata first');
+
   if (
     [
       ...current,
@@ -146,12 +180,16 @@ export function planUpdates(
   ) {
     throw new Error(`Refusing to downgrade a current or pending client pin to ${target}`);
   }
+
   const changed: Record<string, string> = {};
+
   // A repeat dispatch or schedule must preserve commits on the open PR.
   if (openPrFiles && pending.every(version => version === target)) {
     return { changed, typescript: false, python: false };
   }
+
   const releases: string[] = [];
+
   if (current[0] !== target) {
     changed['pnpm-workspace.yaml'] = required(files, 'pnpm-workspace.yaml').replace(
       catalogPattern,
@@ -163,16 +201,20 @@ export function planUpdates(
     changed['.changeset/cli-composio-client-update.md'] =
       `---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to ${target} to include the latest API changes.\n`;
   }
+
   if (current[1] !== target) {
     releases.push("'@composio/python-sdk': patch");
+
     for (const path of ['python/pyproject.toml', 'python/setup.py']) {
       changed[path] = required(files, path).replace(pythonPattern, `$1${target}$3`);
     }
   }
+
   if (releases.length > 0) {
     changed['.changeset/composio-client-update.md'] =
       `---\n${releases.join('\n')}\n---\n\nUpdate the API client dependencies to ${target} to include the latest API changes.\n`;
   }
+
   return { changed, typescript: current[0] !== target, python: current[1] !== target };
 }
 
@@ -232,91 +274,50 @@ const directory = (path: string) =>
 
 const registryJson = (url: string) =>
   Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: signal =>
-        fetch(url, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
-          headers: { accept: 'application/json' },
-          redirect: 'error',
-        }),
-      catch: cause =>
-        new ClientUpdateRegistryError({ url, message: `Registry request failed: ${url}`, cause }),
-    });
-    if (!response.ok)
+    const response = yield* fetchText(
+      HttpClientRequest.get(url, { headers: { accept: 'application/json' } }),
+      Duration.seconds(60)
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new ClientUpdateRegistryError({ url, message: `Registry request failed: ${url}`, cause })
+      )
+    );
+
+    if (response.status < 200 || response.status > 299)
       return yield* Effect.fail(
         new ClientUpdateRegistryError({
           url,
           message: `Registry request failed: ${url} (${response.status})`,
         })
       );
-    return yield* Effect.tryPromise({
-      try: () => response.json(),
-      catch: cause =>
-        new ClientUpdateRegistryError({ url, message: `Invalid registry JSON: ${url}`, cause }),
-    });
-  });
+
+    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(
+      response.text
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new ClientUpdateRegistryError({ url, message: `Invalid registry JSON: ${url}`, cause })
+      )
+    );
+  }).pipe(Effect.provide(FetchHttpClient.layer));
 
 const processResult = (args: string[], cwd: string, capture = false) =>
-  Effect.acquireUseRelease(
-    Effect.try({
-      try: () =>
-        Bun.spawn(args, {
-          cwd,
-          stdout: capture ? 'pipe' : 'inherit',
-          stderr: capture ? 'ignore' : 'inherit',
-        }),
-      catch: cause =>
+  spawn(args[0] ?? '', args.slice(1), { cwd, output: capture ? 'pipe' : 'inherit' }).pipe(
+    Effect.provide(Spawner),
+    Effect.mapError(
+      cause =>
         new ClientUpdateCommandError({
           command: args,
           message: `Cannot start command: ${args.join(' ')}`,
           cause,
-        }),
-    }),
-    child =>
-      Effect.gen(function* () {
-        const [stdout, exitCode] = yield* Effect.all(
-          [
-            capture
-              ? Effect.tryPromise({
-                  try: () => new Response(child.stdout).text(),
-                  catch: cause =>
-                    new ClientUpdateCommandError({
-                      command: args,
-                      message: `Cannot read command output: ${args.join(' ')}`,
-                      cause,
-                    }),
-                })
-              : Effect.succeed(''),
-            Effect.tryPromise({
-              try: () => child.exited,
-              catch: cause =>
-                new ClientUpdateCommandError({
-                  command: args,
-                  message: `Cannot await command: ${args.join(' ')}`,
-                  cause,
-                }),
-            }),
-          ],
-          { concurrency: 'unbounded' }
-        );
-        return { stdout, exitCode };
-      }),
-    child =>
-      Effect.try({
-        try: () => {
-          if (child.exitCode === null) child.kill();
-        },
-        catch: cause =>
-          new ClientUpdateCommandError({
-            command: args,
-            message: 'Cannot stop interrupted command',
-            cause,
-          }),
-      }).pipe(Effect.ignore)
+        })
+    )
   );
 const command = (args: string[], cwd: string) =>
   Effect.gen(function* () {
     const result = yield* processResult(args, cwd);
+
     if (result.exitCode !== 0)
       return yield* Effect.fail(
         new ClientUpdateCommandError({
@@ -328,6 +329,7 @@ const command = (args: string[], cwd: string) =>
 const git = (args: string[], root: string, allowFailure = false) =>
   Effect.gen(function* () {
     const result = yield* processResult(['git', ...args], root, true);
+
     if (!allowFailure && result.exitCode !== 0)
       return yield* Effect.fail(
         new ClientUpdateCommandError({
@@ -335,11 +337,13 @@ const git = (args: string[], root: string, allowFailure = false) =>
           message: `Git command failed: ${args[0]}`,
         })
       );
+
     return result;
   });
 const output = (name: string, value: string) =>
   Effect.gen(function* () {
-    const path = process.env.GITHUB_OUTPUT;
+    const path = yield* Config.String('GITHUB_OUTPUT').pipe(Config.withDefault(''));
+
     if (path)
       yield* file('append workflow output', path, fs =>
         fs.writeFileString(path, `${name}=${value}\n`, { flag: 'a' })
@@ -369,6 +373,7 @@ export const prepare = (
     const setOutput = options.setOutput ?? output;
     const source = yield* checked(() => validateEvent(options.eventName, options.event));
     const artifactPath = resolve(root, '.artifacts/client-update/update.json');
+
     yield* file('remove stale artifact', artifactPath, fs =>
       fs.remove(artifactPath, { force: true })
     );
@@ -380,6 +385,7 @@ export const prepare = (
       { concurrency: 'unbounded' }
     );
     const version = yield* checked(() => commonStableVersion(npm, pypi));
+
     // A dispatch may race the registry CDN. Retry next hour rather than silently acknowledging an older release.
     if (source && compare(version, source.version) < 0)
       return yield* Effect.fail(
@@ -387,6 +393,7 @@ export const prepare = (
           message: `Dispatched ${source.version} is not yet available on both registries`,
         })
       );
+
     const [npmExact, pypiExact] = yield* Effect.all(
       [
         readRegistry(`https://registry.npmjs.org/@composio%2fclient/${version}`),
@@ -394,6 +401,7 @@ export const prepare = (
       ],
       { concurrency: 'unbounded' }
     );
+
     yield* checked(() => verifyReleases(version, npmExact, pypiExact));
     const files = Object.fromEntries(
       yield* Effect.all(
@@ -412,9 +420,12 @@ export const prepare = (
     );
     const existing =
       candidate.exitCode === 0 ? yield* checked(() => catalogVersion(candidate.stdout)) : undefined;
+
     let openPrFiles: Record<string, string> | undefined;
+
     if (options.openPrHead) {
       const head = yield* checked(() => decode(sha)(options.openPrHead));
+
       openPrFiles = Object.fromEntries(
         yield* Effect.forEach(pinPaths, path =>
           git(['show', `${head}:${path}`], root).pipe(
@@ -423,35 +434,42 @@ export const prepare = (
         )
       );
     }
+
     const plan = yield* checked(() => planUpdates(files, version, existing, openPrFiles));
     const changed = Object.keys(plan.changed).length > 0;
+
     yield* setOutput('changed', String(changed));
     yield* setOutput('version', version);
+
     if (!changed) {
-      yield* Effect.sync(() =>
-        console.log(`Client ${version} is already pinned on next or its open update PR`)
-      );
+      yield* Console.log(`Client ${version} is already pinned on next or its open update PR`);
       return;
     }
+
     for (const [path, content] of Object.entries(plan.changed)) {
       yield* directory(dirname(resolve(root, path)));
       yield* write(resolve(root, path), content);
     }
+
     if (plan.typescript) {
       yield* runCommand(
         ['pnpm', 'install', '--lockfile-only', '--ignore-scripts', '--no-frozen-lockfile'],
         root
       );
     }
+
     if (plan.python) {
-      const python = yield* checked(() => decode(Schema.NonEmptyString)(Bun.which('python')));
+      const python = yield* checked(() => decode(Schema.NonEmptyString)(which('python')));
+
       yield* runCommand(
         ['uv', 'lock', '--python', python, '--upgrade-package', 'composio-client'],
         root
       );
     }
+
     const diff = yield* git(['diff', '--name-only'], root);
     const diffPaths = diff.stdout.trim().split('\n').filter(Boolean);
+
     if (diffPaths.some(path => !paths.some(allowed => allowed === path))) {
       return yield* Effect.fail(
         new ClientUpdateValidationError({
@@ -459,6 +477,7 @@ export const prepare = (
         })
       );
     }
+
     const base = yield* git(['rev-parse', 'HEAD'], root);
     const baseSha = yield* checked(() => decode(sha)(base.stdout.trim()));
     const artifactFiles = yield* Effect.all(
@@ -476,68 +495,75 @@ export const prepare = (
         files: artifactFiles,
       })
     );
+
     yield* directory(resolve(root, '.artifacts/client-update'));
     yield* write(artifactPath, JSON.stringify(artifact));
-    yield* Effect.sync(() =>
-      console.log(`Prepared client ${version}; npm and PyPI exact distributions verified`)
-    );
+    yield* Console.log(`Prepared client ${version}; npm and PyPI exact distributions verified`);
   });
 
 export const applyArtifact = (root: string, data: unknown, baseSha: string) =>
   Effect.gen(function* () {
     const artifact = yield* checked(() => decodeArtifact(data));
+
     if (artifact.base_sha !== baseSha)
       return yield* Effect.fail(
         new ClientUpdateValidationError({
           message: 'next advanced after preparation; retry against its current revision',
         })
       );
+
     if (new Set(artifact.files.map(file => file.path)).size !== artifact.files.length)
       return yield* Effect.fail(
         new ClientUpdateValidationError({ message: 'Duplicate artifact path' })
       );
+
     for (const file of artifact.files) {
       yield* directory(dirname(resolve(root, file.path)));
       yield* write(resolve(root, file.path), file.content);
     }
+
     return artifact.version;
   });
 
-if (import.meta.main) {
-  const main = Effect.gen(function* () {
-    const root = process.cwd();
-    if (process.argv[2] === 'prepare') {
-      const eventText = process.env.GITHUB_EVENT_PATH
-        ? yield* read(process.env.GITHUB_EVENT_PATH)
-        : '{}';
-      yield* prepare(root, {
-        openPrHead: process.env.OPEN_CLIENT_UPDATE_HEAD,
-        eventName: process.env.GITHUB_EVENT_NAME ?? 'workflow_dispatch',
-        event: yield* checked(() => JSON.parse(eventText)),
-      });
-    } else if (process.argv[2] === 'apply') {
-      const head = yield* git(['rev-parse', 'HEAD'], root);
-      const artifactText = yield* read(resolve(root, '.artifacts/client-update/update.json'));
-      const version = yield* applyArtifact(
-        root,
-        yield* checked(() => JSON.parse(artifactText)),
-        head.stdout.trim()
-      );
-      yield* output('version', version);
-    } else
-      return yield* Effect.fail(
-        new ClientUpdateValidationError({
-          message: 'Usage: bun scripts/update-composio-client.ts prepare|apply',
-        })
-      );
-  });
-  BunRuntime.runMain(
-    main.pipe(
-      Effect.tapError(error => Effect.sync(() => console.error(error.message))),
-      Effect.provide(BunFileSystem.layer)
-    ),
-    {
-      disableErrorReporting: true,
-    }
-  );
-}
+const prepareCommand = Command.make('prepare', {}, () =>
+  Effect.gen(function* () {
+    const root = (yield* Path.Path).resolve('.');
+    const eventPath = yield* Config.String('GITHUB_EVENT_PATH').pipe(Config.withDefault(''));
+    const eventText = eventPath ? yield* read(eventPath) : '{}';
+
+    yield* prepare(root, {
+      openPrHead: yield* Config.String('OPEN_CLIENT_UPDATE_HEAD').pipe(
+        Config.option,
+        Config.map(Option.getOrUndefined)
+      ),
+      eventName: yield* Config.String('GITHUB_EVENT_NAME').pipe(
+        Config.withDefault('workflow_dispatch')
+      ),
+      event: yield* checked(() => JSON.parse(eventText)),
+    });
+  })
+).pipe(Command.withDescription('Plan the client update named by the workflow event.'));
+
+const applyCommand = Command.make('apply', {}, () =>
+  Effect.gen(function* () {
+    const root = (yield* Path.Path).resolve('.');
+    const head = yield* git(['rev-parse', 'HEAD'], root);
+    const artifactText = yield* read(resolve(root, '.artifacts/client-update/update.json'));
+    const version = yield* applyArtifact(
+      root,
+      yield* checked(() => JSON.parse(artifactText)),
+      head.stdout.trim()
+    );
+
+    yield* output('version', version);
+  })
+).pipe(Command.withDescription('Apply a prepared client update artifact to this checkout.'));
+
+const updateCommand = Command.make('update-composio-client', {}, () =>
+  requireSubcommand('update-composio-client')
+).pipe(
+  Command.withDescription('Update the pinned @composio/client and composio-client versions.'),
+  Command.withSubcommands([prepareCommand, applyCommand])
+);
+
+if (import.meta.main) runCommand(updateCommand, { annotate: false, print: 'message' });

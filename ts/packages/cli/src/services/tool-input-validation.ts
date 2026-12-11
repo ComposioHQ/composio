@@ -85,6 +85,7 @@ const resolveLatestAvailableVersion = (params: {
 
 const parseCachedToolDefinition = (parsed: Record<string, unknown>): CachedToolInputDefinition => {
   const envelope = decodeCachedToolInputDefinitionEnvelope(parsed);
+
   if (Option.isSome(envelope)) {
     return {
       version: typeof envelope.value.version === 'string' ? envelope.value.version : null,
@@ -115,7 +116,6 @@ export const getCachedToolInputDefinition = (slug: string) =>
     const path = yield* Path.Path;
     const cacheDir = yield* setupCacheDir;
     const schemaPath = toolDefinitionPath(path, cacheDir, slug);
-
     const raw = yield* fs
       .readFileString(schemaPath, 'utf8')
       .pipe(
@@ -123,12 +123,14 @@ export const getCachedToolInputDefinition = (slug: string) =>
           Predicate.isTagged(error.reason, 'NotFound') ? Effect.succeed(null) : Effect.fail(error)
         )
       );
+
     if (raw === null) {
       return null;
     }
 
     const parsed = yield* parseSchemaFile(raw, schemaPath);
     const cached = parseCachedToolDefinition(parsed);
+
     return {
       schemaPath,
       schema: cached.inputSchema,
@@ -169,6 +171,7 @@ export const invalidateToolInputDefinition = (slug: string) =>
     const path = yield* Path.Path;
     const cacheDir = yield* setupCacheDir;
     const schemaPath = toolDefinitionPath(path, cacheDir, slug);
+
     yield* fs
       .remove(schemaPath)
       .pipe(
@@ -196,6 +199,7 @@ const fetchLatestToolVersionOnce = memoizeInProcess({
         orgId: params?.orgId,
         projectId: params?.projectId,
       });
+
       yield* logToolDebug('latest_tool_version', {
         slug,
         orgId: params?.orgId,
@@ -216,9 +220,11 @@ const fetchResolvedLatestToolVersion = (input: {
   Effect.gen(function* () {
     const userContext = yield* ComposioUserContext;
     const apiKey = Option.getOrUndefined(userContext.data.apiKey);
+
     if (!apiKey) {
       return null;
     }
+
     return yield* fetchLatestToolVersionOnce({ ...input, apiKey });
   });
 
@@ -232,6 +238,7 @@ const fetchAndCacheToolInputDefinition = (
     const repo = yield* ComposioToolkitsRepository;
     const cacheDir = yield* setupCacheDir;
     const schemaPath = toolDefinitionPath(path, cacheDir, slug);
+
     yield* ensureToolDefinitionsDir(fs, path, cacheDir);
 
     const [tool, latestVersion] = yield* Effect.all(
@@ -243,6 +250,7 @@ const fetchAndCacheToolInputDefinition = (
       ],
       { concurrency: 2 }
     );
+
     yield* logToolDebug('tool_detail', {
       slug,
       tool,
@@ -254,6 +262,7 @@ const fetchAndCacheToolInputDefinition = (
         toolLatestVersion: selectLatestVersion(tool.available_versions),
         toolkitLatestVersion: null,
       });
+
     yield* logToolDebug('resolved_tool_version', {
       slug,
       resolvedVersion: version,
@@ -276,6 +285,7 @@ export const getOrFetchToolInputDefinition = (
 ) =>
   Effect.gen(function* () {
     const cached = yield* getCachedToolInputDefinition(slug);
+
     if (!cached) {
       return yield* fetchAndCacheToolInputDefinition(slug, params);
     }
@@ -312,6 +322,7 @@ const refreshAndFetchToolInputDefinitionIfVersionChanged = (
 ) =>
   Effect.gen(function* () {
     const latestVersion = yield* fetchResolvedLatestToolVersion({ slug, params });
+
     yield* logToolDebug('resolved_tool_version', {
       slug,
       mode: 'refresh',
@@ -358,6 +369,7 @@ export class ToolInputSchemaCompileError extends Data.TaggedError('ToolInputSche
 
 const getObjectSchemaProperties = (schema: Record<string, unknown>): ReadonlyArray<string> => {
   const objectSchema = decodeObjectSchemaWithProperties(schema);
+
   return Option.match(objectSchema, {
     onNone: () => [],
     onSome: ({ properties }) => Object.keys(properties),
@@ -373,14 +385,19 @@ const levenshteinDistance = (a: string, b: string): number => {
   const dp: Array<Array<number>> = Array.from({ length: m + 1 }, () =>
     Array.from({ length: n + 1 }, () => 0)
   );
+
   for (let i = 0; i <= m; i++) dp[i][0] = i;
+
   for (let j = 0; j <= n; j++) dp[0][j] = j;
+
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
     }
   }
+
   return dp[m][n];
 };
 
@@ -394,6 +411,7 @@ const findClosestSchemaKey = (
   allowedKeys: ReadonlyArray<string>
 ): string | undefined => {
   const normalizedUnknownKey = normalizeKey(unknownKey);
+
   if (!normalizedUnknownKey) {
     return undefined;
   }
@@ -416,8 +434,8 @@ const findClosestSchemaKey = (
 
     return best;
   }, undefined);
-
   const threshold = Math.max(3, Math.ceil(normalizedUnknownKey.length * 0.6));
+
   if (!closest || closest.score > threshold) {
     return undefined;
   }
@@ -430,15 +448,19 @@ const formatUnknownKeyIssue = (
   allowedKeys: ReadonlyArray<string>
 ): ReadonlyArray<string> => {
   const allowedList = allowedKeys.join(', ');
+
   return unknownKeys.map(key => {
     const suggestion = findClosestSchemaKey(key, allowedKeys);
     const lines = [`<root>: Unknown key "${key}".`];
+
     if (suggestion) {
       lines.push(`Use "${suggestion}" instead.`);
     }
+
     if (allowedList) {
       lines.push(`Allowed top-level keys: ${allowedList}`);
     }
+
     return lines.join(' ');
   });
 };
@@ -453,6 +475,7 @@ const formatSchemaIssues = (
     }
 
     const location = issue.path.length > 0 ? issue.path.join('.') : '<root>';
+
     return [`${location}: ${issue.message}`];
   });
 
@@ -476,7 +499,6 @@ export const validateToolInputArgumentsWithDefinition = (
     const { schemaPath, schema } = definition;
     const allowedKeys = getObjectSchemaProperties(schema);
     const normalizedSchema = normalizeFileUploadSchema(schema);
-
     const inputSchema = yield* Effect.try({
       try: () => compileToolInputSchema(normalizedSchema, allowedKeys),
       catch: error => new ToolInputSchemaCompileError({ toolSlug: slug, schemaPath, cause: error }),
@@ -487,6 +509,7 @@ export const validateToolInputArgumentsWithDefinition = (
         const issues = SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues.map(
           issue => issue.message
         );
+
         return new ToolInputValidationError({ toolSlug: slug, schemaPath, issues, cause: error });
       })
     );
@@ -501,6 +524,7 @@ export const validateToolInputArguments = (
 ) =>
   Effect.gen(function* () {
     const definition = yield* getOrFetchToolInputDefinition(slug, params);
+
     return yield* validateToolInputArgumentsWithDefinition(slug, args, definition);
   });
 

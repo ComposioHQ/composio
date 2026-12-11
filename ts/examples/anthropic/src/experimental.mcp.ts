@@ -9,6 +9,7 @@ const composio = new Composio({
 });
 
 const externalUserId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!externalUserId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }
@@ -47,11 +48,13 @@ const stream = anthropic.beta.messages.stream({
 });
 
 console.log('\n📬 Email Summary:');
+
 for await (const event of stream) {
   if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
     process.stdout.write(event.delta.text);
   }
 }
+
 process.stdout.write('\n');
 
 console.log('\n✅ Anthropic MCP Example completed successfully!');

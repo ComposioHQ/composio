@@ -81,6 +81,7 @@ describe('CLI: composio connections list', () => {
     it.effect('[Given] no filter [Then] prints connection JSON with aliases for duplicates', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list']);
 
@@ -120,6 +121,7 @@ describe('CLI: composio connections list', () => {
     it.effect('[Given] interactive stdout [Then] still prints the JSON payload', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list']);
 
@@ -153,6 +155,7 @@ describe('CLI: composio connections list', () => {
     it.effect('[Given] --toolkit github [Then] filters the JSON output', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list', '--toolkit', 'github']);
 
@@ -213,6 +216,7 @@ describe('CLI: composio connections list', () => {
     it.effect('[Given] mixed user scopes [Then] only consumer-project connections are listed', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list']);
 
@@ -256,6 +260,7 @@ describe('CLI: composio connections list pagination', () => {
                 })
           );
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['connections', 'list']).pipe(Effect.provide(stub.layer));
 
@@ -269,6 +274,7 @@ describe('CLI: composio connections list pagination', () => {
           const listings = stub.requests.filter(request =>
             request.path.startsWith('/api/v3.1/connected_accounts')
           );
+
           expect(listings).toHaveLength(2);
         })
     );
@@ -295,6 +301,7 @@ describe('CLI: composio connections list account identity', () => {
     it.effect('[Given] the only account of a toolkit has an alias [Then] prints id and alias', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list']);
 
@@ -355,6 +362,7 @@ describe('CLI: composio connections list account identity', () => {
           )
         );
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'list']).pipe(Effect.provide(stub.layer));
 
@@ -390,6 +398,7 @@ describe('CLI: composio connections list account identity', () => {
       () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'list']).pipe(Effect.flip);
 

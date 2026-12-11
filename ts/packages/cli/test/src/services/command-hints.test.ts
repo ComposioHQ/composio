@@ -40,6 +40,7 @@ describe('command-hints', () => {
 
   it('serializes the graph with nodes and links', () => {
     const graph = renderCommandHintGraph();
+
     expect(graph.nodes.length).toBeGreaterThan(0);
     expect(graph.nodes.find(node => node.id === 'root.execute')).toMatchObject({
       id: 'root.execute',

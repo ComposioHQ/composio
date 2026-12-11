@@ -89,6 +89,7 @@ const CREATE_PROJECT_API_KEY_PATH = /^\/api\/v3\/org\/project\/[^/]+\/api_keys\/
 const scopeOf = (base: MockRequestScope, options?: RequestOptions): MockRequestScope => {
   // The CLI only ever passes plain header records.
   const headers = (options?.headers ?? {}) as Record<string, string | null | undefined>;
+
   return {
     userApiKey: base.userApiKey,
     apiKey: base.apiKey,
@@ -111,9 +112,11 @@ export const mockAccountResources = (accountData: AccountTestData, base: MockReq
     params?: unknown
   ): MockRequestScope => {
     const scope = scopeOf(base, options);
+
     accountData.onRequest?.({ operation, scope, params, options });
     return scope;
   };
+
   const timestamps = {
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
@@ -162,6 +165,7 @@ export const mockAccountResources = (accountData: AccountTestData, base: MockReq
             ) => {
               record('org.consumer.project.resolve', options, params);
               const orgId = params['x-org-id'];
+
               return Effect.succeed({
                 project_id: 'consumer_project_id_test',
                 project_nano_id: 'consumer_project_test',
@@ -205,6 +209,7 @@ export const mockAccountResources = (accountData: AccountTestData, base: MockReq
       session: {
         retrieveInfo: (options?: RequestOptions) => {
           const scope = record('auth.session.retrieveInfo', options);
+
           return withTestData(accountData.sessionInfo, 'auth.session.retrieveInfo').pipe(
             // A test fails the call by throwing from its callback.
             Effect.flatMap(sessionInfo =>
@@ -221,6 +226,7 @@ export const mockAccountResources = (accountData: AccountTestData, base: MockReq
       if (!LATEST_TOOL_VERSION_PATH.test(path)) {
         return Effect.fail(new Error(`Unhandled GET path "${path}"`));
       }
+
       record('tools.getLatestVersion', options, { path });
       return withTestData(accountData.latestToolVersion, 'tools.getLatestVersion');
     },
@@ -228,6 +234,7 @@ export const mockAccountResources = (accountData: AccountTestData, base: MockReq
       if (!CREATE_PROJECT_API_KEY_PATH.test(path)) {
         return Effect.fail(new Error(`Unhandled POST path "${path}"`));
       }
+
       record('org.project.createApiKey', options, { path, body: options?.body });
       // An empty key counts as missing, as it always has.
       return withTestData(accountData.projectApiKey || undefined, 'org.project.createApiKey').pipe(

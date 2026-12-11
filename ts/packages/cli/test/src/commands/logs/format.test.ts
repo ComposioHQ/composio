@@ -81,6 +81,7 @@ const makeToolLogDetailed = (
 describe('formatTriggerLogsTable', () => {
   it('[Given] createdAt is epoch number [Then] it formats without crashing', () => {
     const output = formatTriggerLogsTable([makeTriggerLog(0)]);
+
     expect(output).toContain('1970-01-01T00:00:00.000Z');
     expect(output).toContain('ti_123');
     expect(output).toContain('NEW_GMAIL_MESSAGE');
@@ -88,6 +89,7 @@ describe('formatTriggerLogsTable', () => {
 
   it('[Given] createdAt is string [Then] it preserves previous behavior', () => {
     const output = formatTriggerLogsTable([makeTriggerLog('2026-02-24T12:34:56.000Z')]);
+
     expect(output).toContain('2026-02-24T12:34:56.000Z');
   });
 
@@ -109,6 +111,7 @@ describe('formatTriggerLogsTable', () => {
 describe('formatToolLogsTable', () => {
   it('[Given] createdAt is null [Then] it renders dash instead of epoch zero', () => {
     const output = formatToolLogsTable([makeToolLog(null)]);
+
     expect(output).toContain('tool_log_1');
     expect(output).not.toContain('1970-01-01T00:00:00.000Z');
   });
@@ -164,6 +167,7 @@ describe('formatToolLogInfo', () => {
   it('[Given] nullable app/connection/steps [Then] it renders fallback values', () => {
     const output = formatToolLogInfo(makeToolLogDetailed());
     const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+
     expect(plain).toContain('toolkit: -');
     expect(plain).toContain('Connection ID: -');
     expect(plain).toContain('Entity: -');
@@ -173,6 +177,7 @@ describe('formatToolLogInfo', () => {
   it('[Given] null start/end time [Then] it renders dashes for timestamps', () => {
     const output = formatToolLogInfo(makeToolLogDetailed({ startTime: null, endTime: null }));
     const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+
     expect(plain).toContain('Start Time: -');
     expect(plain).toContain('End Time: -');
     expect(plain).not.toContain('1970-01-01T00:00:00.000Z');
@@ -180,6 +185,7 @@ describe('formatToolLogInfo', () => {
 
   it('[Given] no recorded duration [Then] it renders a dash', () => {
     const plain = stripAnsi(formatToolLogInfo(makeToolLogDetailed({ metrics: {} })));
+
     expect(plain).toContain('Total Duration: -');
   });
 });
@@ -217,6 +223,7 @@ describe('formatTriggerLogInfo', () => {
   it('[Given] missing fields [Then] it renders fallback dashes', () => {
     const output = formatTriggerLogInfo(decodeTriggerLogRecord({}));
     const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+
     expect(plain).toContain('logId: -');
     expect(plain).toContain('triggerId: -');
     expect(plain).toContain('triggerNanoId: -');

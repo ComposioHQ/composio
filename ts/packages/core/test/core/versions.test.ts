@@ -56,6 +56,7 @@ describe('Version Management', () => {
 
     it('should handle process.env being undefined gracefully', () => {
       const originalProcess = process;
+
       // @ts-expect-error: Intentionally testing edge case
       global.process = undefined;
 
@@ -94,11 +95,13 @@ describe('Version Management', () => {
     describe('when user provides string version (global version)', () => {
       it('should return the string version as-is when user provides "latest"', () => {
         const result = getToolkitVersionsFromEnv('latest');
+
         expect(result).toBe('latest');
       });
 
       it('should return the string version as-is when user provides specific version', () => {
         const result = getToolkitVersionsFromEnv('20250902_00' as unknown);
+
         expect(result).toBe('20250902_00');
       });
 
@@ -107,6 +110,7 @@ describe('Version Management', () => {
         process.env.COMPOSIO_TOOLKIT_VERSION_SLACK = 'latest';
 
         const result = getToolkitVersionsFromEnv('20250902_00' as unknown);
+
         expect(result).toBe('20250902_00');
       });
     });
@@ -118,7 +122,6 @@ describe('Version Management', () => {
           Slack: 'latest',
           gmail: '20250901_01',
         };
-
         const result = getToolkitVersionsFromEnv(userVersions) as ToolkitVersions;
 
         expect(result).toEqual({
@@ -136,7 +139,6 @@ describe('Version Management', () => {
           slack: '20250902_00',
           gmail: 'latest',
         };
-
         const result = getToolkitVersionsFromEnv(userVersions) as ToolkitVersions;
 
         expect(result).toEqual({
@@ -156,7 +158,6 @@ describe('Version Management', () => {
           slack: 'latest', // should override env
           gmail: '20250902_01', // new toolkit
         };
-
         const result = getToolkitVersionsFromEnv(userVersions) as ToolkitVersions;
 
         expect(result).toEqual({
@@ -194,11 +195,13 @@ describe('Version Management', () => {
 
       it('should return "latest" when no environment variables or user versions exist', () => {
         const result = getToolkitVersionsFromEnv();
+
         expect(result).toBe('latest');
       });
 
       it('should return "latest" when empty object is provided and no env vars exist', () => {
         const result = getToolkitVersionsFromEnv({});
+
         expect(result).toBe('latest');
       });
 
@@ -273,13 +276,14 @@ describe('Version Management', () => {
           github: '20250902_00',
           slack: 'latest',
         };
-
         const result = getToolkitVersion('notion', toolkitVersions);
+
         expect(result).toBe('latest');
       });
 
       it('should handle empty object mapping', () => {
         const result = getToolkitVersion('github', {});
+
         expect(result).toBe('latest');
       });
 
@@ -300,11 +304,13 @@ describe('Version Management', () => {
     describe('when toolkitVersions is undefined or null', () => {
       it('should return "latest" when toolkitVersions is undefined', () => {
         const result = getToolkitVersion('github', undefined);
+
         expect(result).toBe('latest');
       });
 
       it('should return "latest" when toolkitVersions is null', () => {
         const result = getToolkitVersion('github', null as unknown);
+
         expect(result).toBe('latest');
       });
     });
@@ -355,7 +361,6 @@ describe('Version Management', () => {
         GMAIL: '20250902_00', // will be normalized to lowercase
         notion: 'latest',
       };
-
       // Get toolkit versions configuration
       const toolkitVersions = getToolkitVersionsFromEnv(userVersions) as ToolkitVersions;
 
@@ -403,7 +408,6 @@ describe('Version Management', () => {
         gmail: 'user_gmail_version', // new toolkit
         // slack not specified, should use env
       };
-
       const toolkitVersions = getToolkitVersionsFromEnv(userVersions) as ToolkitVersions;
 
       expect(getToolkitVersion('github', toolkitVersions)).toBe('user_version'); // user wins

@@ -25,7 +25,6 @@ describe('createToolkitIndex', () => {
         slug: 'slack',
       },
     ]);
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools: [] },
@@ -57,14 +56,11 @@ describe('createToolkitIndex', () => {
         slug: 'slack',
       },
     ]);
-
     const GMAIL_NEW_GMAIL_MESSAGE = TRIGGER_TYPES_GMAIL.find(
       triggerType => triggerType.slug === 'GMAIL_NEW_GMAIL_MESSAGE'
     )!;
-
     const tools = ['GMAIL_CREATE_EMAIL_DRAFT', 'GMAIL_DELETE_MESSAGE', 'GMAIL_FETCH_EMAILS'];
     const triggerTypes = [GMAIL_NEW_GMAIL_MESSAGE];
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools },

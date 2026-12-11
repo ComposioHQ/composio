@@ -1,25 +1,7 @@
 name: SDK release checks
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - '.changeset/**'
-      - 'python/**'
-      - 'ts/packages/**'
-      - 'ts/scripts/validate-changesets.*'
-      - 'ts/scripts/check-provider-compatibility.ts'
-      - 'scripts/sdk-release/**'
-      - 'scripts/lib/**'
-      - 'test/sdk-release-*'
-      - 'tsconfig.sdk-release.json'
-      - 'docs/scripts/generate-sdk-release-notes.ts'
-      - '.github/workflows/sdk.release*.yml'
-      - '.github/workflows/docs-sdk-reference-drift.yml'
-      - '.github/ISSUE_TEMPLATE/sdk-release.yml'
-      - '.github/actions/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
+  workflow_call:
 
 permissions:
   contents: read
@@ -44,7 +26,7 @@ jobs:
       - name: Install the docs dependencies release preparation imports
         working-directory: docs
         run: bun install --frozen-lockfile --ignore-scripts
-      - run: pnpm run typecheck:sdk-release
+      - run: pnpm run typecheck:scripts
       - run: pnpm exec oxlint scripts/sdk-release test/sdk-release-*.ts
       - run: pnpm run test:sdk-release
 
@@ -69,6 +51,7 @@ jobs:
           -ignore 'unexpected key "queue" for "concurrency" section'
           .github/workflows/sdk.release*.yml
           .github/workflows/docs-sdk-reference-drift.yml
+          .github/workflows/ci.yml
       - name: zizmor
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,3 +59,4 @@ jobs:
           uvx zizmor==1.31.1 --min-severity medium --format github
           .github/workflows/sdk.release*.yml
           .github/workflows/docs-sdk-reference-drift.yml
+          .github/workflows/ci.yml

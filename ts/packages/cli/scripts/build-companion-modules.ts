@@ -10,45 +10,31 @@
  * Usage: `bun scripts/build-companion-modules.ts <OUTPUT_DIR>`
  */
 
-import process from 'node:process';
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, References } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { buildCompanionModules, teardown } from './_shared';
-import { BinaryBuildError } from './build-error';
+import { Console, Effect } from 'effect';
+import { Argument, Command } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { scriptLogging } from './_logging';
+import { buildCompanionModules } from './_shared';
 
-export function buildCompanionModulesCommand() {
-  return Effect.gen(function* () {
-    const outputDir = process.argv[2];
-
-    if (!outputDir) {
-      return yield* new BinaryBuildError({
-        message: 'Missing <OUTPUT_DIR> argument',
-        exitCode: 1,
-      });
-    }
-
+export const buildCompanionModulesCommand = (outputDir: string) =>
+  Effect.gen(function* () {
     yield* buildCompanionModules(outputDir);
 
     yield* Console.log(`Companion modules built in ${outputDir}`);
   });
-}
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
+const command = Command.make(
+  'build-companion-modules',
+  {
+    outputDir: Argument.String('OUTPUT_DIR').pipe(
+      Argument.withDescription('Where to write the companion modules.')
+    ),
+  },
+  ({ outputDir }) => buildCompanionModulesCommand(outputDir).pipe(Effect.provide(scriptLogging()))
+).pipe(
+  Command.withDescription(
+    'Build the `composio run` companion modules next to an already-compiled binary.'
+  )
+);
 
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  buildCompanionModulesCommand().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunServices.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

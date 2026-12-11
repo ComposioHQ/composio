@@ -101,6 +101,7 @@ export interface ControllerOptions {
 export function fakeController(options: ControllerOptions = {}) {
   const writes: { method: string; path: string; body: unknown }[] = [];
   const merged = !options.closedUnmerged;
+
   /** A pull as list endpoints return it: GitHub sends `merged` only on the detail endpoint. */
   const listedPull = () => ({
     number: 9,
@@ -110,7 +111,9 @@ export function fakeController(options: ControllerOptions = {}) {
     head: { sha: head, ref: 'sdk-release/batch-8', repo: { full_name: 'ComposioHQ/composio' } },
     base: { ref: 'next' },
   });
+
   const pull = () => ({ ...listedPull(), merged });
+
   /** GitHub numbers check runs in creation order, so a re-run has a higher `id`. */
   const check = (name: string, conclusion: string | null, id = 1) => ({
     id,
@@ -119,23 +122,34 @@ export function fakeController(options: ControllerOptions = {}) {
     app: { slug: 'github-actions' },
     conclusion,
   });
+
   const fetcher: Fetch = async (input, init) => {
     const url = new URL(fetchInputUrl(input));
     const path = url.pathname.replace('/repos/ComposioHQ/composio', '') + url.search;
     const method = init?.method ?? 'GET';
+
     const response = (data: unknown, status = 200) =>
       new Response(JSON.stringify(data), { status });
+
     if (method !== 'GET') {
       writes.push({ method, path, body: await readJsonRequestBody(init?.body) });
+
       if (/^\/git\/(blobs|trees|commits)$/.test(path)) return response({ sha: 'e'.repeat(40) });
+
       if (path.startsWith('/git/refs')) return response({ ref: 'refs/heads/sdk-release/batch-8' });
+
       if (path === '/pulls') return response({ ...pull(), state: 'open', merged: false });
+
       if (/^\/issues\/\d+\/comments$/.test(path)) return response({ id: 1 });
+
       throw new Error(`Unexpected write ${method} ${path}`);
     }
+
     if (path === '/orgs/ComposioHQ/memberships/requester') return response({ state: 'active' });
+
     // The closed release PRs from batch 8's branch, as a regate looks them up.
     if (path.startsWith('/pulls?state=closed&')) return response([listedPull()]);
+
     if (path.startsWith('/pulls?'))
       return response(
         options.openRelease
@@ -150,7 +164,9 @@ export function fakeController(options: ControllerOptions = {}) {
             ]
           : []
       );
+
     if (path === '/pulls/9' || path === '/pulls/5') return response(pull());
+
     if (path.startsWith('/pulls/9/reviews'))
       return response([
         ...(options.deletedReviewer ? [{ user: null, state: 'APPROVED', commit_id: head }] : []),
@@ -160,8 +176,10 @@ export function fakeController(options: ControllerOptions = {}) {
           commit_id: options.oldReview ? base : head,
         },
       ]);
+
     if (path === `/collaborators/${options.reviewer ?? 'reviewer'}/permission`)
       return response({ permission: options.reviewerPermission ?? 'write' });
+
     if (path.startsWith(`/commits/${head}/check-runs`))
       return response({
         check_runs: [
@@ -186,6 +204,7 @@ export function fakeController(options: ControllerOptions = {}) {
           ...(options.rerunFailed ? [check(options.rerunFailed, 'failure', 2)] : []),
         ],
       });
+
     if (path === `/commits/${head}`)
       return response({
         author: { login: options.headAuthor ?? `${APP_SLUG}[bot]` },
@@ -194,11 +213,13 @@ export function fakeController(options: ControllerOptions = {}) {
         commit: { verification: { verified: !options.unverifiedHead } },
         parents: [{ sha: options.headParent ?? base }],
       });
+
     if (path.startsWith('/activity?ref=refs%2Fheads%2Fsdk-release%2Fbatch-8&'))
       return response([
         { after: '0'.repeat(40), actor: { login: 'merger' } },
         { after: head, actor: { login: options.branchSetter ?? `${APP_SLUG}[bot]` } },
       ]);
+
     if (path.startsWith('/issues/9/events?'))
       return response(
         merged
@@ -208,8 +229,10 @@ export function fakeController(options: ControllerOptions = {}) {
             ]
           : [{ event: 'closed', commit_id: null }]
       );
+
     if (path === `/git/commits/${base}`)
       return response({ sha: base, tree: { sha: base }, parents: [] });
+
     if (path === `/git/commits/${merge}`)
       return response({
         sha: merge,
@@ -219,26 +242,35 @@ export function fakeController(options: ControllerOptions = {}) {
             ? [{ sha: 'd'.repeat(40) }, { sha: head }]
             : [{ sha: 'd'.repeat(40) }],
       });
+
     if (path.startsWith('/contents/')) {
       if (options.noPlanOnNext && url.searchParams.get('ref') === merge) return response({}, 404);
+
       const filename = url.pathname.split('/contents/')[1];
       const file = (options.beta ? betaFiles : releaseFiles).find(file => file.path === filename);
       const data = url.searchParams.get('ref') === base ? file?.before : file?.after;
+
       if (data == null) return response({}, 404);
+
       return new Response(data);
     }
+
     if (path === '/git/ref/heads/next')
       return response({ object: { type: 'commit', sha: options.untaggedNext ? head : base } });
+
     if (path === '/git/ref/heads/sdk-release/batch-8')
       return options.existingBranch
         ? response({ ref: 'refs/heads/sdk-release/batch-8' })
         : response({}, 404);
+
     if (path === '/git/ref/tags/sdk-release/8')
       return options.existingTag
         ? response({ object: { type: 'commit', sha: options.existingTag } })
         : response({}, 404);
+
     throw new Error(`Unexpected read ${path}`);
   };
+
   return { fetcher, writes };
 }
 
@@ -251,6 +283,7 @@ export const candidateRoutes = (
   options: { expired?: boolean; headAuthor?: string } = {}
 ) => {
   const app = 'sdk-release-app[bot]';
+
   return {
     [`/commits/${head}`]: {
       author: { login: options.headAuthor ?? app },

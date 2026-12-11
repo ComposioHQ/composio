@@ -64,7 +64,6 @@ export const prepareExecuteCall = (
     const input = yield* resolveInput(params.data);
     const parsedArgs = yield* parseArguments(input);
     const runOutputDirectory = yield* APP_CONFIG.RUN_OUTPUT_DIR;
-
     const { userId: resolvedUserId, project: resolvedProject } = yield* user;
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.getFor({
@@ -111,7 +110,6 @@ export const prepareExecuteCall = (
             resolvedProject.projectType === 'CONSUMER' ? resolvedProject.consumerUserId : undefined,
         }).pipe(Effect.map(Option.map(artifacts => artifacts.directoryPath)))
       );
-
     // Root `execute` (the consumer surface, which is also what `composio run`
     // spawns) goes through the Dashboard; `dev playground-execute` stays on the
     // backend. The one exception is a backend URL overridden without a

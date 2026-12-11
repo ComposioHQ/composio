@@ -35,6 +35,7 @@ describe('CLI: composio dev logs triggers', () => {
       Effect.gen(function* () {
         const page = { data: [] };
         const stub = stubClientResources(['_internal'], () => Response.json(page));
+
         yield* cli(['dev', 'logs', 'triggers']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
@@ -49,61 +50,64 @@ describe('CLI: composio dev logs triggers', () => {
   });
 
   layer(testLayer)('[Given] every filter flag', it => {
-    it.effect('[Then] each is sent as search params in a fixed order and the limit is clamped', () =>
-      Effect.gen(function* () {
-        const stub = stubClientResources(['_internal'], () => Response.json({ data: [] }));
-        yield* cli([
-          'dev',
-          'logs',
-          'triggers',
-          '--log-id',
-          'log_a',
-          '--connected-account-id',
-          'ca_1,ca_2',
-          '--user-id',
-          'user_1',
-          '--trigger-id',
-          'ti_1',
-          '--trigger',
-          'GMAIL_NEW_GMAIL_MESSAGE,SLACK_NEW_MESSAGE',
-          '--cursor',
-          'cur_1',
-          '--time',
-          '1d',
-          '--search',
-          'inbox',
-          '--from',
-          '1',
-          '--to',
-          '2',
-          '--limit',
-          '5000',
-          '--include-payload',
-        ]).pipe(Effect.provide(stub.layer));
+    it.effect(
+      '[Then] each is sent as search params in a fixed order and the limit is clamped',
+      () =>
+        Effect.gen(function* () {
+          const stub = stubClientResources(['_internal'], () => Response.json({ data: [] }));
 
-        expect(stub.requests).toMatchObject([
-          {
-            body: {
-              cursor: 'cur_1',
-              time: '1d',
-              search: 'inbox',
-              from: 1,
-              to: 2,
-              limit: 1000,
-              include_payload: true,
-              search_params: [
-                { field: 'trigger_name', operation: '==', value: 'GMAIL_NEW_GMAIL_MESSAGE' },
-                { field: 'trigger_name', operation: '==', value: 'SLACK_NEW_MESSAGE' },
-                { field: 'trigger_id', operation: '==', value: 'ti_1' },
-                { field: 'user_id', operation: '==', value: 'user_1' },
-                { field: 'connected_account_id', operation: '==', value: 'ca_1' },
-                { field: 'connected_account_id', operation: '==', value: 'ca_2' },
-                { field: 'log_id', operation: '==', value: 'log_a' },
-              ],
+          yield* cli([
+            'dev',
+            'logs',
+            'triggers',
+            '--log-id',
+            'log_a',
+            '--connected-account-id',
+            'ca_1,ca_2',
+            '--user-id',
+            'user_1',
+            '--trigger-id',
+            'ti_1',
+            '--trigger',
+            'GMAIL_NEW_GMAIL_MESSAGE,SLACK_NEW_MESSAGE',
+            '--cursor',
+            'cur_1',
+            '--time',
+            '1d',
+            '--search',
+            'inbox',
+            '--from',
+            '1',
+            '--to',
+            '2',
+            '--limit',
+            '5000',
+            '--include-payload',
+          ]).pipe(Effect.provide(stub.layer));
+
+          expect(stub.requests).toMatchObject([
+            {
+              body: {
+                cursor: 'cur_1',
+                time: '1d',
+                search: 'inbox',
+                from: 1,
+                to: 2,
+                limit: 1000,
+                include_payload: true,
+                search_params: [
+                  { field: 'trigger_name', operation: '==', value: 'GMAIL_NEW_GMAIL_MESSAGE' },
+                  { field: 'trigger_name', operation: '==', value: 'SLACK_NEW_MESSAGE' },
+                  { field: 'trigger_id', operation: '==', value: 'ti_1' },
+                  { field: 'user_id', operation: '==', value: 'user_1' },
+                  { field: 'connected_account_id', operation: '==', value: 'ca_1' },
+                  { field: 'connected_account_id', operation: '==', value: 'ca_2' },
+                  { field: 'log_id', operation: '==', value: 'log_a' },
+                ],
+              },
             },
-          },
-        ]);
-      })
+          ]);
+        })
     );
   });
 
@@ -112,6 +116,7 @@ describe('CLI: composio dev logs triggers', () => {
       Effect.gen(function* () {
         const page = { data: [log], nextCursor: 'cur_2' };
         const stub = stubClientResources(['_internal'], () => Response.json(page));
+
         yield* cli(['dev', 'logs', 'triggers']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
@@ -129,6 +134,7 @@ describe('CLI: composio dev logs triggers', () => {
     it.effect('[Then] it fetches that log alone and prints it as the API returned it', () =>
       Effect.gen(function* () {
         const stub = stubClientResources(['_internal'], () => Response.json(log));
+
         yield* cli(['dev', 'logs', 'triggers', 'log_1']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
@@ -144,6 +150,7 @@ describe('CLI: composio dev logs triggers', () => {
     it.effect('[Then] it lists logs instead of fetching one', () =>
       Effect.gen(function* () {
         const stub = stubClientResources(['_internal'], () => Response.json({ data: [] }));
+
         yield* cli(['dev', 'logs', 'triggers', '']).pipe(Effect.provide(stub.layer));
 
         expect(stub.requests).toMatchObject([{ method: 'POST' }]);
@@ -212,7 +219,10 @@ describe('CLI: composio dev logs triggers acts on the developer project', () => 
       { given: 'a log id', args: ['log_1'], scope: DIRECTORY_PROJECT_SCOPE },
     ])('[Given] $given [Then] reads the logs of that project', ({ args, scope }) =>
       Effect.gen(function* () {
-        const stub = stubClientResources(['_internal'], request => Response.json(request.method === 'GET' ? log : { data: [] }));
+        const stub = stubClientResources(['_internal'], request =>
+          Response.json(request.method === 'GET' ? log : { data: [] })
+        );
+
         yield* cli([...['dev', 'logs', 'triggers'], ...args]).pipe(Effect.provide(stub.layer));
 
         expect(stub.scopes).toEqual([scope]);
@@ -220,16 +230,24 @@ describe('CLI: composio dev logs triggers acts on the developer project', () => 
     );
   });
 
-  layer(TestLive({ baseConfigProvider: config, accountData: defaultDeveloperProjectAccountData() }))(it => {
-    it.effect('[Given] a directory set up for no project [Then] reads the logs of the default developer project', () =>
-      Effect.gen(function* () {
-        yield* loginWithoutDeveloperProject;
-        const stub = stubClientResources(['_internal'], request => Response.json(request.method === 'GET' ? log : { data: [] }));
-        const { exitCode } = yield* cliExit(['dev', 'logs', 'triggers']).pipe(Effect.provide(stub.layer));
+  layer(
+    TestLive({ baseConfigProvider: config, accountData: defaultDeveloperProjectAccountData() })
+  )(it => {
+    it.effect(
+      '[Given] a directory set up for no project [Then] reads the logs of the default developer project',
+      () =>
+        Effect.gen(function* () {
+          yield* loginWithoutDeveloperProject;
+          const stub = stubClientResources(['_internal'], request =>
+            Response.json(request.method === 'GET' ? log : { data: [] })
+          );
+          const { exitCode } = yield* cliExit(['dev', 'logs', 'triggers']).pipe(
+            Effect.provide(stub.layer)
+          );
 
-        expect(exitCode).toBe(0);
-        expect(stub.scopes).toEqual([DEFAULT_PROJECT_SCOPE]);
-      })
+          expect(exitCode).toBe(0);
+          expect(stub.scopes).toEqual([DEFAULT_PROJECT_SCOPE]);
+        })
     );
   });
 });

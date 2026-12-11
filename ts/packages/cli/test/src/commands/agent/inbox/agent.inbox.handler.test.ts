@@ -27,6 +27,7 @@ describe('runAgentInbox', () => {
     '[Given] a stored agent key [Then] fetches up to --limit messages and forces the JSON to stdout',
     () => {
       const { layer, outputs } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
         const fetchSpy = spyOnFetch().mockImplementation(async () => agentsJsonResponse(inbox));
@@ -50,10 +51,10 @@ describe('runAgentInbox', () => {
 
   it.effect('[Given] a human login [Then] warns, exits 1, and reads no mail', () => {
     const { layer, outputs } = AgentHandlerTest({ apiKey: 'uak_human' });
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       const fetchSpy = spyOnFetch();
-
       const exit = yield* Effect.exit(runAgentInbox({ limit: 50 }));
 
       expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([
@@ -68,6 +69,7 @@ describe('runAgentInbox', () => {
 
   it.effect('[Given] the logged-in key is the stored agent [Then] reads its inbox', () => {
     const { layer, outputs } = AgentHandlerTest({ apiKey: 'uak_agent' });
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       spyOnFetch().mockImplementation(async () => agentsJsonResponse(inbox));
@@ -80,6 +82,7 @@ describe('runAgentInbox', () => {
 
   it.effect('[Given] a response that is not an inbox [Then] fails to decode it', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       spyOnFetch().mockImplementation(async () => agentsJsonResponse({ count: 'one' }));

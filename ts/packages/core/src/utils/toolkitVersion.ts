@@ -32,10 +32,12 @@ export const getToolkitVersion = (
   if (typeof toolkitVersions === 'string') {
     return toolkitVersions;
   }
+
   // If toolkitVersions is an object mapping, look up the specific toolkit version.
   // The map is keyed by normalized slugs, so normalize the lookup too
   // (see normalizeToolkitSlug for why).
   const hasToolkitVersion = toolkitVersions && Object.keys(toolkitVersions).length > 0;
+
   if (hasToolkitVersion) {
     return toolkitVersions[normalizeToolkitSlug(toolkitSlug)] ?? 'latest';
   }

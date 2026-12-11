@@ -17,18 +17,10 @@
  */
 
 import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Config, Console, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect';
+import { Config, Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect';
 import { CliError, Command, Flag } from 'effect/cli';
 import { Digest } from 'effect/crypto';
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from 'effect/http';
+import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
 import type { GitHubRelease } from '../src/effects/resolve-cli-release';
@@ -39,6 +31,7 @@ import {
   ReleaseSourceConfig,
 } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
   'scripts/UpgradeCheckError',
@@ -61,6 +54,7 @@ const checksumFor = (checksums: string, fileName: string): string | undefined =>
 const sha256 = (bytes: Uint8Array) =>
   Effect.gen(function* () {
     const digest = yield* Digest.Digest;
+
     return yield* digest.digestHex(Digest.sha256, bytes);
   });
 
@@ -73,6 +67,7 @@ const exec = (command: string, args: ReadonlyArray<string>, env?: Record<string,
         args,
         env === undefined ? {} : { env, extendEnv: false }
       );
+
       return yield* Effect.all(
         {
           stdout: Stream.mkString(Stream.decodeText(child.stdout)),
@@ -96,6 +91,7 @@ const download = (url: string) =>
   Effect.gen(function* () {
     const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
     const response = yield* client.get(url);
+
     return new Uint8Array(yield* response.arrayBuffer);
   }).pipe(Effect.mapError(cause => new UpgradeCheckError({ message: `${url}: ${cause.message}` })));
 
@@ -132,22 +128,30 @@ const serveCandidate = (options: {
       ],
     };
     const notFound = HttpServerResponse.text('Not Found', { status: 404 });
+
     yield* HttpServer.serveEffect()(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const { pathname } = new URL(request.url, base);
+
         if (pathname === releasesPath) return HttpServerResponse.jsonUnsafe([release]);
+
         if (pathname.startsWith(`${releasesPath}/tags/`)) {
           const requested = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
+
           return requested === tag ? HttpServerResponse.jsonUnsafe(release) : notFound;
         }
+
         const archiveName = pathname.slice('/assets/'.length);
         const archive = pathname.startsWith('/assets/') ? archives.get(archiveName) : undefined;
+
         if (archive) {
           downloads.add(archiveName);
           return HttpServerResponse.uint8Array(archive);
         }
+
         if (pathname === '/assets/checksums.txt') return HttpServerResponse.text(checksums);
+
         yield* Console.error(`stand-in GitHub API: no route for ${request.method} ${pathname}`);
         return notFound;
       })
@@ -165,6 +169,7 @@ const installRelease = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const assetUrl = (name: string) =>
       Option.fromNullishOr(release.assets.find(asset => asset.name === name)).pipe(
         Option.match({
@@ -175,11 +180,14 @@ const installRelease = (
 
     const zipBytes = yield* download(yield* assetUrl(`${artifact}.zip`));
     const checksums = new TextDecoder().decode(yield* download(yield* assetUrl('checksums.txt')));
+
     if (checksumFor(checksums, `${artifact}.zip`) !== (yield* sha256(zipBytes))) {
       return yield* fail(`${release.tag_name} ${artifact}.zip does not match its checksums.txt`);
     }
+
     const zipPath = path.join(workDir, `from-${artifact}.zip`);
     const unpacked = path.join(workDir, 'from');
+
     yield* fs.writeFile(zipPath, zipBytes);
     // `unzip` keeps the executable bit, which the archive's binary needs.
     yield* execOk('unzip', ['-q', zipPath, '-d', unpacked]);
@@ -199,14 +207,15 @@ const upgradeFromRelease = (options: {
     const archivePath = path.resolve(options.archive);
     const artifact = path.basename(archivePath, '.zip');
     const toVersion = options.to.slice(CLI_RELEASE_TAG_PREFIX.length);
-
     const zipName = `${artifact}.zip`;
     const tarName = `${artifact}.tar.xz`;
     const archives = new Map([[zipName, yield* fs.readFile(archivePath)]]);
     const tarXz = Option.getOrUndefined(options.tarXz);
+
     if (tarXz) {
       archives.set(tarName, yield* fs.readFile(path.resolve(tarXz)));
     }
+
     const checksums = yield* Effect.forEach(Array.from(archives), ([name, bytes]) =>
       Effect.map(sha256(bytes), hash => `${hash}  ${name}\n`)
     );
@@ -216,10 +225,10 @@ const upgradeFromRelease = (options: {
       archives,
       checksums: checksums.join(''),
     });
-
     const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
     const installDir = path.join(workDir, 'install');
     const homeDir = path.join(workDir, 'home');
+
     yield* fs.makeDirectory(homeDir, { recursive: true });
     // The released binary gets only what it needs: no tokens from this process.
     const passThrough = yield* Config.all({
@@ -237,7 +246,6 @@ const upgradeFromRelease = (options: {
       COMPOSIO_GITHUB_OWNER: source.owner,
       COMPOSIO_GITHUB_REPO: source.repo,
     };
-
     const fromRelease = yield* Option.match(options.from, {
       onNone: () =>
         findLatestStableCliRelease.pipe(
@@ -258,7 +266,9 @@ const upgradeFromRelease = (options: {
     yield* Console.error(`Upgrading ${fromRelease.tag_name} to ${options.to}...`);
     const upgrade = yield* exec(binary, ['upgrade', toVersion], env);
     const upgradeOutput = (upgrade.stdout + upgrade.stderr).trim();
+
     if (upgradeOutput !== '') yield* Console.error(upgradeOutput);
+
     if (upgrade.exitCode !== 0) return yield* fail(`composio upgrade exited ${upgrade.exitCode}`);
 
     if (tarXz) {
@@ -266,25 +276,30 @@ const upgradeFromRelease = (options: {
       // the pilot asset. The prior release may only understand ZIP.
       downloads.clear();
       const reinstall = yield* exec(binary, ['upgrade', toVersion], env);
+
       if (reinstall.exitCode !== 0 || !downloads.has(tarName) || downloads.has(zipName)) {
         return yield* fail(
           `Expected the candidate to upgrade from ${tarName}: ${reinstall.stderr}`
         );
       }
+
       yield* Console.error(`Candidate upgraded from ${tarName}.`);
     }
 
     const version = (yield* exec(binary, ['--version'], env)).stdout.trim();
+
     if (version !== toVersion) {
       return yield* fail(`upgraded binary reports ${version}, expected ${toVersion}`);
     }
 
     const run = yield* exec(binary, ['run', '40 + 2'], env);
+
     if (run.exitCode !== 0 || !run.stdout.includes('42')) {
       return yield* fail(
         `composio run failed after the upgrade (exit ${run.exitCode}): ${run.stderr}`
       );
     }
+
     yield* Console.error(
       `${fromRelease.tag_name} upgraded to ${options.to}; --version and run pass.`
     );
@@ -316,9 +331,4 @@ const command = Command.make(
   )
 );
 
-if (import.meta.main) {
-  Command.run(command, { version: '0.0.0' }).pipe(
-    Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)),
-    BunRuntime.runMain
-  );
-}
+if (import.meta.main) runCommand(command);

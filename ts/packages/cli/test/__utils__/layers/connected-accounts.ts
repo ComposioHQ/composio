@@ -38,6 +38,7 @@ export const resolveAuthConfigsTestData = (data?: AuthConfigsTestData) => {
     items: [] as AuthConfigItem[],
     createResponse: undefined as AuthConfigCreateResponse | undefined,
   } satisfies AuthConfigsTestData;
+
   return {
     ...defaults,
     ...(data ?? {}),
@@ -53,6 +54,7 @@ export const resolveConnectedAccountsTestData = (data?: ConnectedAccountsTestDat
     items: [] as ConnectedAccountItem[],
     linkResponse: undefined as LinkCreateResponse | undefined,
   } satisfies ConnectedAccountsTestData;
+
   return {
     ...defaults,
     ...(data ?? {}),
@@ -116,11 +118,13 @@ export const authConfigRepositoryMethods = (
 
     if (params.toolkit_slug) {
       const slugs = params.toolkit_slug.split(',').map(s => s.trim().toLowerCase());
+
       results = results.filter(item => slugs.includes(item.toolkit.slug.toLowerCase()));
     }
 
     if (params.search) {
       const q = params.search.toLowerCase();
+
       results = results.filter(
         item => item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
       );
@@ -128,6 +132,7 @@ export const authConfigRepositoryMethods = (
 
     const limit = params.limit ?? DEFAULT_PAGE_LIMIT;
     const items = results.slice(0, limit);
+
     return Effect.succeed({
       items,
       total_items: results.length,
@@ -203,20 +208,24 @@ export const mockConnectedAccountResources = (
 
         if (params?.toolkit_slugs && params.toolkit_slugs.length > 0) {
           const slugs = new Set(params.toolkit_slugs.map(slug => slug.toLowerCase()));
+
           results = results.filter(item => slugs.has(item.toolkit.slug.toLowerCase()));
         }
 
         if (params?.user_ids && params.user_ids.length > 0) {
           const userIds = new Set(params.user_ids);
+
           results = results.filter(item => item.user_id !== undefined && userIds.has(item.user_id));
         }
 
         if (params?.statuses && params.statuses.length > 0) {
           const statuses = new Set(params.statuses);
+
           results = results.filter(item => statuses.has(item.status));
         }
 
         const limit = params?.limit ?? DEFAULT_PAGE_LIMIT;
+
         return Effect.succeed({
           items: results.slice(0, limit),
           total_items: results.length,
@@ -238,6 +247,7 @@ export const mockConnectedAccountResources = (
         ),
     },
   };
+
   return {
     ...resources,
     connectedAccounts: {

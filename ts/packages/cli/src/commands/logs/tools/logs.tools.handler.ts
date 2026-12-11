@@ -110,18 +110,21 @@ const listToolLogs = ({
     const ui = yield* TerminalUI;
     const now = yield* Clock.currentTimeMillis;
     const invalidInput = commandInputError('dev logs tools');
+
     if (caseSensitive) {
       return yield* invalidInput(
         'The public tool logs API does not support --case-sensitive. Remove this flag.',
         '--case-sensitive'
       );
     }
+
     if (Option.isSome(sessionId)) {
       return yield* invalidInput(
         'The public tool logs API does not support the legacy --session-id filter. Use --tool-router-session-id for a Tool Router session.',
         '--session-id'
       );
     }
+
     const filterInput = optionalParams({
       tool,
       toolkit,
@@ -133,24 +136,26 @@ const listToolLogs = ({
       toolRouterSessionId,
     });
     const multiValuedFlag = findMultiValuedFilter(filterInput);
+
     if (Option.isSome(multiValuedFlag)) {
       return yield* invalidInput(
         `The public tool logs API matches one value per filter. Pass a single value to ${multiValuedFlag.value}.`,
         multiValuedFlag.value
       );
     }
+
     if (
       Option.isSome(status) &&
       parseCsv(status.value).some(value => value !== 'success' && value !== 'failed')
     ) {
       return yield* invalidInput('Use success or failed for --status.', '--status');
     }
+
     const timeRange =
       Option.isSome(from) || Option.isSome(to)
         ? { from: Option.getOrElse(from, () => 0), to: Option.getOrElse(to, () => now) }
         : undefined;
     const filters = buildToolLogFilters(filterInput);
-
     const client = yield* developerProjectClient;
     // The client names this read-only search POST createToolExecution.
     const response = yield* ui.withSpinner(
@@ -177,6 +182,7 @@ const listToolLogs = ({
           );
 
           const firstLogId = Arr.headNonEmpty(logs).id;
+
           if (firstLogId) {
             yield* ui.log.step(
               commandHintStep('To view full details for a log', 'dev.logs.tools', {

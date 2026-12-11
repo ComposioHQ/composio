@@ -104,6 +104,7 @@ const signWebhookPayload = async ({
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(toSign));
   const bytes = new Uint8Array(signature);
   const digest = btoa(String.fromCharCode(...bytes));
+
   return `v1,${digest}`;
 };
 
@@ -205,9 +206,9 @@ export const triggersCmd$Listen = Command.make(
         triggerSlug: Option.isSome(triggerSlug) ? parseCsv(triggerSlug.value) : undefined,
         userId: Option.getOrUndefined(userId),
       };
-
       const maxEventsLimit = Option.getOrUndefined(maxEvents);
       const stopWhenDone = yield* Deferred.make<'max-events' | 'failed'>();
+
       let matchingEvents = 0;
       // Its own signal, so a --fail-fast failure also ends finishAcceptedEvents' wait.
       const failed = yield* Deferred.make<void>();
@@ -229,9 +230,11 @@ export const triggersCmd$Listen = Command.make(
         summary: count =>
           `${eventCount(count)} failed to append to ${outputFilePath} while listening.`,
       });
+
       let tableHeaderPrinted = false;
 
       yield* ui.intro('composio dev triggers listen');
+
       if (forwardUrl) {
         if (configuredWebhookSecret) {
           yield* ui.note(
@@ -248,7 +251,9 @@ export const triggersCmd$Listen = Command.make(
           );
         }
       }
+
       yield* ui.log.info('Listening for realtime trigger events. Press Ctrl+C to stop.');
+
       if (outputFilePath) {
         yield* ui.log.info(`Writing matching events to: ${outputFilePath}`);
       }
@@ -261,11 +266,13 @@ export const triggersCmd$Listen = Command.make(
         runEvent(
           Effect.gen(function* () {
             const parsed = parseTriggerListenEvent(eventData);
+
             if (!matchesTriggerListenFilters(filters, parsed)) {
               return;
             }
 
             matchingEvents += 1;
+
             if (table) {
               if (!tableHeaderPrinted) {
                 yield* emitTableLine(formatTriggerListenTableHeader(), ui);
@@ -334,6 +341,7 @@ export const triggersCmd$Listen = Command.make(
                       },
                       body: payloadForForwarding,
                     });
+
                     if (!response.ok) {
                       throw new Error(`Forwarding failed with HTTP ${response.status}`);
                     }
@@ -353,6 +361,7 @@ export const triggersCmd$Listen = Command.make(
 
       // From the subscription on, Ctrl-C and SIGTERM stop the listener instead of interrupting it.
       const listenOptions = { onSubscribed: shutdown.cooperate(LISTENER_STOP) };
+
       // The default credentials serve the configured project; a named one needs its own.
       const listenEffect = (runEvent: RunEvent) =>
         (Option.isSome(surface.projectName)
@@ -380,11 +389,13 @@ export const triggersCmd$Listen = Command.make(
           shutdown.requested,
           Effect.as(ui.stdoutClosed, 'stdout-closed' as const),
         ]);
+
         // Events already accepted still finish their --out and --forward steps; once stdout is
         // closed their own writes there are dropped.
         if (stopReason === 'max-events' || stopReason === 'stdout-closed') {
           yield* finishAcceptedEvents(events, failed);
         }
+
         if (stopReason === 'max-events') {
           yield* ui.outro(`Stopped after receiving ${matchingEvents} matching events.`);
         }
@@ -397,6 +408,7 @@ export const triggersCmd$Listen = Command.make(
         Effect.onExit(() =>
           Effect.gen(function* () {
             const forwarded = yield* Effect.exit(forwardFailures.report);
+
             yield* outputWriteFailures.report;
             yield* forwarded;
           })
