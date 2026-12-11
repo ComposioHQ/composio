@@ -9,23 +9,26 @@
  */
 
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Console, Effect, FileSystem, Result, Schema, SchemaIssue } from 'effect';
+import { Console, Effect, FileSystem, Path, Result, Schema, SchemaIssue } from 'effect';
 import ts from 'typescript6';
 import { run } from '../../../../scripts/lib/command';
 import { renderAuthoredExample } from '../../../../scripts/docs-reference-check/pages';
 
-const fromFileUrl = (url: URL) => decodeURIComponent(url.pathname);
-
 // Paths (relative to ts/packages/core)
-export const PACKAGE_DIR = ts.sys.resolvePath(fromFileUrl(new URL('..', import.meta.url)));
+export const PACKAGE_DIR = ts.sys.resolvePath(`${import.meta.dirname}/..`);
 export const MODELS_DIR = `${PACKAGE_DIR}/src/models`;
 export const OUTPUT_DIR = ts.sys.resolvePath(
   `${PACKAGE_DIR}/../../../docs/content/reference/sdk-reference/typescript`
 );
 export const TEMP_JSON = `${PACKAGE_DIR}/.typedoc-output.json`;
-const TYPEDOC_BIN = fromFileUrl(
-  new URL('bin/typedoc', import.meta.resolve('typedoc/package.json'))
-);
+// The platform's Path turns the file URL into a native path, a drive path on Windows included.
+const installedTypedocBin = Effect.gen(function* () {
+  const path = yield* Path.Path;
+
+  return yield* path.fromFileUrl(
+    new URL('bin/typedoc', import.meta.resolve('typedoc/package.json'))
+  );
+});
 
 /** Runs a file-system or process effect for the Promise-based exports below. */
 const runPromise = <A, E>(
@@ -129,16 +132,17 @@ interface TypeDocCommandOptions {
 /** Runs TypeDoc with Node, which writes its JSON output to `outputJson`. */
 export const runTypeDocCommand = (
   entryPoints: readonly string[],
-  {
-    outputJson = TEMP_JSON,
-    packageDir = PACKAGE_DIR,
-    typedocBin = TYPEDOC_BIN,
-  }: TypeDocCommandOptions = {}
+  { outputJson = TEMP_JSON, packageDir = PACKAGE_DIR, typedocBin }: TypeDocCommandOptions = {}
 ): Promise<void> =>
   runPromise(
-    run('node', [typedocBin, ...buildTypeDocArgs(entryPoints, outputJson, packageDir)], {
-      cwd: packageDir,
-    }).pipe(Effect.asVoid)
+    (typedocBin === undefined ? installedTypedocBin : Effect.succeed(typedocBin)).pipe(
+      Effect.flatMap(bin =>
+        run('node', [bin, ...buildTypeDocArgs(entryPoints, outputJson, packageDir)], {
+          cwd: packageDir,
+        })
+      ),
+      Effect.asVoid
+    )
   );
 
 // TypeDoc kind numbers (v2.0 schema)
