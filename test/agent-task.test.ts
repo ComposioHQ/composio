@@ -103,6 +103,21 @@ const fixture = () => {
         },
       ],
     },
+    interleaved: {
+      boundary: 'offline',
+      commands: [
+        {
+          cwd: '.',
+          argv: [
+            process.execPath,
+            '-e',
+            // 1200 lines of 50 bytes over about 600 ms: past the 16 KiB head and several periodic
+            // flushes, yet under the 64 KiB cap, so the log must keep every byte.
+            'let i=0;const t=setInterval(()=>{for(let k=0;k<20;k++,i++){const n=String(i).padStart(4,"0");process.stdout.write("out "+n+" "+"o".repeat(40)+"\\n");process.stderr.write("err "+n+" "+"e".repeat(40)+"\\n")}if(i>=600)clearInterval(t)},20)',
+          ],
+        },
+      ],
+    },
     stderr: {
       boundary: 'offline',
       commands: [
@@ -487,6 +502,24 @@ test('command stderr is saved in the output log', () => {
   const log = readFileSync(path.join(path.dirname(receiptPath), 'output.log'), 'utf8');
 
   assert.equal(log, 'saved error\n');
+});
+
+test('interleaved stdout and stderr keep every byte in the output log', () => {
+  const f = fixture();
+
+  assert.equal(f.init('case', 'interleaved').status, 0);
+  assert.equal(f.run('verify', 'case').status, 0);
+  const receiptPath = path.join(f.root, f.state('case').receipt);
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  const log = readFileSync(path.join(path.dirname(receiptPath), 'output.log'), 'utf8');
+  const expected = Array.from({ length: 600 }, (_, i) => String(i).padStart(4, '0')).flatMap(n => [
+    `out ${n} ${'o'.repeat(40)}`,
+    `err ${n} ${'e'.repeat(40)}`,
+  ]);
+
+  assert.equal(receipt.logTruncated, false);
+  assert.equal(log.length, 1200 * 50);
+  assert.deepEqual(log.trimEnd().split('\n').sort(), expected.sort());
 });
 
 test('a successful command that edits its verification subject cannot establish fresh proof', () => {

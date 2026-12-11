@@ -470,8 +470,11 @@ const verify = (id: string) =>
     let logTailBytes = 0;
     let flushFiber: Fiber.Fiber<void> | undefined;
     const logFile = path.join(attemptDirectory, 'output.log');
-    const flushing = Semaphore.makeUnsafe(1);
-    const writeLog = flushing.withPermits(1)(
+    // Every change to the log state and every log write holds this one permit, so output chunks
+    // and the periodic flush never interleave.
+    const logLock = Semaphore.makeUnsafe(1);
+    const serialized = logLock.withPermits(1);
+    const writeLog = serialized(
       Effect.gen(function* () {
         if (logBytes === logHead) return;
 
@@ -494,36 +497,38 @@ const verify = (id: string) =>
     });
 
     const recordOutput = (chunk: Uint8Array) =>
-      Effect.gen(function* () {
-        logBytes += chunk.length;
-        const head = chunk.subarray(0, logHeadLimit - logHead);
+      serialized(
+        Effect.gen(function* () {
+          logBytes += chunk.length;
+          const head = chunk.subarray(0, logHeadLimit - logHead);
 
-        if (head.length > 0) {
-          yield* fs.writeFile(logFile, head, { flag: 'a' });
-          logHead += head.length;
-        }
+          if (head.length > 0) {
+            yield* fs.writeFile(logFile, head, { flag: 'a' });
+            logHead += head.length;
+          }
 
-        if (head.length === chunk.length) return;
+          if (head.length === chunk.length) return;
 
-        logTail.push(chunk.subarray(head.length));
-        logTailBytes += chunk.length - head.length;
+          logTail.push(chunk.subarray(head.length));
+          logTailBytes += chunk.length - head.length;
 
-        while (logTailBytes - logTail[0]!.length >= logTailLimit)
-          logTailBytes -= logTail.shift()!.length;
+          while (logTailBytes - logTail[0]!.length >= logTailLimit)
+            logTailBytes -= logTail.shift()!.length;
 
-        // Save the tail while the command runs so a killed runner keeps recent diagnostics.
-        flushFiber ??= yield* Effect.forkDetach(
-          Effect.sleep(250).pipe(
-            Effect.andThen(
-              Effect.suspend(() => {
-                flushFiber = undefined;
-                return writeLog;
-              })
-            ),
-            Effect.ignore
-          )
-        );
-      });
+          // Save the tail while the command runs so a killed runner keeps recent diagnostics.
+          flushFiber ??= yield* Effect.forkDetach(
+            Effect.sleep(250).pipe(
+              Effect.andThen(
+                Effect.suspend(() => {
+                  flushFiber = undefined;
+                  return writeLog;
+                })
+              ),
+              Effect.ignore
+            )
+          );
+        })
+      );
 
     const stop = (signal: NodeJS.Signals) => {
       interrupted = signal;
