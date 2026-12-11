@@ -160,7 +160,6 @@ pnpm lint:fix           # Fix lint issues where possible
 pnpm format             # Format supported files
 pnpm typecheck          # Type-check TypeScript packages
 pnpm check:peer-deps    # Check peer dependencies
-pnpm update:peer-deps   # Update peer dependencies
 
 pnpm create:provider <provider-name> [--agentic]   # New TypeScript provider
 pnpm create:example <example-name>                 # New TypeScript example

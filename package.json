@@ -69,7 +69,6 @@
     "create:example": "bash ts/scripts/create-example.sh",
     "check:peer-deps": "bun ts/scripts/check-peer-deps.ts",
     "check:provider-compatibility": "bun ts/scripts/check-provider-compatibility.ts",
-    "update:peer-deps": "bun ts/scripts/update-peer-deps.ts",
     "validate:agent-skills": "bun ts/scripts/validate-agent-skills.ts",
     "validate:changesets": "bun ts/scripts/validate-changesets.ts",
     "validate:skill-routing": "bun ts/scripts/test-skill-routing.ts",
