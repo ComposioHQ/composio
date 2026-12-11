@@ -1,8 +1,9 @@
 import { Config, Duration, Effect, FileSystem, Layer, Option, Schema } from 'effect';
 import { Command, Flag } from 'effect/cli';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import { FetchHttpClient, HttpClientRequest } from 'effect/http';
 import { attempt, exitWithFailure, fromPromise } from './lib/errors';
 import { formatJson, parseJson, sha256Hex } from './lib/files';
+import { fetchText } from './lib/http';
 import { messageOf, runCommand } from './lib/runtime';
 
 interface Snippet {
@@ -98,7 +99,6 @@ export function evaluate(query: Suite['queries'][number], payload: ContextRespon
 
 const retrieve = (suite: Suite, query: Suite['queries'][number], apiKey: string | undefined) =>
   Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
     const url = new URL(endpoint);
 
     url.search = new URLSearchParams({
@@ -107,9 +107,10 @@ const retrieve = (suite: Suite, query: Suite['queries'][number], apiKey: string 
       type: 'json',
     }).toString();
 
-    const response = yield* client
-      .get(url, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} })
-      .pipe(Effect.timeout(Duration.seconds(60)));
+    const response = yield* fetchText(
+      HttpClientRequest.get(url, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} }),
+      Duration.seconds(60)
+    );
 
     // 202 means indexing is pending, not a successful retrieval.
     if (response.status !== 200) {
@@ -118,12 +119,11 @@ const retrieve = (suite: Suite, query: Suite['queries'][number], apiKey: string 
       );
     }
 
-    const payload = yield* response.json.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(ContextResponse)),
-      Effect.mapError(error =>
-        Schema.isSchemaError(error)
-          ? new Error('Invalid Context7 response: expected codeSnippets and infoSnippets arrays')
-          : error
+    const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(ContextResponse))(
+      response.text
+    ).pipe(
+      Effect.mapError(
+        () => new Error('Invalid Context7 response: expected codeSnippets and infoSnippets arrays')
       )
     );
 
@@ -146,8 +146,7 @@ export async function runSuite(
           preconnect: fetch.preconnect,
         })
       )
-    ),
-    Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: 'error' }))
+    )
   );
   const program = Effect.gen(function* () {
     const results = [];

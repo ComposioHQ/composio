@@ -118,6 +118,9 @@ jobs:
       - name: Check repository scripts declare effect/cli commands
         run: bun test ./test/scripts-pattern.test.ts
 
+      - name: Check script HTTP requests refuse redirects and time out their bodies
+        run: bun test ./test/script-http.test.ts
+
       - name: Verify resumable task and evidence contracts
         run: bun run test:agent-workflow
 

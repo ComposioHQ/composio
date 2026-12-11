@@ -13,9 +13,10 @@ import {
   Schema,
 } from 'effect';
 import { Command } from 'effect/cli';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import { FetchHttpClient, HttpClientRequest } from 'effect/http';
 import { compare, valid } from 'semver';
 import { spawn } from './lib/command';
+import { fetchText } from './lib/http';
 import { posixPath, which } from './lib/platform';
 import { requireSubcommand, runCommand } from './lib/runtime';
 
@@ -273,9 +274,10 @@ const directory = (path: string) =>
 
 const registryJson = (url: string) =>
   Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client.get(url, { headers: { accept: 'application/json' } }).pipe(
-      Effect.timeout(Duration.seconds(60)),
+    const response = yield* fetchText(
+      HttpClientRequest.get(url, { headers: { accept: 'application/json' } }),
+      Duration.seconds(60)
+    ).pipe(
       Effect.mapError(
         cause =>
           new ClientUpdateRegistryError({ url, message: `Registry request failed: ${url}`, cause })
@@ -290,16 +292,15 @@ const registryJson = (url: string) =>
         })
       );
 
-    return yield* response.json.pipe(
+    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(
+      response.text
+    ).pipe(
       Effect.mapError(
         cause =>
           new ClientUpdateRegistryError({ url, message: `Invalid registry JSON: ${url}`, cause })
       )
     );
-  }).pipe(
-    Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'error' })
-  );
+  }).pipe(Effect.provide(FetchHttpClient.layer));
 
 const processResult = (args: string[], cwd: string, capture = false) =>
   spawn(args[0] ?? '', args.slice(1), { cwd, output: capture ? 'pipe' : 'inherit' }).pipe(

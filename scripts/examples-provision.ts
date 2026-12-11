@@ -34,7 +34,7 @@
 
 import { Config, Console, Duration, Effect, Option, Redacted, Schema } from 'effect';
 import { Command, Flag } from 'effect/cli';
-import { HttpBody, HttpClient, HttpClientRequest, type HttpClientResponse } from 'effect/http';
+import { HttpBody, HttpClientRequest } from 'effect/http';
 import { resolveBackendBaseUrl, STAGING_BASE_URL } from '../harness/backend-url.mjs';
 import {
   BROWSER_GRANT_TOOLKITS,
@@ -47,6 +47,7 @@ import {
   selectManifestEntries,
 } from '../harness/manifest.mjs';
 import { attempt, exitWithFailure, fail } from './lib/errors';
+import { fetchText, type Answer } from './lib/http';
 import { runCommand } from './lib/runtime';
 
 const report = (line: string) => Console.error(line);
@@ -88,7 +89,7 @@ const Created = Schema.Struct({
 const RETRYABLE_METHODS = new Set(['GET', 'DELETE']);
 const MAX_RATE_LIMIT_RETRIES = 5;
 
-const rateLimitDelayMs = (res: HttpClientResponse.HttpClientResponse, attempt: number) => {
+const rateLimitDelayMs = (res: Answer, attempt: number) => {
   const retryAfter = Number(res.headers['retry-after'] ?? null);
 
   if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter, 60) * 1000;
@@ -155,24 +156,19 @@ const main = Effect.fnUntraced(function* ({
     return yield* exitWithFailure;
   }
 
-  const client = yield* HttpClient.HttpClient;
-
   const api = (method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) =>
     Effect.gen(function* () {
       for (let attempt = 0; ; attempt++) {
-        const res = yield* (
-          client
-            .execute(
-              HttpClientRequest.make(method)(`${baseUrl}${path}`, {
-                headers: { 'x-api-key': key, 'content-type': 'application/json' },
-                body:
-                  body === undefined
-                    ? undefined
-                    : HttpBody.text(JSON.stringify(body), 'application/json'),
-              })
-            )
-            // Without this a hung backend hangs the whole run instead of failing it.
-            .pipe(Effect.timeout(Duration.seconds(30)))
+        // Without the timeout a hung backend hangs the whole run instead of failing it.
+        const res = yield* fetchText(
+          HttpClientRequest.make(method)(`${baseUrl}${path}`, {
+            headers: { 'x-api-key': key, 'content-type': 'application/json' },
+            body:
+              body === undefined
+                ? undefined
+                : HttpBody.text(JSON.stringify(body), 'application/json'),
+          }),
+          Duration.seconds(30)
         );
 
         if (
@@ -187,14 +183,12 @@ const main = Effect.fnUntraced(function* ({
           continue;
         }
 
-        const text = yield* res.text;
-
         if (res.status < 200 || res.status > 299) {
-          return yield* fail(`${method} ${path} -> ${res.status}: ${text.slice(0, 300)}`);
+          return yield* fail(`${method} ${path} -> ${res.status}: ${res.text.slice(0, 300)}`);
         }
 
-        return text
-          ? yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(text)
+        return res.text
+          ? yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(res.text)
           : undefined;
       }
     });

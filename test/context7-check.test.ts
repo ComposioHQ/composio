@@ -111,6 +111,25 @@ test('network failures are distinct from missing facts and redact credentials', 
   assert.equal(result.results[0].error, 'network unavailable [REDACTED]');
 });
 
+test('requests refuse redirects so the bearer key cannot follow a Location', async () => {
+  const redirects: Array<RequestRedirect | undefined> = [];
+
+  await runSuite(
+    { libraryId: '/synthetic/library', queries: [query] },
+    {
+      apiKey: 'synthetic-secret',
+      fetchImpl: async (_input, init) => {
+        redirects.push(init?.redirect);
+
+        return Response.json(payload('Use https://backend.composio.dev/api/v3.1 with x-api-key'));
+      },
+      log: () => {},
+    }
+  );
+
+  assert.deepEqual(redirects, ['error']);
+});
+
 test('owner rules fit Context7 public schema limits instead of being rejected for length', async () => {
   // https://context7.com/schema/context7.json: rules.maxItems and rules.items.maxLength.
   const config = JSON.parse(await readFile(new URL('../context7.json', import.meta.url), 'utf8'));
