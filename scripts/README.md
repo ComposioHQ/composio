@@ -2,6 +2,15 @@
 
 Every script in `scripts/` and `ts/scripts/` is a TypeScript [Effect](https://effect.website) program that Bun runs: `bun scripts/<name>.ts`. Follow these rules when you write or change one.
 
+The same rules cover all SDK and CLI tooling:
+
+- package scripts in `ts/packages/*/scripts/`
+- the e2e tooling: `ts/e2e-tests/_utils/scripts/`, the agent-journeys `eval.ts`, `mutate.ts` and `record.ts`, and the fake backend's `src/main.ts`
+- the fixture generators in `test/fixtures/json-schema/` and `test/fixtures/mime/`
+- the examples harness in `harness/`
+
+Those scripts import the kit by relative path, such as `../../../../scripts/lib/runtime`. The rules don't cover tests, the e2e libraries those entry points import, `harness/trace/register.mjs`, which Node preloads into example processes, `ts/examples/`, or skill scripts, which must stay self-contained. `docs/` is excluded until it no longer relies on Node.js.
+
 ## Rules
 
 - Run it with `bun`. Don't add `node`, `tsx` or `.mjs` entry points.
@@ -68,4 +77,4 @@ bun run typecheck:scripts
 pnpm lint
 ```
 
-`typecheck:scripts` checks `scripts/`, `ts/scripts/` and `test/` as one project. The release scripts import `docs/lib`, so install the docs dependencies first.
+`typecheck:scripts` checks `scripts/`, `ts/scripts/`, `test/` and the tooling listed above as one project, except the CLI's scripts, which `pnpm --filter @composio/cli run typecheck` checks with the CLI's path aliases. The release scripts import `docs/lib`, so install the docs dependencies first.

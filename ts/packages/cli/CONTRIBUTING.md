@@ -142,3 +142,7 @@ pnpm --filter @composio/cli test
 ```
 
 A compiled-binary or packaging change also needs the relevant [Docker CLI checks](../../e2e-tests/cli/README.md). Documentation-only changes do not need a Changeset.
+
+## Change a package script
+
+The scripts in `scripts/` (the binary build and packaging, the validators, the mock servers, the recordings and the command catalog) follow the [repository script rules](../../../scripts/README.md): Bun programs that declare their arguments with `effect/cli` and start through `runCommand`. The package lint and typecheck cover them.
