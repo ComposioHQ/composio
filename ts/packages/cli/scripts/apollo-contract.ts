@@ -11,9 +11,9 @@
  * Both keys are required. Requests run sequentially, without retries, and stop
  * at the first 401, 403 or 429.
  */
-import { appendFileSync } from 'node:fs';
-import { Config, Data, Effect, Match, Redacted } from 'effect';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import { Config, Console, Data, Effect, Match, Redacted } from 'effect';
+import { Command } from 'effect/cli';
+import { HttpClient } from 'effect/http';
 import {
   // eslint-disable-next-line no-restricted-imports -- a standalone script needs its own client
   make as makeComposioClient,
@@ -22,6 +22,9 @@ import {
   type ComposioError,
 } from '@composio/client/effect';
 import { schemaLoaders } from '@composio/client/effect/schemas';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { appendFile } from '../../../../scripts/lib/files';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 const ALLOWED_ORIGINS = [
   'https://staging-backend.composio.dev',
@@ -156,17 +159,24 @@ export const renderReport = ({ baseURL, results }: Effect.Success<typeof checkAp
   ].join('\n');
 };
 
-if (import.meta.main) {
-  const result = await Effect.runPromise(
-    checkApolloContract.pipe(Effect.provide(FetchHttpClient.layer))
-  );
-  const report = renderReport(result);
+const command = Command.make('apollo-contract', {}, () =>
+  Effect.gen(function* () {
+    const result = yield* checkApolloContract;
+    const report = renderReport(result);
+    const summary = yield* Config.String('GITHUB_STEP_SUMMARY').pipe(Config.withDefault(''));
 
-  // eslint-disable-next-line no-console -- the report is this script's output
-  console.log(report);
+    yield* Console.log(report);
 
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+    if (summary) yield* appendFile(summary, `${report}\n`);
 
-  process.exitCode = result.results.every(result => result.outcome.status === 'pass') ? 0 : 1;
-}
+    if (!result.results.every(result => result.outcome.status === 'pass')) {
+      return yield* exitWithFailure;
+    }
+  })
+).pipe(
+  Command.withDescription(
+    "Check read-only Apollo responses against the CLI's generated client schemas."
+  )
+);
+
+if (import.meta.main) runCommand(command);

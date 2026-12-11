@@ -1,5 +1,8 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import {
+  globFilesSync,
+  hostPath as path,
+  readTextFileSync,
+} from '../../../../scripts/lib/platform';
 
 export interface BoundarySite {
   readonly rule: string;
@@ -30,13 +33,7 @@ const formatBoundarySite = (site: BoundarySite): string =>
   `"${site.rule}" -- ${site.reason} -> ${JSON.stringify(site.target)}`;
 
 export const listSourceFiles = (dir: string): string[] =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const full = path.join(dir, entry.name);
-
-    if (entry.isDirectory()) return listSourceFiles(full);
-
-    return entry.isFile() && /\.tsx?$/.test(entry.name) ? [full] : [];
-  });
+  globFilesSync('**/*.{ts,tsx}', dir).map(file => path.join(dir, file));
 
 export const parseBoundarySites = (
   relativePath: string,
@@ -90,7 +87,7 @@ export const collectBoundaryManifest = (
 
   for (const file of listSourceFiles(srcRoot).sort()) {
     const relative = path.relative(packageRoot, file).split(path.sep).join('/');
-    const parsed = parseBoundarySites(relative, fs.readFileSync(file, 'utf8'));
+    const parsed = parseBoundarySites(relative, readTextFileSync(file));
 
     errors.push(...parsed.errors);
 

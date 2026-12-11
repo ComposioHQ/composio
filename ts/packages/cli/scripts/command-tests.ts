@@ -1,5 +1,4 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { globFilesSync, hostPath, posixPath } from '../../../../scripts/lib/platform';
 
 export interface CommandTestExemption {
   readonly command: string;
@@ -52,8 +51,8 @@ export const resolveTestCommand = (
   test: string,
   commands: readonly string[]
 ): string | undefined => {
-  const base = path.posix.basename(test, TEST_SUFFIX);
-  const byBasename = new Map(commands.map(command => [path.posix.basename(command), command]));
+  const base = posixPath.basename(test, TEST_SUFFIX);
+  const byBasename = new Map(commands.map(command => [posixPath.basename(command), command]));
   const parts = base.split('.');
 
   for (let length = parts.length; length > 0; length--) {
@@ -116,15 +115,15 @@ export const checkCommandTests = ({
 };
 
 const listFiles = (root: string, suffix: string): string[] =>
-  fs
-    .readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => file.endsWith(suffix) && fs.statSync(path.join(root, file)).isFile())
-    .map(file => file.split(path.sep).join('/'))
-    .sort();
+  globFilesSync(`**/*${suffix}`, root).map(file => file.split(hostPath.sep).join('/'));
 
-export const collectCommandTests = (
-  packageRoot: string
-): { readonly commands: readonly string[]; readonly tests: readonly string[] } => ({
-  commands: listFiles(path.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
-  tests: listFiles(path.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
+/** The command modules under src/commands/ and the command tests under test/src/commands/. */
+export interface CommandTestFiles {
+  readonly commands: readonly string[];
+  readonly tests: readonly string[];
+}
+
+export const collectCommandTests = (packageRoot: string): CommandTestFiles => ({
+  commands: listFiles(hostPath.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
+  tests: listFiles(hostPath.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
 });

@@ -7,9 +7,11 @@
 // shrinks, since an exemption whose test now exists fails as stale.
 //
 // Usage:
-//   tsx ./scripts/validate-command-tests.ts
-import * as path from 'node:path';
-
+//   bun ./scripts/validate-command-tests.ts
+import { Console, Effect, Path } from 'effect';
+import { Command } from 'effect/cli';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import {
   checkCommandTests,
   collectCommandTests,
@@ -17,18 +19,25 @@ import {
   isGroupEntry,
 } from './command-tests';
 
-const scriptDir = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
-const packageRoot = path.resolve(scriptDir, '..');
+const main = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const { commands, tests } = collectCommandTests(path.resolve(import.meta.dirname, '..'));
+  const errors = checkCommandTests({ commands, tests, exemptions: COMMAND_TEST_EXEMPTIONS });
 
-const { commands, tests } = collectCommandTests(packageRoot);
-const errors = checkCommandTests({ commands, tests, exemptions: COMMAND_TEST_EXEMPTIONS });
+  if (errors.length > 0) {
+    yield* Console.error(errors.join('\n'));
+    return yield* exitWithFailure;
+  }
 
-if (errors.length > 0) {
-  console.error(errors.join('\n'));
-  process.exit(1);
-}
+  const checked = commands.filter(command => !isGroupEntry(command, commands)).length;
 
-const checked = commands.filter(command => !isGroupEntry(command, commands)).length;
-console.log(
-  `command tests OK: ${checked} commands checked against ${tests.length} test files, ${COMMAND_TEST_EXEMPTIONS.length} exemptions remaining.`
+  yield* Console.log(
+    `command tests OK: ${checked} commands checked against ${tests.length} test files, ${COMMAND_TEST_EXEMPTIONS.length} exemptions remaining.`
+  );
+});
+
+const command = Command.make('validate-command-tests', {}, () => main).pipe(
+  Command.withDescription('Check that every CLI command has a test at its mirrored path.')
 );
+
+if (import.meta.main) runCommand(command);

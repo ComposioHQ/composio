@@ -172,6 +172,7 @@
       "comment": "The CLI tests build every workspace package the CLI depends on and read the install scripts and their fixtures. cli.test-installation.yml runs the same install script tests before a release.",
       "paths": [
         "ts/**",
+        "scripts/lib/**",
         "install.sh",
         "install.ps1",
         "install/**",
@@ -197,6 +198,7 @@
         "ts/packages/core/**",
         "ts/packages/ts-builders/**",
         "ts/packages/json-schema-to-effect-schema/**",
+        "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/scripts/cli-release/**",
         ".github/workflows/cli.windows.yml",

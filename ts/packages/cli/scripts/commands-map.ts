@@ -8,12 +8,12 @@
  * the name and description instead of array identity. Ambiguous definitions and
  * commands assembled by a function are listed explicitly in `ASSEMBLED`.
  */
-import * as path from 'node:path';
-import { writeFile } from 'node:fs/promises';
-import { isDeepStrictEqual } from 'node:util';
-import { Order } from 'effect';
+import { Effect, Equal, FileSystem, Order } from 'effect';
 import { Command } from 'effect/cli';
 import * as prettier from 'prettier';
+import { fromPromise } from '../../../../scripts/lib/errors';
+import { hostPath as path } from '../../../../scripts/lib/platform';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import { buildRootCommand } from 'src/commands';
 import { commandPathOf } from 'src/invocation/command-identity';
 import { EVERY_FEATURE, type Registration, registrationsOf } from '../test/__utils__/command-tree';
@@ -46,7 +46,7 @@ const definitions = await Promise.all(
 );
 
 const sameDefinition = (a: Command.Command.Any, b: Command.Command.Any) =>
-  a.name === b.name && a.description === b.description && isDeepStrictEqual(a.examples, b.examples);
+  a.name === b.name && a.description === b.description && Equal.equals(a.examples, b.examples);
 
 /** The `.cmd.ts` file that exports `registration`'s definition, or why there is not one. */
 const sourceOf = ({ identity, command }: Registration): string => {
@@ -162,6 +162,12 @@ export const formatCommandsMap = async () =>
     filepath: commandsMapPath,
   });
 
-if (import.meta.main) {
-  await writeFile(commandsMapPath, await formatCommandsMap());
-}
+const command = Command.make('commands-map', {}, () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.writeFileString(commandsMapPath, yield* fromPromise(formatCommandsMap));
+  })
+).pipe(Command.withDescription('Rewrite src/commands/COMMANDS.md from the command tree.'));
+
+if (import.meta.main) runCommand(command);

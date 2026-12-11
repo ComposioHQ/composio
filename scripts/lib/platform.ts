@@ -1,5 +1,9 @@
+// oxlint-disable-next-line no-restricted-imports -- Effect's FileSystem has no synchronous read; see readTextFileSync.
+import { readFileSync } from 'node:fs';
+// oxlint-disable-next-line no-restricted-imports -- Effect lists no runtime builtin modules.
+import { builtinModules } from 'node:module';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { Effect, Path } from 'effect';
+import { Array as Arr, Effect, Order, Path, Schema } from 'effect';
 
 /*
  * The only module scripts may use to reach the Bun and process globals. Each helper covers one
@@ -102,6 +106,20 @@ export const spawnToFiles = (
     catch: error => (error instanceof Error ? error : new Error(String(error))),
   });
 
+/** The runtime's builtin module names, as `node:module` lists them. */
+export const runtimeBuiltinModules: ReadonlyArray<string> = builtinModules;
+
+/**
+ * Bundles with Bun's bundler. Effect has no bundler, and the `bun build` command cannot hand the
+ * output back to the script.
+ */
+export const bunBuild = (config: Bun.BuildConfig) =>
+  Effect.tryPromise({
+    // oxlint-disable-next-line no-restricted-globals -- see above.
+    try: () => Bun.build(config),
+    catch: error => (error instanceof Error ? error : new Error(String(error))),
+  });
+
 /** An incremental SHA-256 hash, for inputs too large to hash as one buffer. */
 export const sha256 = () =>
   // oxlint-disable-next-line no-restricted-globals -- effect/crypto digests one buffer at a time.
@@ -126,3 +144,22 @@ export const posixPath: Path.Path = Effect.runSync(
     return yield* Path.Path;
   }).pipe(Effect.provide(Path.layer))
 );
+
+/**
+ * The files under `root` that match a glob, relative to it and sorted. Effect's FileSystem only
+ * reads directories asynchronously; this serves helpers that tests call synchronously.
+ */
+export const globFilesSync = (pattern: string, root: string) =>
+  // oxlint-disable-next-line no-restricted-globals -- see above.
+  Arr.sort(new Bun.Glob(pattern).scanSync({ cwd: root, dot: true, onlyFiles: true }), Order.String);
+
+/** Reads a UTF-8 file synchronously, for the same synchronous helpers as `globFilesSync`. */
+export const readTextFileSync = (path: string) => readFileSync(path, 'utf8');
+
+/** Parses a YAML document and decodes it with `schema`; Effect has no YAML parser. */
+export const parseYaml = <S extends Schema.Top>(schema: S, text: string) =>
+  Effect.try({
+    // oxlint-disable-next-line no-restricted-globals -- see above.
+    try: () => Bun.YAML.parse(text),
+    catch: error => (error instanceof Error ? error : new Error(String(error))),
+  }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)));

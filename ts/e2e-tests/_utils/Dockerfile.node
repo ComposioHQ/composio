@@ -77,6 +77,9 @@ COPY --chown=node:node patches/ ./patches/
 # Copy all ts/packages (pre-built)
 COPY --chown=node:node ts/packages/ ./ts/packages/
 
+# The CLI's build scripts run through the repository script kit
+COPY --chown=node:node scripts/lib/ ./scripts/lib/
+
 # Copy e2e tests before `pnpm install` so pnpm creates native Linux node_modules
 # links for workspace runtime fixtures (e.g. runtimes/node/claude-agent-sdk)
 # instead of relying on copied host node_modules symlinks.

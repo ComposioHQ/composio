@@ -17,18 +17,10 @@
  */
 
 import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Config, Console, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect';
+import { Config, Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect';
 import { CliError, Command, Flag } from 'effect/cli';
 import { Digest } from 'effect/crypto';
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from 'effect/http';
+import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
 import type { GitHubRelease } from '../src/effects/resolve-cli-release';
@@ -39,6 +31,7 @@ import {
   ReleaseSourceConfig,
 } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
   'scripts/UpgradeCheckError',
@@ -338,9 +331,4 @@ const command = Command.make(
   )
 );
 
-if (import.meta.main) {
-  Command.run(command, { version: '0.0.0' }).pipe(
-    Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)),
-    BunRuntime.runMain
-  );
-}
+if (import.meta.main) runCommand(command);
