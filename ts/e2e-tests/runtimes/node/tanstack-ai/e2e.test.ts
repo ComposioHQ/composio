@@ -28,17 +28,23 @@ const StepResult = z.object({
 
 const ToolResult = z.object({ successful: z.boolean(), error: z.string().nullable() });
 
-const rawLine = (stdout: string, label: string): unknown => {
+/** The JSON a fixture printed after `label`, checked against `schema`. */
+const labelled = <T extends z.ZodType>(schema: T, stdout: string, label: string): z.infer<T> => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
+
   if (!found) throw new Error(`${label} missing from fixture output`);
-  return JSON.parse(found.slice(label.length + 1));
+
+  return schema.parse(JSON.parse(found.slice(label.length + 1)));
 };
 
-const line = (stdout: string, label: string) => StepResult.parse(rawLine(stdout, label));
+const line = (stdout: string, label: string) => labelled(StepResult, stdout, label);
 
 const toolResult = (request: z.infer<typeof StepResult>) => {
+  const [result] = request.results;
+
   expect(request.results).toHaveLength(1);
-  return ToolResult.parse(JSON.parse(request.results[0]!.content));
+
+  return ToolResult.parse(JSON.parse(result?.content ?? 'null'));
 };
 
 e2e(import.meta.url, {
@@ -71,6 +77,7 @@ e2e(import.meta.url, {
     describe('approval in a fresh process', () => {
       it('pauses the protected call before it reaches Composio', () => {
         const paused = line(result.stdout, 'PAUSED');
+
         expect(paused.interrupts).toEqual([
           { id: 'mcp_input_call_approved', reason: 'composio_approval' },
         ]);
@@ -84,6 +91,7 @@ e2e(import.meta.url, {
       it('runs the call once in the process that receives the approval', () => {
         const paused = line(result.stdout, 'PAUSED');
         const approved = line(result.stdout, 'APPROVED');
+
         expect(approved.pid).not.toBe(paused.pid);
         expect(approved.interrupts).toEqual([]);
         expect(approved.executed).toEqual([
@@ -94,6 +102,7 @@ e2e(import.meta.url, {
 
       it('refuses the same approval sent again from another process', () => {
         const replayed = line(result.stdout, 'REPLAYED');
+
         expect(replayed.executed).toEqual([]);
         expect(toolResult(replayed).error).toContain('already answered');
       });
@@ -103,6 +112,7 @@ e2e(import.meta.url, {
       it('returns a not-run result with the reason when the call is denied', () => {
         expect(line(result.stdout, 'DENY_PAUSED').interrupts).toHaveLength(1);
         const denied = line(result.stdout, 'DENIED');
+
         expect(denied.interrupts).toEqual([]);
         expect(denied.executed).toEqual([]);
         expect(toolResult(denied)).toMatchObject({ successful: false });
@@ -113,6 +123,7 @@ e2e(import.meta.url, {
       it('returns a not-run result when the interrupt is cancelled', () => {
         expect(line(result.stdout, 'CANCEL_PAUSED').interrupts).toHaveLength(1);
         const cancelled = line(result.stdout, 'CANCELLED');
+
         expect(cancelled.executed).toEqual([]);
         expect(toolResult(cancelled).error).toContain('did not run');
       });
@@ -120,13 +131,15 @@ e2e(import.meta.url, {
 
     it('runs a batch with no protected tool without pausing', () => {
       const batch = line(result.stdout, 'BATCH');
+
       expect(batch.interrupts).toEqual([]);
       expect(batch.executed.map(call => call.slug)).toEqual(['COMPOSIO_MULTI_EXECUTE_TOOL']);
       expect(toolResult(batch).successful).toBe(true);
     });
 
     it('sends Composio only the approved call and the batch', () => {
-      const executed = z.array(Executed).parse(rawLine(result.stdout, 'EXECUTED'));
+      const executed = labelled(z.array(Executed), result.stdout, 'EXECUTED');
+
       expect(executed.map(call => [call.slug, call.args])).toEqual([
         ['GMAIL_SEND_EMAIL', { to: 'approved@acme.com' }],
         [

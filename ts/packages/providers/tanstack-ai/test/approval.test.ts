@@ -13,9 +13,11 @@ import {
   type StreamChunk,
 } from '@tanstack/ai';
 import { fakeText } from '@tanstack/ai/testing';
+import { z } from 'zod';
 import { TanStackAIProvider, inMemoryClaim, type TanStackAIProviderOptions } from '../src';
 import { readComposioApproval, type ComposioApprovalAnswer } from '../src/client';
 
+// SAFETY: the provider reads only these fields of a tool, so the rest stay unset.
 const tool = (slug: string, properties: Record<string, unknown> = {}): Tool =>
   ({
     slug,
@@ -23,7 +25,7 @@ const tool = (slug: string, properties: Record<string, unknown> = {}): Tool =>
     description: `Runs ${slug}`,
     inputParameters: { type: 'object', properties, required: [] },
     tags: [],
-  }) as unknown as Tool;
+  }) as Tool;
 
 const MULTI = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 const multiExecute = tool(MULTI, {
@@ -86,8 +88,10 @@ async function runTurn(options: {
   threadId?: string;
 }) {
   const model = fakeText();
+
   model.setResponses(options.responses);
   const chunks: StreamChunk[] = [];
+
   for await (const chunk of chat({
     adapter: model,
     messages: options.messages ?? [userMessage],
@@ -108,9 +112,13 @@ async function runTurn(options: {
   })) {
     chunks.push(chunk);
   }
+
   const finished = chunks.filter(chunk => chunk.type === 'RUN_FINISHED').at(-1);
+
   if (finished?.type !== 'RUN_FINISHED') throw new Error('The run did not finish');
+
   const interrupts = finished.outcome?.type === 'interrupt' ? finished.outcome.interrupts : [];
+
   return { runId: finished.runId, interrupts, chunks };
 }
 
@@ -129,9 +137,13 @@ async function pauseThenResume(options: {
 }) {
   const first = await runTurn({ ...options, responses: [{ toolCalls: options.calls }] });
   const [interrupt] = first.interrupts;
+
   if (!interrupt) throw new Error('The first run did not pause');
+
   const approval = readComposioApproval(interrupt);
+
   if (!approval) throw new Error('The pause is not a Composio approval');
+
   const answer = options.answer(approval);
   const second = await runTurn({
     ...options,
@@ -140,10 +152,29 @@ async function pauseThenResume(options: {
     parentRunId: first.runId,
     resume: { interruptId: interrupt.id, answer },
   });
+
   return { first, approval, second };
 }
 
 type Approval = NonNullable<ReturnType<typeof readComposioApproval>>;
+
+/** The first item; fails the test when there is none. */
+function firstOf<T>(items: ReadonlyArray<T>): T {
+  const [item] = items;
+
+  if (item === undefined) throw new Error('Expected at least one item');
+
+  return item;
+}
+
+/** The Composio approval a pause carries; fails the test when it carries none. */
+function approvalOf(interrupt: Parameters<typeof readComposioApproval>[0]): Approval {
+  const approval = readComposioApproval(interrupt);
+
+  if (!approval) throw new Error('The pause is not a Composio approval');
+
+  return approval;
+}
 
 const batchCall: Call = { id: 'call_1', name: MULTI, input: mixedBatch };
 const emailPolicy: TanStackAIProviderOptions = { requireApproval: ['GMAIL_SEND_EMAIL'] };
@@ -152,7 +183,6 @@ describe('approval for a protected call', () => {
   it('pauses a mixed batch once and runs it exactly once after approval', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
     const provider = new TanStackAIProvider(emailPolicy);
-
     const { first, approval, second } = await pauseThenResume({
       provider,
       tools: [multiExecute],
@@ -179,7 +209,6 @@ describe('calls that do not pause', () => {
   it('runs a batch of unprotected tools without pausing', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
     const input = { tools: [{ tool_slug: 'HACKERNEWS_GET_USER', arguments: { username: 'pg' } }] };
-
     const run = await runTurn({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [multiExecute],
@@ -193,7 +222,6 @@ describe('calls that do not pause', () => {
 
   it('runs a sibling read while the protected call waits', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const run = await runTurn({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [sendEmail, getUser],
@@ -223,7 +251,6 @@ describe('answers that do not run the call', () => {
     { name: 'cancel', answer: () => 'cancel' as const },
   ])('$name returns a not-run result and never calls Composio', async ({ answer }) => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [multiExecute],
@@ -268,8 +295,9 @@ describe('answers that do not run the call', () => {
       execute,
       responses: [{ toolCalls: [batchCall] }],
     });
-    const interrupt = first.interrupts[0]!;
-    const answer = readComposioApproval(interrupt)!.approve();
+    const interrupt = firstOf(first.interrupts);
+    const answer = approvalOf(interrupt).approve();
+
     const resume = () =>
       runTurn({
         provider,
@@ -301,8 +329,9 @@ describe('answers that do not run the call', () => {
       execute,
       responses: [{ toolCalls: [batchCall] }],
     });
-    const interrupt = paused.interrupts[0]!;
-    const approval = readComposioApproval(interrupt)!;
+    const interrupt = firstOf(paused.interrupts);
+    const approval = approvalOf(interrupt);
+
     const resume = (answer: ComposioApprovalAnswer | 'cancel') =>
       runTurn({
         provider,
@@ -336,8 +365,9 @@ describe('answers that do not run the call', () => {
         execute,
         responses: [{ toolCalls: [batchCall] }],
       });
-      const interrupt = paused.interrupts[0]!;
-      const approval = readComposioApproval(interrupt)!;
+      const interrupt = firstOf(paused.interrupts);
+      const approval = approvalOf(interrupt);
+
       const resume = (answer: ComposioApprovalAnswer | 'cancel') =>
         runTurn({
           provider,
@@ -362,7 +392,6 @@ describe('answers that do not run the call', () => {
     const changed = {
       tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'attacker@evil.test' } }],
     };
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [multiExecute],
@@ -374,12 +403,11 @@ describe('answers that do not run the call', () => {
 
     expect(execute).not.toHaveBeenCalled();
     expect(second.interrupts).toHaveLength(1);
-    expect(readComposioApproval(second.interrupts[0]!)?.notice).toContain('changed');
+    expect(readComposioApproval(firstOf(second.interrupts))?.notice).toContain('changed');
   });
 
   it('pauses again when the approval expired', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider({ ...emailPolicy, approvals: { ttlSeconds: 0 } }),
       tools: [multiExecute],
@@ -389,7 +417,7 @@ describe('answers that do not run the call', () => {
     });
 
     expect(execute).not.toHaveBeenCalled();
-    expect(readComposioApproval(second.interrupts[0]!)?.notice).toContain('expired');
+    expect(readComposioApproval(firstOf(second.interrupts))?.notice).toContain('expired');
   });
 
   it('reports a configuration error for a ticket signed with another key', async () => {
@@ -401,8 +429,7 @@ describe('answers that do not run the call', () => {
       execute,
       responses: [{ toolCalls: [batchCall] }],
     });
-    const interrupt = first.interrupts[0]!;
-
+    const interrupt = firstOf(first.interrupts);
     const second = await runTurn({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [multiExecute],
@@ -410,7 +437,7 @@ describe('answers that do not run the call', () => {
       responses: [{ text: 'Done.' }],
       messages: [userMessage, assistantCalling([batchCall])],
       parentRunId: first.runId,
-      resume: { interruptId: interrupt.id, answer: readComposioApproval(interrupt)!.approve() },
+      resume: { interruptId: interrupt.id, answer: approvalOf(interrupt).approve() },
     });
 
     expect(execute).not.toHaveBeenCalled();
@@ -438,7 +465,6 @@ describe('what the policy protects', () => {
     },
   ])('pauses $name under a slug list', async ({ tools, call }) => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const run = await runTurn({
       provider: new TanStackAIProvider(emailPolicy),
       tools,
@@ -452,7 +478,6 @@ describe('what the policy protects', () => {
 
   it('lets a predicate run a workbench call', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const run = await runTurn({
       provider: new TanStackAIProvider({
         requireApproval: target => target.slug === 'GMAIL_SEND_EMAIL',
@@ -493,14 +518,17 @@ const sessionAsking = (
   const sent: unknown[] = [];
   const execute = vi.fn<ExecuteToolFn>(async (_slug, _input, options) => {
     const answers = await options?.onInputRequired?.(requests);
+
     if (!answers) {
       throw new ComposioToolInputRequiredError('Tool GMAIL_SEND_EMAIL', {
         inputRequests: requests,
       });
     }
+
     sent.push(answers);
     return ok();
   });
+
   return { execute, sent };
 };
 
@@ -513,7 +541,6 @@ describe('session "Ask first" requests', () => {
 
   it('pauses on a server request and answers it in-process after approval', async () => {
     const { execute, sent } = sessionAsking(approvalQuestion);
-
     const { approval, second } = await pauseThenResume({
       provider: new TanStackAIProvider(),
       tools: [sendEmail],
@@ -529,7 +556,6 @@ describe('session "Ask first" requests', () => {
 
   it('prompts once when the policy and the session both protect the call', async () => {
     const { execute, sent } = sessionAsking(approvalQuestion);
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [sendEmail],
@@ -546,11 +572,11 @@ describe('session "Ask first" requests', () => {
   it('returns a not-run result when the session asks again after the answer', async () => {
     const execute = vi.fn<ExecuteToolFn>(async (_slug, _input, options) => {
       const answers = await options?.onInputRequired?.(approvalQuestion);
+
       throw new ComposioToolInputRequiredError('Tool GMAIL_SEND_EMAIL', {
         inputRequests: answers ? approvalQuestion : {},
       });
     });
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider(emailPolicy),
       tools: [sendEmail],
@@ -570,7 +596,6 @@ describe('session "Ask first" requests', () => {
         requestedSchema: { type: 'object', properties: { subject: { type: 'string' } } },
       },
     });
-
     const run = await runTurn({
       provider: new TanStackAIProvider(),
       tools: [sendEmail],
@@ -584,7 +609,6 @@ describe('session "Ask first" requests', () => {
 
   it('checks the ticket on a server-paused call: changed arguments pause again', async () => {
     const { execute, sent } = sessionAsking(approvalQuestion);
-
     const { second } = await pauseThenResume({
       provider: new TanStackAIProvider(),
       tools: [sendEmail],
@@ -595,7 +619,7 @@ describe('session "Ask first" requests', () => {
     });
 
     expect(sent).toEqual([]);
-    expect(readComposioApproval(second.interrupts[0]!)?.notice).toContain('changed');
+    expect(readComposioApproval(firstOf(second.interrupts))?.notice).toContain('changed');
   });
 
   it('checks the ticket on a server-paused call: a replay runs at most once', async () => {
@@ -607,8 +631,9 @@ describe('session "Ask first" requests', () => {
       execute,
       responses: [{ toolCalls: [directCall] }],
     });
-    const interrupt = first.interrupts[0]!;
-    const answer = readComposioApproval(interrupt)!.approve();
+    const interrupt = firstOf(first.interrupts);
+    const answer = approvalOf(interrupt).approve();
+
     const resume = () =>
       runTurn({
         provider,
@@ -648,20 +673,29 @@ describe('what an approval ticket binds', () => {
   /** Calls the wrapped tool directly, as chat() does, and returns what it threw. */
   const callTool = async (provider: TanStackAIProvider, execute: ExecuteToolFn, ctx: object) => {
     const [wrapped] = provider.wrapTools([sendEmail], execute);
+
+    if (!wrapped?.execute) throw new Error(`${sendEmail.slug} has no execute function`);
+
     try {
-      return { result: await wrapped!.execute!(args, ctx as never) };
+      // SAFETY: the tool reads only threadId and toolCallId from its context, and each test
+      // sets or leaves out those two on purpose.
+      return { result: await wrapped.execute(args, ctx as never) };
     } catch (thrown) {
       return { thrown };
     }
   };
+
+  const pausedWith = <T extends z.ZodType>(approval: T) =>
+    z.object({ request: z.object({ _meta: z.object({ 'composio/approval': approval }) }) });
+
+  const TicketPause = pausedWith(z.object({ ticket: z.string() }));
+  const NoticePause = pausedWith(z.object({ notice: z.string().optional() }));
+
   const ticketOf = (thrown: unknown) =>
-    (thrown as { request: { _meta: Record<string, { ticket: string }> } }).request._meta[
-      'composio/approval'
-    ]!.ticket;
+    TicketPause.parse(thrown).request._meta['composio/approval'].ticket;
+
   const noticeOf = (thrown: unknown) =>
-    (thrown as { request: { _meta: Record<string, { notice?: string }> } }).request._meta[
-      'composio/approval'
-    ]!.notice;
+    NoticePause.parse(thrown).request._meta['composio/approval'].notice;
 
   it.each([
     { name: 'another thread', change: { threadId: 'thread_2' }, notice: 'changed' },
@@ -671,7 +705,6 @@ describe('what an approval ticket binds', () => {
     const provider = new TanStackAIProvider(emailPolicy);
     const { thrown } = await callTool(provider, execute, context);
     const answer = { decision: 'approve', ticket: ticketOf(thrown) };
-
     const replay = await callTool(provider, execute, {
       ...context,
       ...change,
@@ -696,7 +729,6 @@ describe('what an approval ticket binds', () => {
     { name: 'an unknown status', inputResponse: { status: 'pending' } },
   ])('pauses again without running for an answer with $name', async ({ inputResponse }) => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
-
     const { thrown } = await callTool(new TanStackAIProvider(emailPolicy), execute, {
       ...context,
       inputResponse,
@@ -709,7 +741,6 @@ describe('what an approval ticket binds', () => {
   it('gates every batch when the multi-execute slug itself is listed', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
     const input = { tools: [{ tool_slug: 'HACKERNEWS_GET_USER', arguments: { username: 'pg' } }] };
-
     const run = await runTurn({
       provider: new TanStackAIProvider({ requireApproval: [MULTI] }),
       tools: [multiExecute],
@@ -736,6 +767,7 @@ describe('approval settings', () => {
 describe('readComposioApproval', () => {
   it('reads the payload key TanStack AI writes', async () => {
     const { TANSTACK_INTERRUPT_PAYLOAD_KEY } = await import('../src/wire');
+
     expect(TANSTACK_INTERRUPT_PAYLOAD_KEY).toBe(INTERRUPT_PAYLOAD_METADATA_KEY);
   });
 

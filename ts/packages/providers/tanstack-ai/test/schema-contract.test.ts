@@ -11,6 +11,7 @@ const declared = (wrapped: TanStackAITool) =>
 providerSchemaContract('typescript/tanstack-ai', tool => {
   const recorder = recordingExecutor();
   const wrapped = new TanStackAIProvider().wrapTool(tool, recorder.execute);
+
   return {
     schema: declared(wrapped),
     invoke: args =>
@@ -25,11 +26,13 @@ providerSchemaContract('typescript/tanstack-ai', tool => {
 providerSchemaContract('typescript/tanstack-ai through chat()', tool => {
   const recorder = recordingExecutor();
   const wrapped = new TanStackAIProvider().wrapTool(tool, recorder.execute);
+
   return {
     schema: declared(wrapped),
     invoke: args =>
       recorder.observe(async () => {
         const model = fakeText();
+
         model.setResponses([
           { toolCalls: [{ id: 'call_1', name: tool.slug, input: args }] },
           { text: 'Done.' },

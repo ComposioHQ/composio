@@ -19,8 +19,9 @@ export async function check(tools: Tool[], execute: ExecuteToolFn) {
   const session = await composio.create('user', { toolkits: ['gmail'] });
   const sessionTools: TanStackAIToolCollection = await session.tools();
   const wrapped: TanStackAIToolCollection = provider.wrapTools(tools, execute);
-
   const answers: ComposioApprovalAnswer[] = [];
+
+  // SAFETY: chat() streams chunks unless it is called with stream: false.
   for await (const chunk of chat({
     adapter: fakeText(),
     messages: [{ role: 'user', content: 'Email Priya' }],
@@ -28,10 +29,13 @@ export async function check(tools: Tool[], execute: ExecuteToolFn) {
     tools: [...wrapped, ...sessionTools],
   }) as AsyncIterable<StreamChunk>) {
     if (chunk.type !== 'RUN_FINISHED' || chunk.outcome?.type !== 'interrupt') continue;
+
     for (const interrupt of chunk.outcome.interrupts) {
       const approval = readComposioApproval(interrupt);
+
       if (approval) answers.push(approval.approve(), approval.deny('Wrong recipient'));
     }
   }
+
   return answers;
 }

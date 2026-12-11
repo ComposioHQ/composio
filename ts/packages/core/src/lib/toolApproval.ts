@@ -78,19 +78,25 @@ export function toolCallTargets(
   input: Record<string, unknown>
 ): ToolCallTarget[] {
   const slug = toolSlug.toUpperCase();
+
   if (slug !== MULTI_EXECUTE_TOOL_SLUG) return [classify(slug, input)];
 
   const batch = BatchInput.safeParse(input);
+
   if (!batch.success) {
     return [{ kind: 'malformed', slug, reason: '`tools` is not an array' }];
   }
+
   return batch.data.tools.map((raw, index): ToolCallTarget => {
     const item = BatchItem.safeParse(raw);
+
     if (!item.success) {
       return { kind: 'malformed', slug, reason: `\`tools[${index}]\` has no tool_slug` };
     }
+
     const nestedSlug = item.data.tool_slug.toUpperCase();
     const args = item.data.arguments;
+
     // A batch inside a batch hides its tools from a slug list, so treat it like
     // the other meta tools whose action a slug cannot describe.
     return nestedSlug === MULTI_EXECUTE_TOOL_SLUG
@@ -104,10 +110,14 @@ export function toolCallTargets(
 // other. Matching on the suffix can over-match, which only adds a prompt.
 const slugMatches = (listed: string, called: string): boolean => {
   if (listed === called) return true;
+
   const listedIsLocal = listed.startsWith(LOCAL_TOOL_PREFIX);
   const calledIsLocal = called.startsWith(LOCAL_TOOL_PREFIX);
+
   if (calledIsLocal && !listedIsLocal) return called.endsWith(`_${listed}`);
+
   if (listedIsLocal && !calledIsLocal) return listed.endsWith(`_${called}`);
+
   return false;
 };
 
@@ -128,7 +138,9 @@ export function targetsRequiringApproval(
   if (typeof policy === 'function') {
     return targets.filter(target => target.kind === 'malformed' || policy(target));
   }
+
   const listed = policy.map(slug => slug.toUpperCase());
+
   return targets.filter(
     target => target.kind !== 'tool' || listed.some(slug => slugMatches(slug, target.slug))
   );
@@ -136,16 +148,22 @@ export function targetsRequiringApproval(
 
 const decisionChoices = (request: ToolRouterInputRequest): string[] => {
   const form = DecisionForm.safeParse(request.requestedSchema);
+
   if (!form.success) return [];
+
   const { oneOf, enum: values } = form.data.properties.decision;
+
   if (oneOf) {
     return oneOf.flatMap(choice => {
       const parsed = DecisionChoice.safeParse(choice);
+
       return parsed.success ? [parsed.data.const] : [];
     });
   }
+
   return (values ?? []).flatMap(value => {
     const parsed = z.string().safeParse(value);
+
     return parsed.success ? [parsed.data] : [];
   });
 };
@@ -165,7 +183,9 @@ export function answerInputRequests(
   decision: ToolApprovalDecision
 ): Record<string, ToolRouterInputResponse> | undefined {
   const entries = Object.entries(requests);
+
   if (entries.length === 0) return undefined;
+
   if (
     entries.some(
       ([, request]) => request.mode !== 'form' || !decisionChoices(request).includes('approve')
@@ -173,9 +193,11 @@ export function answerInputRequests(
   ) {
     return undefined;
   }
+
   const answer: ToolRouterInputResponse =
     decision === 'approve'
       ? { action: 'accept', content: { decision: 'approve' } }
       : { action: 'decline' };
+
   return Object.fromEntries(entries.map(([id]) => [id, answer]));
 }

@@ -21,10 +21,14 @@ export type ApprovalClaim = (id: string, expiresAt: number) => boolean | Promise
  */
 export function inMemoryClaim(): ApprovalClaim {
   const claimed = new Map<string, number>();
+
   return (id, expiresAt) => {
     const now = Date.now();
+
     for (const [key, expiry] of claimed) if (expiry <= now) claimed.delete(key);
+
     if (claimed.has(id)) return false;
+
     claimed.set(id, expiresAt);
     return true;
   };
@@ -91,13 +95,16 @@ const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> => {
   const base64 = text.replaceAll('-', '+').replaceAll('_', '/');
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
   const bytes = new Uint8Array(binary.length);
+
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+
   return bytes;
 };
 
 // Sorted keys, so equal arguments always give the same digest.
 const canonicalJson = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+
   if (isRecord(value)) {
     return `{${Object.keys(value)
       .sort()
@@ -105,12 +112,14 @@ const canonicalJson = (value: unknown): string => {
       .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
       .join(',')}}`;
   }
+
   return JSON.stringify(value) ?? 'null';
 };
 
 /** SHA-256 of the arguments' canonical JSON, base64url-encoded. */
 export async function digestArguments(args: Record<string, unknown>): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', encoder.encode(canonicalJson(args)));
+
   return toBase64Url(new Uint8Array(hash));
 }
 
@@ -128,12 +137,12 @@ export class ApprovalTickets {
           'Pass a claim backed by shared storage, or inMemoryClaim() if one process serves every request.'
       );
     }
-    const secret =
-      settings.secret === undefined
-        ? crypto.getRandomValues(new Uint8Array(32))
-        : typeof settings.secret === 'string'
-          ? encoder.encode(settings.secret)
-          : new Uint8Array(settings.secret);
+
+    let secret = crypto.getRandomValues(new Uint8Array(32));
+
+    if (typeof settings.secret === 'string') secret = encoder.encode(settings.secret);
+    else if (settings.secret !== undefined) secret = new Uint8Array(settings.secret);
+
     this.key = crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, [
       'sign',
       'verify',
@@ -150,6 +159,7 @@ export class ApprovalTickets {
     };
     const body = toBase64Url(encoder.encode(JSON.stringify(claims)));
     const signature = await crypto.subtle.sign('HMAC', await this.key, encoder.encode(body));
+
     return `${body}.${toBase64Url(new Uint8Array(signature))}`;
   }
 
@@ -161,6 +171,7 @@ export class ApprovalTickets {
    */
   async answer(call: PausedCall, expiresAt = Date.now() + this.ttlMs): Promise<boolean> {
     const { threadId, toolCallId, toolName } = call;
+
     return this.claim(
       `call:${await digestArguments({ threadId, toolCallId, toolName })}`,
       expiresAt
@@ -169,9 +180,13 @@ export class ApprovalTickets {
 
   async check(ticket: unknown, binding: TicketBinding): Promise<TicketCheck> {
     if (typeof ticket !== 'string') return { status: 'unreadable' };
+
     const [body, signature, ...rest] = ticket.split('.');
+
     if (!body || !signature || rest.length > 0) return { status: 'unreadable' };
+
     let signed: boolean;
+
     try {
       signed = await crypto.subtle.verify(
         'HMAC',
@@ -182,20 +197,30 @@ export class ApprovalTickets {
     } catch {
       return { status: 'unreadable' };
     }
+
     if (!signed) return { status: 'foreign' };
+
     let decoded: unknown;
+
     try {
       decoded = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
     } catch {
       return { status: 'unreadable' };
     }
+
     const parsed = TicketClaimsSchema.safeParse(decoded);
+
     if (!parsed.success) return { status: 'unreadable' };
+
     const claims = parsed.data;
+
     if (claims.exp <= Date.now()) return { status: 'expired' };
+
+    // SAFETY: binding is a TicketBinding, so each of its own keys is a TicketBinding key.
     const bound = (Object.keys(binding) as Array<keyof TicketBinding>).every(
       field => claims[field] === binding[field]
     );
+
     return bound ? { status: 'valid', expiresAt: claims.exp } : { status: 'mismatch' };
   }
 }
@@ -210,11 +235,17 @@ export type ApprovalAnswer =
 /** Reads TanStack's `ctx.inputResponse` into one of a closed set of answers. */
 export function readApprovalAnswer(inputResponse: unknown): ApprovalAnswer {
   if (inputResponse === undefined) return { kind: 'none' };
+
   const parsed = InputResponseSchema.safeParse(inputResponse);
+
   if (!parsed.success) return { kind: 'unreadable' };
+
   if (parsed.data.status === 'cancelled') return { kind: 'declined' };
+
   const { decision, reason, ticket } = parsed.data.payload;
+
   if (decision === 'deny') return { kind: 'declined', ...(reason && { reason }) };
+
   return { kind: 'approved', ticket };
 }
 
@@ -237,6 +268,7 @@ export function approvalRequest(options: {
     `Approve ${options.toolName}? It will run ${calls.map(call => call.slug).join(', ') || 'no tools'}.`,
     ...(options.serverMessages ?? []),
   ].filter((line): line is string => Boolean(line));
+
   return {
     mode: 'form',
     message: lines.join('\n'),

@@ -223,6 +223,7 @@ describe('EveProvider', () => {
       [tool(slug)],
       vi.fn(async () => ok())
     )[slug].approval;
+
     if (typeof approval !== 'function') {
       throw new TypeError('Expected the approval policy to be a function');
     }

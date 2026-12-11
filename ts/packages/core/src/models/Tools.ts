@@ -41,7 +41,7 @@ import {
 } from '../types/modifiers.types';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
 import logger from '../utils/logger';
-import {
+import type {
   ExecuteToolCallOptions,
   ExecuteToolFn,
   GlobalExecuteToolFn,
@@ -1577,6 +1577,7 @@ export class Tools<
             enable_auto_workbench_offload: true,
             ...answers,
           };
+
           if (options?.experimental) {
             executePayload.experimental = options.experimental;
           }
@@ -1592,6 +1593,7 @@ export class Tools<
           ).catch((error: unknown) => {
             throw handleToolExecutionError(toolSlug, error as Error);
           });
+
           return transformExecuteResponse(response, toolSlug);
         };
 
@@ -1601,8 +1603,11 @@ export class Tools<
           if (!(error instanceof ComposioToolInputRequiredError) || !options?.onInputRequired) {
             throw error;
           }
+
           const answers = await options.onInputRequired(error.inputRequests);
+
           if (!answers) throw error;
+
           return send({
             input_responses: answers,
             ...(error.requestState !== undefined && { request_state: error.requestState }),

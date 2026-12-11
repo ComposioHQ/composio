@@ -532,11 +532,13 @@ const createSequenceClient = (bodies: unknown[]) => {
     baseURL: 'https://backend.invalid',
     transport: createFetchTransport({ fetch }),
   });
+
   return { client, fetch };
 };
 
 const bodyOfCall = (fetch: ReturnType<typeof createClient>['fetch'], index: number) => {
   const init = fetch.mock.calls[index]?.[1];
+
   assert(typeof init?.body === 'string');
   return z.record(z.unknown()).parse(JSON.parse(init.body));
 };
@@ -561,7 +563,6 @@ describe('a provider answering an input request in-process', () => {
   it('sends the answers with the same arguments and request state, and runs modifiers once', async () => {
     const { client, fetch } = createSequenceClient([inputRequired, completed]);
     const onInputRequired = vi.fn(() => answers);
-
     const result = await executeWith(client, { onInputRequired });
 
     expect(onInputRequired).toHaveBeenCalledWith(
@@ -569,6 +570,7 @@ describe('a provider answering an input request in-process', () => {
     );
     expect(fetch).toHaveBeenCalledTimes(2);
     const first = bodyOfCall(fetch, 0);
+
     expect(bodyOfCall(fetch, 1)).toEqual({
       ...first,
       input_responses: answers,
@@ -584,7 +586,6 @@ describe('a provider answering an input request in-process', () => {
 
   it('rethrows the input request unchanged when the handler returns nothing', async () => {
     const { client, fetch } = createSequenceClient([inputRequired]);
-
     const error = await executeWith(client, { onInputRequired: () => undefined }).catch(
       (caught: unknown) => caught
     );
@@ -610,7 +611,6 @@ describe('a provider answering an input request in-process', () => {
   it('answers once: a second input request is thrown', async () => {
     const { client, fetch } = createSequenceClient([inputRequired, inputRequired]);
     const onInputRequired = vi.fn(() => answers);
-
     const error = await executeWith(client, { onInputRequired }).catch((caught: unknown) => caught);
 
     assert(error instanceof ComposioToolInputRequiredError);

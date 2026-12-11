@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ComposioClient, { APIError } from '@composio/client';
 import { mockClient } from '../utils/mocks/client.mock';
 import { toolMocks } from '../utils/mocks/data.mock';
-import { Tool, ToolListParams, ToolExecuteParams } from '../../src/types/tool.types';
-import { ExecuteToolFn } from '../../src/types/provider.types';
+import type { Tool, ToolListParams, ToolExecuteParams } from '../../src/types/tool.types';
+import type { ExecuteToolFn } from '../../src/types/provider.types';
 import { Tools } from '../../src/models/Tools';
 import {
   createTestContext,
@@ -1973,8 +1973,11 @@ describe('Tools', () => {
       });
 
       it('answers an input request through the handler a provider passes, then sends the answers once', async () => {
-        const tools = [toolMocks.transformedTool as unknown as Tool];
+        // SAFETY: the mock has every field wrapToolsForToolRouter reads.
+        const tools: Tool[] = [toolMocks.transformedTool as never];
+
         let capturedExecuteFn: ExecuteToolFn | undefined;
+
         context.mockProvider.wrapTools.mockImplementation((tools, executeFn) => {
           capturedExecuteFn = executeFn;
           return 'wrapped-tools';
@@ -2002,12 +2005,11 @@ describe('Tools', () => {
         const onInputRequired = vi.fn().mockReturnValue({
           approval_1: { action: 'accept', content: { decision: 'approve' } },
         });
+        const executeFn = capturedExecuteFn;
 
-        const result = await capturedExecuteFn!(
-          'COMPOSIO_TOOL',
-          { query: 'test' },
-          { onInputRequired }
-        );
+        if (!executeFn) throw new Error('wrapTools did not receive an execute function');
+
+        const result = await executeFn('COMPOSIO_TOOL', { query: 'test' }, { onInputRequired });
 
         expect(onInputRequired).toHaveBeenCalledOnce();
         expect(mockClient.toolRouter.session.execute).toHaveBeenCalledTimes(2);

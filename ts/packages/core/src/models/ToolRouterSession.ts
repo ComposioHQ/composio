@@ -269,6 +269,7 @@ export class ToolRouterSession<
           // What the provider's hook throws (a pause, say) must stop the whole
           // batch, so routeMultiExecute rethrows it instead of reporting a
           // remote failure and running the local tools.
+
           let hookFailure: { error: unknown } | undefined;
           const onInputRequired = callOptions?.onInputRequired;
           const remoteCallOptions: ExecuteToolCallOptions | undefined = onInputRequired && {
@@ -281,6 +282,7 @@ export class ToolRouterSession<
               }
             },
           };
+
           return executeWithSessionModifiers(
             modifiers,
             {
@@ -1124,6 +1126,7 @@ export class ToolRouterSession<
       ...(this.inlineCustomToolsPayload && { experimental: this.inlineCustomToolsPayload }),
       ...(callOptions?.onInputRequired && { onInputRequired: callOptions.onInputRequired }),
     };
+
     return Object.keys(options).length > 0
       ? ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, options)
       : ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);

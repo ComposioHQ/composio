@@ -51,13 +51,17 @@ export interface InterruptLike {
  */
 export function readComposioApproval(interrupt: InterruptLike): ComposioApproval | undefined {
   if (interrupt.reason !== COMPOSIO_APPROVAL_REASON) return undefined;
+
   const parsed = InterruptPayloadSchema.safeParse(
     interrupt.metadata?.[TANSTACK_INTERRUPT_PAYLOAD_KEY]
   );
+
   if (!parsed.success) return undefined;
+
   const { message, _meta } = parsed.data.request;
   const details = _meta[COMPOSIO_APPROVAL_META_KEY];
   const ticket = details.ticket;
+
   return {
     message,
     toolName: details.toolName,

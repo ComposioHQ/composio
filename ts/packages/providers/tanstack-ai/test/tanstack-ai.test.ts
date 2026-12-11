@@ -30,7 +30,8 @@ const declared = (wrapped: TanStackAITool) => convertSchemaToJsonSchema(wrapped.
 
 function call(wrapped: TanStackAITool, args: unknown) {
   if (!wrapped.execute) throw new Error(`${wrapped.name} has no execute function`);
-  // The model can send anything, so the tests pass arguments of any shape.
+
+  // SAFETY: the model can send anything, so the tests pass arguments of any shape.
   return wrapped.execute(args as Record<string, unknown>, {
     toolCallId: 'call_1',
     emitCustomEvent: () => {},
@@ -40,6 +41,7 @@ function call(wrapped: TanStackAITool, args: unknown) {
 describe('TanStackAIProvider', () => {
   it('is an agentic provider named tanstack-ai', () => {
     const provider = new TanStackAIProvider();
+
     expect(provider.name).toBe('tanstack-ai');
     expect(provider._isAgentic).toBe(true);
   });
@@ -224,6 +226,7 @@ describe('TanStackAIProvider', () => {
       [tool, { ...tool, slug: 'GITHUB_CREATE_ISSUE' }],
       executor()
     );
+
     expect(wrapped.map(entry => entry.name)).toEqual(['GITHUB_LIST_ISSUES', 'GITHUB_CREATE_ISSUE']);
   });
 });

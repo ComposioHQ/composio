@@ -13,9 +13,9 @@ describe('TanStack AI approve-and-resume', () => {
       { slug: STAR, arguments: { owner: 'composiohq', repo: 'composio' } },
     ]);
     expect(Object.keys(run.firstResults)).toEqual(['call_read']);
-    expect(JSON.parse(run.firstResults.call_read!)).toMatchObject({ successful: true });
+    expect(JSON.parse(String(run.firstResults.call_read))).toMatchObject({ successful: true });
     expect(Object.keys(run.resumedResults)).toEqual(['call_star']);
-    expect(JSON.parse(run.resumedResults.call_star!)).toMatchObject({ successful: true });
+    expect(JSON.parse(String(run.resumedResults.call_star))).toMatchObject({ successful: true });
     expect(run.executed).toEqual(['HACKERNEWS_GET_USER', STAR]);
   });
 

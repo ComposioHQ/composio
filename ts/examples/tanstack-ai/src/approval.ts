@@ -87,18 +87,26 @@ export interface ApprovalExampleRun {
 /** Runs one `chat()` turn to the end and reads what it produced. */
 async function runTurn(stream: AsyncIterable<StreamChunk>) {
   const results: Record<string, string> = {};
+
   let reply = '';
   let finished: Extract<StreamChunk, { type: 'RUN_FINISHED' }> | undefined;
+
   for await (const chunk of stream) {
     if (chunk.type === 'TOOL_CALL_RESULT') {
       const { content } = chunk;
+
       results[chunk.toolCallId] = typeof content === 'string' ? content : JSON.stringify(content);
     }
+
     if (chunk.type === 'TEXT_MESSAGE_CONTENT') reply += chunk.delta;
+
     if (chunk.type === 'RUN_FINISHED') finished = chunk;
   }
+
   if (!finished) throw new Error('The run did not finish');
+
   const interrupts = finished.outcome?.type === 'interrupt' ? finished.outcome.interrupts : [];
+
   return { runId: finished.runId, interrupts, results, reply };
 }
 
@@ -107,6 +115,7 @@ export async function runApprovalExample(
 ): Promise<ApprovalExampleRun> {
   // Stands in for Composio: records each call and echoes its arguments.
   const executed: string[] = [];
+
   const execute: ExecuteToolFn = async (slug, args) => {
     executed.push(slug);
     return { data: { slug, args }, error: null, successful: true };
@@ -116,24 +125,25 @@ export async function runApprovalExample(
   // tickets with a key held in memory.
   const provider = new TanStackAIProvider({ requireApproval: [STAR] });
   const wrappedTools = provider.wrapTools(tools, execute);
-
   // Turn 1: the model calls both tools. The read runs; the star pauses.
   const firstModel = fakeText();
+
   firstModel.setResponses([{ toolCalls: calls }]);
   const first = await runTurn(
     chat({ adapter: firstModel, messages: [question], threadId: THREAD_ID, tools: wrappedTools })
   );
   const [interrupt] = first.interrupts;
   const approval = interrupt && readComposioApproval(interrupt);
+
   if (!interrupt || !approval) throw new Error('The first run did not pause for approval');
 
   // In a browser, show approval.message and approval.calls and pass the answer
   // to interrupt.resolveInterrupt(). Here the answer is scripted.
   const payload = answer === 'approve' ? approval.approve() : approval.deny('Not this repository');
-
   // Turn 2: resume the paused run. Send back the result of every call that
   // already ran, so only the paused call runs now.
   const resumedModel = fakeText();
+
   resumedModel.setResponses([{ text: 'pg is Paul Graham, a co-founder of Y Combinator.' }]);
   const history: ModelMessage[] = [
     question,
@@ -170,10 +180,13 @@ if (import.meta.main) {
   const run = await runApprovalExample(answer);
 
   console.log('Turn 1');
+
   for (const [id, result] of Object.entries(run.firstResults)) {
     console.log(`  ${id} result: ${result}`);
   }
+
   console.log(`  Paused ${run.interruptIds.join(', ')}: ${run.approval.message}`);
+
   for (const call of run.approval.calls) {
     console.log(`    ${call.slug} ${JSON.stringify(call.arguments ?? {})}`);
   }
@@ -181,9 +194,11 @@ if (import.meta.main) {
   console.log(`Answer: ${answer}`);
 
   console.log('Turn 2');
+
   for (const [id, result] of Object.entries(run.resumedResults)) {
     console.log(`  ${id} result: ${result}`);
   }
+
   console.log(`  Model: ${run.reply}`);
   console.log(`Composio ran: ${run.executed.join(', ')}`);
 }

@@ -95,7 +95,9 @@ const approveAll = (
   requests: Parameters<NonNullable<ExecuteToolCallOptions['onInputRequired']>>[0]
 ) => {
   const answers = answerInputRequests(requests, 'approve');
+
   if (!answers) throw new UnsupportedInputRequest();
+
   return answers;
 };
 
@@ -150,9 +152,12 @@ export class TanStackAIProvider extends BaseAgenticProvider<
    */
   wrapTool(tool: Tool, executeTool: ExecuteToolFn): TanStackAITool {
     const source = prepareJsonSchemaObjectPolicy(tool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
+    // SAFETY: prepareJsonSchemaObjectPolicy returns a JSON Schema object.
     const validator = jsonSchemaToZod(source as JsonSchema);
+
     // Invalid arguments throw here, before anything reaches Composio. Models
     // occasionally emit tool input as a JSON string rather than an object (issue #2406).
+    // SAFETY: the schema describes an object, so a value that passes it is a record.
     const parseArguments = async (args: unknown) =>
       (await validator.parseAsync(normalizeToolArguments(args, tool.slug))) as Record<
         string,
@@ -192,10 +197,13 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       toolCallId: context?.toolCallId ?? '',
       toolName,
     };
+
     // Hashing the arguments is only needed when a ticket is minted or checked.
     let binding: Promise<TicketBinding> | undefined;
+
     const getBinding = () =>
       (binding ??= digestArguments(input).then(argsDigest => ({ ...call, argsDigest })));
+
     const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
       throw {
         name: 'MCPInputRequiredError',
@@ -212,10 +220,12 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     };
 
     const answer = readApprovalAnswer(context?.inputResponse);
+
     switch (answer.kind) {
       case 'declined':
         // Record the denial, so a later approval of this call can't run it.
         if (!(await this.tickets.answer(call))) return alreadyAnswered();
+
         return notRun(
           answer.reason
             ? `The user denied this call: ${answer.reason.replace(/[.!?]+$/, '')}.`
@@ -225,6 +235,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         return pause(NOTICES.unreadable);
       case 'none': {
         if (this.callNeedsApproval(toolName, targets)) return pause();
+
         return this.execute(
           executeTool,
           toolName,
@@ -241,14 +252,18 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       }
       case 'approved': {
         const ticket = await this.tickets.check(answer.ticket, await getBinding());
+
         if (ticket.status === 'foreign') {
           throw new Error(
             'TanStackAIProvider: the approval ticket was signed with a different key. ' +
               'Set the same approvals.secret, with a shared approvals.claim, on every process that serves this conversation.'
           );
         }
+
         if (ticket.status !== 'valid') return pause(NOTICES[ticket.status]);
+
         if (!(await this.tickets.answer(call, ticket.expiresAt))) return alreadyAnswered();
+
         return this.execute(
           executeTool,
           toolName,
@@ -264,13 +279,16 @@ export class TanStackAIProvider extends BaseAgenticProvider<
   // COMPOSIO_MULTI_EXECUTE_TOOL gates every batch, as it does in other providers.
   private callNeedsApproval(toolName: string, targets: readonly ToolCallTarget[]): boolean {
     const policy = this.requireApproval;
+
     if (!policy) return false;
+
     if (
       typeof policy !== 'function' &&
       policy.some(slug => slug.toUpperCase() === toolName.toUpperCase())
     ) {
       return true;
     }
+
     return targetsRequiringApproval(targets, policy).length > 0;
   }
 
@@ -287,7 +305,9 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       if (error instanceof UnsupportedInputRequest) {
         return notRun('The session asked for input that only an approval prompt can collect.');
       }
+
       if (error instanceof ComposioToolInputRequiredError) return notRun(unansweredRequest);
+
       throw error;
     }
   }
@@ -302,11 +322,13 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     return toolDefinition({
       name: tool.slug,
       description: tool.description ?? '',
+      // SAFETY: removing duplicate required entries keeps the JSON Schema shape of source.
       inputSchema: toolInputSchema(deduplicateJsonSchemaRequiredArrays(source) as JSONSchema),
       replay: 'never',
     }).server(handleCall);
   }
 }
+
 /**
  * Declares the JSON Schema to the model adapter, and leaves the argument check
  * to the provider. Given a plain JSON Schema, chat() checks the arguments with
@@ -321,6 +343,7 @@ function toolInputSchema(jsonSchema: JSONSchema): ComposioToolInputSchema {
     '~standard': {
       version: 1,
       vendor: 'composio',
+      // SAFETY: wrapTool checks the arguments against the tool's schema before the call runs.
       validate: value => ({ value: value as Record<string, unknown> }),
       jsonSchema: { input: () => jsonSchema, output: () => jsonSchema },
     },

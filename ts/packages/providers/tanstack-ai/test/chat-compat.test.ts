@@ -23,6 +23,7 @@ describe('@tanstack/ai chat loop', () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(weather);
     const requests: TextOptions[] = [];
     const model = fakeText();
+
     model.setResponses([
       ({ request }) => {
         requests.push(request);
@@ -57,6 +58,7 @@ describe('@tanstack/ai chat loop', () => {
     const toolMessages = (requests[1]?.messages ?? []).filter(
       (message: ModelMessage) => message.role === 'tool'
     );
+
     expect(toolMessages).toEqual([
       expect.objectContaining({ toolCallId: 'call_1', content: JSON.stringify(weather) }),
     ]);

@@ -16,64 +16,66 @@ const pnpmBin = isWindows ? 'pnpm.cmd' : 'pnpm';
 const DEFAULT_PRERELEASE_VERSION = '1.0.0-beta.0';
 
 // Coordinated workspace peers are tested with the candidate core artifact.
-const PROVIDER_CONTRACTS: Record<string, { agentic: boolean; exportName: string }> = {
-  '@composio/anthropic': {
-    agentic: false,
-    exportName: 'AnthropicProvider',
-  },
-  '@composio/claude-agent-sdk': {
-    agentic: true,
-    exportName: 'ClaudeAgentSDKProvider',
-  },
-  '@composio/cloudflare': {
-    agentic: false,
-    exportName: 'CloudflareProvider',
-  },
-  '@composio/eve': {
-    agentic: true,
-    exportName: 'EveProvider',
-  },
-  '@composio/google': {
-    agentic: false,
-    exportName: 'GoogleProvider',
-  },
-  '@composio/google-adk': {
-    agentic: true,
-    exportName: 'GoogleAdkProvider',
-  },
-  '@composio/langchain': {
-    agentic: true,
-    exportName: 'LangchainProvider',
-  },
-  '@composio/llamaindex': {
-    agentic: true,
-    exportName: 'LlamaindexProvider',
-  },
-  '@composio/mastra': {
-    agentic: true,
-    exportName: 'MastraProvider',
-  },
-  '@composio/openai': {
-    agentic: false,
-    exportName: 'OpenAIProvider',
-  },
-  '@composio/openai-agents': {
-    agentic: true,
-    exportName: 'OpenAIAgentsProvider',
-  },
-  '@composio/tanstack-ai': {
-    agentic: true,
-    exportName: 'TanStackAIProvider',
-  },
-  '@composio/typesafe': {
-    agentic: false,
-    exportName: 'TypesafeProvider',
-  },
-  '@composio/vercel': {
-    agentic: true,
-    exportName: 'VercelProvider',
-  },
-};
+const PROVIDER_CONTRACTS = new Map(
+  Object.entries({
+    '@composio/anthropic': {
+      agentic: false,
+      exportName: 'AnthropicProvider',
+    },
+    '@composio/claude-agent-sdk': {
+      agentic: true,
+      exportName: 'ClaudeAgentSDKProvider',
+    },
+    '@composio/cloudflare': {
+      agentic: false,
+      exportName: 'CloudflareProvider',
+    },
+    '@composio/eve': {
+      agentic: true,
+      exportName: 'EveProvider',
+    },
+    '@composio/google': {
+      agentic: false,
+      exportName: 'GoogleProvider',
+    },
+    '@composio/google-adk': {
+      agentic: true,
+      exportName: 'GoogleAdkProvider',
+    },
+    '@composio/langchain': {
+      agentic: true,
+      exportName: 'LangchainProvider',
+    },
+    '@composio/llamaindex': {
+      agentic: true,
+      exportName: 'LlamaindexProvider',
+    },
+    '@composio/mastra': {
+      agentic: true,
+      exportName: 'MastraProvider',
+    },
+    '@composio/openai': {
+      agentic: false,
+      exportName: 'OpenAIProvider',
+    },
+    '@composio/openai-agents': {
+      agentic: true,
+      exportName: 'OpenAIAgentsProvider',
+    },
+    '@composio/tanstack-ai': {
+      agentic: true,
+      exportName: 'TanStackAIProvider',
+    },
+    '@composio/typesafe': {
+      agentic: false,
+      exportName: 'TypesafeProvider',
+    },
+    '@composio/vercel': {
+      agentic: true,
+      exportName: 'VercelProvider',
+    },
+  })
+);
 
 const StringRecordSchema = Schema.Record(Schema.String, Schema.String);
 // Unknown keys survive decoding: a repacked manifest is written back whole.
@@ -177,7 +179,7 @@ const discoverProviders = Effect.gen(function* () {
       return yield* fail(`${manifest.name} has an invalid @composio/core peer range: ${coreRange}`);
     }
 
-    const contract = PROVIDER_CONTRACTS[manifest.name];
+    const contract = PROVIDER_CONTRACTS.get(manifest.name);
 
     if (!contract) {
       return yield* fail(`${manifest.name} must define a packed consumer contract`);

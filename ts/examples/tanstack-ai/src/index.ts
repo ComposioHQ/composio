@@ -33,9 +33,13 @@ const stream = chat({
 });
 
 let answer = '';
+
 for await (const chunk of stream) {
   if (chunk.type === 'TOOL_CALL_START') console.log(`Calling ${chunk.toolCallName}`);
+
   if (chunk.type === 'TEXT_MESSAGE_CONTENT') answer += chunk.delta;
+
   if (chunk.type === 'RUN_ERROR') throw new Error(chunk.message);
 }
+
 console.log(answer);

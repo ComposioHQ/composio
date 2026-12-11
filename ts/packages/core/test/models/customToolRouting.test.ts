@@ -9,7 +9,7 @@ import {
 } from '../../src/models/CustomTool';
 import { ComposioToolInputRequiredError, ValidationError } from '../../src/errors';
 import { MockProvider } from '../utils/mocks/provider.mock';
-import ComposioClient from '@composio/client';
+import type ComposioClient from '@composio/client';
 import type { CustomTool, SessionContext } from '../../src/types/customTool.types';
 import type { ComposioConfig } from '../../src/composio';
 import type { ExecuteToolCallOptions } from '../../src/types/provider.types';
@@ -1163,9 +1163,12 @@ describe('ToolRouterSession execution routing', () => {
 
       expect(toolsInstance.executeSessionTool).toHaveBeenCalledTimes(2);
       const requests = {};
+
       for (const call of toolsInstance.executeSessionTool.mock.calls) {
+        // SAFETY: the fifth argument of executeSessionTool is its call options.
         await (call[4] as ExecuteToolCallOptions).onInputRequired?.(requests);
       }
+
       expect(onInputRequired).toHaveBeenCalledTimes(2);
       expect(onInputRequired).toHaveBeenNthCalledWith(1, requests);
       expect(onInputRequired).toHaveBeenNthCalledWith(2, requests);
@@ -1182,7 +1185,9 @@ describe('ToolRouterSession execution routing', () => {
       const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [writeHandle]);
       // A provider pauses by throwing from its handler, here a plain object.
       const pause = { name: 'MCPInputRequiredError', kind: 'form' };
+
       toolsInstance.executeSessionTool.mockImplementationOnce(async (...args: unknown[]) => {
+        // SAFETY: the fifth argument of executeSessionTool is its call options.
         await (args[4] as ExecuteToolCallOptions).onInputRequired?.({});
         return backendResponse([]);
       });

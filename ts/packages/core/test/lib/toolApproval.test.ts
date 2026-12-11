@@ -78,12 +78,15 @@ describe('targetsRequiringApproval', () => {
       ...toolCallTargets('COMPOSIO_REMOTE_WORKBENCH', {}),
       ...multiExecute('broken'),
     ];
+
     expect(targetsRequiringApproval(targets, []).map(t => t.kind)).toEqual(['opaque', 'malformed']);
   });
 
   it('lets a predicate decide every target except malformed ones', () => {
     const targets = [...toolCallTargets('COMPOSIO_REMOTE_WORKBENCH', {}), ...multiExecute(null)];
+
     const never = (_target: ToolCallTarget) => false;
+
     expect(targetsRequiringApproval(targets, never).map(t => t.kind)).toEqual(['malformed']);
     expect(
       targetsRequiringApproval(batch, target => target.slug.startsWith('GMAIL_')).map(t => t.slug)
@@ -134,6 +137,7 @@ describe('answerInputRequests', () => {
         properties: { decision: { type: 'string', enum: ['approve', 'deny'] } },
       },
     };
+
     expect(answerInputRequests({ a: enumForm }, 'approve')).toEqual({
       a: { action: 'accept', content: { decision: 'approve' } },
     });
@@ -144,6 +148,7 @@ describe('answerInputRequests', () => {
       ...approval,
       requestedSchema: { type: 'object', properties: { approved: { type: 'boolean' } } },
     };
+
     expect(answerInputRequests({ a: approval, b: other }, 'approve')).toBeUndefined();
     expect(
       answerInputRequests({ a: approvalForm(['always_approve', 'deny']) }, 'approve')
