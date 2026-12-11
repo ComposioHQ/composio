@@ -8,42 +8,61 @@ import {
 } from './wire';
 
 /**
- * Records that a paused call was answered. Return `true` the first time an ID
- * is claimed and `false` after that, atomically across every process that
- * shares the signing secret. Keep each ID until `expiresAt`, in milliseconds.
+ * Records which paused calls were answered, shared by every process that
+ * shares the signing secret.
  */
-export type ApprovalClaim = (id: string, expiresAt: number) => boolean | Promise<boolean>;
+export interface ApprovalStore {
+  /**
+   * Records an ID until `expiresAt`, in milliseconds. Return `true` the first
+   * time an ID is claimed and `false` after that, atomically.
+   */
+  claim(id: string, expiresAt: number): boolean | Promise<boolean>;
+  /** Whether an ID is still recorded. */
+  has(id: string): boolean | Promise<boolean>;
+}
 
 /**
- * A claim store kept in this process's memory. It enforces single use only
- * inside one process, so pass it explicitly only when one process serves
- * every request, for example in development.
+ * A store kept in this process's memory. It enforces single use only inside
+ * one process, so pass it explicitly only when one process serves every
+ * request, for example in development.
  */
-export function inMemoryClaim(): ApprovalClaim {
+export function inMemoryStore(): ApprovalStore {
   const claimed = new Map<string, number>();
 
-  return (id, expiresAt) => {
+  const prune = () => {
     const now = Date.now();
 
     for (const [key, expiry] of claimed) if (expiry <= now) claimed.delete(key);
+  };
 
-    if (claimed.has(id)) return false;
+  return {
+    claim(id, expiresAt) {
+      prune();
 
-    claimed.set(id, expiresAt);
-    return true;
+      if (claimed.has(id)) return false;
+
+      claimed.set(id, expiresAt);
+
+      return true;
+    },
+    has(id) {
+      prune();
+
+      return claimed.has(id);
+    },
   };
 }
 
 /** Settings for the signed tickets that bind an approval to one call. */
 export interface ApprovalSettings {
   /**
-   * Key that signs approval tickets. Set it, together with `claim`, when more
+   * Key that signs approval tickets. Set it, together with `store`, when more
    * than one process serves the same conversations. Without both, each
-   * provider instance uses a random key and an in-memory claim store.
+   * provider instance uses a random key and an in-memory store.
    */
   secret?: string | Uint8Array;
   /** Records answered calls, so each paused call is answered once. Required when `secret` is set. */
-  claim?: ApprovalClaim;
+  store?: ApprovalStore;
   /** How long a person has to answer, in seconds. Defaults to 900. */
   ttlSeconds?: number;
 }
@@ -121,18 +140,21 @@ export async function digestArguments(args: Record<string, unknown>): Promise<st
   return toBase64Url(new Uint8Array(hash));
 }
 
+const callId = async ({ threadId, toolCallId, toolName }: PausedCall) =>
+  `call:${await digestArguments({ threadId, toolCallId, toolName })}`;
+
 /** Mints and checks approval tickets with one HMAC-SHA256 key. */
 export class ApprovalTickets {
   private readonly key: Promise<CryptoKey>;
-  readonly claim: ApprovalClaim;
+  private readonly store: ApprovalStore;
   private readonly ttlMs: number;
 
   constructor(settings: ApprovalSettings = {}) {
-    if (settings.secret !== undefined && settings.claim === undefined) {
+    if (settings.secret !== undefined && settings.store === undefined) {
       throw new Error(
-        'TanStackAIProvider: approvals.secret needs approvals.claim. A shared key with a ' +
-          "claim store kept in each process's memory would let one approval run once per process. " +
-          'Pass a claim backed by shared storage, or inMemoryClaim() if one process serves every request.'
+        'TanStackAIProvider: approvals.secret needs approvals.store. A shared key with a ' +
+          "store kept in each process's memory would let one approval run once per process. " +
+          'Pass a store backed by shared storage, or inMemoryStore() if one process serves every request.'
       );
     }
 
@@ -145,7 +167,7 @@ export class ApprovalTickets {
       'sign',
       'verify',
     ]);
-    this.claim = settings.claim ?? inMemoryClaim();
+    this.store = settings.store ?? inMemoryStore();
     this.ttlMs = (settings.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000;
   }
 
@@ -169,12 +191,12 @@ export class ApprovalTickets {
    * the call, including ones from a later pause than the answered ticket.
    */
   async answer(call: PausedCall): Promise<boolean> {
-    const { threadId, toolCallId, toolName } = call;
+    return this.store.claim(await callId(call), Date.now() + this.ttlMs);
+  }
 
-    return this.claim(
-      `call:${await digestArguments({ threadId, toolCallId, toolName })}`,
-      Date.now() + this.ttlMs
-    );
+  /** Whether the call was answered, so a new pause can't mint a ticket that outlives the record. */
+  async answered(call: PausedCall): Promise<boolean> {
+    return this.store.has(await callId(call));
   }
 
   async check(ticket: unknown, binding: TicketBinding): Promise<TicketCheck> {

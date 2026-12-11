@@ -33,22 +33,25 @@ const TOOLS = [
 
 // One answer per call across processes: the first process to create the
 // claim file wins.
-const fileClaim = dir => id => {
-  try {
-    closeSync(openSync(join(dir, `claim-${id}`), 'wx'));
-    return true;
-  } catch (error) {
-    if (error.code === 'EEXIST') return false;
-    throw error;
-  }
-};
+const fileStore = dir => ({
+  claim: id => {
+    try {
+      closeSync(openSync(join(dir, `claim-${id}`), 'wx'));
+      return true;
+    } catch (error) {
+      if (error.code === 'EEXIST') return false;
+      throw error;
+    }
+  },
+  has: id => existsSync(join(dir, `claim-${id}`)),
+});
 
 // Every process signs with the same secret and records answers in the same
 // directory, as several servers behind one conversation would.
 const createProvider = dir =>
   new TanStackAIProvider({
     requireApproval: ['GMAIL_SEND_EMAIL'],
-    approvals: { secret: process.env.APPROVAL_SECRET, claim: fileClaim(dir) },
+    approvals: { secret: process.env.APPROVAL_SECRET, store: fileStore(dir) },
   });
 
 const executedLog = dir => join(dir, 'executed.jsonl');

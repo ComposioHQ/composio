@@ -1,7 +1,7 @@
 import { Composio, type ExecuteToolFn, type Tool } from '@composio/core';
 import {
   TanStackAIProvider,
-  inMemoryClaim,
+  inMemoryStore,
   type TanStackAIToolCollection,
 } from '@composio/tanstack-ai';
 import { readComposioApproval, type ComposioApprovalAnswer } from '@composio/tanstack-ai/client';
@@ -13,7 +13,7 @@ import { fakeText } from '@tanstack/ai/testing';
 export async function check(tools: Tool[], execute: ExecuteToolFn) {
   const provider = new TanStackAIProvider({
     requireApproval: ['GMAIL_SEND_EMAIL'],
-    approvals: { secret: 'shared', claim: inMemoryClaim(), ttlSeconds: 60 },
+    approvals: { secret: 'shared', store: inMemoryStore(), ttlSeconds: 60 },
   });
   const composio = new Composio({ provider });
   const session = await composio.create('user', { toolkits: ['gmail'] });

@@ -83,16 +83,19 @@ if (approval) {
 
 Your route must pass `parentRunId` and `resume` back to `chat()`, along with the full message history. That history must include the results of any calls in the paused turn that already ran, or TanStack AI runs them again. A denied or cancelled call never runs, even if an approval for it arrives later, and the model receives a short "did not run" result.
 
-Each pause carries a signed ticket bound to the thread, the call and its arguments. Each paused call takes one answer, so an approval runs the call at most once. By default each provider instance signs with a random key and remembers answered calls in memory, so the answer must reach the same process. When several processes serve one conversation, give them the same `approvals.secret` and a `approvals.claim` backed by shared storage:
+Each pause carries a signed ticket bound to the thread, the call and its arguments. Each paused call takes one answer, so an approval runs the call at most once. By default each provider instance signs with a random key and remembers answered calls in memory, so the answer must reach the same process. When several processes serve one conversation, give them the same `approvals.secret` and an `approvals.store` backed by shared storage:
 
 ```typescript
 new TanStackAIProvider({
   requireApproval: ['GMAIL_SEND_EMAIL'],
   approvals: {
     secret: process.env.COMPOSIO_APPROVAL_SECRET,
-    // Return true only the first time an id is claimed, for example with Redis SET NX.
-    claim: async (id, expiresAt) =>
-      (await redis.set(`approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+    store: {
+      // Return true only the first time an id is claimed, for example with Redis SET NX.
+      claim: async (id, expiresAt) =>
+        (await redis.set(`approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+      has: async id => (await redis.exists(`approval:${id}`)) === 1,
+    },
   },
 });
 ```

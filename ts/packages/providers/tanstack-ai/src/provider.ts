@@ -91,6 +91,9 @@ const alreadyAnswered = (): ToolExecuteResponse => ({
 
 class UnsupportedInputRequest extends Error {}
 
+// Thrown instead of a pause when the call was already answered.
+class AlreadyAnswered extends Error {}
+
 const approveAll = (
   requests: Parameters<NonNullable<ExecuteToolCallOptions['onInputRequired']>>[0]
 ) => {
@@ -165,7 +168,13 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       >;
 
     return this.serverTool(tool, source, async (args, context) =>
-      this.runCall(tool.slug, await parseArguments(args), context, executeTool)
+      this.runCall(tool.slug, await parseArguments(args), context, executeTool).catch(
+        (error: unknown) => {
+          if (error instanceof AlreadyAnswered) return alreadyAnswered();
+
+          throw error;
+        }
+      )
     );
   }
 
@@ -205,6 +214,8 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       (binding ??= digestArguments(input).then(argsDigest => ({ ...call, argsDigest })));
 
     const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
+      if (await this.tickets.answered(call)) throw new AlreadyAnswered();
+
       throw {
         name: 'MCPInputRequiredError',
         kind: 'form',

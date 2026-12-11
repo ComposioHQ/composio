@@ -1,7 +1,7 @@
 /**
  * Drives the approval round trip with a separate Node process per request, so
  * a pause and its answer never share memory. The processes share the signing
- * secret and a file-backed claim store, as servers behind one conversation
+ * secret and a file-backed approval store, as servers behind one conversation
  * would. Prints one labelled JSON line per request.
  */
 import { execFileSync } from 'node:child_process';

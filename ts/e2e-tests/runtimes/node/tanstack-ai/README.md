@@ -1,6 +1,6 @@
 # @composio/tanstack-ai Keyless Test
 
-Runs `@composio/tanstack-ai` with `chat()` from `@tanstack/ai`, with `fakeText()` from `@tanstack/ai/testing` as the model and a fake executor in place of Composio, so it needs no API keys. It covers the approval round trip the way a deployment serves it: each request runs in its own Node process, and the processes share an `approvals.secret` and a claim store backed by files.
+Runs `@composio/tanstack-ai` with `chat()` from `@tanstack/ai`, with `fakeText()` from `@tanstack/ai/testing` as the model and a fake executor in place of Composio, so it needs no API keys. It covers the approval round trip the way a deployment serves it: each request runs in its own Node process, and the processes share an `approvals.secret` and an approval store backed by files.
 
 ## What It Tests
 

@@ -15,5 +15,5 @@ export {
   type TanStackAITool,
   type TanStackAIToolCollection,
 } from './provider';
-export { inMemoryClaim, type ApprovalClaim, type ApprovalSettings } from './approval';
+export { inMemoryStore, type ApprovalStore, type ApprovalSettings } from './approval';
 export type { ToolApprovalPolicy, ToolCallTarget } from '@composio/core';

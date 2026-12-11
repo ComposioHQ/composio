@@ -14,7 +14,7 @@ import {
 } from '@tanstack/ai';
 import { fakeText } from '@tanstack/ai/testing';
 import { z } from 'zod';
-import { TanStackAIProvider, inMemoryClaim, type TanStackAIProviderOptions } from '../src';
+import { TanStackAIProvider, inMemoryStore, type TanStackAIProviderOptions } from '../src';
 import { readComposioApproval, type ComposioApprovalAnswer } from '../src/client';
 
 // SAFETY: the provider reads only these fields of a tool, so the rest stay unset.
@@ -715,6 +715,26 @@ describe('what an approval ticket binds', () => {
     expect(noticeOf(replay.thrown)).toContain(notice);
   });
 
+  it('does not pause an answered call again, so no later ticket can run it', async () => {
+    const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+    const provider = new TanStackAIProvider(emailPolicy);
+    const { thrown } = await callTool(provider, execute, context);
+
+    await callTool(provider, execute, {
+      ...context,
+      inputResponse: {
+        status: 'resolved',
+        payload: { decision: 'approve', ticket: ticketOf(thrown) },
+      },
+    });
+
+    const replay = await callTool(provider, execute, context);
+
+    expect(execute).toHaveBeenCalledOnce();
+    expect(replay.thrown).toBeUndefined();
+    expect(JSON.stringify(replay.result)).toContain('already answered');
+  });
+
   it('keeps a call answered until every ticket minted for it has expired', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
 
@@ -788,12 +808,12 @@ describe('what an approval ticket binds', () => {
 });
 
 describe('approval settings', () => {
-  it('refuses a shared secret without a shared claim store', () => {
+  it('refuses a shared secret without a shared store', () => {
     expect(() => new TanStackAIProvider({ approvals: { secret: 'shared' } })).toThrow(
-      /needs approvals.claim/
+      /needs approvals.store/
     );
     expect(
-      () => new TanStackAIProvider({ approvals: { secret: 'shared', claim: inMemoryClaim() } })
+      () => new TanStackAIProvider({ approvals: { secret: 'shared', store: inMemoryStore() } })
     ).not.toThrow();
   });
 });
