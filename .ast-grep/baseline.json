@@ -265,18 +265,6 @@
   },
   {
     "ruleId": "ts-empty-catch",
-    "file": "ts/packages/core/scripts/generate-docs.ts",
-    "source": "  } catch {\n    // Directory doesn't exist, that's fine\n  }",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
-    "file": "ts/packages/core/scripts/generate-docs.ts",
-    "source": "  } catch {\n    // Ignore cleanup errors\n  }",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
     "file": "ts/packages/core/src/platform/node.ts",
     "source": "    } catch {\n      // Walk toward the filesystem root until an existing directory is found.\n    }",
     "count": 1

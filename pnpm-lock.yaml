@@ -1689,6 +1689,9 @@ importers:
         specifier: ^7.30.3
         version: 7.30.5
     devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)
@@ -1698,6 +1701,9 @@ importers:
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -1744,6 +1750,12 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: ^1.8.0
         version: 1.8.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
