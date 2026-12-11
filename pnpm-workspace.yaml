@@ -40,33 +40,33 @@ catalog:
   '@clack/core': '^1.6.0'
   '@clack/prompts': '^1.9.0'
   '@cloudflare/vitest-pool-workers': 0.23.0
-  '@cloudflare/workers-types': ^5.20261202.1
+  '@cloudflare/workers-types': ^5.20261207.1
   '@composio/client': 2.6.1
-  '@copilotkit/aimock': 1.49.1
+  '@copilotkit/aimock': 1.49.4
   '@effect/language-service': ^0.87.5
-  '@effect/platform-bun': ^4.2.0
+  '@effect/platform-bun': ^4.2.1
   # Bisected against ts/examples/mastra's `cf:dry-run`: 1.54.0 moved the
   # workspace/sandbox subsystem behind `@mastra/core/agent`, which drags execa
   # (-> npm-run-path -> unicorn-magic) into the Workers bundle and fails to
   # link. 1.53.0 is the newest release that still bundles for workerd.
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
-  '@oxlint/plugins': 1.96.0
+  '@oxlint/plugins': 1.97.0
   '@types/bun': ^1.4.5
-  ai: 7.1.0
+  ai: 7.1.1
   dotenv: ^18.0.10
-  effect: ^4.2.0
+  effect: ^4.2.1
   hono: ^4.13.23
   knotkit: 0.1.0
-  openai: ^7.69.0
+  openai: ^7.71.0
   picocolors: ^1.1.1
   publint: ^0.3.25
-  tsdown: ^0.23.8
+  tsdown: ^0.23.9
   tsx: ^4.23.15
   typescript: ^7.0.2
   '@vitest/ui': ^5.1.2
   vitest: ^5.1.2
-  wrangler: ^4.171.0
+  wrangler: ^4.171.1
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
 
