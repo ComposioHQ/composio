@@ -1,16 +1,93 @@
 ---
 title: Saved session policies
-description: Start or update sessions from a saved, named access policy you build in the Composio Dashboard
-keywords: [session config, sessionConfigId, saved config, access policy, dashboard]
+description: Define one tool access policy for a group of sessions, link sessions to it, and change it in one place
+keywords: [session config, sessionConfigId, saved config, access policy, linked config, legacy config, dashboard]
 ---
 
+A **saved session policy** is a named tool access policy (`sc_…`) for a group of sessions. The SDK and API call this object a **Session config**.
 
-A **saved session policy** is a saved, named access policy (`sc_…`) that you build in the Composio Dashboard under Sessions → Configs. The SDK and API call this object a **Session config**. Start a session from one instead of repeating `toolkits`, `tools`, and `tags` in your code:
+Any session you create from a Session config is linked to it. An agent can only run tools that both the session and its Session config allow. When you change the config, every linked session is held to the new policy on its next tool call, so you don't update the sessions one by one.
+
+Use one when many sessions should share the same limits, such as every session of a support agent, or every user on a plan. Someone who doesn't deploy code can then change the policy in the Dashboard.
+
+## How a session uses its config
+
+A linked session stores the config's ID and nothing else from it. The session's own `toolkits`, `tools`, and `tags` stay its own. Each time the agent searches for or runs a tool, Composio checks the tool against both.
+
+```mermaid
+flowchart LR
+    accTitle: A tool must be allowed by the session and by its Session config
+    accDescr: When the agent asks for a tool, Composio first checks the session's own toolkits, tools, and tags, then checks the linked Session config as it is at that moment. The tool runs only if both allow it. Otherwise it is blocked.
+    A["Agent asks for a tool"] --> B{"Allowed by the session's own toolkits, tools, and tags?"}
+    B -- No --> X[Blocked]
+    B -- Yes --> C{"Allowed by the Session config, as it is now?"}
+    C -- No --> X
+    C -- Yes --> R[Tool runs]
+```
+
+The config is read at the moment of the check, not when the session was created. This is what a config and a session allow together:
+
+| Session config allows | Session allows | The agent can use |
+|---|---|---|
+| `github`, `gmail` | nothing set | `github`, `gmail` |
+| `github`, `gmail` | `gmail` | `gmail` |
+| `github` (after you edit the config) | `gmail` | no app toolkit |
+
+A session can narrow what its config allows. It can't widen it.
+
+## Creating a config
+
+Create a config in the Dashboard under [Sessions → Configs](https://dashboard.composio.dev/~/project/sessions/configs?utm_source=docs&utm_medium=content&utm_campaign=saved-session-policies), or with the API. Creating and updating a config through the API is experimental. A [scoped project API key](/reference/authenticating-to-composio/project-api-key-permissions#session-management) needs the **Session management** write permission, and a viewer's key returns `403`.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 <Callout type="info">
-Listing Session configs and creating a session from one are not yet available in the Python SDK. Use the [List Session configs](/reference/api-reference/tool-router/getSessionConfigs) and [Create a session](/reference/api-reference/tool-router/postToolRouterSession) endpoints.
+Creating a Session config is not yet available in the Python SDK. Use the API.
+</Callout>
+</Tab>
+<Tab value="TypeScript">
+<Callout type="info">
+Creating a Session config is not yet available in the TypeScript SDK. Use the API.
+</Callout>
+</Tab>
+<Tab value="API">
+```bash
+curl -s -X POST https://backend.composio.dev/api/v3.1/session_configs \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Support agent",
+    "description": "What the support agent may use",
+    "config": {"toolkits": {"enable": ["github", "gmail"]}}
+  }'
+```
+</Tab>
+</Tabs>
+
+`config` takes the same `toolkits`, `tools`, and `tags` you would pass when you [restrict tool access](/docs/sessions/tool-access) on a session. The response is the saved config:
+
+```json
+{
+  "id": "sc_zhsmnqkswmKg",
+  "name": "Support agent",
+  "description": "What the support agent may use",
+  "archived": false,
+  "config": { "toolkits": { "enable": ["github", "gmail"] } },
+  "created_at": "2026-12-11T13:43:05.290Z",
+  "updated_at": "2026-12-11T13:43:05.290Z"
+}
+```
+
+Names are unique within a project. A name that is already taken returns `409`.
+
+## Starting a session from a config
+
+Pass the config's ID when you create the session. Add `toolkits`, `tools`, or `tags` only if this session should be narrower than the config.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Callout type="info">
+Creating a session from a Session config is not yet available in the Python SDK. Use the [Create a session](/reference/api-reference/tool-router/postToolRouterSession) endpoint.
 </Callout>
 </Tab>
 <Tab value="TypeScript">
@@ -19,38 +96,69 @@ Listing Session configs and creating a session from one are not yet available in
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-const { items } = await composio.sessionConfigs.list();
-
 const session = await composio.sessions.create("user_123", {
-  authConfigs: { github: "ac_123" },
-  experimental: { sessionConfigId: items[0].id },
+  toolkits: { enable: ["gmail"] }, // optional: narrower than the config
+  experimental: { sessionConfigId: "sc_123" },
 });
 
-console.log(session.experimental.sourceSessionConfig); // { id: "sc_..." }
+console.log(session.experimental.sourceSessionConfig); // { id: "sc_123" }
 ```
 </Tab>
 <Tab value="API">
 ```bash
-SESSION_CONFIG_ID=$(curl -s -X GET "https://backend.composio.dev/api/v3.1/session_configs" \
-  -H "x-api-key: $COMPOSIO_API_KEY" | jq -r '.items[0].id')
-
 curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "user_id": "user_123",
-    "auth_configs": {"github": "ac_123"},
-    "experimental": {"session_config_id": "'"$SESSION_CONFIG_ID"'"}
-  }' | jq '.experimental.source_session_config'
+    "toolkits": {"enable": ["gmail"]},
+    "experimental": {"session_config_id": "sc_123"}
+  }' | jq '{toolkits: .config.toolkits, source: .experimental.source_session_config}'
 ```
 </Tab>
 </Tabs>
 
-The backend resolves the config when it creates the session, so the session gets exactly the access the config grants. Later edits to the config in the Dashboard don't change sessions that already exist.
+The session reports its own settings and the config it is linked to. It doesn't repeat what the config allows:
+
+```json
+{
+  "toolkits": { "enabled": ["gmail"] },
+  "source": { "id": "sc_123" }
+}
+```
 
 <Callout type="info">
-The top-level `composio.sessionConfigs` read methods are available in TypeScript. Applying a config and reading its source metadata use `experimental`. Reads require Session configs enabled for your project; otherwise they return `403`. With a [scoped project API key](/reference/authenticating-to-composio/project-api-key-permissions#session-management), they need the **Session management** read permission.
+Reading configs and linking a session to one use `experimental`. Reads require Session configs enabled for your project; otherwise they return `403`. With a [scoped project API key](/reference/authenticating-to-composio/project-api-key-permissions#session-management), they need the **Session management** read permission.
 </Callout>
+
+## Changing a config
+
+Edit the config in the Dashboard, or send the fields you want to change. `config` replaces the whole saved policy, so send all of it.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Callout type="info">
+Updating a Session config is not yet available in the Python SDK. Use the API.
+</Callout>
+</Tab>
+<Tab value="TypeScript">
+<Callout type="info">
+Updating a Session config is not yet available in the TypeScript SDK. Use the API.
+</Callout>
+</Tab>
+<Tab value="API">
+```bash
+curl -s -X PATCH https://backend.composio.dev/api/v3.1/session_configs/sc_123 \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"config": {"toolkits": {"enable": ["github"]}}}'
+```
+</Tab>
+</Tabs>
+
+Every session linked to `sc_123` is checked against the new policy from its next tool call. Nothing is written to the sessions, so there is nothing to update on them.
+
+Archiving a config is done in the Dashboard. An archived config can't be used for new sessions. Sessions already linked to it stay linked.
 
 ## Finding a config
 
@@ -88,17 +196,24 @@ A saved policy uses `enable` and `disable`, the same shape you send on create. `
 
 ## What you can combine with a config
 
-The config owns the session's toolkit, tool, and tag access. On `create()`, you can't pass `sessionConfigId` together with `toolkits`, `tools`, `tags`, `experimental.localTools`, or `experimental.localToolkits`. TypeScript reports the mix at compile time, and the SDK throws `ValidationError` before it sends a request. An empty list such as `toolkits: []` counts as set.
+A session linked to a config can set its own `toolkits`, `tools`, and `tags`. They narrow the session further, as described in [How a session uses its config](#how-a-session-uses-its-config).
 
-Per-session settings stay yours: `authConfigs`, `connectedAccounts`, `manageConnections`, `sandbox`, `multiAccount`, `preload`, `sessionPreset`, `mcp`, and `experimental.assistivePrompt`.
+Per-session settings also stay yours: `authConfigs`, `connectedAccounts`, `manageConnections`, `sandbox`, `multiAccount`, `preload`, `sessionPreset`, `mcp`, and `experimental.assistivePrompt`.
 
-`SessionPreset.DIRECT_TOOLS` defaults to `preload: { tools: "all" }` when you omit `preload`. With a saved config, the backend resolves its policy before validating that preload. The policy must select toolkits with `enable`, enable specific tools, or enable tags within a named toolkit's tool rule. An unrestricted policy, a denylist-only policy, or top-level tags alone returns `400`. The resolved tool set must also contain at most 1,000 tools.
+Two things can't be combined with a config, and the API returns `400` for both:
 
-Live verification accepted `DIRECT_TOOLS` with a saved config that provided a positive toolkit/tool scope. The no-positive-scope case was not exercised in that run; its `400` behavior is enforced by the API's preload validation. The SDK passes these API errors through unchanged.
+- `hooks`
+- Local tools and toolkits (`experimental.localTools` and `experimental.localToolkits`)
+
+### Preloading tools
+
+`preload: { tools: "all" }` needs an allow list on the session itself: `toolkits` with `enable`, or specific tools. The config's allow list doesn't count here, because the config is not read when the session is created. A session with only a config and `preload: { tools: "all" }` returns `400`. `SessionPreset.DIRECT_TOOLS` sets that preload when you omit `preload`, so the same rule applies to it.
+
+When you preload a list of tools, the session's tool list leaves out any tool its config blocks.
 
 ## Applying a config to an existing session
 
-Pass `sessionConfigId` in the `experimental` block of `session.update()` to replace the session's toolkit, tool, and tag access with the config's policy. Other settings are preserved.
+Pass `sessionConfigId` in the `experimental` block of `session.update()` to link the session to a config. The session keeps its own `toolkits`, `tools`, and `tags`, and every other setting. Pass a different ID to move the session to another config.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -152,13 +267,81 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_
 </Tab>
 </Tabs>
 
-The same rule applies here: `sessionConfigId` can't be combined with `toolkits`, `tools`, or `tags`, and `null` counts as set. A saved config and custom tools don't mix on update either: if the session was created with inline custom tools, the backend rejects a conflicting config with a `400`.
+To unlink a session, pass `null`. The session is then limited only by its own `toolkits`, `tools`, and `tags`.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.use("session_id")
+
+        await session.update(experimental={"session_config_id": None})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+session = composio.use("session_id")
+
+session.update(experimental={"session_config_id": None})
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const session = await composio.sessions.use("session_id");
+
+await session.update({ experimental: { sessionConfigId: null } });
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"experimental": {"session_config_id": null}}'
+```
+</Tab>
+</Tabs>
 
 A `409` while applying a config means the session or the config changed during the update. The SDK raises `ComposioSessionConfigConflictError`, and nothing was written: re-fetch the session with `sessions.use()` and retry.
 
 ## Which config a session came from
 
-`session.experimental.sourceSessionConfig` holds `{ id }` of the last config applied to the session. The SDK sets it after `create()`, `sessions.use()`, and a successful `update()`. It stays set after later inline updates such as `update({ toolkits: [...] })`, and it's `undefined` when no config was applied. It reflects the last response this session object saw, so an update from another process leaves it stale until you call `sessions.use()` again.
+`session.experimental.sourceSessionConfig` holds `{ id }` of the config the session is linked to. The SDK sets it after `create()`, `sessions.use()`, and a successful `update()`. It stays set when you later update the session's own `toolkits`, `tools`, or `tags`, and it's `undefined` when the session has no config. It reflects the last response this session object saw, so an update from another process leaves it stale until you call `sessions.use()` again.
+
+## Legacy configs
+
+Configs created in the Dashboard before linked configs were released are **Legacy configs**. The Dashboard marks them with a **Legacy** badge. They continue to work as before, and you don't need to change anything.
+
+A Legacy config is copied into a session when the session is created. The differences follow from that:
+
+| | Session config | Legacy config |
+|---|---|---|
+| When you edit the config | Linked sessions are held to the new policy on their next tool call | Existing sessions keep the access they were created with. Only new sessions get the edit |
+| The session's own `toolkits`, `tools`, `tags` | Allowed. They narrow the session | Can't be sent together with the config. The API returns `400` |
+| Applying the config to an existing session | Links the session. Its own settings stay | Replaces the session's `toolkits`, `tools`, and `tags` with the config's |
+
+To bring an existing session up to date with an edited Legacy config, apply the config to it again with `session.update()`.
+
+Legacy configs can no longer be created. To move to a Session config, duplicate the Legacy config in the Dashboard and use the new config's ID. A session created from the Legacy config keeps the access that was copied into it. If you link that session to the new config, the copied access still applies together with the new config.
 
 ## When a config can't be used
 
