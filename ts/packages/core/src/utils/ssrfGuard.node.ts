@@ -158,12 +158,14 @@ const ipv4ToLong = (ip: string): number => {
 
 // Address blocks that must never be reachable from a user-supplied URL.
 // (RFC1918 private, loopback, link-local, CGNAT, TEST-NET, benchmarking,
-// multicast, and reserved ranges.)
+// multicast, and reserved ranges, plus the Azure WireServer address, which is
+// publicly routable on paper but only ever answers from inside an Azure VM.)
 const IPV4_BLOCKED_CIDRS: ReadonlyArray<readonly [string, number]> = [
   ['0.0.0.0', 8], // "this" network / unspecified
   ['10.0.0.0', 8], // private
   ['100.64.0.0', 10], // carrier-grade NAT
   ['127.0.0.0', 8], // loopback
+  ['168.63.129.16', 32], // Azure WireServer / host-agent endpoint (public-looking, VM-local)
   ['169.254.0.0', 16], // link-local (incl. cloud metadata 169.254.169.254)
   ['172.16.0.0', 12], // private
   ['192.0.0.0', 24], // IETF protocol assignments
