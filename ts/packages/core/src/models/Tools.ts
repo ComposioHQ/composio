@@ -41,7 +41,12 @@ import {
 } from '../types/modifiers.types';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
 import logger from '../utils/logger';
-import { ExecuteToolFn, GlobalExecuteToolFn } from '../types/provider.types';
+import type {
+  ExecuteToolCallOptions,
+  ExecuteToolFn,
+  GlobalExecuteToolFn,
+} from '../types/provider.types';
+import { ComposioToolInputRequiredError } from '../errors/ToolRouterErrors';
 import {
   ComposioInvalidModifierError,
   ComposioToolFetchError,
@@ -80,6 +85,7 @@ const TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT = 500;
 
 type ToolRouterSessionExecuteOptions = {
   experimental?: NonNullable<SessionExecuteParams['experimental']>;
+  onInputRequired?: ExecuteToolCallOptions['onInputRequired'];
 };
 
 type RawToolParameters =
@@ -1233,7 +1239,8 @@ export class Tools<
 
     const executeToolFn = async (
       toolSlug: string,
-      input: Record<string, unknown>
+      input: Record<string, unknown>,
+      callOptions?: ExecuteToolCallOptions
     ): Promise<ToolExecuteResponse> => {
       return await this.executeSessionTool(
         toolSlug,
@@ -1242,7 +1249,8 @@ export class Tools<
           arguments: input,
         },
         modifiers,
-        toolBySlug.get(toolSlug.toUpperCase())
+        toolBySlug.get(toolSlug.toUpperCase()),
+        callOptions?.onInputRequired ? callOptions : undefined
       );
     };
 
@@ -1558,33 +1566,54 @@ export class Tools<
       { toolSlug, toolkitSlug, sessionId: body.sessionId },
       modifiedParams,
       async params => {
-        const executePayload: SessionExecuteParams = {
-          tool_slug: toolSlug,
-          arguments: params,
-          // Provider-wrapped session tools are agentic calls, so they opt into
-          // direct tool offload when the backend session workbench allows it.
-          enable_auto_workbench_offload: true,
+        const send = async (
+          answers?: Pick<SessionExecuteParams, 'input_responses' | 'request_state'>
+        ) => {
+          const executePayload: SessionExecuteParams = {
+            tool_slug: toolSlug,
+            arguments: params,
+            // Provider-wrapped session tools are agentic calls, so they opt into
+            // direct tool offload when the backend session workbench allows it.
+            enable_auto_workbench_offload: true,
+            ...answers,
+          };
+
+          if (options?.experimental) {
+            executePayload.experimental = options.experimental;
+          }
+
+          const response = await withCancellation(
+            () =>
+              this.client.toolRouter.session.execute(
+                body.sessionId,
+                executePayload,
+                withoutRetries(requestOptions)
+              ),
+            requestOptions?.signal
+          ).catch((error: unknown) => {
+            throw handleToolExecutionError(toolSlug, error as Error);
+          });
+
+          return transformExecuteResponse(response, toolSlug);
         };
 
-        if (options?.experimental) {
-          executePayload.experimental = options.experimental;
-        }
+        // Answers go back with the same arguments and the request_state the
+        // session returned, so the continuation never leaves the SDK.
+        const transformed = await send().catch(async (error: unknown) => {
+          if (!(error instanceof ComposioToolInputRequiredError) || !options?.onInputRequired) {
+            throw error;
+          }
 
-        const response = await withCancellation(
-          () =>
-            this.client.toolRouter.session.execute(
-              body.sessionId,
-              executePayload,
-              withoutRetries(requestOptions)
-            ),
-          requestOptions?.signal
-        ).catch((error: unknown) => {
-          throw handleToolExecutionError(toolSlug, error as Error);
+          const answers = await options.onInputRequired(error.inputRequests);
+
+          if (!answers) throw error;
+
+          return send({
+            input_responses: answers,
+            ...(error.requestState !== undefined && { request_state: error.requestState }),
+          });
         });
-        const { data, error, logId, resultType, instantCharge } = transformExecuteResponse(
-          response,
-          toolSlug
-        );
+        const { data, error, logId, resultType, instantCharge } = transformed;
 
         return {
           data,

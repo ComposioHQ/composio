@@ -73,6 +73,7 @@ import type {
   RegisteredLocalToolkit,
 } from '../types/customTool.types';
 import { ToolSchema, type Tool, type ToolExecuteResponse } from '../types/tool.types';
+import type { ExecuteToolCallOptions } from '../types/provider.types';
 import type { SessionProxyExecuteParams } from '../types/toolRouter.types';
 import type {
   SessionExecuteMetaParams,
@@ -260,10 +261,27 @@ export class ToolRouterSession<
       // Create an execute function that splits local/remote tools in COMPOSIO_MULTI_EXECUTE_TOOL
       const routingExecuteFn = async (
         toolSlug: string,
-        input: Record<string, unknown>
+        input: Record<string, unknown>,
+        callOptions?: ExecuteToolCallOptions
       ): Promise<ToolExecuteResponse> => {
         if (toolSlug === COMPOSIO_MULTI_EXECUTE_TOOL) {
           const multiExecuteTool = rawTools.find(tool => tool.slug === toolSlug);
+          // What the provider's hook throws (a pause, say) must stop the whole
+          // batch, so routeMultiExecute rethrows it instead of reporting a
+          // remote failure and running the local tools.
+
+          let hookFailure: { error: unknown } | undefined;
+          const onInputRequired = callOptions?.onInputRequired;
+          const remoteCallOptions: ExecuteToolCallOptions | undefined = onInputRequired && {
+            onInputRequired: async requests => {
+              try {
+                return await onInputRequired(requests);
+              } catch (error) {
+                hookFailure = { error };
+                throw error;
+              }
+            },
+          };
 
           return executeWithSessionModifiers(
             modifiers,
@@ -274,14 +292,18 @@ export class ToolRouterSession<
             },
             input,
             params =>
-              this.routeMultiExecute(params, remoteInput =>
-                this.executeBackendSessionTool(
-                  ToolsModel,
-                  toolSlug,
-                  remoteInput,
-                  undefined,
-                  multiExecuteTool
-                )
+              this.routeMultiExecute(
+                params,
+                remoteInput =>
+                  this.executeBackendSessionTool(
+                    ToolsModel,
+                    toolSlug,
+                    remoteInput,
+                    undefined,
+                    multiExecuteTool,
+                    remoteCallOptions
+                  ),
+                error => hookFailure !== undefined && hookFailure.error === error
               )
           );
         }
@@ -309,7 +331,8 @@ export class ToolRouterSession<
           toolSlug,
           input,
           modifiers,
-          rawToolBySlug.get(toolSlug.toUpperCase())
+          rawToolBySlug.get(toolSlug.toUpperCase()),
+          callOptions
         );
       };
 
@@ -1095,17 +1118,18 @@ export class ToolRouterSession<
     toolSlug: string,
     input: Record<string, unknown>,
     modifiers?: SessionMetaToolOptions,
-    tool?: Tool
+    tool?: Tool,
+    callOptions?: ExecuteToolCallOptions
   ): Promise<ToolExecuteResponse> {
     const body = { sessionId: this.sessionId, arguments: input };
+    const options = {
+      ...(this.inlineCustomToolsPayload && { experimental: this.inlineCustomToolsPayload }),
+      ...(callOptions?.onInputRequired && { onInputRequired: callOptions.onInputRequired }),
+    };
 
-    if (this.inlineCustomToolsPayload) {
-      return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, {
-        experimental: this.inlineCustomToolsPayload,
-      });
-    }
-
-    return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);
+    return Object.keys(options).length > 0
+      ? ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, options)
+      : ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);
   }
 
   /** Parse an individual tool item from COMPOSIO_MULTI_EXECUTE_TOOL's tools array */
@@ -1129,7 +1153,8 @@ export class ToolRouterSession<
    */
   private async routeMultiExecute(
     input: Record<string, unknown>,
-    executeRemoteBatch: (input: Record<string, unknown>) => Promise<ToolExecuteResponse>
+    executeRemoteBatch: (input: Record<string, unknown>) => Promise<ToolExecuteResponse>,
+    isCallerHookError: (error: unknown) => boolean = () => false
   ): Promise<ToolExecuteResponse> {
     const toolItems = input.tools as unknown[];
 
@@ -1172,7 +1197,7 @@ export class ToolRouterSession<
       try {
         remoteResult = await executeRemoteBatch(remoteInput);
       } catch (error) {
-        if (error instanceof ComposioToolInputRequiredError) {
+        if (error instanceof ComposioToolInputRequiredError || isCallerHookError(error)) {
           throw error;
         }
 

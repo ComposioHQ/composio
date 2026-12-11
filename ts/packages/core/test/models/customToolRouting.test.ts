@@ -9,9 +9,10 @@ import {
 } from '../../src/models/CustomTool';
 import { ComposioToolInputRequiredError, ValidationError } from '../../src/errors';
 import { MockProvider } from '../utils/mocks/provider.mock';
-import ComposioClient from '@composio/client';
+import type ComposioClient from '@composio/client';
 import type { CustomTool, SessionContext } from '../../src/types/customTool.types';
 import type { ComposioConfig } from '../../src/composio';
+import type { ExecuteToolCallOptions } from '../../src/types/provider.types';
 
 type MultiExecuteResultItem = {
   tool_slug: string;
@@ -39,7 +40,8 @@ type MultiExecuteResponse = {
 
 type CapturedExecuteFn = (
   toolSlug: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  options?: ExecuteToolCallOptions
 ) => Promise<MultiExecuteResponse>;
 
 type MockedToolsInstance = {
@@ -1146,6 +1148,68 @@ describe('ToolRouterSession execution routing', () => {
         undefined,
         expect.objectContaining({ slug: 'COMPOSIO_MULTI_EXECUTE_TOOL' })
       );
+    });
+
+    it('passes a provider input-request handler to every remote execution', async () => {
+      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [customToolHandle]);
+      const onInputRequired = vi.fn();
+
+      await executeFn(
+        'COMPOSIO_MULTI_EXECUTE_TOOL',
+        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {} }] },
+        { onInputRequired }
+      );
+      await executeFn('GMAIL_SEND_EMAIL', { to: 'a@b.com' }, { onInputRequired });
+
+      expect(toolsInstance.executeSessionTool).toHaveBeenCalledTimes(2);
+      const requests = {};
+
+      for (const call of toolsInstance.executeSessionTool.mock.calls) {
+        // SAFETY: the fifth argument of executeSessionTool is its call options.
+        await (call[4] as ExecuteToolCallOptions).onInputRequired?.(requests);
+      }
+
+      expect(onInputRequired).toHaveBeenCalledTimes(2);
+      expect(onInputRequired).toHaveBeenNthCalledWith(1, requests);
+      expect(onInputRequired).toHaveBeenNthCalledWith(2, requests);
+    });
+
+    it('rethrows what the input-request handler throws in a mixed batch, before any local tool runs', async () => {
+      const localWrite = vi.fn().mockResolvedValue({ local_result: true });
+      const writeHandle = createCustomTool('GET_USER_CONTEXT', {
+        name: 'Get user context',
+        description: 'Retrieve user preferences',
+        inputParams: z.object({ category: z.string() }),
+        execute: localWrite,
+      });
+      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [writeHandle]);
+      // A provider pauses by throwing from its handler, here a plain object.
+      const pause = { name: 'MCPInputRequiredError', kind: 'form' };
+
+      toolsInstance.executeSessionTool.mockImplementationOnce(async (...args: unknown[]) => {
+        // SAFETY: the fifth argument of executeSessionTool is its call options.
+        await (args[4] as ExecuteToolCallOptions).onInputRequired?.({});
+        return backendResponse([]);
+      });
+
+      const error = await executeFn(
+        'COMPOSIO_MULTI_EXECUTE_TOOL',
+        {
+          tools: [
+            { tool_slug: 'LOCAL_GET_USER_CONTEXT', arguments: { category: 'approval' } },
+            { tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'a@b.com' } },
+          ],
+          sync_response_to_workbench: false,
+        },
+        {
+          onInputRequired: () => {
+            throw pause;
+          },
+        }
+      ).catch((caught: unknown) => caught);
+
+      expect(error).toBe(pause);
+      expect(localWrite).not.toHaveBeenCalled();
     });
 
     it('should handle non-object items in tools array gracefully', async () => {

@@ -543,6 +543,30 @@
       "timeoutSec": 120
     },
     {
+      "id": "ts/tanstack-ai/index",
+      "lang": "ts",
+      "pkg": "tanstack-ai-example",
+      "file": "ts/examples/tanstack-ai/src/index.ts",
+      "tier": "1",
+      "env": [
+        "GEMINI_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "llmMock": false
+    },
+    {
+      "id": "ts/tanstack-ai/approval",
+      "lang": "ts",
+      "pkg": "tanstack-ai-example",
+      "file": "ts/examples/tanstack-ai/src/approval.ts",
+      "tier": "1",
+      "timeoutSec": 90,
+      "notes": "scripted model and executor; needs no keys"
+    },
+    {
       "id": "ts/tool-router/index",
       "lang": "ts",
       "pkg": "tool-router-example",

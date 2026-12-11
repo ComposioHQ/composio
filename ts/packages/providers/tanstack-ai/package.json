@@ -1,0 +1,68 @@
+{
+  "name": "@composio/tanstack-ai",
+  "version": "0.0.0",
+  "description": "TanStack AI provider for the Composio SDK",
+  "main": "src/index.ts",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ComposioHQ/composio.git",
+    "directory": "ts/packages/providers/tanstack-ai"
+  },
+  "bugs": {
+    "url": "https://github.com/ComposioHQ/composio/issues"
+  },
+  "homepage": "https://github.com/ComposioHQ/composio/tree/next/ts/packages/providers/tanstack-ai#readme",
+  "publishConfig": {
+    "access": "public",
+    "main": "dist/index.mjs",
+    "types": "dist/index.d.mts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./client": {
+      "types": "./dist/client.d.mts",
+      "default": "./dist/client.mjs"
+    }
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "clean": "git clean -xdf node_modules",
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit"
+  },
+  "keywords": [
+    "composio",
+    "provider",
+    "tanstack",
+    "tanstack-ai",
+    "agents"
+  ],
+  "author": "",
+  "license": "ISC",
+  "peerDependencies": {
+    "@composio/core": "workspace:^",
+    "@tanstack/ai": "^1.11.0"
+  },
+  "devDependencies": {
+    "@composio/core": "workspace:*",
+    "@tanstack/ai": "^1.11.0",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@composio/json-schema-to-zod": "workspace:*",
+    "zod": "catalog:"
+  }
+}

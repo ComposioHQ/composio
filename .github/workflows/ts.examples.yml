@@ -42,6 +42,9 @@ jobs:
       - name: Test approval examples and MCP elicitation
         run: pnpm --filter approvals-example test
 
+      - name: Test TanStack AI approve-and-resume example
+        run: pnpm --filter tanstack-ai-example test
+
       # Prove the Cloudflare Workers entry bundles without secrets or deploying.
       - name: Cloudflare Workers dry-run build
         run: pnpm exec turbo cf:dry-run --filter='./ts/examples/*'

@@ -20,12 +20,12 @@ describe('provider compatibility plan', () => {
     const beta = plan.find(lane => lane.id === 'workspace-major-prerelease');
     const minimum = plan.filter(lane => lane.id.startsWith('verified-minimum-core-'));
 
-    expect(providerNames).toHaveLength(13);
+    expect(providerNames).toHaveLength(14);
     expect(current?.providerNames).toEqual(providerNames);
     expect(beta?.providerNames).toEqual(providerNames);
     expect(beta?.core).toEqual({ kind: 'workspace-prerelease', version: '1.0.0-beta.0' });
     expect(minimum.flatMap(lane => lane.providerNames).sort()).toEqual([...providerNames].sort());
-    expect(minimum).toHaveLength(13);
+    expect(minimum).toHaveLength(14);
     expect(minimum.every(lane => lane.core.kind === 'workspace')).toBe(true);
     expect(minimum.every(lane => lane.providerNames.length === 1)).toBe(true);
     expect(current?.lifecycleScripts).toBe('run');
