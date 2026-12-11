@@ -19,6 +19,8 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm-bun
         with:
           enable-caching: 'false'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Test runner offline
         run: bun test ./test/context7-check.test.ts
       - name: Check public retrieval
