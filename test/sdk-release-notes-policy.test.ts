@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { invalidCliChangesets, missingReleaseNotes } from '../ts/scripts/validate-changesets.mjs';
+import { invalidCliChangesets, missingReleaseNotes } from '../ts/scripts/validate-changesets';
 
 describe('SDK fragment policy', () => {
   const packages = [
@@ -88,7 +89,7 @@ describe('SDK fragment policy', () => {
       writeFileSync(join(directory, path), body);
     };
 
-    const script = 'ts/scripts/validate-changesets.mjs';
+    const script = 'ts/scripts/validate-changesets.ts';
 
     try {
       git('init', '--quiet', '--initial-branch=next');
@@ -107,6 +108,9 @@ describe('SDK fragment policy', () => {
 
       git('checkout', '--quiet', 'next');
       copyFileSync(new URL(`../${script}`, import.meta.url), join(directory, script));
+      cpSync(new URL('../scripts/lib', import.meta.url), join(directory, 'scripts/lib'), {
+        recursive: true,
+      });
       write('python/setup.py', 'version = 2\n');
       git('add', '.');
       git('commit', '--quiet', '-m', 'Update the validator and SDK on next');
@@ -117,7 +121,7 @@ describe('SDK fragment policy', () => {
         'junction'
       );
 
-      const result = spawnSync('node', [script], {
+      const result = spawnSync('bun', [script], {
         cwd: directory,
         encoding: 'utf8',
         env: {

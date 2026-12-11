@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { publisherOf } from '../scripts/sdk-release/provenance';
-import { formatJson, sha256Hex, spawn } from '../scripts/sdk-release/runtime';
+import { spawn } from '../scripts/lib/command';
+import { formatJson, sha256Hex } from '../scripts/lib/files';
 import { head } from './sdk-release-controller-fixture';
 import {
   exists,

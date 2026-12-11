@@ -1,9 +1,11 @@
-import { join } from 'node:path';
 import { Config, Console, Effect, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import { renderSnapshotPages } from '../../docs/lib/sdk-reference-content';
 import { promoteSnapshot, snapshotDirectory } from '../../docs/lib/sdk-reference-snapshot';
 import { LANGUAGES, PYTHON_RELEASE_MARKER, REGISTRY_VERSION, type Language } from './lanes';
-import { readJson, runMain } from './runtime';
+import { hostPath } from '../lib/platform';
+import { runCommand } from '../lib/runtime';
+import { readJson } from '../lib/files';
 import { BATCH_PATH, channelOf, ReleaseBatch } from './source';
 
 const CORE_PACKAGES: Record<Language, string> = {
@@ -49,11 +51,15 @@ const main = Effect.gen(function* () {
 
     const outcome = yield* Effect.try(() =>
       promoteSnapshot(
-        snapshotDirectory(join('next', 'docs'), language),
-        renderSnapshotPages(join('docs/content/reference/sdk-reference', language), language, {
-          version,
-          sourceCommit,
-        }),
+        snapshotDirectory(hostPath.join('next', 'docs'), language),
+        renderSnapshotPages(
+          hostPath.join('docs/content/reference/sdk-reference', language),
+          language,
+          {
+            version,
+            sourceCommit,
+          }
+        ),
         version,
         sourceCommit
       )
@@ -63,4 +69,8 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) runMain(main);
+const command = Command.make('reference-snapshot', {}, () => main).pipe(
+  Command.withDescription('Promote the released SDK reference pages into the docs snapshot.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

@@ -152,7 +152,7 @@ jobs:
           if [ -n "$IDS_INPUT" ]; then
             ARGS+=(--ids "$IDS_INPUT")
           fi
-          node scripts/examples-provision.mjs "${ARGS[@]}" > /tmp/examples-provision.env
+          bun scripts/examples-provision.ts "${ARGS[@]}" > /tmp/examples-provision.env
 
       - name: Sweep
         env:

@@ -17,7 +17,7 @@ import semver from 'semver';
 import {
   findIgnoredChangesetReleases,
   validateChangesets,
-} from '../ts/scripts/validate-changesets.mjs';
+} from '../ts/scripts/validate-changesets';
 
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const tsCorePackageJson = JSON.parse(
@@ -329,13 +329,13 @@ touch "$target/dist/provider.whl"
   }
 }
 
-if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-changesets.mjs') {
+if (packageJson.scripts?.['validate:changesets'] !== 'bun ts/scripts/validate-changesets.ts') {
   throw new Error('validate:changesets must use the ignored-package guard');
 }
 
 if (
   packageJson.scripts?.['check:provider-compatibility'] !==
-  'tsx ts/scripts/check-provider-compatibility.ts'
+  'bun ts/scripts/check-provider-compatibility.ts'
 ) {
   throw new Error('check:provider-compatibility must use the packed consumer harness');
 }

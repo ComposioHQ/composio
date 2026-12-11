@@ -1,26 +1,12 @@
-import { Config, Effect, Layer, Schema, Stdio } from 'effect';
-import { runScript, StepOutputs } from '../lib/actions.ts';
+import { Config, Effect, Layer } from 'effect';
+import { Command } from 'effect/cli';
+import { StepOutputs } from '../lib/actions.ts';
+import { requireSubcommand, runCommand } from '../lib/runtime.ts';
 import { GitHub } from '../lib/github.ts';
 import { Issues } from './issues.ts';
 import { Jev } from './jev.ts';
 import { Plain } from './plain.ts';
 import { apply, ApplyInput, authorize, classify, WorkflowRun } from './workflow.ts';
-
-const COMMANDS = {
-  authorize,
-  classify,
-  apply: Effect.flatMap(ApplyInput, ({ classification, numbers }) =>
-    apply(classification, numbers)
-  ),
-};
-
-class UsageError extends Schema.TaggedError<UsageError>()('UsageError', {}) {
-  override get message() {
-    return `Usage: bun scripts/issue-triage/main.ts <${Object.keys(COMMANDS).join('|')}>`;
-  }
-}
-
-const Command = Schema.Literals(['authorize', 'classify', 'apply']);
 
 const GitHubIssues = Layer.unwrap(
   Effect.map(
@@ -32,17 +18,29 @@ const GitHubIssues = Layer.unwrap(
   )
 );
 
-const main = Effect.gen(function* () {
-  const [name] = yield* (yield* Stdio.Stdio).args;
-  const command = yield* Schema.decodeUnknownEffect(Command)(name).pipe(
-    Effect.mapError(() => new UsageError())
-  );
-
-  yield* COMMANDS[command];
-}).pipe(
-  Effect.provide(
-    Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer, Plain.layer)
-  )
+const Services = Layer.mergeAll(
+  WorkflowRun.layer,
+  StepOutputs.layer,
+  GitHubIssues,
+  Jev.layer,
+  Plain.layer
 );
 
-if (import.meta.main) runScript(main);
+const command = Command.make('issue-triage', {}, () => requireSubcommand('issue-triage')).pipe(
+  Command.withDescription('Triage a new issue in three workflow jobs.'),
+  Command.withSubcommands([
+    Command.make('authorize', {}, () => authorize.pipe(Effect.provide(Services))).pipe(
+      Command.withDescription('Decide whether the issue may be triaged.')
+    ),
+    Command.make('classify', {}, () => classify.pipe(Effect.provide(Services))).pipe(
+      Command.withDescription('Classify the issue.')
+    ),
+    Command.make('apply', {}, () =>
+      Effect.flatMap(ApplyInput, ({ classification, numbers }) =>
+        apply(classification, numbers)
+      ).pipe(Effect.provide(Services))
+    ).pipe(Command.withDescription('Apply the classification to the issue.')),
+  ])
+);
+
+if (import.meta.main) runCommand(command);

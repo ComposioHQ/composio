@@ -1,4 +1,5 @@
-import { Config, Effect, Option, Path, Schema, Stdio, Stream } from 'effect';
+import { Config, Effect, Option, Path, Schema, Stream } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { Base64 } from 'effect/encoding';
 import { mergeCommitOf, readReleasePull, trustedIssue, verifyReleaseGate } from './approval';
 import {
@@ -29,15 +30,9 @@ import {
   releasePullTitle,
 } from './release-pr';
 import { ReleaseRequest, parseReleaseRequest } from './request';
-import {
-  appendFile,
-  ensure,
-  fail,
-  readJson,
-  runMain,
-  sameJson,
-  type ReleaseServices,
-} from './runtime';
+import { requireSubcommand, runCommand, type ScriptServices } from '../lib/runtime';
+import { appendFile, readJson, sameJson } from '../lib/files';
+import { ensure, fail } from './runtime';
 import {
   BATCH_PATH,
   ReleaseBatch,
@@ -457,7 +452,7 @@ type Mode = (
   env: Environment,
   event: unknown,
   envelope: typeof EventEnvelope.Type
-) => Effect.Effect<void, unknown, GitHub | ReleaseServices>;
+) => Effect.Effect<void, unknown, GitHub | ScriptServices>;
 
 /** Writes the request issue, when known, for the stage's status job. */
 const outputIssue = (env: Environment, issue: Option.Option<number>) =>
@@ -488,7 +483,20 @@ const tagRelease = (
     yield* outputState(env, yield* regateRelease(pull, batch, appSlug));
   });
 
-const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
+const releasePull =
+  (patchPath: string): Mode =>
+  (env: Environment) =>
+    Effect.gen(function* () {
+      const state = yield* openReleasePull(
+        (yield* Path.Path).resolve('.'),
+        yield* plannedBatch,
+        yield* readJson(Schema.Unknown, patchPath)
+      );
+
+      yield* outputState(env, state);
+    });
+
+const MODES: Record<'plan' | 'tag' | 'regate', Mode> = {
   plan: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
     Effect.gen(function* () {
       const cwd = (yield* Path.Path).resolve('.');
@@ -517,20 +525,6 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
         : outputState(env, outcome);
       yield* outputIssue(env, issue);
     }),
-  'release-pr': (env: Environment) =>
-    Effect.gen(function* () {
-      const [, patchPath] = yield* (yield* Stdio.Stdio).args;
-
-      if (!patchPath) return yield* fail('Expected the prepared patch path');
-
-      const state = yield* openReleasePull(
-        (yield* Path.Path).resolve('.'),
-        yield* plannedBatch,
-        yield* readJson(Schema.Unknown, patchPath)
-      );
-
-      yield* outputState(env, state);
-    }),
   // Only a merge into protected next pushes the plan, so whoever merged needs no membership check:
   // an outside collaborator with write access may merge an approved release.
   tag: (env: Environment) => tagRelease(env, carriedRelease(env.sha)),
@@ -539,16 +533,39 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
 };
 
 /** `batch.ts plan`, `batch.ts release-pr <patch>`, `batch.ts tag`, or `batch.ts regate`. */
-const main = Effect.gen(function* () {
-  const [argument] = yield* (yield* Stdio.Stdio).args;
-  const mode = yield* Schema.decodeUnknownEffect(
-    Schema.Literals(['plan', 'release-pr', 'tag', 'regate'])
-  )(argument);
-  const env = yield* Environment;
-  const event = yield* readJson(Schema.Unknown, env.eventPath);
-  const envelope = yield* Schema.decodeUnknownEffect(EventEnvelope)(event);
+const runMode = (mode: Mode) =>
+  Effect.gen(function* () {
+    const env = yield* Environment;
+    const event = yield* readJson(Schema.Unknown, env.eventPath);
+    const envelope = yield* Schema.decodeUnknownEffect(EventEnvelope)(event);
 
-  yield* MODES[mode](env, event, envelope).pipe(Effect.provide(GitHub.layer(env.token)));
-});
+    yield* mode(env, event, envelope).pipe(Effect.provide(GitHub.layer(env.token)));
+  });
 
-if (import.meta.main) runMain(main);
+const command = Command.make('batch', {}, () => requireSubcommand('batch')).pipe(
+  Command.withDescription('Plan, open, tag and re-gate an SDK release batch.'),
+  Command.withSubcommands([
+    Command.make('plan', {}, () => runMode(MODES.plan)).pipe(
+      Command.withDescription('Plan the batch a release request asks for.')
+    ),
+    Command.make(
+      'release-pr',
+      {
+        patchPath: Argument.String('patch').pipe(
+          Argument.withDescription('The release patch that prepare.ts wrote.')
+        ),
+      },
+      ({ patchPath }) => runMode(releasePull(patchPath))
+    ).pipe(Command.withDescription('Open the release pull request of the planned batch.')),
+    Command.make('tag', {}, () => runMode(MODES.tag)).pipe(
+      Command.withDescription('Tag the release that a merge into next carried.')
+    ),
+    Command.make('regate', {}, () => runMode(MODES.regate)).pipe(
+      Command.withDescription(
+        'Re-check the gate of a release pull request and tag it when it passes.'
+      )
+    ),
+  ])
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

@@ -10,7 +10,7 @@ runs call-for-call.
 - `harness/trace/register.mjs`, `harness/trace-py/sitecustomize.py` — the fetch
   and httpx tracers, injected by the runner. Examples never reference
   `COMPOSIO_TRACE_FILE` themselves.
-- `scripts/examples-provision.mjs` — provisions the auth configs and connected
+- `scripts/examples-provision.ts` — provisions the auth configs and connected
   accounts the tier-2/3 entries need, and prints them as `COMPOSIO_EXAMPLES_*`
   exports.
 
@@ -23,7 +23,7 @@ provisioner appends its own paths. `.github/workflows/examples-live.yml` sets
 staging explicitly, so CI is unaffected by the default.
 
 Point this at a project whose data you are willing to have the examples touch.
-`scripts/examples-provision.mjs --gc` deletes examples-owned resources older
+`scripts/examples-provision.ts --gc` deletes examples-owned resources older
 than 24h across the whole project — never run it against a project you care
 about. The outbound-email denylist is enforced in the tracers and is not
 overridable per run; `--llm mock` additionally keeps model traffic on a local
@@ -40,7 +40,7 @@ change, compared by traced `(method, path-template)` pairs.
 ```bash
 # Provisioned ids for the project you are sweeping. Capture, then eval — a
 # failed provisioning run must not be swallowed.
-out=$(node scripts/examples-provision.mjs) && eval "$out"
+out=$(bun scripts/examples-provision.ts) && eval "$out"
 
 # Baseline: the pinned client, from a checkout of the base branch.
 node harness/run.mjs sweep --client baseline --lang py --llm mock --ids "$IDS"

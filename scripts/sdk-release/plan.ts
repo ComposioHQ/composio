@@ -27,7 +27,9 @@ import {
   type PythonMetadataOptions,
   type PythonReleasePackage,
 } from './python-metadata';
-import { ensure, fail, fromPromise, sameJson, sha256Hex, writeFile } from './runtime';
+import { fromPromise } from '../lib/errors';
+import { sameJson, sha256Hex, writeFile } from '../lib/files';
+import { ensure, fail } from './runtime';
 
 export { PYTHON_RELEASE_MARKER } from './lanes';
 

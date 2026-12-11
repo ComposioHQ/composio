@@ -36,6 +36,7 @@ Start here. Each row names the doc a person reads and the skill a coding agent r
 | Review an SDK pull request                              | [core rules](ts/packages/core/AGENTS.md), [Python rules](python/AGENTS.md)                                            | `typescript-sdk`, `python-sdk`, `cross-sdk-parity`   |
 | Know what protects a merge                              | [Merge checks](#merge-checks)                                                                                         | `repo-guidance`                                      |
 | Fix a failing check                                     | [Testing Guidelines](#testing-guidelines)                                                                             | `typescript-testing`, `python-testing`, `bug-fixing` |
+| Write or change a repository script                     | [Repository scripts](scripts/README.md)                                                                               | `effect-v4`                                          |
 
 ### New API endpoints
 
@@ -159,7 +160,6 @@ pnpm lint:fix           # Fix lint issues where possible
 pnpm format             # Format supported files
 pnpm typecheck          # Type-check TypeScript packages
 pnpm check:peer-deps    # Check peer dependencies
-pnpm update:peer-deps   # Update peer dependencies
 
 pnpm create:provider <provider-name> [--agentic]   # New TypeScript provider
 pnpm create:example <example-name>                 # New TypeScript example
@@ -328,7 +328,7 @@ A pull request into `next` merges only after one approval and these checks pass:
 - **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
 - **Detect Secrets (GitHub Advanced Security)**
 
-End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
+End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. [`.github/CI.md`](.github/CI.md) explains how the gate picks its suites and which workflows run outside it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
 
 Merging to `next` publishes an SDK canary and a CLI beta right away, so treat a green gate as the minimum, not the review.
 

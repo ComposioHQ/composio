@@ -1,6 +1,6 @@
-import { dirname } from 'node:path';
 import { Data, Effect } from 'effect';
 import ts from 'typescript6';
+import { hostPath } from '../lib/platform';
 import type { FenceLocation } from './pages';
 import {
   compile,
@@ -236,8 +236,10 @@ export const checkSnippets = (
       if (snippets.length === 0) return [];
 
       const options = { ...referenceCompilerOptions(mode), ...overrides };
+      // Resolve the folder with the host's rules, then name the files with '/' as TypeScript does.
+      const checkRoot = hostPath.dirname(coreRoot).split(hostPath.sep).join('/');
       const fileNames = snippets.map(
-        (snippet, index) => `${dirname(coreRoot)}/.reference-check/${index}.${snippet.extension}`
+        (snippet, index) => `${checkRoot}/.reference-check/${index}.${snippet.extension}`
       );
       const first = compile(
         new Map(fileNames.map((fileName, index) => [fileName, snippets[index].code])),

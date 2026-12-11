@@ -7,8 +7,8 @@ import { resolveCorePeerRange } from '../ts/scripts/core-peer-range';
 import {
   buildCompatibilityPlan,
   discoverProviderCases,
-  parseCliOptions,
   repackCoreTarball,
+  selectedLanes,
 } from '../ts/scripts/check-provider-compatibility';
 
 describe('provider compatibility plan', () => {
@@ -49,13 +49,26 @@ describe('provider compatibility plan', () => {
   });
 
   it('selects all lanes by default and accepts focused runs', () => {
-    expect([...parseCliOptions([]).lanes]).toEqual(['current', 'minimum', 'beta']);
-    expect([...parseCliOptions(['--', '--lane', 'current', '--plan']).lanes]).toEqual(['current']);
-    expect(parseCliOptions(['--', '--lane', 'current', '--plan']).planOnly).toBe(true);
-    expect(() => parseCliOptions(['--lane', 'future'])).toThrow(
-      '--lane must be current, minimum, or beta'
-    );
-    expect(() => parseCliOptions(['--unknown'])).toThrow('Unknown argument: --unknown');
+    expect([...selectedLanes([])]).toEqual(['current', 'minimum', 'beta']);
+    expect([...selectedLanes(['current', 'beta'])]).toEqual(['current', 'beta']);
+  });
+
+  it('parses the lane and plan flags', () => {
+    const script = path.join(import.meta.dir, '../ts/scripts/check-provider-compatibility.ts');
+
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [script, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, CI: 'true' },
+      });
+
+    const plan = run('--lane', 'current', '--plan');
+    const lanes = JSON.parse(plan.stdout).lanes.map((lane: { id: string }) => lane.id);
+
+    expect(plan.status).toBe(0);
+    expect(lanes).toEqual(['workspace-current']);
+    expect(run('--lane', 'future', '--plan').status).toBe(1);
+    expect(run('--unknown').status).toBe(1);
   });
 });
 
