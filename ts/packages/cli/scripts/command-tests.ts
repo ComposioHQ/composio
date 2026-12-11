@@ -1,4 +1,5 @@
-import { globFilesSync, hostPath, posixPath } from '../../../../scripts/lib/platform';
+import { Effect, Path } from 'effect';
+import { globFiles, posixPath } from '../../../../scripts/lib/platform';
 
 export interface CommandTestExemption {
   readonly command: string;
@@ -114,8 +115,13 @@ export const checkCommandTests = ({
   return errors;
 };
 
-const listFiles = (root: string, suffix: string): string[] =>
-  globFilesSync(`**/*${suffix}`, root).map(file => file.split(hostPath.sep).join('/'));
+const listFiles = (root: string, suffix: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const files = yield* globFiles(`**/*${suffix}`, root);
+
+    return files.map(file => file.split(path.sep).join('/'));
+  });
 
 /** The command modules under src/commands/ and the command tests under test/src/commands/. */
 export interface CommandTestFiles {
@@ -123,7 +129,12 @@ export interface CommandTestFiles {
   readonly tests: readonly string[];
 }
 
-export const collectCommandTests = (packageRoot: string): CommandTestFiles => ({
-  commands: listFiles(hostPath.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
-  tests: listFiles(hostPath.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
-});
+export const collectCommandTests = (packageRoot: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+
+    return {
+      commands: yield* listFiles(path.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
+      tests: yield* listFiles(path.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
+    } satisfies CommandTestFiles;
+  });

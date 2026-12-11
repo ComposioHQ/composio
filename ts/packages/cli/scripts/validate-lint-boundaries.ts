@@ -33,7 +33,7 @@ const main = Effect.fnUntraced(function* (update: boolean) {
   const path = yield* Path.Path;
   const packageRoot = path.resolve(import.meta.dirname, '..');
   const manifestPath = path.join(packageRoot, 'lint-boundaries.json');
-  const collected = collectBoundaryManifest(packageRoot, path.join(packageRoot, 'src'));
+  const collected = yield* collectBoundaryManifest(packageRoot, path.join(packageRoot, 'src'));
   const errors = [...collected.errors];
   const found = collected.manifest;
 

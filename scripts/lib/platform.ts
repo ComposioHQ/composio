@@ -1,5 +1,3 @@
-// oxlint-disable-next-line no-restricted-imports -- Effect's FileSystem has no synchronous read; see readTextFileSync.
-import { readFileSync } from 'node:fs';
 // oxlint-disable-next-line no-restricted-imports -- Effect lists no runtime builtin modules.
 import { builtinModules } from 'node:module';
 import * as BunPath from '@effect/platform-bun/BunPath';
@@ -145,21 +143,19 @@ export const posixPath: Path.Path = Effect.runSync(
   }).pipe(Effect.provide(Path.layer))
 );
 
-/**
- * The files under `root` that match a glob, relative to it and sorted. Effect's FileSystem only
- * reads directories asynchronously; this serves helpers that tests call synchronously.
- */
-export const globFilesSync = (pattern: string, root: string) =>
-  // oxlint-disable-next-line no-restricted-globals -- see above.
-  Arr.sort(new Bun.Glob(pattern).scanSync({ cwd: root, dot: true, onlyFiles: true }), Order.String);
-
-/** Reads a UTF-8 file synchronously, for the same synchronous helpers as `globFilesSync`. */
-export const readTextFileSync = (path: string) => readFileSync(path, 'utf8');
+/** The files under `root` that match a glob, relative to it and sorted; Effect has no glob. */
+export const globFiles = (pattern: string, root: string) =>
+  Effect.tryPromise({
+    try: () =>
+      // oxlint-disable-next-line no-restricted-globals -- Effect has no glob.
+      Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: root, dot: true, onlyFiles: true })),
+    catch: error => (error instanceof Error ? error : new Error(String(error))),
+  }).pipe(Effect.map(Arr.sort(Order.String)));
 
 /** Parses a YAML document and decodes it with `schema`; Effect has no YAML parser. */
 export const parseYaml = <S extends Schema.Top>(schema: S, text: string) =>
   Effect.try({
-    // oxlint-disable-next-line no-restricted-globals -- see above.
+    // oxlint-disable-next-line no-restricted-globals -- Effect has no YAML parser.
     try: () => Bun.YAML.parse(text),
     catch: error => (error instanceof Error ? error : new Error(String(error))),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)));

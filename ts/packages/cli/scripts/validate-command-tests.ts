@@ -21,7 +21,7 @@ import {
 
 const main = Effect.gen(function* () {
   const path = yield* Path.Path;
-  const { commands, tests } = collectCommandTests(path.resolve(import.meta.dirname, '..'));
+  const { commands, tests } = yield* collectCommandTests(path.resolve(import.meta.dirname, '..'));
   const errors = checkCommandTests({ commands, tests, exemptions: COMMAND_TEST_EXEMPTIONS });
 
   if (errors.length > 0) {
