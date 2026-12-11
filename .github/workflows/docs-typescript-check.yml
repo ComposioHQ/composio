@@ -12,9 +12,8 @@ permissions:
 
 jobs:
   typescript-check:
-    # This job installs the published SDK packages. A release PR checks its docs against the
-    # packages it will publish instead, in the `SDK candidate docs` check.
-    if: ${{ !startsWith(github.head_ref, 'sdk-release/batch-') }}
+    # This job installs the published SDK packages. ci.yml leaves it out of a release PR's scope,
+    # which checks its docs against the packages it will publish in `SDK candidate docs`.
     runs-on: ubuntu-latest
     defaults:
       run:

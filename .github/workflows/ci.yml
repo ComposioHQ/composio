@@ -35,16 +35,28 @@ jobs:
         with:
           persist-credentials: false
       - id: scope
-        # Explicit `shell: bash` runs with `-eo pipefail`; the default shell has no pipefail,
-        # so an exit 2 from affected.sh would be hidden by tee.
+        # Explicit `shell: bash` runs with `-eo pipefail`, so an exit 2 from affected.sh
+        # fails the step.
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          bash .github/scripts/ci/affected.sh "$BASE_SHA" \
+          scopes=$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
             ts-test ts-typecheck ts-build ts-examples py-test py-check \
-            docs-tests docs-typescript-check docs-python-snippets sdk-release-check \
-            | tee -a "$GITHUB_OUTPUT"
+            docs-tests docs-typescript-check docs-python-snippets sdk-release-check)
+          # A release PR checks its docs against the packages it will publish, in the
+          # `SDK candidate docs` check, so the two docs suites that install the published
+          # packages are out of its scope. Anyone can name a branch sdk-release/batch-*,
+          # so only the release app's PRs from this repository get the exception.
+          if [[ "$HEAD_REPOSITORY" == "$REPOSITORY" && "$HEAD_REF" == sdk-release/batch-* &&
+            "$PR_AUTHOR" == 'sdkrelease[bot]' ]]; then
+            scopes=$(sed -E 's/^(docs_tests|docs_typescript_check)=true$/\1=false/' <<< "$scopes")
+          fi
+          tee -a "$GITHUB_OUTPUT" <<< "$scopes"
 
   ts-test:
     needs: scope

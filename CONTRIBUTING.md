@@ -323,7 +323,7 @@ Docs changes follow the [third-party links policy](#third-party-links-in-docs).
 
 A pull request into `next` merges only after one approval and these checks pass:
 
-- **CI gate**: runs the unit tests, typechecks, builds, lint, examples, docs checks, and Python tests and checks that your change touches, and passes when each of them passed or was out of scope. Each suite's own result appears next to it.
+- **CI gate**: runs the unit tests, typechecks, builds, lint, examples, docs checks, and Python tests and checks that your change touches, and passes when each of them passed or was out of scope. Each suite's own result appears next to it. A release PR that the SDK release app opens leaves out the docs tests and docs typecheck, which install the published packages; its **SDK candidate docs** check runs them against the packages it will publish.
 - **SDK release note**, **SDK reference drift**, **Stable SDK reference**
 - **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
 - **Detect Secrets (GitHub Advanced Security)**

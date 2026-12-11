@@ -166,3 +166,80 @@ test("a scope matches its workflow's push.paths when the workflow has them", () 
     });
   }
 });
+
+test('the docs suites carry no job condition the CI gate could not see', () => {
+  for (const workflow of ['docs-tests.yml', 'docs-typescript-check.yml']) {
+    // SAFETY: GitHub Actions YAML; only each job's optional `if` is read.
+    const parsed = Bun.YAML.parse(readFileSync(join(workflowDir, workflow), 'utf8')) as {
+      jobs: Record<string, { if?: string }>;
+    };
+
+    expect(Object.values(parsed.jobs).map(job => job.if)).toEqual(
+      Object.keys(parsed.jobs).map(() => undefined)
+    );
+  }
+});
+
+test('the CI gate skips the published-package docs suites only for release app PRs', () => {
+  // SAFETY: GitHub Actions YAML; only the scope job's steps are read.
+  const ci = Bun.YAML.parse(readFileSync(join(workflowDir, 'ci.yml'), 'utf8')) as {
+    jobs: { scope: { steps: { id?: string; run?: string }[] } };
+  };
+  const run = ci.jobs.scope.steps.find(step => step.id === 'scope')?.run ?? '';
+  const root = mkdtempSync(join(tmpdir(), 'ci-gate-scope-'));
+
+  git(root, 'init', '--quiet');
+
+  for (const path of ['.github/scripts/ci/affected.sh', '.github/ci-scopes.json']) {
+    writeFile(root, path, readFileSync(join(repoRoot, path), 'utf8'));
+  }
+
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'base');
+
+  const base = git(root, 'rev-parse', 'HEAD');
+
+  commitChange(root, 'docs/content/docs/quickstart.mdx');
+
+  const docsScopes = (pr: { headRepository: string; headRef: string; author: string }) => {
+    const output = join(root, 'github-output');
+
+    writeFileSync(output, '');
+
+    const result = Bun.spawnSync(['bash', '-eo', 'pipefail', '-c', run], {
+      cwd: root,
+      env: {
+        PATH: process.env.PATH,
+        BASE_SHA: base,
+        REPOSITORY: 'ComposioHQ/composio',
+        HEAD_REPOSITORY: pr.headRepository,
+        HEAD_REF: pr.headRef,
+        PR_AUTHOR: pr.author,
+        GITHUB_OUTPUT: output,
+      },
+    });
+
+    expect(result.exitCode).toBe(0);
+
+    return readFileSync(output, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(line => line.startsWith('docs_'));
+  };
+
+  const releasePr = {
+    headRepository: 'ComposioHQ/composio',
+    headRef: 'sdk-release/batch-48101236985',
+    author: 'sdkrelease[bot]',
+  };
+  const allDocs = ['docs_tests=true', 'docs_typescript_check=true', 'docs_python_snippets=true'];
+
+  expect(docsScopes(releasePr)).toEqual([
+    'docs_tests=false',
+    'docs_typescript_check=false',
+    'docs_python_snippets=true',
+  ]);
+  expect(docsScopes({ ...releasePr, headRepository: 'someone/composio' })).toEqual(allDocs);
+  expect(docsScopes({ ...releasePr, author: 'someone' })).toEqual(allDocs);
+  expect(docsScopes({ ...releasePr, headRef: 'feat/sdk-release/batch-1' })).toEqual(allDocs);
+});
