@@ -59,7 +59,7 @@
   "license": "ISC",
   "dependencies": {
     "safe-stable-stringify": "^3.0.1",
-    "typebox": "1.4.7"
+    "typebox": "1.4.8"
   },
   "peerDependencies": {
     "@composio/core": "workspace:^",
