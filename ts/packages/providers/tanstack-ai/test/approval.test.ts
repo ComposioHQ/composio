@@ -822,7 +822,7 @@ describe('ApprovalTickets', () => {
       const shared = inMemoryStore();
       const tickets: ApprovalTickets = new ApprovalTickets({
         store: {
-          claim: shared.claim,
+          claim: (id, expiresAt) => shared.claim(id, expiresAt),
           // Another process answers the call right after this check reads the store.
           has: async id => {
             const answered = await shared.has(id);
