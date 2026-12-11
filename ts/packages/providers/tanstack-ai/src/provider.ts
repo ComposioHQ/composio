@@ -262,7 +262,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
 
         if (ticket.status !== 'valid') return pause(NOTICES[ticket.status]);
 
-        if (!(await this.tickets.answer(call, ticket.expiresAt))) return alreadyAnswered();
+        if (!(await this.tickets.answer(call))) return alreadyAnswered();
 
         return this.execute(
           executeTool,

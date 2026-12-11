@@ -66,9 +66,7 @@ interface TicketClaims extends TicketBinding {
 }
 
 export type TicketCheck =
-  | { status: 'valid'; expiresAt: number }
-  | { status: 'expired' | 'mismatch' | 'unreadable' }
-  | { status: 'foreign' };
+  { status: 'valid' | 'expired' | 'mismatch' | 'unreadable' } | { status: 'foreign' };
 
 const encoder = new TextEncoder();
 
@@ -166,15 +164,16 @@ export class ApprovalTickets {
   /**
    * Records the answer to a paused call. Returns `false` when the call was
    * already answered, so an approval runs it at most once and a denial or a
-   * cancellation stops a later approval of the same call. The record lasts
-   * until `expiresAt`, or for one ticket lifetime from now.
+   * cancellation stops a later approval of the same call. The record lasts one
+   * ticket lifetime from now, so it outlives every ticket already minted for
+   * the call, including ones from a later pause than the answered ticket.
    */
-  async answer(call: PausedCall, expiresAt = Date.now() + this.ttlMs): Promise<boolean> {
+  async answer(call: PausedCall): Promise<boolean> {
     const { threadId, toolCallId, toolName } = call;
 
     return this.claim(
       `call:${await digestArguments({ threadId, toolCallId, toolName })}`,
-      expiresAt
+      Date.now() + this.ttlMs
     );
   }
 
@@ -221,7 +220,7 @@ export class ApprovalTickets {
       field => claims[field] === binding[field]
     );
 
-    return bound ? { status: 'valid', expiresAt: claims.exp } : { status: 'mismatch' };
+    return { status: bound ? 'valid' : 'mismatch' };
   }
 }
 

@@ -715,6 +715,40 @@ describe('what an approval ticket binds', () => {
     expect(noticeOf(replay.thrown)).toContain(notice);
   });
 
+  it('keeps a call answered until every ticket minted for it has expired', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    try {
+      const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+      const provider = new TanStackAIProvider(emailPolicy);
+
+      const approve = (thrown: unknown) => ({
+        ...context,
+        inputResponse: {
+          status: 'resolved',
+          payload: { decision: 'approve', ticket: ticketOf(thrown) },
+        },
+      });
+
+      const first = await callTool(provider, execute, context);
+
+      vi.advanceTimersByTime(60_000);
+
+      const second = await callTool(provider, execute, context);
+
+      await callTool(provider, execute, approve(first.thrown));
+      // The first ticket has expired; the second, minted a minute later, has not.
+      vi.advanceTimersByTime(900_000 - 30_000);
+
+      const replay = await callTool(provider, execute, approve(second.thrown));
+
+      expect(execute).toHaveBeenCalledOnce();
+      expect(JSON.stringify(replay.result)).toContain('already answered');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     { name: 'no ticket', inputResponse: { status: 'resolved', payload: { decision: 'approve' } } },
     {
