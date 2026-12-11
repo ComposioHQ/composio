@@ -1,0 +1,63 @@
+name: CLI checks
+
+# The CLI checks that need no published release: the unit tests of @composio/cli and of
+# the install scripts. ci.yml calls this workflow for the `cli-check` scope in
+# .github/ci-scopes.json, on pull requests and on pushes to next.
+# The other CLI workflows stay separate because they build or install real binaries:
+# build-cli-binaries.yml (release), cli.windows.yml (Windows archives), cli.install-e2e.yml
+# (installer end to end), cli.test-installation.yml (a published release on every OS) and
+# cli.install-health-check.yml (the production installer, hourly).
+on:
+  workflow_call:
+
+concurrency:
+  group: cli-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The job id is part of the turbo cache key (setup-node-pnpm-bun), so it stays distinct
+  # from the `test` job of ts.test.yml.
+  test-cli:
+    name: Test CLI (@composio/cli)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Package-scoped turbo invocation so the CLI's dependency builds
+      # (test dependsOn ^build) still run before its Bun test suite.
+      - name: Run CLI Tests
+        run: pnpm exec turbo run test --filter=@composio/cli
+
+  # cli.test-installation.yml runs the same steps before it installs a published release.
+  install-script:
+    name: Install Script Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test release resolution fallback
+        run: bash test/install-sh-release-resolution.test.sh
+
+      - name: Test atomic install replacement
+        run: bash test/install-sh-atomic-replace.test.sh
+
+      - name: Test documented uninstall snippet
+        run: bash test/install-sh-uninstall-snippet.test.sh
+
+      - name: Lint POSIX install scripts
+        run: shellcheck -s sh install.sh install/*.sh

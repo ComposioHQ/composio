@@ -328,7 +328,7 @@ A pull request into `next` merges only after one approval and these checks pass:
 - **Anti-slop (TypeScript, Python, YAML)**, **Validate agent guidance**
 - **Detect Secrets (GitHub Advanced Security)**
 
-End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
+End-to-end suites (Docker, CLI install, Windows, staging integration tests), link checks and dependency audits report on the pull request but don't block it. [`.github/CI.md`](.github/CI.md) explains how the gate picks its suites and which workflows run outside it. Read their failures before you merge: they are allowed to fail only when the cause is flaky.
 
 Merging to `next` publishes an SDK canary and a CLI beta right away, so treat a green gate as the minimum, not the review.
 

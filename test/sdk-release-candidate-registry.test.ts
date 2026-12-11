@@ -366,10 +366,10 @@ describe('docs workflows', () => {
     CHANNELS[channel].extraChecks;
 
   test.each([
-    ['docs-typescript-check.yml', 'typescript-check'],
-    ['docs-tests.yml', 'test'],
-  ])('%s runs whenever the CI gate calls it', async (file, job) => {
-    expect((await workflow(file)).jobs[job]).not.toHaveProperty('if');
+    ['typescript-check', 'inputs.typescript'],
+    ['test', 'inputs.tests'],
+  ])('the docs %s job runs whenever the CI gate asks for it', async (job, input) => {
+    expect((await workflow('docs.check.yml')).jobs[job].if).toBe(input);
   });
 
   test('the CI gate takes release PR heads, which pin versions npm does not serve yet, out of docs scope', async () => {
