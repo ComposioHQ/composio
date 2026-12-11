@@ -36,7 +36,7 @@ Every inbound event is signature-checked at ingress before any trigger fires:
 
 You can also manage ingress endpoints through `composio.webhooks.endpoints` in either SDK. Use `list()` and `get()` to inspect endpoints, `create()` to register one, and `replace()` or `update()` to change its configuration.
 
-The walkthrough below uses Slack as the example and the [Webhook Endpoints API](/reference/api-reference/webhook-endpoints). For setup notes specific to each toolkit, see its FAQ section, for example [Slack](/toolkits/slack), [Notion](/toolkits/notion), or [Gmail](/toolkits/gmail).
+The walkthrough below uses Slack as the example and the [Provider Webhook Endpoints API](/reference/api-reference/webhook-endpoints). For setup notes specific to each toolkit, see its FAQ section, for example [Slack](/toolkits/slack), [Notion](/toolkits/notion), or [Gmail](/toolkits/gmail).
 
 ## Step 1: Collect the provider credentials
 
@@ -44,7 +44,7 @@ For Slack, collect the **Signing Secret** from your app's Basic Information page
 
 Other toolkits take different fields. Gmail, for example, takes `topic_name`, `push_service_account_email`, and `push_audience`. Save them last, once its Pub/Sub push subscription is delivering: new Gmail triggers switch to the webhook as soon as all three are set.
 
-Use the [Webhook Endpoints API](/reference/api-reference/webhook-endpoints) for the supported create, retrieve, replace, and update operations. The committed API contract does not declare `/webhook_endpoints/schema`.
+Use the [Provider Webhook Endpoints API](/reference/api-reference/webhook-endpoints) for the supported create, retrieve, replace, and update operations. The committed API contract does not declare `/webhook_endpoints/schema`.
 
 ## Step 2: Create the endpoint
 
