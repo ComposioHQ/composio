@@ -23,6 +23,12 @@ from composio.utils.url_safety import (
         "127.0.0.1",
         "10.0.0.5",
         "169.254.169.254",
+        # Azure WireServer: publicly routable on paper, VM-local in practice.
+        "168.63.129.16",
+        "::ffff:168.63.129.16",
+        "::ffff:a83f:8110",
+        "::168.63.129.16",
+        "64:ff9b::a83f:8110",
         "100.64.0.1",
         "::1",
         "fc00::1",
@@ -64,10 +70,19 @@ def test_blocks_non_public_addresses(address: str) -> None:
         "2a00:1450:4001:80f::200e",
         "223.255.255.255",
         "192.88.100.1",
+        "168.63.129.15",
+        "168.63.129.17",
     ],
 )
 def test_allows_public_addresses(address: str) -> None:
     assert is_blocked_ip(address) is False
+
+
+@pytest.mark.parametrize("encoded", ["2822734096", "0xa83f8110", "0250.0077.0201.0020"])
+def test_blocks_encoded_azure_wireserver_forms(encoded: str) -> None:
+    # Not valid literals for `ipaddress`, so they fail closed; a hostname spelled
+    # this way reaches the guard through `getaddrinfo`, which canonicalizes it.
+    assert is_blocked_ip(encoded) is True
 
 
 @pytest.mark.parametrize(
