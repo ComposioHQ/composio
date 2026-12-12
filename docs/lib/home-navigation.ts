@@ -273,6 +273,7 @@ export const DOCS_PRODUCTS = {
             links: [
               { url: '/docs/security/data-retention' },
               { url: '/docs/security/zero-data-retention' },
+              { url: '/docs/security/customer-file-storage' },
             ],
           },
           {

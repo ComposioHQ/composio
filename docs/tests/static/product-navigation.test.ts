@@ -179,6 +179,7 @@ describe('Docs product navigation', () => {
       'https://trust.composio.dev',
       '/docs/security/data-retention',
       '/docs/security/zero-data-retention',
+      '/docs/security/customer-file-storage',
       '/docs/security/token-custody',
       '/docs/deployment/byoc',
       '/docs/security/audit-logs',
