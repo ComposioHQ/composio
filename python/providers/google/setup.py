@@ -18,7 +18,7 @@ setup(
     classifiers=[
         "Development Status :: 7 - Inactive",
         "Programming Language :: Python :: 3",
-        "License :: OSI Approved :: Apache Software License",
+        "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.11,<3.16",
