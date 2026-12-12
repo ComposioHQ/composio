@@ -100,6 +100,12 @@ describe('rejectedUserApiKeyHint', () => {
       prefix: 'COMPOSIO_BASE_URL=https://api.example.test ',
     },
     {
+      name: 'the EU backend with the EU Dashboard',
+      base: 'https://backend-eu.composio.dev',
+      web: 'https://dashboard-eu.composio.dev/',
+      prefix: 'COMPOSIO_BASE_URL=https://backend-eu.composio.dev ',
+    },
+    {
       name: 'a custom backend and a custom Dashboard',
       base: 'https://api.example.test',
       web: 'https://app.example.test/',
