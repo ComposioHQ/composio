@@ -45,7 +45,7 @@
     "system-one"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "@typesafe-ai/sdk": ">=0.7.0 <0.8.0",
