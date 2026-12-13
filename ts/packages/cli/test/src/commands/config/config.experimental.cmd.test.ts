@@ -206,6 +206,7 @@ layer(TestLive())('config experimental with corrupt skill metadata', it => {
       expect(yield* fs.readFileString(path.join(managedSkill, 'SKILL.md'), 'utf8')).toContain(
         'composio listen'
       );
+      expect(yield* fs.exists(path.join(managedSkill, '.composio-release-tag'))).toBe(true);
       const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
 
       expect(output).toContain(`Rebuilt skill in ${skillRoot}`);
