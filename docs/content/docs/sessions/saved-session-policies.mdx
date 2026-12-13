@@ -591,7 +591,7 @@ After you detach a session, only its own `toolkits`, `tools`, and `tags` determi
 
 ### Check which session config a session uses
 
-Retrieve the session. If it is attached to a session config, `experimental.session_config_id` contains the ID of that session config:
+Retrieve the session. If it is attached to a session config, `experimental.source_session_config` contains the ID of that session config:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -606,7 +606,7 @@ async def main():
     async with AsyncComposio() as composio:
         session = await composio.sessions.use("session_id")
 
-        print(session.experimental.session_config_id)
+        print(session.experimental.source_session_config)  # {"id": "sc_123"}
 
 
 asyncio.run(main())
@@ -619,7 +619,7 @@ from composio import Composio
 composio = Composio()
 session = composio.sessions.use("session_id")
 
-print(session.experimental.session_config_id)
+print(session.experimental.source_session_config)  # {"id": "sc_123"}
 ```
 </Tab>
 </Tabs>
@@ -632,7 +632,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.use("session_id");
 
-console.log(session.experimental.sessionConfigId);
+console.log(session.experimental.sourceSessionConfig); // { id: "sc_123" }
 ```
 </Tab>
 <Tab value="API">
@@ -648,7 +648,7 @@ The response includes:
 ```json
 {
   "experimental": {
-    "session_config_id": "sc_123"
+    "source_session_config": { "id": "sc_123" }
   }
 }
 ```
