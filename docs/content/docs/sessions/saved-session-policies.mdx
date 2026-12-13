@@ -657,8 +657,10 @@ A session that isn't attached to a session config doesn't return this field.
 
 ## Legacy configs
 
-Session configs with a **Legacy** badge in the dashboard continue to work as before.
+Session configs now act as tool access policies for the sessions that they are attached to.
 
-When you create a session with a legacy config, the session's `toolkits`, `tools`, and `tags` are set to the values in the config. The session is not attached to the config, so later updates to the config don't change the session.
+Prior to this change, a session config only set a session's `toolkits`, `tools`, and `tags` when the session was created. Later updates to the session config didn't change the session.
 
-To switch to a session config, duplicate the legacy config in the dashboard and attach your sessions to the copy.
+Now, a tool is available to a session only if both the session and its session config allow it. An update to a session config applies to every session attached to it.
+
+Session configs that were created before this change are marked **Legacy** and continue to work as before.
