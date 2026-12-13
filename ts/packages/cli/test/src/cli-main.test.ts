@@ -23,6 +23,23 @@ describe('CLI bootstrap', () => {
       expect(loggedIn.stdout + loggedIn.stderr).toContain('composio connections <subcommand>');
     }));
 
+  it('starts in a directory whose name is not a valid regular expression', () => {
+    const home = tempy.temporaryDirectory();
+    const directory = path.join(home, 'c++');
+
+    fs.mkdirSync(directory);
+
+    const result = spawnSync('bun', ['run', path.resolve('src/bin.ts'), '--help'], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, CI: '1', NO_COLOR: '1', HOME: home, COMPOSIO_CACHE_DIR: home },
+    });
+
+    expect(result.stderr).not.toContain('SyntaxError');
+    expect(result.status).toBe(0);
+    expect(result.stdout + result.stderr).toContain('composio <subcommand>');
+  });
+
   it('normalizes telemetry debug before dispatching a background worker', () => {
     const configDirectory = tempy.temporaryDirectory();
     const encodedPayload = Buffer.from(

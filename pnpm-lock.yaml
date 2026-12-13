@@ -1609,9 +1609,6 @@ importers:
       semver:
         specifier: ^7.8.6
         version: 7.8.6
-      source-map-js:
-        specifier: ^1.3.0
-        version: 1.3.0
       uniku:
         specifier: ^0.10.0
         version: 0.10.0
