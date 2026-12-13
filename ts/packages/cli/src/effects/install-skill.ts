@@ -665,7 +665,6 @@ const installSkillBundle = ({
       !requestedName && (yield* isSymlinkTo(fs, path, managedTarget, managedCanonical))
         ? existingManifestMeta
         : Option.none<InstalledSkillMetadata>();
-
     const sharedManifestReady =
       !requestedName &&
       Option.isSome(existingManifestMeta) &&

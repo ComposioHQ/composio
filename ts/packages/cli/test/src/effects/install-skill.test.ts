@@ -1312,7 +1312,6 @@ describe('install-skill', () => {
             '.composio-skill-meta.json'
           );
           const originalMeta = yield* fs.readFileString(metaPath);
-
           // Manifest is now unavailable; installing for Claude links the existing manifest skill
           // instead of falling back to the CLI release zip and overwriting Codex's skill.
           const { httpClient: offlineClient } = cannedGitHub({});
