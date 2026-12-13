@@ -13,5 +13,7 @@ const testUsers: AuthFn<Request> = async request => {
 
 export default eveChannel({
   auth: [testUsers],
+  // eve serves a session only to its members; the steering test needs bob in alice's.
+  sessionAccess: () => true,
   turnPolicy: { mode: 'steer', principal: 'retain' },
 });
