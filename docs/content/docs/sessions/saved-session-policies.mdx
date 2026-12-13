@@ -657,16 +657,11 @@ A session that isn't attached to a session config doesn't return this field.
 
 ## Legacy configs
 
-Session configs that were created in the dashboard before this release are **legacy configs**. The dashboard marks them with a **Legacy** badge. They continue to work as before, and you don't need to change anything.
+A legacy config is a session config that was created before sessions could be attached to session configs. The dashboard marks legacy configs with a **Legacy** badge. They continue to work as before.
 
-A legacy config is copied into a session when you create the session. The session isn't attached to it afterwards:
+A legacy config is copied into a session when you create the session. The session is not attached to it:
 
-| | Session config | Legacy config |
-|---|---|---|
-| When you update the config | The update applies to every attached session on its next tool call | Existing sessions keep the access that they were created with. Only new sessions get the update |
-| The session's own `toolkits`, `tools`, and `tags` | Allowed. They restrict the session further | Can't be passed together with the config. The call fails with a `400` error |
-| Passing the config ID when you update a session | Attaches the session. The session keeps its own `toolkits`, `tools`, and `tags` | Replaces the session's `toolkits`, `tools`, and `tags` with the config's |
+- An update to a legacy config applies only to sessions that you create after the update.
+- A session that you create with a legacy config can't have its own `toolkits`, `tools`, or `tags`.
 
-To apply an updated legacy config to an existing session, update the session with the config ID again.
-
-You can no longer create legacy configs. To move to a session config, duplicate the legacy config in the dashboard and use the ID of the new session config. A session that was created from the legacy config keeps the access that was copied into it. If you attach that session to the new session config, the copied access still applies together with the session config.
+You can't create new legacy configs. To switch to a session config, duplicate the legacy config in the dashboard and attach your sessions to the copy.
