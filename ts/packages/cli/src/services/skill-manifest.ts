@@ -11,7 +11,7 @@ export const DEFAULT_SKILL_MANIFEST_URL =
   'https://raw.githubusercontent.com/ComposioHQ/plugins/skills-manifest/manifest.json';
 
 export const SKILL_METADATA_FILENAME = '.composio-skill-meta.json';
-export const MANAGED_SKILL_NAME = 'composio';
+export const MANAGED_SKILL_NAME = 'composio-cli';
 
 const MANIFEST_FETCH_TIMEOUT = Duration.seconds(5);
 export const SKILL_ZIP_DOWNLOAD_TIMEOUT = Duration.seconds(15);
@@ -222,7 +222,7 @@ export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: URL) 
   );
 
 /**
- * Reads `~/.agents/skills/composio/.composio-skill-meta.json` when it is a small regular file.
+ * Reads `~/.agents/skills/composio-cli/.composio-skill-meta.json` when it is a small regular file.
  * Returns `None` if absent, symlinked, unreadable, or invalid.
  */
 export const readInstalledSkillMetadata = Effect.gen(function* () {

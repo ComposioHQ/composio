@@ -173,7 +173,6 @@ layer(TestLive())('config experimental with a manifest skill', it => {
       expect(yield* fs.readFileString(path.join(managedSkill, 'SKILL.md'), 'utf8')).toBe(
         managedInstructions
       );
-      expect(yield* fs.exists(path.join(skillRoot, 'composio-cli'))).toBe(false);
 
       const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
 
