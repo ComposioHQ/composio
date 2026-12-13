@@ -84,9 +84,10 @@ jobs:
               if [ -L "$file" ] || [[ ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.(svg|png)$ ]]; then
                 continue
               fi
+              # A new `-dark` variant counts as referenced when its base logo is.
               if [ -f "$dest/$name" ]; then
                 if [ "$dir" = logos ]; then continue; fi
-              elif ! grep -qF -- "/$name" /tmp/client-definitions.ts; then
+              elif ! grep -qF -e "/$name" -e "/${name/-dark./.}" /tmp/client-definitions.ts; then
                 continue
               fi
               cp "$file" "$dest/$name"
