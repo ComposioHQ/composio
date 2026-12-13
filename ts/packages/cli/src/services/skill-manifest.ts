@@ -222,27 +222,34 @@ export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: URL) 
   );
 
 /**
+ * Reads `<skillDir>/.composio-skill-meta.json` when it is a small regular file.
+ * Returns `None` if absent, symlinked, unreadable, or invalid.
+ */
+export const readInstalledSkillMetadataAt = (skillDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const metaPath = path.join(skillDir, SKILL_METADATA_FILENAME);
+    const info = yield* fs.lstat(metaPath);
+
+    if (info.type !== 'File' || Number(info.size) > MAX_METADATA_FILE_SIZE) {
+      return Option.none<InstalledSkillMetadata>();
+    }
+
+    const raw = yield* fs.readFileString(metaPath);
+
+    return decodeInstalledMetadata(raw);
+  }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
+
+/**
  * Reads `~/.agents/skills/composio-cli/.composio-skill-meta.json` when it is a small regular file.
  * Returns `None` if absent, symlinked, unreadable, or invalid.
  */
 export const readInstalledSkillMetadata = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { homedir } = yield* NodeOs;
-  const metaPath = path.join(
-    homedir,
-    '.agents',
-    'skills',
-    MANAGED_SKILL_NAME,
-    SKILL_METADATA_FILENAME
+
+  return yield* readInstalledSkillMetadataAt(
+    path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME)
   );
-  const info = yield* fs.lstat(metaPath);
-
-  if (info.type !== 'File' || Number(info.size) > MAX_METADATA_FILE_SIZE) {
-    return Option.none<InstalledSkillMetadata>();
-  }
-
-  const raw = yield* fs.readFileString(metaPath);
-
-  return decodeInstalledMetadata(raw);
-}).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
+});

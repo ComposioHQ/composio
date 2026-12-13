@@ -1257,5 +1257,72 @@ describe('install-skill', () => {
         );
       }).pipe(Effect.provide(TestPlatform), Effect.scoped)
     );
+
+    it.effect(
+      'links a second host to the existing manifest skill when the manifest is unavailable',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const home = yield* fs.makeTempDirectoryScoped();
+          const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+          const manifestUrl = 'https://skills.example.test/manifest.json';
+          const zipUrl = 'https://skills.example.test/composio-skill-web-first-abc1234.zip';
+          const { httpClient: onlineClient } = cannedGitHub({
+            [manifestUrl]: {
+              status: 200,
+              body: JSON.stringify({
+                schemaVersion: 1,
+                generatedAt: '2026-12-09T00:00:00.000Z',
+                commit: 'abc1234567890abcdef1234567890abcdef12345',
+                defaultVariant: 'web-first',
+                variants: {
+                  'web-first': {
+                    version: '0.1.0+abc1234',
+                    weight: 100,
+                    url: zipUrl,
+                    sha256: hash,
+                  },
+                },
+              }),
+            },
+            [zipUrl]: { status: 200, body: TEST_SKILL_ZIP },
+          });
+
+          const runWith = (client: HttpClient.HttpClient, target: 'claude' | 'codex') =>
+            installSkill({ target, silent: true }).pipe(
+              Effect.provide(
+                Layer.mergeAll(
+                  Layer.succeed(HttpClient.HttpClient, client),
+                  TerminalUITest,
+                  Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+                  ConfigProvider.layer(
+                    ConfigProvider.fromEnv({ env: { COMPOSIO_SKILL_MANIFEST_URL: manifestUrl } })
+                  )
+                )
+              )
+            );
+
+          expect(yield* runWith(onlineClient, 'codex')).toBe(true);
+          const metaPath = path.join(
+            home,
+            '.agents',
+            'skills',
+            'composio-cli',
+            '.composio-skill-meta.json'
+          );
+          const originalMeta = yield* fs.readFileString(metaPath);
+
+          // Manifest is now unavailable; installing for Claude links the existing manifest skill
+          // instead of falling back to the CLI release zip and overwriting Codex's skill.
+          const { httpClient: offlineClient } = cannedGitHub({});
+
+          expect(yield* runWith(offlineClient, 'claude')).toBe(true);
+          expect(
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
+          ).toBe(true);
+          expect(yield* fs.readFileString(metaPath)).toBe(originalMeta);
+        }).pipe(Effect.provide(TestPlatform))
+    );
   });
 });

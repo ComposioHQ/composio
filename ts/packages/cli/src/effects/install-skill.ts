@@ -666,15 +666,9 @@ const installSkillBundle = ({
         ? existingManifestMeta
         : Option.none<InstalledSkillMetadata>();
 
-    if (
-      Option.isSome(linkedManifestMeta) &&
-      Option.exists(
-        selected,
-        entry =>
-          entry.version === linkedManifestMeta.value.version &&
-          entry.variant === linkedManifestMeta.value.variant &&
-          entry.sha256 === linkedManifestMeta.value.sha256
-      ) &&
+    const sharedManifestReady =
+      !requestedName &&
+      Option.isSome(existingManifestMeta) &&
       (yield* fs.lstat(managedCanonical).pipe(
         Effect.map(info => info.type === 'Directory'),
         Effect.orElseSucceed(() => false)
@@ -682,7 +676,18 @@ const installSkillBundle = ({
       (yield* fs.lstat(path.join(managedCanonical, 'SKILL.md')).pipe(
         Effect.map(info => info.type === 'File'),
         Effect.orElseSucceed(() => false)
-      ))
+      ));
+
+    if (
+      Option.isSome(linkedManifestMeta) &&
+      sharedManifestReady &&
+      Option.exists(
+        selected,
+        entry =>
+          entry.version === linkedManifestMeta.value.version &&
+          entry.variant === linkedManifestMeta.value.variant &&
+          entry.sha256 === linkedManifestMeta.value.sha256
+      )
     ) {
       return false;
     }
@@ -694,6 +699,37 @@ const installSkillBundle = ({
     // Preserve an active managed skill when an update is unavailable.
     if (Option.isNone(manifestBundle) && (manifestOnly || Option.isSome(linkedManifestMeta))) {
       return false;
+    }
+
+    // If another host already installed a manifest-managed skill, link this host to it
+    // instead of letting the release fallback overwrite the shared manifest directory.
+    if (Option.isNone(manifestBundle) && sharedManifestReady) {
+      yield* assertManagedOrAbsent({
+        agentSkillDir: managedCanonical,
+        fs,
+        path,
+        targetSkillPath: managedTarget,
+      });
+      yield* fs.makeDirectory(path.dirname(managedTarget), { recursive: true });
+      yield* os.platform === 'win32'
+        ? Effect.tryPromise({
+            try: () => symlink(managedCanonical, managedTarget, 'junction'),
+            catch: cause =>
+              new SkillInstallError({
+                cause,
+                message: `Failed to link the skill into ${managedTarget}`,
+                phase: 'extract',
+              }),
+          })
+        : fs.symlink(path.relative(path.dirname(managedTarget), managedCanonical), managedTarget);
+
+      if (!silent) {
+        yield* ui.log.success(
+          `Installed ${MANAGED_SKILL_NAME} skill for ${resolveTargetLabel(target)}`
+        );
+      }
+
+      return true;
     }
 
     const bundle = yield* Option.match(manifestBundle, {

@@ -1,5 +1,4 @@
 import { commandInputError } from 'src/commands/errors';
-import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
@@ -9,7 +8,7 @@ import { NodeOs } from 'src/services/node-os';
 import {
   MANAGED_SKILL_NAME,
   readInstalledSkillMetadata,
-  SKILL_METADATA_FILENAME,
+  readInstalledSkillMetadataAt,
 } from 'src/services/skill-manifest';
 import { CLI_EXPERIMENTAL_FEATURES } from 'src/constants';
 import { discoverSkillRoots } from 'src/effects/discover-skill-roots';
@@ -33,7 +32,6 @@ const stateArg = Argument.String('state').pipe(
 );
 
 const rebuildSkill = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const ui = yield* TerminalUI;
   const os = yield* NodeOs;
@@ -43,9 +41,8 @@ const rebuildSkill = Effect.gen(function* () {
     canonicalFallback: !hasManifestSkill,
   });
   const roots = yield* Effect.filter(discoveredRoots, root =>
-    fs.exists(path.join(root, MANAGED_SKILL_NAME, SKILL_METADATA_FILENAME)).pipe(
-      Effect.map(isManifestManaged => !isManifestManaged),
-      Effect.orElseSucceed(() => true)
+    readInstalledSkillMetadataAt(path.join(root, MANAGED_SKILL_NAME)).pipe(
+      Effect.map(Option.isNone)
     )
   );
   // Build the feature overrides from the current config
