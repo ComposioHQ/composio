@@ -62,12 +62,43 @@ jobs:
           fi
           echo "$(wc -l < /tmp/client-definitions.ts) lines"
 
+      # The agent below reads content that another repository controls, so it gets
+      # no shell or network tool. Logos are downloaded here, where a file name
+      # from that repository cannot point outside the clients directory.
+      - name: Download client logos
+        env:
+          GH_TOKEN: ${{ secrets.CI_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          dest=docs/public/images/clients
+          src=$(mktemp -d)
+          # No blob filter: only the clone is authenticated, so every file must come with it.
+          gh repo clone ComposioHQ/composio_dashboard "$src" -- --depth 1 --sparse --branch main
+          git -C "$src" sparse-checkout set public/images/clients public/images/logos
+
+          # `logos` is only a fallback: it never replaces a logo that already exists.
+          for dir in clients logos; do
+            for file in "$src/public/images/$dir"/*; do
+              name=${file##*/}
+              # A symlink could copy a file from outside the images directory.
+              if [ -L "$file" ] || [[ ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.(svg|png)$ ]]; then
+                continue
+              fi
+              if [ -f "$dest/$name" ]; then
+                if [ "$dir" = logos ]; then continue; fi
+              elif ! grep -qF -- "/$name" /tmp/client-definitions.ts; then
+                continue
+              fi
+              cp "$file" "$dest/$name"
+            done
+          done
+
       - name: Sync Connect clients
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: |
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(curl *)"
+            --allowedTools "Read,Glob,Grep,Edit(docs/content/docs/composio-connect.mdx),Edit(docs/public/images/clients/**)"
           prompt: |
             Sync the Composio Connect clients page from the dashboard repo.
 
@@ -75,7 +106,7 @@ jobs:
             2. The client definitions have already been fetched to /tmp/client-definitions.ts — read that file
             3. Read the current docs/content/docs/composio-connect.mdx
             4. Compare and update if there are any differences (new clients, changed steps, updated descriptions)
-            5. Download any new client logos to docs/public/images/clients/
+            5. The logos are already in docs/public/images/clients/. Reference them, and create dark variants where needed
             6. If no changes are needed, make no file changes
 
       - name: Create PR if changed
