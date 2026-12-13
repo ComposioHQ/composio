@@ -44,6 +44,7 @@ export async function runToolRouterHackerNewsAgent(
   const tools = await session.tools();
   const instructions =
     'You are a helpful assistant. Use the available Composio tools to search for and read HackerNews data before answering.';
+
   let input: OpenAI.Responses.ResponseInput = [
     {
       role: 'user',

@@ -40,6 +40,7 @@ export async function runDirectHackerNewsAgent(
   });
   const tools = await composio.tools.get(USER_ID, 'HACKERNEWS_GET_USER_BY_USERNAME');
   const instructions = 'You are a helpful assistant that looks up HackerNews users.';
+
   let input: OpenAI.Responses.ResponseInput = [
     { role: 'user', content: 'Tell me about the HackerNews user `pg`.' },
   ];
