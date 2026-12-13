@@ -657,11 +657,8 @@ A session that isn't attached to a session config doesn't return this field.
 
 ## Legacy configs
 
-A legacy config is a session config that was created before sessions could be attached to session configs. The dashboard marks legacy configs with a **Legacy** badge. They continue to work as before.
+Session configs with a **Legacy** badge in the dashboard continue to work as before.
 
-A legacy config is copied into a session when you create the session. The session is not attached to it:
+When you create a session with a legacy config, the session's `toolkits`, `tools`, and `tags` are set to the values in the config. The session is not attached to the config, so later updates to the config don't change the session.
 
-- An update to a legacy config applies only to sessions that you create after the update.
-- A session that you create with a legacy config can't have its own `toolkits`, `tools`, or `tags`.
-
-You can't create new legacy configs. To switch to a session config, duplicate the legacy config in the dashboard and attach your sessions to the copy.
+To switch to a session config, duplicate the legacy config in the dashboard and attach your sessions to the copy.
