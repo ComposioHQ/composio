@@ -1,8 +1,8 @@
 import { Composio, normalizeToolArguments } from '@composio/core';
-import { OpenAIProvider } from '@composio/openai';
+import { OpenAIResponsesProvider } from '@composio/openai';
 import OpenAI from 'openai';
 
-const MODEL = 'gpt-5-mini';
+const MODEL = 'gpt-6.1-terra';
 const USER_ID = 'example-user';
 const MAX_STEPS = 10;
 
@@ -36,23 +36,21 @@ export async function runToolRouterHackerNewsAgent(
   });
   const composio = new Composio({
     apiKey: composioApiKey,
-    provider: new OpenAIProvider(),
+    provider: new OpenAIResponsesProvider(),
   });
   const session = await composio.sessions.create(USER_ID, {
     toolkits: ['hackernews'],
   });
   const tools = await session.tools();
-  const messages: OpenAI.ChatCompletionMessageParam[] = [
-    {
-      role: 'system',
-      content:
-        'You are a helpful assistant. Use the available Composio tools to search for and read HackerNews data before answering.',
-    },
+  const instructions =
+    'You are a helpful assistant. Use the available Composio tools to search for and read HackerNews data before answering.';
+  let input: OpenAI.Responses.ResponseInput = [
     {
       role: 'user',
       content: 'What are the current top 3 HackerNews stories? Give me their titles.',
     },
   ];
+  let previousResponseId: string | undefined;
 
   let hasSuccessfulToolExecution = false;
 
@@ -63,26 +61,22 @@ export async function runToolRouterHackerNewsAgent(
       toolChoice = 'required';
     }
 
-    const response = await openai.chat.completions.create({
+    const response = await openai.responses.create({
       model: MODEL,
-      messages,
+      instructions,
+      input,
       tools,
       tool_choice: toolChoice,
+      previous_response_id: previousResponseId,
     });
-    const message = response.choices[0]?.message;
+    const toolCalls = response.output.filter(item => item.type === 'function_call');
 
-    if (!message) {
-      throw new Error('OpenAI returned no assistant message.');
-    }
-
-    messages.push(message);
-
-    if (!message.tool_calls?.length) {
+    if (!toolCalls.length) {
       if (!hasSuccessfulToolExecution) {
         throw new Error('Agent returned without successfully executing a Composio tool.');
       }
 
-      const text = message.content?.trim();
+      const text = response.output_text.trim();
 
       if (!text) {
         throw new Error('Agent returned empty output — expected a non-empty response.');
@@ -91,24 +85,23 @@ export async function runToolRouterHackerNewsAgent(
       return text;
     }
 
-    for (const toolCall of message.tool_calls) {
-      if (toolCall.type !== 'function') {
-        throw new Error(`Unsupported OpenAI tool call type: ${toolCall.type}`);
-      }
+    previousResponseId = response.id;
+    input = [];
 
+    for (const toolCall of toolCalls) {
       const result = await session.execute(
-        toolCall.function.name,
-        normalizeToolArguments(toolCall.function.arguments, toolCall.function.name)
+        toolCall.name,
+        normalizeToolArguments(toolCall.arguments, toolCall.name)
       );
 
       if (!result.error) {
         hasSuccessfulToolExecution = true;
       }
 
-      messages.push({
-        role: 'tool',
-        tool_call_id: toolCall.id,
-        content: JSON.stringify(result),
+      input.push({
+        type: 'function_call_output',
+        call_id: toolCall.call_id,
+        output: JSON.stringify(result),
       });
     }
   }

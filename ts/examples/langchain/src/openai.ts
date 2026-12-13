@@ -17,7 +17,7 @@ if (!userId) {
 const gmailTool = await composio.tools.get(userId, 'GMAIL_FETCH_EMAILS');
 
 const agent = createAgent({
-  model: new ChatOpenAI({ model: 'gpt-5' }),
+  model: new ChatOpenAI({ model: 'gpt-6.2-sol', useResponsesApi: true }),
   tools: gmailTool,
 });
 
