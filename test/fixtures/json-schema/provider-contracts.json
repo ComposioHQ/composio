@@ -580,36 +580,6 @@
       "boundary": "Native framework serialization and deterministic execution; no live model call."
     },
     {
-      "id": "python/google",
-      "language": "python",
-      "package": "composio-google",
-      "declaration": "json-schema",
-      "modes": ["vertex"],
-      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
-      "localValidation": "Raw declaration adapter; execution delegates normalized arguments to the SDK target and backend validation.",
-      "emissionAdapter": "Real vertexai.Tool(function_declarations=[wrapped]).to_dict. Small native FunctionDeclaration subclass bridges parameters_json_schema into its native GAPIC wire declaration, verified at google-cloud-aiplatform 1.162.0.",
-      "invocationAdapter": "execute_tool_call with actual Part/function_call and recording target",
-      "behavioralTests": [
-        "python/tests/test_provider_schema_contract.py",
-        "python/tests/test_google_provider.py"
-      ],
-      "canonicalSuites": [
-        "test/fixtures/json-schema/object-cases.json",
-        "test/fixtures/json-schema/semantic-cases.json",
-        "test/fixtures/json-schema/rejection-cases.json"
-      ],
-      "remainingLimits": [
-        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
-        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction.",
-        "Upstream vertexai.Tool.to_dict diagnostic formatting strips trailing underscores inside arbitrary JSON values; actual RPC protobuf request serialization preserves them. The owned FunctionDeclaration.to_dict bypasses that formatter and is verified against the real protobuf wire."
-      ],
-      "upstreamSourceLinks": [
-        "https://github.com/googleapis/python-aiplatform/blob/7c942774be1c8b149e6d2740dbcca3afc072092c/vertexai/generative_models/_generative_models.py"
-      ],
-      "sources": ["python/providers/google/composio_google/provider.py"],
-      "boundary": "Native framework serialization and deterministic execution; no live model call."
-    },
-    {
       "id": "python/google_adk",
       "language": "python",
       "package": "composio-google-adk",

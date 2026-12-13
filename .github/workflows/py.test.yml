@@ -58,7 +58,7 @@ jobs:
           source .venv/bin/activate
           uv pip install -e .
           expected=""
-          for provider in crewai langchain langgraph gemini google openai_agents claude_agent_sdk anthropic google_adk llamaindex; do
+          for provider in crewai langchain langgraph gemini openai_agents claude_agent_sdk anthropic google_adk llamaindex; do
             if [[ " $EXCLUDED_PACKAGES " != *" $provider "* ]]; then
               uv pip install -e "providers/$provider"
               expected="$expected $provider"
@@ -74,9 +74,9 @@ jobs:
           cd python/
           source .venv/bin/activate
           python -c "from composio import Composio; print('✓ Basic import successful')"
-          # The Gemini and Google provider tests skip when these are missing, so
+          # The Gemini provider tests skip when these are missing, so
           # fail here instead of letting the unit tests skip silently.
-          python -c "import composio_gemini, composio_google, google.genai; print('✓ Gemini and Google provider imports successful')"
+          python -c "import composio_gemini, google.genai; print('✓ Gemini provider import successful')"
           python -c "import composio_google_adk, composio_llamaindex; print('✓ Google ADK and LlamaIndex provider imports successful')"
 
       - name: Test Autogen Provider Installation

@@ -19,7 +19,6 @@ exclude = [
 allowed-unresolved-imports = [
     "pysher.**",
     "crewai.**",
-    "vertexai.**",
     "google.adk.**",
     "google.genai.**",
     "proto.marshal.collections.maps",
@@ -34,7 +33,6 @@ allowed-unresolved-imports = [
     "composio_claude_agent_sdk.**",
     "composio_crewai.**",
     "composio_gemini.**",
-    "composio_google.**",
     "composio_google_adk.**",
     "composio_langchain.**",
     "composio_langgraph.**",

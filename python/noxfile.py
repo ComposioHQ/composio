@@ -40,7 +40,6 @@ type_stubs = [
     "langgraph==1.2.9",
     "llama-index==0.14.23",
     "openai-agents==0.18.3",
-    "google-cloud-aiplatform==2.10.0",
     # Keep this inside the TypeSafe provider's `>=0.6.0,<0.7.0` range.
     "typesafe-sdk==0.6.0",
 ]
@@ -101,7 +100,6 @@ TST_MATRIX_PROVIDERS = (
     "llamaindex",
     "anthropic",
     "claude_agent_sdk",
-    "google",
 )
 
 
@@ -113,7 +111,6 @@ def tst(session: Session):
     session.install("./providers/langchain")
     session.install("./providers/langgraph")
     session.install("./providers/gemini")
-    session.install("./providers/google")
     session.install("./providers/openai_agents")
     session.install("./providers/claude_agent_sdk")
     session.install("./providers/anthropic")
@@ -194,7 +191,6 @@ def type_inference(session: Session):
         "./providers/claude_agent_sdk",
         "./providers/crewai",
         "./providers/gemini",
-        "./providers/google",
         "./providers/google_adk",
         "./providers/langchain",
         "./providers/langgraph",
@@ -215,7 +211,6 @@ def type_inference(session: Session):
         "tests/test_type_inference_claude_agent_sdk.py",
         "tests/test_type_inference_crewai.py",
         "tests/test_type_inference_gemini.py",
-        "tests/test_type_inference_google.py",
         "tests/test_type_inference_google_adk.py",
         "tests/test_type_inference_langchain.py",
         "tests/test_type_inference_langgraph.py",
