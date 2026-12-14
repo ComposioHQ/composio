@@ -32,6 +32,7 @@ for _ in range(10):
         break
     response = chat.send_message(parts)
 else:
-    raise RuntimeError("Tool call limit reached")
+    if response.function_calls:
+        raise RuntimeError("Tool call limit reached")
 
 print(response.text)
