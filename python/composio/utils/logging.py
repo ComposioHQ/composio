@@ -24,6 +24,17 @@ _LOG_LINE_SIZE_BY_VERBOSITY = {
 }
 _MAX_VERBOSITY = max(_LOG_LINE_SIZE_BY_VERBOSITY)
 
+
+def _parse_verbosity_from_env(default: int) -> int:
+    """Parse log verbosity from environment."""
+    try:
+        return int(os.environ.get(ENV_COMPOSIO_LOG_VERBOSITY, default))
+    except ValueError:
+        return default
+
+
+_LOG_VERBOSITY = _parse_verbosity_from_env(default=0)
+
 _logger: t.Optional[logging.Logger] = None
 """Global logger object for composio."""
 
@@ -64,7 +75,7 @@ class _VerbosityWrapper:
     ) -> None:
         self.logger = logger
         if verbosity_level is None:
-            verbosity_level = _parse_verbosity_from_env(default=0)
+            verbosity_level = _LOG_VERBOSITY
         self.setup(verbosity_level=verbosity_level)
 
     @property
@@ -164,14 +175,6 @@ def _parse_log_level_from_env(default: int) -> int:
     try:
         return _LEVELS[LogLevel(level.lower())]
     except (ValueError, KeyError):
-        return default
-
-
-def _parse_verbosity_from_env(default: int) -> int:
-    """Parse log verbosity from environment."""
-    try:
-        return int(os.environ.get(ENV_COMPOSIO_LOG_VERBOSITY, default))
-    except ValueError:
         return default
 
 

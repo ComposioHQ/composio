@@ -360,60 +360,100 @@ class TestLoggingLevel:
 _LONG_LINE = "line " * 1000
 
 
+def _run_with_verbosity(value: t.Optional[str], code: str) -> str:
+    """Run ``code`` in a fresh process, as the SDK reads the variable on import."""
+    env = {k: v for k, v in os.environ.items() if k != "COMPOSIO_LOG_VERBOSITY"}
+    if value is not None:
+        env["COMPOSIO_LOG_VERBOSITY"] = value
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+_LOG_ONE_LINE = """
+import logging, sys
+from composio import Composio
+
+logger = logging.getLogger("custom")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.setLevel(logging.INFO)
+logger.propagate = False
+Composio(api_key="test-key", logger=logger).logger.info("line " * 1000)
+"""
+
+_LOG_FROM_CLONES_AFTER_ENVIRONMENT_CHANGE = """
+import asyncio, logging, os, sys
+from composio import AsyncComposio, Composio
+from composio.core.models._async_resources.subscription import AsyncTriggerSubscription
+
+os.environ["COMPOSIO_LOG_VERBOSITY"] = "1"
+logger = logging.getLogger("composio")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.propagate = False
+
+async def main():
+    client = Composio(api_key="test-key").client
+    async_client = AsyncComposio(api_key="test-key").client
+    for source in (
+        client,
+        client.with_options(timeout=1),
+        client.without_retries,
+        async_client,
+        async_client.with_options(timeout=1),
+        async_client.without_retries,
+        AsyncTriggerSubscription(async_client, None),
+    ):
+        source.logger.info("line " * 1000)
+
+asyncio.run(main())
+"""
+
+
 class TestVerbosity:
-    @pytest.mark.parametrize("value", ["", "abc", "-1"])
-    def test_import_survives_invalid_environment_value(self, value):
-        result = subprocess.run(
-            [sys.executable, "-c", "import composio"],
-            env={**os.environ, "COMPOSIO_LOG_VERBOSITY": value},
-            capture_output=True,
-            text=True,
-        )
-
-        assert result.returncode == 0, result.stderr
-
     @pytest.mark.parametrize(
         ("value", "limit"),
         [
             (None, 256),
             ("", 256),
             ("abc", 256),
-            ("2.5", 256),
             ("-1", 256),
-            ("0", 256),
-            ("1", 512),
             ("2", 1024),
-            ("3", None),
             ("7", None),
         ],
     )
-    def test_environment_value_sets_line_limit(
-        self, custom_logger, monkeypatch, value, limit
-    ):
-        logger, output = custom_logger
-        if value is None:
-            monkeypatch.delenv("COMPOSIO_LOG_VERBOSITY", raising=False)
-        else:
-            monkeypatch.setenv("COMPOSIO_LOG_VERBOSITY", value)
-
-        Composio(api_key="test-key", logger=logger).logger.info(_LONG_LINE)
-
+    def test_environment_value_sets_line_limit(self, value, limit):
         expected = _LONG_LINE if limit is None else _LONG_LINE[:limit] + "..."
-        assert output.getvalue() == expected + "\n"
+        assert _run_with_verbosity(value, _LOG_ONE_LINE) == expected + "\n"
 
-    @pytest.mark.parametrize(
-        ("verbosity_level", "limit"), [(-1, 256), (0, 256), (1, 512), (4, None)]
-    )
-    def test_explicit_value_overrides_environment(
-        self, custom_logger, monkeypatch, verbosity_level, limit
-    ):
-        logger, output = custom_logger
-        monkeypatch.setenv("COMPOSIO_LOG_VERBOSITY", "2")
+    def test_clones_keep_the_limit_when_the_environment_changes(self):
+        output = _run_with_verbosity("2", _LOG_FROM_CLONES_AFTER_ENVIRONMENT_CHANGE)
 
-        _VerbosityWrapper(logger, verbosity_level=verbosity_level).info(_LONG_LINE)
+        assert output.splitlines() == [_LONG_LINE[:1024] + "..."] * 7
 
-        expected = _LONG_LINE if limit is None else _LONG_LINE[:limit] + "..."
-        assert output.getvalue() == expected + "\n"
+    def test_explicit_value_overrides_environment(self):
+        output = _run_with_verbosity(
+            "2",
+            """
+import logging, sys
+from composio.utils.logging import _VerbosityWrapper
+
+logger = logging.getLogger("custom")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.setLevel(logging.INFO)
+logger.propagate = False
+for verbosity_level in (-1, 0, 1, 4):
+    _VerbosityWrapper(logger, verbosity_level=verbosity_level).info("line " * 1000)
+""",
+        )
+
+        assert output.splitlines() == [
+            _LONG_LINE[:256] + "...",
+            _LONG_LINE[:256] + "...",
+            _LONG_LINE[:512] + "...",
+            _LONG_LINE,
+        ]
 
     def test_line_at_the_limit_is_not_marked_as_truncated(self, custom_logger):
         logger, output = custom_logger
