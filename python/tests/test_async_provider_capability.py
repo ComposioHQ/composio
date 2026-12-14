@@ -253,10 +253,19 @@ def test_any_provider_instance_restores_tools_another_one_wrapped(name):
 
 
 @pytest.mark.parametrize("name", ["anthropic", "openai_responses"])
-def test_conflicting_fetches_require_the_declarations(name):
+@pytest.mark.parametrize("other", ["renamed", "untranslated"])
+def test_conflicting_fetches_require_the_declarations(name, other):
     case = _Restoring(name)
     declarations, call, expected = case.wrap(case.provider_type())
-    case.wrap(case.provider_type(), field="$other field")
+    if other == "renamed":
+        case.wrap(case.provider_type(), field="$other field")
+    elif name == "anthropic":
+        # A schema whose parameter names need no renaming.
+        case.wrap(case.provider_type(), field="plain")
+    else:
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        case.wrap(OpenAIResponsesProvider())
     executor = case.provider_type()
     with pytest.raises(ValueError, match="tools="):
         case.run(executor, call)

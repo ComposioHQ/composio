@@ -46,7 +46,8 @@ class _AnthropicDeclaration(dict[str, t.Any]):
 # Aliases from every provider instance, by tool name; None marks a name whose
 # fetches disagree. A call can reach an instance that did not wrap its tool,
 # such as the copy AsyncComposio binds or a provider running tools another
-# one fetched. Tools without renamed parameters need no entry.
+# one fetched. Tools without renamed parameters are recorded too, so a fetch
+# that renames nothing still conflicts with one that does.
 _SHARED_ALIASES: dict[str, t.Optional[ToolSchemaAliases]] = {}
 _SHARED_ALIASES_LOCK = threading.Lock()
 
@@ -92,11 +93,10 @@ class AnthropicProvider(
         """
         aliases = alias_tool_input_schema(tool.input_parameters or {})
         self._aliases[tool.slug] = aliases
-        if aliases.aliases:
-            with _SHARED_ALIASES_LOCK:
-                previous = _SHARED_ALIASES.setdefault(tool.slug, aliases)
-                if previous is not None and previous.aliases != aliases.aliases:
-                    _SHARED_ALIASES[tool.slug] = None
+        with _SHARED_ALIASES_LOCK:
+            previous = _SHARED_ALIASES.setdefault(tool.slug, aliases)
+            if previous is not None and previous.aliases != aliases.aliases:
+                _SHARED_ALIASES[tool.slug] = None
         wrapped = t.cast(
             ToolParam,
             _AnthropicDeclaration(

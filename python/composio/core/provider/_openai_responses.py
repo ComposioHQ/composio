@@ -65,7 +65,7 @@ class _ResponsesDeclaration(dict[str, t.Any]):
 
 _Bindings = dict[str, "_StrictArguments | _LegacySelection | None"]
 
-# Strict bindings from every provider instance, by tool name. A call can reach
+# Bindings from every provider instance, by tool name. A call can reach
 # an instance that did not wrap its tool, such as the copy AsyncComposio binds
 # or a provider running tools another one fetched.
 _SHARED_ARGUMENTS: _Bindings = {}
@@ -118,9 +118,9 @@ class OpenAIResponsesProvider(
     def _remember_arguments(self, slug: str, binding: _StrictArguments | None) -> None:
         with self._arguments_lock:
             _remember(self._legacy_arguments, slug, binding)
-        if binding is not None:
-            with _SHARED_ARGUMENTS_LOCK:
-                _remember(_SHARED_ARGUMENTS, slug, binding)
+        # Non-strict wraps are recorded too, so they conflict with strict ones.
+        with _SHARED_ARGUMENTS_LOCK:
+            _remember(_SHARED_ARGUMENTS, slug, binding)
 
     def _arguments_for(
         self, slug: str, tools: t.Sequence[ResponsesTool] | None
