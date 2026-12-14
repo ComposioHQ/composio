@@ -9,6 +9,9 @@ all surface as :class:`ComposioDeprecationWarning`.
 import asyncio
 import io
 import logging
+import os
+import subprocess
+import sys
 import typing as t
 import warnings
 
@@ -16,7 +19,12 @@ import httpx
 import pytest
 from composio_client import ProjectAuth
 
-from composio import Composio, ComposioDeprecationWarning, exceptions
+from composio import (
+    AsyncComposio,
+    Composio,
+    ComposioDeprecationWarning,
+    exceptions,
+)
 from composio.client import (
     CLIENT_LOGGER_NAME,
     _ClientLogForwarder,
@@ -24,7 +32,7 @@ from composio.client import (
 )
 from composio.client._async import AsyncHttpClient
 from composio.core.models.base import allow_tracking
-from composio.utils.logging import LogLevel
+from composio.utils.logging import LogLevel, _VerbosityWrapper, setup
 
 _LIST_BODY: dict[str, t.Any] = {
     "items": [],
@@ -300,7 +308,6 @@ class TestLoggingLevel:
 
         assert logger.level == logging.WARNING
         assert logging.getLogger(CLIENT_LOGGER_NAME).level == logging.WARNING
-        assert composio._logging_level == "WARNING"
 
         composio.logger.info("sdk info dropped")
         logging.getLogger(CLIENT_LOGGER_NAME).info("client info dropped")
@@ -325,6 +332,95 @@ class TestLoggingLevel:
         text = output.getvalue()
         assert "sdk debug kept" in text
         assert "client debug kept" in text
+
+    @pytest.mark.parametrize("sdk", [Composio, AsyncComposio])
+    @pytest.mark.parametrize("level", [5, 15, 25, 55])
+    def test_logger_with_unnamed_numeric_level_is_accepted(
+        self, custom_logger, sdk, level
+    ):
+        logger, output = custom_logger
+        logger.setLevel(level)
+
+        composio = sdk(api_key="test-key", logger=logger)
+
+        assert composio.logger.level == level
+        composio.logger.error("sdk error")
+        assert ("sdk error" in output.getvalue()) is (level <= logging.ERROR)
+
+    def test_level_follows_later_changes(self):
+        composio = Composio(api_key="test-key")
+        original = composio.logger.level
+        try:
+            setup(LogLevel.ERROR)
+            assert composio.logger.level == logging.ERROR
+        finally:
+            logging.getLogger("composio").setLevel(original)
+
+
+_LONG_LINE = "line " * 1000
+
+
+class TestVerbosity:
+    @pytest.mark.parametrize("value", ["", "abc", "-1"])
+    def test_import_survives_invalid_environment_value(self, value):
+        result = subprocess.run(
+            [sys.executable, "-c", "import composio"],
+            env={**os.environ, "COMPOSIO_LOG_VERBOSITY": value},
+            capture_output=True,
+            text=True,
+        )
+
+        assert result.returncode == 0, result.stderr
+
+    @pytest.mark.parametrize(
+        ("value", "limit"),
+        [
+            (None, 256),
+            ("", 256),
+            ("abc", 256),
+            ("2.5", 256),
+            ("-1", 256),
+            ("0", 256),
+            ("1", 512),
+            ("2", 1024),
+            ("3", None),
+            ("7", None),
+        ],
+    )
+    def test_environment_value_sets_line_limit(
+        self, custom_logger, monkeypatch, value, limit
+    ):
+        logger, output = custom_logger
+        if value is None:
+            monkeypatch.delenv("COMPOSIO_LOG_VERBOSITY", raising=False)
+        else:
+            monkeypatch.setenv("COMPOSIO_LOG_VERBOSITY", value)
+
+        Composio(api_key="test-key", logger=logger).logger.info(_LONG_LINE)
+
+        expected = _LONG_LINE if limit is None else _LONG_LINE[:limit] + "..."
+        assert output.getvalue() == expected + "\n"
+
+    @pytest.mark.parametrize(
+        ("verbosity_level", "limit"), [(-1, 256), (0, 256), (1, 512), (4, None)]
+    )
+    def test_explicit_value_overrides_environment(
+        self, custom_logger, monkeypatch, verbosity_level, limit
+    ):
+        logger, output = custom_logger
+        monkeypatch.setenv("COMPOSIO_LOG_VERBOSITY", "2")
+
+        _VerbosityWrapper(logger, verbosity_level=verbosity_level).info(_LONG_LINE)
+
+        expected = _LONG_LINE if limit is None else _LONG_LINE[:limit] + "..."
+        assert output.getvalue() == expected + "\n"
+
+    def test_line_at_the_limit_is_not_marked_as_truncated(self, custom_logger):
+        logger, output = custom_logger
+
+        _VerbosityWrapper(logger, verbosity_level=0).info(_LONG_LINE[:256])
+
+        assert output.getvalue() == _LONG_LINE[:256] + "\n"
 
 
 class TestDeprecationWarnings:
