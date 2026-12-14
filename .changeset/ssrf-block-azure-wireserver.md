@@ -1,5 +1,6 @@
 ---
 '@composio/core': patch
+'@composio/slim': patch
 '@composio/python-sdk': patch
 ---
 
