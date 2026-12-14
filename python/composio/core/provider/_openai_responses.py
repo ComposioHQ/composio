@@ -55,18 +55,36 @@ class _LegacySelection(Enum):
 class _ResponsesDeclaration(dict[str, t.Any]):
     """Keep execution metadata separate from the JSON declaration."""
 
-    __slots__ = ("_slug", "_owner", "_arguments")
+    __slots__ = ("_slug", "_arguments")
 
-    def __init__(
-        self,
-        declaration: ResponsesTool,
-        slug: str,
-        owner: object,
-    ) -> None:
+    def __init__(self, declaration: ResponsesTool, slug: str) -> None:
         super().__init__(declaration)
         self._slug = slug
-        self._owner = owner
         self._arguments: _StrictArguments | None = None
+
+
+_Bindings = dict[str, "_StrictArguments | _LegacySelection | None"]
+
+# Strict bindings from every provider instance, by tool name. A call can reach
+# an instance that did not wrap its tool, such as the copy AsyncComposio binds
+# or a provider running tools another one fetched.
+_SHARED_ARGUMENTS: _Bindings = {}
+_SHARED_ARGUMENTS_LOCK = threading.Lock()
+
+
+def _remember(bindings: _Bindings, slug: str, binding: _StrictArguments | None) -> None:
+    """Record a binding, or mark the name ambiguous if it disagrees with one."""
+    previous = bindings.setdefault(slug, binding)
+    if previous is _LegacySelection.AMBIGUOUS or previous is binding:
+        return
+    if (
+        isinstance(previous, _StrictArguments)
+        and binding is not None
+        and previous.skip_defaults == binding.skip_defaults
+        and json_values_equal(previous.schema, binding.schema)
+    ):
+        return
+    bindings[slug] = _LegacySelection.AMBIGUOUS
 
 
 class OpenAIResponsesProvider(
@@ -87,39 +105,22 @@ class OpenAIResponsesProvider(
         """
         super().__init__(**kwargs)
         self.strict = strict
-        self._declaration_owner = object()
         self._arguments_lock = threading.Lock()
         # Keep at most one binding per name for existing callers without tools=.
-        self._legacy_arguments: dict[
-            str, _StrictArguments | _LegacySelection | None
-        ] = {}
-
-    # Set on an instance passed to AsyncComposio: the client's copy records
-    # the strict schemas of the tools it wraps, so this instance never sees them.
-    _replaced_by_async_copy = False
+        self._legacy_arguments: _Bindings = {}
 
     def _for_async_client(self) -> "OpenAIResponsesProvider":
         bound = super()._for_async_client()
-        bound._declaration_owner = object()
         bound._arguments_lock = threading.Lock()
         bound._legacy_arguments = {}
-        bound._replaced_by_async_copy = False
-        self._replaced_by_async_copy = True
         return bound
 
     def _remember_arguments(self, slug: str, binding: _StrictArguments | None) -> None:
         with self._arguments_lock:
-            previous = self._legacy_arguments.setdefault(slug, binding)
-            if previous is _LegacySelection.AMBIGUOUS or previous is binding:
-                return
-            if (
-                isinstance(previous, _StrictArguments)
-                and binding is not None
-                and previous.skip_defaults == binding.skip_defaults
-                and json_values_equal(previous.schema, binding.schema)
-            ):
-                return
-            self._legacy_arguments[slug] = _LegacySelection.AMBIGUOUS
+            _remember(self._legacy_arguments, slug, binding)
+        if binding is not None:
+            with _SHARED_ARGUMENTS_LOCK:
+                _remember(_SHARED_ARGUMENTS, slug, binding)
 
     def _arguments_for(
         self, slug: str, tools: t.Sequence[ResponsesTool] | None
@@ -135,28 +136,23 @@ class OpenAIResponsesProvider(
                     f"tools= must contain exactly one declaration for {slug!r}."
                 )
             declaration = matches[0]
+            # The declaration carries its own binding, so it can come from any
+            # provider instance.
             if (
                 not isinstance(declaration, _ResponsesDeclaration)
-                or declaration._owner is not self._declaration_owner
                 or declaration._slug != slug
             ):
                 raise ValueError(
-                    f"Pass the original tool declaration for {slug!r} in tools=. "
-                    "AsyncComposio binds its own copy of the provider you pass "
-                    "in, so use `composio.provider` with tools it fetched."
+                    f"Pass the original tool declaration for {slug!r} in tools=."
                 )
             return declaration._arguments
 
         with self._arguments_lock:
             wrapped = slug in self._legacy_arguments
             binding = self._legacy_arguments.get(slug)
-        if self.strict and self._replaced_by_async_copy and not wrapped:
-            raise RuntimeError(
-                f"This OpenAIResponsesProvider was passed to AsyncComposio, which wraps tools "
-                f"with its own copy, and it did not wrap {slug!r} itself, so it "
-                "cannot remove strict-mode null placeholders. Call this method on "
-                "`composio.provider` instead."
-            )
+        if not wrapped:
+            with _SHARED_ARGUMENTS_LOCK:
+                binding = _SHARED_ARGUMENTS.get(slug)
         if binding is _LegacySelection.AMBIGUOUS:
             raise ValueError(
                 f"More than one schema was fetched for {slug!r}. "
@@ -178,7 +174,6 @@ class OpenAIResponsesProvider(
                 "strict": self.strict,
             },
             tool.slug,
-            self._declaration_owner,
         )
         if not self.strict:
             self._remember_arguments(tool.slug, None)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import typing as t
 
 if t.TYPE_CHECKING:
@@ -31,6 +32,25 @@ class AnthropicToolExecutionResponse(ToolExecutionResponse):
     tool_use_id: str
 
 
+class _AnthropicDeclaration(dict[str, t.Any]):
+    """A tool declaration that keeps the parameter aliases of its tool."""
+
+    __slots__ = ("_slug", "_aliases")
+
+    def __init__(self, declaration: ToolParam, slug: str, aliases: ToolSchemaAliases):
+        super().__init__(declaration)
+        self._slug = slug
+        self._aliases = aliases
+
+
+# Aliases from every provider instance, by tool name; None marks a name whose
+# fetches disagree. A call can reach an instance that did not wrap its tool,
+# such as the copy AsyncComposio binds or a provider running tools another
+# one fetched. Tools without renamed parameters need no entry.
+_SHARED_ALIASES: dict[str, t.Optional[ToolSchemaAliases]] = {}
+_SHARED_ALIASES_LOCK = threading.Lock()
+
+
 class AnthropicProvider(
     NonAgenticProvider[ToolParam, list[ToolParam]],
     name="anthropic",
@@ -56,15 +76,9 @@ class AnthropicProvider(
         self.cache_tools = cache_tools
         self._aliases: dict[str, ToolSchemaAliases] = {}
 
-    # Set on an instance passed to AsyncComposio: the client's copy records
-    # the aliases of the tools it wraps, so this instance never sees them.
-    _replaced_by_async_copy = False
-
     def _for_async_client(self) -> "AnthropicProvider":
         bound = super()._for_async_client()
         bound._aliases = {}
-        bound._replaced_by_async_copy = False
-        self._replaced_by_async_copy = True
         return bound
 
     def wrap_tool(self, tool: Tool) -> ToolParam:
@@ -78,10 +92,22 @@ class AnthropicProvider(
         """
         aliases = alias_tool_input_schema(tool.input_parameters or {})
         self._aliases[tool.slug] = aliases
-        wrapped = ToolParam(
-            input_schema=aliases.schema,
-            name=tool.slug,
-            description=tool.description,
+        if aliases.aliases:
+            with _SHARED_ALIASES_LOCK:
+                previous = _SHARED_ALIASES.setdefault(tool.slug, aliases)
+                if previous is not None and previous.aliases != aliases.aliases:
+                    _SHARED_ALIASES[tool.slug] = None
+        wrapped = t.cast(
+            ToolParam,
+            _AnthropicDeclaration(
+                ToolParam(
+                    input_schema=aliases.schema,
+                    name=tool.slug,
+                    description=tool.description,
+                ),
+                tool.slug,
+                aliases,
+            ),
         )
         if self.cache_tools:
             wrapped["cache_control"] = CacheControlEphemeralParam(type="ephemeral")
@@ -113,6 +139,8 @@ class AnthropicProvider(
         user_id: str,
         tool_call: ToolUseBlock,
         modifiers: t.Optional[Modifiers] = None,
+        *,
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> AnthropicToolExecutionResponse: ...
 
     @t.overload
@@ -121,6 +149,7 @@ class AnthropicProvider(
         *,
         session: ToolCallSession,
         tool_call: ToolUseBlock,
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> AnthropicToolExecutionResponse: ...
 
     def execute_tool_call(
@@ -130,6 +159,7 @@ class AnthropicProvider(
         modifiers: t.Optional[Modifiers] = None,
         *,
         session: t.Optional[ToolCallSession] = None,
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> AnthropicToolExecutionResponse:
         """
         Execute one tool use and retain its ID with the execution result.
@@ -138,6 +168,9 @@ class AnthropicProvider(
         :param session: Tool Router session that produced session tools.
         :param tool_call: Tool call metadata.
         :param modifiers: Modifiers to use for executing function calls.
+        :param tools: The tool declarations sent to Anthropic for this call.
+            Pass them when the tool was wrapped by another provider instance
+            or fetched with different schemas.
         :return: A dictionary with ``tool_use_id``, ``data``, ``error``, and
             ``successful``. Session calls also retain ``result_type``,
             ``log_id``, and any returned ``instant_charge``. Check
@@ -151,7 +184,7 @@ class AnthropicProvider(
             user_id=user_id, session=session
         )
 
-        arguments = self._arguments(tool_call)
+        arguments = self._arguments(tool_call, tools)
         result = self.execute_tool_for_target(
             target=target,
             slug=tool_call.name,
@@ -166,6 +199,8 @@ class AnthropicProvider(
         user_id: str,
         response: t.Union[dict, ToolsBetaMessage],
         modifiers: t.Optional[Modifiers] = None,
+        *,
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> t.List[AnthropicToolExecutionResponse]: ...
 
     @t.overload
@@ -174,6 +209,7 @@ class AnthropicProvider(
         *,
         session: ToolCallSession,
         response: t.Union[dict, ToolsBetaMessage],
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> t.List[AnthropicToolExecutionResponse]: ...
 
     def handle_tool_calls(
@@ -183,6 +219,7 @@ class AnthropicProvider(
         modifiers: t.Optional[Modifiers] = None,
         *,
         session: t.Optional[ToolCallSession] = None,
+        tools: t.Optional[t.Sequence[ToolParam]] = None,
     ) -> t.List[AnthropicToolExecutionResponse]:
         """
         Handle tool calls from Anthropic Claude chat completion object.
@@ -191,6 +228,9 @@ class AnthropicProvider(
         :param user_id: User ID for direct tool execution.
         :param session: Tool Router session that produced session tools.
         :param modifiers: Modifiers to use for executing function calls.
+        :param tools: The tool declarations sent to Anthropic for this response.
+            Pass them when the tools were wrapped by another provider instance
+            or fetched with different schemas.
         :return: Execution dictionaries in tool-use order, each retaining the
             matching ``tool_use_id``. These are not Anthropic content blocks.
             Build each block with ``type="tool_result"``, the result's
@@ -209,12 +249,15 @@ class AnthropicProvider(
         outputs = []
         for tool_call in self._function_calls(response):
             result = (
-                self.execute_tool_call(session=session, tool_call=tool_call)
+                self.execute_tool_call(
+                    session=session, tool_call=tool_call, tools=tools
+                )
                 if session is not None
                 else self.execute_tool_call(
                     user_id=t.cast(str, user_id),
                     tool_call=tool_call,
                     modifiers=modifiers,
+                    tools=tools,
                 )
             )
             outputs.append(result)
@@ -228,30 +271,67 @@ class AnthropicProvider(
             if isinstance(content, (ToolUseBlock, BetaToolUseBlock)):
                 yield t.cast(ToolUseBlock, content)
 
-    def _arguments(self, tool_call: ToolUseBlock) -> dict[str, t.Any]:
+    def _arguments(
+        self, tool_call: ToolUseBlock, tools: t.Optional[t.Sequence[ToolParam]]
+    ) -> dict[str, t.Any]:
         # Models occasionally emit tool input as a JSON string rather than a dict (issue #2406).
         arguments = normalize_tool_arguments(tool_call.input)
-        slug = tool_call.name
-        if self._replaced_by_async_copy and slug not in self._aliases:
-            raise RuntimeError(
-                f"This AnthropicProvider was passed to AsyncComposio, which wraps tools "
-                f"with its own copy, and it did not wrap {slug!r} itself, so it "
-                "cannot restore the tool's parameter names. Call this method on "
-                "`composio.provider` instead."
-            )
-        aliases = self._aliases.get(slug)
+        aliases = self._aliases_for(tool_call.name, tools)
         if aliases is not None:
             arguments = aliases.restore_arguments(arguments)
         return arguments
 
+    def _aliases_for(
+        self, slug: str, tools: t.Optional[t.Sequence[ToolParam]]
+    ) -> t.Optional[ToolSchemaAliases]:
+        if tools is not None:
+            matches = [tool for tool in tools if tool.get("name") == slug]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"tools= must contain exactly one declaration for {slug!r}."
+                )
+            declaration = matches[0]
+            # The declaration carries its own aliases, so it can come from any
+            # provider instance.
+            if (
+                not isinstance(declaration, _AnthropicDeclaration)
+                or declaration._slug != slug
+            ):
+                raise ValueError(
+                    f"Pass the original tool declaration for {slug!r} in tools=."
+                )
+            return declaration._aliases
+        aliases = self._aliases.get(slug)
+        if aliases is not None:
+            return aliases
+        with _SHARED_ALIASES_LOCK:
+            if slug not in _SHARED_ALIASES:
+                return None
+            shared = _SHARED_ALIASES[slug]
+        if shared is None:
+            raise ValueError(
+                f"Different schemas were fetched for {slug!r}. "
+                "Pass tools= with the original tool declarations."
+            )
+        return shared
+
     @t.overload
     async def aexecute_tool_call(
-        self, user_id: str, tool_call: ToolUseBlock, modifiers: Modifiers | None = None
+        self,
+        user_id: str,
+        tool_call: ToolUseBlock,
+        modifiers: Modifiers | None = None,
+        *,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> AnthropicToolExecutionResponse: ...
 
     @t.overload
     async def aexecute_tool_call(
-        self, *, session: AsyncToolCallSession, tool_call: ToolUseBlock
+        self,
+        *,
+        session: AsyncToolCallSession,
+        tool_call: ToolUseBlock,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> AnthropicToolExecutionResponse: ...
 
     async def aexecute_tool_call(
@@ -261,6 +341,7 @@ class AnthropicProvider(
         modifiers: Modifiers | None = None,
         *,
         session: AsyncToolCallSession | None = None,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> AnthropicToolExecutionResponse:
         if tool_call is None:
             raise TypeError("tool_call is required")
@@ -268,7 +349,7 @@ class AnthropicProvider(
             user_id=user_id,
             session=session,
             slug=tool_call.name,
-            arguments=self._arguments(tool_call),
+            arguments=self._arguments(tool_call, tools),
             modifiers=modifiers,
         )
         return {**result, "tool_use_id": tool_call.id}
@@ -279,11 +360,17 @@ class AnthropicProvider(
         user_id: str,
         response: dict | ToolsBetaMessage,
         modifiers: Modifiers | None = None,
+        *,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> list[AnthropicToolExecutionResponse]: ...
 
     @t.overload
     async def ahandle_tool_calls(
-        self, *, session: AsyncToolCallSession, response: dict | ToolsBetaMessage
+        self,
+        *,
+        session: AsyncToolCallSession,
+        response: dict | ToolsBetaMessage,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> list[AnthropicToolExecutionResponse]: ...
 
     async def ahandle_tool_calls(
@@ -293,6 +380,7 @@ class AnthropicProvider(
         modifiers: Modifiers | None = None,
         *,
         session: AsyncToolCallSession | None = None,
+        tools: t.Sequence[ToolParam] | None = None,
     ) -> list[AnthropicToolExecutionResponse]:
         if response is None:
             raise TypeError("response is required")
@@ -305,10 +393,15 @@ class AnthropicProvider(
         outputs = []
         for call in self._function_calls(response):
             result = (
-                await self.aexecute_tool_call(session=session, tool_call=call)
+                await self.aexecute_tool_call(
+                    session=session, tool_call=call, tools=tools
+                )
                 if session is not None
                 else await self.aexecute_tool_call(
-                    user_id=t.cast(str, user_id), tool_call=call, modifiers=modifiers
+                    user_id=t.cast(str, user_id),
+                    tool_call=call,
+                    modifiers=modifiers,
+                    tools=tools,
                 )
             )
             outputs.append(result)
