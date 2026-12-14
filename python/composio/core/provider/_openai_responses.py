@@ -135,7 +135,9 @@ class OpenAIResponsesProvider(
                 or declaration._slug != slug
             ):
                 raise ValueError(
-                    f"Pass the original tool declaration for {slug!r} in tools=."
+                    f"Pass the original tool declaration for {slug!r} in tools=. "
+                    "AsyncComposio binds its own copy of the provider you pass "
+                    "in, so use `composio.provider` with tools it fetched."
                 )
             return declaration._arguments
 
