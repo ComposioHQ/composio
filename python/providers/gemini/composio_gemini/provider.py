@@ -284,7 +284,7 @@ class GeminiProvider(
 
     def _response_calls(
         self,
-        response: t.Any,
+        response: "genai_types.GenerateContentResponse",
         *,
         user_id: t.Optional[str],
         session: t.Optional[ToolCallSession],
@@ -307,13 +307,13 @@ class GeminiProvider(
         if not (hasattr(response, "candidates") and response.candidates):
             return
 
-        candidate = response.candidates[0]
-        if not (hasattr(candidate, "content") and candidate.content.parts):
+        content = response.candidates[0].content
+        if not (content and content.parts):
             return
 
         function_calls = [
             part.function_call
-            for part in candidate.content.parts
+            for part in content.parts
             if hasattr(part, "function_call") and part.function_call
         ]
 
