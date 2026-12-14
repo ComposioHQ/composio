@@ -8,7 +8,7 @@ from setuptools import setup
 
 setup(
     name="composio_gemini",
-    version="0.36.0",
+    version="0.36.1",
     author="Composio",
     author_email="tech@composio.dev",
     description="Use Composio to get an array of tools with your Gemini agent.",
@@ -23,7 +23,7 @@ setup(
     python_requires=">=3.11,<3.16",
     install_requires=[
         "google-genai>=2.34.0,<4",
-        "composio>=0.36.0,<1",
+        "composio>=0.36.1,<1",
     ],
     include_package_data=True,
 )

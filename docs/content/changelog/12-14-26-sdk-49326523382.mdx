@@ -1,0 +1,55 @@
+---
+title: "SDK release 49326523382"
+date: "2026-12-14"
+sdkRelease: "49326523382"
+sdkReleaseTargets: {"@composio/anthropic":"0.12.1","@composio/claude-agent-sdk":"0.14.1","@composio/cloudflare":"0.12.1","@composio/core":"0.35.0","@composio/eve":"0.2.1","@composio/experimental":"0.4.1","@composio/google":"0.14.1","@composio/google-adk":"0.2.1","@composio/langchain":"0.12.1","@composio/llamaindex":"0.12.1","@composio/mastra":"0.11.1","@composio/openai":"0.14.1","@composio/openai-agents":"0.12.1","@composio/python-sdk":"0.36.1","@composio/slim":"0.35.0","@composio/tanstack-ai":"0.1.0","@composio/typesafe":"0.3.1","@composio/vercel":"0.14.1"}
+---
+
+See the [release request](https://github.com/ComposioHQ/composio/issues/5832) for publication status.
+
+### SDK Versions
+
+| SDK | Version |
+| --- | --- |
+| TypeScript `@composio/anthropic` | `0.12.1` |
+| TypeScript `@composio/claude-agent-sdk` | `0.14.1` |
+| TypeScript `@composio/cloudflare` | `0.12.1` |
+| TypeScript `@composio/core` | `0.35.0` |
+| TypeScript `@composio/eve` | `0.2.1` |
+| TypeScript `@composio/experimental` | `0.4.1` |
+| TypeScript `@composio/google` | `0.14.1` |
+| TypeScript `@composio/google-adk` | `0.2.1` |
+| TypeScript `@composio/langchain` | `0.12.1` |
+| TypeScript `@composio/llamaindex` | `0.12.1` |
+| TypeScript `@composio/mastra` | `0.11.1` |
+| TypeScript `@composio/openai` | `0.14.1` |
+| TypeScript `@composio/openai-agents` | `0.12.1` |
+| Python `composio` | `0.36.1` |
+| TypeScript `@composio/slim` | `0.35.0` |
+| TypeScript `@composio/tanstack-ai` | `0.1.0` |
+| TypeScript `@composio/typesafe` | `0.3.1` |
+| TypeScript `@composio/vercel` | `0.14.1` |
+
+### Changes
+
+Update the API client dependencies to 2.6.1 to include the latest API changes.
+
+Add experimental approval helpers for provider authors. `toolCallTargets` lists the tools a call would run, including the ones nested in `COMPOSIO_MULTI_EXECUTE_TOOL`. `targetsRequiringApproval` checks them against a slug list or predicate. `answerInputRequests` answers a session's approval questions. Session tool executors also accept an optional `onInputRequired` callback, so a provider can answer an "Ask first" approval without handling the request state.
+
+Update `typebox` to 1.4.8.
+
+`requireApprovalForTools` now reads the tools inside a multi-execute call through `@composio/core`'s shared helper. Which calls need approval is unchanged.
+
+Raise a clear error when you call an async execution helper on the provider you passed to `AsyncComposio` instead of on `composio.provider`. `GeminiProvider.ahandle_response()` previously returned `([], False)` without running the tool, and other providers raised an `AttributeError`.
+
+Document `AsyncTriggers.parse()` webhook verification, mark `AsyncMCP` deprecated in favour of session MCP, and declare the public `AsyncToolRouterSession` fields (`session_id`, `config`, `config_version`, `preload`).
+
+`AnthropicProvider` and strict `OpenAIResponsesProvider` now restore a tool call's arguments on any provider instance, not only the one that wrapped the tool. This covers the provider you passed to `AsyncComposio`, `composio.provider` running tools your own instance wrapped, and tools reused across instances. Before, those calls sent Anthropic arguments under their renamed parameter names, and strict Responses arguments with their `null` placeholders. `AnthropicProvider` helpers now accept `tools=` like `OpenAIResponsesProvider`, and both accept declarations wrapped by any instance. If different schemas were fetched for the same tool, pass `tools=` with the declarations you sent to the model.
+
+Fix crashes caused by logging configuration. An empty or invalid `COMPOSIO_LOG_VERBOSITY` no longer breaks `import composio`, out-of-range verbosity values use the nearest valid level, and `Composio(logger=...)` accepts loggers with any numeric level.
+
+`connected_accounts.get()`, `list()`, `delete()`, `update_status()`, `enable()` and `disable()`, and `triggers.list_enum()`, `delete()`, `enable()` and `disable()` are now regular methods with their own signatures and docstrings, so they appear in the SDK reference and in IDE hints. Call them as before; they no longer accept the generated client's request options such as `timeout` or `extra_headers`.
+
+Block the Azure WireServer address `168.63.129.16` (including its IPv4-mapped IPv6 forms) in the SSRF guard used for file URL fetches.
+
+Add `@composio/tanstack-ai`, a provider that wraps Composio tools as TanStack AI server tools you can pass straight to `chat({ tools })`. Set `requireApproval` to pause chosen calls as TanStack AI interrupts until a person approves them, and answer those interrupts in the browser with `@composio/tanstack-ai/client`.
