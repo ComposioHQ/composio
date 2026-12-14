@@ -295,7 +295,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/session_configs \
 | `name` | The name of the session config. Names are unique within a project. |
 | `description` | Optional. A description of what the session config is for. |
 | `config.toolkits` | The toolkits that attached sessions can use. Pass `enable` to allow only the listed toolkits, or `disable` to allow every toolkit except the listed ones. See [Enabling toolkits](/docs/sessions/tool-access#enabling-toolkits). |
-| `config.tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
+| `config.tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. Listing a toolkit's tools also overrides `config.tags` for that toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
 | `config.tags` | The types of tools that attached sessions can use. For example, pass `destructiveHint` in `disable` to block tools that delete data. See [Filtering tools by tags](/docs/sessions/tool-access#filtering-tools-by-tags). |
 
 `toolkits`, `tools`, and `tags` are optional, and they work the same way as on a session. If you omit all three, the session config allows every tool.
