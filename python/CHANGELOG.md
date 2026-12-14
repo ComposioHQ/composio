@@ -1,5 +1,17 @@
 # @composio/python-sdk
 
+## 0.36.1
+
+### Patch Changes
+
+- f664bb0: Update the API client dependencies to 2.6.1 to include the latest API changes.
+- f9145c9: Raise a clear error when you call an async execution helper on the provider you passed to `AsyncComposio` instead of on `composio.provider`. `GeminiProvider.ahandle_response()` previously returned `([], False)` without running the tool, and other providers raised an `AttributeError`.
+- d523bb7: Document `AsyncTriggers.parse()` webhook verification, mark `AsyncMCP` deprecated in favour of session MCP, and declare the public `AsyncToolRouterSession` fields (`session_id`, `config`, `config_version`, `preload`).
+- f2f137c: `AnthropicProvider` and strict `OpenAIResponsesProvider` now restore a tool call's arguments on any provider instance, not only the one that wrapped the tool. This covers the provider you passed to `AsyncComposio`, `composio.provider` running tools your own instance wrapped, and tools reused across instances. Before, those calls sent Anthropic arguments under their renamed parameter names, and strict Responses arguments with their `null` placeholders. `AnthropicProvider` helpers now accept `tools=` like `OpenAIResponsesProvider`, and both accept declarations wrapped by any instance. If different schemas were fetched for the same tool, pass `tools=` with the declarations you sent to the model.
+- 51e88c2: Fix crashes caused by logging configuration. An empty or invalid `COMPOSIO_LOG_VERBOSITY` no longer breaks `import composio`, out-of-range verbosity values use the nearest valid level, and `Composio(logger=...)` accepts loggers with any numeric level.
+- 80447b9: `connected_accounts.get()`, `list()`, `delete()`, `update_status()`, `enable()` and `disable()`, and `triggers.list_enum()`, `delete()`, `enable()` and `disable()` are now regular methods with their own signatures and docstrings, so they appear in the SDK reference and in IDE hints. Call them as before; they no longer accept the generated client's request options such as `timeout` or `extra_headers`.
+- 2091be8: Block the Azure WireServer address `168.63.129.16` (including its IPv4-mapped IPv6 forms) in the SSRF guard used for file URL fetches.
+
 ## 0.36.0
 
 ### Minor Changes

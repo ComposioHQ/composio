@@ -1,5 +1,16 @@
 # @composio/core
 
+## 0.35.0
+
+### Minor Changes
+
+- 4937355: Add experimental approval helpers for provider authors. `toolCallTargets` lists the tools a call would run, including the ones nested in `COMPOSIO_MULTI_EXECUTE_TOOL`. `targetsRequiringApproval` checks them against a slug list or predicate. `answerInputRequests` answers a session's approval questions. Session tool executors also accept an optional `onInputRequired` callback, so a provider can answer an "Ask first" approval without handling the request state.
+
+### Patch Changes
+
+- f664bb0: Update the API client dependencies to 2.6.1 to include the latest API changes.
+- 2091be8: Block the Azure WireServer address `168.63.129.16` (including its IPv4-mapped IPv6 forms) in the SSRF guard used for file URL fetches.
+
 ## 0.34.0
 
 ### Minor Changes
