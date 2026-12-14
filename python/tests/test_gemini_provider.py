@@ -499,6 +499,31 @@ class TestHandleResponse:
         assert executed is False
         assert function_responses == []
 
+    @pytest.mark.parametrize(
+        "candidate",
+        [{}, {"content": {}}, {"content": {"parts": []}}],
+        ids=["no-content", "no-parts", "empty-parts"],
+    )
+    @pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+    def test_candidate_without_parts(self, candidate, use_async):
+        """``Candidate.content`` and ``Content.parts`` are optional (#5840)."""
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        execute_tool = create_mock_execute_tool()
+        tools = provider.wrap_tools([create_mock_tool("MY_TOOL", "test")], execute_tool)
+        response = genai_types.GenerateContentResponse.model_validate(
+            {"candidates": [candidate]}
+        )
+
+        if use_async:
+            result = asyncio.run(provider.ahandle_response(response, tools=tools))
+        else:
+            result = provider.handle_response(response, tools=tools)
+
+        assert result == ([], False)
+        execute_tool.assert_not_called()
+
     def test_no_candidates(self):
         from composio_gemini import GeminiProvider
 
