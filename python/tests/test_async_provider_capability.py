@@ -1,9 +1,11 @@
 """Execution capability negotiation at the user-facing discovery boundary."""
 
 import asyncio
+import functools
 import threading
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -138,6 +140,74 @@ def test_original_provider_points_to_the_async_clients_copy(shared_with_sync_cli
                 RuntimeError, match="OpenAIProvider.*`composio.provider`"
             ):
                 await provider.aexecute_tool("X", {}, user_id="u")
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("name", ["anthropic", "openai_responses"])
+def test_session_call_on_the_original_provider_fails_instead_of_losing_arguments(
+    name,
+):
+    """The copy AsyncComposio binds records how to restore each wrapped call."""
+    tool = Mock(slug="X", description="x")
+    if name == "anthropic":
+        provider_type = pytest.importorskip("composio_anthropic").AnthropicProvider
+        from anthropic.types import ToolUseBlock
+
+        tool.input_parameters = {
+            "type": "object",
+            "properties": {"$filter x": {"type": "string"}},
+        }
+        expected = {"$filter x": "v"}
+
+        def wrap_and_call(provider):
+            (wrapped,) = provider.wrap_tools([tool])
+            (alias,) = wrapped["input_schema"]["properties"]
+            return ToolUseBlock(type="tool_use", id="1", name="X", input={alias: "v"})
+    else:
+        from openai.types.responses.response_output_item import (
+            ResponseFunctionToolCall,
+        )
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider_type = functools.partial(OpenAIResponsesProvider, strict=True)
+        tool.input_parameters = {
+            "type": "object",
+            "properties": {"q": {"type": "string"}, "n": {"type": "integer"}},
+            "required": ["q"],
+        }
+        expected = {"q": "a"}
+
+        def wrap_and_call(provider):
+            provider.wrap_tools([tool])
+            return ResponseFunctionToolCall(
+                type="function_call",
+                call_id="1",
+                name="X",
+                arguments='{"q": "a", "n": null}',
+            )
+
+    async def executed_arguments(provider, call):
+        session = AsyncMock()
+        await provider.aexecute_tool_call(session=session, tool_call=call)
+        session.execute.assert_awaited_once()
+        return session.execute.await_args.kwargs["arguments"]
+
+    async def exercise():
+        provider = provider_type()
+        async with AsyncComposio(
+            api_key="unused", provider=provider, allow_tracking=False
+        ) as composio:
+            call = wrap_and_call(composio.provider)
+            with pytest.raises(RuntimeError, match="`composio.provider`"):
+                await provider.aexecute_tool_call(session=AsyncMock(), tool_call=call)
+            assert await executed_arguments(composio.provider, call) == expected
+
+        # A provider that wrapped the tool itself still restores its arguments.
+        standalone = provider_type()
+        call = wrap_and_call(standalone)
+        assert await executed_arguments(standalone, call) == expected
 
     asyncio.run(exercise())
 

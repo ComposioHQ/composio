@@ -250,6 +250,16 @@ class AnthropicProvider(
     ) -> AnthropicToolExecutionResponse:
         if tool_call is None:
             raise TypeError("tool_call is required")
+        # AsyncComposio wraps tools with its own copy of the provider, so the
+        # instance passed to it never records their parameter aliases.
+        if "aexecute_tool" not in vars(self) and tool_call.name not in self._aliases:
+            raise RuntimeError(
+                f"This AnthropicProvider did not wrap {tool_call.name!r} and is "
+                "not connected to an AsyncComposio client, so it cannot restore "
+                "the tool's parameter names. AsyncComposio binds its own copy of "
+                "the provider you pass in, so call this method on "
+                "`composio.provider` instead."
+            )
         result = await self.aexecute_tool_for_target(
             user_id=user_id,
             session=session,
