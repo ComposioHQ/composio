@@ -1,6 +1,6 @@
 [project]
 name = "composio"
-version = "0.36.1"
+version = "0.36.2"
 description = "SDK for integrating Composio with your applications."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"

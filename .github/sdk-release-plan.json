@@ -1,482 +1,50 @@
 {
-  "id": "49356511372",
-  "inputBase": "7562651b4a46dade78cb837aab2ca53038ae0c32",
+  "id": "49395242125",
+  "inputBase": "c8b43867a90232aea2fab40b5d289f64e75b94b5",
   "requestedBy": "jkomyno",
-  "issue": 5836,
+  "issue": 5843,
   "date": "2026-12-14",
   "plan": {
     "schemaVersion": 1,
-    "inputFingerprint": "10b696e58f736037b3a4e6925af989876ab4d824fe71ad44fab2a0467eccb096",
+    "inputFingerprint": "ac2f05690b6856d794ea1e04bbeea8057b05f8ecd387eb94cd844209f9a383bc",
     "choices": {
-      "typescript": "auto",
+      "typescript": "skip",
       "python": "auto",
       "channel": "stable",
-      "run": "49356511372"
+      "run": "49395242125"
     },
     "recommended": [
       {
-        "name": "@composio/anthropic",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/claude-agent-sdk",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/cloudflare",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/core",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
-        "changesets": [
-          "composio-client-update",
-          "core-tool-approval",
-          "ssrf-block-azure-wireserver"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/eve",
-        "type": "patch",
-        "oldVersion": "0.2.0",
-        "newVersion": "0.2.1",
-        "changesets": [
-          "eve-core-approval-helpers"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/experimental",
-        "type": "patch",
-        "oldVersion": "0.4.0",
-        "newVersion": "0.4.1",
-        "changesets": [
-          "dependabot-rollup-december"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/google",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/google-adk",
-        "type": "patch",
-        "oldVersion": "0.2.0",
-        "newVersion": "0.2.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/langchain",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/llamaindex",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/mastra",
-        "type": "patch",
-        "oldVersion": "0.11.0",
-        "newVersion": "0.11.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/openai",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/openai-agents",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
         "name": "@composio/python-sdk",
         "type": "patch",
-        "oldVersion": "0.36.0",
-        "newVersion": "0.36.1",
+        "oldVersion": "0.36.1",
+        "newVersion": "0.36.2",
         "changesets": [
-          "composio-client-update",
-          "python-async-provider-binding-errors",
-          "python-async-reference-docstrings",
-          "python-async-session-original-provider",
-          "python-log-config",
-          "python-public-methods-as-def",
-          "ssrf-block-azure-wireserver"
+          "gemini-missing-content"
         ],
         "language": "python"
-      },
-      {
-        "name": "@composio/slim",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
-        "changesets": [
-          "composio-client-update",
-          "core-tool-approval",
-          "ssrf-block-azure-wireserver"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/tanstack-ai",
-        "type": "minor",
-        "oldVersion": "0.0.0",
-        "newVersion": "0.1.0",
-        "changesets": [
-          "tanstack-ai-provider"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/typesafe",
-        "type": "patch",
-        "oldVersion": "0.3.0",
-        "newVersion": "0.3.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/vercel",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
       }
     ],
     "releases": [
       {
-        "name": "@composio/anthropic",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/claude-agent-sdk",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/cloudflare",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/core",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
-        "changesets": [
-          "composio-client-update",
-          "core-tool-approval",
-          "ssrf-block-azure-wireserver"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/eve",
-        "type": "patch",
-        "oldVersion": "0.2.0",
-        "newVersion": "0.2.1",
-        "changesets": [
-          "eve-core-approval-helpers"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/experimental",
-        "type": "patch",
-        "oldVersion": "0.4.0",
-        "newVersion": "0.4.1",
-        "changesets": [
-          "dependabot-rollup-december"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/google",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/google-adk",
-        "type": "patch",
-        "oldVersion": "0.2.0",
-        "newVersion": "0.2.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/langchain",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/llamaindex",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/mastra",
-        "type": "patch",
-        "oldVersion": "0.11.0",
-        "newVersion": "0.11.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/openai",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/openai-agents",
-        "type": "patch",
-        "oldVersion": "0.12.0",
-        "newVersion": "0.12.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
         "name": "@composio/python-sdk",
         "type": "patch",
-        "oldVersion": "0.36.0",
-        "newVersion": "0.36.1",
+        "oldVersion": "0.36.1",
+        "newVersion": "0.36.2",
         "changesets": [
-          "composio-client-update",
-          "python-async-provider-binding-errors",
-          "python-async-reference-docstrings",
-          "python-async-session-original-provider",
-          "python-log-config",
-          "python-public-methods-as-def",
-          "ssrf-block-azure-wireserver"
+          "gemini-missing-content"
         ],
         "language": "python"
-      },
-      {
-        "name": "@composio/slim",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
-        "changesets": [
-          "composio-client-update",
-          "core-tool-approval",
-          "ssrf-block-azure-wireserver"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/tanstack-ai",
-        "type": "minor",
-        "oldVersion": "0.0.0",
-        "newVersion": "0.1.0",
-        "changesets": [
-          "tanstack-ai-provider"
-        ],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/typesafe",
-        "type": "patch",
-        "oldVersion": "0.3.0",
-        "newVersion": "0.3.1",
-        "changesets": [],
-        "language": "typescript"
-      },
-      {
-        "name": "@composio/vercel",
-        "type": "patch",
-        "oldVersion": "0.14.0",
-        "newVersion": "0.14.1",
-        "changesets": [],
-        "language": "typescript"
       }
     ],
     "changesets": [
       {
-        "id": "composio-client-update",
-        "summary": "Update the API client dependencies to 2.6.1 to include the latest API changes.",
-        "releases": [
-          {
-            "name": "@composio/core",
-            "type": "patch"
-          },
-          {
-            "name": "@composio/slim",
-            "type": "patch"
-          },
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "core-tool-approval",
-        "summary": "Add experimental approval helpers for provider authors. `toolCallTargets` lists the tools a call would run, including the ones nested in `COMPOSIO_MULTI_EXECUTE_TOOL`. `targetsRequiringApproval` checks them against a slug list or predicate. `answerInputRequests` answers a session's approval questions. Session tool executors also accept an optional `onInputRequired` callback, so a provider can answer an \"Ask first\" approval without handling the request state.",
-        "releases": [
-          {
-            "name": "@composio/core",
-            "type": "minor"
-          },
-          {
-            "name": "@composio/slim",
-            "type": "minor"
-          }
-        ]
-      },
-      {
-        "id": "dependabot-rollup-december",
-        "summary": "Update `typebox` to 1.4.8.",
-        "releases": [
-          {
-            "name": "@composio/experimental",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "eve-core-approval-helpers",
-        "summary": "`requireApprovalForTools` now reads the tools inside a multi-execute call through `@composio/core`'s shared helper. Which calls need approval is unchanged.",
-        "releases": [
-          {
-            "name": "@composio/eve",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-async-provider-binding-errors",
-        "summary": "Raise a clear error when you call an async execution helper on the provider you passed to `AsyncComposio` instead of on `composio.provider`. `GeminiProvider.ahandle_response()` previously returned `([], False)` without running the tool, and other providers raised an `AttributeError`.",
+        "id": "gemini-missing-content",
+        "summary": "Fix `GeminiProvider.handle_response()` and `ahandle_response()` raising `AttributeError` when a Gemini response candidate has no content. Both now return `([], False)`.",
         "releases": [
           {
             "name": "@composio/python-sdk",
             "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-async-reference-docstrings",
-        "summary": "Document `AsyncTriggers.parse()` webhook verification, mark `AsyncMCP` deprecated in favour of session MCP, and declare the public `AsyncToolRouterSession` fields (`session_id`, `config`, `config_version`, `preload`).",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-async-session-original-provider",
-        "summary": "`AnthropicProvider` and strict `OpenAIResponsesProvider` now restore a tool call's arguments on any provider instance, not only the one that wrapped the tool. This covers the provider you passed to `AsyncComposio`, `composio.provider` running tools your own instance wrapped, and tools reused across instances. Before, those calls sent Anthropic arguments under their renamed parameter names, and strict Responses arguments with their `null` placeholders. `AnthropicProvider` helpers now accept `tools=` like `OpenAIResponsesProvider`, and both accept declarations wrapped by any instance. If different schemas were fetched for the same tool, pass `tools=` with the declarations you sent to the model.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-log-config",
-        "summary": "Fix crashes caused by logging configuration. An empty or invalid `COMPOSIO_LOG_VERBOSITY` no longer breaks `import composio`, out-of-range verbosity values use the nearest valid level, and `Composio(logger=...)` accepts loggers with any numeric level.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-public-methods-as-def",
-        "summary": "`connected_accounts.get()`, `list()`, `delete()`, `update_status()`, `enable()` and `disable()`, and `triggers.list_enum()`, `delete()`, `enable()` and `disable()` are now regular methods with their own signatures and docstrings, so they appear in the SDK reference and in IDE hints. Call them as before; they no longer accept the generated client's request options such as `timeout` or `extra_headers`.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "ssrf-block-azure-wireserver",
-        "summary": "Block the Azure WireServer address `168.63.129.16` (including its IPv4-mapped IPv6 forms) in the SSRF guard used for file URL fetches.",
-        "releases": [
-          {
-            "name": "@composio/core",
-            "type": "patch"
-          },
-          {
-            "name": "@composio/slim",
-            "type": "patch"
-          },
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "tanstack-ai-provider",
-        "summary": "Add `@composio/tanstack-ai`, a provider that wraps Composio tools as TanStack AI server tools you can pass straight to `chat({ tools })`. Set `requireApproval` to pause chosen calls as TanStack AI interrupts until a person approves them, and answer those interrupts in the browser with `@composio/tanstack-ai/client`.",
-        "releases": [
-          {
-            "name": "@composio/tanstack-ai",
-            "type": "minor"
           }
         ]
       }
