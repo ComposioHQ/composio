@@ -10,6 +10,7 @@ import pytest
 
 from composio import AsyncComposio, Composio
 from composio.core.provider import _async
+from composio.core.provider._openai import OpenAIProvider
 from composio.core.provider._async import (
     AsyncToolCallback,
     require_async_tool_execution,
@@ -120,6 +121,23 @@ def test_async_client_leaves_a_shared_provider_bound_to_the_sync_client():
         ) as async_client:
             assert async_client.provider is not provider
             assert provider.execute_tool == sync_binding
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("shared_with_sync_client", [False, True])
+def test_original_provider_points_to_the_async_clients_copy(shared_with_sync_client):
+    async def exercise():
+        provider = OpenAIProvider()
+        if shared_with_sync_client:
+            Composio(api_key="unused", provider=provider, allow_tracking=False)
+        async with AsyncComposio(
+            api_key="unused", provider=provider, allow_tracking=False
+        ):
+            with pytest.raises(
+                RuntimeError, match="OpenAIProvider.*`composio.provider`"
+            ):
+                await provider.aexecute_tool("X", {}, user_id="u")
 
     asyncio.run(exercise())
 

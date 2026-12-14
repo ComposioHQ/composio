@@ -644,6 +644,40 @@ class TestHandleResponseUser:
 
         asyncio.run(run())
 
+    def test_async_execution_on_the_original_provider_fails_clearly(self):
+        from composio import AsyncComposio
+        from composio_gemini import GeminiProvider
+
+        async def run():
+            provider = GeminiProvider()
+            async with AsyncComposio(
+                provider=provider, api_key="test-key", allow_tracking=False
+            ) as composio:
+                with patch.object(
+                    composio.tools,
+                    "get_raw_composio_tools",
+                    return_value=[self._tool(self.GMAIL)],
+                ):
+                    tools = await composio.tools.get("alice", tools=[self.GMAIL])
+                response = self._response(self.GMAIL)
+
+                for kwargs in ({}, {"user_id": "alice"}):
+                    with pytest.raises(RuntimeError, match="`composio.provider`"):
+                        await provider.ahandle_response(response, **kwargs)
+                with pytest.raises(ValueError, match="`composio.provider`"):
+                    await provider.ahandle_response(response, tools=tools)
+
+                # Text replies and the caller's own functions still pass through.
+                assert await provider.ahandle_response(self._response()) == ([], False)
+                assert isinstance(composio.provider, GeminiProvider)
+                own_function = self._response("get_current_time")
+                assert await composio.provider.ahandle_response(own_function) == (
+                    [],
+                    False,
+                )
+
+        asyncio.run(run())
+
     def test_explicit_user_wins_over_last_fetch(self, composio):
         composio.tools.get(user_id="alice", tools=[self.GMAIL])
         composio.tools.get(user_id="bob", tools=[self.GMAIL])

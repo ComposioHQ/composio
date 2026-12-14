@@ -36,6 +36,11 @@ else:
         genai_types = None
         HAS_GENAI = False
 
+_USE_CLIENT_PROVIDER = (
+    "AsyncComposio binds its own copy of the provider you pass in, so call "
+    "this method on `composio.provider` instead."
+)
+
 
 def _to_serializable(value: t.Any) -> t.Any:
     """Recursively convert Pydantic models (and other non-JSON types) to plain dicts/lists.
@@ -249,10 +254,19 @@ class GeminiProvider(
         session: t.Optional["AsyncToolCallSession"] = None,
         tools: t.Optional[t.Sequence["genai_types.Tool"]] = None,
     ) -> tuple[list, bool]:
-        """Execute a Gemini response using the tools fetched from AsyncComposio."""
+        """Execute a Gemini response using the tools fetched from AsyncComposio.
+
+        Call this on ``composio.provider``. AsyncComposio binds its own copy of
+        the provider you pass in, so the original never sees the fetched tools.
+        """
         parts = []
         for fc, execute_tool, arguments in self._response_calls(
-            response, user_id=user_id, session=session, tools=tools
+            response,
+            user_id=user_id,
+            session=session,
+            tools=tools,
+            # AsyncComposio sets ``aexecute_tool`` on the copy it binds.
+            connected="aexecute_tool" in vars(self),
         ):
             if isinstance(arguments, dict):
                 async_execute = getattr(type(execute_tool), "aexecute", None)
@@ -275,6 +289,7 @@ class GeminiProvider(
         user_id: t.Optional[str],
         session: t.Optional[ToolCallSession],
         tools: t.Optional[t.Sequence["genai_types.Tool"]],
+        connected: bool = True,
     ) -> t.Iterator[
         tuple[t.Any, AgenticProviderExecuteFn, t.Union[dict, "genai_types.Part"]]
     ]:
@@ -311,6 +326,12 @@ class GeminiProvider(
                 for fc in function_calls
                 for wrapped in self._wrapped_tools.values()
             ):
+                if function_calls and not connected:
+                    raise RuntimeError(
+                        "This GeminiProvider is not connected to an AsyncComposio "
+                        "client, so it cannot execute the response's function "
+                        f"calls. {_USE_CLIENT_PROVIDER}"
+                    )
                 return
             wrapped_tools = self._wrapped_tools_for(target, tools)
             calls = []
@@ -362,7 +383,8 @@ class GeminiProvider(
                     is not self._snapshot_owner
                 ):
                     raise ValueError(
-                        "tools must contain declarations fetched from this GeminiProvider."
+                        "tools must contain declarations fetched from this "
+                        f"GeminiProvider. {_USE_CLIENT_PROVIDER}"
                     )
                 if context is None:
                     context = owner
