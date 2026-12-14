@@ -56,9 +56,15 @@ class AnthropicProvider(
         self.cache_tools = cache_tools
         self._aliases: dict[str, ToolSchemaAliases] = {}
 
+    # Set on an instance passed to AsyncComposio: the client's copy records
+    # the aliases of the tools it wraps, so this instance never sees them.
+    _replaced_by_async_copy = False
+
     def _for_async_client(self) -> "AnthropicProvider":
         bound = super()._for_async_client()
         bound._aliases = {}
+        bound._replaced_by_async_copy = False
+        self._replaced_by_async_copy = True
         return bound
 
     def wrap_tool(self, tool: Tool) -> ToolParam:
@@ -225,7 +231,15 @@ class AnthropicProvider(
     def _arguments(self, tool_call: ToolUseBlock) -> dict[str, t.Any]:
         # Models occasionally emit tool input as a JSON string rather than a dict (issue #2406).
         arguments = normalize_tool_arguments(tool_call.input)
-        aliases = self._aliases.get(tool_call.name)
+        slug = tool_call.name
+        if self._replaced_by_async_copy and slug not in self._aliases:
+            raise RuntimeError(
+                f"This AnthropicProvider was passed to AsyncComposio, which wraps tools "
+                f"with its own copy, and it did not wrap {slug!r} itself, so it "
+                "cannot restore the tool's parameter names. Call this method on "
+                "`composio.provider` instead."
+            )
+        aliases = self._aliases.get(slug)
         if aliases is not None:
             arguments = aliases.restore_arguments(arguments)
         return arguments
@@ -250,16 +264,6 @@ class AnthropicProvider(
     ) -> AnthropicToolExecutionResponse:
         if tool_call is None:
             raise TypeError("tool_call is required")
-        # AsyncComposio wraps tools with its own copy of the provider, so the
-        # instance passed to it never records their parameter aliases.
-        if "aexecute_tool" not in vars(self) and tool_call.name not in self._aliases:
-            raise RuntimeError(
-                f"This AnthropicProvider did not wrap {tool_call.name!r} and is "
-                "not connected to an AsyncComposio client, so it cannot restore "
-                "the tool's parameter names. AsyncComposio binds its own copy of "
-                "the provider you pass in, so call this method on "
-                "`composio.provider` instead."
-            )
         result = await self.aexecute_tool_for_target(
             user_id=user_id,
             session=session,

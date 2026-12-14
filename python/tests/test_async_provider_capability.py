@@ -145,9 +145,7 @@ def test_original_provider_points_to_the_async_clients_copy(shared_with_sync_cli
 
 
 @pytest.mark.parametrize("name", ["anthropic", "openai_responses"])
-def test_session_call_on_the_original_provider_fails_instead_of_losing_arguments(
-    name,
-):
+def test_calls_on_a_replaced_provider_fail_instead_of_losing_arguments(name):
     """The copy AsyncComposio binds records how to restore each wrapped call."""
     tool = Mock(slug="X", description="x")
     if name == "anthropic":
@@ -196,18 +194,36 @@ def test_session_call_on_the_original_provider_fails_instead_of_losing_arguments
 
     async def exercise():
         provider = provider_type()
-        async with AsyncComposio(
-            api_key="unused", provider=provider, allow_tracking=False
-        ) as composio:
-            call = wrap_and_call(composio.provider)
-            with pytest.raises(RuntimeError, match="`composio.provider`"):
-                await provider.aexecute_tool_call(session=AsyncMock(), tool_call=call)
-            assert await executed_arguments(composio.provider, call) == expected
+        async with (
+            AsyncComposio(
+                api_key="unused", provider=provider, allow_tracking=False
+            ) as first,
+            # Reusing a client's provider gives the second client another copy.
+            AsyncComposio(
+                api_key="unused", provider=first.provider, allow_tracking=False
+            ) as second,
+        ):
+            call = wrap_and_call(second.provider)
+            replaced_providers: tuple[Any, ...] = (provider, first.provider)
+            for replaced in replaced_providers:
+                # Setting the executor by hand does not hide the missing mapping.
+                replaced.aexecute_tool = AsyncMock()
+                with pytest.raises(RuntimeError, match="`composio.provider`"):
+                    await replaced.aexecute_tool_call(
+                        session=AsyncMock(), tool_call=call
+                    )
+                with pytest.raises(RuntimeError, match="`composio.provider`"):
+                    replaced.execute_tool_call(session=Mock(), tool_call=call)
+            assert await executed_arguments(second.provider, call) == expected
 
-        # A provider that wrapped the tool itself still restores its arguments.
+            # The replaced provider still runs tools it wrapped itself.
+            call = wrap_and_call(provider)
+            assert await executed_arguments(provider, call) == expected
+
+        # A provider never passed to AsyncComposio keeps the old behavior.
         standalone = provider_type()
-        call = wrap_and_call(standalone)
-        assert await executed_arguments(standalone, call) == expected
+        call = wrap_and_call(provider_type())
+        assert await executed_arguments(standalone, call) != expected
 
     asyncio.run(exercise())
 

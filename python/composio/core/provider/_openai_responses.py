@@ -94,11 +94,17 @@ class OpenAIResponsesProvider(
             str, _StrictArguments | _LegacySelection | None
         ] = {}
 
+    # Set on an instance passed to AsyncComposio: the client's copy records
+    # the strict schemas of the tools it wraps, so this instance never sees them.
+    _replaced_by_async_copy = False
+
     def _for_async_client(self) -> "OpenAIResponsesProvider":
         bound = super()._for_async_client()
         bound._declaration_owner = object()
         bound._arguments_lock = threading.Lock()
         bound._legacy_arguments = {}
+        bound._replaced_by_async_copy = False
+        self._replaced_by_async_copy = True
         return bound
 
     def _remember_arguments(self, slug: str, binding: _StrictArguments | None) -> None:
@@ -142,7 +148,15 @@ class OpenAIResponsesProvider(
             return declaration._arguments
 
         with self._arguments_lock:
+            wrapped = slug in self._legacy_arguments
             binding = self._legacy_arguments.get(slug)
+        if self.strict and self._replaced_by_async_copy and not wrapped:
+            raise RuntimeError(
+                f"This OpenAIResponsesProvider was passed to AsyncComposio, which wraps tools "
+                f"with its own copy, and it did not wrap {slug!r} itself, so it "
+                "cannot remove strict-mode null placeholders. Call this method on "
+                "`composio.provider` instead."
+            )
         if binding is _LegacySelection.AMBIGUOUS:
             raise ValueError(
                 f"More than one schema was fetched for {slug!r}. "
@@ -400,19 +414,6 @@ class OpenAIResponsesProvider(
         """
         if tool_call is None:
             raise TypeError("tool_call is required")
-        # AsyncComposio wraps tools with its own copy of the provider, so the
-        # instance passed to it never records their strict schemas.
-        if self.strict and tools is None and "aexecute_tool" not in vars(self):
-            with self._arguments_lock:
-                wrapped = tool_call.name in self._legacy_arguments
-            if not wrapped:
-                raise RuntimeError(
-                    f"This OpenAIResponsesProvider did not wrap {tool_call.name!r} "
-                    "and is not connected to an AsyncComposio client, so it cannot "
-                    "remove strict-mode null placeholders. AsyncComposio binds its "
-                    "own copy of the provider you pass in, so call this method on "
-                    "`composio.provider` instead."
-                )
 
         slug, arguments = self._tool_call_arguments(tool_call, tools)
 
