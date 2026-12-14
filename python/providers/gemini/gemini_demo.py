@@ -26,10 +26,12 @@ chat = client.chats.create(
 response = chat.send_message("Can you star composiohq/composio repository on github")
 
 # Execute tool calls until the model responds with text
-while True:
+for _ in range(10):
     parts, executed = provider.handle_response(response, user_id="default", tools=tools)
     if not executed:
         break
     response = chat.send_message(parts)
+else:
+    raise RuntimeError("Tool call limit reached")
 
 print(response.text)

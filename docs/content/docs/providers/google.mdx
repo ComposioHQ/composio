@@ -90,13 +90,15 @@ async def main():
         )
 
         # Agentic loop: execute tool calls until the model responds with text
-        while True:
+        for _ in range(10):
             parts, executed = await provider.ahandle_response(
                 response, session=session, tools=tools
             )
             if not executed:
                 break
             response = await chat.send_message(parts)
+        else:
+            raise RuntimeError("Tool call limit reached")
 
         print(response.text)
 
@@ -127,13 +129,15 @@ response = chat.send_message(
 )
 
 # Agentic loop: execute tool calls until the model responds with text
-while True:
+for _ in range(10):
     parts, executed = provider.handle_response(
         response, session=session, tools=tools
     )
     if not executed:
         break
     response = chat.send_message(parts)
+else:
+    raise RuntimeError("Tool call limit reached")
 
 print(response.text)
 ```
