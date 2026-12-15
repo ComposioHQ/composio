@@ -819,7 +819,9 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
     async def update(
         self,
         *,
-        toolkits: t.Union[t.Optional[session_patch_params.Toolkits], "Omit"] = omit,
+        toolkits: t.Union[
+            t.List[str], session_patch_params.Toolkits, None, "Omit"
+        ] = omit,
         instant: t.Union[t.Literal[False], ToolRouterInstantConfig, "Omit"] = omit,
         tools: t.Union[
             t.Optional[t.Dict[str, session_patch_params.Tools]], "Omit"
@@ -855,7 +857,13 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         ] = omit,
         expected_config_version: t.Union[int, None, t.Literal[False]] = None,
     ) -> ToolRouterSessionConfig:
-        """Partially update the session configuration."""
+        """Partially update the session configuration.
+
+        A toolkit list replaces the session's allowlist. For example,
+        ``toolkits=["github"]`` means ``toolkits={"enable": ["github"]}``.
+        An empty list sends an empty allowlist. Pass ``None`` to remove the
+        toolkit filter or omit ``toolkits`` to keep it unchanged.
+        """
         request, precondition = _session_patch_request(
             self.session_id,
             toolkits=toolkits,

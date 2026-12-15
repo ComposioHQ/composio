@@ -1133,7 +1133,9 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     def update(
         self,
         *,
-        toolkits: t.Union[t.Optional[session_patch_params.Toolkits], "Omit"] = omit,
+        toolkits: t.Union[
+            t.List[str], session_patch_params.Toolkits, None, "Omit"
+        ] = omit,
         instant: t.Union[t.Literal[False], ToolRouterInstantConfig, "Omit"] = omit,
         tools: t.Union[
             t.Optional[t.Dict[str, session_patch_params.Tools]], "Omit"
@@ -1171,11 +1173,12 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     ) -> ToolRouterSessionConfig:
         """Partially update the session configuration.
 
-        Only the fields provided are changed; omitted fields are preserved.
-        For each policy block ``None`` removes the stored override (which can
-        increase access: ``toolkits=None`` restores the unrestricted default,
-        while ``toolkits={"enable": []}`` denies every app toolkit and is sent
-        as-is). Supplied ``tools``, ``auth_configs`` and ``connected_accounts``
+        Omitted fields stay unchanged. A toolkit list replaces the session's
+        allowlist. For example, ``toolkits=["github"]`` means
+        ``toolkits={"enable": ["github"]}``. An empty list sends
+        ``{"enable": []}``. Passing ``None`` removes a stored policy override,
+        so ``toolkits=None`` removes the toolkit filter and can increase access.
+        Supplied ``tools``, ``auth_configs`` and ``connected_accounts``
         maps replace the stored map entirely. Inside ``manage_connections``,
         ``callback_url=None`` removes only the stored callback URL.
         Experimental ``instant`` accepts ``False`` to disable billed
@@ -1457,6 +1460,7 @@ def _toolkit_connections(result: SessionToolkitsResponse) -> ToolkitConnectionsD
 def _session_patch_request(
     session_id: str,
     *,
+    toolkits: t.Union[t.List[str], session_patch_params.Toolkits, None, "Omit"],
     sandbox: t.Any,
     workbench: t.Any,
     instant: t.Any,
@@ -1508,6 +1512,7 @@ def _session_patch_request(
     return {
         "session_id": session_id,
         **fields,
+        "toolkits": {"enable": toolkits} if isinstance(toolkits, list) else toolkits,
         "instant": instant,
         "hooks": hooks,
         "experimental": experimental,
