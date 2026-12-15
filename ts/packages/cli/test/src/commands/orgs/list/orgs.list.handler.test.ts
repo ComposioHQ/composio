@@ -78,6 +78,7 @@ const orgsListTest = (fixture: OrgsListFixture = {}) => {
           testUserId: Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
         logout: Effect.void,
         login: () => Effect.void,

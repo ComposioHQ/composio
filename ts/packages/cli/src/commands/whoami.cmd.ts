@@ -78,12 +78,18 @@ export const whoamiCmd = Command.make('whoami', {}).pipe(
               });
               const accountType =
                 isStoredAgentKey || email?.endsWith('@agent.composio.ai') ? 'agent' : 'human';
+              // Where the org comes from: `COMPOSIO_ORG_ID` wins over the stored org.
+              const orgSource = Option.isSome(ctx.orgOverride)
+                ? 'env'
+                : Option.isSome(ctx.data.orgId)
+                  ? 'stored'
+                  : null;
 
               yield* ui.note(
                 [
                   `Type: ${accountType}`,
                   `Email: ${email ?? 'unknown'}`,
-                  `Current Org: ${orgName ?? 'unknown'}`,
+                  `Current Org: ${orgName ?? 'unknown'}${orgSource === 'env' ? ' (from COMPOSIO_ORG_ID)' : ''}`,
                   `Enhanced Controls: ${enhancedControls?.remoteEnabled ? 'on' : 'off'}`,
                 ].join('\n'),
                 'Global User Context'
@@ -99,6 +105,7 @@ export const whoamiCmd = Command.make('whoami', {}).pipe(
                   account_type: accountType,
                   email: email ?? null,
                   current_org_name: orgName ?? null,
+                  current_org_source: orgSource,
                   enhanced_controls_enabled: enhancedControls?.remoteEnabled ?? null,
                 })
               );

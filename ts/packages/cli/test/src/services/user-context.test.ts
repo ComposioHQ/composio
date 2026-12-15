@@ -108,6 +108,7 @@ describe('ComposioUserContext', () => {
 
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), false);
+          deepStrictEqual(ctx.orgOverride, Option.none());
         }).pipe(Effect.provide(ComposioUserContextTest));
       });
     });
@@ -288,6 +289,10 @@ describe('ComposioUserContext', () => {
           const ctx = yield* ComposioUserContext;
 
           deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
+          deepStrictEqual(
+            ctx.orgOverride,
+            Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_stored') })
+          );
 
           yield* ctx.update({ testUserId: Option.some('user_1') });
           assertEquals(storedOrgId(), 'org_stored');
@@ -295,6 +300,10 @@ describe('ComposioUserContext', () => {
           yield* ctx.login('api_key', 'org_login');
           assertEquals(storedOrgId(), 'org_login');
           deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
+          deepStrictEqual(
+            ctx.orgOverride,
+            Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_login') })
+          );
         }).pipe(Effect.provide(ComposioUserContextTest));
       });
     });

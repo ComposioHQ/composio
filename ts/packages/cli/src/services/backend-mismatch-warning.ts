@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Option } from 'effect';
 import { formatBackendMismatch } from 'src/config/backend';
+import { printWarning } from 'src/effects/print-warning';
 import type { InvocationHookShape } from './invocation-hook';
 import { TerminalUI } from './terminal-ui';
 import { ComposioUserContext } from './user-context';
@@ -24,22 +25,13 @@ export class BackendMismatchWarning extends Context.Service<
       const ctx = yield* ComposioUserContext;
       const ui = yield* TerminalUI;
 
-      const warn = (message: string) =>
-        Effect.gen(function* () {
-          if ((yield* ui.capabilities).canDecorate) {
-            yield* ui.log.warn(message);
-          } else {
-            yield* ui.error(`Warning: ${message}`);
-          }
-        });
-
       return BackendMismatchWarning.of({
         // `backendMismatch` is read per run: it reflects the environment and stored login now.
         run: () =>
           Effect.suspend(() =>
             Option.match(ctx.backendMismatch, {
               onNone: () => Effect.void,
-              onSome: mismatch => warn(formatBackendMismatch(mismatch)),
+              onSome: mismatch => printWarning(ui, formatBackendMismatch(mismatch)),
             })
           ),
       });

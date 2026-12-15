@@ -265,6 +265,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
           testUserId: fixture.globalTestUserId ?? Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => true,
         logout: Effect.void,
         login: () => Effect.void,

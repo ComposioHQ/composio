@@ -40,6 +40,7 @@ import {
   PendingLoginSession,
   type PendingLogin,
 } from 'src/services/pending-login-session';
+import { printWarning } from 'src/effects/print-warning';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { InvalidOrganizationError, LoginSessionRequestError } from './login.errors';
@@ -55,6 +56,7 @@ import {
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
+  orgOverriddenByEnvMessage,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
@@ -530,6 +532,27 @@ const selectLoginFlow = (params: LoginParams) => {
   );
 };
 
+/**
+ * Warns when `COMPOSIO_ORG_ID` names another org than the stored one: the login stored an org
+ * that commands do not act in while the variable is set.
+ */
+const warnOrgOverriddenByEnv = (ui: TerminalUI) =>
+  Effect.gen(function* () {
+    const ctx = yield* ComposioUserContext;
+    const conflict = Option.flatMap(ctx.orgOverride, ({ orgId, storedOrgId }) =>
+      pipe(
+        storedOrgId,
+        Option.filter(stored => stored !== orgId),
+        Option.map(stored => ({ orgId, storedOrgId: stored }))
+      )
+    );
+
+    yield* Option.match(conflict, {
+      onNone: () => Effect.void,
+      onSome: params => printWarning(ui, orgOverriddenByEnvMessage(params)),
+    });
+  });
+
 /** `composio login`: validates the flag combination, then runs the flow it selects. */
 export const runLogin = (params: LoginParams) =>
   Effect.gen(function* () {
@@ -547,4 +570,5 @@ export const runLogin = (params: LoginParams) =>
       Direct: ({ userApiKey }) => handleDirectLogin({ ...params, userApiKey }),
       Browser: () => handleBrowserLogin(params),
     });
+    yield* warnOrgOverriddenByEnv(ui);
   });

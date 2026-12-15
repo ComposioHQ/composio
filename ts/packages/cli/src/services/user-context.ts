@@ -169,6 +169,8 @@ export class ComposioUserContext extends Context.Service<
     readonly data: UserDataWithDefaults;
     /** Set when an env var sends the stored login's key to a backend other than its issuer. */
     readonly backendMismatch: Option.Option<BackendMismatch>;
+    /** Set while `COMPOSIO_ORG_ID` selects the org, whatever org is stored. */
+    readonly orgOverride: Option.Option<OrgOverride>;
     isLoggedIn: () => boolean;
     logout: Effect.Effect<void, Schema.SchemaError | PlatformError.PlatformError, never>;
     /**
@@ -189,6 +191,12 @@ export class ComposioUserContext extends Context.Service<
     ) => Effect.Effect<void, Schema.SchemaError | PlatformError.PlatformError, never>;
   }
 >()('ComposioUserData') {}
+
+/** `COMPOSIO_ORG_ID`, which commands act in, and the org `login` or `update` stored. */
+export interface OrgOverride {
+  readonly orgId: string;
+  readonly storedOrgId: Option.Option<string>;
+}
 
 export interface LoginOptions {
   /** Which backend issued the key; `'resolved'` when absent. */
@@ -404,6 +412,9 @@ export const rawComposioUserContextLive = Layer.effect(
       },
       get backendMismatch() {
         return backendMismatch(envBackend, storedLogin());
+      },
+      get orgOverride() {
+        return Option.map(envOrgId, orgId => ({ orgId, storedOrgId: userData.orgId }));
       },
       isLoggedIn,
       update,
