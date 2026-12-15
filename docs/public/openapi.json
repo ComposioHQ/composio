@@ -3328,7 +3328,7 @@
     "/api/v3.1/session_configs": {
       "get": {
         "summary": "List Session configs",
-        "description": "List Session configs in your project, newest updated first. Returns active configs by default; set archived=true to list archived configs, or include_archived=true for both. Set include_summary=true for each config's description and access summary. Retrieve a config by ID for its full toolkit, tool, and tag policy. Experimental. Create and manage configs in Dashboard.",
+        "description": "List Session configs in your project, newest updated first. Returns active configs by default; set archived=true to list archived configs, or include_archived=true for both. Set include_summary=true for each config's description and access summary. Retrieve a config by ID for its full toolkit, tool, and tag policy. Experimental.",
         "tags": [
           "Tool Router"
         ],
@@ -3560,12 +3560,795 @@
           }
         },
         "x-api-version": "3.1"
+      },
+      "post": {
+        "summary": "Create a Session config",
+        "description": "Create a Session config in your project. Experimental.",
+        "tags": [
+          "Tool Router"
+        ],
+        "operationId": "postSessionConfigs",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Project-unique display name for the Session config."
+                  },
+                  "description": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 240,
+                    "description": "Optional description of when this config should be used."
+                  },
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "toolkits": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "enable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Only these specific toolkits will be enabled",
+                                "example": [
+                                  "gmail",
+                                  "slack",
+                                  "github"
+                                ]
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "enable"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Enable only specific toolkits (allowlist)"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "disable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "These specific toolkits will be disabled",
+                                "example": [
+                                  "gmail",
+                                  "slack"
+                                ]
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "disable"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Disable specific toolkits (denylist)"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "require_approval"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "Toolkit configuration - specify either enable toolkits (allowlist) or disable toolkits (denylist). Mutually exclusive. Experimentally, it can also list toolkits whose tools need approval, with or without a filter."
+                      },
+                      "tools": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Only these specific tools will be available for this toolkit",
+                                  "example": [
+                                    "GMAIL_SEND_EMAIL",
+                                    "GMAIL_FETCH_EMAILS"
+                                  ]
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "enable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "disable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "These specific tools will be disabled for this toolkit",
+                                  "example": [
+                                    "SLACK_ADD_EMOJI"
+                                  ]
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "disable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "tags": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "readOnlyHint",
+                                          "createHint",
+                                          "updateHint",
+                                          "destructiveHint",
+                                          "idempotentHint",
+                                          "openWorldHint"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "enable": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          }
+                                        },
+                                        "disable": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          }
+                                        },
+                                        "require_approval": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          },
+                                          "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                          "x-experimental": true,
+                                          "example": [
+                                            "destructiveHint"
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  ],
+                                  "description": "Tags for this toolkit. Any `tags` object here fully replaces the session-wide `tags` for this toolkit, including one that only sets `require_approval`. Array format is treated as an enabled list."
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "tags"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "require_approval"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "description": "Tool-level configuration per toolkit: an exact list of enabled tools or a tag filter, and experimentally the tools or tags that need approval."
+                      },
+                      "tags": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "readOnlyHint",
+                                "createHint",
+                                "updateHint",
+                                "destructiveHint",
+                                "idempotentHint",
+                                "openWorldHint"
+                              ]
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "enable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                }
+                              },
+                              "disable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                }
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "destructiveHint"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "Session-wide tags for filtering tools. Array format is treated as an enabled list. Object format supports `enable` (a tool must have at least one) and `disable` (a tool must have none), and experimentally the tags whose tools need approval. If a toolkit sets `tools.<toolkit>.tags`, its tools use that object instead of this one."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Toolkits, tools, and tags the Session config allows.",
+                    "x-experimental": true
+                  }
+                },
+                "required": [
+                  "name",
+                  "config"
+                ],
+                "additionalProperties": false,
+                "x-experimental": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Session config created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "sessionConfigId",
+                      "description": "Stable public identifier of the Session config."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Project-unique display name."
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Optional description of when the config should be used."
+                    },
+                    "archived": {
+                      "type": "boolean",
+                      "description": "Whether the config is archived."
+                    },
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "toolkits": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "enable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "disable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "disable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "require_approval"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "tools": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "enable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "enable"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "disable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "disable"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "tags": {
+                                    "type": "object",
+                                    "properties": {
+                                      "enable": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        }
+                                      },
+                                      "disable": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        }
+                                      },
+                                      "require_approval": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        },
+                                        "description": "Tags whose tools need the user's approval before they run."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "tags"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "require_approval"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "tags": {
+                          "type": "object",
+                          "properties": {
+                            "enable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              }
+                            },
+                            "disable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              }
+                            },
+                            "require_approval": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              },
+                              "description": "Tags whose tools need the user's approval before they run."
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Stored Session access policy using the same enable/disable wire shape accepted on create and update, with any require_approval lists."
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Creation time in ISO 8601."
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Last update time in ISO 8601."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "archived",
+                    "config",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "x-experimental": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. The API key lacks Session management write access, or belongs to a viewer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project or toolkit not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "Catalog request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A Session config with this name already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
       }
     },
     "/api/v3.1/session_configs/{session_config_id}": {
       "get": {
         "summary": "Retrieve a Session config",
-        "description": "Retrieve a saved access policy in your project. config.toolkits.enable selects toolkit slugs; config.toolkits.disable excludes them; an omitted config.toolkits allows all toolkits. Tool and tag rules further restrict access. This returns the saved policy, not an expanded catalog or an existing Session snapshot. Archived configs remain readable but cannot create new Sessions. Experimental. Create and manage configs in Dashboard.",
+        "description": "Retrieve a saved access policy in your project. config.toolkits.enable selects toolkit slugs; config.toolkits.disable excludes them; an omitted config.toolkits allows all toolkits. Tool and tag rules further restrict access. This returns the saved policy, not an expanded catalog or an existing Session snapshot. Archived configs remain readable but cannot create new Sessions. Experimental.",
         "tags": [
           "Tool Router"
         ],
@@ -3923,6 +4706,807 @@
           },
           "404": {
             "description": "Session config not found in this project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      },
+      "patch": {
+        "summary": "Update a Session config",
+        "description": "Update a Session config. Experimental.",
+        "tags": [
+          "Tool Router"
+        ],
+        "operationId": "patchSessionConfigsBySessionConfigId",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "sessionConfigId",
+              "description": "The Session config ID returned by the list endpoint or Dashboard.",
+              "example": "sc_123456789012"
+            },
+            "required": true,
+            "name": "session_config_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "New project-unique display name."
+                  },
+                  "description": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 240,
+                    "description": "New description, or null to clear it."
+                  },
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "toolkits": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "enable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Only these specific toolkits will be enabled",
+                                "example": [
+                                  "gmail",
+                                  "slack",
+                                  "github"
+                                ]
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "enable"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Enable only specific toolkits (allowlist)"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "disable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "These specific toolkits will be disabled",
+                                "example": [
+                                  "gmail",
+                                  "slack"
+                                ]
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "disable"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Disable specific toolkits (denylist)"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "github"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "require_approval"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "nullable": true,
+                            "type": "object"
+                          }
+                        ],
+                        "description": "Toolkit configuration - specify either enable toolkits (allowlist) or disable toolkits (denylist). Mutually exclusive. Experimentally, it can also list toolkits whose tools need approval, with or without a filter."
+                      },
+                      "tools": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Only these specific tools will be available for this toolkit",
+                                  "example": [
+                                    "GMAIL_SEND_EMAIL",
+                                    "GMAIL_FETCH_EMAILS"
+                                  ]
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "enable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "disable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "These specific tools will be disabled for this toolkit",
+                                  "example": [
+                                    "SLACK_ADD_EMOJI"
+                                  ]
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "disable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "tags": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "readOnlyHint",
+                                          "createHint",
+                                          "updateHint",
+                                          "destructiveHint",
+                                          "idempotentHint",
+                                          "openWorldHint"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "enable": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          }
+                                        },
+                                        "disable": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          }
+                                        },
+                                        "require_approval": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "readOnlyHint",
+                                              "createHint",
+                                              "updateHint",
+                                              "destructiveHint",
+                                              "idempotentHint",
+                                              "openWorldHint"
+                                            ]
+                                          },
+                                          "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                          "x-experimental": true,
+                                          "example": [
+                                            "destructiveHint"
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  ],
+                                  "description": "Tags for this toolkit. Any `tags` object here fully replaces the session-wide `tags` for this toolkit, including one that only sets `require_approval`. Array format is treated as an enabled list."
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "tags"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Tool calls matched here pause until the user approves them. Setting this toolkit's own list, even an empty one, replaces the session-wide `tags.require_approval` for its tools.",
+                                  "x-experimental": true,
+                                  "example": [
+                                    "GITHUB_DELETE_A_REPOSITORY"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "require_approval"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "description": "Tool-level configuration per toolkit: an exact list of enabled tools or a tag filter, and experimentally the tools or tags that need approval."
+                      },
+                      "tags": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "readOnlyHint",
+                                "createHint",
+                                "updateHint",
+                                "destructiveHint",
+                                "idempotentHint",
+                                "openWorldHint"
+                              ]
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "enable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                }
+                              },
+                              "disable": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                }
+                              },
+                              "require_approval": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "readOnlyHint",
+                                    "createHint",
+                                    "updateHint",
+                                    "destructiveHint",
+                                    "idempotentHint",
+                                    "openWorldHint"
+                                  ]
+                                },
+                                "minItems": 1,
+                                "description": "Tool calls matched here pause until the user approves them. A tool needs approval if its toolkit, the tool itself or any of its tags is listed. A toolkit's own lists in `tools` replace the session-wide tag list for that toolkit.",
+                                "x-experimental": true,
+                                "example": [
+                                  "destructiveHint"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "nullable": true,
+                            "type": "object"
+                          }
+                        ],
+                        "description": "Session-wide tags for filtering tools. Array format is treated as an enabled list. Object format supports `enable` (a tool must have at least one) and `disable` (a tool must have none), and experimentally the tags whose tools need approval. If a toolkit sets `tools.<toolkit>.tags`, its tools use that object instead of this one."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Toolkits, tools, and tags to change. A field left out is kept, and null removes it.",
+                    "x-experimental": true
+                  }
+                },
+                "additionalProperties": false,
+                "x-experimental": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session config updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "sessionConfigId",
+                      "description": "Stable public identifier of the Session config."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Project-unique display name."
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Optional description of when the config should be used."
+                    },
+                    "archived": {
+                      "type": "boolean",
+                      "description": "Whether the config is archived."
+                    },
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "toolkits": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "enable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "disable": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "disable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "require_approval": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "What in this entry needs the user's approval before it runs."
+                                }
+                              },
+                              "required": [
+                                "require_approval"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "tools": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "enable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "enable"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "disable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "disable"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "tags": {
+                                    "type": "object",
+                                    "properties": {
+                                      "enable": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        }
+                                      },
+                                      "disable": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        }
+                                      },
+                                      "require_approval": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "readOnlyHint",
+                                            "createHint",
+                                            "updateHint",
+                                            "destructiveHint",
+                                            "idempotentHint",
+                                            "openWorldHint"
+                                          ]
+                                        },
+                                        "description": "Tags whose tools need the user's approval before they run."
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "tags"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "require_approval": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What in this entry needs the user's approval before it runs."
+                                  }
+                                },
+                                "required": [
+                                  "require_approval"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "tags": {
+                          "type": "object",
+                          "properties": {
+                            "enable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              }
+                            },
+                            "disable": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              }
+                            },
+                            "require_approval": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "readOnlyHint",
+                                  "createHint",
+                                  "updateHint",
+                                  "destructiveHint",
+                                  "idempotentHint",
+                                  "openWorldHint"
+                                ]
+                              },
+                              "description": "Tags whose tools need the user's approval before they run."
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Stored Session access policy using the same enable/disable wire shape accepted on create and update, with any require_approval lists."
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Creation time in ISO 8601."
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Last update time in ISO 8601."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "archived",
+                    "config",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "x-experimental": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body or Session config ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. The API key lacks Session management write access, or belongs to a viewer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session config not found in this project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "Catalog request timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A Session config with this name already exists, or another update changed the config at the same time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10617,7 +12201,7 @@
                       "session_config_id": {
                         "type": "string",
                         "format": "sessionConfigId",
-                        "description": "Experimental reusable Session config to resolve for this new Session. Mutually exclusive with inline toolkit and tool access fields; authentication and runtime fields remain per Session.",
+                        "description": "Session config to use for this new Session.",
                         "x-experimental": true
                       }
                     },
@@ -13432,7 +15016,7 @@
       },
       "patch": {
         "summary": "Patch a tool router session config (v3.1)",
-        "description": "Partially updates an existing tool router session. Inline fields update only the supplied settings. Send null for any nullable setting to remove its override and restore its default. Alternatively, experimental.session_config_id applies the latest active saved config from this project, replacing toolkit, tool, and tag access while preserving other settings. Later saved-config edits do not sync automatically. Uses optimistic concurrency control and retains the previous policy in config history.",
+        "description": "Partially updates an existing tool router session. Inline fields update only the supplied settings. Send null for any nullable setting to remove its override and restore its default. experimental.session_config_id applies a Session config from this project, or detaches the Session from its config when null. Uses optimistic concurrency control and retains the previous policy in config history.",
         "tags": [
           "Tool Router"
         ],
@@ -14493,8 +16077,9 @@
                       },
                       "session_config_id": {
                         "type": "string",
+                        "nullable": true,
                         "format": "sessionConfigId",
-                        "description": "Apply the latest active Session config from this project to this Session. Replaces toolkit, tool, and tag access; preserves other settings. Cannot be combined with inline toolkits, tools, or tags. Later config edits do not update this Session automatically.",
+                        "description": "Session config to apply to this Session, or null to detach it.",
                         "x-experimental": true
                       }
                     },
@@ -19941,22 +21526,29 @@
                             "seen_connect_announcement": {
                               "type": "boolean",
                               "description": "True once the user has dismissed the Composio For You announcement modal in the developer dashboard."
+                            },
+                            "onboarding_source": {
+                              "type": "string",
+                              "description": "What the user answered to \"How did you find Composio?\" during onboarding."
+                            },
+                            "onboarding_source_submitted_at": {
+                              "type": "string",
+                              "description": "When `onboarding_source` was saved, as an ISO 8601 timestamp."
+                            },
+                            "source": {
+                              "type": "string",
+                              "description": "Channel that provisioned the user, set when the user is created (e.g. `stripe_projects`)."
+                            },
+                            "restoredFromMarketplaceInstall": {
+                              "type": "boolean",
+                              "description": "True when the user row was recreated while resuming a marketplace OAuth install."
+                            },
+                            "restoredAuthSource": {
+                              "type": "string",
+                              "description": "Auth source of the session that recreated the user during a marketplace install resume."
                             }
                           },
-                          "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "number"
-                              }
-                            ]
-                          },
-                          "description": "User metadata (JSONB). Typed keys are shown; additional keys pass through unchanged."
+                          "description": "User metadata (JSONB). Only the typed keys are returned."
                         }
                       },
                       "required": [
