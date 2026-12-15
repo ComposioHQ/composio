@@ -594,7 +594,7 @@ When an agent calls tools through `session.tools()`, `COMPOSIO_MULTI_EXECUTE_TOO
 
 A limit hit at the provider instead comes back from `session.execute()` with `result_type: "failed"` (`resultType: "failed"` in TypeScript) and the provider's error in `error`.
 
-To avoid the shared limits, connect your own account or API key for the toolkit. Calls on your own connection use your own provider quota, not the shared Instant account. You can also upgrade your plan for higher limits. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) for the full response, headers and recovery steps.
+To avoid the shared limits, connect the toolkit with your own credentials, such as your own API key or a [custom auth config](/docs/authentication/custom-app-vs-managed-app#create-a-custom-auth-config) with your own OAuth app. Those calls use your own provider quota, not Composio's shared credentials. You can also upgrade your plan for higher limits. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) for the full response, headers and recovery steps.
 
 ## Balance, usage, and troubleshooting
 
