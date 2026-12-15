@@ -50,18 +50,17 @@ class LlamaIndexProvider(
             schema_params, skip_default=self.skip_default
         )
 
-        def function(**kwargs: t.Any) -> t.Dict:
-            """Wrapper function for composio action."""
-            kwargs = validate_and_serialize_tool_arguments(
+        def arguments_for(kwargs: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
+            arguments = validate_and_serialize_tool_arguments(
                 args_schema, normalize_tool_arguments(kwargs)
             )
-            kwargs = reinstate_reserved_python_keywords(
-                request=kwargs, keywords=keywords
+            return reinstate_reserved_python_keywords(
+                request=arguments, keywords=keywords
             )
-            # Normalize defensively so a stringified payload is coerced to a dict (issue #2406).
-            return execute_tool(
-                slug=tool.slug, arguments=normalize_tool_arguments(kwargs)
-            )
+
+        def function(**kwargs: t.Any) -> t.Dict:
+            """Wrapper function for composio action."""
+            return execute_tool(slug=tool.slug, arguments=arguments_for(kwargs))
 
         action_func = types.FunctionType(
             function.__code__,
@@ -80,12 +79,7 @@ class LlamaIndexProvider(
 
         async def async_action(**kwargs: t.Any) -> t.Dict:
             assert async_execute is not None
-            arguments = reinstate_reserved_python_keywords(
-                request=kwargs, keywords=keywords
-            )
-            return await async_execute(
-                execute_tool, tool.slug, normalize_tool_arguments(arguments)
-            )
+            return await async_execute(execute_tool, tool.slug, arguments_for(kwargs))
 
         return FunctionTool.from_defaults(
             action_func,
