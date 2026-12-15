@@ -103,7 +103,16 @@ A managed app rate limit response does not include the other `X-RateLimit-*` hea
 
 ### Tell it apart from a provider limit
 
-A provider can still refuse a call that Composio let through. Composio refuses a managed app rate limit before calling the provider, with HTTP `429`, error code `7800`, and a `Retry-After` header. A provider limit comes back inside a successful Composio response, and its shape depends on how you made the call:
+A provider can still refuse a call that Composio let through. That looks different:
+
+| | Managed app rate limit | Provider rate limit |
+|---|---|---|
+| Who refused | Composio, before calling the provider | The provider |
+| HTTP status from Composio | `429` | A successful response |
+| Where the error is | `error.code` `7800`, `ManagedAppRateLimit_Exceeded` | Inside the result. Its shape depends on how you made the call |
+| When to retry | `Retry-After` header | The provider's retry hint, if any, inside the error |
+
+A provider limit looks like this for each way of calling:
 
 | How you call | What a provider limit looks like |
 |---|---|
@@ -111,7 +120,7 @@ A provider can still refuse a call that Composio let through. Composio refuses a
 | `session.proxyExecute()` | `result_type: "completed"`, with the provider's `status`, such as `429`, and its `headers` |
 | `composio.tools.execute()` | `successful: false`, with the provider's error and status code in the result |
 
-For a proxy request, check the returned `status` and the provider's headers. For a provider limit, follow the provider's retry hint, if it gives one, instead of `Retry-After`.
+For a proxy request, check the returned `status` and the provider's headers.
 
 ### Recover from a managed app rate limit
 
