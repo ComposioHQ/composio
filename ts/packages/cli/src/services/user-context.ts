@@ -121,7 +121,7 @@ const readStoredLogin = (fs: FileSystem.FileSystem, jsonUserConfigPath: string) 
       data: data satisfies UserData,
       stored: storedOf({
         record,
-        legacyWrite: !Object.hasOwn(encoded, 'api_key') && Option.isSome(data.baseURL),
+        legacyWrite: !Object.hasOwn(encoded, 'api_key'),
         fileKeyId,
       }),
     };

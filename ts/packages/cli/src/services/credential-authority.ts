@@ -22,9 +22,10 @@ export type KeyId = string;
 
 /** Where `user_data.json` says its login keeps the key. */
 export type Authority =
-  | { readonly store: 'none'; readonly legacyWrite?: boolean }
+  | { readonly store: 'none' }
+  | { readonly store: 'ambiguous' }
   | { readonly store: 'file'; readonly keyId: KeyId }
-  | { readonly store: 'keyring'; readonly keyId: KeyId; readonly legacyWrite?: boolean }
+  | { readonly store: 'keyring'; readonly keyId: KeyId }
   /** Written by a release that recorded nothing: the file's key, else whatever the slot holds. */
   | { readonly store: 'unrecorded' };
 
@@ -63,7 +64,7 @@ export const LOGGED_OUT: Stored = { authority: { store: 'none' }, obsolete: [] }
 /**
  * The authority `user_data.json` records. A key in the file always wins: an earlier release
  * stored it there when the keyring was unavailable, after the slot's key was written. A record
- * an earlier release's login made stale (it keeps unknown fields) reads as unrecorded.
+ * preserved by a legacy rewrite cannot prove ownership even if the original key returns.
  */
 export const storedOf = (file: {
   readonly record: Option.Option<CredentialRecord>;
@@ -78,13 +79,17 @@ export const storedOf = (file: {
     return { authority: { store: 'file', keyId: file.fileKeyId.value }, obsolete };
   }
 
-  if (recorded?.store === 'none') {
-    return { authority: { store: 'none', legacyWrite: file.legacyWrite }, obsolete };
+  // A legacy login and a stale org update can produce identical JSON. Discard the
+  // previous binding before any read, rejected logout or metadata update can use it.
+  if (recorded && file.legacyWrite) {
+    return { authority: { store: 'ambiguous' }, obsolete };
   }
+
+  if (recorded?.store === 'none') return { authority: { store: 'none' }, obsolete };
 
   if (recorded?.store === 'keyring' && recorded.key_id !== undefined) {
     return {
-      authority: { store: 'keyring', keyId: recorded.key_id, legacyWrite: file.legacyWrite },
+      authority: { store: 'keyring', keyId: recorded.key_id },
       obsolete,
     };
   }
@@ -96,35 +101,24 @@ export const recordOf = ({ authority, obsolete }: Stored): CredentialRecord | un
   if (authority.store === 'unrecorded') return undefined;
 
   return {
-    store: authority.store,
-    key_id: authority.store === 'none' ? undefined : authority.keyId,
+    store: authority.store === 'ambiguous' ? 'none' : authority.store,
+    key_id: 'keyId' in authority ? authority.keyId : undefined,
     obsolete_key_ids: obsolete.length > 0 ? obsolete : undefined,
   };
 };
 
 /** Whether deciding needs the keyring slot. */
 export const needsSlot = (stored: Stored) =>
-  stored.authority.store !== 'none' ||
-  stored.authority.legacyWrite === true ||
-  stored.obsolete.length > 0;
+  stored.authority.store !== 'none' || stored.obsolete.length > 0;
 
 /** The key a process loading `stored` uses, given the slot. */
 export const sessionOf = (stored: Stored, slot: Slot): Session => {
   const { authority } = stored;
 
   switch (authority.store) {
+    case 'ambiguous':
+      return { use: 'none', why: 'ambiguous' };
     case 'none':
-      // A legacy login and a stale org update can produce identical JSON. No
-      // unversioned password can prove which cache wrote it after logout.
-      if (
-        authority.legacyWrite &&
-        slot.state === 'found' &&
-        !slot.keyId.includes('.') &&
-        !stored.obsolete.includes(slot.keyId)
-      ) {
-        return { use: 'none', why: 'ambiguous' };
-      }
-
       return { use: 'none', why: 'logged-out' };
     case 'file':
       return { use: 'file', keyId: authority.keyId };
@@ -134,10 +128,6 @@ export const sessionOf = (stored: Stored, slot: Slot): Session => {
         // fingerprint alone. A known different generation must always win.
         if (slot.keyId === authority.keyId || authority.keyId.startsWith(`${slot.keyId}.`)) {
           return { use: 'keyring', keyId: authority.keyId };
-        }
-
-        if (authority.legacyWrite && !slot.keyId.includes('.')) {
-          return { use: 'none', why: 'ambiguous' };
         }
 
         return { use: 'none', why: 'superseded' };
@@ -156,6 +146,8 @@ const namedKey = (stored: Stored, slot: Slot): Option.Option<KeyId> => {
   const session = sessionOf(stored, slot);
 
   if (session.use !== 'none') return Option.some(session.keyId);
+
+  if (session.why === 'superseded') return Option.none();
 
   return stored.authority.store === 'keyring' ? Option.some(stored.authority.keyId) : Option.none();
 };
@@ -395,6 +387,8 @@ export const isSameLogin = (stored: Stored, loaded: Option.Option<KeyId>) => {
   const { authority } = stored;
 
   switch (authority.store) {
+    case 'ambiguous':
+      return false;
     case 'none':
       return Option.isNone(loaded);
     case 'file':

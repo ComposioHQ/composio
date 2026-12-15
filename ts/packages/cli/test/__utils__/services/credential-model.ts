@@ -197,7 +197,11 @@ export const applyEvent = (ctx: ModelContext, event: ModelEvent): ModelContext =
       };
     }
     case 'reject': {
-      if (process.gen === null || ctx.caches[cache].holder?.gen !== process.gen) {
+      const saved = ctx.caches[cache].holder;
+      const replaced =
+        saved?.where === 'slot' && ctx.online && ctx.slot !== null && ctx.slot !== saved.gen;
+
+      if (process.gen === null || saved?.gen !== process.gen || replaced) {
         return { ...ctx, expected: { op: 'reject', ok: true, cleared: false } };
       }
 

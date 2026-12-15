@@ -307,4 +307,33 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(world.keyringValue(), keyOf(1));
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('a stale rejection leaves a replacement legacy login untouched', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const stale = yield* world.open('A');
+
+      yield* stale.login(keyOf(1), orgOf(1));
+      yield* world.legacyLogin('A', keyOf(2), orgOf(2));
+      assertEquals(yield* stale.logout('rejected'), false);
+      assertEquals(world.keyringValue(), keyOf(2));
+      assertEquals(yield* Effect.isSuccess(stale.update({ orgId: Option.some(orgOf(3)) })), false);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('a returning key cannot inherit metadata from an ambiguous legacy rewrite', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      yield* world.legacyLogin('A', keyOf(2), orgOf(2));
+      assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
+      yield* world.open('B');
+      yield* world.legacyLogin('B', keyOf(1), orgOf(1));
+      const restored = yield* world.open('A');
+
+      assertEquals(Option.isNone(restored.data.apiKey), true);
+      assertEquals(Option.isNone(restored.data.orgId), true);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });
