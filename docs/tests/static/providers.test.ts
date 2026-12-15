@@ -28,7 +28,7 @@ test('provider Markdown exposes every current guide and the adapters sharing gui
     expect(markdown).toContain(`[${name}](/docs/providers/${guide})`);
   }
   expect(markdown).toContain('[Anthropic](/docs/providers/anthropic) (Python, TypeScript)');
-  for (const slug of ['pi', 'eve']) {
+  for (const slug of ['pi', 'eve', 'tanstack-ai']) {
     expect(markdown).toContain(`](/docs/providers/${slug}) (TypeScript; experimental)`);
   }
   expect(markdown).not.toMatch(/ProviderList|languages=|\/>/);
