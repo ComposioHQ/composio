@@ -3,7 +3,9 @@ import { clearApolloIdentityForAnalytics } from 'src/analytics/dispatch';
 import { APP_CONFIG } from 'src/config';
 import { withoutTrailingSlashes } from 'src/config/backend';
 import * as constants from 'src/constants';
-import { getCurrentLoggedInAgent } from 'src/services/agents';
+import { isAgentIdentityForApiKey, readStoredAgentIdentity } from 'src/services/agents';
+import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
+import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { NodeOs } from 'src/services/node-os';
 import { ComposioUserContext } from 'src/services/user-context';
 import { findApiError } from 'src/utils/api-error-extraction';
@@ -57,8 +59,20 @@ const loginServices = Effect.gen(function* () {
   });
 });
 
-const recovery = (rejected: boolean) =>
+// An org-scoped or relayed failure cannot establish whether the saved user key still works.
+export const checkUserApiKey = (userApiKey: string) =>
+  getSessionInfoByUserApiKey({ userApiKey }).pipe(
+    Effect.timeout('5 seconds'),
+    Effect.match({
+      onSuccess: () => 'valid',
+      onFailure: error => (isUnauthorized(error) ? 'rejected' : 'unknown'),
+    })
+  );
+
+const recovery = (reason: 'confirmed' | 'reported' | 'other') =>
   Effect.gen(function* () {
+    const rejected = reason !== 'other';
+
     const keep = (hint: string) => ({ loggedOut: false, hint });
 
     if (yield* keyFromEnv) {
@@ -70,36 +84,56 @@ const recovery = (rejected: boolean) =>
     }
 
     const context = yield* Effect.serviceOption(ComposioUserContext);
+    const key = Option.flatMap(context, ctx => ctx.data.apiKey);
 
-    if (Option.isNone(context) || Option.isNone(context.value.data.apiKey)) {
+    if (Option.isNone(context) || Option.isNone(key)) {
       return keep(rejected ? 'Run `composio login`, then retry.' : '');
     }
 
     const ctx = context.value;
-    // The invocation has already printed the issuer and the overriding variable.
 
+    // The invocation has already printed the issuer and the overriding variable.
     if (Option.isSome(ctx.backendMismatch)) return keep('');
 
     const prefix = loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL);
     const services = yield* loginServices;
-    const agent =
-      Option.isSome(services) &&
-      (yield* getCurrentLoggedInAgent.pipe(
-        Effect.provideService(ComposioUserContext, ctx),
-        Effect.provideService(FileSystem.FileSystem, services.value.fs),
-        Effect.provideService(Path.Path, services.value.path),
-        Effect.provideService(NodeOs, services.value.os),
-        Effect.match({ onSuccess: Option.isSome, onFailure: () => false })
-      ));
+    const stored = yield* Option.match(services, {
+      onNone: () => Effect.succeedNone,
+      onSome: ({ fs, path, os }) =>
+        readStoredAgentIdentity.pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(NodeOs, os),
+          Effect.orElseSucceed(() => Option.none())
+        ),
+    });
+    const agent = Option.exists(stored, identity => isAgentIdentityForApiKey(identity, key.value));
+    const humanLogin =
+      rejected && Option.isSome(stored) ? 'composio login --no-browser' : 'composio login';
     const command = agent
       ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
-      : `${prefix}composio login`;
+      : `${prefix}${humanLogin}`;
 
     if (!rejected) return keep(`If your login expired, log in again, then retry:\n> ${command}`);
 
     const hint = `Log in again, then retry:\n> ${command}`;
 
     if (agent) return keep(hint);
+
+    if (reason === 'reported') {
+      const client = yield* Effect.serviceOption(ComposioClientSingleton);
+      const unverified = 'Could not verify your saved login. It has been left unchanged.';
+
+      if (Option.isNone(client)) return keep(unverified);
+
+      const status = yield* checkUserApiKey(key.value).pipe(
+        Effect.provideService(ComposioClientSingleton, client.value)
+      );
+
+      if (status === 'valid') return keep('Your saved login is still valid.');
+
+      if (status === 'unknown') return keep(unverified);
+    }
 
     const loggedOut = yield* ctx.logout('rejected').pipe(Effect.orElseSucceed(() => false));
 
@@ -123,9 +157,9 @@ const recovery = (rejected: boolean) =>
     };
   });
 
-export const recoverRejectedUserApiKey = recovery(true);
+export const recoverRejectedUserApiKey = recovery('confirmed');
 
-export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<string>> =>
-  recovery(isUnauthorized(value) && isRejectedUserApiKey(value)).pipe(
+export const recoverUnauthorized = (value: unknown): Effect.Effect<Option.Option<string>> =>
+  recovery(isUnauthorized(value) && isRejectedUserApiKey(value) ? 'reported' : 'other').pipe(
     Effect.map(({ hint }) => Option.fromNullishOr(hint || undefined))
   );

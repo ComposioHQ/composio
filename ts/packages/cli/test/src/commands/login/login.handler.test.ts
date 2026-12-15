@@ -1200,6 +1200,18 @@ describe('handleDirectLogin', () => {
 });
 
 describe('handleBrowserLogin', () => {
+  it.effect('starts a human session for the headless recovery command with a saved agent', () => {
+    const { layer, createdSessions, logins } = loginHandlerTest();
+
+    return Effect.gen(function* () {
+      yield* writeStoredAgentIdentity(makeAgentIdentity());
+      yield* handleBrowserLogin(params({ noBrowser: true }));
+
+      expect(createdSessions).toEqual(['user']);
+      expect(logins).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect(
     '[Given] a revoked human login [Then] signs out and starts a fresh user session',
     () => {

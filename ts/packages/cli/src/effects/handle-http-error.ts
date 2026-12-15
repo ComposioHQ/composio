@@ -4,7 +4,7 @@ import type { ClientApiError } from 'src/services/composio-errors';
 import type { TerminalUI } from 'src/services/terminal-ui';
 import { reportFailure, type ReportedFailure } from 'src/effects/report-failure';
 import { describeDecodeError, isClientDecodeError } from 'src/utils/api-error-extraction';
-import { isUnauthorized, unauthorizedHint } from 'src/effects/rejected-user-api-key';
+import { isUnauthorized, recoverUnauthorized } from 'src/effects/rejected-user-api-key';
 import { isSafeToRetry, retryHint } from 'src/effects/retry-advice';
 
 export interface Suggestion {
@@ -44,7 +44,7 @@ const reportOf = (e: ClientApiError): Effect.Effect<ErrorReport> => {
 
     return isUnauthorized(e)
       ? Effect.map(
-          unauthorizedHint(e),
+          recoverUnauthorized(e),
           Option.match({
             onNone: () => statusReport,
             onSome: hint => ({ message: e.details?.message, hint }),

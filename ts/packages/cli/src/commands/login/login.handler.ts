@@ -41,6 +41,7 @@ import {
   type PendingLogin,
 } from 'src/services/pending-login-session';
 import {
+  checkUserApiKey,
   isUnauthorized,
   loginTargetPrefix,
   recoverRejectedUserApiKey,
@@ -474,13 +475,7 @@ export const handleBrowserLogin = (
       if (Option.isSome(ctx.backendMismatch)) return;
 
       // Check only the key. An org or project override can fail independently.
-      const status = yield* getSessionInfoByUserApiKey({ userApiKey: apiKey.value }).pipe(
-        Effect.timeout('5 seconds'),
-        Effect.match({
-          onSuccess: () => 'valid',
-          onFailure: error => (isUnauthorized(error) ? 'rejected' : 'unknown'),
-        })
-      );
+      const status = yield* checkUserApiKey(apiKey.value);
 
       if (status === 'unknown') return yield* printWarning(ui, UNVERIFIED_LOGIN_MESSAGE);
 
@@ -502,12 +497,13 @@ export const handleBrowserLogin = (
       }
     }
 
-    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait, apiKey);
+    const replacingLogin = Option.isSome(apiKey) && !ctx.isLoggedIn();
+    const storedAgent = yield* reusableStoredAgent(
+      params.noBrowser || params.noWait || replacingLogin,
+      apiKey
+    );
     // A new process cannot infer the issuer from a login we just cleared.
-    const pollPrefix =
-      Option.isSome(apiKey) && !ctx.isLoggedIn()
-        ? loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL)
-        : '';
+    const pollPrefix = replacingLogin ? loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL) : '';
 
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),

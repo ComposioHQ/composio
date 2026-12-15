@@ -4,7 +4,7 @@ import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path } from 'effect';
 import * as tempy from 'tempy';
-import { recoverRejectedUserApiKey, unauthorizedHint } from 'src/effects/rejected-user-api-key';
+import { recoverRejectedUserApiKey, recoverUnauthorized } from 'src/effects/rejected-user-api-key';
 import { NodeOs } from 'src/services/node-os';
 import { ComposioUserContext } from 'src/services/user-context';
 
@@ -157,17 +157,15 @@ const unauthorized = (slug: string) =>
     body: undefined,
   });
 
-describe('unauthorizedHint', () => {
-  it.effect('[Given] the backend rejected the user API key [Then] it says to log in again', () =>
+describe('recoverUnauthorized', () => {
+  it.effect('keeps the saved login when the rejection cannot be confirmed', () =>
     Effect.gen(function* () {
-      const hint = yield* unauthorizedHint(unauthorized('UserApiKey_Unauthorized')).pipe(
+      const hint = yield* recoverUnauthorized(unauthorized('UserApiKey_Unauthorized')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web))
       );
 
       expect(hint).toEqual(
-        Option.some(
-          'Your saved login is no longer valid. You have been logged out.\nLog in again, then retry:\n> composio login'
-        )
+        Option.some('Could not verify your saved login. It has been left unchanged.')
       );
     })
   );
@@ -195,7 +193,7 @@ describe('unauthorizedHint', () => {
     { name: 'no user API key', env: {}, apiKey: Option.none(), hint: Option.none() },
   ])('[Given] another 401 and $name [Then] the login is only the likely cause', c =>
     Effect.gen(function* () {
-      const hint = yield* unauthorizedHint(unauthorized('Auth_InvalidApiKey')).pipe(
+      const hint = yield* recoverUnauthorized(unauthorized('Auth_InvalidApiKey')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web, c.env, c.apiKey))
       );
 
@@ -218,7 +216,7 @@ describe('[Given] the stored login is the saved agent identity', () => {
   it.effect('[Then] another 401 names reuse-only agent login and the saved key file', () =>
     Effect.gen(function* () {
       yield* saveAgentIdentity('uak_stored');
-      expect(yield* unauthorizedHint(unauthorized('Auth_InvalidApiKey'))).toEqual(
+      expect(yield* recoverUnauthorized(unauthorized('Auth_InvalidApiKey'))).toEqual(
         Option.some(
           'If your login expired, log in again, then retry:\n> composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.'
         )
@@ -226,10 +224,20 @@ describe('[Given] the stored login is the saved agent identity', () => {
     }).pipe(Effect.provide(agentHomeLayer(PRODUCTION.base, PRODUCTION.web)))
   );
 
+  it.effect('forces human login after logout when a different agent is saved', () =>
+    Effect.gen(function* () {
+      yield* saveAgentIdentity('uak_other');
+      const recovery = yield* recoverRejectedUserApiKey;
+
+      expect(recovery.loggedOut).toBe(true);
+      expect(recovery.hint).toContain('> composio login --no-browser');
+    }).pipe(Effect.provide(agentHomeLayer(PRODUCTION.base, PRODUCTION.web)))
+  );
+
   it.effect('[Given] the saved agent owns another key [Then] it names the regular login', () =>
     Effect.gen(function* () {
       yield* saveAgentIdentity('uak_other');
-      expect(yield* unauthorizedHint(unauthorized('Auth_InvalidApiKey'))).toEqual(
+      expect(yield* recoverUnauthorized(unauthorized('Auth_InvalidApiKey'))).toEqual(
         Option.some('If your login expired, log in again, then retry:\n> composio login')
       );
     }).pipe(Effect.provide(agentHomeLayer(PRODUCTION.base, PRODUCTION.web)))

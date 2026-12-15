@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Schema } from 'effect';
 import { describe, expect, it } from 'bun:test';
+import { makeSessionInfo } from 'test/__utils__/models/account';
 import { runHook } from 'test/__utils__/agent-hooks';
 import * as tempy from 'tempy';
 import { withHttpServer } from 'test/__utils__/http-server';
@@ -132,51 +133,72 @@ describe('CLI backend of a stored login', () => {
     expect(run(['--version'], mismatched).stderr).not.toContain('sends your stored API key');
   }, 15_000); // Three cold CLI starts share the test's budget in parallel CI.
 
-  it('sends requests to the stored backend and explains a rejected key', async () => {
-    const requests: Array<{ url?: string; key?: string | string[] }> = [];
+  it.each([200, 401, 403])(
+    'checks a reported revocation against session info (HTTP %i)',
+    async statusCode => {
+      const requests: Array<{ url?: string; key?: string | string[] }> = [];
 
-    await withHttpServer(
-      (req, res) => {
-        requests.push({ url: req.url, key: req.headers['x-user-api-key'] });
-        res.writeHead(401, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: {
-              message: 'Invalid or revoked user API key',
-              code: 1803,
-              slug: 'UserApiKey_Unauthorized',
-              status: 401,
-            },
-          })
-        );
-      },
-      async baseURL => {
-        const configDirectory = storedLogin(baseURL);
-        const child = spawn('bun', ['run', 'src/bin.ts', 'orgs', 'list'], {
-          cwd: process.cwd(),
-          env: cliEnv(configDirectory),
-        });
+      await withHttpServer(
+        (req, res) => {
+          requests.push({ url: req.url, key: req.headers['x-user-api-key'] });
 
-        let stdout = '';
-        let stderr = '';
-        child.stdout.on('data', chunk => (stdout += String(chunk)));
-        child.stderr.on('data', chunk => (stderr += String(chunk)));
-        const status = await new Promise<number | null>(resolve => child.on('close', resolve));
+          if (req.url?.startsWith('/api/v3.1/auth/session/info') && statusCode !== 401) {
+            res.writeHead(statusCode, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(statusCode === 200 ? makeSessionInfo() : {}));
+            return;
+          }
 
-        expect(requests.length).toBeGreaterThan(0);
-        expect(requests[0]?.key).toBe('uak_stored');
-        expect(status).toBe(1);
-        expect(stdout).toBe('');
-        expect(stderr).toContain('Invalid or revoked user API key');
-        expect(stderr).toContain('You have been logged out.');
-        expect(stderr).toContain(`> COMPOSIO_BASE_URL=${baseURL} composio login`);
-        const saved = fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8');
+          res.writeHead(401, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: {
+                message: 'Invalid or revoked user API key',
+                code: 1803,
+                slug: 'UserApiKey_Unauthorized',
+                status: 401,
+              },
+            })
+          );
+        },
+        async baseURL => {
+          const configDirectory = storedLogin(baseURL);
+          const child = spawn('bun', ['run', 'src/bin.ts', 'orgs', 'list'], {
+            cwd: process.cwd(),
+            env: cliEnv(configDirectory),
+          });
 
-        expect(saved).not.toContain('uak_stored');
-        expect(saved).not.toContain('org_1');
-      }
-    );
-  });
+          let stdout = '';
+          let stderr = '';
+          child.stdout.on('data', chunk => (stdout += String(chunk)));
+          child.stderr.on('data', chunk => (stderr += String(chunk)));
+          const status = await new Promise<number | null>(resolve => child.on('close', resolve));
+
+          expect(requests.length).toBeGreaterThan(0);
+          expect(requests[0]?.key).toBe('uak_stored');
+          expect(status).toBe(1);
+          expect(stdout).toBe('');
+          expect(stderr).toContain('Invalid or revoked user API key');
+          expect(requests).toContainEqual({
+            url: '/api/v3.1/auth/session/info',
+            key: 'uak_stored',
+          });
+          const saved = fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8');
+
+          if (statusCode !== 401) {
+            expect(saved).toContain('uak_stored');
+            expect(saved).toContain('org_1');
+            expect(stderr).not.toContain('You have been logged out.');
+            return;
+          }
+
+          expect(stderr).toContain('You have been logged out.');
+          expect(stderr).toContain(`> COMPOSIO_BASE_URL=${baseURL} composio login`);
+          expect(saved).not.toContain('uak_stored');
+          expect(saved).not.toContain('org_1');
+        }
+      );
+    }
+  );
 });
 
 // A stand-in for the backend and the Dashboard: the backend calls `composio execute` makes before

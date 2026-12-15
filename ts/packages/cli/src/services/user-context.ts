@@ -8,6 +8,8 @@ import {
   userDataToJSON,
 } from 'src/models/user-data';
 import { JsonRecordSchema } from 'src/effects/json';
+import { NodeOs } from 'src/services/node-os';
+import { withCredentialLock } from 'src/services/credential-lock';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import * as constants from 'src/constants';
 import { APP_CONFIG } from 'src/config';
@@ -235,6 +237,17 @@ export const rawComposioUserContextLive = Layer.effect(
 
     const cacheDir = yield* setupCacheDir;
     const jsonUserConfigPath = path.join(cacheDir, constants.USER_CONFIG_FILE_NAME);
+    const os = yield* NodeOs;
+    // The OS keyring slot is shared even across COMPOSIO_CACHE_DIR overrides.
+    const lockDir = useLegacyStorage
+      ? cacheDir
+      : path.join(os.homedir, constants.USER_COMPOSIO_DIR);
+
+    if (lockDir !== cacheDir) yield* fs.makeDirectory(lockDir, { recursive: true });
+
+    const serialized = withCredentialLock(
+      path.join(lockDir, `${constants.USER_CONFIG_FILE_NAME}.lock`)
+    );
 
     // The stored login's key (user_data.json or the keyring). `userData.apiKey` is the key
     // requests use, COMPOSIO_USER_API_KEY first; only this one is ever written back, so an
@@ -315,7 +328,7 @@ export const rawComposioUserContextLive = Layer.effect(
         userData = cleared;
         yield* writeJson(cleared);
         return true;
-      });
+      }).pipe(serialized);
 
     const login = (apiKey: string, orgId?: string, testUserId?: string, options?: LoginOptions) =>
       Effect.gen(function* () {
@@ -342,7 +355,7 @@ export const rawComposioUserContextLive = Layer.effect(
 
         userData = next;
         yield* writeJson(next);
-      });
+      }).pipe(serialized);
 
     const update = (data: Partial<Omit<UserData, 'baseURL' | 'webURL'>>) =>
       Effect.gen(function* () {
@@ -356,7 +369,7 @@ export const rawComposioUserContextLive = Layer.effect(
         userData = nextUserData;
         yield* writeJson(nextUserData);
         yield* Effect.logDebug('User data updated:', redactSensitiveLogValue(userData));
-      });
+      }).pipe(serialized);
 
     const load = Effect.gen(function* () {
       yield* Effect.logDebug('Loading user data from', jsonUserConfigPath);
@@ -384,49 +397,57 @@ export const rawComposioUserContextLive = Layer.effect(
       return userData;
     });
 
-    if (yield* fs.exists(jsonUserConfigPath)) {
-      yield* Effect.logDebug('User data file exists, loading it');
-      yield* load.pipe(
-        Effect.catch(error =>
-          Effect.gen(function* () {
+    yield* serialized(
+      Effect.gen(function* () {
+        if (yield* fs.exists(jsonUserConfigPath)) {
+          yield* Effect.logDebug('User data file exists, loading it');
+          yield* load.pipe(
+            Effect.catch(error =>
+              Effect.gen(function* () {
+                yield* Effect.logDebug(
+                  'Failed to load user data file (empty or corrupted), resetting to defaults:',
+                  error
+                );
+                yield* writeJson(userData);
+              })
+            )
+          );
+        } else {
+          yield* Effect.logDebug('User data file does not exist, creating a new one');
+          yield* writeJson(userData);
+        }
+
+        // Resolve API key: env var > keyring > legacy plaintext.
+        if (Option.isNone(apiKey) && !useLegacyStorage) {
+          const plaintextOnDisk = userData.apiKey;
+          const fromKeyring = yield* readKeyring(kDeps);
+
+          if (Option.isSome(fromKeyring)) {
+            storedApiKey = fromKeyring;
+            userData = { ...userData, apiKey: fromKeyring };
+
+            if (Option.isSome(plaintextOnDisk)) {
+              yield* Effect.logDebug('Clearing stale plaintext api_key from user_data.json');
+              yield* writeJson(userData);
+            }
+          } else if (Option.isSome(plaintextOnDisk)) {
             yield* Effect.logDebug(
-              'Failed to load user data file (empty or corrupted), resetting to defaults:',
-              error
+              'Migrating legacy api_key from user_data.json to the OS keyring'
             );
-            yield* writeJson(userData);
-          })
-        )
-      );
-    } else {
-      yield* Effect.logDebug('User data file does not exist, creating a new one');
-      yield* writeJson(userData);
-    }
+            const migrated = yield* writeKeyring(kDeps, plaintextOnDisk.value);
 
-    // Resolve API key: env var > keyring > legacy plaintext.
-    if (Option.isNone(apiKey) && !useLegacyStorage) {
-      const plaintextOnDisk = userData.apiKey;
-      const fromKeyring = yield* readKeyring(kDeps);
+            keepApiKeyInFile = !migrated;
 
-      if (Option.isSome(fromKeyring)) {
-        storedApiKey = fromKeyring;
-        userData = { ...userData, apiKey: fromKeyring };
-
-        if (Option.isSome(plaintextOnDisk)) {
-          yield* Effect.logDebug('Clearing stale plaintext api_key from user_data.json');
-          yield* writeJson(userData);
+            if (migrated) {
+              yield* Effect.logInfo(
+                'Composio API key migrated from user_data.json to the OS keyring'
+              );
+              yield* writeJson(userData);
+            }
+          }
         }
-      } else if (Option.isSome(plaintextOnDisk)) {
-        yield* Effect.logDebug('Migrating legacy api_key from user_data.json to the OS keyring');
-        const migrated = yield* writeKeyring(kDeps, plaintextOnDisk.value);
-
-        keepApiKeyInFile = !migrated;
-
-        if (migrated) {
-          yield* Effect.logInfo('Composio API key migrated from user_data.json to the OS keyring');
-          yield* writeJson(userData);
-        }
-      }
-    }
+      })
+    );
 
     const isLoggedIn = () => Option.isSome(userData.apiKey);
 

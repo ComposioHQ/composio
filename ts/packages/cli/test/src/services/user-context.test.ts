@@ -3,7 +3,7 @@ import { assertEquals, deepStrictEqual } from '@voila.dev/effect-bun-test/utils'
 import * as FileSystem from 'effect/FileSystem';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { ConfigProvider, Effect, Layer, Option, Schema } from 'effect';
+import { ConfigProvider, Deferred, Effect, Fiber, Layer, Option, Schema } from 'effect';
 import * as tempy from 'tempy';
 import { ComposioUserContext, rawComposioUserContextLive } from 'src/services/user-context';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
@@ -761,6 +761,89 @@ describe('ComposioUserContext', () => {
           assertEquals(readStored(userDataPath).base_url, STAGING.base_url);
         })
       )
+    );
+
+    it.live(
+      'protects the shared keyring even when two logins use different cache directories',
+      () =>
+        Effect.gen(function* () {
+          const home = tempy.temporaryDirectory();
+          const keyring = yield* KeyringService;
+          const clearing = yield* Deferred.make<void>();
+
+          const load = (cache: string) =>
+            ComposioUserContext.pipe(
+              Effect.provide(rawComposioUserContextLive),
+              Effect.provide(mockCliUserConfigLayer('keychain')),
+              Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
+              Effect.provide(
+                withMapConfigProvider(new Map([['COMPOSIO_CACHE_DIR', path.join(home, cache)]]))
+              )
+            );
+
+          const stale = yield* load('one').pipe(
+            Effect.provideService(KeyringService, {
+              ...keyring,
+              deleteCredential: (...args) =>
+                Deferred.succeed(clearing, undefined).pipe(
+                  Effect.andThen(Effect.sleep('75 millis')),
+                  Effect.andThen(keyring.deleteCredential(...args))
+                ),
+            })
+          );
+
+          yield* stale.login('uak_old', 'org_old');
+          const replacement = yield* load('two');
+          const cleanup = yield* stale.logout('rejected').pipe(Effect.forkChild);
+
+          yield* Deferred.await(clearing);
+          yield* replacement.login('uak_new', 'org_new');
+          yield* Fiber.join(cleanup);
+          const current = yield* load('two');
+
+          deepStrictEqual(current.data.apiKey, Option.some('uak_new'));
+          yield* current.logout();
+        }).pipe(
+          Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, InMemoryKeyringLayer))
+        )
+    );
+
+    it.live('a login during rejected cleanup survives the last file replacement', () =>
+      Effect.gen(function* () {
+        const home = tempy.temporaryDirectory();
+        const layer = Layer.mergeAll(
+          BunPath.layer,
+          Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+          withMapConfigProvider(new Map())
+        );
+        const load = ComposioUserContext.pipe(
+          Effect.provide(ComposioUserContextLive),
+          Effect.provide(layer)
+        );
+        const disk = yield* FileSystem.FileSystem;
+        const replacement = yield* load;
+
+        yield* replacement.login('uak_old', 'org_old');
+        const clearing = yield* Deferred.make<void>();
+        const slowDisk = FileSystem.make({
+          ...disk,
+          rename: (from, to) =>
+            Deferred.succeed(clearing, undefined).pipe(
+              Effect.andThen(Effect.sleep('75 millis')),
+              Effect.andThen(disk.rename(from, to))
+            ),
+        });
+        const stale = yield* load.pipe(Effect.provideService(FileSystem.FileSystem, slowDisk));
+        const cleanup = yield* stale.logout('rejected').pipe(Effect.forkChild);
+
+        yield* Deferred.await(clearing);
+        yield* replacement.login('uak_new', 'org_new');
+        yield* Fiber.join(cleanup);
+        const current = yield* load;
+
+        deepStrictEqual(current.data.apiKey, Option.some('uak_new'));
+        deepStrictEqual(current.data.orgId, Option.some('org_new'));
+      }).pipe(Effect.provide(BunFileSystem.layer))
     );
 
     it.effect('keeps a newer login written while a rejected request was in flight', () =>

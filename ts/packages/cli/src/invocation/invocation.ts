@@ -22,7 +22,7 @@ import { runWithConfig } from 'src/commands';
 import { SelectedCommandState } from 'src/commands/registration';
 import * as constants from 'src/constants';
 import { isExpectedFailure } from 'src/effects/expected-failure';
-import { isUnauthorized, unauthorizedHint } from 'src/effects/rejected-user-api-key';
+import { isUnauthorized, recoverUnauthorized } from 'src/effects/rejected-user-api-key';
 import { ReportedFailure } from 'src/effects/report-failure';
 import { isSafeToRetry, retryHint } from 'src/effects/retry-advice';
 import { toolkitFromToolSlug } from 'src/effects/toolkit-from-tool-slug';
@@ -228,10 +228,10 @@ const report = (cause: Cause.Cause<unknown>) =>
     // (see `ExpectedFailure`) is not a broken invariant: its message alone, no defect report.
     // A 401 behind the failure, from whichever command it escaped, adds the way to log in
     // again when a login can fix it.
-    const printUnauthorizedHint = (failure: unknown) =>
+    const recoverAndReportUnauthorized = (failure: unknown) =>
       isUnauthorized(failure)
         ? Effect.flatMap(
-            unauthorizedHint(failure),
+            recoverUnauthorized(failure),
             Option.match({ onNone: () => Effect.void, onSome: ui.error })
           )
         : Effect.void;
@@ -247,7 +247,7 @@ const report = (cause: Cause.Cause<unknown>) =>
 
     if (Option.isSome(expected)) {
       yield* ui.error(escapeTerminalLines(expected.value.message));
-      yield* printUnauthorizedHint(expected.value);
+      yield* recoverAndReportUnauthorized(expected.value);
       yield* printRetryHint;
       return;
     }
@@ -261,7 +261,7 @@ const report = (cause: Cause.Cause<unknown>) =>
           extractMessage(rejected.value) ?? 'The Composio API rejected the request.'
         )
       );
-      yield* printUnauthorizedHint(rejected.value);
+      yield* recoverAndReportUnauthorized(rejected.value);
       return;
     }
 
