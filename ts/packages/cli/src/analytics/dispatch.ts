@@ -365,9 +365,17 @@ const readUserConfig = Effect.gen(function* () {
   );
 });
 
-const getOrgId = Effect.map(readUserConfig, config =>
-  typeof config?.org_id === 'string' && config.org_id.length > 0 ? config.org_id : null
-);
+const getOrgId = Effect.gen(function* () {
+  const envOrgId = yield* Effect.orDie(APP_CONFIG.ORG_ID);
+
+  if (envOrgId) {
+    return envOrgId;
+  }
+
+  const config = yield* readUserConfig;
+
+  return typeof config?.org_id === 'string' && config.org_id.length > 0 ? config.org_id : null;
+});
 
 const getUserApiKey = Effect.gen(function* () {
   const envApiKey = yield* Effect.orDie(APP_CONFIG.USER_API_KEY);

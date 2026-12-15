@@ -3,10 +3,10 @@ vhs:
   width: 1400
   height: 750
   fontSize: 16
-  fontFamily: "JetBrains Mono" # "Fira Code", "Source Code Pro"
+  fontFamily: 'JetBrains Mono' # "Fira Code", "Source Code Pro"
   padding: 20
   # https://github.com/agentstation/vhs/blob/main/THEMES.md
-  theme: "Catppuccin Frappe"
+  theme: 'Catppuccin Frappe'
   typingSpeed: 40ms
   framerate: 30
   cursorBlink: false
@@ -17,65 +17,65 @@ recordings:
   composio:
     - name: help
       description: Show composio command help
-      command: "composio --help"
+      command: 'composio --help'
       height: dynamic
 
     - name: version
       description: Show composio version
-      command: "composio --version"
+      command: 'composio --version'
 
     - name: whoami
       description: Show whoami subcommand help
-      command: "composio whoami"
+      command: 'composio whoami'
 
   install:
     - name: help
       description: Show install subcommand help
-      command: "composio install --help"
+      command: 'composio install --help'
       height: dynamic
 
     - name: basic
       description: Run install with default options
-      command: "composio install"
+      command: 'composio install'
 
     - name: no-completions
       description: Run install without completions
-      command: "composio install --no-completions"
+      command: 'composio install --no-completions'
 
   ts-generate:
     - name: help
       description: Show ts generate subcommand help
-      command: "composio generate ts --help"
+      command: 'composio generate ts --help'
       height: dynamic
 
   toolkits:
     - name: help
       description: Show toolkits subcommand help
-      command: "composio manage toolkits --help"
+      command: 'composio manage toolkits --help'
       height: dynamic
 
     - name: search-google
       description: Search toolkits by name
-      command: "composio manage toolkits search google"
+      command: 'composio manage toolkits search google'
       height: dynamic
 
     - name: search-google-limit-1
       description: Search with --limit flag
-      command: "composio manage toolkits search google --limit 1"
+      command: 'composio manage toolkits search google --limit 1'
 
     - name: search-gmail
       description: Search for a specific toolkit
-      command: "composio manage toolkits search gmail"
+      command: 'composio manage toolkits search gmail'
       height: dynamic
 
     - name: search-gma
       description: Search with partial match
-      command: "composio manage toolkits search gma"
+      command: 'composio manage toolkits search gma'
       height: dynamic
 
     - name: search-gmax
       description: Search with no results
-      command: "composio manage toolkits search gmax"
+      command: 'composio manage toolkits search gmax'
 
     - name: search-gmail-pipe
       description: Pipe output to JSON
@@ -84,30 +84,30 @@ recordings:
 
     - name: info
       description: Show info without arguments
-      command: "composio manage toolkits info"
+      command: 'composio manage toolkits info'
 
     - name: info-gmail
       description: Show toolkit details
-      command: "composio manage toolkits info gmail"
+      command: 'composio manage toolkits info gmail'
       height: dynamic
 
     - name: info-gmai
       description: Info with partial match
-      command: "composio manage toolkits info gmai"
+      command: 'composio manage toolkits info gmai'
       height: dynamic
 
     - name: info-gmax
       description: Info with no results
-      command: "composio manage toolkits info gmax"
+      command: 'composio manage toolkits info gmax'
 
     - name: list
       description: List all toolkits
-      command: "composio manage toolkits list"
+      command: 'composio manage toolkits list'
       height: dynamic
 
     - name: list-limit-1
       description: List with --limit flag
-      command: "composio manage toolkits list --limit 1"
+      command: 'composio manage toolkits list --limit 1'
 
     - name: list-query-gmail
       description: List with --query filter
@@ -125,12 +125,12 @@ recordings:
   tools:
     - name: help
       description: Show tools subcommand help
-      command: "composio manage tools --help"
+      command: 'composio manage tools --help'
       height: dynamic
 
     - name: execute-help
       description: Show execute subcommand help
-      command: "composio manage tools execute --help"
+      command: 'composio manage tools execute --help'
       height: dynamic
 
     - name: execute-explicit
@@ -160,7 +160,7 @@ recordings:
     - name: wallet-exhausted-execute
       description: Recover from an exhausted wallet during execute
       setup:
-        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+        - 'source recordings/fixtures/wallet-exhausted-setup.sh'
       command: |-
         composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
       sleepAfterEnter: 4s
@@ -171,7 +171,7 @@ recordings:
     - name: wallet-exhausted-execute-parallel
       description: Recover from an exhausted wallet during parallel execute
       setup:
-        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+        - 'source recordings/fixtures/wallet-exhausted-setup.sh'
       command: |-
         composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -er .action_url
       sleepAfterEnter: 4s
@@ -182,7 +182,7 @@ recordings:
     - name: wallet-exhausted-run-execute
       description: Receive the wallet recovery error from run's execute helper
       setup:
-        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+        - 'source recordings/fixtures/wallet-exhausted-setup.sh'
       command: |-
         composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
       sleepAfterEnter: 4s
@@ -193,7 +193,7 @@ recordings:
     - name: wallet-exhausted-run-proxy
       description: Receive the wallet recovery error from run's proxy helper
       setup:
-        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+        - 'source recordings/fixtures/wallet-exhausted-setup.sh'
       command: |-
         composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
       sleepAfterEnter: 4s
@@ -203,12 +203,12 @@ recordings:
 
     - name: list-toolkit-gmail
       description: List tools in a toolkit
-      command: "composio manage tools list --toolkits gmail"
+      command: 'composio manage tools list --toolkits gmail'
       height: dynamic
 
     - name: list-toolkit-gmail-limit-3
       description: List with --limit flag
-      command: "composio manage tools list --toolkits gmail --limit 3"
+      command: 'composio manage tools list --toolkits gmail --limit 3'
 
     - name: list-query-send-email
       description: List with --query filter
@@ -230,82 +230,133 @@ recordings:
 
     - name: info
       description: Show info without arguments
-      command: "composio manage tools info"
+      command: 'composio manage tools info'
 
     - name: info-gmail-send-email
       description: Show tool details
-      command: "composio manage tools info GMAIL_SEND_EMAIL"
+      command: 'composio manage tools info GMAIL_SEND_EMAIL'
       height: dynamic
 
     - name: info-nonexistent
       description: Info with nonexistent tool
-      command: "composio manage tools info NONEXISTENT_TOOL"
+      command: 'composio manage tools info NONEXISTENT_TOOL'
       height: dynamic
 
   auth-configs:
     - name: help
       description: Show auth-configs subcommand help
-      command: "composio manage auth-configs --help"
+      command: 'composio manage auth-configs --help'
       height: dynamic
 
     - name: list
       description: List all auth configs
-      command: "composio manage auth-configs list"
+      command: 'composio manage auth-configs list'
       height: dynamic
 
     - name: list-toolkits-gmail
       description: List filtered by toolkit
-      command: "composio manage auth-configs list --toolkits gmail"
+      command: 'composio manage auth-configs list --toolkits gmail'
       height: dynamic
 
     - name: list-limit-1
       description: List with --limit flag
-      command: "composio manage auth-configs list --limit 1"
+      command: 'composio manage auth-configs list --limit 1'
 
     - name: info
       description: Show info without arguments
-      command: "composio manage auth-configs info"
+      command: 'composio manage auth-configs info'
 
     - name: info-nonexistent
       description: Info with nonexistent ID
-      command: "composio manage auth-configs info nonexistent_id"
+      command: 'composio manage auth-configs info nonexistent_id'
 
     - name: delete
       description: Delete without arguments
-      command: "composio manage auth-configs delete"
+      command: 'composio manage auth-configs delete'
 
   connected-accounts:
     - name: help
       description: Show connected-accounts subcommand help
-      command: "composio manage connected-accounts --help"
+      command: 'composio manage connected-accounts --help'
       height: dynamic
 
     - name: list
       description: List all connected accounts
-      command: "composio manage connected-accounts list"
+      command: 'composio manage connected-accounts list'
       height: dynamic
 
     - name: list-toolkits-gmail
       description: List filtered by toolkit
-      command: "composio manage connected-accounts list --toolkits gmail"
+      command: 'composio manage connected-accounts list --toolkits gmail'
       height: dynamic
 
     - name: list-limit-1
       description: List with --limit flag
-      command: "composio manage connected-accounts list --limit 1"
+      command: 'composio manage connected-accounts list --limit 1'
 
     - name: info
       description: Show info without arguments
-      command: "composio manage connected-accounts info"
+      command: 'composio manage connected-accounts info'
 
     - name: info-nonexistent
       description: Info with nonexistent ID
-      command: "composio manage connected-accounts info nonexistent_id"
+      command: 'composio manage connected-accounts info nonexistent_id'
 
     - name: delete
       description: Delete without arguments
-      command: "composio manage connected-accounts delete"
+      command: 'composio manage connected-accounts delete'
 
     - name: link-no-args
       description: Link without arguments
-      command: "composio manage connected-accounts link"
+      command: 'composio manage connected-accounts link'
+
+  # COMPOSIO_ORG_ID: each recording starts its own fake backend; `login` also stores a login in
+  # Acme E2E (ok_e2eacme00001). Globex E2E (ok_e2eglobex001) is the user's other org.
+  orgs:
+    - name: env-org-search
+      description: Run a root command with only COMPOSIO_USER_API_KEY and COMPOSIO_ORG_ID
+      setup:
+        - 'source recordings/fixtures/org-env-setup.sh'
+      command: |-
+        export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+        composio search "send a slack message" 2>/dev/null | jq -r '.results[0].primary_tool_slugs[]'
+      sleepAfterEnter: 4s
+      height: 500
+      settings:
+        TypingSpeed: 5ms
+
+    - name: env-org-whoami
+      description: Show that the current org comes from COMPOSIO_ORG_ID
+      setup:
+        - 'source recordings/fixtures/org-env-setup.sh'
+      command: |-
+        export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+        composio whoami
+      sleepAfterEnter: 4s
+      height: dynamic
+      settings:
+        TypingSpeed: 5ms
+
+    - name: env-org-switch
+      description: Refuse to switch orgs while COMPOSIO_ORG_ID is set
+      setup:
+        - 'source recordings/fixtures/org-env-setup.sh login'
+      command: |-
+        export COMPOSIO_ORG_ID=ok_e2eglobex001
+        composio orgs switch --org-id ok_e2eacme00001; echo "exit code: $?"
+      sleepAfterEnter: 4s
+      height: 500
+      settings:
+        TypingSpeed: 5ms
+
+    - name: env-org-login
+      description: Warn when login stores another org than COMPOSIO_ORG_ID
+      setup:
+        - 'source recordings/fixtures/org-env-setup.sh'
+      command: |-
+        export COMPOSIO_ORG_ID=ok_e2eglobex001
+        composio login --user-api-key uk_e2e_acme_user_key_0001 --no-skill-install
+      sleepAfterEnter: 4s
+      height: dynamic
+      settings:
+        TypingSpeed: 5ms
