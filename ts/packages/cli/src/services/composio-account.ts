@@ -100,6 +100,7 @@ export const userKeyBelongsToOrg = (params: {
   Effect.gen(function* () {
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.getFor({ userApiKey: params.apiKey });
+
     const fromPage = (cursor: string | undefined): Effect.Effect<boolean, ClientError> =>
       client.org
         .list(
@@ -115,6 +116,7 @@ export const userKeyBelongsToOrg = (params: {
                 : Effect.succeed(false)
           )
         );
+
     return yield* fromPage(undefined);
   });
 
@@ -163,6 +165,7 @@ export const listOrgProjects = (params: {
   Effect.gen(function* () {
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.getFor({ userApiKey: params.apiKey });
+
     return yield* client.org.project.list(
       { list_all_org_projects: true, limit: params.limit ?? 50 },
       { ...orgScopedOptions(params.orgId), ...idempotent }
@@ -187,6 +190,7 @@ export const getSessionInfo = (params: {
     // Read through a few fields only, and called after login has already
     // linked the session: drift in a field the CLI never reads must not fail it.
     const info = yield* client.auth.session.retrieveInfo(idempotent);
+
     return yield* requireSessionProject(info);
   });
 
@@ -212,6 +216,7 @@ export const getSessionInfoByUserApiKey = (params: {
       ...orgScopedOptions(params.orgId),
       ...idempotent,
     });
+
     return yield* requireSessionProject(info);
   });
 
@@ -224,6 +229,7 @@ const getApiKeyFromPayload = (payload: unknown): string | undefined => {
 
   while (queue.length > 0) {
     const current = queue.shift();
+
     if (!current || typeof current !== 'object') continue;
 
     if (Array.isArray(current)) {
@@ -232,6 +238,7 @@ const getApiKeyFromPayload = (payload: unknown): string | undefined => {
     }
 
     const entries = Object.entries(current as Record<string, unknown>);
+
     for (const [key, value] of entries) {
       if (
         typeof value === 'string' &&
@@ -240,6 +247,7 @@ const getApiKeyFromPayload = (payload: unknown): string | undefined => {
       ) {
         return value;
       }
+
       if (value && typeof value === 'object') {
         queue.push(value);
       }
@@ -289,6 +297,7 @@ export const resolveConsumerProject = (params: {
   Effect.gen(function* () {
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.getFor({ userApiKey: params.apiKey });
+
     return yield* client._internal.org.consumer.project.resolve(
       {
         'x-user-api-key': params.apiKey,
@@ -333,6 +342,7 @@ export const getLatestToolVersion = (params: {
       `/api/v3/tools/${encodeURIComponent(params.toolSlug)}/get_latest_version`,
       { headers, ...idempotent }
     );
+
     return yield* decode(LatestToolVersionResponse)(payload);
   });
 
@@ -344,6 +354,7 @@ export const getConsumerConnectedToolkits = (params: {
   Effect.gen(function* () {
     const clientSingleton = yield* ComposioClientSingleton;
     const client = yield* clientSingleton.getFor({ userApiKey: params.apiKey });
+
     return yield* client._internal.org.consumer.listConnectedToolkits(
       {
         user_id: params.consumerUserId,
@@ -385,7 +396,6 @@ export const findDeveloperProjectByName = (params: {
       orgId: params.orgId,
       limit: params.limit,
     });
-
     const normalizedName = String.toLowerCase(params.name.trim());
     const matches = projects.data.filter(
       project => String.toLowerCase(project.name) === normalizedName

@@ -39,6 +39,7 @@ const loginTargetPrefix = (baseURL: string, webURL: string) => {
   const web = withoutTrailingSlashes(webURL);
   const webVar =
     web === withoutTrailingSlashes(impliedWebURL) ? '' : `COMPOSIO_WEB_URL=${shellWord(web)} `;
+
   return `${backendVar}${webVar}`;
 };
 
@@ -58,10 +59,13 @@ const loggedInAsAgent = Effect.gen(function* () {
     path: yield* Effect.serviceOption(Path.Path),
     os: yield* Effect.serviceOption(NodeOs),
   });
+
   if (Option.isNone(services)) {
     return false;
   }
+
   const { ctx, fs, path, os } = services.value;
+
   return yield* getCurrentLoggedInAgent.pipe(
     Effect.map(Option.isSome),
     Effect.provideService(ComposioUserContext, ctx),
@@ -83,6 +87,7 @@ const loginAgainCommand = Effect.gen(function* () {
     onNone: () => '',
     onSome: c => loginTargetPrefix(c.data.baseURL, c.data.webURL),
   });
+
   return (yield* loggedInAsAgent)
     ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
     : `composio logout && ${prefix}composio login`;
@@ -97,6 +102,7 @@ export const rejectedUserApiKeyHint = Effect.gen(function* () {
   if (yield* keyFromEnv) {
     return 'Replace the key in COMPOSIO_USER_API_KEY, then retry.';
   }
+
   return `Log in again, then retry:\n> ${yield* loginAgainCommand}`;
 });
 
@@ -110,13 +116,16 @@ export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<st
     if (isRejectedUserApiKey(value)) {
       return Option.some(yield* rejectedUserApiKeyHint);
     }
+
     if (yield* keyFromEnv) {
       return Option.some(
         'If the key in COMPOSIO_USER_API_KEY is no longer valid, replace it, then retry.'
       );
     }
+
     const ctx = yield* Effect.serviceOption(ComposioUserContext);
     const loggedIn = Option.exists(ctx, c => Option.isSome(c.data.apiKey));
+
     return loggedIn
       ? Option.some(
           `If your login expired, log in again, then retry:\n> ${yield* loginAgainCommand}`

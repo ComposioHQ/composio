@@ -29,12 +29,14 @@ import { relaxOutputSchema } from './relax-output-schema';
 /** Use Mastra's public Standard Schema boundary to retain the complete declaration. */
 const inputContract = (schema: Record<string, unknown>): StandardSchemaWithJSON => {
   const validator = jsonSchemaToZod(schema as JsonSchema);
+
   return {
     '~standard': {
       version: 1,
       vendor: 'composio',
       validate: value => {
         const result = validator.safeParse(value);
+
         return result.success
           ? { value: result.data }
           : { issues: result.error.issues.map(({ message, path }) => ({ message, path })) };
@@ -123,12 +125,15 @@ export class MastraProvider extends BaseAgenticProvider<
     let parameters: Record<string, unknown> | undefined = inputParams as
       Record<string, unknown> | undefined;
     let strictSource: Record<string, unknown> | undefined;
+
     if (this.strict && inputParams) {
       const strict = toStrictJsonSchema(tool.inputParameters!);
+
       if (strict.unsupported.length > 0) {
         const reasons = strict.unsupported
           .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
           .join('; ');
+
         logger.warn(
           `[composio/mastra] Tool ${JSON.stringify(tool.slug)} keeps its non-strict schema because it cannot be expressed as strict structured outputs: ${reasons}`
         );
@@ -140,10 +145,10 @@ export class MastraProvider extends BaseAgenticProvider<
 
     const onReplace = (ref: string, reason: UnresolvedRefReason) =>
       this.warnDanglingRefOnce(tool, ref, reason);
+
     const declaration = deduplicateJsonSchemaRequiredArrays(parameters ?? {});
     const inputSchema = inputContract(declaration);
     const sourceValidator = jsonSchemaToZod((inputParams ?? {}) as JsonSchema);
-
     // Relax the output schema before compiling it: Composio's API-supplied
     // output schemas are strict (non-nullable primitives, additionalProperties
     // false), but third-party APIs return `null` for unset optional fields and
@@ -160,7 +165,6 @@ export class MastraProvider extends BaseAgenticProvider<
       compatLayers: [],
       mode: 'jsonSchema',
     });
-
     const mastraTool = createTool({
       id: tool.slug,
       description: tool.description ?? '',
@@ -177,15 +181,17 @@ export class MastraProvider extends BaseAgenticProvider<
             strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
           )) as Record<string, unknown>
         );
+
         return result;
       },
     });
-
     // Mastra retries failed validation after deleting null-valued arguments.
     // Validate the original call before that retry can erase a rejected value.
     const invoke = mastraTool.execute!;
+
     mastraTool.execute = async (input, context) => {
       const normalized = normalizeToolArguments(input, tool.slug);
+
       await sourceValidator.parseAsync(
         strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
       );
@@ -203,9 +209,12 @@ export class MastraProvider extends BaseAgenticProvider<
 
   private warnDanglingRefOnce(tool: Tool, ref: string, reason: UnresolvedRefReason): void {
     const key = `${tool.slug}::${ref}`;
+
     if (this.warnedDanglingRefs.has(key)) return;
+
     this.warnedDanglingRefs.add(key);
     const toolkitSlug = tool.toolkit?.slug ?? 'unknown';
+
     // `tool.slug`, `toolkitSlug`, and `ref` originate from the upstream API
     // schema. Quoting via `JSON.stringify` neutralizes embedded newlines /
     // ANSI escape sequences / control bytes that would otherwise forge log

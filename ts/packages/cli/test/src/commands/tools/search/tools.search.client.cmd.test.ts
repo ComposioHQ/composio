@@ -106,9 +106,9 @@ describe('CLI: composio search over the API client', () => {
     it.effect('[Then] the JSON payload lists the tools, their schemas and the next steps', () =>
       Effect.gen(function* () {
         const stub = searchingOver(() => Response.json(searchResponse));
+
         yield* cli(['search', 'send an email']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
-
         const payload = {
           results: [
             {
@@ -137,6 +137,7 @@ describe('CLI: composio search over the API client', () => {
             ],
           },
         };
+
         // Once as the log line and once as the piped output.
         expect(lines).toEqual([JSON.stringify(payload, null, 2), JSON.stringify(payload, null, 2)]);
         // A result keeps the API's key order on stdout.
@@ -175,6 +176,7 @@ describe('CLI: composio search over the API client', () => {
           next_steps_guidance: [],
         };
         const stub = searchingOver(() => Response.json(driftedResponse));
+
         yield* cli(['search', 'send an email']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const payload = JSON.parse(String(lines.at(-1)));
@@ -223,8 +225,10 @@ describe('CLI: composio search over the API client', () => {
           );
           const search = ['search', 'send an email'];
           const json = redirectedTerminalUI();
+
           yield* cli([...search, '--json']).pipe(Effect.provide([stub.layer, json.layer]));
           const { next_steps } = JSON.parse(json.stdout());
+
           expect(next_steps.steps).toEqual([
             ...(shouldLink
               ? [{ action: 'Link a user account', command: 'composio link gmail' }]
@@ -236,6 +240,7 @@ describe('CLI: composio search over the API client', () => {
           ]);
 
           const human = redirectedTerminalUI({ decoratedStderr: true });
+
           yield* cli([...search, '--human']).pipe(Effect.provide([stub.layer, human.layer]));
           expect(human.stderr()).toContain('composio execute "GMAIL_SEND_EMAIL"');
           expect(human.stderr().includes('composio link ')).toBe(shouldLink);

@@ -85,7 +85,7 @@ import { myTools } from './myTools';
 
 const agent = new Agent(components.agent, {
   name: 'Assistant',
-  languageModel: openai('gpt-5'),
+  languageModel: openai('gpt-6.2-sol'),
 });
 
 export const chat = action({

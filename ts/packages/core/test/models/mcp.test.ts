@@ -413,7 +413,6 @@ describe('MCP', () => {
         allowed_tools: ['GMAIL_SEND_EMAIL'],
         auth_config_ids: ['auth_456'],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],
@@ -446,7 +445,6 @@ describe('MCP', () => {
         allowed_tools: [],
         auth_config_ids: [],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],
@@ -500,14 +498,12 @@ describe('MCP', () => {
         },
         mcp_url: 'https://mcp.example.com',
       };
-
       const mockRetrieveResponse = {
         id: 'mcp_123',
         name: 'test-server',
         allowed_tools: ['GMAIL_SEND_EMAIL'],
         auth_config_ids: ['auth_456'],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],

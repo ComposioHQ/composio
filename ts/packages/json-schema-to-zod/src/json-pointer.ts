@@ -7,13 +7,17 @@
  */
 export const decodeJsonPointer = (fragment: string): string[] | undefined => {
   if (fragment === '') return [];
+
   let pointer: string;
+
   try {
     pointer = decodeURIComponent(fragment);
   } catch {
     return undefined;
   }
+
   if (!pointer.startsWith('/') || /~(?:[^01]|$)/.test(pointer)) return undefined;
+
   return pointer
     .slice(1)
     .split('/')

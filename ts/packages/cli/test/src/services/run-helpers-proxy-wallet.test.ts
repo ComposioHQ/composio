@@ -32,21 +32,27 @@ const stubBackend = (params: {
   readonly sessionInfo?: unknown;
 }) => {
   const sent: Array<SentRequest> = [];
+
   stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
     const method = (
       init?.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
+
     sent.push({ url, method, headers });
+
     if (url.pathname === '/api/v3/tool_router/session') return json({ session_id: 'session-1' });
+
     if (url.pathname.endsWith('/proxy_execute')) return params.proxyAnswer.clone();
+
     if (url.pathname === '/api/v3.1/org/list') {
       const organizations = (params.orgs ?? []).map(org => ({
         ...org,
         created_at: TIMESTAMP,
         updated_at: TIMESTAMP,
       }));
+
       return json({
         organizations,
         next_cursor: null,
@@ -55,7 +61,9 @@ const stubBackend = (params: {
         total_items: organizations.length,
       });
     }
+
     if (url.pathname === '/api/v3.1/auth/session/info') return json(params.sessionInfo ?? {});
+
     return json({ error: { message: `unexpected ${url.pathname}` } }, 404);
   });
   return sent;
@@ -76,8 +84,10 @@ const callProxy = async (dashboardURL = 'https://dashboard.example.test') => {
     },
   });
   const proxy: unknown = Reflect.get(globalThis, 'proxy');
+
   assert(typeof proxy === 'function');
   const proxyFetch: unknown = await proxy('github');
+
   assert(typeof proxyFetch === 'function');
   return Promise.resolve(proxyFetch('https://api.github.com/user')).then(
     (response: unknown) => ({ response, error: undefined }),
@@ -109,7 +119,6 @@ describe('run proxy() wallet refusals', () => {
         org_member: { role: 'admin' },
       },
     });
-
     const outcome = await callProxy();
 
     expect(errorMessageOf(outcome)).toBe(
@@ -129,6 +138,7 @@ describe('run proxy() wallet refusals', () => {
       expect.stringMatching(/^\/api\/v3\.1\/(org\/list|auth\/session\/info)$/),
     ]);
     const lookups = sent.slice(2);
+
     expect(lookups.map(request => request.url.origin)).toEqual([BASE_URL, BASE_URL]);
     expect(lookups.map(request => request.headers.get('x-user-api-key'))).toEqual([
       'uak_test',
@@ -141,6 +151,7 @@ describe('run proxy() wallet refusals', () => {
     const sessionInfoRequest = lookups.find(
       request => request.url.pathname === '/api/v3.1/auth/session/info'
     );
+
     expect(sessionInfoRequest?.headers.get('x-org-id')).toBe(ORG_ID);
   });
 
@@ -205,6 +216,7 @@ describe('run proxy() wallet refusals', () => {
 
   it('[Given] session info whose org nano ID differs and only project.org_id matches [Then] gives the manual direction', async () => {
     const sessionInfo = makeSessionInfo({ orgId: ORG_ID, orgName: 'Acme', role: 'admin' });
+
     assert(sessionInfo.project !== null);
     stubBackend({
       proxyAnswer: json({ error: walletEnvelope }, 402),
@@ -231,7 +243,6 @@ describe('run proxy() wallet refusals', () => {
     const sent = stubBackend({
       proxyAnswer: json({ status: 402, data: { error: walletEnvelope } }),
     });
-
     const outcome = await callProxy();
 
     assert(outcome.response instanceof Response);

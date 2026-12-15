@@ -29,6 +29,7 @@ async function calls(): Promise<void> {
   const patchParams: PatchConnectedAccountParams = { alias: 'work' };
   const patched: { success: boolean; id: string; status: string } =
     await composio.connectedAccounts.update('ca_1', patchParams);
+
   void patched;
   await composio.connectedAccounts.update('ca_1', {
     connection: { state: { authScheme: 'API_KEY', val: { generic_api_key: 'key' } } },
@@ -39,12 +40,14 @@ async function calls(): Promise<void> {
     'ca_1',
     statusParams
   );
+
   void legacy;
 
   // @ts-expect-error a status change cannot be mixed with an alias update
   await composio.connectedAccounts.update('ca_1', { enabled: true, alias: 'work' });
 
   const mixed = { enabled: true, alias: 'work' };
+
   // @ts-expect-error not even through a widened variable
   await composio.connectedAccounts.update('ca_1', mixed);
 
@@ -53,4 +56,5 @@ async function calls(): Promise<void> {
     experimental: { acl_config_for_shared: { allow_all_users: true } },
   });
 }
+
 void calls;

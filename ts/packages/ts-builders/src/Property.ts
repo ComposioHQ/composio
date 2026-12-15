@@ -35,6 +35,7 @@ export class Property implements BasicBuilder {
     if (this.docComment) {
       writer.write(this.docComment);
     }
+
     if (this.isReadonly) {
       writer.write('readonly ');
     }
@@ -52,6 +53,7 @@ export class Property implements BasicBuilder {
     if (this.isOptional) {
       writer.write('?');
     }
+
     writer.write(': ');
     this.type.writeInContext(writer, TypeContext.ObjectProperty);
   }

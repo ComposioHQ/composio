@@ -42,9 +42,11 @@ describe('the seeded world', () => {
 describe('worldHash', () => {
   it('does not depend on the order of an object’s keys', () => {
     const world = new World();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     const before = worldHash(world);
     const [connection] = world.connections;
+
     world.connections[0] = Object.fromEntries(Object.entries(connection!).reverse()) as Connection;
     expect(worldHash(world)).toBe(before);
   });
@@ -73,6 +75,7 @@ describe('worldHash', () => {
   for (const [name, change] of changes) {
     it(`changes with ${name}`, () => {
       const world = new World();
+
       change(world);
       expect(worldHash(world)).not.toBe(worldHash(new World()));
     });
@@ -86,6 +89,7 @@ describe('worldHash', () => {
       toolkit: 'slack',
     });
     const before = worldHash(world);
+
     world.authorizeConnection(pending.id);
     expect(worldHash(world)).not.toBe(before);
   });

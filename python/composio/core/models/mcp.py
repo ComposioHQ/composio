@@ -128,7 +128,7 @@ _MANAGED_AUTH_DEPRECATION = (
     "composio.mcp.generate() returns URLs that rely on the deprecated "
     "include_composio_helper_actions query parameter, which the API will remove "
     "in a future version. Switch to a session MCP endpoint: "
-    "composio.create(user_id, mcp=True) exposes session.mcp.url with "
+    "composio.create(user_id=user_id, mcp=True) exposes session.mcp.url with "
     "connection-management tools built in. "
     "https://docs.composio.dev/docs/sessions-via-mcp"
 )
@@ -144,7 +144,7 @@ class MCP(Resource):
 
     .. deprecated::
         Use a session's MCP endpoint instead:
-        ``composio.create(user_id, mcp=True)`` returns a session that exposes
+        ``composio.create(user_id=user_id, mcp=True)`` returns a session that exposes
         ``session.mcp.url`` / ``session.mcp.headers``. MCP is now opt-in per
         session; this standalone ``composio.mcp`` server-management API is kept
         only for backwards compatibility. Prefer the session MCP endpoint; do

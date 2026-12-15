@@ -37,6 +37,7 @@ describe('readStdinToEnd', () => {
   it('[Given] stdin that closes without data [Then] resolves an empty string', async () => {
     const input = new PassThrough();
     const read = readStdinToEnd(input, SILENCE_TIMEOUT_MS);
+
     input.end();
 
     expect(await settledValue(read)).toBe('');
@@ -45,6 +46,7 @@ describe('readStdinToEnd', () => {
   it('[Given] data before the silence timeout and the end of input after it [Then] reads everything', async () => {
     const input = new PassThrough();
     const read = readStdinToEnd(input, SILENCE_TIMEOUT_MS);
+
     input.write('{"owner":');
 
     vi.advanceTimersByTime(SILENCE_TIMEOUT_MS * 3);

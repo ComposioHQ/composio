@@ -18,9 +18,11 @@ export const linkAnalyticsIdentityForOrg = (params: {
   Effect.gen(function* () {
     const knownIdentity =
       params.knownIdentity?.orgId === params.orgId ? params.knownIdentity : undefined;
+
     if (!knownIdentity && !(yield* analyticsIdentityLinkingEnabled)) {
       return;
     }
+
     const orgMemberId = knownIdentity
       ? knownIdentity.orgMemberId
       : yield* getSessionInfoByUserApiKey({

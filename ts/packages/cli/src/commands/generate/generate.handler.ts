@@ -25,6 +25,7 @@ export const runGenerate = ({ outputDir, typeTools, comments, toolkits }: Genera
     const envDetector = yield* ProjectEnvironmentDetector;
     const env = yield* envDetector.detectProjectEnvironment(cwd);
     const displayLang = env.kind === 'js' ? 'TypeScript' : 'Python';
+
     yield* ui.log.step(`Project type detected: ${displayLang}`);
 
     yield* Match.value(env.kind).pipe(

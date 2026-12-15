@@ -30,7 +30,6 @@ export const runConnectionsList = ({ toolkit }: ConnectionsListParams) =>
     const clientSingleton = yield* ComposioClientSingleton;
     const toolkitSlug = Option.getOrUndefined(toolkit);
     const { userId: consumerUserId, project: resolvedProject } = yield* actingUser();
-
     const client = yield* clientSingleton.getFor({
       orgId: resolvedProject.orgId,
       projectId: resolvedProject.projectId,

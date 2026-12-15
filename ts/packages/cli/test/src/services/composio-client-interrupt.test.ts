@@ -49,6 +49,7 @@ const withExecutor = () => {
     DashboardToolExecution.Default,
     Layer.mergeAll(Layer.provide(ComposioUserContextLive, platform), FetchHttpClient.layer)
   );
+
   return Layer.mergeAll(
     Layer.provide(ToolsExecutorLive, Layer.mergeAll(singleton, catalog, dashboard)),
     singleton,
@@ -75,13 +76,16 @@ const jsonResponse = (body: unknown) =>
  */
 const pendingRequest = () => {
   const started = Promise.withResolvers<AbortSignal>();
+
   const respond = (_input: string | URL | Request, init?: RequestInit) => {
     const signal = init!.signal!;
+
     started.resolve(signal);
     return new Promise<Response>((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
   };
+
   return { respond, signal: Effect.promise(() => started.promise) };
 };
 
@@ -93,11 +97,11 @@ describe('interrupting a single-shot client request', () => {
       const pending = pendingRequest();
       const fetchSpy = spyOnFetch().mockImplementationOnce(pending.respond);
       const client = yield* Effect.flatMap(ComposioClientSingleton, singleton => singleton.get());
-
       const fiber = yield* Effect.forkChild(
         client.connectedAccounts.list({ user_ids: ['default'], statuses: ['ACTIVE'] })
       );
       const requestSignal = yield* pending.signal;
+
       expect(requestSignal.aborted).toBe(false);
 
       yield* Fiber.interrupt(fiber);
@@ -116,9 +120,9 @@ describe('interrupting a single-shot client request', () => {
         .mockResolvedValueOnce(jsonResponse({ items: [] }))
         .mockImplementationOnce(pending.respond);
       const client = yield* Effect.flatMap(ComposioClientSingleton, singleton => singleton.get());
-
       const fiber = yield* Effect.forkChild(createToolRouterSessionContext(client, 'default'));
       const requestSignal = yield* pending.signal;
+
       expect(requestSignal.aborted).toBe(false);
 
       yield* Fiber.interrupt(fiber);
@@ -138,7 +142,6 @@ describe('interrupting a single-shot client request', () => {
         .mockResolvedValueOnce(jsonResponse({ session_id: 'trs_interrupted' }))
         .mockImplementationOnce(pending.respond);
       const executor = yield* ToolsExecutor;
-
       // A meta tool: its execution needs no toolkit lookup and no input
       // schema, so the hanging request is the execution itself.
       const fiber = yield* Effect.forkChild(
@@ -149,6 +152,7 @@ describe('interrupting a single-shot client request', () => {
         })
       );
       const requestSignal = yield* pending.signal;
+
       expect(requestSignal.aborted).toBe(false);
 
       yield* Fiber.interrupt(fiber);

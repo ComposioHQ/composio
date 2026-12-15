@@ -92,7 +92,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       // This would normally throw an error due to the type casting in the function,
       // but we're testing the behavior, not the types
       const wrapped = provider.wrapTool(toolWithoutParams) as MockedCloudflareToolInput;
@@ -112,7 +111,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         description: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutDescription) as MockedCloudflareToolInput;
 
       expect(wrapped).toEqual({
@@ -146,7 +144,6 @@ describe('CloudflareProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       // Verify the result has the expected properties
@@ -176,6 +173,7 @@ describe('CloudflareProvider', () => {
 
     it('should return an empty object for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual({});
     });
   });
@@ -187,7 +185,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -215,7 +212,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: JSON.stringify({ input: 'test-value' }),
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -243,14 +239,12 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -323,7 +317,6 @@ describe('CloudflareProvider', () => {
           resultType: 'completed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         arguments: JSON.stringify({ query: 'send an email' }),
@@ -351,7 +344,6 @@ describe('CloudflareProvider', () => {
           resultType: 'failed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         arguments: {},

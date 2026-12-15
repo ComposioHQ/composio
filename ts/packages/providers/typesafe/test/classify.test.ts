@@ -131,6 +131,7 @@ describe('classifyProperty', () => {
 
   it('accepts exactly 254 members', () => {
     const values = Array.from({ length: 254 }, (_, index) => `v${index}`);
+
     expect(classifyProperty({ enum: values })).toEqual({ kind: 'enum', values, nullable: false });
   });
 });

@@ -48,27 +48,36 @@ export const providerStrictSchemaContract = (
           );
           return;
         }
+
         let harness: ProviderSchemaHarness;
+
         try {
           harness = await create(toolForSchema(structuredClone(testCase.schema)));
         } catch (error) {
           if (!('unsupported' in testCase.strict)) throw error;
+
           expect(String(error)).toMatch(/unsupported|cannot represent|cannot express|object/i);
           return;
         }
+
         try {
           const schema = schemaDocument.parse(await harness.schema);
+
           if ('unsupported' in testCase.strict) {
             expect(harness.strict).toBe(false);
           } else {
             expect(schema).toEqual(testCase.strict.schema);
           }
+
           for (const { input, output, executeAccepted } of testCase.arguments ?? []) {
             if (!harness.invoke)
               throw new Error('Strict argument cases need an invocation adapter');
+
             const result = await harness.invoke(structuredClone(input));
             const raw = harness.rawFallback && harness.strict === false;
+
             expect(result.accepted, JSON.stringify({ input, result })).toBe(raw || executeAccepted);
+
             if (raw || executeAccepted) expect(result.arguments).toEqual(raw ? input : output);
           }
         } finally {
@@ -81,21 +90,25 @@ export const providerStrictSchemaContract = (
 
 export const recordingExecutor = () => {
   const calls: Json[] = [];
+
   const execute: ExecuteToolFn = async (_slug, arguments_) => {
     recordedExecutions++;
     calls.push(structuredClone(arguments_));
     return { data: arguments_, error: null, successful: true };
   };
+
   return {
     execute,
     observe: async (operation: () => Promise<unknown>) => {
       calls.length = 0;
       let returned: unknown;
+
       try {
         returned = await operation();
       } catch (error) {
         return { accepted: false, error: String(error) };
       }
+
       return {
         accepted: calls.length === 1,
         arguments: calls[0],
@@ -107,8 +120,10 @@ export const recordingExecutor = () => {
 
 export const observeProjectionWarnings = <T>(create: () => T) => {
   const warning = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
   try {
     const value = create();
+
     return {
       value,
       supported: warning.mock.calls.length === 0,
@@ -136,10 +151,13 @@ export const providerSchemaContract = (
             () => undefined,
             reason => reason
           );
+
         expect(error).toBeInstanceOf(Error);
         const message = String(error);
+
         if (testCase.error === 'unsupported-dialect') {
           expect(message).toMatch(/unsupported json schema dialect/i);
+
           for (const fragment of [
             '$schema',
             'http://json-schema.org/draft-07/schema#',
@@ -162,6 +180,7 @@ export const providerSchemaContract = (
         } else {
           expect(message).toMatch(/reference.*(?:cycle|progress)/i);
         }
+
         expect(recordedExecutions).toBe(count);
       });
     }
@@ -169,6 +188,7 @@ export const providerSchemaContract = (
     for (const testCase of loadProviderCases()) {
       it(testCase.id, async () => {
         const source = schemaDocument.parse(structuredClone(testCase.schema));
+
         if (
           'unsupportedProviders' in testCase &&
           testCase.unsupportedProviders?.includes(provider)
@@ -178,14 +198,18 @@ export const providerSchemaContract = (
           );
           return;
         }
+
         const harness = await create(toolForSchema(source));
+
         try {
           const emitted = schemaDocument.parse(await harness.schema);
           const validate = validatorForDeclaration(emitted);
           const annotatedFormats = formatAnnotations(
             prepareJsonSchemaObjectPolicy(testCase.schema)
           );
+
           expect(formatAnnotations(emitted)).toMatchObject(annotatedFormats);
+
           for (const instance of testCase.instances) {
             const accepted = instance.zod?.accepted ?? instance.accepted;
             const providerInputs =
@@ -200,15 +224,19 @@ export const providerSchemaContract = (
             // The oracle grades the emitted declaration with Ajv's format
             // profile; where that profile differs, the case records its answer.
             const oracleExpected = instance.ajv?.accepted ?? accepted;
+
             expect(
               validate(structuredClone(providerInput)),
               JSON.stringify({ providerInput, emitted })
             ).toBe(oracleExpected);
+
             if (harness.invoke) {
               const result = await harness.invoke(structuredClone(providerInput));
+
               expect(result.accepted, `invoke ${JSON.stringify({ providerInput, result })}`).toBe(
                 accepted
               );
+
               if (accepted) {
                 expect(result.arguments).toEqual(
                   providerOutputs?.[provider] ??
@@ -220,6 +248,7 @@ export const providerSchemaContract = (
               }
             }
           }
+
           expect(source).toEqual(testCase.schema);
         } finally {
           await harness.close?.();

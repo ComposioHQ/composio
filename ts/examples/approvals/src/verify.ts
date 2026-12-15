@@ -23,6 +23,7 @@ const cases: [string, ToolRouterInputResponse, boolean][] = [
 for (const [label, answer, allowed] of cases) {
   // Fresh sessions prevent Always approve from affecting other cases.
   const session = await createApprovalSession(composio);
+
   try {
     let prompts = 0;
     const result = await runWithApprovals(
@@ -32,12 +33,15 @@ for (const [label, answer, allowed] of cases) {
         return answer;
       }
     );
+
     assert.ok(prompts > 0, 'Execution bypassed approval');
     assert.equal(result.resultType, allowed ? 'completed' : 'failed');
+
     if (allowed) {
       assert.equal(result.error, null);
       assert.ok(Object.keys(result.data).length > 0);
     } else assertDenied(result.error);
+
     if (label === 'always_approve') {
       const next = await runWithApprovals(
         options => session.execute(tool, { username: 'dang' }, options),
@@ -45,10 +49,12 @@ for (const [label, answer, allowed] of cases) {
           throw new Error('Always approve asked again in the same session');
         }
       );
+
       assert.equal(next.resultType, 'completed');
       assert.equal(next.error, null);
       assert.ok(Object.keys(next.data).length > 0);
     }
+
     console.log(`PASS ${label}`);
   } finally {
     await composio.sessions.delete(session.sessionId);
@@ -56,6 +62,7 @@ for (const [label, answer, allowed] of cases) {
 }
 
 const session = await createApprovalSession(composio);
+
 try {
   let prompts = 0;
   const result = await runWithApprovals(
@@ -65,6 +72,7 @@ try {
       return { action: 'accept', content: { decision: prompts === 1 ? 'approve' : 'deny' } };
     }
   );
+
   assert.equal(prompts, 2, 'Expected a question for each tool call');
   assertBatch(result.data, 1, 1);
   console.log('PASS batch with one approval and one denial');

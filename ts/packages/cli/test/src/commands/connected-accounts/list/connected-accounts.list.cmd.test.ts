@@ -78,6 +78,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('lists all connected accounts with table', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -98,6 +99,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('filters by toolkit', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list', '--toolkits', 'gmail']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -117,6 +119,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('filters by user ID', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list', '--user-id', 'default']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -137,6 +140,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('filters by status', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list', '--status', 'ACTIVE']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -157,6 +161,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('respects limit', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list', '--limit', '1']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -181,6 +186,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       Effect.gen(function* () {
         yield* cli(['dev', 'connected-accounts', 'list']);
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).not.toContain('No current org configured');
         expect(output).toContain('Listing 3 of 3 connected accounts');
       })
@@ -191,6 +197,7 @@ describe('CLI: composio dev connected-accounts list', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'connected-accounts', 'list']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -202,6 +209,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('shows no connected accounts found', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -219,6 +227,7 @@ describe('CLI: composio dev connected-accounts list', () => {
       it.effect('shows toolkit hint', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* cli(['dev', 'connected-accounts', 'list', '--toolkits', 'nonexistent']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -250,6 +259,7 @@ describe('CLI: composio dev connected-accounts list', () => {
     it.effect('does not crash on unknown status', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['dev', 'connected-accounts', 'list']);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
@@ -280,6 +290,7 @@ describe('CLI: composio dev connected-accounts list', () => {
     it.effect('keeps state, data, and params out of the output', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['dev', 'connected-accounts', 'list']);
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');

@@ -8,6 +8,7 @@ describe('withoutClientNotices', () => {
     const recording = Logger.make(({ message }) => {
       seen.push(message);
     });
+
     return Effect.gen(function* () {
       yield* Effect.logWarning('Composio: the CLI warns about something');
 

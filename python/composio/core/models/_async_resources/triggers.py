@@ -273,7 +273,33 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
         verify_secret: t.Union[str, None, Omit] = omit,
         tolerance: int = 300,
     ) -> VerifyWebhookResult:
-        """Parse an incoming webhook request into a typed, normalized trigger payload."""
+        """
+        Parse an incoming webhook request into a typed, normalized trigger payload.
+
+        Pass a framework request object, or pass ``body=`` and ``headers=``
+        explicitly. When ``verify_secret`` is provided, the SDK verifies the
+        webhook signature before returning the normalized trigger payload. When
+        it is omitted, the SDK parses the body without verifying the signature,
+        so treat the result as untrusted.
+
+        ``request`` may be any object exposing the request body and headers. The
+        body is read synchronously from ``.body`` (or ``.data`` / ``.get_data()``),
+        so with an async framework such as FastAPI pass the already-read raw
+        body, for example ``body=await request.body()``.
+
+        :param request: The incoming webhook request object
+        :param body: The raw request body (str/bytes/parsed mapping); overrides ``request``
+        :param headers: The request headers as a mapping; overrides ``request``
+        :param verify_secret: Webhook secret; when set, the signature is verified.
+            Omit it entirely to parse without verification. Passing a present-but-empty
+            value (e.g. an unset ``COMPOSIO_WEBHOOK_SECRET``) raises rather than
+            silently skipping verification.
+        :param tolerance: Max webhook age in seconds (only used when verifying)
+        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
+        :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
+        :raises WebhookSignatureVerificationError: If signature verification fails
+        :raises WebhookPayloadError: If the payload cannot be parsed
+        """
         return super().parse(
             request=request,
             body=body,

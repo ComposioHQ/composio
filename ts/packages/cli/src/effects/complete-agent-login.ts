@@ -12,13 +12,17 @@ import { TerminalUI } from 'src/services/terminal-ui';
 export const completeAgentLogin = (identity: AgentIdentity) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* loginWithAgentIdentity(identity);
     const summary = safeAgentSummary(identity);
     const accountLine = `Logged in as Composio agent ${summary.email ?? summary.slug ?? ''}`;
+
     yield* ui.log.success(accountLine);
     const { stderrIsTTY } = yield* ui.capabilities;
+
     if (!stderrIsTTY) {
       yield* ui.error(accountLine);
     }
+
     yield* ui.output(JSON.stringify({ ...summary, logged_in: true }));
   });

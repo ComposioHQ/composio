@@ -85,6 +85,7 @@ describe('source tag', () => {
       reviewer: 'requester',
       reviewerPermission: 'admin',
     });
+
     expect(await tag(fetcher)).toEqual(tagged);
     expect(writes).toEqual([tagWrite]);
   });
@@ -93,6 +94,7 @@ describe('source tag', () => {
     'a merged, approved release tags the reviewed head (%s merge)',
     async mergeKind => {
       const { fetcher, writes } = fakeController({ mergeKind });
+
       expect(await tag(fetcher)).toEqual(tagged);
       expect(writes).toEqual([tagWrite]);
     }
@@ -107,19 +109,24 @@ describe('source tag', () => {
       app: { slug: 'github-actions' },
       conclusion: 'success',
     }));
+
     const paged: typeof fetcher = (input, init) => {
       const url = new URL(fetchInputUrl(input));
+
       if (!url.pathname.endsWith('/check-runs')) return fetcher(input, init);
+
       return (url.searchParams.get('page') ?? '1') === '1'
         ? Promise.resolve(Response.json({ total_count: 103, check_runs: unrelated }))
         : fetcher(input, init);
     };
+
     expect(await tag(paged)).toEqual(tagged);
     expect(writes).toEqual([tagWrite]);
   });
 
   test("a deleted account's review is skipped and the approved head is still tagged", async () => {
     const { fetcher, writes } = fakeController({ deletedReviewer: true });
+
     expect(await tag(fetcher)).toEqual(tagged);
     expect(writes).toEqual([tagWrite]);
   });
@@ -127,6 +134,7 @@ describe('source tag', () => {
   test("only the release App's plan may name the request issue the status job writes to", async () => {
     const issueOf = (options: Parameters<typeof fakeController>[0]) => {
       const { fetcher } = fakeController(options);
+
       return runRelease(
         Effect.flatMap(readReleasePull(9), ({ pull, batch }) =>
           trustedIssue(pull, batch, APP_SLUG)
@@ -134,6 +142,7 @@ describe('source tag', () => {
         fetcher
       );
     };
+
     expect(await issueOf({})).toEqual(Option.some(8));
     expect(await issueOf({ closedUnmerged: true, headAuthor: 'writer' })).toEqual(Option.none());
     expect(await issueOf({ branchSetter: 'writer' })).toEqual(Option.none());
@@ -145,18 +154,21 @@ describe('source tag', () => {
       docs: 'missing',
       rerunFailed: 'typescript-check',
     });
+
     expect(await tag(fetcher)).toEqual(tagged);
     expect(writes).toEqual([tagWrite]);
   });
 
   test('a stable release no longer needs the pull-request docs check, which skips release heads', async () => {
     const { fetcher, writes } = fakeController({ rerunFailed: 'typescript-check' });
+
     expect(await tag(fetcher)).toEqual(tagged);
     expect(writes).toEqual([tagWrite]);
   });
 
   test('a release PR closed without merging is abandoned and creates no tag', async () => {
     const { fetcher, writes } = fakeController({ closedUnmerged: true });
+
     expect(await tag(fetcher)).toEqual({ _tag: 'Abandoned', pull });
     expect(writes).toEqual([]);
   });
@@ -209,12 +221,14 @@ describe('source tag', () => {
     'when %s, the release is refused, no tag is created and the PR is told to revert',
     async (_name, options, reason) => {
       const { fetcher, writes } = fakeController(options);
+
       expect(await tag(fetcher)).toEqual({
         _tag: 'Refused',
         pull,
         reason: expect.stringContaining(reason),
       });
       expect(writes.map(write => write.path)).toEqual(['/issues/9/comments']);
+
       for (const body of commentBodies(writes)) {
         expect(body).toContain(reason);
         expect(body).toContain('Revert it on `next`');
@@ -224,23 +238,30 @@ describe('source tag', () => {
 
   test('a GitHub error during the gate fails the job for a re-run and refuses nothing', async () => {
     const { fetcher, writes } = fakeController();
+
     const unavailable: typeof fetcher = (input, init) =>
       new URL(fetchInputUrl(input)).pathname.includes('/check-runs')
         ? Promise.resolve(new Response('Bad Gateway', { status: 502 }))
         : fetcher(input, init);
+
     await expect(tag(unavailable)).rejects.toThrow('(502)');
     expect(writes).toEqual([]);
   });
 
   test('a pull without `merged` is a contract failure, not an abandoned release', async () => {
     const { fetcher, writes } = fakeController();
+
     const withoutMerged: typeof fetcher = async (input, init) => {
       const response = await fetcher(input, init);
+
       if (new URL(fetchInputUrl(input)).pathname !== '/repos/ComposioHQ/composio/pulls/9')
         return response;
+
       const { merged: _merged, ...rest } = (await response.json()) as Record<string, unknown>;
+
       return Response.json(rest);
     };
+
     await expect(tag(withoutMerged)).rejects.toThrow(
       /GET \/repos\/ComposioHQ\/composio\/pulls\/9[\s\S]*merged/
     );
@@ -249,9 +270,11 @@ describe('source tag', () => {
 
   test('an existing matching tag is reused and a tag on another commit is refused', async () => {
     const matching = fakeController({ existingTag: head });
+
     expect(await tag(matching.fetcher)).toEqual(tagged);
     expect(matching.writes).toEqual([]);
     const moved = fakeController({ existingTag: merge });
+
     await expect(tag(moved.fetcher)).rejects.toThrow('another source');
     expect(moved.writes).toEqual([]);
   });

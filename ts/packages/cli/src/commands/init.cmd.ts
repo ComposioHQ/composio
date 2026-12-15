@@ -67,6 +67,7 @@ const writeProjectConfig = (composioDir: string, selected: ProjectKeys) =>
     yield* fs.makeDirectory(composioDir, { recursive: true }).pipe(Effect.catch(() => Effect.void));
 
     const projectJson = yield* projectKeysToJSON(selected);
+
     yield* fs.writeFileString(
       path.join(composioDir, constants.PROJECT_CONFIG_FILE_NAME),
       projectJson
@@ -75,6 +76,7 @@ const writeProjectConfig = (composioDir: string, selected: ProjectKeys) =>
     // Create .composio/.gitignore to prevent accidental commits
     const gitignorePath = path.join(composioDir, '.gitignore');
     const gitignoreExists = yield* fs.exists(gitignorePath);
+
     if (!gitignoreExists) {
       yield* fs.writeFileString(gitignorePath, '*\n');
     }
@@ -98,10 +100,12 @@ const getGlobalUserApiKey = () =>
     const cacheDir = yield* setupCacheDir;
     const userConfigPath = path.join(cacheDir, constants.USER_CONFIG_FILE_NAME);
     const exists = yield* fs.exists(userConfigPath);
+
     if (!exists) return undefined;
 
     const userDataRaw = yield* fs.readFileString(userConfigPath, 'utf8');
     const parsed = yield* userDataFromJSON(userDataRaw).pipe(Effect.option);
+
     if (Option.isNone(parsed)) return undefined;
 
     return Option.getOrUndefined(parsed.value.apiKey);
@@ -111,9 +115,11 @@ const upsertEnvVar = (content: string, key: string, value: string): string => {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const line = `${key}=${value}`;
   const pattern = new RegExp(`^${escapedKey}=.*$`, 'm');
+
   if (pattern.test(content)) {
     return content.replace(pattern, line);
   }
+
   return content.trim().length ? `${content.trimEnd()}\n${line}\n` : `${line}\n`;
 };
 
@@ -123,7 +129,6 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
     const ui = yield* TerminalUI;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     const envPath = path.join(cwd, '.env.local');
     const invalidEnvFile = commandInputError('dev init');
     const envInfo = yield* fs.lstat(envPath).pipe(
@@ -133,17 +138,20 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
         invalidEnvFile('Could not inspect .env.local. Check its permissions and run init again.')
       )
     );
+
     if (Option.isSome(envInfo)) {
       if (envInfo.value.type === 'SymbolicLink') {
         return yield* invalidEnvFile(
           'Refusing to use a symbolic link for .env.local. Secure the target, then replace the link with a private regular file and run init again.'
         );
       }
+
       if (envInfo.value.type !== 'File') {
         return yield* invalidEnvFile(
           'Refusing to use .env.local because it is not a regular file. Move it aside and run init again.'
         );
       }
+
       if ((envInfo.value.mode & 0o077) !== 0) {
         yield* fs
           .chmod(envPath, 0o600)
@@ -156,12 +164,13 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
           );
       }
     }
+
     const envExists = Option.isSome(envInfo);
     const existingEnvContent = envExists ? yield* fs.readFileString(envPath, 'utf8') : '';
     const hasProjectApiKey = /^COMPOSIO_API_KEY=.*/m.test(existingEnvContent);
     const hasTestUserId = /^COMPOSIO_TEST_USER_ID=.*/m.test(existingEnvContent);
-
     const uakApiKey = yield* getGlobalUserApiKey();
+
     if (!uakApiKey) {
       yield* ui.log.warn('No global API key found; skipping .env.local creation.');
       return;
@@ -172,11 +181,14 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
       orgId: selected.orgId,
       projectId: selected.projectId,
     });
+
     yield* linkApolloIdentityForAnalytics(sessionInfo.org_member.id, uakApiKey);
 
     let projectApiKey = sessionProjectApiKeyOf(sessionInfo);
+
     if (!projectApiKey && !hasProjectApiKey) {
       const dateSuffix = new Date().toISOString().slice(0, 10);
+
       projectApiKey = yield* createProjectApiKey({
         apiKey: uakApiKey,
         orgId: selected.orgId,
@@ -190,9 +202,11 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
     const composioDir = path.join(cwd, constants.PROJECT_COMPOSIO_DIR);
 
     let nextEnvContent = existingEnvContent;
+
     if (!hasProjectApiKey && projectApiKey) {
       nextEnvContent = upsertEnvVar(nextEnvContent, 'COMPOSIO_API_KEY', projectApiKey);
     }
+
     if (!hasTestUserId) {
       nextEnvContent = upsertEnvVar(nextEnvContent, 'COMPOSIO_TEST_USER_ID', composioTestUserId);
     }
@@ -201,10 +215,12 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
       // Owner-only from creation: the file holds the project API key.
       yield* atomicWritePrivateFileString({ fs, target: envPath, contents: nextEnvContent });
     }
+
     yield* writeProjectConfig(composioDir, {
       ...selected,
       testUserId: Option.some(composioTestUserId),
     });
+
     if (nextEnvContent !== existingEnvContent) {
       yield* ui.log.step(
         envExists
@@ -217,22 +233,29 @@ const ensureProjectApiKeyInEnv = (params: { cwd: string; selected: ProjectKeys }
 const logEnvCreationHttpError = (ui: TerminalUI) => (e: ClientApiError) =>
   Effect.gen(function* () {
     yield* ui.log.warn('Could not create .env.local from session info.');
+
     if (isClientDecodeError(e)) {
       const { message, hint } = describeDecodeError(e);
+
       yield* ui.log.error(message);
       yield* ui.log.step(hint);
       return;
     }
+
     if (isAPIError(e)) {
       yield* ui.log.error(`HTTP ${e.status}`);
+
       if (e.details) {
         yield* ui.log.error(e.details.message);
+
         if (e.details.suggested_fix !== undefined) {
           yield* ui.log.step(e.details.suggested_fix);
         }
+
         return;
       }
     }
+
     // A connection failure names what the transport reported; every other
     // failure keeps the line it had as a stringified error.
     yield* ui.log.error(
@@ -245,6 +268,7 @@ const logEnvCreationHttpError = (ui: TerminalUI) => (e: ClientApiError) =>
 const logEnvCreationDecodingError = (ui: TerminalUI) => (e: { cause?: unknown }) =>
   Effect.gen(function* () {
     yield* ui.log.warn('Could not decode API key response; skipping .env.local creation.');
+
     if (e.cause) {
       yield* ui.log.error(typeof e.cause === 'string' ? e.cause : Formatter.format(e.cause));
     }
@@ -257,9 +281,11 @@ const selectDefaultProject = (params: {
 }): OrgProject | undefined => {
   const { projects, defaultOrgId, defaultProjectId } = params;
   const exactMatch = projects.find(p => p.org_id === defaultOrgId && p.id === defaultProjectId);
+
   if (exactMatch) return exactMatch;
 
   const sameOrgFirst = projects.find(p => p.org_id === defaultOrgId);
+
   if (sameOrgFirst) return sameOrgFirst;
 
   return projects[0];
@@ -314,6 +340,7 @@ const initInteractiveFlow = (params: { composioDir: string; noBrowser: boolean; 
 
     // 1. Ensure global user API key exists (ignore local/project keys).
     let globalApiKey = yield* getGlobalUserApiKey();
+
     if (!globalApiKey) {
       yield* ui.log.step('No credentials found. Logging in...');
       yield* browserLogin({ scope: 'project', noBrowser });
@@ -323,6 +350,7 @@ const initInteractiveFlow = (params: { composioDir: string; noBrowser: boolean; 
     // 2. Fetch projects
     const orgIdValue = Option.getOrUndefined(ctx.data.orgId);
     const projectIdValue = Option.getOrUndefined(ctx.data.projectId);
+
     if (!globalApiKey || !orgIdValue) {
       return yield* commandInputError('dev init')(
         'No global API key or org ID found. Please try `composio login` first.'
@@ -361,6 +389,7 @@ const initInteractiveFlow = (params: { composioDir: string; noBrowser: boolean; 
 
     if (orgProjects.data.length === 0) {
       const message = 'No projects found for your organization.';
+
       yield* printFailure(
         ui,
         message,
@@ -393,8 +422,8 @@ const initInteractiveFlow = (params: { composioDir: string; noBrowser: boolean; 
           'Select a developer project:',
           orgProjects.data.map(p => ({ value: p, label: p.name, hint: p.id }))
         );
-
     const selected = orgProjectToKeys(selectedProject);
+
     yield* ui.log.step(`Using developer project "${selectedProject.name}"`);
 
     // 4. Write project config
@@ -410,6 +439,7 @@ const initInteractiveFlow = (params: { composioDir: string; noBrowser: boolean; 
       // credential file raises a command input error and fails the invocation.
       Effect.catch(e => {
         if (e._tag === 'commands/CommandInputError') return Effect.fail(e);
+
         return Effect.gen(function* () {
           yield* Effect.logDebug('Failed to resolve the project API key:', e);
           yield* logEnvCreationDecodingError(ui)(e);

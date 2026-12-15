@@ -60,7 +60,9 @@ const directExecutionOptions = (
   options?: OpenAIResponsesExecutionOptions
 ): ExecuteToolFnOptions | undefined => {
   if (!options) return undefined;
+
   const { tools: _, ...direct } = options;
+
   return Object.keys(direct).length ? direct : undefined;
 };
 
@@ -131,15 +133,19 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
       strict: binding !== null,
       type: 'function',
     };
+
     this.bindings.set(declaration, binding);
+
     if (!this.strict) return declaration;
 
     const current = this.bindingsBySlug.get(declaration.name);
+
     if (current === undefined) {
       this.bindingsBySlug.set(declaration.name, binding);
     } else if (current !== AMBIGUOUS_BINDING && !dequal(current?.source, binding?.source)) {
       this.bindingsBySlug.set(declaration.name, AMBIGUOUS_BINDING);
     }
+
     return declaration;
   }
 
@@ -152,23 +158,28 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
         (declaration): declaration is OpenAiTool =>
           declaration.type === 'function' && declaration.name === name
       );
+
       if (!declaration || duplicate) {
         throw new Error(`Expected one original declaration for tool "${name}" in options.tools.`);
       }
 
       const binding = this.bindings.get(declaration);
+
       if (binding === undefined) {
         throw new Error(`Pass the original declaration for tool "${name}" in options.tools.`);
       }
+
       return binding ?? undefined;
     }
 
     const binding = this.bindingsBySlug.get(name);
+
     if (binding === AMBIGUOUS_BINDING) {
       throw new Error(
         `Tool "${name}" was fetched with different schemas. Pass the original declarations in options.tools.`
       );
     }
+
     return binding ?? undefined;
   }
 
@@ -223,6 +234,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     const inputParams = tool.inputParameters
       ? prepareJsonSchemaObjectPolicy(tool.inputParameters)
       : undefined;
+
     if (!this.strict) {
       return this.bindTool(
         tool,
@@ -238,15 +250,18 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     // strict mode rather than with a narrower schema.
     const source = (inputParams ?? EMPTY_OBJECT_SCHEMA) as Record<string, unknown>;
     const strict = toStrictJsonSchema(tool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
+
     if (strict.unsupported.length > 0) {
       const reasons = strict.unsupported
         .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
         .join('; ');
+
       logger.warn(
         `OpenAIResponsesProvider: tool "${tool.slug}" is sent without strict mode because its schema cannot be expressed as strict structured outputs: ${reasons}`
       );
       return this.bindTool(tool, deduplicateJsonSchemaRequiredArrays(source));
     }
+
     if (strict.totalChanges > 0) {
       logger.debug(
         `OpenAIResponsesProvider: strict mode rewrote ${strict.totalChanges} node(s) of tool "${tool.slug}": ${strict.changes
@@ -254,6 +269,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
           .join('; ')}`
       );
     }
+
     return this.bindTool(tool, strict.schema, {
       source: structuredClone(strict.source),
       validator: jsonSchemaToZod(source as JsonSchema),
@@ -372,6 +388,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
       directExecutionOptions(options),
       modifiers
     );
+
     return JSON.stringify(result);
   }
 
@@ -434,6 +451,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
       modifiers
     );
     const toolOutputs: OpenAI.Responses.ResponseInputItem.FunctionCallOutput[] = [];
+
     for (const output of toolCalls) {
       if (output.type === 'function_call') {
         try {
@@ -441,6 +459,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
             typeof executionTarget === 'string'
               ? await this.executeToolCall(executionTarget, output, options, modifiers)
               : await this.executeToolCall(executionTarget, output, { tools: options?.tools });
+
           toolOutputs.push({
             call_id: output.call_id ?? '',
             type: 'function_call_output',
@@ -459,6 +478,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
         }
       }
     }
+
     return toolOutputs;
   }
 
@@ -512,9 +532,11 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     modifiers?: ExecuteToolModifiers
   ): Promise<OpenAI.Responses.ResponseInputItem.FunctionCallOutput[]> {
     const tool_calls = response.output?.filter(output => output.type === 'function_call') || [];
+
     if (typeof executionTarget === 'string') {
       return this.handleToolCalls(executionTarget, tool_calls, options, modifiers);
     }
+
     this.assertToolCallExecutionOptions(
       executionTarget,
       directExecutionOptions(options),

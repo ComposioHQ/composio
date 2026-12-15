@@ -39,6 +39,7 @@ export const createConvexCaller = (url: string, adminKey: string) => {
       },
       body: JSON.stringify({ path: getFunctionName(ref), args, format: 'json' }),
     });
+
     return FunctionResult.parse(await response.json());
   };
 
@@ -50,9 +51,11 @@ export const createConvexCaller = (url: string, adminKey: string) => {
     schema: z.ZodType<T>
   ): Promise<T> => {
     const result = await call(kind, ref, args);
+
     if (result.status === 'error') {
       throw new Error(`${getFunctionName(ref)} failed: ${result.errorMessage}`);
     }
+
     return schema.parse(result.value);
   };
 

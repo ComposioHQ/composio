@@ -74,6 +74,7 @@ const stageFileValue = async (
     }
 ): Promise<unknown> => {
   if (isEmptyFileValue(value)) return DELETE_VALUE;
+
   // Upload only if the runtime value is a string (i.e., a local path) or blob
   if (typeof value !== 'string' && !(value instanceof File)) return value;
 
@@ -84,17 +85,20 @@ const stageFileValue = async (
     if (!ctx.beforeFileUpload) {
       return path;
     }
+
     const out = await ctx.beforeFileUpload({
       path,
       source,
       toolSlug: ctx.toolSlug,
       toolkitSlug: ctx.toolkitSlug,
     });
+
     if (out === false) {
       throw new ComposioFileUploadAbortedError(
         'File upload was aborted because beforeFileUpload returned false.'
       );
     }
+
     return out;
   };
 
@@ -103,6 +107,7 @@ const stageFileValue = async (
     // getFileDataAfterUploadingToS3 so the hook sees the same categorisation.
     const source = isHttpUrl(value) ? 'url' : 'path';
     const pathOrUrl = await runBeforeFileUpload(value, source);
+
     logger.debug(`Uploading file "${pathOrUrl}"`);
     return getFileDataAfterUploadingToS3(pathOrUrl, {
       toolSlug: ctx.toolSlug,
@@ -124,11 +129,13 @@ const stageFileValue = async (
       toolSlug: ctx.toolSlug,
       toolkitSlug: ctx.toolkitSlug,
     });
+
     if (out === false) {
       throw new ComposioFileUploadAbortedError(
         'File upload was aborted because beforeFileUpload returned false.'
       );
     }
+
     if (typeof out === 'string' && out !== value.name) {
       logger.debug(`Uploading file from path "${out}" (replaced File: ${value.name})`);
       return getFileDataAfterUploadingToS3(out, {
@@ -142,6 +149,7 @@ const stageFileValue = async (
       });
     }
   }
+
   logger.debug(`Uploading file "${value.name}"`);
   // File/Blob values are not subject to the upload-dir allowlist.
   return getFileDataAfterUploadingToS3(value, {
@@ -216,6 +224,7 @@ const hydrateDownloads = async (
   draft = jsonSchemaDraft(schema)
 ): Promise<unknown> => {
   if (typeof schema === 'boolean') schema = undefined;
+
   // ──────────────────────────────────────────────────────────────────────────
   // 1. Direct S3 reference (data-driven detection)
   // ──────────────────────────────────────────────────────────────────────────
@@ -242,6 +251,7 @@ const hydrateDownloads = async (
       value,
       draft
     );
+
     if (downloadableVariant) {
       return hydrateDownloads(value, downloadableVariant, ctx, draft);
     }
@@ -260,6 +270,7 @@ const hydrateDownloads = async (
         await hydrateDownloads(v, schema?.properties?.[k], ctx, draft),
       ])
     );
+
     return Object.fromEntries(pairs);
   }
 
@@ -344,6 +355,7 @@ export class FileToolModifier {
           ),
         signal
       );
+
       return { ...params, arguments: newArgs as ToolExecuteParams['arguments'] };
     } catch (error) {
       if (
@@ -355,6 +367,7 @@ export class FileToolModifier {
       ) {
         throw error;
       }
+
       throw new ComposioFileUploadError('Failed to upload file', {
         cause: error,
       });
@@ -371,7 +384,6 @@ export class FileToolModifier {
     }
   ): Promise<ToolExecuteResponse> {
     const { result, toolSlug, signal } = options;
-
     const dataWithDownloads = await hydrateDownloads(
       result.data,
       resolveFileSchema(tool.outputParameters),

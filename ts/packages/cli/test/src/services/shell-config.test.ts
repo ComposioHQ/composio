@@ -33,6 +33,7 @@ describe('detectShellFromEnv', () => {
   ] as const)('$SHELL=%j detects %s', ([shellEnv, expected]) =>
     Effect.gen(function* () {
       const p = yield* Path.Path;
+
       expect<unknown>(detectShellFromEnv(p, shellEnv)).toEqual(expected);
     }).pipe(Effect.provide(PlatformLive))
   );
@@ -81,9 +82,11 @@ describe('pathFilesForShell and buildShellConfig', () => {
     Effect.gen(function* () {
       const p = yield* Path.Path;
       const pathFiles = pathFilesForShell(p, 'zsh', HOME, undefined);
+
       expect(pathFiles).toEqual([`${HOME}/.zshrc`]);
 
       const config = buildShellConfig(p, 'zsh', pathFiles, '/opt/bin', Option.none(), HOME);
+
       expect(config.completionFile).toBe(`${HOME}/.zshrc`);
       expect(config.completionBlock).toEqual(Option.none());
     }).pipe(Effect.provide(PlatformLive))
@@ -92,6 +95,7 @@ describe('pathFilesForShell and buildShellConfig', () => {
   it.effect('bash configures ~/.bashrc and its login file', () =>
     Effect.gen(function* () {
       const p = yield* Path.Path;
+
       expect(pathFilesForShell(p, 'bash', HOME, `${HOME}/.bash_login`)).toEqual([
         `${HOME}/.bashrc`,
         `${HOME}/.bash_login`,
@@ -103,6 +107,7 @@ describe('pathFilesForShell and buildShellConfig', () => {
     Effect.gen(function* () {
       const p = yield* Path.Path;
       const pathFiles = pathFilesForShell(p, 'fish', HOME, undefined);
+
       expect(pathFiles).toEqual([`${HOME}/.config/fish/config.fish`]);
 
       const config = buildShellConfig(
@@ -113,6 +118,7 @@ describe('pathFilesForShell and buildShellConfig', () => {
         Option.some('complete -c composio'),
         HOME
       );
+
       expect(config.completionFile).toBe(`${HOME}/.config/fish/completions/composio.fish`);
       expect(config.completionBlock).toEqual(
         Option.some('# Composio CLI completions\ncomplete -c composio')
@@ -127,8 +133,10 @@ describe('resolveBashLoginFile', () => {
       const fs = yield* FileSystem.FileSystem;
       const p = yield* Path.Path;
       const home = tempy.temporaryDirectory({ prefix: 'shell-config' });
+
       yield* Effect.forEach(existing, file => fs.writeFileString(path.join(home, file), ''));
       const resolved = yield* resolveBashLoginFile(p, home, fs);
+
       return { ...resolved, file: path.relative(home, resolved.file) };
     }).pipe(Effect.provide(PlatformLive));
 

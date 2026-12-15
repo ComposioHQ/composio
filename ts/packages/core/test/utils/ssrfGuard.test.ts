@@ -46,6 +46,7 @@ describe('isBlockedIp', () => {
       '224.0.0.1', // multicast
       '233.252.0.1', // MCAST-TEST-NET
       '192.88.99.1', // 6to4 relay anycast (deprecated)
+      '168.63.129.16', // Azure WireServer
     ]) {
       expect(isBlockedIp(ip), ip).toBe(true);
     }
@@ -60,6 +61,9 @@ describe('isBlockedIp', () => {
       '172.32.0.1',
       '223.255.255.255',
       '192.88.100.1',
+      // Neighbours of the Azure WireServer /32, so the entry does not overreach.
+      '168.63.129.15',
+      '168.63.129.17',
     ]) {
       expect(isBlockedIp(ip), ip).toBe(false);
     }
@@ -81,6 +85,12 @@ describe('isBlockedIp', () => {
       // ...and their normalized hex forms (what dns.lookup / URL parsing yield)
       '::7f00:1', // ::127.0.0.1
       '::a9fe:a9fe', // ::169.254.169.254
+      // Azure WireServer 168.63.129.16 in its embedded forms
+      '::ffff:168.63.129.16',
+      '::ffff:a83f:8110',
+      '::168.63.129.16',
+      '::a83f:8110',
+      '64:ff9b::a83f:8110',
     ]) {
       expect(isBlockedIp(ip), ip).toBe(true);
     }
@@ -121,6 +131,14 @@ describe('isBlockedIp', () => {
 
   it('fails closed for non-IP strings', () => {
     expect(isBlockedIp('not-an-ip')).toBe(true);
+
+    // Encoded forms of 168.63.129.16 are not valid literals for `isIP`; they are
+    // refused here, and a hostname spelled this way reaches the guard through
+    // `lookup`, which returns the canonical address checked above.
+    for (const encoded of ['2822734096', '0xa83f8110', '0250.0077.0201.0020']) {
+      expect(isBlockedIp(encoded), encoded).toBe(true);
+    }
+
     expect(isBlockedIp('')).toBe(true);
   });
 });
@@ -143,6 +161,28 @@ describe('assertSafeFetchTarget', () => {
       ComposioBlockedInternalUrlError
     );
   });
+
+  it('rejects a host that resolves to the Azure WireServer address', async () => {
+    resolvesTo('168.63.129.16');
+
+    await expect(assertSafeFetchTarget('http://wireserver.example/machine')).rejects.toBeInstanceOf(
+      ComposioBlockedInternalUrlError
+    );
+  });
+
+  it.each(['2822734096', '0xa83f8110', '0250.0077.0201.0020', '[::ffff:a83f:8110]'])(
+    'canonicalizes the encoded Azure WireServer host %s before resolving it',
+    async host => {
+      resolvesTo('168.63.129.16');
+
+      await expect(assertSafeFetchTarget(`http://${host}/machine`)).rejects.toBeInstanceOf(
+        ComposioBlockedInternalUrlError
+      );
+      // The URL parser rewrites every spelling, so the resolver only sees a
+      // canonical literal.
+      expect(mockLookup.mock.calls[0]?.[0]).toMatch(/^(168\.63\.129\.16|::ffff:a83f:8110)$/);
+    }
+  );
 
   it('rejects when ANY resolved address is internal (DNS pinning bypass)', async () => {
     resolvesTo('93.184.216.34', '127.0.0.1');
@@ -270,6 +310,7 @@ describe('ssrfSafeFetch', () => {
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example:3128');
     vi.stubEnv('NO_PROXY', '');
     const bunDescriptor = Object.getOwnPropertyDescriptor(process.versions, 'bun');
+
     Object.defineProperty(process.versions, 'bun', {
       configurable: true,
       value: '1.4.0',
@@ -322,6 +363,7 @@ describe('ssrfSafeFetch', () => {
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example:3128');
     vi.stubEnv('NO_PROXY', '');
     const bunDescriptor = Object.getOwnPropertyDescriptor(process.versions, 'bun');
+
     Object.defineProperty(process.versions, 'bun', {
       configurable: true,
       value: '1.4.0',
@@ -369,9 +411,11 @@ describe('ssrfSafeFetch', () => {
   it('validates and fetches a public URL', async () => {
     resolvesTo('93.184.216.34');
     const ok = new Response('data', { status: 200 });
+
     mockFetch.mockResolvedValue(ok);
 
     const res = await ssrfSafeFetch('https://example.com/file.pdf');
+
     expect(res.status).toBe(200);
     expect(mockFetch).toHaveBeenCalledWith(
       'https://example.com/file.pdf',
@@ -419,6 +463,7 @@ describe('ssrfSafeFetch', () => {
       status: 302,
       headers: { location: 'https://example.com/final' },
     });
+
     mockFetch
       .mockResolvedValueOnce(redirect)
       .mockResolvedValueOnce(new Response('data', { status: 200 }));
@@ -435,6 +480,7 @@ describe('ssrfSafeFetch', () => {
   it('releases every hop body when the redirect budget is exhausted', async () => {
     resolvesTo('93.184.216.34');
     const cancel = vi.fn();
+
     // A fresh body per hop: cancelling the same stream twice is a no-op the second time.
     mockFetch.mockImplementation(
       async () =>
@@ -482,6 +528,7 @@ describe('ssrfSafeFetch', () => {
       });
 
       const [url, init] = mockFetch.mock.calls[1];
+
       expect(url).toBe('https://example.com/result');
       expect(init.method).toBe(expected);
       expect(init.body).toBe(replays ? 'payload' : undefined);
@@ -534,8 +581,10 @@ describe('ssrfSafeFetch', () => {
     await ssrfSafeFetch('https://example.com/download', { headers: credentialed });
 
     const [url, init] = mockFetch.mock.calls[1];
+
     expect(url).toBe(location);
     const headers = new Headers(init.headers);
+
     expect(headers.get('authorization')).toBeNull();
     expect(headers.get('proxy-authorization')).toBeNull();
     expect(headers.get('cookie')).toBeNull();
@@ -553,6 +602,7 @@ describe('ssrfSafeFetch', () => {
     await ssrfSafeFetch('https://example.com/download', { headers: credentialed });
 
     const headers = new Headers(mockFetch.mock.calls[1][1].headers);
+
     expect(headers.get('authorization')).toBe('Bearer token');
     expect(headers.get('proxy-authorization')).toBe('Basic cHJveHk=');
     expect(headers.get('cookie')).toBe('session=abc');
@@ -577,9 +627,11 @@ describe('ssrfSafeFetch', () => {
     });
 
     const init = mockFetch.mock.calls[1][1];
+
     expect(init.method).toBe('GET');
     expect(init.body).toBeUndefined();
     const headers = new Headers(init.headers);
+
     expect(headers.get('content-type')).toBeNull();
     expect(headers.get('authorization')).toBeNull();
     expect(headers.get('x-test')).toBe('kept');

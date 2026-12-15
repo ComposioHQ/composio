@@ -58,6 +58,7 @@ describe('network faults on a read (`search`)', () => {
       const result = await rig.run(
         `COMPOSIO_BASE_URL=http://host.docker.internal:9 ${SEARCH_SLACK}`
       );
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toContain('ECONNREFUSED');
@@ -121,7 +122,9 @@ describe('network faults on a read (`search`)', () => {
 
         expect(result.exitCode).toBe(exitCode);
         expect(result.stdout).toBe('');
+
         for (const text of stderr) expect(clean(result.stderr)).toContain(text);
+
         expect(searchRequests(result)).toHaveLength(attempts);
       },
       TEST_TIMEOUT_MS
@@ -163,6 +166,7 @@ describe('network faults on a read (`search`)', () => {
     async () => {
       rig.fake.faults.inject({ route: SEARCH, fault: { kind: 'delay', ms: 4000 } });
       const result = await rig.run(SEARCH_SLACK);
+
       expect(result.exitCode).toBe(0);
       expect(searchRequests(result)).toHaveLength(1);
       expect(stdoutJson(result, SearchResult).results).toHaveLength(1);
@@ -182,6 +186,7 @@ describe('network faults on a read (`search`)', () => {
       async () => {
         rig.fake.faults.inject({ route: SEARCH, fault });
         const result = await rig.run(SEARCH_SLACK);
+
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe('');
         expect(clean(result.stderr)).not.toContain('TypeError');
@@ -263,6 +268,7 @@ for (const transport of [
       'without a fault the execution goes through this transport once',
       async () => {
         const result = await rig.run(EXECUTE_SLACK);
+
         expect(result.exitCode).toBe(0);
         expect(stdoutJson(result, ExecutionResult).successful).toBe(true);
         expect(result.requests.filter(entry => entry.route === transport.route)).toHaveLength(1);
@@ -280,6 +286,7 @@ for (const transport of [
           expect(result.exitCode).toBe(exitCode);
           expect(result.requests.filter(entry => entry.route === transport.route)).toHaveLength(1);
           const outcome = stdoutJson(result, ExecutionResult);
+
           expect(outcome.successful).toBe(false);
           expect(outcome.error ?? '').not.toBe('');
           expect(outcome.data).toBeUndefined();

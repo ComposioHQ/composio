@@ -1,0 +1,24 @@
+---
+title: "AsyncKeyring"
+description: "Async counterpart to Keyring."
+---
+
+> SDK version `0.36.2`. Install with `pip install composio==0.36.2`.
+
+## Methods
+
+### list_transfer_keys()
+
+List the public transfer keys of the organization's active customer keyring, the keys a secret is sealed to before it is sent to Composio.
+
+```python signature
+async def list_transfer_keys() -> keyring_list_transfer_keys_response.KeyringListTransferKe...
+```
+
+**Returns**
+
+`keyring_list_transfer_keys_response.KeyringListTransferKe...`
+
+---
+
+[View source](https://github.com/composiohq/composio/blob/a7fa6896331c12392d0a76fdacd0512edbc6129f/python/composio/core/models/_async_resources/keyring.py#L7)

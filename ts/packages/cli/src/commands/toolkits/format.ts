@@ -66,6 +66,7 @@ export function mergeToolkitData(
   sessionItems?: ReadonlyArray<SessionToolkitItem>
 ): UnifiedToolkit[] {
   const sessionBySlug = new Map<string, SessionToolkitItem>();
+
   if (sessionItems) {
     for (const s of sessionItems) {
       sessionBySlug.set(s.slug, s);
@@ -74,6 +75,7 @@ export function mergeToolkitData(
 
   return catalogItems.map(t => {
     const session = sessionBySlug.get(t.slug);
+
     return {
       name: t.name,
       slug: t.slug,
@@ -103,8 +105,11 @@ function connectionStatusParts(item: UnifiedToolkit): {
   color: (s: string) => string;
 } {
   if (item.is_no_auth) return { text: 'no auth', color: dim };
+
   if (item.connected?.status === 'ACTIVE') return { text: 'active', color: green };
+
   if (item.connected === null && item.enabled === null) return { text: '-', color: dim };
+
   return { text: 'not connected', color: dim };
 }
 
@@ -113,7 +118,6 @@ function connectionStatusParts(item: UnifiedToolkit): {
  */
 export function formatToolkitsTable(toolkits: ReadonlyArray<UnifiedToolkit>): string {
   const header = `${bold('Name'.padEnd(TOOLKITS_TABLE.name))} ${bold('Slug'.padEnd(TOOLKITS_TABLE.slug))} ${bold('Version'.padEnd(TOOLKITS_TABLE.version))} ${bold('Tools'.padEnd(TOOLKITS_TABLE.tools))} ${bold('Triggers'.padEnd(TOOLKITS_TABLE.triggers))} ${bold('Connected'.padEnd(TOOLKITS_TABLE.connected))} ${bold('Description')}`;
-
   const rows = toolkits.map(t => {
     const name = truncate(t.name, TOOLKITS_TABLE.name).padEnd(TOOLKITS_TABLE.name);
     const slug = truncate(t.slug, TOOLKITS_TABLE.slug).padEnd(TOOLKITS_TABLE.slug);
@@ -125,6 +129,7 @@ export function formatToolkitsTable(toolkits: ReadonlyArray<UnifiedToolkit>): st
     const { text: statusText, color: statusColor } = connectionStatusParts(t);
     const status = statusColor(statusText.padEnd(TOOLKITS_TABLE.connected));
     const desc = gray(truncate(t.description, TOOLKITS_TABLE.description));
+
     return `${name} ${slug} ${version} ${tools} ${triggers} ${status} ${desc}`;
   });
 
@@ -160,9 +165,11 @@ export function formatToolkitInfo(
   lines.push(`${bold('Latest Version:')} ${latestVersion ?? '-'}`);
   lines.push(`${bold('Tools Count:')} ${detailedMeta?.tools_count ?? '-'}`);
   lines.push(`${bold('Triggers Count:')} ${detailedMeta?.triggers_count ?? '-'}`);
+
   if (authModes.length > 0) {
     lines.push(`${bold('Auth Modes:')} ${authModes.join(', ')}`);
   }
+
   if (showAllDetails && detailed) {
     lines.push(`${bold('No Auth:')} ${detailed.no_auth ? 'Yes' : 'No'}`);
     lines.push(`${bold('Is Local Toolkit:')} ${detailed.is_local_toolkit ? 'Yes' : 'No'}`);
@@ -177,6 +184,7 @@ export function formatToolkitInfo(
     );
     lines.push('');
     lines.push(bold('Auth Config Details:'));
+
     if (detailed.auth_config_details.length === 0) {
       lines.push('  - none');
     } else {
@@ -225,9 +233,11 @@ export function formatToolkitInfo(
 
   // Connection status — render the actual status, not a hardcoded label
   lines.push('');
+
   if (toolkit.connected_account) {
     const ca = toolkit.connected_account;
     const statusDisplay = ca.status === 'ACTIVE' ? green(ca.status) : dim(ca.status);
+
     lines.push(`${bold('Connection Status:')} ${statusDisplay}`);
     lines.push(`${bold('Connected Account ID:')} ${ca.id}`);
     lines.push(`${bold('Auth Scheme:')} ${ca.auth_config?.auth_scheme ?? '-'}`);
@@ -255,6 +265,7 @@ export function formatToolkitInfoJson(
 ): string {
   const availableVersions = detailed?.meta.available_versions ?? [];
   const latestVersion = availableVersions.at(-1) ?? null;
+
   return JSON.stringify(
     {
       name: toolkit.name,

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ConfigProvider, Console, Effect } from 'effect';
 import { NpmCli, publishNpm, type Distribution } from '../scripts/sdk-release/registry';
-import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import { CommandError } from '../scripts/lib/command';
+import { sha256Hex } from '../scripts/lib/files';
 import { batch } from './sdk-release-controller-fixture';
 import { fetchInputUrl, runRelease, type Fetch } from './sdk-release-harness';
 
@@ -14,6 +15,7 @@ const REFUSAL = 'OIDC token exchange error - package not found';
 
 const tarball = async (name: string, file: string): Promise<Distribution> => {
   const bytes = new TextEncoder().encode(`original ${file}`);
+
   return {
     language: 'typescript',
     name,
@@ -35,20 +37,28 @@ interface Sent {
 /** GitHub's ID-token endpoint, npm's exchange endpoint, and a registry that serves neither tarball yet. */
 const fakeRegistry = (refused: ReadonlySet<string>) => {
   const sent: Sent[] = [];
+
   const fetch: Fetch = async (input, init) => {
     const url = fetchInputUrl(input);
     const method = init?.method ?? 'GET';
+
     sent.push({ method, url, authorization: new Headers(init?.headers).get('authorization') });
+
     if (url.startsWith('https://token.actions.example.test/'))
       return new Response(JSON.stringify({ value: ID_TOKEN }));
+
     if (url.startsWith(EXCHANGE))
       return refused.has(decodeURIComponent(url.slice(EXCHANGE.length)))
         ? new Response(JSON.stringify({ message: REFUSAL }), { status: 404 })
         : new Response(JSON.stringify({ token: NPM_TOKEN }));
+
     if (url.endsWith('/latest')) return new Response(JSON.stringify({ version: '1.0.0' }));
+
     if (url.startsWith('https://registry.npmjs.org/')) return new Response('{}', { status: 404 });
+
     throw new Error(`Unexpected request ${method} ${url}`);
   };
+
   return { sent, fetch };
 };
 
@@ -64,7 +74,9 @@ const actionsEnv = {
 const publish = async (files: Distribution[], fetch: Fetch, env: Record<string, string>) => {
   const printed: string[] = [];
   const commands: string[][] = [];
+
   const capture = (...args: ReadonlyArray<unknown>) => printed.push(args.map(String).join(' '));
+
   const console: Console.Console = Object.assign(Object.create(globalThis.console), {
     log: capture,
     info: capture,
@@ -87,6 +99,7 @@ const publish = async (files: Distribution[], fetch: Fetch, env: Record<string, 
     fetch
   );
   const message = failure instanceof Error ? failure.message : String(failure);
+
   return { output: [...printed, message].join('\n'), message, commands };
 };
 
@@ -100,6 +113,7 @@ describe('npm trusted-publishing login preflight', () => {
   test('a refused exchange for one package fails before any upload and names that package and npm’s reason', async () => {
     const registry = fakeRegistry(new Set(['@composio/openai']));
     const result = await publish([core, openai], registry.fetch, actionsEnv);
+
     expect(result.commands).toEqual([]);
     expect(result.message).toContain(`@composio/openai (404): ${REFUSAL}`);
     expect(result.message).not.toContain('@composio/core (');
@@ -110,6 +124,7 @@ describe('npm trusted-publishing login preflight', () => {
   test('accepted exchanges let publishing proceed without printing either token', async () => {
     const registry = fakeRegistry(new Set());
     const result = await publish([core, openai], registry.fetch, actionsEnv);
+
     expect(result.commands[0]?.slice(0, 1)).toEqual(['publish']);
     expect(result.message).toContain('stopped after publish');
     expectNoTokens(result.output);
@@ -127,6 +142,7 @@ describe('npm trusted-publishing login preflight', () => {
   test('without the GitHub ID-token request env the preflight names the missing id-token permission', async () => {
     const registry = fakeRegistry(new Set());
     const result = await publish([core], registry.fetch, {});
+
     expect(result.message).toContain('id-token permission missing');
     expect(result.commands).toEqual([]);
     expect(registry.sent).toEqual([]);

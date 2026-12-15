@@ -37,6 +37,7 @@ export class InvalidPatternError extends Error {
     options?: ErrorOptions
   ) {
     const location = path.length > 0 ? path.join('.') : '<root>';
+
     super(
       `Invalid ${keyword} regular expression ${JSON.stringify(pattern)} at ${location}: ${detail}`,
       options
@@ -58,6 +59,7 @@ export class SchemaPatternRegExp extends RegExp {
 
   constructor(pattern: string, matcher: PatternMatcher) {
     const { flags, body } = splitFlagGroup(pattern);
+
     super(body, flags);
     this.matcher = matcher;
     this.#flagGroup = pattern.slice(0, pattern.length - body.length);
@@ -73,6 +75,7 @@ export class SchemaPatternRegExp extends RegExp {
 
   override exec(input: string): RegExpExecArray | null {
     const string = String(input);
+
     switch (this.matcher.kind) {
       case 'linear':
         return this.matcher.regex.exec(string) as RegExpExecArray | null;
@@ -126,13 +129,16 @@ export const compilePattern = (
 
   try {
     const { flags, body } = splitFlagGroup(pattern);
+
     new RegExp(body, flags);
   } catch (cause) {
     const detail = (cause as SyntaxError).message;
+
     throw new InvalidPatternError(keyword, pattern, path, 'syntax', detail, { cause });
   }
 
   const matcher = createPatternMatcher(pattern);
+
   if (
     !matcher ||
     (keyword === 'pattern' &&
@@ -154,6 +160,7 @@ export const compilePattern = (
         : `native fallback requires maxLength at most ${MAX_BACKTRACKING_INPUT_LENGTH}`
     );
   }
+
   if (keyword === 'patternProperties' && matcher.kind !== 'linear') {
     throw new InvalidPatternError(
       keyword,
@@ -163,5 +170,6 @@ export const compilePattern = (
       'patternProperties keys must not use lookaround or backreferences'
     );
   }
+
   return new SchemaPatternRegExp(pattern, matcher);
 };

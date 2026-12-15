@@ -24,7 +24,9 @@ describe('HOST_CONFIG', () => {
         COMPOSIO_AGENT_SESSION_ID: 'hook_session_test',
         CLAUDE_CODE_SESSION_ID: 'claude_session_test',
         CODEX_SESSION_ID: 'codex_session_test',
+        CLAUDE_ENV_FILE: ' /tmp/claude-env ',
       });
+
       deepStrictEqual(actual, {
         SHELL: '/bin/zsh',
         PATH: '/usr/bin:/bin',
@@ -46,6 +48,7 @@ describe('HOST_CONFIG', () => {
           codexSessionId: 'codex_session_test',
           codexThreadId: 'thread_test',
         },
+        CLAUDE_ENV_FILE: '/tmp/claude-env',
         MASTER_SIGNALS: { codex: true, claude: true },
         CALLER_AGENT_SIGNALS: { explicit: 'Open-Claw', codex: true, claude: true, openclaw: false },
       });
@@ -83,6 +86,7 @@ describe('HOST_CONFIG', () => {
   it.effect('[Then] an explicit permission UI value overrides CI and Vitest detection', () =>
     Effect.gen(function* () {
       const disabled = HOST_CONFIG.INTERACTIVE_PERMISSION_UI_DISABLED;
+
       deepStrictEqual(yield* read(disabled, {}), false);
       deepStrictEqual(yield* read(disabled, { CI: '1' }), true);
       deepStrictEqual(yield* read(disabled, { VITEST: 'true' }), true);

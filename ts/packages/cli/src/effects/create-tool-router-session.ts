@@ -76,32 +76,41 @@ export const resolveToolRouterSessionContext = (
   Effect.gen(function* () {
     const mergeConnectedAccounts = (...mappings: Array<Record<string, string> | undefined>) => {
       const merged = Object.assign({}, ...mappings.filter(Boolean));
+
       return Object.keys(merged).length > 0 ? merged : undefined;
     };
+
     const requestedToolkits = options?.toolkits ?? [];
     const excludedToolkits = new Set(
       (options?.excludeConnectedAccountsForToolkits ?? []).map(toolkit => toolkit.toLowerCase())
     );
+
     const filterConnectedAccounts = (mapping: Record<string, string> | undefined) => {
       if (!mapping) return undefined;
+
       const filtered = Object.fromEntries(
         Object.entries(mapping).filter(([toolkit]) => !excludedToolkits.has(toolkit.toLowerCase()))
       );
+
       return Object.keys(filtered).length > 0 ? filtered : undefined;
     };
+
     const resolveConnectedAccountWordIds = (
       selected: Record<string, string> | undefined,
       available: ToolRouterSessionConnectionContext['availableConnectedAccounts']
     ) => {
       if (!selected || !available) return undefined;
+
       const wordIds = Object.fromEntries(
         Object.entries(selected).flatMap(([toolkit, connectedAccountId]) => {
           const account = available[toolkit.toLowerCase()]?.find(
             item => item.id === connectedAccountId
           );
+
           return account?.wordId ? [[toolkit, account.wordId]] : [];
         })
       );
+
       return Object.keys(wordIds).length > 0 ? wordIds : undefined;
     };
 
@@ -119,7 +128,6 @@ export const resolveToolRouterSessionContext = (
           toolkits: nonEmptyOrUndefined(requestedToolkits),
         })
       : Option.none();
-
     const connectionContext = Option.isSome(cachedAuthConfigs)
       ? {
           connectedToolkits: requestedToolkits,
@@ -174,6 +182,7 @@ export const resolveToolRouterSessionContext = (
           connectedAccountIds,
         })
       : undefined;
+
     return {
       sessionConfig: {
         auth_configs: connectionContext.authConfigs,

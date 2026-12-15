@@ -30,6 +30,7 @@ const executingOver = (respond: () => Response) => {
         stub.client.toolRouter.session.execute(sessionId, params, options),
     },
   });
+
   return { requests: stub.requests, testLayer };
 };
 
@@ -47,6 +48,7 @@ describe('CLI: composio execute over the API client', () => {
       { status: 400, headers: { 'x-request-id': 'req_refused' } }
     )
   );
+
   layer(rejected.testLayer)('[Given] the API rejects the execution with an error envelope', it => {
     it.effect('[Then] the failure is printed and tracked with its status, code and slug', () =>
       Effect.gen(function* () {
@@ -77,6 +79,7 @@ describe('CLI: composio execute over the API client', () => {
       { status: 500, headers: { 'retry-after-ms': '0' } }
     )
   );
+
   // On the live clock: a retry waits on the clock, and under the test clock a
   // retried call would hang instead of failing this test.
   layer(unavailable.testLayer, { excludeTestServices: true })(
@@ -99,6 +102,7 @@ describe('CLI: composio execute over the API client', () => {
     // No `log_id`, which the API's response schema requires.
     Response.json({ result_type: 'completed', data: { starred: true }, error: null })
   );
+
   layer(incomplete.testLayer)('[Given] the execution response lacks a required field', it => {
     it.effect('[Then] the result is still reported', () =>
       Effect.gen(function* () {

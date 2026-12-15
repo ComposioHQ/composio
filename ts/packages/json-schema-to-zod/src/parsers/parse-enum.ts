@@ -9,6 +9,7 @@ export const parseEnum = (
   ctx: ParseContext
 ): ZodType => {
   const { enum: values, ...baseSchema } = jsonSchema;
+
   return backend.intersection(
     parseSchema(baseSchema, { ...ctx, seen: new Map(ctx.seen) }, true),
     parseLiteralValues(values)

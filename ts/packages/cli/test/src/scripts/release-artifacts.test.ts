@@ -71,7 +71,6 @@ describe('archiveCompanionEntries', () => {
 describe('upgrade from already-released clients', () => {
   const entries = archiveCompanionEntries(LIVE_COMPANION_RELATIVE_PATHS);
   const entryPaths = entries.map(entry => entry.relativePath);
-
   const clientRanges: ReadonlyArray<{
     readonly range: string;
     readonly requiredFor: (host: string) => ReadonlyArray<string>;
@@ -108,7 +107,6 @@ describe('upgrade from already-released clients', () => {
       ],
     },
   ];
-
   const cases = clientRanges.flatMap(({ range, requiredFor }) =>
     ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'].map(host => ({
       range,

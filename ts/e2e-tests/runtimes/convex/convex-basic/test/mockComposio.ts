@@ -81,8 +81,11 @@ const notFound = (call: RecordedCall): Reply => ({
 
 const readBody = async (request: IncomingMessage): Promise<unknown> => {
   const chunks: Buffer[] = [];
+
   for await (const chunk of request) chunks.push(Buffer.from(chunk));
+
   const text = Buffer.concat(chunks).toString('utf8');
+
   return text ? z.json().parse(JSON.parse(text)) : undefined;
 };
 
@@ -90,10 +93,12 @@ export const startMockComposio = async () => {
   const calls: RecordedCall[] = [];
   const accounts = new Map<string, Account>();
   const sessionUsers = new Map<string, string>();
+
   let nextId = 0;
 
   const createAccount = (account: Omit<Account, 'status'>) => {
     const id = `ca_${++nextId}`;
+
     accounts.set(id, { ...account, status: 'INITIATED' });
     return id;
   };
@@ -101,6 +106,7 @@ export const startMockComposio = async () => {
   const route = (call: RecordedCall): Reply => {
     const segments = call.path.split('/').filter(Boolean);
     const [api, version, resource, id] = segments;
+
     if (api !== 'api' || version !== 'v3.1') return notFound(call);
 
     if (resource === 'connected_accounts' && id === 'link' && call.method === 'POST') {
@@ -110,6 +116,7 @@ export const startMockComposio = async () => {
         toolkit: 'github',
         authConfigId: body.auth_config_id,
       });
+
       return {
         status: 201,
         body: {
@@ -119,15 +126,19 @@ export const startMockComposio = async () => {
         },
       };
     }
+
     if (resource === 'connected_accounts' && id !== undefined && call.method === 'GET') {
       const account = accounts.get(id);
+
       return account ? { status: 200, body: accountFixture(id, account) } : notFound(call);
     }
 
     if (resource === 'tool_router' && id === 'session') {
       const [, , , , sessionId, sessionAction] = segments;
+
       if (sessionId === undefined && call.method === 'POST') {
         const created = `trs_${++nextId}`;
+
         sessionUsers.set(created, SessionBody.parse(call.body).user_id);
         return {
           status: 201,
@@ -140,11 +151,15 @@ export const startMockComposio = async () => {
           },
         };
       }
+
       const userId = sessionId === undefined ? undefined : sessionUsers.get(sessionId);
+
       if (userId === undefined) return notFound(call);
+
       if (sessionAction === 'link' && call.method === 'POST') {
         const { toolkit } = SessionLinkBody.parse(call.body);
         const connectedAccountId = createAccount({ userId, toolkit, authConfigId: 'ac_managed' });
+
         return {
           status: 201,
           body: {
@@ -154,6 +169,7 @@ export const startMockComposio = async () => {
           },
         };
       }
+
       if (sessionAction === 'tools' && call.method === 'GET') {
         return {
           status: 200,
@@ -165,16 +181,19 @@ export const startMockComposio = async () => {
           },
         };
       }
+
       if (sessionAction === 'execute' && call.method === 'POST') {
         const { tool_slug } = ExecuteBody.parse(call.body);
         const data =
           tool_slug === 'COMPOSIO_MULTI_EXECUTE_TOOL' ? OVERSIZED_TOOL_DATA : SEARCH_TOOL_DATA;
+
         return {
           status: 200,
           body: { result_type: 'completed', data, error: null, log_id: 'log_1' },
         };
       }
     }
+
     return notFound(call);
   };
 
@@ -183,6 +202,7 @@ export const startMockComposio = async () => {
       response.writeHead(reply.status, { 'content-type': 'application/json' });
       response.end(JSON.stringify(reply.body));
     };
+
     readBody(request)
       .then(body => {
         const url = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -193,6 +213,7 @@ export const startMockComposio = async () => {
           body,
           apiKey: typeof apiKey === 'string' ? apiKey : null,
         };
+
         calls.push(call);
         respond(route(call));
       })
@@ -202,6 +223,7 @@ export const startMockComposio = async () => {
         respond({ status: 400, body: { error: { message: String(error) } } })
       );
   });
+
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = z.object({ port: z.number() }).parse(server.address());
@@ -214,7 +236,9 @@ export const startMockComposio = async () => {
     /** Finishes a user's OAuth flow at "Composio". */
     activateAccount: (id: string) => {
       const account = accounts.get(id);
+
       if (!account) throw new Error(`Unknown account ${id}`);
+
       account.status = 'ACTIVE';
     },
     close: async () => {

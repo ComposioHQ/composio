@@ -25,7 +25,6 @@ export class ComposioBlockedInternalUrlError extends ComposioError {
     options: ComposioBlockedInternalUrlErrorOptions = {}
   ) {
     const { url, resolvedIp, meta: optionsMeta, ...rest } = options;
-
     const meta: Record<string, unknown> = {
       ...optionsMeta,
       ...(url && { url }),

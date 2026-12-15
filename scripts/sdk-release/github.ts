@@ -67,12 +67,14 @@ export const requireActiveMember = (login: string) =>
       `/orgs/ComposioHQ/memberships/${encodeURIComponent(user)}`,
       Schema.Struct({ state: Schema.Literals(['active', 'pending']) })
     );
+
     yield* ensure(membership.state === 'active', 'An active ComposioHQ membership is required');
   });
 
 export const commentIssue = (issueNumber: number, body: string) =>
   Effect.gen(function* () {
     const issue = yield* Schema.decodeUnknownEffect(PositiveInt)(issueNumber);
+
     yield* request(
       'POST',
       `${REPOSITORY_PATH}/issues/${issue}/comments`,

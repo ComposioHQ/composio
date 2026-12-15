@@ -38,6 +38,7 @@ describe('GITHUB_CONFIG', () => {
         tag: '@composio/cli@1.2.3',
         accessToken: 'ghp_test',
       };
+
       deepStrictEqual(yield* GITHUB_CONFIG.parse(provider(env)), expected);
       deepStrictEqual(yield* GITHUB_REPAIR_CONFIG.parse(provider(env)), expected);
     })
@@ -51,9 +52,11 @@ describe('GITHUB_CONFIG', () => {
         COMPOSIO_GITHUB_OWNER: 'fork-owner',
       };
       const upgrade = yield* GITHUB_CONFIG.parse(provider(env));
+
       deepStrictEqual(upgrade.tag, undefined);
       deepStrictEqual(upgrade.owner, 'fork-owner');
       const repair = yield* GITHUB_REPAIR_CONFIG.parse(provider(env));
+
       deepStrictEqual(repair.tag, '@composio/cli@9.9.9');
       deepStrictEqual(repair.owner, 'ci-owner');
     })

@@ -50,7 +50,6 @@ export const formatTriggerLogsTable = (logs: ReadonlyArray<TriggerLogRecord>): s
     bold('User Id'.padEnd(TRIGGER_LOG_TABLE.triggerUserId)),
     bold('Connected Account Id'),
   ].join(' ');
-
   const rows = logs.map(log => {
     const createdAt = gray(
       truncate(formatCreatedAt(log.createdAt), TRIGGER_LOG_TABLE.createdAt).padEnd(
@@ -93,7 +92,6 @@ export const formatToolLogsTable = (logs: ReadonlyArray<ToolLog>): string => {
     bold('Exec Time'.padEnd(TOOL_LOG_TABLE.executionMs)),
     bold('Connected Account'),
   ].join(' ');
-
   const rows = logs.map(log => {
     const metadata = readRecord(log.metadata);
     const metrics = readRecord(log.metrics);
@@ -130,30 +128,39 @@ const formatLogStatus = (status: string | null | undefined, width: number): stri
   const normalizedStatus = status?.trim().toLowerCase();
 
   if (normalizedStatus === 'success') return green(label);
+
   if (normalizedStatus === 'failure' || normalizedStatus === 'failed') return red(label);
+
   return label;
 };
 
 const valueOrDash = (value: string | null | undefined): string => {
   if (value == null) return '-';
+
   const normalizedValue = value.trim();
+
   return normalizedValue.length > 0 ? normalizedValue : '-';
 };
 
 const formatDuration = (value: unknown): string => {
   const durationMs = readNumber(value);
+
   return durationMs === undefined ? '-' : `${durationMs}ms`;
 };
 
 const formatEpoch = (value: number): string => {
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) return '-';
+
   return date.toISOString();
 };
 
 const formatCreatedAt = (value: number | string | null | undefined): string => {
   if (typeof value === 'number') return formatEpoch(value);
+
   if (typeof value === 'string') return value;
+
   return '-';
 };
 
@@ -161,6 +168,7 @@ export const formatToolLogInfo = (toolLog: ToolLogDetailed): string => {
   const metadata = readRecord(toolLog.metadata);
   const tool = readRecord(metadata.tool);
   const data = readRecord(toolLog.data);
+
   return [
     `${bold('logId:')} ${toolLog.id}`,
     `${bold('toolSlug:')} ${valueOrDash(readString(tool.slug))}`,

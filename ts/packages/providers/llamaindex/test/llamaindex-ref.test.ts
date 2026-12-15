@@ -105,6 +105,7 @@ describe('LlamaindexProvider regression: $ref in JSON Schema', () => {
 
   it('shows the complete reference graph to the model', () => {
     const wrapped = provider.wrapTool(refTool, executeToolFn);
+
     expect(wrapped.metadata.parameters).toMatchObject({
       properties: { message: { $ref: '#/$defs/Message' } },
       $defs: { Message: { properties: { subject: { type: 'string' } } } },
