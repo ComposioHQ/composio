@@ -18,6 +18,7 @@ const oxlint = join(root, 'node_modules/oxlint/bin/oxlint');
 test('the repository config enforces both Effect rules only in CLI source', () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'composio-effect-lint-')));
   const config = join(cwd, '.oxlintrc.json');
+
   symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'dir');
   writeFileSync(
     config,
@@ -36,15 +37,19 @@ test('the repository config enforces both Effect rules only in CLI source', () =
     }
     const result = load.pipe(Effect.mapError(() => new Failed()));
   `;
+
   const lint = (filename: string) => {
     const file = join(cwd, filename);
+
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, source);
     const result = Bun.spawnSync(['node', oxlint, '-c', config, '--format', 'json', filename], {
       cwd,
     });
+
     expect(result.stderr.toString()).toBe('');
     const output = JSON.parse(result.stdout.toString());
+
     return {
       status: result.exitCode,
       rules: output.diagnostics
@@ -52,6 +57,7 @@ test('the repository config enforces both Effect rules only in CLI source', () =
         .filter((code: string) => code.startsWith('composio-effect(')),
     };
   };
+
   try {
     expect(lint('ts/packages/cli/src/services/lint-fixture.ts')).toEqual({
       status: 1,
@@ -60,6 +66,7 @@ test('the repository config enforces both Effect rules only in CLI source', () =
         'composio-effect(no-ordie-in-service-construction)',
       ]),
     });
+
     for (const file of [
       'ts/packages/core/src/lint-fixture.ts',
       'ts/packages/cli/test/lint-fixture.ts',

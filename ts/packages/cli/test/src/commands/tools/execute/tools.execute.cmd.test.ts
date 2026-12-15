@@ -66,6 +66,7 @@ const noActiveConnectionEnvelope: ApiErrorEnvelope = {
 // need a cache directory of their own, seeded with the fixture's user data.
 const isolatedCacheConfigProvider = (fixture: string) => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-cli-test-cache-'));
+
   fs.cpSync(new URL(`../../../../__fixtures__/${fixture}/.composio`, import.meta.url), cacheDir, {
     recursive: true,
   });
@@ -178,6 +179,7 @@ describe('CLI: composio execute', () => {
     it.effect('preserves sibling operations and injects into the selected array element', () =>
       Effect.gen(function* () {
         const operations = [{ type: 'set_text', text: 'Preserve me' }, { type: 'add_image' }];
+
         yield* cli([
           'execute',
           'NESTED_IMAGE_EDIT_TOOL',
@@ -191,6 +193,7 @@ describe('CLI: composio execute', () => {
         const output = Schema.decodeUnknownSync(Schema.Struct({ arguments: Schema.Unknown }))(
           parseLastJson(yield* MockConsole.getLines({ stripAnsi: true }))
         );
+
         expect(output.arguments).toEqual({
           item_id: 'deck',
           operations: [
@@ -231,6 +234,7 @@ describe('CLI: composio execute', () => {
           '-d',
           JSON.stringify({ operations: scenario.operations }),
         ]).pipe(Effect.flip);
+
         expect(String(failure)).toContain(scenario.message);
       })
     );
@@ -269,12 +273,14 @@ describe('CLI: composio execute', () => {
 
   let recordedSessionCreateParams: Array<Record<string, unknown>> = [];
   let recordedExecuteParams: Array<Record<string, unknown>> = [];
+
   // Records what one execution call carried; the account travels with the call, not the session.
   const recordExecute = <T>(params: unknown, result: T) =>
     Effect.sync(() => {
       recordedExecuteParams.push(params as Record<string, unknown>);
       return result;
     });
+
   let recordedProjectToolkitScopes: Array<ToolkitProjectScope | undefined> = [];
   beforeEach(() => {
     recordedSessionCreateParams = [];
@@ -545,6 +551,7 @@ describe('CLI: composio execute', () => {
           .mockImplementation(({ toolSlug }) =>
             Effect.succeed({ tool_slug: toolSlug, version: '20260115_00' })
           );
+
         // Warm the on-disk schema cache, then forget the memoized version so
         // the next run has to ask the server again.
         yield* getOrFetchToolInputDefinition('GMAIL_SEND_EMAIL');
@@ -644,6 +651,7 @@ describe('CLI: composio execute', () => {
     it.effect('matches even when a stale config disables the former experiment', () =>
       Effect.gen(function* () {
         const cliConfig = yield* ComposioCliUserConfig;
+
         yield* cliConfig.update({
           experimentalFeatures: { multi_account: false },
         });
@@ -709,6 +717,7 @@ describe('CLI: composio execute', () => {
         const output = parseLastJson(lines) as unknown as {
           results: Array<{ data: { arguments: Record<string, unknown> } }>;
         };
+
         expect(output.results.map(result => result.data.arguments)).toEqual([
           { recipient: 'repeat-first@example.com' },
           { recipient: 'repeat-second@example.com' },
@@ -735,6 +744,7 @@ describe('CLI: composio execute', () => {
           ]);
 
           const sentAccount = recordedExecuteParams[0]?.account;
+
           expect(sentAccount).toBe('instant_account');
         })
     );
@@ -756,6 +766,7 @@ describe('CLI: composio execute', () => {
         ]);
 
         const sentAccount = recordedExecuteParams[0]?.account;
+
         expect(sentAccount).toBe('instant_account');
       })
     );
@@ -779,6 +790,7 @@ describe('CLI: composio execute', () => {
         ]);
 
         const sentAccounts = recordedExecuteParams.map(params => params.account);
+
         expect(sentAccounts).toEqual(
           expect.arrayContaining(['instant_account', 'con_gmail_secondary'])
         );
@@ -995,6 +1007,7 @@ describe('CLI: composio execute', () => {
           // its project. Every lookup execute makes after it — account selection, the
           // permission gate, error mapping — must ask for the project execute resolved.
           const [telemetryScope, ...executeScopes] = recordedProjectToolkitScopes;
+
           expect(telemetryScope).toBeUndefined();
           expect(executeScopes.length).toBeGreaterThan(0);
           expect(executeScopes).toEqual(
@@ -1056,9 +1069,11 @@ describe('CLI: composio execute', () => {
         connectedToolkitsCache(['gmail']);
         const terminal = redirectedTerminalUI({ decoratedStderr: true });
         const slug = 'FIXTURE\tLABEL_LOOKUP';
+
         yield* cli(['execute', slug, '-d', '{}']).pipe(Effect.provide(terminal.layer), Effect.flip);
 
         const stderr = terminal.stderr();
+
         expect(stderr).toContain('Toolkit "fixture\\u0009label" is not connected');
         expect(stderr).toContain('composio link fixture\\u0009label');
         expect(stderr).toContain('composio execute "FIXTURE\\u0009LABEL_LOOKUP"');
@@ -1482,6 +1497,7 @@ describe('CLI: composio execute', () => {
         Effect.gen(function* () {
           const cacheDir = yield* setupCacheDir;
           const schemaPath = `${cacheDir}/tool_definitions/GMAIL_SEND_EMAIL.json`;
+
           fs.mkdirSync(`${cacheDir}/tool_definitions`, { recursive: true });
           fs.writeFileSync(
             schemaPath,
@@ -1509,6 +1525,7 @@ describe('CLI: composio execute', () => {
 
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = parseLastJson(lines);
+
           expect(output.successful).toBe(true);
           expect(output.logId).toBe('log_stale_cache');
 
@@ -1516,6 +1533,7 @@ describe('CLI: composio execute', () => {
             version: string | null;
             inputSchema: Record<string, unknown>;
           };
+
           expect(refreshed.version).toBe('20260115_00');
           expect(refreshed.inputSchema.type).toBe('object');
           expect(refreshed.inputSchema.properties).toHaveProperty('recipient_email');
@@ -1559,6 +1577,7 @@ describe('CLI: composio execute', () => {
       Effect.gen(function* () {
         const cacheDir = yield* setupCacheDir;
         const schemaPath = `${cacheDir}/tool_definitions/GMAIL_SEND_EMAIL.json`;
+
         fs.mkdirSync(`${cacheDir}/tool_definitions`, { recursive: true });
         fs.writeFileSync(
           schemaPath,
@@ -1664,6 +1683,7 @@ describe('CLI: composio execute', () => {
         expect(executedToolSlugs).toEqual([]);
         const cacheDir = yield* setupCacheDir;
         const schemaPath = `${cacheDir}/tool_definitions/GMAIL_SEND_EMAIL.json`;
+
         expect(failure).toContain(schemaPath);
         expect(fs.existsSync(schemaPath)).toBe(true);
       })
@@ -1682,6 +1702,7 @@ describe('CLI: composio execute', () => {
         expect(executedToolSlugs).toEqual([]);
         const cacheDir = yield* setupCacheDir;
         const schemaPath = `${cacheDir}/tool_definitions/GMAIL_SEND_EMAIL.json`;
+
         expect(failure).toContain(schemaPath);
         expect(fs.existsSync(schemaPath)).toBe(true);
       })
@@ -1690,6 +1711,7 @@ describe('CLI: composio execute', () => {
     it.effect('sends the tool call when the cached schema cannot be compiled', () =>
       Effect.gen(function* () {
         const cacheDir = yield* setupCacheDir;
+
         fs.mkdirSync(`${cacheDir}/tool_definitions`, { recursive: true });
         fs.writeFileSync(
           `${cacheDir}/tool_definitions/GMAIL_SEND_EMAIL.json`,
@@ -1727,6 +1749,7 @@ describe('CLI: composio execute', () => {
           Effect.flip,
           Effect.map(error => (error as Error).message)
         );
+
         expect(dryRunFailure).toContain('Could not compile the cached JSON schema');
       })
     );
@@ -1771,10 +1794,12 @@ describe('CLI: composio execute', () => {
         // Session artifacts fall back to COMPOSIO_CACHE_DIR, which the shared
         // Bun test preload pins to a per-test temp directory.
         const cacheDir = yield* Config.String('COMPOSIO_CACHE_DIR').parse(ConfigProvider.fromEnv());
+
         expect(output.outputFilePath).toMatch(/\/[^/]+\/GMAIL_SEND_EMAIL_OUTPUT_[^.]+\.json$/);
         expect(output.outputFilePath.startsWith(`${cacheDir}/`)).toBe(true);
         expect(fs.existsSync(output.outputFilePath)).toBe(true);
         const storedJson = fs.readFileSync(output.outputFilePath, 'utf8');
+
         expect(storedJson).toContain('token token token');
         expect(Buffer.byteLength(storedJson, 'utf8')).toBe(output.sizeBytes);
 
@@ -1986,9 +2011,9 @@ describe('CLI: composio execute', () => {
           '-d',
           '{"tools":[]}',
         ]).pipe(Effect.flip);
-
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = parseLastJson(lines);
+
         expect(error).toMatchObject({
           _tag: 'ReportedToolExecutionError',
           reason: 'parallel_failed',
@@ -2113,6 +2138,7 @@ describe('CLI: composio execute', () => {
             (yield* NodeProcess).cwd,
             `composio-upload-${crypto.randomUUID()}.txt`
           );
+
           fs.writeFileSync(tempFile, 'hello from cli upload', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
@@ -2160,11 +2186,13 @@ describe('CLI: composio execute', () => {
         Effect.gen(function* () {
           const cwd = (yield* NodeProcess).cwd;
           const argsFile = path.join(cwd, `args-${crypto.randomUUID()}.json`);
+
           fs.writeFileSync(argsFile, '{"recipient_email":"a@b.com"}', 'utf8');
           yield* cli(['execute', 'GMAIL_SEND_EMAIL', '-d', `@${path.basename(argsFile)}`]).pipe(
             Effect.ensuring(Effect.sync(() => fs.rmSync(argsFile, { force: true })))
           );
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           expect(parseLastJson(lines).data.arguments).toEqual({ recipient_email: 'a@b.com' });
         })
       );
@@ -2189,6 +2217,7 @@ describe('CLI: composio execute', () => {
             path.join(inProject ? cwd : os.tmpdir(), 'composio-args-')
           );
           const argsFile = path.join(directory, filename);
+
           fs.writeFileSync(argsFile, '{"recipient_email":"a@b.com"}', 'utf8');
 
           const failure = yield* cli(['execute', 'GMAIL_SEND_EMAIL', '-d', `@${argsFile}`]).pipe(
@@ -2197,6 +2226,7 @@ describe('CLI: composio execute', () => {
               Effect.sync(() => fs.rmSync(directory, { recursive: true, force: true }))
             )
           );
+
           expect<unknown>(failure).toEqual(
             expect.objectContaining({ message: expect.stringContaining(expected) })
           );
@@ -2209,11 +2239,11 @@ describe('CLI: composio execute', () => {
           Effect.gen(function* () {
             const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-outside-'));
             const tempFile = path.join(outsideDir, 'notes.txt');
+
             fs.writeFileSync(tempFile, 'harmless fixture', 'utf8');
             const fetchSpy = spyOnFetch().mockImplementation(
               async () => new Response(null, { status: 200 })
             );
-
             const failure = yield* cli([
               'execute',
               'GMAIL_SEND_EMAIL',
@@ -2284,6 +2314,7 @@ describe('CLI: composio execute', () => {
             (yield* NodeProcess).cwd,
             `composio-inject-${crypto.randomUUID()}.png`
           );
+
           fs.writeFileSync(tempFile, 'png-binary-ish', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
@@ -2374,6 +2405,7 @@ describe('CLI: composio execute', () => {
             (yield* NodeProcess).cwd,
             `composio-nested-${crypto.randomUUID()}.png`
           );
+
           fs.writeFileSync(tempFile, 'nested-png-binary-ish', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
@@ -2462,13 +2494,13 @@ describe('CLI: composio execute', () => {
             (yield* NodeProcess).cwd,
             `composio-upload-fail-${crypto.randomUUID()}.txt`
           );
+
           fs.writeFileSync(tempFile, 'hello from failed cli upload', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
           const fetchSpy = spyOnFetch().mockImplementation(
             async () => new Response('Upload failed', { status: 500, statusText: 'Upload Failed' })
           );
-
           const failure = yield* cli([
             'execute',
             'GMAIL_SEND_EMAIL',
@@ -2533,9 +2565,9 @@ describe('CLI: composio execute', () => {
       it.effect('refuses before the tool runs', () =>
         Effect.gen(function* () {
           const tempFile = path.join(os.tmpdir(), `composio-trello-${crypto.randomUUID()}.jpg`);
+
           fs.writeFileSync(tempFile, 'jpeg bytes', 'utf8');
           const fetchSpy = spyOnFetch();
-
           const failure = yield* cli([
             'execute',
             'TRELLO_ADD_CARDS_ATTACHMENTS_BY_ID_CARD',
@@ -2552,6 +2584,7 @@ describe('CLI: composio execute', () => {
           expect(failure).toContain(`"file" (${tempFile})`);
           expect(fetchSpy).not.toHaveBeenCalled();
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           expect(lines.join('\n')).not.toContain('"successful": true');
         })
       );
@@ -2559,6 +2592,7 @@ describe('CLI: composio execute', () => {
       it.effect('reports the same problem under --dry-run', () =>
         Effect.gen(function* () {
           const tempFile = path.join(os.tmpdir(), `composio-trello-${crypto.randomUUID()}.jpg`);
+
           fs.writeFileSync(tempFile, 'jpeg bytes', 'utf8');
 
           const failure = yield* cli([
@@ -2576,6 +2610,7 @@ describe('CLI: composio execute', () => {
 
           expect(failure).toContain('cannot upload local files');
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           expect(lines.join('\n')).not.toContain('Dry run successful');
         })
       );
@@ -2585,6 +2620,7 @@ describe('CLI: composio execute', () => {
       it.effect('reports the same problem under --dry-run --skip-checks', () =>
         Effect.gen(function* () {
           const tempFile = path.join(os.tmpdir(), `composio-trello-${crypto.randomUUID()}.jpg`);
+
           fs.writeFileSync(tempFile, 'jpeg bytes', 'utf8');
 
           const failure = yield* cli([
@@ -2602,6 +2638,7 @@ describe('CLI: composio execute', () => {
 
           expect(failure).toContain('cannot upload local files');
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           expect(lines.join('\n')).not.toContain('Dry run successful');
         })
       );
@@ -2609,6 +2646,7 @@ describe('CLI: composio execute', () => {
       it.effect('reports the same problem under --parallel --dry-run', () =>
         Effect.gen(function* () {
           const tempFile = path.join(os.tmpdir(), `composio-trello-${crypto.randomUUID()}.jpg`);
+
           fs.writeFileSync(tempFile, 'jpeg bytes', 'utf8');
 
           yield* cli([
@@ -2625,6 +2663,7 @@ describe('CLI: composio execute', () => {
           );
 
           const output = parseLastJson(yield* MockConsole.getLines({ stripAnsi: true }));
+
           expect<unknown>(output).toEqual(
             expect.objectContaining({
               successful: false,
@@ -3147,6 +3186,7 @@ describe('CLI: composio execute', () => {
     'on the $transport transport, prepares in order and sends nothing once the permission gate denies',
     ({ env, calls }) => {
       const toolRouterCalls: Array<string> = [];
+
       // Enhanced controls ask before every call; with no one to answer the
       // prompt (as under test), the gate denies.
       vi.spyOn(toolPermissions, 'getConsumerPermissionSnapshot').mockImplementation(params =>
@@ -3226,6 +3266,7 @@ describe('CLI: composio execute', () => {
 
   it.effect('keys the permission gate on instant_account, not on the user account', () => {
     const dashboardCalls: Array<string> = [];
+
     // Only the instant account is denied; every other account is allowed.
     vi.spyOn(toolPermissions, 'getConsumerPermissionSnapshot').mockImplementation(params =>
       Effect.succeed({
@@ -3600,6 +3641,7 @@ describe('CLI: composio execute', () => {
         const failure = yield* cli(['execute', 'GMAIL_SEND_EMAIL', '-d', 'not-valid-json']).pipe(
           Effect.flip
         );
+
         expectInvalidValueMessage(failure, 'Invalid JSON input');
       })
     );
@@ -3617,6 +3659,7 @@ describe('CLI: composio execute', () => {
         const failure = yield* cli(['execute', 'GMAIL_SEND_EMAIL', '-d', '[1,2,3]']).pipe(
           Effect.flip
         );
+
         expectInvalidValueMessage(failure, 'Expected a JSON object');
       })
     );
@@ -3634,6 +3677,7 @@ describe('CLI: composio execute', () => {
         const failure = yield* cli(['execute', 'GMAIL_SEND_EMAIL', '-d', '"just a string"']).pipe(
           Effect.flip
         );
+
         expectInvalidValueMessage(failure, 'Expected a JSON object');
       })
     );
@@ -3676,6 +3720,7 @@ describe('CLI: composio execute', () => {
     it.effect('fails with error for empty stdin', () =>
       Effect.gen(function* () {
         const failure = yield* cli(['execute', 'GMAIL_SEND_EMAIL']).pipe(Effect.flip);
+
         expectInvalidValueMessage(failure, 'Invalid JSON input');
       })
     );
@@ -3764,6 +3809,7 @@ describe('CLI: composio execute without a resolvable acting user', () => {
     it.effect('[Then] the missing-user error carries the dev message', () =>
       Effect.gen(function* () {
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const failure = yield* cli([
           'dev',
@@ -3831,6 +3877,7 @@ describe('CLI: composio execute without a resolvable acting user', () => {
     it.effect('[Then] the printed JSON escapes them and decodes to the same data', () =>
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI({ decoratedStderr: true });
+
         yield* cli([
           'execute',
           'GMAIL_SEND_EMAIL',
@@ -3840,9 +3887,11 @@ describe('CLI: composio execute without a resolvable acting user', () => {
         ]).pipe(Effect.provide(terminal.layer));
 
         const stdout = terminal.stdout();
+
         expect(stdout).not.toMatch(shownControl);
         expect(stdout).toContain('"note\\u0085"');
         const output = JSON.parse(stdout) as { readonly data: unknown };
+
         expect(output.data).toEqual({
           status: 'failed',
           error: remoteText,
@@ -3860,6 +3909,7 @@ describe('CLI: composio execute without a resolvable acting user', () => {
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI({ decoratedStderr: true });
         const slug = 'GMAIL_SEND_EMAIL\tlabel';
+
         yield* cli(['execute', '--parallel', '--skip-checks', slug, '-d', '{}']).pipe(
           Effect.provide(terminal.layer)
         );
@@ -3906,9 +3956,11 @@ describe('CLI: composio execute without a resolvable acting user', () => {
 
         expect(Exit.isFailure(exit)).toBe(true);
         const stdout = terminal.stdout();
+
         expect(stdout).not.toMatch(shownControl);
         expect(JSON.parse(stdout)).toMatchObject({ successful: false, error: remoteText });
         const stderr = terminal.stderr();
+
         expect(stderr).toContain('first\\u000d\\u000asecond\\u0009col\\u0007 \\u007f \\u0085 end');
         expect(stderr).not.toMatch(/[\u0007\u007f\u0085]/u);
       })

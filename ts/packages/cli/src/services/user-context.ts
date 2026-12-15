@@ -41,8 +41,11 @@ const normalizeEncodedUserData = (encoded: string, omitApiKey: boolean) =>
   Effect.gen(function* () {
     const decoded = yield* decodeUserDataJsonObject(encoded);
     const parsed = { ...decoded };
+
     if (parsed.project_id === null) delete parsed.project_id;
+
     if (omitApiKey && parsed.api_key === null) delete parsed.api_key;
+
     return JSON.stringify(parsed);
   });
 
@@ -66,6 +69,7 @@ type KeyringDeps = {
 const writeKeyring = (deps: KeyringDeps, password: string) =>
   Effect.gen(function* () {
     if (deps.useLegacyStorage) return false;
+
     return yield* deps.keyring.setPassword(KEYRING_SERVICE, KEYRING_USER, password).pipe(
       Effect.map(() => true),
       Effect.catch(err =>
@@ -81,6 +85,7 @@ const writeKeyring = (deps: KeyringDeps, password: string) =>
                 (Predicate.isError(err) ? err.message : String(err))
             );
           }
+
           return false;
         })
       )
@@ -95,6 +100,7 @@ const writeKeyring = (deps: KeyringDeps, password: string) =>
 const readKeyring = (deps: KeyringDeps) =>
   Effect.gen(function* () {
     if (deps.useLegacyStorage) return Option.none<string>();
+
     return yield* deps.keyring.getPassword(KEYRING_SERVICE, KEYRING_USER).pipe(
       Effect.map(Option.some),
       Effect.catch(err =>
@@ -115,6 +121,7 @@ const readKeyring = (deps: KeyringDeps) =>
                 (Predicate.isError(err) ? err.message : String(err))
             );
           }
+
           return Option.none<string>();
         })
       )
@@ -129,6 +136,7 @@ const readKeyring = (deps: KeyringDeps) =>
 const deleteKeyring = (deps: KeyringDeps) =>
   Effect.gen(function* () {
     if (deps.useLegacyStorage) return;
+
     yield* deps.keyring.deleteCredential(KEYRING_SERVICE, KEYRING_USER).pipe(
       Effect.catch(err =>
         Effect.gen(function* () {
@@ -193,7 +201,6 @@ export const rawComposioUserContextLive = Layer.effect(
     const envBackend = yield* APP_CONFIG.BACKEND;
     const cliConfig = yield* ComposioCliUserConfig;
     const keyring = yield* KeyringService;
-
     // `security: "auto"` and `"json"` both keep the API key in
     // plaintext `user_data.json` (the legacy path — same behavior
     // as every prior CLI release). `"keychain-subprocess"` and
@@ -201,6 +208,7 @@ export const rawComposioUserContextLive = Layer.effect(
     const useLegacyStorage =
       cliConfig.data.security === 'auto' || cliConfig.data.security === 'json';
     const kDeps: KeyringDeps = { keyring, useLegacyStorage };
+
     // Whether the API key must stay in user_data.json: always for the legacy storage, and in
     // the keychain modes while the keyring could not take it.
     let keepApiKeyInFile = useLegacyStorage;
@@ -229,6 +237,7 @@ export const rawComposioUserContextLive = Layer.effect(
       Option.isSome(apiKey) || Option.isNone(storedApiKey)
         ? Option.none()
         : Option.map(userData.baseURL, baseURL => ({ baseURL, webURL: userData.webURL }));
+
     const currentBackend = () => resolveBackend(envBackend, storedLogin());
 
     const writeJson = (snapshot: UserData) =>
@@ -239,6 +248,7 @@ export const rawComposioUserContextLive = Layer.effect(
         };
         const encoded = yield* userDataToJSON(onDisk);
         const normalized = yield* normalizeEncodedUserData(encoded, !keepApiKeyInFile);
+
         yield* Effect.logDebug('Saving user data:', redactSensitiveLogValue(onDisk));
         yield* atomicWritePrivateFileString({
           fs,
@@ -258,6 +268,7 @@ export const rawComposioUserContextLive = Layer.effect(
         projectId: Option.none(),
         testUserId: Option.none(),
       };
+
       userData = cleared;
       yield* writeJson(cleared);
     });
@@ -269,6 +280,7 @@ export const rawComposioUserContextLive = Layer.effect(
             ? resolveBackend(envBackend, Option.none())
             : currentBackend();
         const keyringOk = yield* writeKeyring(kDeps, apiKey);
+
         // Keyring write failed (NoStorageAccess / headless Linux): keep api_key in the JSON
         // so it survives across process restarts.
         keepApiKeyInFile = useLegacyStorage || !keyringOk;
@@ -282,6 +294,7 @@ export const rawComposioUserContextLive = Layer.effect(
           projectId: userData.projectId,
           testUserId: Option.fromNullishOr(testUserId),
         };
+
         userData = next;
         yield* writeJson(next);
       });
@@ -294,6 +307,7 @@ export const rawComposioUserContextLive = Layer.effect(
           baseURL: userData.baseURL,
           webURL: userData.webURL,
         } satisfies UserData;
+
         userData = nextUserData;
         yield* writeJson(nextUserData);
         yield* Effect.logDebug('User data updated:', redactSensitiveLogValue(userData));
@@ -304,6 +318,7 @@ export const rawComposioUserContextLive = Layer.effect(
       yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
       const userDataJson = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
       const parsedUserData = (yield* userDataFromJSON(userDataJson)) satisfies UserData;
+
       yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(parsedUserData));
       storedApiKey = parsedUserData.apiKey;
 
@@ -350,6 +365,7 @@ export const rawComposioUserContextLive = Layer.effect(
       if (Option.isSome(fromKeyring)) {
         storedApiKey = fromKeyring;
         userData = { ...userData, apiKey: fromKeyring };
+
         if (Option.isSome(plaintextOnDisk)) {
           yield* Effect.logDebug('Clearing stale plaintext api_key from user_data.json');
           yield* writeJson(userData);
@@ -357,7 +373,9 @@ export const rawComposioUserContextLive = Layer.effect(
       } else if (Option.isSome(plaintextOnDisk)) {
         yield* Effect.logDebug('Migrating legacy api_key from user_data.json to the OS keyring');
         const migrated = yield* writeKeyring(kDeps, plaintextOnDisk.value);
+
         keepApiKeyInFile = !migrated;
+
         if (migrated) {
           yield* Effect.logInfo('Composio API key migrated from user_data.json to the OS keyring');
           yield* writeJson(userData);
@@ -416,6 +434,7 @@ export const ComposioUserContextLive = Layer.unwrap(
   Effect.gen(function* () {
     const cliConfig = yield* ComposioCliUserConfig;
     const backend = resolveMacOSBackend(cliConfig.data.security);
+
     return Layer.provide(
       rawComposioUserContextLive,
       Layer.mergeAll(KeyringLiveWithBackend(backend), ComposioCliUserConfigLive)

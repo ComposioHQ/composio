@@ -66,6 +66,7 @@ const decodePendingLogin = Schema.decodeUnknownEffect(Schema.fromJsonString(Pend
 
 const isExpired = (cachedAt: string, now: number) => {
   const cachedAtMs = Date.parse(cachedAt);
+
   return !Number.isFinite(cachedAtMs) || now - cachedAtMs > PENDING_LOGIN_TTL_MS;
 };
 
@@ -73,12 +74,10 @@ const makePendingLoginSession = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const os = yield* NodeOs;
-
   // A login without a terminal on stdin is what caches a pending login. PowerShell has no
   // `<` redirection, so it gets an empty pipeline instead.
   const headlessLoginCommand =
     os.platform === 'win32' ? '$null | composio login' : 'composio login < /dev/null';
-
   // Resolved on every call: the cache directory comes from configuration read at call time.
   const filePath = setupCacheDir.pipe(
     Effect.map(cacheDir => path.join(cacheDir, PENDING_LOGIN_FILE_NAME)),
@@ -86,7 +85,6 @@ const makePendingLoginSession = Effect.gen(function* () {
     Effect.provideService(Path.Path, path),
     Effect.provideService(NodeOs, os)
   );
-
   const remove = filePath.pipe(
     Effect.flatMap(target => fs.remove(target)),
     Effect.ignore
@@ -105,6 +103,7 @@ const makePendingLoginSession = Effect.gen(function* () {
       const target = yield* filePath;
       const cachedAt = DateTime.formatIso(yield* DateTime.now);
       const payload: PendingLogin = { ...session, cachedAt };
+
       yield* atomicWritePrivateFileString({
         fs,
         target,
@@ -114,6 +113,7 @@ const makePendingLoginSession = Effect.gen(function* () {
 
   const read = Effect.gen(function* () {
     const target = yield* filePath;
+
     yield* fs.exists(target).pipe(
       Effect.filterOrFail(
         exists => exists,
@@ -146,6 +146,7 @@ const makePendingLoginSession = Effect.gen(function* () {
       )
     );
     const now = yield* Clock.currentTimeMillis;
+
     if (isExpired(session.cachedAt, now)) {
       yield* remove;
       return yield* new PendingLoginError({
@@ -153,6 +154,7 @@ const makePendingLoginSession = Effect.gen(function* () {
         reason: 'expired',
       });
     }
+
     return session;
   });
 

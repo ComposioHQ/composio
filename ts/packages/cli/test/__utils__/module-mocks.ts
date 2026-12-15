@@ -13,6 +13,7 @@ export const mockTrackedEventDispatch = async () => {
     trackedEvents.length = 0;
   });
   const dispatchModule = await import('src/analytics/dispatch');
+
   await mock.module('src/analytics/dispatch', () => ({
     ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
@@ -24,6 +25,7 @@ export const mockApolloIdentityLink = async (
   link: (apolloUserId: string) => Effect.Effect<void, never, ComposioUserContext>
 ) => {
   const dispatchModule = await import('src/analytics/dispatch');
+
   await mock.module('src/analytics/dispatch', () => ({
     ...dispatchModule,
     analyticsIdentityLinkingEnabled: Effect.succeed(true),
@@ -35,6 +37,7 @@ export const mockApolloIdentityLink = async (
 /** Resolves real user context and config without opening the OS credential store. */
 export const mockKeyringWithoutCredentials = async () => {
   const keyringModule = await import('@composio/cli-keyring/effect');
+
   await mock.module('@composio/cli-keyring/effect', () => ({
     ...keyringModule,
     KeyringLiveWithBackend: () =>

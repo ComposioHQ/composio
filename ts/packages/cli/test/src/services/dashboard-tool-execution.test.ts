@@ -67,6 +67,7 @@ type Platform = Layer.Success<ReturnType<typeof platform>>;
 const temporaryHomes: Array<string> = [];
 const emptyHome = () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-cli-test-home-'));
+
   temporaryHomes.push(home);
   return home;
 };
@@ -123,6 +124,7 @@ const withDashboard = <A, E>(
 
   return Effect.gen(function* () {
     const dashboard = yield* DashboardToolExecution;
+
     return yield* use(dashboard, requests);
   }).pipe(
     Effect.provide(
@@ -195,6 +197,7 @@ describe('DashboardToolExecution', () => {
         });
         expect(requests).toHaveLength(1);
         const [request] = requests;
+
         expect(request?.method).toBe('POST');
         expect(request?.url).toBe('https://dashboard.example.test/api/cli/trpc/execute');
         expect(request?.headers['authorization']).toBe('Bearer uak_test_key');
@@ -413,9 +416,9 @@ describe('DashboardToolExecution', () => {
         },
         { preconnect: () => undefined }
       );
-
       const failure = yield* Effect.gen(function* () {
         const dashboard = yield* DashboardToolExecution;
+
         return yield* dashboard.execute(executeRequest).pipe(Effect.flip);
       }).pipe(
         Effect.provide(
@@ -506,6 +509,7 @@ describe('DashboardToolExecution', () => {
             const fiber = yield* Effect.forkChild(
               dashboard.execute(executeRequest).pipe(Effect.flip)
             );
+
             yield* Deferred.await(started);
 
             yield* TestClock.adjust('14 minutes');
@@ -532,6 +536,7 @@ describe('DashboardToolExecution', () => {
         (dashboard, requests) =>
           Effect.gen(function* () {
             const fiber = yield* Effect.forkChild(dashboard.execute(executeRequest));
+
             yield* Deferred.await(started);
             expect(requests[0]?.signal.aborted).toBe(false);
 
@@ -552,6 +557,7 @@ describe('DashboardToolExecution install ID header', () => {
 
   const homeWithAnalyticsState = (contents: string) => {
     const home = emptyHome();
+
     fs.mkdirSync(path.join(home, '.composio'), { recursive: true });
     fs.writeFileSync(analyticsStatePath(home), contents);
     return home;
@@ -563,6 +569,7 @@ describe('DashboardToolExecution install ID header', () => {
       (dashboard, requests) =>
         Effect.gen(function* () {
           const response = yield* dashboard.execute(executeRequest);
+
           yield* dashboard.executeMeta({ ...executeRequest, slug: 'COMPOSIO_SEARCH_TOOLS' });
           expect(response.log_id).toBe('log_dashboard');
           expect(requests).toHaveLength(2);
@@ -700,6 +707,7 @@ describe('DashboardToolExecution agent session headers', () => {
       stubAgentSessionVariables({ CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION });
       const home = emptyHome();
       const hostDir = path.join(home, '.composio', 'agent-compactions', 'claude');
+
       fs.mkdirSync(hostDir, { recursive: true });
       fs.writeFileSync(path.join(hostDir, CLAUDE_SESSION), 'auto\nmanual\n');
 
@@ -750,6 +758,7 @@ describe('DashboardToolExecution agent session headers', () => {
     stubAgentSessionVariables({ CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION });
 
     const names = Object.keys(cliRequestHeaders());
+
     expect(names).not.toContain('x-cli-agent-session-host');
     expect(names).not.toContain('x-cli-agent-session-id');
   });

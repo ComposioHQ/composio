@@ -19,6 +19,7 @@ const agentHookOutput = (event: AgentHookEvent, text: string): string =>
 
 function claudeSessionContext(loggedIn: boolean, nudge: string) {
   const auth = loggedIn ? "You're signed in to Composio." : 'Run `composio login` to connect.';
+
   return `Composio is available in this session. For any task involving an external app or service (email, calendar, GitHub, Slack, CRMs, docs — 1,000+ apps), resolve the tool just-in-time with \`composio search "<task>"\`, then run it with \`composio execute\`. Auth is fully managed. ${auth}${nudge} Run \`composio --help\` for full usage; \`composio login\` also installs the composio-cli skill with detailed guidance.`;
 }
 
@@ -26,6 +27,7 @@ function codexSessionContext(loggedIn: boolean, nudge: string) {
   const cliStatus = loggedIn
     ? 'The local Composio CLI is available and signed in.'
     : 'The local Composio CLI is available but is not signed in; run `composio login` before choosing it.';
+
   return `This is a terminal/Codex session. Prefer the local Composio CLI for Composio work, including direct SaaS actions and workflows involving local files, scripts, pipelines, or reproducible automation. ${cliStatus}${nudge} Use callable hosted Composio app tools when the CLI is unavailable, the user explicitly requests them, or the needed capability exists only there. Never automatically retry an uncertain write through the other surface.`;
 }
 
@@ -54,6 +56,7 @@ export const runSessionStartHook = (params: {
   Effect.gen(function* () {
     if (params.input.foreign || (yield* isLegacyPluginActive(params.host)))
       return Option.none<string>();
+
     yield* Effect.when(
       recordAgentCompaction(params),
       Effect.map(telemetryDisabled, disabled => !disabled)
@@ -67,6 +70,7 @@ export const runSessionStartHook = (params: {
       ],
       { concurrency: 'unbounded' }
     );
+
     return Option.some(
       agentHookOutput(
         'SessionStart',
@@ -81,10 +85,14 @@ export const runUserPromptSubmitHook = (params: {
 }) =>
   Effect.gen(function* () {
     const prompt = params.input.prompt || params.input.raw;
+
     if (!prompt || params.input.foreign || (yield* isLegacyPluginActive(params.host)))
       return Option.none<string>();
+
     const keywords = yield* readToolkitKeywords;
+
     if (keywords.length === 0) return Option.none<string>();
+
     return Option.map(matchToolkitKeyword(prompt, keywords), () =>
       agentHookOutput('UserPromptSubmit', userPromptSubmitContext(params.host))
     );

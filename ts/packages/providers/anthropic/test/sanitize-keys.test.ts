@@ -28,7 +28,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
       properties: { query: { type: 'string' }, limit: { type: 'number' } },
       required: ['query'],
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
 
     expect(out).toEqual(schema);
@@ -45,7 +44,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
       },
       required: ['$top', '@microsoft.graph.conflictBehavior'],
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const props = out.properties as Record<string, unknown>;
 
@@ -76,7 +74,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
       type: 'object',
       properties: { 'a.b-c': { type: 'string' } },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
 
     expect(out.properties).toHaveProperty('a.b-c');
@@ -85,13 +82,12 @@ describe('sanitizeSchemaPropertyKeys', () => {
 
   it('truncates keys longer than 64 characters to a deterministic alias', () => {
     const longKey = 'settings__continuous__meeting__chat__auto__add__invited__external__users';
+
     expect(longKey.length).toBeGreaterThan(64);
 
     const schema = { type: 'object', properties: { [longKey]: { type: 'boolean' } } };
-
     const first = sanitizeSchemaPropertyKeys(schema);
     const second = sanitizeSchemaPropertyKeys(schema);
-
     const [aliasA] = Object.keys(first.schema.properties as Record<string, unknown>);
     const [aliasB] = Object.keys(second.schema.properties as Record<string, unknown>);
 
@@ -106,7 +102,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
       type: 'object',
       properties: { $top: { type: 'integer' }, dollar_top: { type: 'string' } },
     };
-
     const { schema: out } = sanitizeSchemaPropertyKeys(schema);
     const keys = Object.keys(out.properties as Record<string, unknown>);
 
@@ -126,7 +121,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
         },
       },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const nested = (out.properties as unknown as { options: SchemaWithProperties }).options;
 
@@ -167,7 +161,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
         },
       },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const itemSchema = (out.properties as unknown as { rows: { items: SchemaWithProperties } }).rows
       .items;
@@ -178,6 +171,7 @@ describe('sanitizeSchemaPropertyKeys', () => {
 
     // Restoration walks into array elements via the items mapping.
     const restored = restoreOriginalKeys({ rows: [{ dollar_top: 1 }, { dollar_top: 2 }] }, mapping);
+
     expect(restored).toEqual({ rows: [{ $top: 1 }, { $top: 2 }] });
   });
 
@@ -194,7 +188,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
         },
       },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const [first, second] = (
       out.properties as unknown as {
@@ -206,6 +199,7 @@ describe('sanitizeSchemaPropertyKeys', () => {
     expect(second.properties).toHaveProperty('plain');
 
     const restored = restoreOriginalKeys({ pair: [{ dollar_top: 9 }, { plain: 'x' }] }, mapping);
+
     expect(restored).toEqual({ pair: [{ $top: 9 }, { plain: 'x' }] });
   });
 
@@ -216,7 +210,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
       type: 'object',
       properties: { '': { type: 'string' }, '@@@': { type: 'integer' } },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const keys = Object.keys(out.properties as Record<string, unknown>);
 
@@ -231,6 +224,7 @@ describe('sanitizeSchemaPropertyKeys', () => {
       type: 'object',
       properties: { $x: { type: 'integer' } },
     };
+
     for (let i = 0; i < 2000; i++) {
       deep = { type: 'object', properties: { nested: deep } };
     }
@@ -246,7 +240,6 @@ describe('sanitizeSchemaPropertyKeys', () => {
     const schema = JSON.parse(
       '{"type":"object","properties":{"$top":{"type":"integer"},"__proto__":{"type":"string"},"constructor":{"type":"string"}}}'
     );
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
     const props = out.properties as Record<string, unknown>;
 
@@ -259,6 +252,7 @@ describe('sanitizeSchemaPropertyKeys', () => {
       string,
       unknown
     >;
+
     expect(restored['$top']).toBe(1);
     expect(restored['constructor']).toBe('c');
   });
@@ -270,15 +264,20 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
   const expectNoIllegalPropertyKeys = (schema: unknown) => {
     const walk = (node: unknown): void => {
       if (Array.isArray(node)) return node.forEach(walk);
+
       if (!node || typeof node !== 'object') return;
+
       const obj = node as Record<string, unknown>;
+
       if (obj.properties && typeof obj.properties === 'object') {
         for (const key of Object.keys(obj.properties as Record<string, unknown>)) {
           expect(key).toMatch(ANTHROPIC_KEY_RE);
         }
       }
+
       Object.values(obj).forEach(walk);
     };
+
     walk(schema);
   };
 
@@ -294,8 +293,8 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
         },
       },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
+
     expectNoIllegalPropertyKeys(out);
     expect(
       (
@@ -314,6 +313,7 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
       type: 'object',
       oneOf: [{ properties: { $top: { type: 'integer' } } }, { properties: { plain: {} } }],
     });
+
     expectNoIllegalPropertyKeys(oneOf.schema);
     expect(restoreOriginalKeys({ dollar_top: 1 }, oneOf.mapping)).toEqual({ $top: 1 });
 
@@ -322,6 +322,7 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
       properties: { keep: { type: 'string' } },
       allOf: [{ properties: { '@odata.type': { type: 'string' } } }],
     });
+
     expectNoIllegalPropertyKeys(allOf.schema);
     expect(restoreOriginalKeys({ 'at_odata.type': 'x', keep: 'y' }, allOf.mapping)).toEqual({
       '@odata.type': 'x',
@@ -440,6 +441,7 @@ describe('restoreOriginalKeys', () => {
       properties: { query: { type: 'string' } },
     });
     const args = { query: 'hello', items: [1, 2, 3] };
+
     expect(restoreOriginalKeys(args, mapping)).toEqual(args);
   });
 
@@ -458,7 +460,6 @@ describe('restoreOriginalKeys', () => {
         },
       },
     };
-
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
 
     expect(out.properties).toHaveProperty('dollar_top');
@@ -488,11 +489,9 @@ describe('restoreOriginalKeys', () => {
       properties: { $top: { type: 'integer' }, name: { type: 'string' } },
       required: ['$top'],
     });
-
     const input = JSON.parse(
       '{"dollar_top":1,"constructor":{"inner":2},"toString":"t","__proto__":{"polluted":true},"hasOwnProperty":"h","name":"n"}'
     );
-
     // Threw with `TypeError` before this PR's hardening (lookups resolved to the
     // inherited `Object` function); a plain assignment here would also fail.
     const restored = restoreOriginalKeys(input, mapping) as Record<string, unknown>;
@@ -530,6 +529,7 @@ describe('AnthropicProvider key sanitization', () => {
     for (const key of Object.keys(props)) {
       expect(key).toMatch(ANTHROPIC_KEY_RE);
     }
+
     expect(props).toHaveProperty('dollar_top');
   });
 
@@ -538,6 +538,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     // Wrapping registers the reverse mapping for this tool slug.
@@ -553,6 +554,7 @@ describe('AnthropicProvider key sanitization', () => {
 
     expect(executeToolFn).toHaveBeenCalledTimes(1);
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ $top: 25 });
   });
 
@@ -561,6 +563,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     const plainTool: Tool = {
@@ -580,6 +583,7 @@ describe('AnthropicProvider key sanitization', () => {
     });
 
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ query: 'hello' });
   });
 
@@ -591,6 +595,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     provider.wrapTool(odataTool);
@@ -603,6 +608,7 @@ describe('AnthropicProvider key sanitization', () => {
     });
 
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ $top: 25 });
   });
 
@@ -617,6 +623,7 @@ describe('AnthropicProvider key sanitization', () => {
         resultType: 'completed',
       }),
     };
+
     provider._setExecuteToolFn(directExecute);
     provider.wrapTool(odataTool);
 
@@ -637,6 +644,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     const plainTool: Tool = {
@@ -656,6 +664,7 @@ describe('AnthropicProvider key sanitization', () => {
     });
 
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ query: 'hello' });
   });
 
@@ -667,6 +676,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     // First wrap registers a `dollar_top -> $top` mapping for this slug.
@@ -677,6 +687,7 @@ describe('AnthropicProvider key sanitization', () => {
       ...odataTool,
       inputParameters: { type: 'object', properties: { dollar_top: { type: 'integer' } } },
     } as unknown as Tool;
+
     provider.wrapTool(cleanedTool);
 
     // The model now legitimately sends `dollar_top`; it must reach the backend
@@ -689,6 +700,7 @@ describe('AnthropicProvider key sanitization', () => {
     });
 
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ dollar_top: 7 });
   });
 
@@ -700,6 +712,7 @@ describe('AnthropicProvider key sanitization', () => {
     const executeToolFn = vi
       .fn()
       .mockResolvedValue({ data: { ok: true }, error: null, successful: true });
+
     provider._setExecuteToolFn(executeToolFn);
 
     const refTool: Tool = {
@@ -713,8 +726,8 @@ describe('AnthropicProvider key sanitization', () => {
       },
       tags: [],
     } as unknown as Tool;
-
     const wrapped = provider.wrapTool(refTool) as AnthropicTool;
+
     // The $ref is inlined, `$defs` removed, and the nested `$top` sanitized.
     expect(
       (wrapped.input_schema.properties as unknown as { filter: SchemaWithProperties }).filter
@@ -730,6 +743,7 @@ describe('AnthropicProvider key sanitization', () => {
     });
 
     const [, payload] = executeToolFn.mock.calls[0];
+
     expect(payload.arguments).toEqual({ filter: { $top: 3 } });
   });
 });

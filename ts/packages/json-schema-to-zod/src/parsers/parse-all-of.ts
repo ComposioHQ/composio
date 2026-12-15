@@ -11,6 +11,7 @@ const ensureOriginalIndex = (arr: JsonSchema[]) => {
 
   for (let i = 0; i < arr.length; i++) {
     const item = arr[i];
+
     if (typeof item === 'boolean') {
       newArr.push(item ? { [originalIndex]: i } : { [originalIndex]: i, not: {} });
     } else {
@@ -32,6 +33,7 @@ const intersect = (branches: JsonSchema[], ctx: ParseContext): ZodType => {
   }
 
   const [left, right] = half(branches);
+
   return backend.intersection(intersect(left, ctx), intersect(right, ctx));
 };
 

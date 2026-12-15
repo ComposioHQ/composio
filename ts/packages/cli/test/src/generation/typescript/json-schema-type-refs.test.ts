@@ -45,6 +45,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
         name,
         removeDiscriminators(schema['properties'])
       );
+
       expect(result.ok).toBe(false);
       expect(String(!result.ok && result.error)).toMatch(/Can't resolve \$ref/);
     }
@@ -57,6 +58,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
           generateTypeFromJsonSchema(name, schema).pipe(Effect.map(text => [name, text] as const))
         )
       );
+
       printed.forEach(([name, text]) => {
         expect(text).not.toContain('?: unknown;');
         expect(text).toMatchSnapshot(name);
@@ -68,6 +70,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
     Effect.gen(function* () {
       const [name, schema] = SAMPLES[1]!;
       const printed = yield* generateTypeFromJsonSchema(name, schema);
+
       expect(printed).toContain('labelIds?: string[];');
     })
   );
@@ -83,6 +86,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
         },
         properties: { root: { $ref: '#/$defs/Node' } },
       });
+
       expect(printed).toContain('name?: string;');
       expect(printed).not.toContain('child?: unknown;');
       expect(printed).toContain('[key: string]: unknown;');
@@ -98,6 +102,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
           external: { $ref: 'https://example.com/schema.json' },
         },
       });
+
       expect(printed).toContain('external?: unknown;');
       expect(printed).toContain('Schema shape unresolved at the source');
     })
@@ -115,6 +120,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
           merged: { allOf: [{ $ref: '#/definitions/Base' }] },
         },
       });
+
       expect(printed).toContain('escaped?: string;');
       expect(printed).toContain('id?: number;');
     })
@@ -136,6 +142,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
         $defs: { ...$defs, x40: { type: 'string' } },
         properties: { root: { $ref: '#/$defs/x0' } },
       });
+
       expect(printed).toContain('root?: unknown;');
     })
   );

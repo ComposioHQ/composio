@@ -11,6 +11,7 @@ const issuesFor = (schema: Record<string, unknown>, input: unknown) => {
       return value.map(issue => issue.message);
     },
   });
+
   expect(Option.isNone(Schema.decodeUnknownOption(model, { errors: 'all' })(input))).toBe(true);
   return issues;
 };
@@ -40,6 +41,7 @@ describe('source validation diagnostics', () => {
         { type: 'object', properties: { 'a/~': { type: 'string' } }, additionalProperties: false },
       ],
     };
+
     expect(issuesFor(schema, [{ 'a/~': 1, extra: true }])).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: 'type', path: [0, 'a/~'] }),
@@ -53,6 +55,7 @@ describe('source validation diagnostics', () => {
       patternProperties: { '^x/~': { type: 'object', additionalProperties: false } },
       additionalProperties: false,
     };
+
     expect(issuesFor(schema, { 'x/~': { bad: 1 } })).toContainEqual(
       expect.objectContaining({ code: 'unrecognized_keys', keys: ['bad'], path: ['x/~'] })
     );
@@ -61,6 +64,7 @@ describe('source validation diagnostics', () => {
     const decode = Schema.decodeUnknownExit(
       jsonSchemaToEffectSchema({ type: 'string' }, { formatIssues: () => [] })
     );
+
     expect(String(decode(1))).toContain('Input does not match the JSON schema.');
   });
   it.each([new Error('getter failed'), 'getter failed'])(
@@ -75,6 +79,7 @@ describe('source validation diagnostics', () => {
       const decode = Schema.decodeUnknownOption(
         jsonSchemaToEffectSchema({ type: 'object', properties: { value: { type: 'string' } } })
       );
+
       expect(() => decode(input)).not.toThrow();
       expect(Option.isNone(decode(input))).toBe(true);
     }
@@ -90,6 +95,7 @@ describe('safe pattern enforcement', () => {
         x: { $dynamicRef: '#unused', pattern: '^(?=(a+)+$)a+$' },
       })
     );
+
     expect(Option.isSome(decode({ value: 1 }))).toBe(true);
   });
   it('never sends supported nested quantifiers to native matching, including error formatting', () => {
@@ -101,10 +107,13 @@ describe('safe pattern enforcement', () => {
       input: string
     ) {
       if (this.source === pattern && input.length > 1000) throw new Error('unsafe native match');
+
       return original.call(this, input);
     });
+
     try {
       const key = 'a'.repeat(10000) + '!';
+
       expect(
         issuesFor(
           {
@@ -118,6 +127,7 @@ describe('safe pattern enforcement', () => {
       const decode = Schema.decodeUnknownOption(
         jsonSchemaToEffectSchema({ type: 'string', pattern })
       );
+
       expect(Option.isNone(decode(key))).toBe(true);
     } finally {
       spy.mockRestore();
@@ -127,6 +137,7 @@ describe('safe pattern enforcement', () => {
     const decode = Schema.decodeUnknownOption(
       jsonSchemaToEffectSchema({ type: 'string', pattern: '^(?=.*a)a+$', maxLength: 1000 })
     );
+
     expect(Option.isSome(decode('aaa'))).toBe(true);
     expect(Option.isNone(decode('b'))).toBe(true);
     expect(Option.isNone(decode('a'.repeat(1001)))).toBe(true);

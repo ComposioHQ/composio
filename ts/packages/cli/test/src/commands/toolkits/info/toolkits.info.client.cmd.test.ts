@@ -75,6 +75,7 @@ describe('CLI: composio dev toolkits info over the API client', () => {
           next_cursor: null,
         };
         const stub = toolkitsOver(() => Response.json(page));
+
         yield* cli(['dev', 'toolkits', 'info', 'gmail']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
@@ -103,6 +104,7 @@ describe('CLI: composio dev toolkits info over the API client', () => {
 // never in the one the backend would pick for the key.
 describe('CLI: composio dev toolkits info reads connection status in the developer project', () => {
   const config = ConfigProvider.fromEnv({ env: { COMPOSIO_USER_API_KEY: 'test_api_key' } });
+
   const gmailPage = () =>
     Response.json({
       items: [
@@ -136,6 +138,7 @@ describe('CLI: composio dev toolkits info reads connection status in the develop
     ])('[Given] $given [Then] opens its session in that project', ({ args, scope }) =>
       Effect.gen(function* () {
         const stub = toolkitsOver(gmailPage);
+
         yield* cli(['dev', 'toolkits', 'info', 'gmail', ...args]).pipe(Effect.provide(stub.layer));
 
         expect(stub.requests.map(request => request.path)).toEqual([

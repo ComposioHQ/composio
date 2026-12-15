@@ -143,7 +143,6 @@ app.get('/test/hackernews', async c => {
       apiKey: c.env.COMPOSIO_API_KEY,
       baseURL: c.env.COMPOSIO_BASE_URL,
     });
-
     const userDetails = await composio.tools.execute('HACKERNEWS_GET_USER', {
       arguments: {
         username: 'pg',

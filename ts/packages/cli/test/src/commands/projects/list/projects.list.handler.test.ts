@@ -43,7 +43,6 @@ const projectsListTest = (fixture: ProjectsListFixture = {}) => {
       requests.push(request);
     },
   };
-
   const layer = Layer.mergeAll(
     Layer.effect(Console.Console, MockConsole.make),
     Layer.succeed(
@@ -83,12 +82,14 @@ const projectsListTest = (fixture: ProjectsListFixture = {}) => {
       })
     )
   );
+
   return { layer, outputs, requests };
 };
 
 describe('runProjectsList', () => {
   it.effect('[Given] no --org-id [Then] lists the projects of the current org', () => {
     const { layer, outputs, requests } = projectsListTest();
+
     return Effect.gen(function* () {
       yield* runProjectsList({ orgId: Option.none(), limit: 50 });
 
@@ -104,6 +105,7 @@ describe('runProjectsList', () => {
 
   it.effect('[Given] --org-id [Then] it wins over the current org', () => {
     const { layer, requests } = projectsListTest();
+
     return Effect.gen(function* () {
       yield* runProjectsList({ orgId: Option.some('org_explicit'), limit: 50 });
 
@@ -117,6 +119,7 @@ describe('runProjectsList', () => {
     { orgId: Option.none<string>(), current: Option.some(''), label: 'an empty current org' },
   ])('[Given] $label [Then] fails with a usage error before any request', ({ orgId, current }) => {
     const { layer, outputs, requests } = projectsListTest({ orgId: current });
+
     return Effect.gen(function* () {
       const failure = yield* runProjectsList({ orgId, limit: 50 }).pipe(Effect.flip);
 
@@ -140,6 +143,7 @@ describe('runProjectsList', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] limit $limit [Then] requests $expected projects', ({ limit, expected }) => {
     const { layer, requests } = projectsListTest();
+
     return Effect.gen(function* () {
       yield* runProjectsList({ orgId: Option.none(), limit });
 
@@ -149,6 +153,7 @@ describe('runProjectsList', () => {
 
   it.effect('[Given] no projects [Then] warns and prints an empty list', () => {
     const { layer, outputs } = projectsListTest({ projects: [] });
+
     return Effect.gen(function* () {
       yield* runProjectsList({ orgId: Option.none(), limit: 50 });
 
@@ -162,6 +167,7 @@ describe('runProjectsList', () => {
     '[Given] no stored API key [Then] fails with NotLoggedInError before any request',
     () => {
       const { layer, requests } = projectsListTest({ apiKey: Option.none() });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(runProjectsList({ orgId: Option.none(), limit: 50 }));
 

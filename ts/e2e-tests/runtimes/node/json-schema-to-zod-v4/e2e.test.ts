@@ -87,7 +87,6 @@ e2e(import.meta.url, {
             required: ['user'],
           };
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = {
             user: {
               name: 'Jane Doe',
@@ -97,6 +96,7 @@ e2e(import.meta.url, {
               ],
             },
           };
+
           expect(zodSchema.parse(validData)).toEqual(validData);
         });
 
@@ -149,7 +149,6 @@ e2e(import.meta.url, {
             required: ['name'],
             additionalProperties: false,
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -166,7 +165,6 @@ e2e(import.meta.url, {
             },
             additionalProperties: true,
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -185,7 +183,6 @@ e2e(import.meta.url, {
             },
             additionalProperties: { type: 'number' },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -218,14 +215,13 @@ e2e(import.meta.url, {
             },
             additionalProperties: { type: 'string' },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = {
             strictChild: { name: 'John' },
             flexibleChild: { age: 30, extra: 'allowed' },
             extraString: 'this should be a string',
           };
+
           expect(zodSchema.parse(validData)).toEqual(validData);
 
           expect(() =>
@@ -256,10 +252,9 @@ e2e(import.meta.url, {
               required: ['id'],
             },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = [{ id: 1, tags: ['a', 'b'] }, { id: 2, tags: ['c'] }, { id: 3 }];
+
           expect(zodSchema.parse(validData)).toEqual(validData);
 
           expect(() => zodSchema.parse([{ tags: ['a', 'b'] }])).toThrow();
@@ -279,7 +274,6 @@ e2e(import.meta.url, {
               },
             ],
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse('hello')).toBe('hello');

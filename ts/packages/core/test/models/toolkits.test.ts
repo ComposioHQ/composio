@@ -197,6 +197,7 @@ describe('Toolkits', () => {
         ...mockToolkitRetrieveResponse,
         get_current_user_endpoint_method: undefined,
       };
+
       mockClient.toolkits.retrieve.mockResolvedValue(responseWithoutMethod);
 
       const result = await toolkits.get('github');
@@ -238,11 +239,13 @@ describe('Toolkits', () => {
 
     it('should throw ValidationError for invalid list query', async () => {
       const promise = toolkits.get({ category: 123 } as unknown as ToolkitListParams);
+
       await expect(promise).rejects.toThrowError('Failed to fetch toolkits');
     });
 
     it('should throw ComposioToolkitNotFoundError when the API returns 404', async () => {
       const notFound = new ComposioClient.NotFoundError(404, undefined, undefined, new Headers());
+
       mockClient.toolkits.retrieve.mockRejectedValueOnce(notFound);
 
       const error = await toolkits.get('non-existent').catch(e => e);
@@ -258,6 +261,7 @@ describe('Toolkits', () => {
         undefined,
         new Headers()
       );
+
       mockClient.toolkits.retrieve.mockRejectedValueOnce(unauthorized);
 
       const error = await toolkits.get('github').catch(e => e);
@@ -270,6 +274,7 @@ describe('Toolkits', () => {
       mockClient.toolkits.retrieve.mockRejectedValueOnce(new Error('socket hang up'));
 
       const promise = toolkits.get('non-existent');
+
       await expect(promise).rejects.toThrowError("Couldn't fetch Toolkit with slug: non-existent");
     });
 
@@ -277,6 +282,7 @@ describe('Toolkits', () => {
       mockClient.toolkits.list.mockRejectedValue(new Error('Network error'));
 
       const promise = toolkits.get({});
+
       await expect(promise).rejects.toThrowError('Failed to fetch toolkits');
     });
   });
@@ -616,6 +622,7 @@ describe('Toolkits', () => {
       });
       const options = { signal: new AbortController().signal };
       const request = await toolkits.authorize(userId, toolkitSlug, 's2s', options);
+
       expect(mockClient.authConfigs.retrieve).toHaveBeenCalledWith('s2s', options);
       expect(request.status).toBe('ACTIVE');
       expect(request.redirectUrl).toBeNull();
@@ -635,6 +642,7 @@ describe('Toolkits', () => {
       });
       mockClient.connectedAccounts.list.mockResolvedValueOnce({ items: [], total_pages: 1 });
       const error = new APIError(500, undefined, 'failure', new Headers());
+
       mockClient.link.create.mockRejectedValueOnce(error);
       await expect(toolkits.authorize(userId, toolkitSlug, 'managed')).rejects.toBe(error);
     });
@@ -679,6 +687,7 @@ describe('Toolkits', () => {
         'Bad Request',
         new Headers()
       );
+
       mockClient.authConfigs.create.mockRejectedValueOnce(apiError);
 
       const promise = toolkits.authorize(userId, toolkitSlug);
@@ -740,6 +749,7 @@ describe('Toolkits', () => {
           requiredOnly: false,
         }
       );
+
       expect(result).toEqual([
         { name: 'client_id', required: true },
         { name: 'client_secret', required: true },
@@ -755,6 +765,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([
         { name: 'client_id', required: true },
         { name: 'client_secret', required: true },
@@ -794,6 +805,7 @@ describe('Toolkits', () => {
           },
         ],
       };
+
       (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
@@ -804,6 +816,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([{ name: 'api_key', required: true }]);
     });
 
@@ -850,6 +863,7 @@ describe('Toolkits', () => {
       const result = await toolkits.getConnectedAccountInitiationFields(toolkitSlug, 'OAUTH2', {
         requiredOnly: false,
       });
+
       expect(result).toEqual([
         { name: 'code', required: true },
         { name: 'state', required: false },
@@ -860,6 +874,7 @@ describe('Toolkits', () => {
       const result = await toolkits.getConnectedAccountInitiationFields(toolkitSlug, 'OAUTH2', {
         requiredOnly: true,
       });
+
       expect(result).toEqual([{ name: 'code', required: true }]);
     });
 
@@ -896,6 +911,7 @@ describe('Toolkits', () => {
           },
         ],
       };
+
       (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
@@ -906,6 +922,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([{ name: 'api_key_code', required: true }]);
     });
 

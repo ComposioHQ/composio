@@ -13,6 +13,7 @@ describe('runAgentClaim', () => {
     '[Given] a stored agent key [Then] posts the invite and prints what the API returned',
     () => {
       const { layer, outputs } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
         const fetchSpy = spyOnFetch().mockImplementation(async () =>
@@ -55,6 +56,7 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] an empty API response [Then] falls back to the requested email', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       spyOnFetch().mockImplementation(async () => agentsJsonResponse({}));
@@ -77,9 +79,9 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] no stored identity [Then] warns, exits 1, and sends no invite', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const exit = yield* Effect.exit(runAgentClaim({ email: 'boss@example.com' }));
 
       expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([
@@ -94,6 +96,7 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] the agents API refuses the invite [Then] fails with its message', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       spyOnFetch().mockImplementation(async () =>

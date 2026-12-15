@@ -292,6 +292,7 @@ export const ToolRouterConfigToolsSchema = z
     // If it's an object (not an array), allow at most one of enable, disable and tags
     if (typeof val === 'object' && !Array.isArray(val)) {
       const keys = Object.keys(val).filter(key => key !== 'requireApproval');
+
       if (keys.length > 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -602,6 +603,7 @@ const ToolRouterCreateSessionConfigBaseSchema = z
         ].filter((field): field is string => field !== false)
       );
     }
+
     if (config.sandbox !== undefined && config.workbench !== undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -619,6 +621,7 @@ const applyDirectToolsPresetDefaults = (value: unknown): unknown => {
   }
 
   const config = value as Record<string, unknown>;
+
   if (config.sessionPreset !== SessionPreset.DIRECT_TOOLS) {
     return value;
   }
@@ -1253,9 +1256,11 @@ export const ToolRouterUpdateSessionConfigSchema = z
       .record(z.string(), z.union([z.string(), z.array(z.string())]))
       .transform(rec => {
         const out: Record<string, string[]> = {};
+
         for (const [k, v] of Object.entries(rec)) {
           out[k] = typeof v === 'string' ? [v] : v;
         }
+
         return out;
       })
       .nullable()
@@ -1337,6 +1342,7 @@ export const ToolRouterUpdateSessionConfigSchema = z
         ].filter((field): field is string => field !== false)
       );
     }
+
     if (config.sandbox !== undefined && config.workbench !== undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

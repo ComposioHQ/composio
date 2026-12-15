@@ -24,6 +24,7 @@ describe('runProjectsSwitch', () => {
         })
       )
     );
+
     return Effect.gen(function* () {
       yield* runProjectsSwitch();
 

@@ -3,7 +3,9 @@ title: "Toolkits"
 description: "Toolkits are a collectiono of tools that can be used to perform various tasks. They're conceptualized as a set of tools. Ex: Github toolkit can per..."
 ---
 
-> SDK version `0.36.0`. Install with `pip install composio==0.36.0`.
+> SDK version `0.36.2`. Install with `pip install composio==0.36.2`.
+
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
 
 ## Methods
 
@@ -75,11 +77,26 @@ def get_many(slugs: Sequence[str], *, category: str | None = ..., managed_by: Li
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    toolkits = await composio.toolkits.get_many(["github", "slack"])
+    for toolkit in toolkits:
+        print(toolkit.slug, toolkit.name)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 toolkits = composio.toolkits.get_many(["github", "slack"])
 for toolkit in toolkits:
     print(toolkit.slug, toolkit.name)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -97,11 +114,26 @@ def changelog() -> toolkit_retrieve_changelog_response.ToolkitRetrieveChange...
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    changelog = await composio.toolkits.changelog()
+    for entry in changelog.items:
+        print(entry.slug, [v.version for v in entry.versions])
+```
+</Tab>
+<Tab value="Sync">
 ```python
 changelog = composio.toolkits.changelog()
 for entry in changelog.items:
     print(entry.slug, [v.version for v in entry.versions])
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -126,6 +158,21 @@ def recommend_scopes(toolkit_slug: str, **params: Unpack[toolkit_recommend_scope
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    recommendation = await composio.toolkits.recommend_scopes(
+        "gmail",
+        tools=["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"],
+    )
+    print(recommendation.scopes.least_privilege)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 recommendation = composio.toolkits.recommend_scopes(
     "gmail",
@@ -133,6 +180,8 @@ recommendation = composio.toolkits.recommend_scopes(
 )
 print(recommendation.scopes.least_privilege)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -157,11 +206,26 @@ def list_grant_contexts(toolkit_slug: str, **params: Unpack[toolkit_retrieve_sco
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    contexts = await composio.toolkits.list_grant_contexts("gmail")
+    for dimension in contexts.grant_context_dimensions:
+        print(dimension.dimension, dimension.values)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 contexts = composio.toolkits.list_grant_contexts("gmail")
 for dimension in contexts.grant_context_dimensions:
     print(dimension.dimension, dimension.values)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -236,4 +300,4 @@ def get_auth_config_creation_fields(toolkit: str, auth_scheme: AuthSchemeL, requ
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/1d79afd1daeb786067976ef946ad33327e9e3d7b/python/composio/core/models/toolkits.py#L46)
+[View source](https://github.com/composiohq/composio/blob/a7fa6896331c12392d0a76fdacd0512edbc6129f/python/composio/core/models/toolkits.py#L46)

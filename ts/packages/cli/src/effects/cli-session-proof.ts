@@ -27,5 +27,6 @@ export const makeCliSessionProof: Effect.Effect<
   const digestService = yield* Digest.Digest;
   const verifier = Base64Url.encode(yield* random.randomBytes(32));
   const digest = yield* digestService.digest(Digest.sha256, new TextEncoder().encode(verifier));
+
   return { verifier, challenge: Base64Url.encode(digest) };
 });

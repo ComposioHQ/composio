@@ -85,11 +85,13 @@ pnpm test:e2e
 pnpm test:e2e:cli
 bun run validate:agent-skills
 bun run validate:skill-routing
-bun run typecheck:agent-workflow
+bun run typecheck:scripts
 bun run test:agent-workflow
 ```
 
-Both validators are deterministic Bun TypeScript programs; the guidance validator uses the existing Zod dependency to read package manifests. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
+Scripts in `scripts/` and `ts/scripts/` are Effect programs on Bun; follow [scripts/README.md](scripts/README.md) when you write or change one.
+
+Both validators are deterministic Bun TypeScript programs; the guidance validator reads package manifests with Effect Schema. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
 
 Python commands run from `python/` unless otherwise noted:
 
@@ -109,7 +111,7 @@ make build
 - User-visible CLI changes need a changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; the stable CLI release's changelog PR files it under the version and deletes it. Use `cli-release` for CLI binaries.
 - Documentation-only and agent-guidance-only changes do not need a changeset.
 - Python release metadata lives in `python/pyproject.toml`, `python/setup.py`, and `uv.lock`.
-- Bumping generated clients is manual. Verify the package version is published before changing pins.
+- Generated client bumps are automated: `.github/workflows/client.update.yml` opens a `chore/update-composio-client` PR when a new client is published (and hourly). Bump by hand only to recover a failed run, after verifying the version is published.
 
 ## Local Guidance Files
 

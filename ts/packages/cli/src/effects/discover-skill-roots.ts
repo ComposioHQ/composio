@@ -11,7 +11,10 @@ const SKILL_NAME = 'composio-cli';
  * We resolve symlinks so we don't rebuild the same physical directory twice,
  * but we also rebuild any real (non-symlink) copies so everything stays in sync.
  */
-export const discoverSkillRoots = (home: string) =>
+export const discoverSkillRoots = (
+  home: string,
+  { canonicalFallback = true }: { readonly canonicalFallback?: boolean } = {}
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -22,28 +25,34 @@ export const discoverSkillRoots = (home: string) =>
     for (const parent of candidates) {
       const skillDir = path.join(parent, SKILL_NAME);
       const link = yield* fs.readLink(skillDir).pipe(Effect.option);
+
       if (Option.isSome(link)) {
         const realDir = yield* fs.realPath(skillDir).pipe(Effect.option);
+
         if (Option.isNone(realDir)) continue;
 
         const realParent = path.dirname(realDir.value);
+
         if (!seen.has(realParent)) {
           seen.add(realParent);
           roots.push(realParent);
         }
+
         continue;
       }
 
       const stat = yield* fs.stat(skillDir).pipe(Effect.option);
+
       if (Option.isSome(stat) && stat.value.type === 'Directory' && !seen.has(parent)) {
         seen.add(parent);
         roots.push(parent);
       }
     }
 
-    // Always include ~/.agents/skills as a fallback so there's at least one target
+    // The fallback creates a legacy skill, so callers with a manifest skill disable it.
     const agentSkillsRoot = path.join(home, '.agents', 'skills');
-    if (!seen.has(agentSkillsRoot)) {
+
+    if (canonicalFallback && !seen.has(agentSkillsRoot)) {
       roots.push(agentSkillsRoot);
     }
 

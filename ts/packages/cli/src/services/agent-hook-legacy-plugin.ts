@@ -7,6 +7,7 @@ import { hostConfigDirectory } from './agent-host-env';
 export const readPluginConfigIfPresent = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
     return yield* fs.readFileString(file).pipe(
       Effect.map(Option.some),
       Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(Option.none()))
@@ -59,6 +60,7 @@ const claudePluginActive = Effect.gen(function* () {
   const configDir = yield* hostConfigDirectory('claude');
   const settings = yield* readPluginConfigIfPresent(path.join(configDir, 'settings.json'));
   const enabled = Option.flatMap(settings, decodeClaudePluginSettings);
+
   if (
     !Option.exists(enabled, config => config.enabledPlugins?.[COMPOSIO_AGENT_PLUGIN_ID] === true)
   ) {
@@ -68,9 +70,13 @@ const claudePluginActive = Effect.gen(function* () {
   const installed = yield* readPluginConfigIfPresent(
     path.join(configDir, 'plugins', 'installed_plugins.json')
   );
+
   if (Option.isNone(installed)) return false;
+
   const registry = decodeClaudeInstalledPlugins(installed.value);
+
   if (Option.isNone(registry)) return true;
+
   return (registry.value.plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) > 0;
 });
 
@@ -78,6 +84,7 @@ const codexPluginActive = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* hostConfigDirectory('codex');
   const config = yield* readPluginConfigIfPresent(path.join(configDir, 'config.toml'));
+
   return Option.exists(
     Option.flatMap(config, decodeCodexPluginEntry),
     plugin => plugin !== undefined && plugin.enabled !== false

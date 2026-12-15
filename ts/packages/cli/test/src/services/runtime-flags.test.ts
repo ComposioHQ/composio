@@ -33,6 +33,7 @@ describe('debugFlagsToChildEnv', () => {
 describe('telemetry debug bootstrap', () => {
   it('reads an override without rewriting argv', () => {
     const argv = ['bun', 'composio', TELEMETRY_DEBUG_FLAG, 'whoami'];
+
     expect(readTelemetryDebugOverride(argv)).toBe(true);
     expect(argv).toEqual(['bun', 'composio', TELEMETRY_DEBUG_FLAG, 'whoami']);
   });

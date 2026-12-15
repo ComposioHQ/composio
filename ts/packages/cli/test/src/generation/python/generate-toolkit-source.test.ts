@@ -16,7 +16,6 @@ describe('generatePythonToolkitSources', () => {
       typeableTools: { withTypes: false, tools: [] },
       triggerTypes: [],
     });
-
     const sources = generatePythonToolkitSources(BANNER)(index);
 
     expect(sources).toEqual([]);
@@ -29,14 +28,13 @@ describe('generatePythonToolkitSources', () => {
         slug: 'slack',
       },
     ]);
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools: [] },
       triggerTypes: [],
     });
-
     const sources = generatePythonToolkitSources(BANNER)(index);
+
     expect(sources).toHaveLength(1);
     expect(sources[0]).toHaveLength(2);
     expect(sources[0][0]).toBe('slack.py');
@@ -70,14 +68,13 @@ describe('generatePythonToolkitSources', () => {
         slug: 'slack',
       },
     ]);
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools: [...TOOLS_GMAIL.slice(0, 3)] },
       triggerTypes: [...TRIGGER_TYPES_GMAIL],
     });
-
     const sources = generatePythonToolkitSources(BANNER)(index);
+
     expect(sources).toHaveLength(2);
 
     expect(sources[0]).toHaveLength(2);
@@ -246,13 +243,11 @@ describe('generatePythonToolkitSources', () => {
     ]);
     const maliciousToolSlug = 'GMAIL_x = "\'; __import__("os").system("echo compromised"); #';
     const maliciousTriggerSlug = 'GMAIL_y = "\'; __import__("os").system("echo compromised"); #';
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools: [maliciousToolSlug] },
       triggerTypes: [{ ...TRIGGER_TYPES_GMAIL[0], slug: maliciousTriggerSlug }],
     });
-
     const sources = generatePythonToolkitSources(BANNER)(index);
     const source = sources[0][1];
 
@@ -265,6 +260,7 @@ describe('generatePythonToolkitSources', () => {
     assertPythonIsValid({ files: Object.fromEntries(sources) });
 
     const result = spawnSync('python3', ['-c', source], { encoding: 'utf8' });
+
     expect(result.stderr).toBe('');
     expect(result.stdout).toBe('');
     expect(result.status).toBe(0);
@@ -279,7 +275,6 @@ describe('generatePythonToolkitSources', () => {
     ]);
     const localsSlug = 'GMAIL_locals';
     const fallbackSlug = 'GMAIL_bad-name';
-
     const index = createToolkitIndex({
       toolkits,
       typeableTools: { withTypes: false, tools: [localsSlug, fallbackSlug] },
@@ -288,7 +283,6 @@ describe('generatePythonToolkitSources', () => {
         { ...TRIGGER_TYPES_GMAIL[0], slug: fallbackSlug },
       ],
     });
-
     const sources = generatePythonToolkitSources(BANNER)(index);
     const source = sources[0][1];
 
@@ -296,6 +290,7 @@ describe('generatePythonToolkitSources', () => {
     assertPythonIsValid({ files: Object.fromEntries(sources) });
 
     const result = spawnSync('python3', ['-c', source], { encoding: 'utf8' });
+
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
   });
@@ -309,17 +304,15 @@ describe('generatePythonToolkitSources', () => {
             slug: 'gmail',
           },
         ]);
-
         const versionMap = new Map([['gmail', '20250901_00']]) as Map<Lowercase<string>, string>;
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
           versionMap,
         });
-
         const sources = generatePythonToolkitSources(BANNER)(index);
+
         expect(sources).toHaveLength(1);
         expect(sources[0][0]).toBe('gmail.py');
         expect(sources[0][1]).toContain('# @toolkit-version: 20250901_00');
@@ -338,20 +331,18 @@ describe('generatePythonToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const versionMap = new Map([
           ['gmail', '20250901_00'],
           ['slack', '20250815_00'],
         ]) as Map<Lowercase<string>, string>;
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
           versionMap,
         });
-
         const sources = generatePythonToolkitSources(BANNER)(index);
+
         expect(sources).toHaveLength(2);
 
         // Gmail should have its version comment
@@ -376,18 +367,16 @@ describe('generatePythonToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         // Only gmail has a version override
         const versionMap = new Map([['gmail', '20250901_00']]) as Map<Lowercase<string>, string>;
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
           versionMap,
         });
-
         const sources = generatePythonToolkitSources(BANNER)(index);
+
         expect(sources).toHaveLength(2);
 
         // Gmail should have version comment
@@ -408,17 +397,15 @@ describe('generatePythonToolkitSources', () => {
             slug: 'gmail',
           },
         ]);
-
         const versionMap = new Map() as Map<Lowercase<string>, string>;
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
           versionMap,
         });
-
         const sources = generatePythonToolkitSources(BANNER)(index);
+
         expect(sources).toHaveLength(1);
         expect(sources[0][0]).toBe('gmail.py');
         expect(sources[0][1]).not.toContain('@toolkit-version');
@@ -435,9 +422,7 @@ describe('generatePythonToolkitSources', () => {
             slug: 'gmail',
           },
         ]);
-
         const versionMap = new Map([['gmail', '20250901_00']]) as Map<Lowercase<string>, string>;
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: {
@@ -447,8 +432,8 @@ describe('generatePythonToolkitSources', () => {
           triggerTypes: [],
           versionMap,
         });
-
         const sources = generatePythonToolkitSources(BANNER)(index);
+
         expect(sources).toHaveLength(1);
         expect(sources[0][0]).toBe('gmail.py');
         expect(sources[0][1]).toContain('# @toolkit-version: 20250901_00');

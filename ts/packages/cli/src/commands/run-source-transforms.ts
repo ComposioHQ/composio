@@ -31,6 +31,7 @@ export const extractInlineExecuteToolSlugs = (source: string): ReadonlyArray<str
       node.expression.text === 'execute'
     ) {
       const [slugArg] = node.arguments;
+
       if (slugArg && ts.isStringLiteralLike(slugArg)) {
         slugs.add(slugArg.text);
       }
@@ -52,11 +53,13 @@ export const wrapInlineCodeForRun = (source: string): string => {
     ts.ScriptKind.TSX
   );
   const statements = [...parsed.statements];
+
   if (statements.length === 0) {
     return source;
   }
 
   const lastStatement = statements.at(-1);
+
   if (!lastStatement || !ts.isExpressionStatement(lastStatement)) {
     return source;
   }
@@ -64,6 +67,7 @@ export const wrapInlineCodeForRun = (source: string): string => {
   const prefix = source.slice(0, lastStatement.getFullStart());
   const suffix = source.slice(lastStatement.getEnd());
   const expressionText = lastStatement.expression.getText(parsed);
+
   return `${prefix}return (${expressionText});${suffix}`;
 };
 
@@ -77,6 +81,7 @@ export const wrapFileSourceForRun = (source: string): string => {
   );
   const statements = [...parsed.statements];
   const firstNonImportIndex = statements.findIndex(statement => !ts.isImportDeclaration(statement));
+
   if (firstNonImportIndex === -1) {
     return source;
   }
@@ -84,6 +89,7 @@ export const wrapFileSourceForRun = (source: string): string => {
   const bodyStart = statements[firstNonImportIndex]!.getFullStart();
   const importPrefix = source.slice(0, bodyStart);
   const body = source.slice(bodyStart);
+
   return [
     importPrefix,
     'const __composioResult = await (async () => {',

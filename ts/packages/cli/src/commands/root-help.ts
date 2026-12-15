@@ -22,12 +22,16 @@ export class RootHelpContext extends Context.Service<
 /** Keep a short root overview; the framework generates every usage, flag, and subcommand. */
 export const helpFormatter = (): CliOutput.Formatter => {
   const formatter = CliOutput.defaultFormatter();
+
   return Object.assign({}, formatter, {
     formatVersion: (_name: string, version: string) => version,
     formatHelpDoc: (doc: Parameters<typeof formatter.formatHelpDoc>[0]) => {
       const text = formatter.formatHelpDoc(doc);
+
       return Context.get(doc.annotations, RootHelpMarker)
-        ? `${text}\n\nUse \`composio <command> --help\` for command details.\nDocumentation: https://docs.composio.dev`
+        ? `${text}\n\nUse \`composio <command> --help\` for command details.\n` +
+            'Check for CLI updates with `composio version --check`.\n' +
+            'Documentation: https://docs.composio.dev'
         : text;
     },
   });
@@ -38,6 +42,7 @@ export const showCommandHelp = (parts: ReadonlyArray<string> = []) =>
     const { command, version } = yield* RootHelpContext;
     const { builtIns } = yield* CliConfig.CliConfig;
     const console = yield* Console.Console;
+
     yield* GlobalFlag.Help.run(true, {
       command,
       commandPath: [command.name, ...parts],
@@ -78,10 +83,12 @@ export const buildHelpCommand = (commands: ReadonlyArray<Command.Command.Any>) =
             child.description
           );
           const aliased = child.alias ? help.pipe(Command.withAlias(child.alias)) : help;
+
           return child.unlisted ? aliased.pipe(Command.unlisted) : aliased;
         })
       )
     );
+
   return makeHelpCommand('help', [], commands, 'Show help for a command.');
 };
 
@@ -96,6 +103,7 @@ export const Help = GlobalFlag.Action({
       context.commandPath[1] === 'help'
         ? [context.commandPath[0], ...context.commandPath.slice(2)]
         : context.commandPath;
+
     return beginAtCommandPath(context.command, commandPath).pipe(
       Effect.andThen(GlobalFlag.Help.run(value, { ...context, commandPath }))
     );

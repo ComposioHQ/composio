@@ -82,9 +82,11 @@ export const resolveToolRouterSessionConnections = (
       const unknownStatuses = new Set<string>();
       const normalizedItems: SelectableConnectedAccount[] = items.map(item => {
         const normalizedStatus = normalizeConnectedAccountStatus(item.status);
+
         if (normalizedStatus === 'UNKNOWN' && item.status) {
           unknownStatuses.add(item.status);
         }
+
         return {
           id: item.id,
           alias: item.alias ?? null,
@@ -107,7 +109,6 @@ export const resolveToolRouterSessionConnections = (
           test_request_endpoint: '',
         } satisfies SelectableConnectedAccount;
       });
-
       const connectedToolkits = new Set<string>();
       const explicitAccountsByToolkit = new Map<string, RawConnectedAccount>();
 
@@ -115,6 +116,7 @@ export const resolveToolRouterSessionConnections = (
       // dropped by the normalized projection.
       for (const item of items) {
         const toolkit = item.toolkit?.slug?.toLowerCase().trim();
+
         if (!toolkit || item.is_disabled) continue;
 
         connectedToolkits.add(toolkit);
@@ -127,15 +129,19 @@ export const resolveToolRouterSessionConnections = (
         }
 
         const current = explicitAccountsByToolkit.get(toolkit);
+
         if (!current || isNewerAccount(item, current)) {
           explicitAccountsByToolkit.set(toolkit, item);
         }
       }
 
       const authConfigs: Record<string, string> = {};
+
       for (const [toolkit, item] of explicitAccountsByToolkit) {
         const authConfigId = item.auth_config?.id?.trim();
+
         if (!authConfigId) continue;
+
         authConfigs[toolkit] = authConfigId;
       }
 
@@ -146,10 +152,12 @@ export const resolveToolRouterSessionConnections = (
           authConfigs: Object.keys(authConfigs).length > 0 ? authConfigs : undefined,
           connectedAccounts: (() => {
             const selected = resolveDefaultConnectedAccountsByToolkit(normalizedItems);
+
             return Object.keys(selected).length > 0 ? selected : undefined;
           })(),
           availableConnectedAccounts: (() => {
             const grouped = groupCachedConnectedAccountsByToolkit(normalizedItems);
+
             return Object.keys(grouped).length > 0 ? grouped : undefined;
           })(),
         } satisfies ToolRouterSessionConnectionContext,

@@ -14,7 +14,7 @@ The Google provider formats Composio tools for [Gemini](https://ai.google.dev/) 
 
 <IntegrationContent value="gemini">
 
-In Python, the Gemini provider (`composio_gemini`) wraps Composio tools as typed callables, and the `google-genai` SDK's Automatic Function Calling executes tool calls inside the chat loop for you. In TypeScript, the Google provider transforms Composio tools into Gemini function declarations, and you run the loop: execute each call with `composio.provider.executeToolCall(session, functionCall)`, feed the result back, and repeat until the model replies with text.
+The Gemini provider (`composio_gemini` in Python, `@composio/google` in TypeScript) turns Composio tools into Gemini function declarations, and you run the loop: execute the calls in each response, send the results back, and repeat until the model replies with text. In Python, `handle_response` executes every call in a response. In TypeScript, `composio.provider.executeToolCall(session, functionCall)` executes one call.
 
 Object arguments that declare no properties preserve arbitrary nested keys in both providers. The TypeScript provider also adds `type: "object"` to schema nodes that declare `properties` without a type, which is the shape Gemini expects for object schemas.
 
@@ -22,10 +22,10 @@ Object arguments that declare no properties preserve arbitrary nested keys in bo
 The Python `composio_google` provider, built on the Vertex AI SDK's `vertexai.generative_models`, is deprecated and will be removed in an SDK release on or after December 8, 2026. Use `composio_gemini`: `google-genai` also runs on Vertex AI with `genai.Client(vertexai=True, project=..., location=...)`. The [migration guide](https://github.com/ComposioHQ/composio/issues/5642) shows the change.
 </Callout>
 
-If you turn off Automatic Function Calling in `composio_gemini`, pass `session=session` to `composio.provider.handle_response(response, session=session)` for tools fetched with `session.tools()`. For tools fetched with `composio.tools.get(user_id="alice", ...)`, use `composio.provider.handle_response(response, user_id="alice")`. Each call uses the selected fetch's schema validation (including schema modifiers) and execution modifiers. Session calls also preserve session routing, so local custom tools in a `COMPOSIO_MULTI_EXECUTE_TOOL` batch run in process.
+In Python, pass `handle_response` the same `tools` you gave Gemini, plus `session=session` for tools fetched with `session.tools()`, or `user_id="alice"` for tools fetched with `composio.tools.get(user_id="alice", ...)`. With `AsyncComposio`, await `composio.provider.ahandle_response` instead. Each call uses that fetch's schema validation (including schema modifiers) and execution modifiers. Session calls also preserve session routing, so local custom tools in a `COMPOSIO_MULTI_EXECUTE_TOOL` batch run in process.
 
 <Callout type="warn">
-You can omit `user_id` and `session` from `GeminiProvider.handle_response` only when the provider has wrapped tools for a single user or session. Once it has wrapped tools for more than one, omitting both raises `ValueError` and executes nothing. Always pass the matching identity when you share a `Composio` instance across users or sessions. Automatic Function Calling already uses callables bound to their user or session.
+Before 0.36.0, `composio_gemini` returned Python callables that Automatic Function Calling ran for you. It now returns native Gemini tools, which Automatic Function Calling doesn't run. If you're upgrading, add the loop below. Without it, the model requests tools but none of them run.
 </Callout>
 
 <Steps>
@@ -65,6 +65,7 @@ GOOGLE_API_KEY=xxxxxxxxx
 <Tab value="Async">
 ```python
 import asyncio
+from typing import cast
 from composio import AsyncComposio
 from composio_gemini import GeminiProvider
 from google import genai
@@ -73,6 +74,8 @@ from google.genai import types
 
 async def main():
     async with AsyncComposio(provider=GeminiProvider()) as composio:
+        # AsyncComposio uses its own copy of the provider, so read it back from the client
+        provider = cast(GeminiProvider, composio.provider)
         client = genai.Client().aio
 
         # Create a session for your user
@@ -82,10 +85,22 @@ async def main():
         config = types.GenerateContentConfig(tools=tools)
         chat = client.chats.create(model="gemini-4-neon", config=config)
 
-        # Automatic Function Calling executes tool calls inside the chat loop
         response = await chat.send_message(
             "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
         )
+
+        # Agentic loop: execute tool calls until the model responds with text
+        for _ in range(10):
+            parts, executed = await provider.ahandle_response(
+                response, session=session, tools=tools
+            )
+            if not executed:
+                break
+            response = await chat.send_message(parts)
+        else:
+            if response.function_calls:
+                raise RuntimeError("Tool call limit reached")
+
         print(response.text)
 
 
@@ -99,7 +114,8 @@ from composio_gemini import GeminiProvider
 from google import genai
 from google.genai import types
 
-composio = Composio(provider=GeminiProvider())
+provider = GeminiProvider()
+composio = Composio(provider=provider)
 client = genai.Client()
 
 # Create a session for your user
@@ -109,10 +125,22 @@ tools = session.tools()
 config = types.GenerateContentConfig(tools=tools)
 chat = client.chats.create(model="gemini-4-neon", config=config)
 
-# Automatic Function Calling executes tool calls inside the chat loop
 response = chat.send_message(
     "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
 )
+
+# Agentic loop: execute tool calls until the model responds with text
+for _ in range(10):
+    parts, executed = provider.handle_response(
+        response, session=session, tools=tools
+    )
+    if not executed:
+        break
+    response = chat.send_message(parts)
+else:
+    if response.function_calls:
+        raise RuntimeError("Tool call limit reached")
+
 print(response.text)
 ```
 </Tab>
@@ -173,7 +201,7 @@ console.log(response.text);
 </Steps>
 
 <Callout type="info">
-Pass the session to `executeToolCall` when the model received tools from `session.tools()`. The helper preserves the provider's argument normalization and executes the call through that session, so session meta-tools such as `COMPOSIO_SEARCH_TOOLS` keep working. For tools fetched via [`tools.get`](/docs/tools-direct/executing-tools), pass the user ID instead. Passing a session requires `@composio/core` ≥ 0.17.0 with `@composio/google` ≥ 0.12.0; on earlier versions, execute session tools with [`session.execute()`](/docs/sessions/executing-tools#executing-session-tools). The Python Gemini tab needs neither: Automatic Function Calling runs provider-wrapped callables, which carry the session.
+Pass the session to `executeToolCall` when the model received tools from `session.tools()`. The helper preserves the provider's argument normalization and executes the call through that session, so session meta-tools such as `COMPOSIO_SEARCH_TOOLS` keep working. For tools fetched via [`tools.get`](/docs/tools-direct/executing-tools), pass the user ID instead. Passing a session requires `@composio/core` ≥ 0.17.0 with `@composio/google` ≥ 0.12.0; on earlier versions, execute session tools with [`session.execute()`](/docs/sessions/executing-tools#executing-session-tools). In Python, `handle_response` does the same when you pass `session=session`.
 </Callout>
 
 </IntegrationContent>

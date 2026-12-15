@@ -49,6 +49,7 @@ const userContextLayer = (
  */
 const agentHomeLayer = (baseURL: string, webURL: string) => {
   const homedir = tempy.temporaryDirectory({ prefix: 'unauthorized-hint' });
+
   return Layer.mergeAll(
     userContextLayer(baseURL, webURL),
     BunFileSystem.layer,
@@ -67,6 +68,7 @@ const saveAgentIdentity = (userApiKey: string) =>
     const path = yield* Path.Path;
     const os = yield* NodeOs;
     const dir = path.join(os.homedir, '.composio');
+
     yield* fs.makeDirectory(dir, { recursive: true });
     yield* fs.writeFileString(
       path.join(dir, 'agent.json'),
@@ -157,6 +159,7 @@ describe('unauthorizedHint', () => {
       const hint = yield* unauthorizedHint(unauthorized('UserApiKey_Unauthorized')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web))
       );
+
       expect(hint).toEqual(
         Option.some('Log in again, then retry:\n> composio logout && composio login')
       );
@@ -191,6 +194,7 @@ describe('unauthorizedHint', () => {
       const hint = yield* unauthorizedHint(unauthorized('Auth_InvalidApiKey')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web, c.env, c.apiKey))
       );
+
       expect(hint).toEqual(c.hint);
     })
   );

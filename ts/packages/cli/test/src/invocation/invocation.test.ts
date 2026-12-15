@@ -33,6 +33,7 @@ const invoke = (
     const { exit, exitCode } = yield* cliExit(args).pipe(Effect.provide(overrides));
     const stdout = yield* MockConsole.getLines({ stream: 'stdout', stripAnsi: true });
     const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
     return { exit, exitCode, stdout, stderr };
   }).pipe(Effect.provide(TestLive(input)));
 
@@ -143,6 +144,7 @@ describe('runInvocation', () => {
         expect(stdout).toEqual([]);
         expect(stderr.at(-1)).toContain(message);
         const output = stderr.join('\n');
+
         expect(output).not.toContain('Error');
         expect(output).not.toContain('Sources');
         expect(output).not.toContain('RUN_LOG_FILE=');
@@ -184,8 +186,8 @@ class PrintedWithCode extends Data.TaggedError('test/PrintedWithCode')<{}> {
 describe('runnerCause', () => {
   it('[Given] a failure the invocation printed [Then] the runner gets it already reported', () => {
     const cause = runnerCause(Cause.fail(new UsageMistake({ message: 'no' })));
-
     const error = Cause.squash(cause);
+
     expect(error).toBeInstanceOf(ReportedFailure);
     expect(Runtime.getErrorReported(error)).toBe(false);
     expect(exitCodeOf(Exit.fail(new UsageMistake({ message: 'no' })))).toBe(1);

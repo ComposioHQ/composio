@@ -26,6 +26,7 @@ describe('HOST_CONFIG', () => {
         CODEX_SESSION_ID: 'codex_session_test',
         CLAUDE_ENV_FILE: ' /tmp/claude-env ',
       });
+
       deepStrictEqual(actual, {
         SHELL: '/bin/zsh',
         PATH: '/usr/bin:/bin',
@@ -85,6 +86,7 @@ describe('HOST_CONFIG', () => {
   it.effect('[Then] an explicit permission UI value overrides CI and Vitest detection', () =>
     Effect.gen(function* () {
       const disabled = HOST_CONFIG.INTERACTIVE_PERMISSION_UI_DISABLED;
+
       deepStrictEqual(yield* read(disabled, {}), false);
       deepStrictEqual(yield* read(disabled, { CI: '1' }), true);
       deepStrictEqual(yield* read(disabled, { VITEST: 'true' }), true);

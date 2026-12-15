@@ -13,7 +13,9 @@ type Responder = (call: RecordedCall) => Reply | Promise<Reply>;
 
 const matchPath = (patternSegments: readonly string[], actualPath: string): boolean => {
   const actualSegments = actualPath.split('/');
+
   if (patternSegments.length !== actualSegments.length) return false;
+
   return patternSegments.every(
     (segment, index) => segment.startsWith(':') || segment === actualSegments[index]
   );
@@ -27,8 +29,10 @@ export const mockComposio = (routes: Record<string, Responder>) => {
   const calls: RecordedCall[] = [];
   const compiled = Object.entries(routes).map(([key, respond]) => {
     const [method, pattern = ''] = key.split(' ', 2);
+
     return { method, segments: pattern.split('/'), respond };
   });
+
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -40,8 +44,10 @@ export const mockComposio = (routes: Record<string, Responder>) => {
       body: text ? JSON.parse(text) : undefined,
       apiKey: request.headers.get('x-api-key'),
     };
+
     calls.push(call);
     const route = compiled.find(r => r.method === call.method && matchPath(r.segments, call.path));
+
     if (!route) {
       return new Response(
         JSON.stringify({ error: { message: `No mock for ${call.method} ${call.path}` } }),
@@ -51,7 +57,9 @@ export const mockComposio = (routes: Record<string, Responder>) => {
         }
       );
     }
+
     const { status = 200, body } = await route.respond(call);
+
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },

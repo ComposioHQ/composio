@@ -33,6 +33,7 @@ export const parseAgentHookInput = (raw: string, host: HookHost): AgentHookInput
     host === 'claude' &&
     input?.sessionId !== undefined &&
     (input.hookEventName === 'session_start' || input.hookEventName === 'user_prompt_submit');
+
   return {
     raw,
     sessionId: input?.session_id,
@@ -51,5 +52,6 @@ export const readAgentHookInput = (host: HookHost) =>
           Effect.map(Option.getOrElse(() => '')),
           Effect.orElseSucceed(() => '')
         );
+
     return parseAgentHookInput(raw, host);
   });

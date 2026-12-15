@@ -53,6 +53,7 @@ export interface Publication {
 /** The publisher whose provenance every file of `publication` must carry. */
 export const publisherOf = ({ id, plan }: Publication): Publisher => {
   const publisher = PUBLISHERS[CHANNELS[plan.choices.channel].publisher];
+
   return {
     repository: SDK_RELEASE_REPOSITORY,
     workflow: publisher.workflow,
@@ -118,8 +119,10 @@ const provenanceJson = <S extends Schema.Top>(
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const response = yield* client.get(url);
+
       if (isPending(response.status))
         return yield* new ProvenancePending({ url, status: response.status });
+
       yield* ensure(
         response.status === 200,
         `Provenance lookup failed: ${url} (${response.status})`
@@ -156,12 +159,15 @@ export const verifyNpmProvenance = (
     const url = `${NPM_REGISTRY}/-/npm/v1/attestations/${encodeURIComponent(file.name)}@${file.version}`;
     const { attestations } = yield* provenanceJson(url, NpmAttestations, deadline);
     const slsa = attestations.find(attestation => attestation.predicateType === SLSA_PROVENANCE);
+
     if (!slsa) return yield* fail(`${file.name}@${file.version} has no SLSA provenance`);
+
     const payload = yield* Effect.fromResult(Base64.decodeString(slsa.bundle.dsseEnvelope.payload));
     const statement = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(SlsaStatement))(
       payload
     );
     const { workflow } = statement.predicate.buildDefinition.externalParameters;
+
     yield* ensure(
       workflow.repository === `https://github.com/${publisher.repository}` &&
         workflow.path === `.github/workflows/${publisher.workflow}` &&
@@ -170,6 +176,7 @@ export const verifyNpmProvenance = (
     );
     const digest = yield* Digest.Digest;
     const sha512 = yield* digest.digestHex(Digest.sha512, file.bytes);
+
     yield* ensure(
       statement.subject.some(subject => subject.digest.sha512 === sha512),
       `${file.name}@${file.version} provenance describes other bytes than the reviewed tarball`
@@ -185,6 +192,7 @@ export const verifyPypiProvenance = (
   Effect.gen(function* () {
     const url = `https://pypi.org/integrity/${file.name}/${file.version}/${file.file}/provenance`;
     const { attestation_bundles } = yield* provenanceJson(url, PypiProvenance, deadline);
+
     yield* ensure(
       attestation_bundles.some(
         ({ publisher: attested }) =>

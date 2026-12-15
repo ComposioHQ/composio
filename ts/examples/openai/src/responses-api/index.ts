@@ -48,6 +48,7 @@ const finalResponse = await openai.responses.create({
 
 console.log(`✅ Tool outputs submitted to OpenAI`);
 const finalContent = finalResponse.output[0];
+
 if (finalContent.type === 'message' && finalContent.content[0].type === 'output_text') {
   console.log(`🤖 OpenAI response`, finalContent.content[0].text);
 } else {

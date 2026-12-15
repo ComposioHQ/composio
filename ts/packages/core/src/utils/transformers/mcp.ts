@@ -53,7 +53,6 @@ export function transformMcpListResponse(response: McpListResponseRaw): McpListR
     createdAt: item.created_at,
     updatedAt: item.updated_at,
   }));
-
   const result = McpListResponseSchema.safeParse({
     items: transformedItems,
   });

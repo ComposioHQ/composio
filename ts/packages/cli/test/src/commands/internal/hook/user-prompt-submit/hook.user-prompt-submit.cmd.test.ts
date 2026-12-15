@@ -11,13 +11,16 @@ test('prompt submit matches normalized whole keywords without initializing user 
   temporaryDirectoryTask(home => {
     const cache = join(home, '.composio');
     const file = join(cache, 'agent-hook-toolkits.cache');
+
     writeFile(file, 'google calendar\n');
     const timestamp = new Date('2000-01-01');
+
     utimesSync(file, timestamp, timestamp);
     const run = runHook(home, args, prompt, {
       COMPOSIO_USER_API_KEY: 'uak_test',
       COMPOSIO_BASE_URL: 'http://127.0.0.1:9',
     });
+
     expect(run.status).toBe(0);
     expect(JSON.parse(run.stdout)).toMatchObject({
       hookSpecificOutput: { hookEventName: 'UserPromptSubmit' },
@@ -35,6 +38,7 @@ test.each([
     writeFile(join(home, '.composio/agent-hook-toolkits.cache'), 'google calendar\n');
     writeFile(join(home, '.codex/config.toml'), toml);
     const run = runHook(home, args, prompt);
+
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
   })
@@ -48,6 +52,7 @@ test('claude prompt submit stays silent for a foreign hook envelope', () =>
       ['internal', 'hook', 'user-prompt-submit', '--host', 'claude'],
       '{"hookEventName":"user_prompt_submit","sessionId":"grok-chat","text":"Google Calendar"}'
     );
+
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
   }));

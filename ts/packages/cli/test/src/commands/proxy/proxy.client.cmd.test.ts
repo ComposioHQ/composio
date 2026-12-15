@@ -94,6 +94,7 @@ describe('CLI: composio proxy over the API client', () => {
             headers: {},
           })
         );
+
         yield* cli(proxyArgs).pipe(Effect.provide(stub.layer));
         const output = yield* consoleOutput;
 

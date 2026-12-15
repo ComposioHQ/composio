@@ -36,7 +36,6 @@ export const jsonSchemaToZod = (
   const effective = effectiveSource(schema, options);
   const defaultPlan = options.withoutDefaults ? undefined : assertJsonSchemaDefaults(effective);
   const parsedSchema = parseSchema(effective, contextFor(effective, options));
-
   const guarded = requiresWholeSchemaValidation(effective)
     ? backend.attachGuard(parsedSchema, createWholeSchemaGuard(effective))
     : parsedSchema;
@@ -49,6 +48,7 @@ export const jsonSchemaToZod = (
         )
       : guarded
   );
+
   return options.parserOverride ? finalized : backend.attachSource(finalized, effective);
 };
 
@@ -66,6 +66,8 @@ export const jsonSchemaToZodShape = (
   }
 
   const objectSchema = effectiveSource(schema, options) as JsonSchemaObject;
+
   if (!options.withoutDefaults) assertJsonSchemaDefaults(objectSchema);
+
   return parseObjectShape(objectSchema, contextFor(objectSchema, options));
 };

@@ -22,6 +22,7 @@ export const resolveBillingRecovery = (refusal: BillingRefusal, context: Billing
       onNone: () => Effect.succeedNone,
       onSome: userApiKey => clientSingleton.getFor({ userApiKey }).pipe(Effect.option),
     });
+
     return yield* billingRecoveryWith({ client, refusal, context, webURL });
   });
 

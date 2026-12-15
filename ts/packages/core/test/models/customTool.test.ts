@@ -52,6 +52,7 @@ describe('createCustomTool', () => {
       ...baseOptions,
       extendsToolkit: 'meta_ads',
     });
+
     expect(tool.extendsToolkit).toBe('meta_ads');
   });
 
@@ -137,6 +138,7 @@ describe('createCustomTool', () => {
 
   it('should not have outputSchema when outputParams is not provided', () => {
     const tool = createCustomTool('NO_OUTPUT', baseOptions);
+
     expect(tool.outputSchema).toBeUndefined();
   });
 
@@ -196,9 +198,11 @@ describe('createCustomTool', () => {
 
     it('should allow underscores and hyphens in slug', () => {
       const tool1 = createCustomTool('MY_TOOL', baseOptions);
+
       expect(tool1.slug).toBe('MY_TOOL');
 
       const tool2 = createCustomTool('my-tool', baseOptions);
+
       expect(tool2.slug).toBe('my-tool');
     });
   });
@@ -238,32 +242,29 @@ describe('createCustomTool', () => {
   describe('execute function signatures', () => {
     it('should allow no-session execute (input only)', async () => {
       const noSessionExecute = vi.fn().mockResolvedValue({ result: 42 });
-
       const tool = createCustomTool('NO_SESSION', {
         ...baseOptions,
         execute: noSessionExecute,
       });
-
       const result = await tool.execute({ category: 'test' } as unknown);
+
       expect(result.result).toBe(42);
       expect(noSessionExecute).toHaveBeenCalledWith({ category: 'test' });
     });
 
     it('should allow session-based execute (input + session)', async () => {
       const sessionExecute = vi.fn().mockResolvedValue({ userId: 'u1' });
-
       const tool = createCustomTool('WITH_SESSION', {
         ...baseOptions,
         execute: sessionExecute,
       });
-
       const mockSession: SessionContext = {
         userId: 'user_1',
         execute: vi.fn(),
         proxyExecute: vi.fn(),
       };
-
       const result = await tool.execute({ category: 'test' }, mockSession);
+
       expect(result.userId).toBe('u1');
       expect(sessionExecute).toHaveBeenCalledWith({ category: 'test' }, mockSession);
     });
@@ -396,7 +397,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Utilities',
         tools: [sed],
       };
-
       const map = buildCustomToolsMap([], [tk]);
 
       expect(map.byFinalSlug.has('LOCAL_DEV_TOOLS_SED')).toBe(true);
@@ -414,7 +414,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Utilities',
         tools: [sed],
       };
-
       const map = buildCustomToolsMap([grep], [tk]);
 
       expect(map.byFinalSlug.size).toBe(2);
@@ -454,7 +453,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Beta tools',
         tools: [makeTool('GREP')],
       };
-
       const map = buildCustomToolsMap([], [alpha, beta]);
 
       expect([...map.byFinalSlug.keys()].sort()).toEqual(['LOCAL_ALPHA_GREP', 'LOCAL_BETA_GREP']);
@@ -466,6 +464,7 @@ describe('buildCustomToolsMap', () => {
   describe('length validation', () => {
     it('should throw early in createCustomTool when slug is too long (standalone)', () => {
       const longSlug = 'A'.repeat(56); // LOCAL_ + 56 = 62 > 60
+
       expect(() =>
         createCustomTool(longSlug, {
           name: 'Long',
@@ -479,6 +478,7 @@ describe('buildCustomToolsMap', () => {
     it('should throw early in createCustomTool when slug is too long (extension)', () => {
       // LOCAL_GMAIL_ = 12 chars, so slug > 48 chars overflows
       const longSlug = 'A'.repeat(49);
+
       expect(() =>
         createCustomTool(longSlug, {
           name: 'Long',
@@ -493,6 +493,7 @@ describe('buildCustomToolsMap', () => {
     it('should throw early in createCustomToolkit when tool slug is too long', () => {
       const longSlug = 'A'.repeat(50); // LOCAL_DEV_TOOLS_ + 50 = 66 > 60
       const tool = makeTool(longSlug);
+
       expect(() =>
         createCustomToolkit('DEV_TOOLS', {
           name: 'Dev Tools',
@@ -504,12 +505,14 @@ describe('buildCustomToolsMap', () => {
 
     it('should still validate in buildCustomToolsMap as safety net', () => {
       const longSlug = 'A'.repeat(56);
+
       expect(() => buildCustomToolsMap([makeTool(longSlug)])).toThrow('exceeds');
     });
 
     it('should accept slugs that fit within 60 chars', () => {
       const slug = 'A'.repeat(54); // LOCAL_ + 54 = 60 exactly
       const map = buildCustomToolsMap([makeTool(slug)]);
+
       expect(map.byFinalSlug.size).toBe(1);
     });
   });
@@ -529,17 +532,21 @@ describe('buildCustomToolsMapFromResponse', () => {
     inputParams: z.object({}),
     execute: vi.fn(),
   });
+
   const makeToolkit = (slug: string, tools: CustomTool[]): CustomToolkit => ({
     slug,
     name: slug,
     description: `${slug} tools`,
     tools,
   });
+
   type ResponseExperimental = Parameters<typeof buildCustomToolsMapFromResponse>[2];
+
   const response = (value: {
     custom_tools: Array<{ slug: string; original_slug: string; extends_toolkit?: string }>;
     custom_toolkits: Array<{ slug: string; tools: Array<{ slug: string; original_slug: string }> }>;
   }): ResponseExperimental => value as unknown as ResponseExperimental;
+
   const alpha = makeToolkit('ALPHA', [makeTool('GREP')]);
   const beta = makeToolkit('BETA', [makeTool('GREP')]);
 
@@ -674,7 +681,6 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({ id: z.string() }),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
 
     expect(result).toEqual([
@@ -697,8 +703,8 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({}),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
+
     expect(result[0]).not.toHaveProperty('extends_toolkit');
   });
 
@@ -712,8 +718,8 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({}),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
+
     expect(result[0].output_schema).toEqual({
       type: 'object',
       properties: { result: { type: 'string' } },
@@ -741,7 +747,6 @@ describe('serializeCustomToolkits', () => {
       description: 'Dev utilities',
       tools: [tool],
     };
-
     const result = serializeCustomToolkits([tk]);
 
     expect(result).toEqual([
@@ -781,6 +786,7 @@ describe('SessionContextImpl', () => {
 
   it('should expose userId', () => {
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+
     expect(ctx.userId).toBe('user_1');
   });
 
@@ -871,6 +877,7 @@ describe('SessionContextImpl', () => {
         },
       ],
     });
+
     await ctx.execute('GMAIL_SEND_EMAIL', { to: 'test@test.com' });
 
     expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -907,7 +914,6 @@ describe('SessionContextImpl', () => {
       data: { proxy_result: true },
     });
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
-
     const result = await ctx.proxyExecute({
       toolkit: 'github',
       endpoint: 'https://api.github.com/user',
@@ -934,6 +940,7 @@ describe('SessionContextImpl', () => {
 
   it('should throw on proxyExecute() with invalid params', async () => {
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+
     await expect(
       ctx.proxyExecute({ toolkit: 'github', endpoint: '/test', method: 'INVALID' as unknown })
     ).rejects.toThrow('Invalid proxy execute parameters');
@@ -950,7 +957,6 @@ describe('SessionContextImpl', () => {
           execute: siblingExecute,
         }),
       ]);
-
       const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1', customToolsMap);
       const result = await ctx.execute('SIBLING_TOOL', { key: 'val' });
 
@@ -974,6 +980,7 @@ describe('SessionContextImpl', () => {
           execute: vi.fn().mockResolvedValue({}),
         }),
       ]);
+
       mockClient.toolRouter.session.execute.mockResolvedValue({
         result_type: 'completed',
         data: { remote: true },

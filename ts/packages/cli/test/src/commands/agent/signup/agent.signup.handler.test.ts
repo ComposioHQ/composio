@@ -59,6 +59,7 @@ describe('runAgentSignup', () => {
     '[Given] no stored identity [Then] signs up, waits, stores the identity, and logs in',
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         const fetchSpy = spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse(makeAgentIdentity())
@@ -92,6 +93,7 @@ describe('runAgentSignup', () => {
     '[Given] --no-wait [Then] starts the signup, reports it pending, and stays logged out',
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         const fetchSpy = spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse(pendingIdentity)
@@ -130,6 +132,7 @@ describe('runAgentSignup', () => {
 
   it.effect('[Given] --no-login [Then] signs up without logging in or a pending note', () => {
     const { layer, outputs, logins } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       spyOnFetch().mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
 
@@ -150,6 +153,7 @@ describe('runAgentSignup', () => {
     '[Given] a stored READY identity [Then] refreshes and reuses it without signing up',
     () => {
       const { layer, logins } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
         const fetchSpy = spyOnFetch().mockImplementation(async () =>
@@ -173,6 +177,7 @@ describe('runAgentSignup', () => {
 
   it.effect('[Given] a stored identity and --force [Then] signs up a new agent', () => {
     const { layer } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity({ composio_agent_key: 'cak_old' }));
       const fetchSpy = spyOnFetch().mockImplementation(async () =>
@@ -194,9 +199,9 @@ describe('runAgentSignup', () => {
 
   it.effect('[Given] a human login [Then] warns, exits 1, and signs nothing up', () => {
     const { layer, outputs, logins } = AgentHandlerTest({ apiKey: 'uak_human' });
+
     return Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const exit = yield* Effect.exit(runAgentSignup(params()));
 
       expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([
@@ -214,6 +219,7 @@ describe('runAgentSignup', () => {
     '[Given] the agents API is unavailable [Then] gives a next step and stores nothing',
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse({ message: 'Signup unavailable' }, 503)

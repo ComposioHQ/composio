@@ -36,6 +36,7 @@ export const resolveWindowsExecutable = (
           needsShell: extension !== '.exe',
         }))
       );
+
     return yield* Effect.findFirst(candidates, candidate =>
       fs.exists(candidate.path).pipe(Effect.orElseSucceed(() => false))
     );

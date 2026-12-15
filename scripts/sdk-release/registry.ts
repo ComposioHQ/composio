@@ -10,8 +10,8 @@ import {
   Option,
   Path,
   Schema,
-  Stdio,
 } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { ChildProcessSpawner } from 'effect/process';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import semver from 'semver';
@@ -52,19 +52,10 @@ import {
   type RegistryDeadline,
 } from './registry-wait';
 import { publishedPythonPackages, pythonDistributionNames } from './python-metadata';
-import {
-  CommandError,
-  ReleaseError,
-  appendFile,
-  ensure,
-  fail,
-  parseJson,
-  readJson,
-  run,
-  runMain,
-  sha256Hex,
-  withoutReleaseTokens,
-} from './runtime';
+import { requireSubcommand, runCommand } from '../lib/runtime';
+import { CommandError, run } from '../lib/command';
+import { appendFile, parseJson, readJson, sha256Hex } from '../lib/files';
+import { ReleaseError, ensure, fail, withoutReleaseTokens } from './runtime';
 import type { SdkReleasePlan } from './plan';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, releaseTag } from './source';
 import {
@@ -104,6 +95,7 @@ const Url = Schema.String.check(
 const registryGet = (url: string) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+
     return yield* client.get(url);
   }).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'error' }));
 
@@ -123,7 +115,9 @@ const served = (status: number, pending: string, failed = pending) =>
 const registryJson = <S extends Schema.Top>(url: string, schema: S) =>
   Effect.gen(function* () {
     const response = yield* registryGet(url);
+
     if (response.status === 404) return Option.none<S['Type']>();
+
     yield* served(
       response.status,
       `Registry lookup incomplete: ${url} (${response.status})`,
@@ -135,6 +129,7 @@ const registryJson = <S extends Schema.Top>(url: string, schema: S) =>
 const registryBytes = (url: string, failure: (status: number) => string) =>
   Effect.gen(function* () {
     const response = yield* registryGet(url);
+
     yield* served(response.status, failure(response.status));
     return new Uint8Array(yield* response.arrayBuffer);
   }).pipe(Effect.timeout(REGISTRY_WAIT.requestTimeout));
@@ -152,6 +147,7 @@ const verifyOriginalBytes = (url: string, file: Distribution) =>
       url,
       status => `Registry download incomplete: ${file.file} (${status})`
     );
+
     yield* ensure(
       bytes.length === file.bytes.length && (yield* sha256Hex(bytes)) === file.sha256,
       `Registry content conflict: ${file.name}@${file.version}/${file.file} differs from the approved candidate. Published files are never replaced; release a new version.`
@@ -211,20 +207,24 @@ const npmAdapter = {
         REGISTRY_LANES.typescript.versionUrl(file.name, file.version),
         NpmVersion
       );
+
       if (Option.isSome(metadata)) {
         const { name, version, dist } = metadata.value;
+
         yield* ensure(
           name === file.name && version === file.version,
           'Registry npm identity conflict'
         );
         yield* verifyOriginalBytes(dist.tarball, file);
       }
+
       const { npmTag } = CHANNELS[channel];
       const current = yield* registryJson(
         `${NPM_REGISTRY}/${encodeURIComponent(file.name)}/${npmTag}`,
         NpmTagged
       );
       const tagged = Option.getOrUndefined(Option.map(current, value => value.version));
+
       yield* ensure(
         tagged === undefined || semver.valid(tagged) !== null,
         `Invalid npm ${npmTag} tag: ${file.name}`
@@ -243,6 +243,7 @@ const npmAdapter = {
       const path = yield* Path.Path;
       const releases = candidate.plan.releases.filter(release => release.language === 'typescript');
       const files: Distribution[] = [];
+
       for (const entry of candidate.manifest.files) {
         const manifest = yield* parseJson(
           PackageIdentity,
@@ -252,6 +253,7 @@ const npmAdapter = {
             { cwd: candidate.cwd, env: withoutReleaseTokens }
           )
         );
+
         yield* ensure(
           releases.some(
             release => release.name === manifest.name && release.newVersion === manifest.version
@@ -260,6 +262,7 @@ const npmAdapter = {
         );
         files.push(distributionOf('typescript', manifest, entry, candidate.bytes));
       }
+
       yield* ensure(
         candidate.manifest.files.length === releases.length,
         'Candidate npm package inventory differs'
@@ -278,6 +281,7 @@ const pythonAdapter = {
         PypiVersion
       );
       const published = Option.match(metadata, { onNone: () => [], onSome: value => value.urls });
+
       yield* ensure(
         new Set(published.map(file => file.filename)).size === published.length &&
           published.every(file => group.some(candidate => candidate.file === file.filename)),
@@ -285,12 +289,15 @@ const pythonAdapter = {
       );
       const existing: Distribution[] = [];
       const missing: Distribution[] = [];
+
       for (const file of group) {
         const match = published.find(item => item.filename === file.file);
+
         if (!match) {
           missing.push(file);
           continue;
         }
+
         yield* ensure(
           match.digests.sha256 === file.sha256,
           `Registry content conflict: ${file.file}`
@@ -298,6 +305,7 @@ const pythonAdapter = {
         yield* verifyOriginalBytes(match.url, file);
         existing.push(file);
       }
+
       return { existing, missing, tagsToRepair: [] } satisfies RegistryState;
     }),
   candidateDistributions: (candidate: LoadedCandidate) =>
@@ -306,12 +314,16 @@ const pythonAdapter = {
       const version = REGISTRY_VERSION.python(release?.newVersion ?? '');
       const files: Distribution[] = [];
       const scope = CHANNELS[candidate.plan.choices.channel].python;
+
       for (const pkg of yield* publishedPythonPackages(candidate.cwd, scope))
         for (const name of pythonDistributionNames(pkg.name, version)) {
           const entry = candidate.manifest.files.find(file => file.name === name);
+
           if (!entry) return yield* fail(`Original Python distribution missing: ${name}`);
+
           files.push(distributionOf('python', { name: pkg.name, version }, entry, candidate.bytes));
         }
+
       yield* ensure(
         candidate.manifest.files.length === files.length,
         'Candidate Python file inventory differs'
@@ -336,6 +348,7 @@ export const reconcileRegistry = (
     const states: ReadonlyArray<RegistryState> = yield* Effect.forEach(groups.values(), group =>
       REGISTRY_ADAPTERS[group[0].language].reconcileGroup(group, channel)
     );
+
     return {
       existing: states.flatMap(state => state.existing),
       missing: states.flatMap(state => state.missing),
@@ -369,6 +382,7 @@ export const waitForRegistry = (
     reconcileRegistry(files, options.channel).pipe(
       Effect.flatMap(state => {
         const missing = incompleteInventory(state, options.channelTags ?? true);
+
         return missing
           ? Effect.fail(new RegistryIncomplete({ message: missing }))
           : Effect.succeed(state);
@@ -401,8 +415,10 @@ export const loadOriginalDistributions = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const pinned = approved[language];
+
     if (pinned === undefined)
       return yield* fail(`No approved ${language} candidate was pinned for this run`);
+
     const listed = yield* request(
       'GET',
       `${REPOSITORY_PATH}/actions/artifacts/${pinned.artifactId}`,
@@ -414,14 +430,18 @@ export const loadOriginalDistributions = (
       pinned.run,
       sha
     );
+
     if (Option.isNone(reused) || reused.value.digest !== pinned.digest)
       return yield* fail(
         `The approved ${language} candidate artifact ${pinned.artifactId} changed; release a new version`
       );
+
     const directory = path.resolve(cwd, 'sdk-publication', language);
+
     yield* fs.remove(directory, { recursive: true, force: true });
     yield* downloadCandidate(reused.value, directory);
     const manifest = yield* readJson(CandidateManifest, path.join(directory, CANDIDATE_MANIFEST));
+
     yield* ensure(
       manifest.sourceSha === sha &&
         manifest.producerRun === pinned.run &&
@@ -429,6 +449,7 @@ export const loadOriginalDistributions = (
       'Original candidate producer/source conflict'
     );
     const bytes = yield* readCandidateFiles(directory);
+
     yield* verifyCandidateFiles(bytes, manifest.files);
     return yield* candidateDistributions({ cwd, plan: batch.plan, directory, manifest, bytes });
   });
@@ -443,6 +464,7 @@ export class NpmCli extends Context.Service<
       NpmCli,
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
         return {
           run: (args: ReadonlyArray<string>) =>
             run('npm', args, { cwd, env: withoutReleaseTokens }).pipe(
@@ -460,6 +482,7 @@ export class NpmCli extends Context.Service<
 export const npmDistTag = (args: readonly ['add' | 'rm', string, string], name: string) =>
   Effect.gen(function* () {
     const cli = yield* NpmCli;
+
     return yield* cli.run(['dist-tag', ...args]);
   }).pipe(
     Effect.mapError(error =>
@@ -500,10 +523,12 @@ export const publishNpm = (
     const publisher = publisherOf(publication);
     const cli = yield* NpmCli;
     const npm = cli.run;
+
     yield* checkNpmLogin(
       files.map(file => file.name),
       publisher
     );
+
     for (const file of (yield* reconcileRegistry(files, channel)).missing)
       yield* npm([
         'publish',
@@ -521,17 +546,23 @@ export const publishNpm = (
             )
         )
       );
+
     // Visibility and provenance share one deadline, which npm's publish-time scan fits in.
     const deadline = yield* registryDeadline;
     const visible = yield* waitForRegistry(files, { channelTags: false, channel, deadline });
+
     // Users only install a version once its channel tag moves, so it moves after the checks.
     for (const file of files) yield* verifyNpmProvenance(file, publisher, deadline);
+
     for (const tag of visible.tagsToRepair)
       yield* npmDistTag(['add', `${tag.name}@${tag.version}`, tag.tag], tag.name);
+
     yield* waitForRegistry(files, { channel });
+
     // The staging tag only served the upload; a re-run finds it already gone.
     for (const file of files) {
       const tags = yield* npmDistTags(file.name);
+
       if (publisher.stagingTag in tags)
         yield* npmDistTag(['rm', file.name, publisher.stagingTag], file.name);
     }
@@ -559,6 +590,7 @@ export const verifyPypiFiles = (
 ) =>
   Effect.gen(function* () {
     const urls: string[] = [];
+
     for (const file of files) {
       yield* verifyPypiProvenance(file, publisher, deadline);
       const metadata = yield* registryJson(
@@ -568,9 +600,12 @@ export const verifyPypiFiles = (
       const served = Option.flatMap(metadata, ({ urls: served }) =>
         Option.fromNullishOr(served.find(entry => entry.filename === file.file))
       );
+
       if (Option.isNone(served)) return yield* fail(`PyPI does not serve ${file.file}`);
+
       urls.push(served.value.url);
     }
+
     return urls;
   });
 
@@ -584,10 +619,13 @@ export const stageMissingPython = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const directory = path.resolve(cwd, 'sdk-publication/missing-python');
+
     yield* fs.remove(directory, { recursive: true, force: true });
     yield* fs.makeDirectory(directory, { recursive: true });
     const { missing } = yield* reconcileRegistry(files);
+
     for (const file of missing) yield* fs.writeFile(path.join(directory, file.file), file.bytes);
+
     yield* appendFile(output, `missing=${missing.length > 0}\n`);
   });
 
@@ -599,24 +637,17 @@ const Environment = Config.all({
   approved: Config.schema(Schema.fromJsonString(ApprovedCandidates), 'APPROVED_CANDIDATES'),
 });
 
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('publish'), Language]),
-  Schema.Tuple([Schema.Literal('verify'), Schema.Literal('python')]),
-]);
-
 /**
  * `registry.ts publish typescript` uploads to npm, moves the channel tag, checks provenance and
  * outputs the specs for a signature check; `publish python` stages the missing PyPI files for the
  * upload action; `verify python` waits until PyPI serves every file, checks each attestation's
  * publisher and outputs the file URLs for the signature check.
  */
-const main = Effect.gen(function* () {
-  const [mode, language] = yield* Schema.decodeUnknownEffect(Arguments)(
-    yield* (yield* Stdio.Stdio).args
-  );
+const main = Effect.fnUntraced(function* (mode: 'publish' | 'verify', language: Lang) {
   const env = yield* Environment;
   const cwd = (yield* Path.Path).resolve('.');
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
+
   yield* ensure(
     env.ref === `refs/tags/${releaseTag(batch.id)}`,
     `Registry jobs require the release tag of batch ${batch.id}`
@@ -625,13 +656,17 @@ const main = Effect.gen(function* () {
   const files = yield* loadOriginalDistributions(cwd, batch, env.sha, env.approved, language).pipe(
     Effect.provide(GitHub.layer(env.token))
   );
+
   yield* Effect.gen(function* () {
     if (mode === 'verify') {
       const deadline = yield* registryDeadline;
+
       yield* waitForRegistry(files, { channel: batch.plan.choices.channel, deadline });
       const urls = yield* verifyPypiFiles(files, publisherOf(batch), deadline);
+
       return yield* appendFile(env.output, `files=${urls.join(' ')}\n`);
     }
+
     if (language === 'typescript') {
       yield* publishNpm(cwd, batch, files);
       // The fresh-install step retries for as long as the registry wait.
@@ -640,8 +675,26 @@ const main = Effect.gen(function* () {
         `specs=${npmSpecs(files)}\nwait_seconds=${Duration.toSeconds(REGISTRY_WAIT.deadline)}\n`
       );
     }
+
     yield* stageMissingPython(cwd, files, env.output);
   }).pipe(Effect.provide(NpmCli.layer(cwd)));
 });
 
-if (import.meta.main) runMain(main);
+const publishCommand = Command.make(
+  'publish',
+  { language: Argument.Literals('language', Language.literals) },
+  ({ language }) => main('publish', language)
+).pipe(Command.withDescription('Publish the npm files, or stage the missing PyPI files.'));
+
+const verifyCommand = Command.make(
+  'verify',
+  { language: Argument.Literals('language', ['python']) },
+  ({ language }) => main('verify', language)
+).pipe(Command.withDescription('Wait until PyPI serves every file and check its attestations.'));
+
+const command = Command.make('registry', {}, () => requireSubcommand('registry')).pipe(
+  Command.withDescription('Publish a tagged SDK release to the registries.'),
+  Command.withSubcommands([publishCommand, verifyCommand])
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

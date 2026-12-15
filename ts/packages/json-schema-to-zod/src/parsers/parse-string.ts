@@ -41,6 +41,7 @@ export const parseString = (
   const maxLength = jsonSchema.maxLength;
 
   let result = zodSchema;
+
   if (minLength !== undefined) {
     result = backend.refine<string>(
       result,
@@ -48,6 +49,7 @@ export const parseString = (
       errorMessages?.minLength ?? `String must contain at least ${minLength} character(s)`
     );
   }
+
   if (maxLength !== undefined) {
     result = backend.refine<string>(
       result,

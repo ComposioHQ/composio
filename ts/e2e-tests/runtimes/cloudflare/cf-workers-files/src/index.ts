@@ -55,6 +55,7 @@ app.get('/test/files/upload', async c => {
     );
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
+
     return c.json({
       error: errorMessage,
     });
@@ -88,6 +89,7 @@ app.get('/test/files/download', async c => {
     );
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
+
     return c.json({
       error: errorMessage,
     });
@@ -134,7 +136,7 @@ app.get('/test/auto-upload-disabled', async c => {
 
 /**
  * Test: Composio initialization with default configuration
- * 
+ *
  * This test verifies that Composio initializes correctly with the default
  * configuration for workerd runtime (dangerouslyAllowAutoUploadDownloadFiles: false by default).
  * No explicit configuration is provided, relying on the runtime defaults.

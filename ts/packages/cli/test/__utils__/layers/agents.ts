@@ -59,7 +59,6 @@ export const AgentHandlerTest = (fixture: AgentHandlerFixture = {}) => {
   const logins: Array<{ readonly apiKey: string; readonly orgId?: string }> = [];
   const apiKey = Option.fromUndefinedOr(fixture.apiKey);
   const homedir = tempy.temporaryDirectory({ prefix: 'agent-handler' });
-
   const layer = Layer.mergeAll(
     Layer.effect(Console.Console, MockConsole.make),
     Layer.succeed(
@@ -126,5 +125,6 @@ export const AgentHandlerTest = (fixture: AgentHandlerFixture = {}) => {
     ),
     ConfigProvider.layer(hostOnlyEnvConfigProvider)
   );
+
   return { layer, outputs, logins };
 };

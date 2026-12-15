@@ -31,6 +31,7 @@ export const SelectedCommandState = Context.Reference<Layer.Layer<never, Command
 const selectedCommandLayer = Layer.unwrap(
   Effect.gen(function* () {
     const identity = yield* CommandRegistration;
+
     return identity.meta.initializeState ? yield* SelectedCommandState : Layer.empty;
   })
 );
@@ -46,8 +47,10 @@ const beginSelected = (input: Option.Option<unknown>) =>
   Effect.gen(function* () {
     const identity = yield* CommandRegistration;
     const invocation = yield* CommandInvocation;
+
     yield* invocation.begin(identity, input);
     yield* rejectUnsupportedSharedFlags(identity);
+
     if (identity.meta.requiresLogin) {
       yield* assertLoggedIn;
     }
@@ -81,12 +84,14 @@ const registerSubcommand = <C extends Command.Command.Any>(child: C): Registered
           Command.provide(selectedCommandLayer)
         )
       : command;
+
   return Command.provideEffect(
     begun,
     CommandRegistration,
     Effect.gen(function* () {
       const identity = childIdentity(yield* CommandRegistration, command);
       const invocation = yield* CommandInvocation;
+
       yield* invocation.enter(identity);
       return identity;
     })

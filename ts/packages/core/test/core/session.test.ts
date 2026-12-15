@@ -53,10 +53,10 @@ describe('Composio Session Management', () => {
       },
     };
     const session = composio.createSession(customHeaders);
-
     // Should merge custom headers with session headers
     // @ts-expect-error: access private config for test
     const defaultHeaders = session.config.defaultHeaders;
+
     expect(defaultHeaders).toEqual({
       'x-request-id': '1234567890',
       'x-correlation-id': 'session-abc-123',
@@ -75,6 +75,7 @@ describe('Composio Session Management', () => {
   it('should inherit all configuration from the parent instance', () => {
     const composio = new Composio(baseConfig);
     const session = composio.createSession();
+
     // @ts-expect-error: access private config for test
     expect(session.config.apiKey).toBe(baseConfig.apiKey);
     // @ts-expect-error: access private config for test
@@ -91,7 +92,6 @@ describe('Composio Session Management', () => {
     const sessionB = composio.createSession({
       headers: { 'x-user-id': 'user-b', 'x-tenant-id': 'tenant-2' },
     });
-
     // @ts-expect-error: access private config for test
     const headersA = sessionA.config.defaultHeaders;
     // @ts-expect-error: access private config for test
@@ -115,16 +115,17 @@ describe('Composio Session Management', () => {
   it('should carry no default headers when no custom headers are provided', () => {
     const composio = new Composio(baseConfig);
     const session = composio.createSession();
-
     // The identity headers come from the client's `identity`, not defaultHeaders
     // @ts-expect-error: access private config for test
     const defaultHeaders = session.config.defaultHeaders;
+
     expect(defaultHeaders).toBeUndefined();
   });
 
   it('should expose sessions.create and keep composio.create as a bound alias', async () => {
     const composio = new Composio(baseConfig);
     const client = composio.getClient() as unknown;
+
     client.toolRouter.session.create = vi.fn().mockResolvedValue({
       session_id: 'session_123',
       mcp: {
@@ -199,12 +200,14 @@ describe('getClientIdentity', () => {
 describe('Identity headers at the transport boundary', () => {
   const captureFetch = () => {
     const fetchMock = vi.fn(async () => Response.json({ items: [], next_cursor: null }));
+
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
   };
 
   const sentHeaders = (fetchMock: ReturnType<typeof captureFetch>) => {
     const call = fetchMock.mock.calls[0] as unknown as [string, { headers: HeadersInit }];
+
     return Object.fromEntries(new Headers(call[1].headers));
   };
 
@@ -287,7 +290,6 @@ describe('Session Headers Configuration Integration', () => {
       'x-request-id': '1234567890',
       'x-correlation-id': 'correlation-123',
     };
-
     const composio = new Composio({
       apiKey: 'test-api-key',
       baseURL: 'https://api.test.com',
@@ -310,12 +312,10 @@ describe('Session Headers Configuration Integration', () => {
       provider: openAIProvider,
       allowTracking: false,
     });
-
     const sessionHeaders = {
       'x-request-id': '1234567890',
       'x-user-context': 'user-session',
     };
-
     const session = composio.createSession({ headers: sessionHeaders });
 
     // Verify session inherits provider and has merged headers configuration
@@ -333,23 +333,19 @@ describe('Session Headers Configuration Integration', () => {
   it('should maintain distinct provider configurations across sessions', () => {
     const openAIProvider = new OpenAIProvider();
     const mockProvider = new MockProvider();
-
     const composioOpenAI = new Composio({
       apiKey: 'test-api-key',
       provider: openAIProvider,
       allowTracking: false,
     });
-
     const composioMock = new Composio({
       apiKey: 'test-api-key',
       provider: mockProvider,
       allowTracking: false,
     });
-
     const sessionOpenAI = composioOpenAI.createSession({
       headers: { 'x-session': 'openai-session' },
     });
-
     const sessionMock = composioMock.createSession({
       headers: { 'x-session': 'mock-session' },
     });
@@ -372,7 +368,6 @@ describe('Session Headers Configuration Integration', () => {
       provider: openAIProvider,
       allowTracking: false,
     });
-
     const session = composio.createSession();
 
     // Verify session has provider-specific configuration
@@ -385,7 +380,6 @@ describe('Session Headers Configuration Integration', () => {
 
   it('should properly merge headers when both parent and session have custom headers', () => {
     const openAIProvider = new OpenAIProvider();
-
     // Create parent with default headers
     const composio = new Composio({
       apiKey: 'test-api-key',
@@ -396,7 +390,6 @@ describe('Session Headers Configuration Integration', () => {
       },
       allowTracking: false,
     });
-
     // Create session with additional headers
     const session = composio.createSession({
       headers: {
@@ -404,7 +397,6 @@ describe('Session Headers Configuration Integration', () => {
         'x-shared-header': 'session-shared-value', // should override parent
       },
     });
-
     // @ts-expect-error: access private config for test
     const sessionHeaders = session.config.defaultHeaders;
 
@@ -422,6 +414,7 @@ describe('Credential resolution at the transport boundary', () => {
 
   const writeUserData = (contents: Record<string, unknown>) => {
     const dir = path.join(home, '.composio');
+
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'user_data.json'), JSON.stringify(contents));
   };
@@ -430,12 +423,14 @@ describe('Credential resolution at the transport boundary', () => {
     const fetchMock = vi.fn(async () =>
       Response.json({ slug: 'github', name: 'GitHub', meta: {}, is_local_toolkit: false })
     );
+
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
   };
 
   const capturedHeaders = (fetchMock: ReturnType<typeof captureFetch>, callIndex = 0) => {
     const call = fetchMock.mock.calls[callIndex] as unknown as [string, { headers: HeadersInit }];
+
     return new Headers(call[1].headers);
   };
 
@@ -471,6 +466,7 @@ describe('Credential resolution at the transport boundary', () => {
     await build({ apiKey: projectKey }).getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBe(projectKey);
     expect(headers.get('x-user-api-key')).toBeNull();
   });
@@ -487,11 +483,12 @@ describe('Credential resolution at the transport boundary', () => {
     vi.stubEnv('COMPOSIO_API_KEY', 'ak_foreignEnvKey');
     writeUserData({ api_key: 'ak_foreignDiskKey' });
     const fetchMock = captureFetch();
-
     const composio = build({ apiKey: null, userApiKey: userKey });
+
     await composio.getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBeNull();
     expect(headers.get('x-user-api-key')).toBe(userKey);
     expect(composio.getConfig().apiKey).toBeNull();
@@ -502,11 +499,12 @@ describe('Credential resolution at the transport boundary', () => {
     vi.stubEnv('COMPOSIO_API_KEY', 'ak_foreignEnvKey');
     writeUserData({ api_key: 'ak_foreignDiskKey' });
     const fetchMock = captureFetch();
-
     const composio = build({ apiKey: null, defaultHeaders: { 'x-user-api-key': userKey } });
+
     await composio.getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBeNull();
     expect(headers.get('x-user-api-key')).toBe(userKey);
     expect(composio.getConfig().apiKey).toBeNull();
@@ -538,6 +536,7 @@ describe('Credential resolution at the transport boundary', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBeNull();
     expect(headers.get('x-user-api-key')).toBe(userKey);
   });
@@ -548,9 +547,11 @@ describe('Credential resolution at the transport boundary', () => {
 
     vi.stubEnv('COMPOSIO_API_KEY', 'ak_laterEnvKey');
     const clone = composio.createSession({ headers: { 'x-request-id': 'req-1' } });
+
     await clone.getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBe(projectKey);
     expect(headers.get('x-request-id')).toBe('req-1');
   });
@@ -561,9 +562,11 @@ describe('Credential resolution at the transport boundary', () => {
 
     vi.stubEnv('COMPOSIO_API_KEY', 'ak_laterEnvKey');
     const clone = composio.createSession({ headers: { 'x-request-id': 'req-2' } });
+
     await clone.getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBeNull();
     expect(headers.get('x-user-api-key')).toBe(userKey);
     expect(headers.get('x-request-id')).toBe('req-2');
@@ -576,9 +579,11 @@ describe('Credential resolution at the transport boundary', () => {
 
     vi.stubEnv('COMPOSIO_API_KEY', 'ak_laterEnvKey');
     const clone = composio.createSession({ headers: { 'x-request-id': 'req-3' } });
+
     await clone.getClient().toolkits.retrieve('github');
 
     const headers = capturedHeaders(fetchMock);
+
     expect(headers.get('x-api-key')).toBeNull();
     expect(headers.get('x-user-api-key')).toBe(userKey);
     expect(headers.get('x-request-id')).toBe('req-3');
@@ -600,6 +605,7 @@ describe('Credential resolution at the transport boundary', () => {
 
     const captureSessionFetch = (mcpUrl: string = sameOriginMcp) => {
       const fetchMock = vi.fn(async () => Response.json(sessionResponse(mcpUrl)));
+
       vi.stubGlobal('fetch', fetchMock);
       return fetchMock;
     };
@@ -608,11 +614,10 @@ describe('Credential resolution at the transport boundary', () => {
       vi.stubEnv('COMPOSIO_API_KEY', 'ak_foreignEnvKey');
       writeUserData({ api_key: 'ak_foreignDiskKey' });
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: null, userApiKey: userKey });
       const session = await composio.sessions.create('user_123', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-api-key')).toBeNull();
       expect(requestHeaders.get('x-user-api-key')).toBe(userKey);
       expect(requestHeaders.get('x-org-id')).toBeNull();
@@ -624,7 +629,6 @@ describe('Credential resolution at the transport boundary', () => {
     it('exports the user API key placed in defaultHeaders when the project key is disabled', async () => {
       vi.stubEnv('COMPOSIO_API_KEY', 'ak_foreignEnvKey');
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: null, defaultHeaders: { 'x-user-api-key': userKey } });
       const session = await composio.sessions.create('user_123', { mcp: true });
 
@@ -636,7 +640,6 @@ describe('Credential resolution at the transport boundary', () => {
     it('exports the organization API key placed in defaultHeaders when it is the only credential', async () => {
       const orgKey = 'oak_headerOrgKey';
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: null, defaultHeaders: { 'x-org-api-key': orgKey } });
       const session = await composio.sessions.create('user_123', { mcp: true });
 
@@ -648,12 +651,11 @@ describe('Credential resolution at the transport boundary', () => {
     it('exports the user API key a clone was given over the key the parent resolved', async () => {
       const otherUserKey = 'uak_overridingUserKey';
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: null, userApiKey: userKey });
       const clone = composio.createSession({ headers: { 'x-user-api-key': otherUserKey } });
       const session = await clone.sessions.create('user_123', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-api-key')).toBeNull();
       expect(requestHeaders.get('x-user-api-key')).toBe(otherUserKey);
       expect(session.mcp.headers).toEqual({ 'x-user-api-key': otherUserKey });
@@ -661,11 +663,10 @@ describe('Credential resolution at the transport boundary', () => {
 
     it('exports the user API key placed in defaultHeaders over a configured project key', async () => {
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: projectKey, defaultHeaders: { 'x-user-api-key': userKey } });
       const session = await composio.sessions.create('user_123', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-api-key')).toBeNull();
       expect(requestHeaders.get('x-user-api-key')).toBe(userKey);
       expect(session.mcp.headers).toEqual({ 'x-user-api-key': userKey });
@@ -674,11 +675,10 @@ describe('Credential resolution at the transport boundary', () => {
     it('sends and exports the org/project scope headers together with the user key', async () => {
       vi.stubEnv('COMPOSIO_API_KEY', 'ak_foreignEnvKey');
       const fetchMock = captureSessionFetch();
-
       const composio = build({ apiKey: null, userApiKey: userKey, orgId, projectId });
       const session = await composio.sessions.create('user_123', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-api-key')).toBeNull();
       expect(requestHeaders.get('x-user-api-key')).toBe(userKey);
       expect(requestHeaders.get('x-org-id')).toBe(orgId);
@@ -715,15 +715,14 @@ describe('Credential resolution at the transport boundary', () => {
 
     it('adopts a scope supplied through defaultHeaders as the single header source', async () => {
       const fetchMock = captureSessionFetch();
-
       const composio = build({
         apiKey: null,
         userApiKey: userKey,
         defaultHeaders: { 'x-org-id': orgId, 'x-project-id': projectId },
       });
       const session = await composio.sessions.create('user_123', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-org-id')).toBe(orgId);
       expect(requestHeaders.get('x-project-id')).toBe(projectId);
       expect(composio.getConfig().orgId).toBe(orgId);
@@ -737,7 +736,6 @@ describe('Credential resolution at the transport boundary', () => {
 
     it('exports only the project key for project-key sessions', async () => {
       const fetchMock = captureSessionFetch();
-
       const composio = build({
         apiKey: projectKey,
         defaultHeaders: { 'x-request-id': 'req-9', 'x-tenant': 'acme' },
@@ -767,7 +765,6 @@ describe('Credential resolution at the transport boundary', () => {
     it('throws when the MCP URL is on a different origin and the caller asked for MCP', async () => {
       captureSessionFetch('https://mcp.example.com/session_mcp');
       const composio = build({ apiKey: projectKey });
-
       const failure = await composio.sessions.create('user_123', { mcp: true }).catch(e => e);
 
       expect(failure).toBeInstanceOf(ComposioMCPDestinationError);
@@ -784,7 +781,6 @@ describe('Credential resolution at the transport boundary', () => {
     it('throws from use() as well when the caller asked for MCP on a different origin', async () => {
       captureSessionFetch('https://mcp.example.com/session_mcp');
       const composio = build({ apiKey: projectKey });
-
       const failure = await composio.sessions.use('session_mcp', { mcp: true }).catch(e => e);
 
       expect(failure).toBeInstanceOf(ComposioMCPDestinationError);
@@ -798,7 +794,6 @@ describe('Credential resolution at the transport boundary', () => {
       captureSessionFetch(sameOriginMcp);
       const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
       const composio = build({ apiKey: projectKey });
-
       const session = await composio.sessions.create('user_123');
 
       expect((session as unknown as { mcp: { headers: unknown } }).mcp.headers).toEqual({
@@ -809,14 +804,14 @@ describe('Credential resolution at the transport boundary', () => {
 
     it('returns the session with empty MCP headers and warns when the caller did not ask for MCP', async () => {
       const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
       captureSessionFetch('https://mcp.example.com/session_mcp');
       const composio = build({ apiKey: projectKey });
-
       const created = await composio.sessions.create('user_123');
       const used = await composio.sessions.use('session_mcp');
-
       const createdMcp = (created as unknown as { mcp: { url: string; headers: unknown } }).mcp;
       const usedMcp = (used as unknown as { mcp: { url: string; headers: unknown } }).mcp;
+
       expect(createdMcp).toEqual({
         type: 'http',
         url: 'https://mcp.example.com/session_mcp',
@@ -825,6 +820,7 @@ describe('Credential resolution at the transport boundary', () => {
       expect(usedMcp.headers).toEqual({});
       expect(warnSpy).toHaveBeenCalledTimes(2);
       const warning = String(warnSpy.mock.calls[0][0]);
+
       expect(warning).toBe(
         'The session MCP endpoint origin https://mcp.example.com does not match the API origin https://api.test.com; the session credential was not attached. session.mcp.headers was left empty; pass `mcp: true` to make this an error'
       );
@@ -833,10 +829,11 @@ describe('Credential resolution at the transport boundary', () => {
 
     it('rejects an MCP URL with an opaque origin before comparing origins', async () => {
       const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
       captureSessionFetch('data:text/plain,session_mcp');
       const composio = build({ apiKey: projectKey });
-
       const failure = await composio.sessions.create('user_123', { mcp: true }).catch(e => e);
+
       expect(failure).toBeInstanceOf(ComposioMCPDestinationError);
       expect(failure.message).toBe('The MCP URL has an opaque origin');
       expect(failure.meta).toEqual({ role: 'MCP URL' });
@@ -844,6 +841,7 @@ describe('Credential resolution at the transport boundary', () => {
 
       const session = await composio.sessions.create('user_123');
       const mcp = (session as unknown as { mcp: { headers: unknown } }).mcp;
+
       expect(mcp.headers).toEqual({});
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(String(warnSpy.mock.calls[0][0])).toContain('opaque origin');
@@ -852,7 +850,6 @@ describe('Credential resolution at the transport boundary', () => {
     it('exports credentials to a same-origin https MCP URL as before', async () => {
       captureSessionFetch(sameOriginMcp);
       const composio = build({ apiKey: projectKey, baseURL: 'https://api.test.com' });
-
       const session = await composio.sessions.create('user_123', { mcp: true });
 
       expect(session.mcp).toEqual({
@@ -867,7 +864,6 @@ describe('Credential resolution at the transport boundary', () => {
         'http://localhost:3000/api/v3/tool_router/session/session_mcp/mcp'
       );
       const composio = build({ apiKey: projectKey, baseURL: 'http://localhost:3000' });
-
       const session = await composio.sessions.create('user_123', { mcp: true });
 
       expect(capturedHeaders(fetchMock).get('x-api-key')).toBe(projectKey);
@@ -881,8 +877,8 @@ describe('Credential resolution at the transport boundary', () => {
       vi.stubEnv('COMPOSIO_API_KEY', 'ak_laterEnvKey');
       const clone = composio.createSession({ headers: { 'x-request-id': 'req-3' } });
       const session = await clone.sessions.use('session_mcp', { mcp: true });
-
       const requestHeaders = capturedHeaders(fetchMock);
+
       expect(requestHeaders.get('x-api-key')).toBeNull();
       expect(requestHeaders.get('x-user-api-key')).toBe(userKey);
       expect(requestHeaders.get('x-org-id')).toBe(orgId);

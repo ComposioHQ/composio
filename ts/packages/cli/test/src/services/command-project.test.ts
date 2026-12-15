@@ -113,7 +113,6 @@ describe('resolveCommandProject', () => {
   it.effect('fails with missing_org before any request when no org is configured', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const error = yield* resolveCommandProject({ mode: 'consumer' }).pipe(Effect.flip);
 
       expect(error).toBeInstanceOf(ProjectResolutionError);
@@ -140,7 +139,6 @@ describe('resolveCommandProject', () => {
   it.effect('refuses a directory project outside the logged-in org without a request', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const error = yield* resolveCommandProject({ mode: 'developer' }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ reason: 'org_mismatch' });
@@ -158,6 +156,7 @@ describe('resolveCommandProject', () => {
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
       const project = yield* resolveCommandProject({ mode: 'developer' });
+
       expect(fetchSpy).not.toHaveBeenCalled();
 
       expect(project).toMatchObject({
@@ -179,7 +178,6 @@ describe('resolveCommandProject', () => {
         const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(orgList(['org_a'], 'cursor_2'))
           .mockResolvedValueOnce(orgList(['org_2']));
-
         const project = yield* resolveCommandProject({ mode: 'developer' });
 
         expect(project).toMatchObject({ orgId: 'org_2', projectId: 'pr_local' });
@@ -271,6 +269,7 @@ describe('resolveCommandProject', () => {
         Effect.flip,
         Effect.forkChild
       );
+
       yield* Effect.yieldNow.pipe(
         Effect.andThen(TestClock.adjust('1 minute')),
         Effect.repeat({ until: () => fiber.pollUnsafe() !== undefined, times: 100 })
@@ -290,6 +289,7 @@ const defaultProjectInfo = (orgId: string) =>
 
 const requestOf = (call: ReadonlyArray<unknown> | undefined) => {
   const [input, init] = call ?? [];
+
   return {
     path: new URL(String(input)).pathname,
     headers: new Headers((init as RequestInit | undefined)?.headers),
@@ -302,7 +302,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
   it.effect('uses the directory project, with no notice and no request, when it is usable', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
       expect(project).toMatchObject({ projectId: 'pr_local', source: 'developer-local-config' });
@@ -320,7 +319,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
     () =>
       Effect.gen(function* () {
         const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_1'));
-
         const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
         expect(project).toEqual({
@@ -338,6 +336,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
         // One session-info read, scoped to the stored org so `composio orgs switch` holds.
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         const request = requestOf(fetchSpy.mock.calls[0]);
+
         expect(request.path).toBe(SESSION_INFO_PATH);
         expect(request.headers.get('x-org-id')).toBe('org_1');
         expect(request.headers.has('x-project-id')).toBe(false);
@@ -347,7 +346,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
   it.effect('asks for the key’s default developer project when no org is stored', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_joined_last'));
-
       const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
       expect(project).toMatchObject({
@@ -368,7 +366,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
     () =>
       Effect.gen(function* () {
         const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_1'));
-
         const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
         expect(project).toMatchObject({
@@ -398,7 +395,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
         const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(orgList(['org_mine']))
           .mockResolvedValueOnce(defaultProjectInfo('org_mine'));
-
         const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
         expect(project).toMatchObject({
@@ -413,6 +409,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
         );
         expect(fetchSpy).toHaveBeenCalledTimes(2);
         const sessionRequest = requestOf(fetchSpy.mock.calls[1]);
+
         expect(sessionRequest.path).toBe(SESSION_INFO_PATH);
         expect(sessionRequest.headers.has('x-org-id')).toBe(false);
       }).pipe(
@@ -489,7 +486,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
   it.effect('resolves --project-name as before, never falling back', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch().mockResolvedValue(projectsPage(['Other']));
-
       const error = yield* resolveDeveloperProjectOrDefault({ projectName: 'Missing' }).pipe(
         Effect.flip
       );
@@ -503,7 +499,6 @@ describe('resolveDeveloperProjectOrDefault', () => {
   it.effect('fails with missing_org before any request when there is no API key', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const error = yield* resolveDeveloperProjectOrDefault({}).pipe(Effect.flip);
 
       expect(error).toMatchObject({ reason: 'missing_org' });

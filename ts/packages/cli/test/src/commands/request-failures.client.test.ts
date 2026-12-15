@@ -41,6 +41,7 @@ const failureOf = (
 ) =>
   Effect.gen(function* () {
     const stub = stubClientResources(resources, respond);
+
     return yield* cli(args).pipe(Effect.provide(stub.layer), Effect.flip);
   });
 
@@ -132,6 +133,7 @@ describe('CLI: malformed connected-account pages', () => {
           const pages = [{ items: [], next_cursor: 'page-2' }, body];
           const stub = stubClientResources(['connectedAccounts'], () => {
             const page = pages.shift();
+
             return page === undefined ? forbidden() : Response.json(page);
           });
           const failure = yield* cli(args).pipe(Effect.provide(stub.layer), Effect.flip);
@@ -143,6 +145,7 @@ describe('CLI: malformed connected-account pages', () => {
           });
           expect(extractErrorDetails(failure).message).not.toContain('must-not-leak');
           const lines = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
           expect(lines).toContain(CONNECTED_ACCOUNTS_SHAPE_MESSAGE);
           expect(lines).not.toContain('must-not-leak');
           expect(stub.requests).toHaveLength(2);
@@ -195,6 +198,7 @@ describe('CLI: a request the API rejects', () => {
           Effect.flip,
           Effect.forkChild
         );
+
         // Each retry waits on the test clock and then on the stub transport's promise.
         yield* TestClock.adjust('2 hours').pipe(
           Effect.andThen(TestClock.withLive(Effect.sleep('5 millis'))),
@@ -213,6 +217,7 @@ describe('CLI: a request the API rejects', () => {
 
 describe('CLI: a rejected request the command recovers from', () => {
   const SESSION_TOOLKITS = '/api/v3.1/tool_router/session/trs_stub_session/toolkits?toolkits=gmail';
+
   const toolkitsInfo = (toolkits: () => Response) =>
     Effect.gen(function* () {
       const stub = stubClientResources(
@@ -223,6 +228,7 @@ describe('CLI: a rejected request the command recovers from', () => {
         cli(['dev', 'toolkits', 'info', 'gmail']).pipe(Effect.provide(stub.layer))
       );
       const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
       return { lines, lastPath: stub.requests.at(-1)?.path, exitCode: exitCodeOf(exit) };
     });
 
@@ -243,7 +249,9 @@ describe('CLI: a rejected request the command recovers from', () => {
   });
 
   const LISTING = '/api/v3.1/connected_accounts?';
+
   const withoutExistingAccounts = () => stubClientResources(['connectedAccounts'], forbidden);
+
   const pending = (fields: Record<string, string>) =>
     JSON.stringify(
       {
@@ -261,6 +269,7 @@ describe('CLI: a rejected request the command recovers from', () => {
     it.effect('[Then] the link is created as if the user had no account yet', () =>
       Effect.gen(function* () {
         const stub = withoutExistingAccounts();
+
         yield* cli(['link', 'gmail', '--no-wait']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
@@ -281,6 +290,7 @@ describe('CLI: a rejected request the command recovers from', () => {
     it.effect('[Then] the link is created as if the user had no account yet', () =>
       Effect.gen(function* () {
         const stub = withoutExistingAccounts();
+
         yield* cli([
           'dev',
           'connected-accounts',

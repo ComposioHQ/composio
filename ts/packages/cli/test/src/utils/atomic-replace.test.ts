@@ -16,11 +16,13 @@ describe('atomic replace', () => {
         const directory = yield* fs.makeTempDirectoryScoped();
         const sourcePath = path.join(directory, 'source');
         const targetPath = path.join(directory, 'target');
+
         yield* fs.writeFileString(sourcePath, 'new contents');
         yield* fs.writeFileString(targetPath, 'old contents');
 
         const before = yield* fs.stat(targetPath);
         const oldTarget = yield* fs.open(targetPath);
+
         yield* Effect.scoped(atomicReplaceFile({ sourcePath, targetPath }));
         const after = yield* fs.stat(targetPath);
         const openContents = yield* oldTarget.readAlloc('old contents'.length);
@@ -40,6 +42,7 @@ describe('atomic replace', () => {
         const directory = yield* fs.makeTempDirectoryScoped();
         const sourcePath = path.join(directory, 'source');
         const targetPath = path.join(directory, 'target');
+
         yield* fs.writeFileString(sourcePath, 'binary');
 
         yield* Effect.scoped(atomicReplaceFile({ sourcePath, targetPath, mode: 0o755 }));
@@ -58,6 +61,7 @@ describe('atomic replace', () => {
         const sourcePath = path.join(directory, 'source');
         const targetPath = path.join(directory, 'composio.exe');
         const backupPath = `${targetPath}.old`;
+
         yield* fs.writeFileString(sourcePath, 'new binary');
         yield* fs.writeFileString(targetPath, 'old binary');
         yield* fs.writeFileString(backupPath, 'previous backup');
@@ -101,6 +105,7 @@ describe('atomic replace', () => {
         const sourcePath = path.join(directory, 'source');
         const targetPath = path.join(directory, 'composio.exe');
         const backupPath = `${targetPath}.old`;
+
         yield* fs.writeFileString(sourcePath, 'new binary');
         yield* fs.writeFileString(targetPath, 'old binary');
         const lockedError = PlatformError.systemError({
@@ -116,10 +121,12 @@ describe('atomic replace', () => {
             Effect.gen(function* () {
               if (from === targetPath && to === backupPath) {
                 attemptTimes.push(yield* Clock.currentTimeMillis);
+
                 if (attemptTimes.length <= scenario.failures) {
                   return yield* Effect.fail(lockedError);
                 }
               }
+
               return yield* fs.rename(from, to);
             }),
         });
@@ -140,19 +147,23 @@ describe('atomic replace', () => {
 
         expect(attemptTimes).toHaveLength(scenario.attempts);
         const firstAttempt = attemptTimes[0];
+
         expect(attemptTimes.map(time => time - firstAttempt)).toEqual(
           Array.from({ length: scenario.attempts }, (_, index) => index * 200)
         );
+
         if (scenario.failures === 2) {
           expect(yield* fs.readFileString(targetPath)).toBe('new binary');
           expect(yield* fs.readFileString(backupPath)).toBe('old binary');
         } else {
           const error = yield* Effect.flip(Effect.fromResult(result));
+
           expect(error).toBeInstanceOf(AtomicReplaceError);
           expect(error.cause).toBe(lockedError);
           expect(yield* fs.readFileString(targetPath)).toBe('old binary');
           expect(yield* fs.exists(backupPath)).toBe(false);
         }
+
         expect((yield* fs.readDirectory(directory)).sort()).toEqual(
           scenario.failures === 2
             ? ['composio.exe', 'composio.exe.old', 'source']
@@ -169,6 +180,7 @@ describe('atomic replace', () => {
         const sourcePath = path.join(directory, 'source');
         const targetPath = path.join(directory, 'composio.exe');
         const backupPath = `${targetPath}.old`;
+
         yield* fs.writeFileString(sourcePath, 'new binary');
         yield* fs.writeFileString(targetPath, 'old binary');
         const failingFs = FileSystem.make({
@@ -179,7 +191,6 @@ describe('atomic replace', () => {
               : fs.rename(from, to);
           },
         });
-
         const error = yield* Effect.flip(
           Effect.scoped(atomicReplaceFile({ sourcePath, targetPath, backupPath })).pipe(
             Effect.provideService(FileSystem.FileSystem, failingFs)
@@ -199,6 +210,7 @@ describe('atomic replace', () => {
         const directory = yield* fs.makeTempDirectoryScoped();
         const sourcePath = path.join(directory, 'missing');
         const targetPath = path.join(directory, 'target');
+
         yield* fs.writeFileString(targetPath, 'old contents');
 
         const error = yield* Effect.flip(

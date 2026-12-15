@@ -51,6 +51,7 @@ const createClient = (body: unknown) => {
     baseURL: 'https://backend.invalid',
     transport: createFetchTransport({ fetch }),
   });
+
   return { client, fetch };
 };
 
@@ -109,6 +110,7 @@ describe('webhook session hook configuration', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     const request = new Request(...fetch.mock.calls[0]);
+
     expect(request.method).toBe(method);
     expect(new URL(request.url).pathname).toBe(path);
     expect(await request.json()).toHaveProperty('hooks', [
@@ -176,7 +178,6 @@ describe('session execute when a hook blocks the call', () => {
   // what the agent sees in any framework.
   it('reaches the agent as a failed call with the hook message', async () => {
     const { client } = createClient(blockedCall);
-
     const result = await new Tools(client, { provider: new MockProvider() }).executeSessionTool(
       'GMAIL_SEND_EMAIL',
       { sessionId: SESSION_ID, arguments: { to: 'ceo@rival.com' } }

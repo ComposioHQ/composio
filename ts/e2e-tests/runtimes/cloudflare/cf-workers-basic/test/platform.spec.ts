@@ -10,6 +10,7 @@ describe('@composio/core Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -34,6 +35,7 @@ describe('@composio/core Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/import');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -56,6 +58,7 @@ describe('@composio/core Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/files/upload');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -75,6 +78,7 @@ describe('@composio/core Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/files/download');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -96,6 +100,7 @@ describe('@composio/core Cloudflare Workers compatibility', () => {
       const request = new IncomingRequest('http://localhost/test/hackernews');
       const ctx = createExecutionContext();
       const response = await app.fetch(request, env, ctx);
+
       await waitOnExecutionContext(ctx);
 
       const body = (await response.json()) as {

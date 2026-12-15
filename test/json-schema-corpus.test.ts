@@ -5,12 +5,12 @@ import { z } from 'zod';
 import {
   render as renderContractConstants,
   targets as generatedTargets,
-} from './fixtures/json-schema/generate-contract-constants.mjs';
+} from './fixtures/json-schema/generate-contract-constants';
 import {
   assertPinnedUpstream,
   OFFICIAL_SUITE_REPOSITORY,
   pinnedUpstream,
-} from './fixtures/json-schema/run-official-suite.mjs';
+} from './fixtures/json-schema/run-official-suite';
 import { forEachSchema, UnsupportedDialectError } from './json-schema-oracle';
 
 const root = path.join(import.meta.dir, '..');
@@ -279,14 +279,17 @@ const pointerKeys = (expression: string) =>
 /** Every `$schema` value at an active schema position, up to the first unsupported one. */
 const declaredDialects = (document: unknown): unknown[] => {
   const found: unknown[] = [];
+
   try {
     forEachSchema(document, ({ node }) => {
       if ('$schema' in node) found.push(node.$schema);
     });
   } catch (error) {
     if (!(error instanceof UnsupportedDialectError)) throw error;
+
     found.push(error.dialect);
   }
+
   return found;
 };
 const dialectIdOf = (uri: unknown) =>
@@ -296,14 +299,19 @@ describe('JSON Schema contract artifact', () => {
   it('names supported, default, and rejected dialects without overlap', () => {
     const { dialects } = contract;
     const ids = [...dialects.supported, ...dialects.rejected].map(item => item.id);
+
     expect(new Set(ids).size).toBe(ids.length);
     const uris = [...dialects.supported, ...dialects.rejected].flatMap(item => item.uris);
+
     expect(new Set(uris).size).toBe(uris.length);
     expect(dialects.supported.map(item => item.id)).toContain(dialects.default);
     expect(dialects.supported.map(item => item.id)).toContain(dialects.unversioned.vocabulary);
+
     for (const item of dialects.supported) expect(item.vocabulary).toBe(item.id);
+
     expect(dialects.supported.map(item => item.id).sort()).toEqual(['2020-12', 'draft-07']);
     expect(Object.keys(contract.errors)).toContain(dialects.rejectionError);
+
     for (const uri of dialects.supported.map(item => item.uris[0]!))
       expect(dialects.rejectionMessageIncludes).toContain(uri);
   });
@@ -317,12 +325,16 @@ describe('JSON Schema contract artifact', () => {
       keywords.schemaOrSchemaArray,
       keywords.schemaOrStringArrayMap,
     ].flat();
+
     expect(new Set(positions).size).toBe(positions.length);
+
     for (const keyword of [...keywords.literalData, ...keywords.unsupported])
       expect(positions, keyword).not.toContain(keyword);
+
     expect(Object.keys(keywords.inactive).sort()).toEqual(
       contract.dialects.supported.map(item => item.id).sort()
     );
+
     for (const inactive of Object.values(keywords.inactive))
       for (const keyword of inactive) expect(keywords.unsupported).not.toContain(keyword);
   });
@@ -336,14 +348,18 @@ describe('JSON Schema contract artifact', () => {
 
   it('matches the contract document version and error table', () => {
     const document = readFileSync(path.join(root, contract.document), 'utf8');
+
     expect(document).toContain(`Contract version: ${contract.contractVersion}`);
+
     for (const code of Object.keys(contract.errors)) expect(document).toContain(`\`${code}\``);
   });
 
   it('keeps the generated constant modules in sync and deterministic', () => {
     const first = renderContractConstants(contract);
+
     expect(renderContractConstants(structuredClone(contract))).toEqual(first);
     expect(Object.keys(first).sort()).toEqual(generatedTargets.map(target => target.id).sort());
+
     for (const target of generatedTargets)
       expect(readFileSync(target.file, 'utf8'), target.id).toBe(first[target.id]);
   });
@@ -355,22 +371,28 @@ describe('shared JSON Schema data contracts', () => {
       .object({ providers: z.array(provider) })
       .parse(read('provider-contracts.json'));
     const expected = new Set<string>();
+
     for await (const filename of new Bun.Glob('ts/packages/providers/*/package.json').scan({
       cwd: root,
     })) {
       expected.add(JSON.parse(readFileSync(path.join(root, filename), 'utf8')).name);
     }
+
     for await (const filename of new Bun.Glob('python/providers/*/pyproject.toml').scan({
       cwd: root,
     })) {
       const name = /^name = "([^"]+)"$/m.exec(readFileSync(path.join(root, filename), 'utf8'))?.[1];
+
       expect(name).toBeDefined();
       expected.add(name!);
     }
+
     expect(new Set(manifest.providers.map(item => item.package))).toEqual(expected);
     expect(new Set(manifest.providers.map(item => item.id)).size).toBe(manifest.providers.length);
+
     for (const item of manifest.providers) {
       expect(new Set(item.modes).size).toBe(item.modes.length);
+
       for (const filename of [...item.behavioralTests, ...item.sources]) {
         expect(existsSync(path.join(root, filename)), `${item.id}: ${filename}`).toBe(true);
       }
@@ -384,6 +406,7 @@ describe('shared JSON Schema data contracts', () => {
       'composio.utils.shared',
       'composio.utils.strict_schema',
     ];
+
     for await (const filename of new Bun.Glob('python/composio/utils/schema*.py').scan({
       cwd: root,
     }))
@@ -393,7 +416,9 @@ describe('shared JSON Schema data contracts', () => {
           .replace(/\.py$/, '')
           .replaceAll('/', '.')
       );
+
     for (const name of modules) expect(config, name).toContain(`"${name}"`);
+
     expect(config).toContain('branch = true');
     expect(config).toContain('fail_under = 100');
     expect(config).toContain('exclude_lines = []');
@@ -404,9 +429,12 @@ describe('shared JSON Schema data contracts', () => {
       .object({ providers: z.array(provider) })
       .parse(read('provider-contracts.json'));
     const names = new Set(providers.map(item => item.id));
+
     for (const name of caseFiles) {
       const cases = casesIn(name);
+
       expect(new Set(cases.map(item => item.id)).size, name).toBe(cases.length);
+
       for (const item of cases)
         for (const unsupported of item.unsupportedProviders ?? [])
           expect(names.has(unsupported), `${name}/${item.id}: ${unsupported}`).toBe(true);
@@ -419,6 +447,7 @@ describe('shared JSON Schema data contracts', () => {
         for (const [index, value] of (item.instances ?? []).entries()) {
           for (const language of ['zod', 'effect', 'python', 'ajv'] as const) {
             const accepted = value[language]?.accepted;
+
             if (accepted !== undefined && accepted !== value.accepted)
               expect(value.divergence, `${name}/${item.id}/${index}: ${language}`).toBeDefined();
           }
@@ -431,12 +460,14 @@ describe('shared JSON Schema data contracts', () => {
     const rejections = z
       .object({ cases: z.array(entry.extend({ error: z.string(), keyword: z.string() })) })
       .parse(read('rejection-cases.json')).cases;
+
     for (const item of rejections) {
       expect(Object.keys(contract.errors), item.id).toContain(item.error);
       const declared = declaredDialects(item.schema);
       const unsupported = declared.filter(
         value => typeof value !== 'string' || !supportedUris.has(value)
       );
+
       if (item.error === contract.dialects.rejectionError) {
         expect(item.keyword, item.id).toBe('$schema');
         expect(unsupported.length, item.id).toBeGreaterThan(0);
@@ -444,41 +475,51 @@ describe('shared JSON Schema data contracts', () => {
         expect(unsupported, item.id).toEqual([]);
       }
     }
+
     for (const [label, document] of allDocuments()) {
       const declared = declaredDialects(document);
+
       expect(
         declared.filter(value => typeof value !== 'string' || !supportedUris.has(value)),
         label
       ).toEqual([]);
       expect(new Set(declared.map(dialectIdOf)).size, label).toBeLessThanOrEqual(1);
     }
+
     for (const rejected of contract.dialects.rejected) {
       const [uri] = rejected.uris;
       const covered = rejections.some(item => declaredDialects(item.schema).includes(uri));
+
       expect(covered, `${rejected.id} has a rejection row`).toBe(true);
     }
   });
 
   it('uses unsupported vocabulary only in rows that expect its rejection', () => {
     const unsupported = new Set(contract.keywords.unsupported);
+
     const activeUnsupported = (document: unknown) => {
       const found: string[] = [];
+
       try {
         forEachSchema(document, ({ node, referenceOnly }) => {
           if (referenceOnly) return;
+
           for (const key of Object.keys(node)) if (unsupported.has(key)) found.push(key);
         });
       } catch (error) {
         if (!(error instanceof UnsupportedDialectError)) throw error;
       }
+
       return found;
     };
+
     for (const item of z
       .object({ cases: z.array(entry.extend({ error: z.string(), keyword: z.string() })) })
       .parse(read('rejection-cases.json')).cases) {
       if (unsupported.has(item.keyword))
         expect(activeUnsupported(item.schema), item.id).toContain(item.keyword);
     }
+
     for (const [label, document] of allDocuments())
       expect(activeUnsupported(document), label).toEqual([]);
   });
@@ -492,15 +533,18 @@ describe('shared JSON Schema data contracts', () => {
   it('pins the exact answer shape of every case file', () => {
     for (const name of Object.keys(answerShapes) as Array<keyof typeof answerShapes>)
       expect(shaped(name).length, name).toBe(casesIn(name).length);
+
     expect(questions.tools.length).toBeGreaterThan(0);
   });
 
   it('keeps strict declaration and change positions inside the source schema', () => {
     for (const item of shaped('strict')) {
       const at = `strict/${item.id}`;
+
       if ('unsupported' in item.strict)
         for (const entry of item.strict.unsupported)
           expect(resolves(item.schema, dottedKeys(entry.path)), `${at}: ${entry.path}`).toBe(true);
+
       for (const change of item.changes ?? [])
         expect(resolves(item.schema, dottedKeys(change.path)), `${at}: ${change.path}`).toBe(true);
     }
@@ -509,8 +553,10 @@ describe('shared JSON Schema data contracts', () => {
   it('keeps construction errors and default positions consistent with the contract', () => {
     for (const item of shaped('mode')) {
       const at = `mode/${item.id}`;
+
       for (const path of item.defaultPaths)
         expect(resolves(item.schema, pointerKeys(path)), `${at}: ${path}`).toBe(true);
+
       // A profile that fails to construct cannot also record an output.
       for (const profile of Object.keys(item.constructionErrors ?? {}))
         for (const [index, value] of item.instances.entries())
@@ -519,13 +565,16 @@ describe('shared JSON Schema data contracts', () => {
             `${at}: instances[${index}] outputs a profile that fails to construct`
           ).not.toContain(profile);
     }
+
     for (const item of shaped('reference'))
       if (item.error !== undefined) expect(item.expected, `reference/${item.id}`).toBeUndefined();
   });
 
   it('ties every question set to a declared tool and every argument to its schema', () => {
     const slugs = new Set(questions.tools.map(item => item.tool.slug));
+
     expect(slugs.size).toBe(questions.tools.length);
+
     for (const item of questions.tools) {
       expect(item.expected.slug, item.name).toBe(item.tool.slug);
       const declared = z
@@ -535,15 +584,19 @@ describe('shared JSON Schema data contracts', () => {
         })
         .parse(item.tool.inputParameters ?? {});
       const properties = Object.keys(declared.properties ?? {});
+
       // The projection keeps each declared required property that exists, once.
       expect(item.expected.required, item.name).toEqual(
         [...new Set(declared.required ?? [])].filter(name => properties.includes(name))
       );
+
       for (const argument of item.expected.arguments)
         expect(properties, `${item.name}: ${argument.name}`).toContain(argument.name);
+
       for (const name of item.expected.openEnded)
         expect(properties, `${item.name}: ${name}`).toContain(name);
     }
+
     for (const set of questions.sets)
       for (const member of set.tools)
         if (typeof member === 'string')
@@ -570,6 +623,7 @@ describe('shared JSON Schema data contracts', () => {
         ),
       })
       .parse(read('official-cases.json'));
+
     expect(upstream.upstream.selection.map(item => item.id)).toEqual(
       upstream.cases.map(item => item.id)
     );
@@ -587,6 +641,7 @@ describe('shared JSON Schema data contracts', () => {
       revision: read('official-cases.json').upstream.revision,
     });
     const revision = 'e2a68a15cd490750fd6b95e604e4054d7d978d1f';
+
     for (const repository of [
       'https://github.com/attacker/JSON-Schema-Test-Suite',
       'https://example.com/json-schema-org/JSON-Schema-Test-Suite',
@@ -594,6 +649,7 @@ describe('shared JSON Schema data contracts', () => {
       'not a url',
     ])
       expect(() => assertPinnedUpstream({ repository, revision }), repository).toThrow();
+
     for (const movable of ['main', 'v1', revision.slice(0, 7), revision.toUpperCase(), undefined])
       expect(
         () => assertPinnedUpstream({ repository: OFFICIAL_SUITE_REPOSITORY, revision: movable }),

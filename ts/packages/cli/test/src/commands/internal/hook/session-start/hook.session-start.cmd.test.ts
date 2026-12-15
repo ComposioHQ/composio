@@ -9,6 +9,7 @@ test.each([false, true])(
   disabled =>
     temporaryDirectoryTask(home => {
       const envFile = join(home, 'claude-env');
+
       writeFile(
         join(home, '.composio/update-check.json'),
         JSON.stringify({
@@ -27,6 +28,7 @@ test.each([false, true])(
           COMPOSIO_CLI_TELEMETRY_DISABLED: disabled ? '1' : '0',
         }
       );
+
       expect(run.status).toBe(0);
       expect(JSON.parse(run.stdout)).toMatchObject({
         hookSpecificOutput: {
@@ -36,8 +38,10 @@ test.each([false, true])(
       });
       expect(existsSync(join(home, '.composio/update-check.json.attempt'))).toBe(false);
       const compactions = join(home, '.composio/agent-compactions/claude/chat-1');
+
       expect(existsSync(compactions)).toBe(!disabled);
       expect(existsSync(envFile)).toBe(!disabled);
+
       if (!disabled) {
         expect(readFileSync(compactions, 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT.*Z\n$/);
         expect(readFileSync(envFile, 'utf8')).toBe(
@@ -59,6 +63,7 @@ test('session start stays silent under the legacy Claude plugin', () =>
       ['internal', 'hook', 'session-start', '--host', 'claude'],
       '{"session_id":"chat-1","source":"startup"}'
     );
+
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
     expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
@@ -67,8 +72,10 @@ test('session start stays silent under the legacy Claude plugin', () =>
 test('session startup removes stale records for both hosts', () =>
   temporaryDirectoryTask(home => {
     const stale = join(home, '.composio/agent-compactions/codex/old');
+
     writeFile(stale, '');
     const timestamp = new Date('2000-01-01');
+
     utimesSync(stale, timestamp, timestamp);
     const run = runHook(
       home,
@@ -76,6 +83,7 @@ test('session startup removes stale records for both hosts', () =>
       '{"session_id":"chat-1","source":"startup"}',
       { COMPOSIO_CLI_TELEMETRY_DISABLED: '0' }
     );
+
     expect(run.status).toBe(0);
     expect(existsSync(stale)).toBe(false);
     expect(readFileSync(join(home, '.composio/agent-compactions/claude/chat-1'), 'utf8')).toBe('');
@@ -89,6 +97,7 @@ test('claude session start stays silent for a foreign hook envelope', () =>
       '{"hookEventName":"session_start","sessionId":"grok-chat"}',
       { COMPOSIO_CLI_TELEMETRY_DISABLED: '0' }
     );
+
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
     expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);

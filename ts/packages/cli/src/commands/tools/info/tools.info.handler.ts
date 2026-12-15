@@ -39,6 +39,7 @@ const fetchTool = (slug: string) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
+
     return yield* ui.withSpinner(fetchingToolMessage(slug), repo.getToolDetailed(slug)).pipe(
       Effect.catchTag(
         CLIENT_API_ERROR_TAGS,

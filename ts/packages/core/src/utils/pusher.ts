@@ -59,6 +59,7 @@ export class PusherUtils {
       if (!PusherUtils.pusherClient) {
         const { default: PusherClient } = await import('pusher-js');
         const authEndpoint = `${baseURL}/api/v3/internal/sdk/realtime/auth`;
+
         PusherUtils.pusherClient = new PusherClient(PUSHER_KEY, {
           cluster: PUSHER_CLUSTER,
           channelAuthorization: {
@@ -80,7 +81,9 @@ export class PusherUtils {
               })
                 .then(async response => {
                   const data = await response.text();
+
                   logger.debug('Pusher auth response:', data);
+
                   try {
                     callback(null, JSON.parse(data));
                   } catch (e) {
@@ -102,9 +105,11 @@ export class PusherUtils {
           throw new Error(`Pusher connection error: ${err.message}`);
         });
       }
+
       return PusherUtils.pusherClient;
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+
       logger.error('Failed to initialize Pusher client:', error);
       throw new Error(`Failed to initialize Pusher client: ${errorMessage}`);
     }
@@ -158,6 +163,7 @@ export class PusherUtils {
           callback(data);
         } catch (error: unknown) {
           const errorMessage = error instanceof Error ? error.message : String(error);
+
           logger.error('Error in chunked event callback:', errorMessage);
           // Don't throw here to prevent breaking the subscription
         }
@@ -188,6 +194,7 @@ export class PusherUtils {
           }
 
           const ev = events[typedData.id];
+
           ev.chunks[typedData.index] = typedData.chunk;
 
           if (typedData.final) ev.receivedFinal = true;
@@ -195,10 +202,12 @@ export class PusherUtils {
           if (ev.receivedFinal && ev.chunks.length === Object.keys(ev.chunks).length) {
             try {
               const parsedData = JSON.parse(ev.chunks.join(''));
+
               safeCallback(parsedData);
             } catch (parseError: unknown) {
               const errorMessage =
                 parseError instanceof Error ? parseError.message : String(parseError);
+
               logger.error('Failed to parse chunked data:', errorMessage);
             } finally {
               delete events[typedData.id];
@@ -206,7 +215,9 @@ export class PusherUtils {
           }
         } catch (error: unknown) {
           const errorMessage = error instanceof Error ? error.message : String(error);
+
           logger.error('Error processing chunked trigger data:', errorMessage);
+
           // Clean up the event data to prevent memory leaks
           if (data && typeof data === 'object' && 'id' in data) {
             delete events[data.id as string];
@@ -215,6 +226,7 @@ export class PusherUtils {
       });
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+
       logger.error('Failed to bind chunked events:', error);
       throw new Error(`Failed to bind chunked events: ${errorMessage}`);
     }
@@ -243,6 +255,7 @@ export class PusherUtils {
       // Add subscription error handling
       channel.bind('pusher:subscription_error', (data: Record<string, unknown>) => {
         const error = data.error ? describeThrown(data.error) : 'Unknown subscription error';
+
         throw new PusherSubscriptionError(`Trigger subscription error`, {
           cause: error,
         });
@@ -254,6 +267,7 @@ export class PusherUtils {
           fn(data);
         } catch (error: unknown) {
           const errorMessage = error instanceof Error ? error.message : String(error);
+
           logger.error('Error in trigger callback:', errorMessage);
           // Don't throw here to prevent breaking the subscription
         }
@@ -268,6 +282,7 @@ export class PusherUtils {
       logger.info(`Subscribed to triggers. You should start receiving events now.`);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+
       logger.error('Failed to subscribe to triggers:', error);
       throw new Error(`Failed to subscribe to triggers: ${errorMessage}`);
     }
@@ -278,10 +293,12 @@ export class PusherUtils {
       if (!PusherUtils.pusherClient) {
         throw new Error('Pusher client not initialized');
       }
+
       PusherUtils.pusherClient.unsubscribe(`private-${clientId}_triggers`);
       logger.info('Successfully unsubscribed from triggers');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+
       logger.error('Failed to unsubscribe from triggers:', error);
       throw new Error(`Failed to unsubscribe from triggers: ${errorMessage}`);
     }

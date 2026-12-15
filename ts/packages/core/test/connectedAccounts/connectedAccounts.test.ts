@@ -258,6 +258,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.initiate(userId, authConfigId);
 
       const callArgs = extendedMockClient.connectedAccounts.create.mock.calls[0]![0];
+
       expect(callArgs.connection).not.toHaveProperty('alias');
     });
 
@@ -543,6 +544,7 @@ describe('ConnectedAccounts', () => {
       const promise = Promise.resolve(data) as Promise<T> & {
         withResponse: () => Promise<{ data: T; response: Response }>;
       };
+
       promise.withResponse = () => Promise.resolve({ data, response });
       return promise;
     }
@@ -568,11 +570,13 @@ describe('ConnectedAccounts', () => {
       const fresh = new Fresh(extendedMockClient as unknown as ComposioClient);
       const loggerMod = await import('../../src/utils/logger');
       const warnSpy = vi.spyOn(loggerMod.default, 'warn').mockImplementation(() => {});
+
       return { connectedAccounts: fresh, warnSpy };
     }
 
     it('warns once when response carries a Deprecation header (managed + OAuth retiring path)', async () => {
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       extendedMockClient.connectedAccounts.list.mockResolvedValueOnce({
         items: [],
         next_cursor: null,
@@ -600,6 +604,7 @@ describe('ConnectedAccounts', () => {
       // to the cutover. Header absence is the canonical "you're fine"
       // signal from apollo.
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       extendedMockClient.connectedAccounts.list.mockResolvedValueOnce({
         items: [],
         next_cursor: null,
@@ -617,6 +622,7 @@ describe('ConnectedAccounts', () => {
 
     it('warns at most once per process even across multiple managed-OAuth calls', async () => {
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       // Two consecutive managed-OAuth calls. Both responses carry the
       // Deprecation header, but the module-level guard should let only
       // the first one through.
@@ -988,7 +994,6 @@ describe('ConnectedAccounts', () => {
           slug: 'test-toolkit',
         },
       } as unknown as ConnectedAccountRetrieveResponse;
-
       const mockActiveResponse = {
         ...mockGetResponse,
         status: ConnectedAccountStatuses.ACTIVE,
@@ -1087,7 +1092,6 @@ describe('ConnectedAccounts', () => {
           slug: 'test-toolkit',
         },
       } as unknown as ConnectedAccountRetrieveResponse;
-
       const mockActiveResponse = {
         ...mockGetResponse,
         status: 'ACTIVE',
@@ -1181,6 +1185,7 @@ describe('ConnectedAccounts', () => {
       const connection = {
         state: { authScheme: 'BEARER_TOKEN' as const, val: { token: 'new-access-token' } },
       };
+
       extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
 
       const result = await connectedAccounts.update(nanoid, { connection });
@@ -1198,6 +1203,7 @@ describe('ConnectedAccounts', () => {
         state: { authScheme: 'API_KEY' as const, val: { generic_api_key: 'key', api_key: null } },
       };
       const requestOptions = { signal: new AbortController().signal };
+
       extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
 
       await connectedAccounts.update(nanoid, { alias: 'work', connection }, requestOptions);
@@ -1212,6 +1218,7 @@ describe('ConnectedAccounts', () => {
 
     it('still accepts { enabled } through the status endpoint and warns', async () => {
       const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
       extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce({ success: true });
 
       const result = await connectedAccounts.update(nanoid, { enabled: false });
@@ -1268,7 +1275,6 @@ describe('ConnectedAccounts', () => {
     it('should create a connected account link without options and return a ConnectionRequest', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       // Mock the API response for client.link.create
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
@@ -1303,7 +1309,6 @@ describe('ConnectedAccounts', () => {
       const options = {
         callbackUrl: 'https://example.com/callback',
       };
-
       // Mock the API response for client.link.create
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
@@ -1355,7 +1360,6 @@ describe('ConnectedAccounts', () => {
       const options = {
         callbackUrl: 'https://example.com/callback',
       };
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1383,20 +1387,22 @@ describe('ConnectedAccounts', () => {
 
       // Test serialization methods
       const jsonObj = connectionRequest.toJSON();
+
       expect(jsonObj).toHaveProperty('id', connectionRequest.id);
       expect(jsonObj).toHaveProperty('status', connectionRequest.status);
       expect(jsonObj).toHaveProperty('redirectUrl', connectionRequest.redirectUrl);
 
       const jsonString = connectionRequest.toString();
+
       expect(typeof jsonString).toBe('string');
       const parsedObj = JSON.parse(jsonString);
+
       expect(parsedObj).toEqual(jsonObj);
     });
 
     it('should handle various callback URL formats', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       const testCases = [
         'https://example.com/callback',
         'http://localhost:3000/auth/callback',
@@ -1434,7 +1440,6 @@ describe('ConnectedAccounts', () => {
     it('should create a connection request that can wait for completion', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1443,7 +1448,6 @@ describe('ConnectedAccounts', () => {
       extendedMockClient.link.create.mockResolvedValueOnce(mockLinkResponse);
 
       const connectionRequest = await connectedAccounts.link(userId, authConfigId);
-
       // Mock the retrieve method to simulate connection completion
       const mockActiveResponse = {
         id: 'conn_456def',
@@ -1509,7 +1513,6 @@ describe('ConnectedAccounts', () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
       const options = {}; // Empty options, no callbackUrl
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1530,6 +1533,7 @@ describe('ConnectedAccounts', () => {
 
       // Ensure callback_url key is not present at all
       const callArgs = extendedMockClient.link.create.mock.calls[0][0];
+
       expect(callArgs).not.toHaveProperty('callback_url');
     });
 
@@ -1643,6 +1647,7 @@ describe('ConnectedAccounts', () => {
       });
 
       const body = extendedMockClient.link.create.mock.calls[0][0];
+
       expect(body.experimental).toEqual({ account_type: 'SHARED' });
       expect('acl_config_for_shared' in body.experimental).toBe(false);
     });
@@ -1651,6 +1656,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.link('user_123', 'auth_config_123');
 
       const body = extendedMockClient.link.create.mock.calls[0][0];
+
       expect('experimental' in body).toBe(false);
     });
 
@@ -1744,6 +1750,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.list({ accountType: 'SHARED', userIds: ['user_creator'] });
 
       const callArg = extendedMockClient.connectedAccounts.list.mock.calls[0][0];
+
       expect(callArg.account_type).toBe('SHARED');
       expect(callArg.user_ids).toEqual(['user_creator']);
     });
@@ -1758,6 +1765,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.list({ userIds: ['user_creator'] });
 
       const callArg = extendedMockClient.connectedAccounts.list.mock.calls[0][0];
+
       expect('account_type' in callArg).toBe(false);
     });
   });
@@ -1788,6 +1796,7 @@ describe('ConnectedAccounts', () => {
 
     it('keeps composio.experimental.updateAcl as an alias', async () => {
       const experimental = new Experimental(extendedMockClient as unknown as ComposioClient);
+
       extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce({
         id: 'ca_abc',
         status: 'ACTIVE',
@@ -1855,6 +1864,7 @@ describe('ConnectedAccounts', () => {
 
     it('rethrows non-AclOnlyForShared errors unchanged', async () => {
       const otherError = new Error('connection lost');
+
       extendedMockClient.connectedAccounts.patch.mockRejectedValueOnce(otherError);
 
       await expect(connectedAccounts.updateAcl('ca_abc', { allowAllUsers: true })).rejects.toBe(
@@ -1919,6 +1929,7 @@ describe('ConnectedAccounts', () => {
 
     it('should rethrow other errors unchanged', async () => {
       const serverError = new InternalServerError(500, undefined, 'boom', {});
+
       extendedMockClient.connectedAccounts.revoke.mockRejectedValueOnce(serverError);
 
       await expect(connectedAccounts.revoke(nanoid)).rejects.toBe(serverError);
@@ -1971,6 +1982,7 @@ describe('ConnectedAccounts', () => {
 
     it('should rethrow API errors unchanged', async () => {
       const notFound = new NotFoundError(404, undefined, 'Session not found', {});
+
       extendedMockClient.connectedAccounts.completeAuth.mockRejectedValueOnce(notFound);
 
       await expect(
