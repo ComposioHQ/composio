@@ -259,6 +259,7 @@ export const rawComposioUserContextLive = Layer.effect(
         : Option.map(userData.baseURL, baseURL => ({ baseURL, webURL: userData.webURL }));
 
     let loginBackend: Backend | undefined;
+
     const currentBackend = () => loginBackend ?? resolveBackend(envBackend, storedLogin());
 
     const writeJson = (snapshot: UserData) =>
@@ -282,17 +283,23 @@ export const rawComposioUserContextLive = Layer.effect(
       Effect.gen(function* () {
         if (reason === 'rejected') {
           if (Option.isSome(apiKey) || Option.isNone(storedApiKey)) return false;
-          const current = keepApiKeyInFile
-            ? (yield* fs
-                .readFileString(jsonUserConfigPath, 'utf8')
-                .pipe(Effect.flatMap(userDataFromJSON))).apiKey
-            : yield* readKeyring(kDeps);
+
+          const current = yield* keepApiKeyInFile
+            ? fs.readFileString(jsonUserConfigPath, 'utf8').pipe(
+                Effect.flatMap(userDataFromJSON),
+                Effect.map(data => data.apiKey)
+              )
+            : readKeyring(kDeps);
+
           if (!Option.contains(current, storedApiKey.value)) return false;
         }
+
         if (reason !== 'rejected' || !keepApiKeyInFile) {
           const deleted = yield* deleteKeyring(kDeps);
+
           if (!deleted && reason === 'rejected') return false;
         }
+
         // A browser login can continue in this invocation after removing the rejected key.
         loginBackend = reason === 'rejected' ? currentBackend() : undefined;
         storedApiKey = Option.none();

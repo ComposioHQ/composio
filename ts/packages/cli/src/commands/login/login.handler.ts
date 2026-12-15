@@ -419,8 +419,10 @@ export const handleDirectLogin = (
     const ctx = yield* ComposioUserContext;
     const ui = yield* TerminalUI;
     const { userApiKey } = params;
+
     const rejected = () =>
       reportFailure(ui, 'Invalid API key. Pass a valid user API key with --user-api-key.');
+
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey }).pipe(
       Effect.catchIf(isUnauthorized, rejected)
     );
@@ -465,7 +467,6 @@ export const handleBrowserLogin = (
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
-
     const { apiKey, orgId } = ctx.data;
 
     if (Option.isSome(apiKey)) {
@@ -491,6 +492,7 @@ export const handleBrowserLogin = (
 
       if (status === 'rejected') {
         const recovery = yield* recoverRejectedUserApiKey;
+
         if (!recovery.loggedOut)
           return yield* reportFailure(ui, REJECTED_KEY_MESSAGE, recovery.hint);
 

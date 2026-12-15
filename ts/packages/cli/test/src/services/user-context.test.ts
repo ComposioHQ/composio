@@ -742,6 +742,7 @@ describe('ComposioUserContext', () => {
       return Effect.gen(function* () {
         yield* (yield* load).login('uak_keyring', 'org_1');
         const ctx = yield* load;
+
         assertEquals(ctx.isLoggedIn(), true);
         assertEquals(yield* ctx.logout('rejected'), true);
         assertEquals((yield* load).isLoggedIn(), false);

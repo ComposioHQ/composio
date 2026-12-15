@@ -60,6 +60,7 @@ const loginServices = Effect.gen(function* () {
 const recovery = (rejected: boolean) =>
   Effect.gen(function* () {
     const keep = (hint: string) => ({ loggedOut: false, hint });
+
     if (yield* keyFromEnv) {
       return keep(
         rejected
@@ -69,12 +70,14 @@ const recovery = (rejected: boolean) =>
     }
 
     const context = yield* Effect.serviceOption(ComposioUserContext);
+
     if (Option.isNone(context) || Option.isNone(context.value.data.apiKey)) {
       return keep(rejected ? 'Run `composio login`, then retry.' : '');
     }
 
     const ctx = context.value;
     // The invocation has already printed the issuer and the overriding variable.
+
     if (Option.isSome(ctx.backendMismatch)) return keep('');
 
     const prefix = loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL);
@@ -93,10 +96,13 @@ const recovery = (rejected: boolean) =>
       : `${prefix}composio login`;
 
     if (!rejected) return keep(`If your login expired, log in again, then retry:\n> ${command}`);
+
     const hint = `Log in again, then retry:\n> ${command}`;
+
     if (agent) return keep(hint);
 
     const loggedOut = yield* ctx.logout('rejected').pipe(Effect.orElseSucceed(() => false));
+
     if (!loggedOut) {
       return keep(
         'Could not clear the rejected login. Run `composio whoami` to check the current login.'
@@ -110,6 +116,7 @@ const recovery = (rejected: boolean) =>
         Effect.provideService(NodeOs, services.value.os)
       );
     }
+
     return {
       loggedOut,
       hint: `Your saved login is no longer valid. You have been logged out.\n${hint}`,

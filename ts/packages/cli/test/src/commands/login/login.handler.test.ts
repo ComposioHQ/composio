@@ -3,11 +3,8 @@ import { spyOnFetch } from 'test/__utils__/test-state';
 import {
   APIConnectionError,
   APIError,
-  Auth,
   AuthenticationError,
   ConflictError,
-  make,
-  type ComposioClientShape,
 } from '@composio/client/effect';
 import { Digest, SecureRandom } from 'effect/crypto';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
@@ -81,7 +78,8 @@ import { ComposioUserContext, type OrgOverride } from 'src/services/user-context
 import { isUsageFailure } from 'src/commands/errors';
 import { MockConsole, ToolkitsTest } from 'test/__utils__';
 import { notFoundError } from 'test/__utils__/layers/not-found';
-import { mockAccountResources, type MockRequestScope } from 'test/__utils__/layers/accounts';
+import type { MockRequestScope } from 'test/__utils__/layers/accounts';
+import { makeShadowClient } from 'test/__utils__/layers/shadow-client';
 import { PendingLoginSessionTest } from 'test/__utils__/layers/pending-login-session';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeSessionInfo } from 'test/__utils__/models/account';
@@ -261,17 +259,6 @@ interface LoginFixture {
   readonly env?: Record<string, string>;
 }
 
-// A resource the account mocks do not shadow reaches this transport and dies with its URL.
-const baseClient = make(
-  {
-    auth: Auth.project('test'),
-    baseURL: 'https://mock.invalid',
-  },
-  HttpClient.make(request =>
-    Effect.die(new Error(`unexpected network call from the login handler test: ${request.url}`))
-  )
-);
-
 /**
  * What a login handler needs and nothing more: the account family of the mock client, a CLI
  * session double, an in-memory pending login, a user context that records `login` calls, and a
@@ -288,21 +275,14 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
   const challenges: Array<string> = [];
   const sessionRequests: Array<{ readonly id: string; readonly verifier: string }> = [];
   const pending = PendingLoginSessionTest(fixture.pending);
+
   let apiKey = fixture.apiKey ?? Option.none();
 
-  const clientFor = (scope: MockRequestScope): ComposioClientShape =>
-    // The shadows answer only the fields the handlers read; `test-layer.ts` shadows its mock
-    // client the same way.
-    ({
-      ...baseClient,
-      ...mockAccountResources(
-        {
-          sessionInfo: fixture.sessionInfo ?? sessionInfoFor,
-          organizations: ORGANIZATIONS,
-        },
-        scope
-      ),
-    }) as unknown as ComposioClientShape;
+  const clientFor = (scope: MockRequestScope) =>
+    makeShadowClient(
+      { sessionInfo: fixture.sessionInfo ?? sessionInfoFor, organizations: ORGANIZATIONS },
+      scope
+    );
 
   const dir = tempy.temporaryDirectory({ prefix: 'login-handler' });
   const layer = Layer.mergeAll(

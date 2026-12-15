@@ -171,6 +171,7 @@ describe('CLI backend of a stored login', () => {
         expect(stderr).toContain('You have been logged out.');
         expect(stderr).toContain(`> COMPOSIO_BASE_URL=${baseURL} composio login`);
         const saved = fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8');
+
         expect(saved).not.toContain('uak_stored');
         expect(saved).not.toContain('org_1');
       }
