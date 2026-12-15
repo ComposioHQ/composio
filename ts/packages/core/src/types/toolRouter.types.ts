@@ -595,8 +595,10 @@ const ToolRouterCreateSessionConfigBaseSchema = z
   .partial()
   .superRefine((config, ctx) => {
     const { experimental, hooks } = config;
+
     if (experimental?.sessionConfigId !== undefined) {
       if (hooks !== undefined) addSessionConfigConflictIssue(ctx, 'hooks');
+
       for (const field of localDefinitionFields) {
         if (experimental[field] !== undefined)
           addSessionConfigConflictIssue(ctx, `experimental.${field}`);

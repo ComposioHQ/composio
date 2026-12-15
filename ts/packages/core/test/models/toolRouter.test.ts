@@ -2114,6 +2114,7 @@ describe('ToolRouter', () => {
           'Cannot combine session_config_id with inline access fields',
           {}
         );
+
         mockClient.toolRouter.session.create.mockRejectedValueOnce(apiError);
 
         const error = await toolRouter
@@ -4865,7 +4866,6 @@ describe('ToolRouter', () => {
         'rejects hooks (%j) combined with a sessionConfigId without a PATCH',
         async hooks => {
           const session = await toolRouter.use(sessionId);
-
           const error = await session
             .update(unchecked({ hooks, experimental: { sessionConfigId: 'sc_1' } }))
             .catch(e => e);

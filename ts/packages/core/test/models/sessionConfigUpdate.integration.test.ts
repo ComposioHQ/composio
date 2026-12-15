@@ -70,6 +70,7 @@ describe('Session configs over HTTP', () => {
       }
 
       const id = parsed.data.experimental?.session_config_id;
+
       if (id === 'sc_copied' && parsed.data.toolkits) {
         return c.json({ error: { message: 'Copied configs reject inline filters' } }, 400);
       }
@@ -131,6 +132,7 @@ describe('Session configs over HTTP', () => {
 
   it('sends linked filters and detaches without losing the session filters', async () => {
     const session = await composio.sessions.use('trs_test');
+
     await session.update({ toolkits: ['gmail'], experimental: { sessionConfigId: 'sc_linked' } });
     expect(session.experimental.sourceSessionConfig?.id).toBe('sc_linked');
 
@@ -146,6 +148,7 @@ describe('Session configs over HTTP', () => {
   it('preserves the session when Apollo rejects inline filters with a copied config', async () => {
     const session = await composio.sessions.use('trs_test');
     const before = session.config;
+
     await expect(
       session.update({
         toolkits: ['gmail'],
