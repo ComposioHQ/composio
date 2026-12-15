@@ -1,4 +1,4 @@
-import { Effect, Exit, Option } from 'effect';
+import { Cause, Effect, Exit, Option } from 'effect';
 import fs from 'node:fs';
 import { initialTransition, transition } from 'xstate';
 import type { ComposioUserContext } from 'src/services/user-context';
@@ -147,10 +147,12 @@ export const replay = (input: ModelInput, events: ReadonlyArray<ModelEvent>) =>
       if (event.type === 'restart') {
         const exit = yield* Effect.exit(world.open(cache));
 
-        if (Exit.isFailure(exit)) fail(trace, `${event.p} could not load: ${exit.cause}`);
-
-        const ctx = Exit.isSuccess(exit) ? exit.value : fail(trace, 'unreachable');
-        contexts.set(event.p, ctx);
+        contexts.set(
+          event.p,
+          Exit.isSuccess(exit)
+            ? exit.value
+            : fail(trace, `${event.p} could not load: ${Cause.pretty(exit.cause)}`)
+        );
       } else {
         const exit = yield* Effect.exit(run(world, contexts.get(event.p)!, before, event));
         const ok = Exit.isSuccess(exit);

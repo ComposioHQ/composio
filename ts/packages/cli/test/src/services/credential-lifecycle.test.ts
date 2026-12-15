@@ -7,7 +7,7 @@ import { keyOf, makeCredentialWorld, orgOf } from 'test/__utils__/services/crede
 const login = (generation: number) => ({ key: keyOf(generation), org: orgOf(generation) });
 
 describe('credential lifecycle reproductions', () => {
-  it.effect.fails('a rejected fallback login does not bring back the older keyring login', () =>
+  it.effect('a rejected fallback login does not bring back the older keyring login', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const k1 = login(1);
@@ -30,7 +30,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect.fails('a fallback login keeps its own key once the keyring is back', () =>
+  it.effect('a fallback login keeps its own key once the keyring is back', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const k1 = login(1);
@@ -48,7 +48,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect.fails('a stale rejection keeps a newer login from another cache directory', () =>
+  it.effect('a stale rejection keeps a newer login from another cache directory', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const k1 = login(1);
@@ -74,7 +74,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect.fails('a login from another cache directory is not paired with this cache org', () =>
+  it.effect('a login from another cache directory is not paired with this cache org', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const k1 = login(1);
@@ -90,7 +90,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect.fails('an org switch from a stale process does not attach to a newer login', () =>
+  it.effect('an org switch from a stale process does not attach to a newer login', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const k1 = login(1);

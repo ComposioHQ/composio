@@ -16,7 +16,7 @@
  * - An operation whose `user_data.json` write fails reports a failure and changes nothing but
  *   the keyring writes made before it.
  */
-import { createMachine, types } from 'xstate';
+import { createMachine, initialTransition, types } from 'xstate';
 import { type CacheName, orgOf } from './credential-world';
 
 export type ProcessName = 'p1' | 'p2' | 'p3';
@@ -293,6 +293,24 @@ export const credentialModel = createMachine({
     reconnect: ({ context, event }) => ({ context: applyEvent(context, event) }),
   },
 });
+
+/** The trace a random walk on the model takes, choosing among the enabled events by `choices`. */
+export const walk = (
+  input: ModelInput,
+  choices: ReadonlyArray<number>
+): ReadonlyArray<ModelEvent> => {
+  const [initial] = initialTransition(credentialModel, input);
+
+  return choices.reduce<{ context: ModelContext; trace: ReadonlyArray<ModelEvent> }>(
+    ({ context, trace }, choice) => {
+      const enabled = enabledEvents(context);
+      const event = enabled[choice % enabled.length]!;
+
+      return { context: applyEvent(context, event), trace: [...trace, event] };
+    },
+    { context: initial.context, trace: [] }
+  ).trace;
+};
 
 /** A snapshot's identity for graph traversal: what the model expects next, without the last result. */
 export const serializeModel = (ctx: ModelContext) => {

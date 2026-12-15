@@ -1,9 +1,10 @@
 import { describe, it } from '@voila.dev/effect-bun-test';
 import { assertEquals, assertTrue } from '@voila.dev/effect-bun-test/utils';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
+import * as Arbitrary from 'effect/Arbitrary';
 import { initialTransition } from 'xstate';
-import { getShortestPaths, getSimplePaths } from 'xstate/graph';
+import { getShortestPaths } from 'xstate/graph';
 import {
   credentialModel,
   describeEvent,
@@ -13,6 +14,7 @@ import {
   type ModelEvent,
   type ModelInput,
   type ProcessName,
+  walk,
 } from 'test/__utils__/services/credential-model';
 import { replay } from 'test/__utils__/services/credential-replay';
 
@@ -24,6 +26,8 @@ import { replay } from 'test/__utils__/services/credential-replay';
  */
 
 const ONE_PER_CACHE: ModelInput = { processes: { p1: 'A', p3: 'B' }, maxGenerations: 2 };
+/** A second process on cache directory A, which goes stale when p1 changes the login. */
+const STALE_PROCESS: ModelInput = { processes: { p1: 'A', p2: 'A', p3: 'B' }, maxGenerations: 3 };
 
 const traversal = (input: ModelInput) => ({
   input,
@@ -32,8 +36,8 @@ const traversal = (input: ModelInput) => ({
     serializeModel(snapshot.context),
 });
 
-/** Every event the processes of `input` can send, with every fault. */
-export const allEvents = (input: ModelInput): ReadonlyArray<ModelEvent> => {
+/** Every event the processes of `input` can send. */
+const allEvents = (input: ModelInput): ReadonlyArray<ModelEvent> => {
   const [initial] = initialTransition(credentialModel, input);
   const holding = {
     ...initial.context,
@@ -49,47 +53,77 @@ export const allEvents = (input: ModelInput): ReadonlyArray<ModelEvent> => {
   return [{ type: 'disconnect' }, ...enabledEvents(holding)];
 };
 
+/**
+ * Random walks of up to 40 events on the model, so every event is one the model enables. A
+ * walk shrinks by dropping and lowering its choices; the failure names the trace it took.
+ */
+const traces = (input: ModelInput) => {
+  const choices = Array.from({ length: 64 }, (_, choice) => choice) as [number, ...number[]];
+
+  return Arbitrary.array(Arbitrary.schema(Schema.Literals(choices)), { maxLength: 40 }).pipe(
+    Arbitrary.map(picked => walk(input, picked))
+  );
+};
+
 const replayPaths = (input: ModelInput, paths: ReadonlyArray<ReadonlyArray<ModelEvent>>) =>
   Effect.forEach(paths, events => replay(input, events), { discard: true }).pipe(
     Effect.provide(BunFileSystem.layer)
   );
 
-describe('credential lifecycle model', () => {
-  it.live.fails(
-    'reaches every model state with one process per cache directory',
-    () => {
-      // @ts-expect-error -- the traversal options are typed per event case; the list form is valid.
-      const shortest = getShortestPaths(credentialModel, traversal(ONE_PER_CACHE));
-      // Each path then takes one more event, in turn, so every event leaves some state.
-      const paths = shortest.map((path, index) => {
-        const enabled = enabledEvents(path.state.context);
+/**
+ * The shortest trace to every model state, each followed by one more enabled event, taken in
+ * turn so every event leaves some state. A failure is the shortest trace to the state it broke.
+ */
+const exhaustive = (input: ModelInput) => {
+  const shortest = getShortestPaths(credentialModel, traversal(input));
 
-        return path.steps
-          .map(step => step.event as ModelEvent)
-          .concat(enabled[index % enabled.length]!);
-      });
-      const covered = new Set(paths.flatMap(events => events.map(describeEvent)));
+  return shortest.map((path, index) => {
+    const enabled = enabledEvents(path.state.context);
+
+    return path.steps
+      .map(step => step.event as ModelEvent)
+      .concat(enabled[index % enabled.length]!);
+  });
+};
+
+const coverage = (paths: ReadonlyArray<ReadonlyArray<ModelEvent>>) =>
+  new Set(paths.flatMap(events => events.map(describeEvent))).size;
+
+describe('credential lifecycle model', () => {
+  it.live(
+    'reaches every state, with every fault, with one process per cache directory',
+    () => {
+      const paths = exhaustive(ONE_PER_CACHE);
 
       assertTrue(paths.length > 400);
-      assertEquals(covered.size, allEvents(ONE_PER_CACHE).length + 1);
+      // Every operation with every fault, and both keyring transitions.
+      assertEquals(coverage(paths), allEvents(ONE_PER_CACHE).length + 1);
 
       return replayPaths(ONE_PER_CACHE, paths);
     },
     120_000
   );
 
-  it.live.fails(
-    'survives cycles of logins, outages and restarts',
+  it.live(
+    'reaches every state, with every fault, with a stale process',
     () => {
-      const input = { ...ONE_PER_CACHE, maxGenerations: 1 };
-      // @ts-expect-error -- the traversal options are typed per event case; the list form is valid.
-      const paths = getSimplePaths(credentialModel, { ...traversal(input), limit: 2000 });
+      const input: ModelInput = { processes: { p1: 'A', p2: 'A' }, maxGenerations: 2 };
+      const paths = exhaustive(input);
 
-      return replayPaths(
-        input,
-        paths.slice(0, 200).map(path => path.steps.map(step => step.event as ModelEvent))
-      );
+      assertTrue(paths.length > 400);
+      assertEquals(coverage(paths), allEvents(input).length + 1);
+
+      return replayPaths(input, paths);
     },
     120_000
+  );
+
+  // Random walks revisit states: logins and logouts repeat across outages, restarts and faults
+  // while a second process on cache directory A goes stale.
+  it.live.prop(
+    'matches the model on random walks with faults and a stale process',
+    { trace: traces(STALE_PROCESS) },
+    ({ trace }) => replay(STALE_PROCESS, trace).pipe(Effect.provide(BunFileSystem.layer)),
+    { timeout: 120_000, arbitrary: { runs: 60, size: 40, seed: 20261215 } }
   );
 });
