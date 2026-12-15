@@ -202,4 +202,38 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(world.keyringValue(), undefined);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('a generation write failure leaves migration for a later startup', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      world.faults.online = true;
+      world.faults.failNextOwnershipWrite = true;
+      const restored = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restored.data.apiKey), keyOf(1));
+      assertEquals(world.keyringValue(), undefined);
+      yield* world.open('A');
+      assertEquals(world.keyringValue(), keyOf(1));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('stale backend metadata cannot reverse a pending logout', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const ctx = yield* world.open('A');
+
+      yield* ctx.login(keyOf(1), orgOf(1));
+      world.faults.online = false;
+      yield* ctx.logout('rejected');
+      yield* world.restoreBackend('A');
+      world.faults.online = true;
+      const restored = yield* world.open('A');
+
+      assertEquals(Option.isNone(restored.data.apiKey), true);
+      assertEquals(world.keyringValue(), undefined);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });

@@ -65,7 +65,6 @@ export const LOGGED_OUT: Stored = { authority: { store: 'none' }, obsolete: [] }
 export const storedOf = (file: {
   readonly record: Option.Option<CredentialRecord>;
   readonly fileKeyId: Option.Option<KeyId>;
-  readonly hasBackend: boolean;
   readonly legacyWrite: boolean;
 }): Stored => {
   const recorded = Option.getOrUndefined(file.record);
@@ -76,7 +75,7 @@ export const storedOf = (file: {
     return { authority: { store: 'file', keyId: file.fileKeyId.value }, obsolete };
   }
 
-  if (recorded?.store === 'none' && !file.hasBackend) {
+  if (recorded?.store === 'none') {
     return { authority: { store: 'none' }, obsolete };
   }
 

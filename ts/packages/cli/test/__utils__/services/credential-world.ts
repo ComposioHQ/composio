@@ -62,7 +62,12 @@ export const makeCredentialWorld = Effect.gen(function* () {
   const disk = yield* FileSystem.FileSystem;
   const home = yield* disk.makeTempDirectoryScoped();
   const slot = new Map<string, Uint8Array>();
-  const faults = { online: true, failNextKeyringDelete: false, failNextFileWrite: false };
+  const faults = {
+    online: true,
+    failNextKeyringDelete: false,
+    failNextFileWrite: false,
+    failNextOwnershipWrite: false,
+  };
 
   const offline = () => new KeyringError({ kind: 'NoStorageAccess', cause: 'disconnected' });
 
@@ -99,6 +104,11 @@ export const makeCredentialWorld = Effect.gen(function* () {
   const files = FileSystem.make({
     ...disk,
     rename: (from, to) => {
+      if (faults.failNextOwnershipWrite && to.endsWith('keyring.id')) {
+        faults.failNextOwnershipWrite = false;
+        return Effect.fail(injected('rename', to));
+      }
+
       if (faults.failNextFileWrite && to.endsWith('user_data.json')) {
         faults.failNextFileWrite = false;
         return disk
@@ -141,25 +151,27 @@ export const makeCredentialWorld = Effect.gen(function* () {
     return value === undefined ? undefined : new TextDecoder().decode(value);
   };
 
+  const rewrite = (cache: CacheName, patch: Record<string, string>) =>
+    Effect.gen(function* () {
+      const file = path.join(cacheDir(cache), 'user_data.json');
+      const decode = Schema.decodeUnknownEffect(
+        Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+      );
+      const { api_key: _oldKey, ...rest } = yield* disk
+        .readFileString(file)
+        .pipe(Effect.flatMap(decode));
+
+      yield* disk.writeFileString(file, JSON.stringify({ ...rest, ...patch }));
+    });
+
   return {
     home,
     generationPath: path.join(home, '.composio', 'keyring.id'),
+    restoreBackend: (cache: CacheName) => rewrite(cache, { base_url: 'https://example.com' }),
     legacyLogin: (cache: CacheName, key: string, org: string) =>
       Effect.gen(function* () {
-        const file = path.join(cacheDir(cache), 'user_data.json');
-        const saved = yield* disk
-          .readFileString(file)
-          .pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(
-                Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
-              )
-            )
-          );
-        const { api_key: _oldKey, ...rest } = saved;
-
         slot.forEach((_, id) => slot.set(id, new TextEncoder().encode(key)));
-        yield* disk.writeFileString(file, JSON.stringify({ ...rest, org_id: org }));
+        yield* rewrite(cache, { org_id: org });
       }),
     faults,
     open,

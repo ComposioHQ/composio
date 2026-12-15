@@ -118,7 +118,6 @@ const readStoredLogin = (fs: FileSystem.FileSystem, jsonUserConfigPath: string) 
         record,
         legacyWrite: !Object.hasOwn(encoded, 'api_key'),
         fileKeyId,
-        hasBackend: Option.isSome(data.baseURL),
       }),
     };
   });
@@ -280,14 +279,24 @@ const stepCredentials = (
       onNone: () => Effect.succeed(false),
       onSome: key =>
         Effect.gen(function* () {
-          const fileId = stored.authority.store === 'file' ? stored.authority.keyId : undefined;
-          const keyId = operation.kind === 'login' ? operation.keyId : fileId;
+          if (operation.kind === 'load' && stored.authority.store === 'file') {
+            // Migration runs only with an empty slot under the writer lock. Establish
+            // ownership first so a failed write leaves the file as the only copy.
+            const prepared = yield* deps.keyring.ownership.write(stored.authority.keyId).pipe(
+              Effect.tapError(error => Effect.logDebug('Deferring keyring migration:', error)),
+              Effect.isSuccess
+            );
 
-          if (keyId === undefined) return false;
+            if (!prepared) return false;
+
+            return yield* writeKeyring(deps.keyring, key);
+          }
+
+          if (operation.kind !== 'login') return false;
 
           if (!(yield* writeKeyring(deps.keyring, key))) return false;
 
-          yield* deps.keyring.ownership.write(keyId);
+          yield* deps.keyring.ownership.write(operation.keyId);
           return true;
         }),
     });
