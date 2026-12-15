@@ -159,48 +159,24 @@ export const settle = (stored: Stored, slot: Slot): Stored => {
   };
 };
 
-/** How a logout removes the cache directory's login. */
-export interface LogoutPlan {
-  /** False when a rejected login is no longer the stored one: nothing changes. */
-  readonly applies: boolean;
-  /** The slot holds the login's key: record it as obsolete, delete it, then forget it. */
-  readonly deleteFromSlot: Option.Option<KeyId>;
-  /** What `user_data.json` records once the login is gone, before any deletion. */
-  readonly stored: Stored;
-}
-
-/**
- * A logout of whatever login is stored (`rejected` none), or of the rejected key `rejected`
- * only while it is still the stored login. A key the slot holds for another cache directory is
- * never removed; a key the slot cannot be checked for is recorded as obsolete.
- */
-export const planLogout = (
+// A failed migration can leave the same key in both stores. Only remove a matching
+// key, including when retrying cleanup after an outage.
+const logoutRecord = (
   stored: Stored,
   slot: Slot,
   rejected: Option.Option<KeyId>
-): LogoutPlan => {
+): Option.Option<Stored> => {
   const current = namedKey(stored, slot);
 
-  if (Option.isSome(rejected) && !Option.contains(current, rejected.value)) {
-    return { applies: false, deleteFromSlot: Option.none(), stored };
-  }
+  if (Option.isSome(rejected) && !Option.contains(current, rejected.value)) return Option.none();
 
-  const inSlot = stored.authority.store === 'keyring' || stored.authority.store === 'unrecorded';
-  const deleteFromSlot =
-    inSlot && slot.state === 'found'
-      ? Option.filter(current, id => id === slot.keyId)
-      : Option.none();
-  const unreachable =
-    stored.authority.store === 'keyring' && slot.state === 'inaccessible' ? current : Option.none();
+  const matching = Option.filter(current, id => slot.state === 'found' && slot.keyId === id);
+  const obsolete =
+    slot.state === 'inaccessible'
+      ? Option.orElse(stored.obsolete, () => current)
+      : Option.orElse(matching, () => stored.obsolete);
 
-  return {
-    applies: true,
-    deleteFromSlot,
-    stored: {
-      authority: { store: 'none' },
-      obsolete: Option.firstSomeOf([deleteFromSlot, unreachable, stored.obsolete]),
-    },
-  };
+  return Option.some({ authority: { store: 'none' }, obsolete });
 };
 
 /** What a process does to the stored login. */
@@ -308,11 +284,11 @@ export const credentials = setup({
           };
         }
 
-        const plan = planLogout(stored, slot, operation.rejected);
+        const plan = logoutRecord(stored, slot, operation.rejected);
 
         // The removed key stays recorded as obsolete until the slot no longer holds it.
-        return plan.applies
-          ? { target: 'recording', context: { ...context, stored: plan.stored } }
+        return Option.isSome(plan)
+          ? { target: 'recording', context: { ...context, stored: plan.value } }
           : { target: 'unchanged' };
       },
     },

@@ -131,7 +131,7 @@ const housekeeping = (ctx: ModelContext, cache: CacheName, fault: Fault | undefi
 const clear = (ctx: ModelContext, cache: CacheName, fault: Fault | undefined) => {
   const { holder, tombstone } = ctx.caches[cache];
 
-  const obsolete = holder?.where === 'slot' ? holder.gen : tombstone;
+  const obsolete = holder?.gen === ctx.slot ? holder.gen : (tombstone ?? holder?.gen ?? null);
   const loggedOut = withCache(ctx, cache, { holder: null, tombstone: obsolete });
 
   return housekeeping(loggedOut, cache, fault);

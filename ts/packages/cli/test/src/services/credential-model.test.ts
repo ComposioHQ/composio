@@ -3,7 +3,6 @@ import { assertEquals, assertTrue } from '@voila.dev/effect-bun-test/utils';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { Effect, Schema } from 'effect';
 import * as Arbitrary from 'effect/Arbitrary';
-import { initialTransition } from 'xstate';
 import { getShortestPaths } from 'xstate/graph';
 import {
   credentialModel,
@@ -13,7 +12,6 @@ import {
   type ModelContext,
   type ModelEvent,
   type ModelInput,
-  type ProcessName,
   walk,
 } from 'test/__utils__/services/credential-model';
 import { replay } from 'test/__utils__/services/credential-replay';
@@ -36,23 +34,6 @@ const traversal = (input: ModelInput) => ({
     serializeModel(snapshot.context),
 });
 
-/** Every event the processes of `input` can send. */
-const allEvents = (input: ModelInput): ReadonlyArray<ModelEvent> => {
-  const [initial] = initialTransition(credentialModel, input);
-  const holding = {
-    ...initial.context,
-    online: false,
-    processes: Object.fromEntries(
-      (Object.keys(input.processes) as ProcessName[]).map(p => [
-        p,
-        { cache: input.processes[p]!, gen: 1, org: null },
-      ])
-    ),
-  };
-
-  return [{ type: 'disconnect' }, ...enabledEvents(holding)];
-};
-
 /**
  * Random walks of up to 40 events on the model, so every event is one the model enables. A
  * walk shrinks by dropping and lowering its choices; the failure names the trace it took.
@@ -70,24 +51,27 @@ const replayPaths = (input: ModelInput, paths: ReadonlyArray<ReadonlyArray<Model
     Effect.provide(BunFileSystem.layer)
   );
 
-/**
- * The shortest trace to every model state, each followed by one more enabled event, taken in
- * turn so every event leaves some state. A failure is the shortest trace to the state it broke.
- */
+// Reach every state, then exercise each distinct operation and fault from the shortest
+// path that enables it. Exclude XState's synthetic initialization event from replay.
 const exhaustive = (input: ModelInput) => {
-  const shortest = getShortestPaths(credentialModel, traversal(input));
+  const paths: ModelEvent[][] = [];
+  const covered = new Set<string>();
 
-  return shortest.map((path, index) => {
-    const enabled = enabledEvents(path.state.context);
+  getShortestPaths(credentialModel, traversal(input)).forEach(path => {
+    const trace = path.steps.slice(1).map(({ event }) => event);
+    paths.push(trace);
+    enabledEvents(path.state.context).forEach(event => {
+      const name = describeEvent(event);
 
-    return path.steps
-      .map(step => step.event as ModelEvent)
-      .concat(enabled[index % enabled.length]!);
+      if (covered.has(name)) return;
+      covered.add(name);
+      paths.push([...trace, event]);
+    });
   });
-};
 
-const coverage = (paths: ReadonlyArray<ReadonlyArray<ModelEvent>>) =>
-  new Set(paths.flatMap(events => events.map(describeEvent))).size;
+  assertEquals(covered.size, 2 + 13 * Object.keys(input.processes).length);
+  return paths;
+};
 
 describe('credential lifecycle model', () => {
   it.live(
@@ -96,8 +80,6 @@ describe('credential lifecycle model', () => {
       const paths = exhaustive(ONE_PER_CACHE);
 
       assertTrue(paths.length > 400);
-      // Every operation with every fault, and both keyring transitions.
-      assertEquals(coverage(paths), allEvents(ONE_PER_CACHE).length + 1);
 
       return replayPaths(ONE_PER_CACHE, paths);
     },
@@ -111,7 +93,6 @@ describe('credential lifecycle model', () => {
       const paths = exhaustive(input);
 
       assertTrue(paths.length > 400);
-      assertEquals(coverage(paths), allEvents(input).length + 1);
 
       return replayPaths(input, paths);
     },

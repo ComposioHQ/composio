@@ -108,4 +108,21 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(Option.getOrUndefined(restarted.data.orgId), k2.org);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('logout removes the key copied by a migration whose file write failed', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      world.faults.online = true;
+      world.faults.failNextFileWrite = true;
+      const migrated = yield* world.open('A');
+
+      assertEquals(world.keyringValue(), keyOf(1));
+      assertEquals(yield* migrated.logout('rejected'), true);
+      assertEquals(world.keyringValue(), undefined);
+      assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });
