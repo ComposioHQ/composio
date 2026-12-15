@@ -173,4 +173,4 @@ export const replay = (input: ModelInput, events: ReadonlyArray<ModelEvent>) =>
     }
 
     return trace.length;
-  });
+  }).pipe(Effect.scoped);

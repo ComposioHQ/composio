@@ -4,7 +4,6 @@ import { type CredentialStore, CredentialPersistence, KeyringError } from '@comp
 import { ConfigProvider, Effect, Layer, Option, PlatformError } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import path from 'node:path';
-import * as tempy from 'tempy';
 import { CliUserConfig } from 'src/models/cli-user-config';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
@@ -61,7 +60,7 @@ const injected = (method: string, target: string) =>
  */
 export const makeCredentialWorld = Effect.gen(function* () {
   const disk = yield* FileSystem.FileSystem;
-  const home = tempy.temporaryDirectory();
+  const home = yield* disk.makeTempDirectoryScoped();
   const slot = new Map<string, Uint8Array>();
   const faults = { online: true, failNextKeyringDelete: false, failNextFileWrite: false };
   const offline = () => new KeyringError({ kind: 'NoStorageAccess', cause: 'disconnected' });
