@@ -19,7 +19,8 @@ const userContextLayer = (
   baseURL: string,
   webURL: string,
   env: Record<string, string> = {},
-  apiKey: Option.Option<string> = Option.some('uak_stored')
+  apiKey: Option.Option<string> = Option.some('uak_stored'),
+  logout: boolean | 'superseded' = true
 ) =>
   Layer.mergeAll(
     Layer.succeed(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env })),
@@ -37,7 +38,7 @@ const userContextLayer = (
         backendMismatch: Option.none(),
         orgOverride: Option.none(),
         isLoggedIn: () => true,
-        logout: () => Effect.succeed(true),
+        logout: () => Effect.succeed(logout),
         login: () => Effect.void,
         update: () => Effect.void,
       })
@@ -243,3 +244,16 @@ describe('[Given] the stored login is the saved agent identity', () => {
     }).pipe(Effect.provide(agentHomeLayer(PRODUCTION.base, PRODUCTION.web)))
   );
 });
+
+it.effect('stops automatic login when another cache owns the slot', () =>
+  Effect.gen(function* () {
+    const recovery = yield* recoverRejectedUserApiKey;
+
+    expect(recovery.loggedOut).toBe(false);
+    expect(recovery.hint).toContain('Another login owns the keyring');
+  }).pipe(
+    Effect.provide(
+      userContextLayer(PRODUCTION.base, PRODUCTION.web, {}, Option.some('uak_stored'), 'superseded')
+    )
+  )
+);

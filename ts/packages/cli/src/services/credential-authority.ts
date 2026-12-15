@@ -287,12 +287,24 @@ export const credentials = setup({
     deciding: {
       always: ({ context }) => {
         const { operation, stored, slot } = context;
+        const session = sessionOf(stored, slot);
 
         if (operation.kind !== 'logout') {
           return {
             target: 'reconciling',
-            context: { ...context, session: sessionOf(stored, slot) },
+            context: { ...context, session },
           };
+        }
+
+        // The rejected login still belongs to this cache, but the slot now belongs
+        // to another one. Forget only the local record and stop automatic re-login.
+        if (
+          stored.authority.store === 'keyring' &&
+          Option.contains(operation.rejected, stored.authority.keyId) &&
+          session.use === 'none' &&
+          session.why === 'superseded'
+        ) {
+          return { target: 'retiring', context: { ...context, stored: LOGGED_OUT } };
         }
 
         const plan = logoutRecord(stored, slot, operation.rejected);
@@ -314,6 +326,9 @@ export const credentials = setup({
           context: { ...context, ...loggedIn(context, false) },
         }),
       },
+    },
+    retiring: {
+      on: { succeeded: { target: 'superseded' }, failed: { target: 'failed' } },
     },
     recording: {
       on: { succeeded: { target: 'reconciling' }, failed: { target: 'failed' } },
@@ -378,6 +393,7 @@ export const credentials = setup({
     done: { type: 'final' },
     pending: { type: 'final' },
     unchanged: { type: 'final' },
+    superseded: { type: 'final' },
     failed: { type: 'final' },
   },
 });

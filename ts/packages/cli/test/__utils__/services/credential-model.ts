@@ -46,7 +46,7 @@ export interface ProcessState {
 /** What the last event must return; `null` when the model ignores the event. */
 export type Expected =
   | { readonly op: 'login' | 'logout' | 'switchOrg'; readonly ok: boolean }
-  | { readonly op: 'reject'; readonly ok: boolean; readonly cleared: boolean }
+  | { readonly op: 'reject'; readonly ok: boolean; readonly cleared: boolean | 'superseded' }
   | { readonly op: 'restart'; readonly gen: number | null; readonly org: string | null }
   | { readonly op: 'keyring' };
 
@@ -201,7 +201,7 @@ export const applyEvent = (ctx: ModelContext, event: ModelEvent): ModelContext =
       const replaced =
         saved?.where === 'slot' && ctx.online && ctx.slot !== null && ctx.slot !== saved.gen;
 
-      if (process.gen === null || saved?.gen !== process.gen || replaced) {
+      if (process.gen === null || saved?.gen !== process.gen) {
         return { ...ctx, expected: { op: 'reject', ok: true, cleared: false } };
       }
 
@@ -210,7 +210,7 @@ export const applyEvent = (ctx: ModelContext, event: ModelEvent): ModelContext =
 
       return {
         ...withProcess(clear(ctx, cache, fault), event.p, { gen: null, org: null }),
-        expected: { op: 'reject', ok: true, cleared: true },
+        expected: { op: 'reject', ok: true, cleared: replaced ? 'superseded' : true },
       };
     }
     case 'switchOrg': {

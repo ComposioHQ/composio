@@ -351,9 +351,9 @@ const stepCredentials = (
         Match.tag('reading', () => observe),
         Match.tag('storing', 'migrating', store),
         Match.tag('removing', () => Effect.map(deleteKeyring(deps.keyring), outcome)),
-        Match.tag('recording', 'amending', save),
+        Match.tag('recording', 'amending', 'retiring', save),
         Match.tag('starting', 'deciding', 'reconciling', 'settling', unexpected),
-        Match.tag('failed', 'pending', 'unchanged', 'done', unexpected),
+        Match.tag('failed', 'pending', 'unchanged', 'superseded', 'done', unexpected),
         Match.exhaustive
       );
 
@@ -394,12 +394,17 @@ export class ComposioUserContext extends Context.Service<
     /**
      * Removes the stored login. With `'rejected'`, only while the stored login is still the one
      * this process loaded: `false` when another process replaced it while the request ran.
+     * `superseded` clears only this cache. Stop before starting another browser login.
      * `true` means the removed key cannot come back: a key the keyring could not delete stays
      * recorded as obsolete until it can, and a key another cache directory stored is kept.
      */
     logout: (
       reason?: 'rejected'
-    ) => Effect.Effect<boolean, Schema.SchemaError | PlatformError.PlatformError, never>;
+    ) => Effect.Effect<
+      boolean | 'superseded',
+      Schema.SchemaError | PlatformError.PlatformError,
+      never
+    >;
     /**
      * Stores a login and records the backend that issued its key: by default the backend this
      * run resolved (the one the caller verified the key against), or with `issuer:
@@ -552,7 +557,7 @@ export const rawComposioUserContextLive = Layer.effect(
         storedApiKey = Option.none();
         loadedKeyId = Option.none();
         userData = EMPTY_USER_DATA;
-        return true;
+        return state.matches('superseded') ? ('superseded' as const) : true;
       }).pipe(serialized);
 
     const login = (apiKey: string, orgId?: string, testUserId?: string, options?: LoginOptions) =>

@@ -336,4 +336,22 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(Option.isNone(restored.data.orgId), true);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('a rejected login stays cleared when a superseded key returns', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const stale = yield* world.open('A');
+
+      yield* stale.login(keyOf(1), orgOf(1));
+      yield* (yield* world.open('B')).login(keyOf(2), orgOf(2));
+      assertEquals(yield* stale.logout('rejected'), 'superseded');
+      assertEquals(world.keyringValue(), keyOf(2));
+      yield* world.legacyLogin('B', keyOf(1), orgOf(2));
+      const first = yield* world.open('A');
+
+      assertEquals(Option.isNone(first.data.apiKey), true);
+      assertEquals(Option.isNone(first.data.orgId), true);
+      assertEquals(world.keyringValue(), keyOf(1));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });
