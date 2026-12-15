@@ -3,7 +3,7 @@ import { assertEquals, deepStrictEqual } from '@voila.dev/effect-bun-test/utils'
 import * as FileSystem from 'effect/FileSystem';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { ConfigProvider, Effect, Layer, Option } from 'effect';
+import { ConfigProvider, Effect, Layer, Option, Schema } from 'effect';
 import * as tempy from 'tempy';
 import { ComposioUserContext, rawComposioUserContextLive } from 'src/services/user-context';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
@@ -71,6 +71,17 @@ const MockCliUserConfigLayer = Layer.succeed(
     update: () => Effect.void,
   })
 );
+
+/** The fields of a written `user_data.json` that the org tests read. */
+const readStoredUserData = (userDataPath: string) =>
+  Schema.decodeUnknownSync(
+    Schema.fromJsonString(
+      Schema.Struct({
+        api_key: Schema.optional(Schema.NullOr(Schema.String)),
+        org_id: Schema.optional(Schema.NullOr(Schema.String)),
+      })
+    )
+  )(fs.readFileSync(userDataPath, 'utf8'));
 
 const ComposioUserContextLive = Layer.provide(
   rawComposioUserContextLive,
@@ -156,9 +167,7 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;
-          const stored = JSON.parse(
-            fs.readFileSync(path.join(cwd, '.composio', 'user_data.json'), 'utf8')
-          ) as { api_key?: unknown; org_id?: unknown };
+          const stored = readStoredUserData(path.join(cwd, '.composio', 'user_data.json'));
 
           deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
           deepStrictEqual(ctx.isLoggedIn(), true);
@@ -282,8 +291,8 @@ describe('ComposioUserContext', () => {
           ComposioUserContextLive,
           Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOsTest, withMapConfigProvider(map))
         );
-        const storedOrgId = () =>
-          (JSON.parse(fs.readFileSync(userDataPath, 'utf8')) as { org_id: unknown }).org_id;
+
+        const storedOrgId = () => readStoredUserData(userDataPath).org_id;
 
         return Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;

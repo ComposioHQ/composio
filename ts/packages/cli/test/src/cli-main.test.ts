@@ -284,6 +284,7 @@ const runCliAgainst = (
       })
     );
   }
+
   // A host key or org would replace the stored one.
   const {
     COMPOSIO_USER_API_KEY: _apiKey,
@@ -424,6 +425,7 @@ describe('reported tool execution failures', () => {
 describe('a login made only of environment variables', () => {
   it('[Given] COMPOSIO_USER_API_KEY and COMPOSIO_ORG_ID without a stored login [Then] acts in that org and stores neither', async () => {
     const resolvedOrgIds: Array<string | Array<string> | undefined> = [];
+
     let configDirectory = '';
 
     await withHttpServer(
@@ -444,16 +446,14 @@ describe('a login made only of environment variables', () => {
             env: { COMPOSIO_USER_API_KEY: 'uak_env', COMPOSIO_ORG_ID: 'org_env' },
           }
         );
-        const stored = JSON.parse(
-          fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8')
-        ) as { api_key?: unknown; org_id?: unknown };
+        const stored = fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8');
 
         expect(result.stderr).toBe('');
         expect(JSON.parse(result.stdout)).toMatchObject({ successful: true });
         expect(result.status).toBe(0);
         expect(resolvedOrgIds).toEqual(['org_env']);
-        expect(stored.api_key ?? null).toBeNull();
-        expect(stored.org_id ?? null).toBeNull();
+        expect(stored).not.toContain('uak_env');
+        expect(stored).not.toContain('org_env');
       }
     );
   }, 30_000);

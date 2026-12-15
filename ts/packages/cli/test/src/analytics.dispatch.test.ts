@@ -1399,8 +1399,8 @@ describe('CLI analytics dispatch', () => {
 
         yield* trackCliEventEffect({ name: 'producer_event' });
 
-        const args = childProcessMocks.spawn.mock.calls[0]![1] as string[];
-        const payload = decodeWorkerPayload<{ properties?: { org_id?: string } }>(args[2]!);
+        const encodedPayload = String(childProcessMocks.spawn.mock.calls[0]?.[1]?.[2]);
+        const payload = decodeWorkerPayload<{ properties?: { org_id?: string } }>(encodedPayload);
 
         expect(payload.properties?.org_id).toBe('org_env');
       }).pipe(Effect.provide(makePlatformLayer(home)));
