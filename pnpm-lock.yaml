@@ -1631,6 +1631,9 @@ importers:
       '@voila.dev/effect-bun-test':
         specifier: 4.0.4
         version: 4.0.4(@types/bun@1.4.5)(effect@4.2.1)
+      '@xstate/effect':
+        specifier: 1.0.0-beta.5
+        version: 1.0.0-beta.5(@oxlint/plugins@1.97.0)(effect@4.2.1)(xstate@6.0.0-beta.12)
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -1649,6 +1652,9 @@ importers:
       typescript:
         specifier: catalog:ts6
         version: '@typescript/typescript6@6.0.2'
+      xstate:
+        specifier: 6.0.0-beta.12
+        version: 6.0.0-beta.12
 
   ts/packages/cli-keyring:
     devDependencies:
@@ -5409,6 +5415,16 @@ packages:
   '@workflow/serde@4.1.0-beta.2':
     resolution: {integrity: sha512-8kkeoQKLDaKXefjV5dbhBj2aErfKp1Mc4pb6tj8144cF+Em5SPbyMbyLCHp+BVrFfFVCBluCtMx+jjvaFVZGww==}
 
+  '@xstate/effect@1.0.0-beta.5':
+    resolution: {integrity: sha512-HyJ/Jn37jKpR230hjgDOj6+GFtd3rOWm0DfctcPaSPukXYJCz+8ohFEnEVJLkJpr8/itWL0Suyvuhuqd46fZMg==}
+    peerDependencies:
+      '@oxlint/plugins': ^1.76.0
+      effect: ^4.0.0
+      xstate: ^6.0.0-beta.11
+    peerDependenciesMeta:
+      '@oxlint/plugins':
+        optional: true
+
   '@yuku-toolchain/darwin-arm64@0.30.1':
     resolution: {integrity: sha512-Z5HPRP/iE8PX60dhwCchXBrlX8uHEVKQoBGt9kpJhy0e0iuA00B4vvMabbiL3/DH17wVJoasEFnXGdH30T0/Qw==}
     cpu: [arm64]
@@ -8323,6 +8339,10 @@ packages:
   wsl-utils@1.0.0:
     resolution: {integrity: sha512-Hl0ZOAs672vg+06kfujwRhoS6/jehvULrlFkuF2dRu6pHgA8U06h3xqNIqNNU1LTXPcedxByAR4GS6pwQK0mgA==}
     engines: {node: '>=20'}
+
+  xstate@6.0.0-beta.12:
+    resolution: {integrity: sha512-ivs4Ke/Fs5bGKrSumv1xkWj9RY83sMehvDYKl6DsperkGuT0o5mqiu9PK4vaKBYThdEeqLWQbTW1zWVJnCwxNg==}
+    hasBin: true
 
   xxhash-wasm@1.1.0:
     resolution: {integrity: sha512-147y/6YNh+tlp6nd/2pWq38i9h6mz/EuQ6njIrmW8D1BS5nCqs0P6DG+m6zTGnNz5I+uhZ0SHxBs9BsPrwcKDA==}
@@ -11315,6 +11335,13 @@ snapshots:
   '@workflow/serde@4.1.0': {}
 
   '@workflow/serde@4.1.0-beta.2': {}
+
+  '@xstate/effect@1.0.0-beta.5(@oxlint/plugins@1.97.0)(effect@4.2.1)(xstate@6.0.0-beta.12)':
+    dependencies:
+      effect: 4.2.1
+      xstate: 6.0.0-beta.12
+    optionalDependencies:
+      '@oxlint/plugins': 1.97.0
 
   '@yuku-toolchain/darwin-arm64@0.30.1':
     optional: true
@@ -14634,6 +14661,8 @@ snapshots:
     dependencies:
       is-wsl: 3.1.1
       powershell-utils: 0.1.0
+
+  xstate@6.0.0-beta.12: {}
 
   xxhash-wasm@1.1.0: {}
 

@@ -63,12 +63,14 @@
     "@types/bun": "catalog:",
     "@types/semver": "^7.8.0",
     "@voila.dev/effect-bun-test": "4.0.4",
+    "@xstate/effect": "1.0.0-beta.5",
     "fast-check": "^4.11.0",
     "openapi-typescript": "^7.13.0",
     "tempy": "^3.2.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:ts6"
+    "typescript": "catalog:ts6",
+    "xstate": "6.0.0-beta.12"
   },
   "dependencies": {
     "@clack/core": "catalog:",

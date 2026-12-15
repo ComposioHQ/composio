@@ -1,0 +1,111 @@
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { assertEquals } from '@voila.dev/effect-bun-test/utils';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import { Effect, Option } from 'effect';
+import { keyOf, makeCredentialWorld, orgOf } from 'test/__utils__/services/credential-world';
+
+const login = (generation: number) => ({ key: keyOf(generation), org: orgOf(generation) });
+
+describe('credential lifecycle reproductions', () => {
+  it.effect.fails('a rejected fallback login does not bring back the older keyring login', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const k1 = login(1);
+      const k2 = login(2);
+
+      yield* (yield* world.open('A')).login(k1.key, k1.org);
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(k2.key, k2.org);
+
+      const offline = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(offline.data.apiKey), k2.key);
+      assertEquals(yield* offline.logout('rejected'), true);
+
+      world.faults.online = true;
+      const restarted = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restarted.data.apiKey), undefined);
+      assertEquals(Option.getOrUndefined(restarted.data.orgId), undefined);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect.fails('a fallback login keeps its own key once the keyring is back', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const k1 = login(1);
+      const k2 = login(2);
+
+      yield* (yield* world.open('A')).login(k1.key, k1.org);
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(k2.key, k2.org);
+      world.faults.online = true;
+
+      const restarted = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restarted.data.apiKey), k2.key);
+      assertEquals(Option.getOrUndefined(restarted.data.orgId), k2.org);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect.fails('a stale rejection keeps a newer login from another cache directory', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const k1 = login(1);
+      const k2 = login(2);
+      const k3 = login(3);
+
+      yield* (yield* world.open('A')).login(k1.key, k1.org);
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(k2.key, k2.org);
+
+      const stale = yield* world.open('A');
+
+      world.faults.online = true;
+      yield* (yield* world.open('B')).login(k3.key, k3.org);
+      assertEquals(yield* stale.logout('rejected'), true);
+
+      const other = yield* world.open('B');
+      const restarted = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(other.data.apiKey), k3.key);
+      assertEquals(Option.getOrUndefined(other.data.orgId), k3.org);
+      assertEquals(Option.getOrUndefined(restarted.data.apiKey), undefined);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect.fails('a login from another cache directory is not paired with this cache org', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const k1 = login(1);
+      const k2 = login(2);
+
+      yield* (yield* world.open('A')).login(k1.key, k1.org);
+      yield* (yield* world.open('B')).login(k2.key, k2.org);
+
+      const restarted = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restarted.data.apiKey), undefined);
+      assertEquals(Option.getOrUndefined(restarted.data.orgId), undefined);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect.fails('an org switch from a stale process does not attach to a newer login', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const k1 = login(1);
+      const k2 = login(2);
+
+      yield* (yield* world.open('A')).login(k1.key, k1.org);
+      const stale = yield* world.open('A');
+
+      yield* (yield* world.open('A')).login(k2.key, k2.org);
+      yield* stale.update({ orgId: Option.some(`${k1.org}_switched`) }).pipe(Effect.ignore);
+
+      const restarted = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restarted.data.apiKey), k2.key);
+      assertEquals(Option.getOrUndefined(restarted.data.orgId), k2.org);
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+});
