@@ -3,15 +3,10 @@ import { ValidationError } from '../errors/ValidationErrors';
 
 const SESSION_CONFIG_CONFLICT_MARKER = 'sessionConfigConflict';
 
-/**
- * Adds the issue raised when `hooks` is combined with a saved Session config
- * (`experimental.sessionConfigId`).
- */
-export const addSessionConfigHooksIssue = (ctx: z.RefinementCtx): void => {
+export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, field: string): void => {
   ctx.addIssue({
     code: z.ZodIssueCode.custom,
-    message:
-      'experimental.sessionConfigId cannot be combined with hooks; remove hooks or sessionConfigId',
+    message: `experimental.sessionConfigId cannot be combined with ${field}. Remove ${field} or sessionConfigId.`,
     path: ['experimental', 'sessionConfigId'],
     params: { [SESSION_CONFIG_CONFLICT_MARKER]: true },
   });
@@ -19,7 +14,7 @@ export const addSessionConfigHooksIssue = (ctx: z.RefinementCtx): void => {
 
 /**
  * Parses session create or update input. A saved Session config combined with
- * `hooks` throws `ValidationError`; any other failure rethrows the original
+ * hooks or local tools throws `ValidationError`; any other failure rethrows the original
  * `ZodError`, as `schema.parse()` would.
  */
 export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(

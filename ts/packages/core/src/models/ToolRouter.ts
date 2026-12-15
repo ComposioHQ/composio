@@ -229,7 +229,7 @@ export class ToolRouter<
    *   },
    * });
    *
-   * // Start from a saved Session config instead of inline access fields
+   * // Linked configs allow additional toolkit, tool and tag filters. Copied configs reject them.
    * const configured = await composio.sessions.create('user_123', {
    *   authConfigs: { github: 'ac_123' },
    *   experimental: { sessionConfigId: 'sc_123' },

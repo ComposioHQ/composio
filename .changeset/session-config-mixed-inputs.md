@@ -4,4 +4,6 @@
 '@composio/python-sdk': patch
 ---
 
-`sessions.create()` and `session.update()` now send `toolkits`, `tools`, `tags` and local tools together with `experimental.sessionConfigId` instead of throwing a `ValidationError` before the request. The API decides whether the combination is allowed and returns its own error when it isn't. `session.update()` also accepts `experimental: { sessionConfigId: null }` (Python: `experimental={"session_config_id": None}`) and sends it as `session_config_id: null`.
+You can now combine a linked Session config with `toolkits`, `tools` or `tags` when creating or updating a session. Both sets of restrictions apply. Apollo rejects these fields with a copied config. Both SDKs reject hooks and local tool definitions with a config ID.
+
+Python now forwards `experimental={"session_config_id": "sc_…"}` on create. To detach a config and keep the session’s own filters, pass `experimental: { sessionConfigId: null }` to `session.update()` in TypeScript or `experimental={"session_config_id": None}` in Python.

@@ -327,7 +327,7 @@ class ToolRouterUpdateExperimentalConfig(te.TypedDict, total=False):
     fast_mode: t.Optional[bool]
     submit_feedback: t.Optional[t.Dict[str, bool]]
     session_config_id: t.Optional[str]
-    """Apply a saved Session config (``sc_…``), or ``None`` to clear it."""
+    """Apply a saved Session config (``sc_…``), or ``None`` to detach it."""
     no_elicitation_support_fallback: t.Literal["deny", "allow"]
     """What happens to a call that needs the user's approval when the
     session's MCP client can't ask the user: ``"deny"`` or ``"allow"``."""
@@ -1189,8 +1189,16 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         off the sandbox ``proxy_execute()`` helper, and ``None`` removes the
         stored block.
         ``hooks`` replaces the whole list of hooks, and ``None`` removes every
-        hook. ``hooks`` cannot be combined with
-        ``experimental={'session_config_id': ...}`` (``hooks=None`` counts).
+        hook. Omit ``hooks`` (even ``hooks=None``) when applying a saved config.
+
+        Set ``experimental={"session_config_id": "sc_…"}`` to apply a saved
+        Session config. A linked config and the session's own filters both
+        restrict access. To narrow a linked config on update, pass a filter
+        such as ``toolkits={"enable": ["github"]}``. A copied config replaces
+        the filters, so omit
+        ``toolkits``, ``tools`` and ``tags`` when applying it.
+        Set ``experimental={"session_config_id": None}`` to detach the config.
+        The session keeps its own filters. You can update hooks when detaching.
 
         By default the request carries no precondition: the last writer wins.
         Pass ``expected_config_version`` (for example this object's

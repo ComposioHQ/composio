@@ -65,8 +65,6 @@ function summaryMatchesClient(
   };
 }
 
-// Inline access fields and local tools can be passed next to a saved Session
-// config. Hooks can't.
 declare const localTool: ReturnType<typeof experimental_createTool>;
 declare const localToolkit: ReturnType<typeof experimental_createToolkit>;
 
@@ -76,15 +74,21 @@ async function createAcceptsMixedInputs(): Promise<void> {
   await composio.create('u', { toolkits: ['github'], experimental });
   await composio.create('u', { tools: { github: ['GITHUB_GET_REPO'] }, experimental });
   await composio.create('u', { tags: ['readOnlyHint'], experimental });
-  await composio.create('u', {
-    experimental: { sessionConfigId: 'sc_1', localTools: [localTool] },
-  });
-  await composio.create('u', {
-    experimental: { sessionConfigId: 'sc_1', customToolkits: [localToolkit] },
+  await composio.sessions.create('u', {
+    // @ts-expect-error localTools cannot be combined with sessionConfigId
+    experimental: { ...experimental, localTools: [localTool] },
   });
   await composio.sessions.create('u', {
-    toolkits: { disable: ['gmail'] },
-    experimental: { sessionConfigId: 'sc_1', localToolkits: [localToolkit] },
+    // @ts-expect-error localToolkits cannot be combined with sessionConfigId
+    experimental: { ...experimental, localToolkits: [localToolkit] },
+  });
+  await composio.sessions.create('u', {
+    // @ts-expect-error customTools cannot be combined with sessionConfigId
+    experimental: { ...experimental, customTools: [localTool] },
+  });
+  await composio.sessions.create('u', {
+    // @ts-expect-error customToolkits cannot be combined with sessionConfigId
+    experimental: { ...experimental, customToolkits: [localToolkit] },
   });
   await composio.create('u', { mcp: true, tags: ['readOnlyHint'], experimental });
 

@@ -2093,23 +2093,19 @@ describe('ToolRouter', () => {
         });
       });
 
-      it('sends local tools next to sessionConfigId', async () => {
-        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
-        const grepTool = createCustomTool('GREP', {
-          name: 'Grep',
-          description: 'Search local text',
-          inputParams: z.object({ pattern: z.string() }),
-          execute: vi.fn(async () => ({ matches: [] })),
-        });
-
-        await toolRouter.create(userId, {
-          experimental: { sessionConfigId: 'sc_1', localTools: [grepTool] },
-        });
-
-        const experimental = createPayload().experimental;
-        expect(experimental.session_config_id).toBe('sc_1');
-        expect(experimental.custom_tools).toEqual([expect.objectContaining({ slug: 'GREP' })]);
-      });
+      it.each(['localTools', 'localToolkits', 'customTools', 'customToolkits'])(
+        'rejects %s with a sessionConfigId before creating a session',
+        async field => {
+          await expect(
+            createUnchecked({
+              experimental: { sessionConfigId: 'sc_1', [field]: [{ slug: 'LOCAL' }] },
+            })
+          ).rejects.toThrow(
+            `experimental.sessionConfigId cannot be combined with experimental.${field}`
+          );
+          expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
+        }
+      );
 
       it('passes an API rejection of a mixed create through unchanged', async () => {
         const apiError = new BadRequestError(

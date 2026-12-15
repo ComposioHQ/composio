@@ -500,6 +500,7 @@ class ToolRouterExperimentalConfig(te.TypedDict, total=False):
 
     Attributes:
         assistive_prompt: Configuration for assistive prompt generation.
+        session_config_id: ID of a saved Session config to apply.
         local_tools: Local tools to include in the session.
         local_toolkits: Local toolkits with grouped tools.
         custom_tools: Deprecated alias for ``local_tools``.
@@ -507,6 +508,7 @@ class ToolRouterExperimentalConfig(te.TypedDict, total=False):
     """
 
     assistive_prompt: ToolRouterAssistivePromptConfig
+    session_config_id: str
     local_tools: t.List[LocalTool]
     local_toolkits: t.List[LocalToolkit]
     custom_tools: t.List[CustomTool]
@@ -794,12 +796,9 @@ def _prepare_session_create(
         create_params["instant"] = instant
     if proxy_execute is not None:
         create_params["proxy_execute"] = _proxy_execute_payload(proxy_execute)
+    session_config_id = experimental.get("session_config_id") if experimental else None
     if hooks is not None:
-        if (
-            experimental is not None
-            and t.cast(t.Dict[str, t.Any], experimental).get("session_config_id")
-            is not None
-        ):
+        if session_config_id is not None:
             raise InvalidParams(
                 "`hooks` cannot be combined with "
                 "`experimental={'session_config_id': ...}`; create the session "
@@ -905,6 +904,14 @@ def _prepare_session_create(
             experimental.get("custom_toolkits"),
             warning_stacklevel=5,
         )
+
+        if session_config_id is not None:
+            if custom_tools is not None or custom_toolkits is not None:
+                raise InvalidParams(
+                    "`session_config_id` cannot be combined with `local_tools` "
+                    "or `local_toolkits`"
+                )
+            experimental_payload["session_config_id"] = session_config_id
 
     inline_custom_tools_payload = _prepare_inline_custom_tools(
         custom_tools=custom_tools,
@@ -1275,6 +1282,12 @@ class ToolRouter(
         :param experimental: Optional experimental configuration (ToolRouterExperimentalConfig).
                             Note: These features are experimental and may change.
                             Dict with:
+                            - 'session_config_id': Apply a saved Session config.
+                              A linked config and the session's own filters both
+                              restrict access. A copied config replaces the filters,
+                              so omit ``toolkits``, ``tools`` and ``tags`` when
+                              applying it. With either config, omit ``hooks``,
+                              ``local_tools`` and ``local_toolkits``.
                             - 'assistive_prompt' (dict): Configuration for assistive prompt generation.
                               - 'user_timezone' (str): IANA timezone identifier
                                 (e.g., "America/New_York", "Europe/London").

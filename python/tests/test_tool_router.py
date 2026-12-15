@@ -1943,6 +1943,40 @@ def _mock_local_tools_response(response):
     response.experimental.custom_toolkits = [server_toolkit]
 
 
+class TestSessionConfigCreate:
+    def test_create_forwards_session_config_id_with_inline_filters(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        ToolRouter(client=client, provider=MagicMock()).create(
+            user_id="user_123",
+            toolkits=["github"],
+            experimental={"session_config_id": "sc_1"},
+        )
+
+        body = json.loads(requests[0].content)
+        assert body["experimental"]["session_config_id"] == "sc_1"
+        assert body["toolkits"] == {"enable": ["github"]}
+
+    @pytest.mark.parametrize(
+        "local",
+        [
+            pytest.param({"local_tools": []}, id="empty-tools"),
+            pytest.param({"local_tools": [_local_grep_tool()]}, id="tools"),
+            pytest.param({"local_toolkits": [_local_role_toolkit()]}, id="toolkits"),
+        ],
+    )
+    def test_create_rejects_local_definitions_with_session_config_id(
+        self, tool_router, mock_client, local
+    ):
+        with pytest.raises(InvalidParams, match="session_config_id"):
+            tool_router.create(
+                user_id="user_123",
+                experimental={"session_config_id": "sc_1", **local},
+            )
+        mock_client.tool_router.session.create.assert_not_called()
+
+
 class TestLocalToolsOptions:
     """`local_tools`/`local_toolkits` and their deprecated `custom_*` aliases."""
 
@@ -3126,7 +3160,7 @@ class TestSessionHooks:
             tool_router.create(
                 user_id="user_123",
                 hooks=self._HOOKS,
-                experimental=t.cast(t.Any, {"session_config_id": "sc_1"}),
+                experimental={"session_config_id": "sc_1"},
             )
 
         mock_client.tool_router.session.create.assert_not_called()

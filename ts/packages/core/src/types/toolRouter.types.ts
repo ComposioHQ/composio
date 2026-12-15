@@ -20,7 +20,7 @@ import type {
   RegisteredLocalToolkit,
 } from './customTool.types';
 import { PRELOAD_TOOLS_ALL } from '../lib/toolRouterConstants';
-import { addSessionConfigHooksIssue } from '../lib/sessionConfigConflict';
+import { addSessionConfigConflictIssue } from '../lib/sessionConfigConflict';
 
 export const SessionPreset = {
   DIRECT_TOOLS: 'direct_tools',
@@ -427,6 +427,13 @@ export const ToolRouterHookSchema = z.discriminatedUnion('type', [
 ]);
 export type ToolRouterHook = z.infer<typeof ToolRouterHookSchema>;
 
+const localDefinitionFields = [
+  'localTools',
+  'localToolkits',
+  'customTools',
+  'customToolkits',
+] as const;
+
 const ToolRouterCreateSessionConfigBaseSchema = z
   .object({
     sessionPreset: z
@@ -572,7 +579,7 @@ const ToolRouterCreateSessionConfigBaseSchema = z
           .min(1)
           .optional()
           .describe(
-            'ID of a saved Session config (`sc_…`) to apply when the session is created. Cannot be combined with hooks.'
+            'ID of a saved Session config (`sc_…`) to apply when the session is created. Cannot be combined with hooks or local tools.'
           ),
         /**
          * What happens to a call that needs the user's approval when the
@@ -587,8 +594,13 @@ const ToolRouterCreateSessionConfigBaseSchema = z
   })
   .partial()
   .superRefine((config, ctx) => {
-    if (config.experimental?.sessionConfigId !== undefined && config.hooks !== undefined) {
-      addSessionConfigHooksIssue(ctx);
+    const { experimental, hooks } = config;
+    if (experimental?.sessionConfigId !== undefined) {
+      if (hooks !== undefined) addSessionConfigConflictIssue(ctx, 'hooks');
+      for (const field of localDefinitionFields) {
+        if (experimental[field] !== undefined)
+          addSessionConfigConflictIssue(ctx, `experimental.${field}`);
+      }
     }
 
     if (config.sandbox !== undefined && config.workbench !== undefined) {
@@ -659,7 +671,7 @@ export const ToolRouterCreateSessionConfigSchema = z
  * @param {LocalToolkit[]} [experimental.localToolkits] - Toolkits of local tools to include in this session, created with `experimental_createToolkit()`.
  * @param {LocalTool[]} [experimental.customTools] - Deprecated alias for `experimental.localTools`.
  * @param {LocalToolkit[]} [experimental.customToolkits] - Deprecated alias for `experimental.localToolkits`.
- * @param {string} [experimental.sessionConfigId] - ID of a saved Session config (`sc_…`) to apply at creation; see `composio.sessionConfigs`. Cannot be combined with `hooks`.
+ * @param {string} [experimental.sessionConfigId] - ID of a saved Session config (`sc_…`) to apply at creation; see `composio.sessionConfigs`. Linked configs allow additional toolkit, tool and tag restrictions. Copied configs reject them. Omit hooks and local tools.
  */
 export type ToolRouterCreateSessionConfig = CreateWithoutSessionConfig | CreateWithSessionConfig;
 
@@ -673,12 +685,13 @@ type CreateWithoutSessionConfig = Omit<ParsedCreateSessionConfig, 'experimental'
   };
 };
 
-/** Create input with a saved Session config, which can't be combined with hooks. */
+/** Create input with a saved Session config. */
 type CreateWithSessionConfig = Omit<ParsedCreateSessionConfig, 'hooks' | 'experimental'> & {
   hooks?: never;
-  experimental: Omit<ParsedCreateSessionExperimental, 'sessionConfigId'> & {
-    sessionConfigId: string;
-  };
+  experimental: Omit<ParsedCreateSessionExperimental, 'sessionConfigId'> &
+    Partial<Record<(typeof localDefinitionFields)[number], never>> & {
+      sessionConfigId: string;
+    };
 };
 
 export const ToolkitConnectionStateSchema = z
@@ -1191,7 +1204,7 @@ export const ToolRouterUpdateExperimentalSchema = z
       .nullable()
       .optional()
       .describe(
-        'Apply the latest active saved Session config (`sc_…`) from this project to this session, or `null` to clear it. A config id cannot be combined with hooks'
+        'Apply the latest active saved Session config (`sc_…`) from this project to this session, or `null` to detach it. A config id cannot be combined with hooks'
       ),
   })
   .strict();
@@ -1306,7 +1319,7 @@ export const ToolRouterUpdateSessionConfigSchema = z
   .superRefine((config, ctx) => {
     // `hooks: null` counts as provided; `sessionConfigId: null` does not.
     if (typeof config.experimental?.sessionConfigId === 'string' && config.hooks !== undefined) {
-      addSessionConfigHooksIssue(ctx);
+      addSessionConfigConflictIssue(ctx, 'hooks');
     }
 
     if (config.sandbox !== undefined && config.workbench !== undefined) {
@@ -1321,7 +1334,7 @@ export const ToolRouterUpdateSessionConfigSchema = z
 
 /**
  * Options for `session.update()`. `experimental.sessionConfigId` applies a
- * saved Session config, and `null` clears it. A config id cannot be combined
+ * saved Session config, and `null` detaches it. A config id cannot be combined
  * with `hooks` (including `hooks: null`).
  */
 export type ToolRouterUpdateSessionConfig = UpdateWithoutSessionConfig | UpdateWithSessionConfig;
@@ -1329,7 +1342,7 @@ export type ToolRouterUpdateSessionConfig = UpdateWithoutSessionConfig | UpdateW
 type ParsedUpdateSessionConfig = z.infer<typeof ToolRouterUpdateSessionConfigSchema>;
 type ParsedUpdateSessionExperimental = NonNullable<ParsedUpdateSessionConfig['experimental']>;
 
-/** Update input that doesn't apply a saved Session config; `sessionConfigId: null` clears it. */
+/** Update input that doesn't apply a saved Session config; `sessionConfigId: null` detaches it. */
 type UpdateWithoutSessionConfig = Omit<ParsedUpdateSessionConfig, 'experimental'> & {
   experimental?:
     (Omit<ParsedUpdateSessionExperimental, 'sessionConfigId'> & { sessionConfigId?: null }) | null;
