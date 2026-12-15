@@ -1612,6 +1612,9 @@ importers:
       uniku:
         specifier: ^0.10.0
         version: 0.10.0
+      xstate:
+        specifier: 6.0.0-beta.12
+        version: 6.0.0-beta.12
       xz-decompress:
         specifier: 0.2.3
         version: 0.2.3
@@ -1652,9 +1655,6 @@ importers:
       typescript:
         specifier: catalog:ts6
         version: '@typescript/typescript6@6.0.2'
-      xstate:
-        specifier: 6.0.0-beta.12
-        version: 6.0.0-beta.12
 
   ts/packages/cli-keyring:
     devDependencies:

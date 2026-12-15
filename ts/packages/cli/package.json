@@ -69,8 +69,7 @@
     "tempy": "^3.2.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:ts6",
-    "xstate": "6.0.0-beta.12"
+    "typescript": "catalog:ts6"
   },
   "dependencies": {
     "@clack/core": "catalog:",
@@ -92,6 +91,7 @@
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
     "uniku": "^0.10.0",
+    "xstate": "6.0.0-beta.12",
     "xz-decompress": "0.2.3",
     "zod": "catalog:"
   },
