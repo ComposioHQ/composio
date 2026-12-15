@@ -162,7 +162,10 @@ const deleteKeyring = (deps: KeyringDeps) =>
 export class ComposioUserContext extends Context.Service<
   ComposioUserContext,
   {
-    /** The stored user data, with `baseURL` and `webURL` resolved by `resolveBackend`. */
+    /**
+     * The stored user data, with `baseURL` and `webURL` resolved by `resolveBackend`, the API key
+     * from `COMPOSIO_USER_API_KEY` and the org from `COMPOSIO_ORG_ID` when those are set.
+     */
     readonly data: UserDataWithDefaults;
     /** Set when an env var sends the stored login's key to a backend other than its issuer. */
     readonly backendMismatch: Option.Option<BackendMismatch>;
@@ -198,6 +201,8 @@ export const rawComposioUserContextLive = Layer.effect(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const apiKey = Option.fromNullishOr(yield* APP_CONFIG.USER_API_KEY);
+    // Like the key, never written back: `userData.orgId` keeps the stored org.
+    const envOrgId = Option.fromNullishOr(yield* APP_CONFIG.ORG_ID);
     const envBackend = yield* APP_CONFIG.BACKEND;
     const cliConfig = yield* ComposioCliUserConfig;
     const keyring = yield* KeyringService;
@@ -388,7 +393,7 @@ export const rawComposioUserContextLive = Layer.effect(
     const snapshot = (): UserDataWithDefaults => ({
       ...userData,
       ...currentBackend(),
-      orgId: userData.orgId,
+      orgId: Option.orElse(envOrgId, () => userData.orgId),
       projectId: userData.projectId,
       testUserId: userData.testUserId,
     });

@@ -141,6 +141,31 @@ describe('ComposioUserContext', () => {
         }).pipe(Effect.provide(ComposioUserContextTest));
       });
 
+      it.effect('[Then] COMPOSIO_USER_API_KEY and COMPOSIO_ORG_ID alone select the org', () => {
+        const cwd = tempy.temporaryDirectory();
+        const map = new Map([
+          ['COMPOSIO_USER_API_KEY', 'api_key'],
+          ['COMPOSIO_ORG_ID', 'org_env'],
+        ]) satisfies Map<string, string>;
+        const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
+        const ComposioUserContextTest = Layer.provideMerge(
+          ComposioUserContextLive,
+          Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOsTest, withMapConfigProvider(map))
+        );
+
+        return Effect.gen(function* () {
+          const ctx = yield* ComposioUserContext;
+          const stored = JSON.parse(
+            fs.readFileSync(path.join(cwd, '.composio', 'user_data.json'), 'utf8')
+          ) as { api_key?: unknown; org_id?: unknown };
+
+          deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
+          deepStrictEqual(ctx.isLoggedIn(), true);
+          assertEquals(stored.api_key ?? null, null);
+          assertEquals(stored.org_id ?? null, null);
+        }).pipe(Effect.provide(ComposioUserContextTest));
+      });
+
       it.effect('[Then] COMPOSIO_API_KEY alone does not authenticate user context', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([['COMPOSIO_API_KEY', 'legacy_api_key']]) satisfies Map<string, string>;
@@ -237,6 +262,39 @@ describe('ComposioUserContext', () => {
             webURL: expectedUserData.webURL.pipe(Option.getOrUndefined),
           });
           deepStrictEqual(ctx.isLoggedIn(), true);
+        }).pipe(Effect.provide(ComposioUserContextTest));
+      });
+
+      it.effect('[Then] COMPOSIO_ORG_ID overrides the stored org and is never written back', () => {
+        const cwd = tempy.temporaryDirectory();
+        const map = new Map([['COMPOSIO_ORG_ID', 'org_env']]) satisfies Map<string, string>;
+        const userDataPath = path.join(cwd, '.composio', 'user_data.json');
+
+        fs.mkdirSync(path.dirname(userDataPath), { recursive: true });
+        fs.writeFileSync(
+          userDataPath,
+          JSON.stringify({ api_key: 'api_key', org_id: 'org_stored' })
+        );
+
+        const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
+        const ComposioUserContextTest = Layer.provideMerge(
+          ComposioUserContextLive,
+          Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOsTest, withMapConfigProvider(map))
+        );
+        const storedOrgId = () =>
+          (JSON.parse(fs.readFileSync(userDataPath, 'utf8')) as { org_id: unknown }).org_id;
+
+        return Effect.gen(function* () {
+          const ctx = yield* ComposioUserContext;
+
+          deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
+
+          yield* ctx.update({ testUserId: Option.some('user_1') });
+          assertEquals(storedOrgId(), 'org_stored');
+
+          yield* ctx.login('api_key', 'org_login');
+          assertEquals(storedOrgId(), 'org_login');
+          deepStrictEqual(ctx.data.orgId, Option.some('org_env'));
         }).pipe(Effect.provide(ComposioUserContextTest));
       });
     });
