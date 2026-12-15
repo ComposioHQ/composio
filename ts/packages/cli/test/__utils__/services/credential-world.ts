@@ -1,7 +1,7 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { makeKeyringService, KeyringService } from '@composio/cli-keyring/effect';
 import { type CredentialStore, CredentialPersistence, KeyringError } from '@composio/cli-keyring';
-import { ConfigProvider, Effect, Layer, Option, PlatformError } from 'effect';
+import { ConfigProvider, Effect, Layer, Option, PlatformError, Schema } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import path from 'node:path';
 import { CliUserConfig } from 'src/models/cli-user-config';
@@ -143,6 +143,24 @@ export const makeCredentialWorld = Effect.gen(function* () {
 
   return {
     home,
+    generationPath: path.join(home, '.composio', 'keyring.id'),
+    legacyLogin: (cache: CacheName, key: string, org: string) =>
+      Effect.gen(function* () {
+        const file = path.join(cacheDir(cache), 'user_data.json');
+        const saved = yield* disk
+          .readFileString(file)
+          .pipe(
+            Effect.flatMap(
+              Schema.decodeUnknownEffect(
+                Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+              )
+            )
+          );
+        const { api_key: _oldKey, ...rest } = saved;
+
+        slot.forEach((_, id) => slot.set(id, new TextEncoder().encode(key)));
+        yield* disk.writeFileString(file, JSON.stringify({ ...rest, org_id: org }));
+      }),
     faults,
     open,
     keyringValue,

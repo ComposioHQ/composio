@@ -24,7 +24,7 @@ export type KeyId = string;
 export type Authority =
   | { readonly store: 'none' }
   | { readonly store: 'file'; readonly keyId: KeyId }
-  | { readonly store: 'keyring'; readonly keyId: KeyId }
+  | { readonly store: 'keyring'; readonly keyId: KeyId; readonly legacyWrite?: boolean }
   /** Written by a release that recorded nothing: the file's key, else whatever the slot holds. */
   | { readonly store: 'unrecorded' };
 
@@ -66,6 +66,7 @@ export const storedOf = (file: {
   readonly record: Option.Option<CredentialRecord>;
   readonly fileKeyId: Option.Option<KeyId>;
   readonly hasBackend: boolean;
+  readonly legacyWrite: boolean;
 }): Stored => {
   const recorded = Option.getOrUndefined(file.record);
   const live = Option.getOrElse(file.fileKeyId, () => recorded?.key_id);
@@ -80,7 +81,10 @@ export const storedOf = (file: {
   }
 
   if (recorded?.store === 'keyring' && recorded.key_id !== undefined) {
-    return { authority: { store: 'keyring', keyId: recorded.key_id }, obsolete };
+    return {
+      authority: { store: 'keyring', keyId: recorded.key_id, legacyWrite: file.legacyWrite },
+      obsolete,
+    };
   }
 
   return { authority: { store: 'unrecorded' }, obsolete };
@@ -111,9 +115,17 @@ export const sessionOf = (stored: Stored, slot: Slot): Session => {
       return { use: 'file', keyId: authority.keyId };
     case 'keyring':
       if (slot.state === 'found') {
-        return slot.keyId === authority.keyId
-          ? { use: 'keyring', keyId: slot.keyId }
-          : { use: 'none', why: 'superseded' };
+        // Losing keyring.id permits a read of the same password, never deletion by
+        // fingerprint alone. A known different generation must always win.
+        if (slot.keyId === authority.keyId || authority.keyId.startsWith(`${slot.keyId}.`)) {
+          return { use: 'keyring', keyId: authority.keyId };
+        }
+
+        if (authority.legacyWrite && !slot.keyId.includes('.')) {
+          return { use: 'keyring', keyId: slot.keyId };
+        }
+
+        return { use: 'none', why: 'superseded' };
       }
 
       return { use: 'none', why: slot.state };
@@ -142,10 +154,8 @@ export const settle = (stored: Stored, slot: Slot): Stored => {
   if (slot.state === 'inaccessible') return stored;
 
   const { authority } = stored;
-  const bound =
-    slot.state === 'found' &&
-    ((authority.store === 'file' && authority.keyId === slot.keyId) ||
-      authority.store === 'unrecorded');
+  const selected = sessionOf(stored, slot);
+  const bound = slot.state === 'found' && selected.use !== 'none' && selected.keyId === slot.keyId;
 
   return {
     authority: bound ? { store: 'keyring', keyId: slot.keyId } : authority,

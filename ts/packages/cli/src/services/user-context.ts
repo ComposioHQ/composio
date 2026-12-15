@@ -20,12 +20,7 @@ import {
   type Stored,
 } from 'src/services/credential-authority';
 import { sha256Hex } from 'src/utils/checksums';
-import {
-  type UserDataWithDefaults,
-  UserData,
-  userDataFromJSON,
-  userDataToJSON,
-} from 'src/models/user-data';
+import { type UserDataWithDefaults, UserData, userDataToJSON } from 'src/models/user-data';
 import { JsonRecordSchema } from 'src/effects/json';
 import { NodeOs } from 'src/services/node-os';
 import { withCredentialLock } from 'src/services/credential-lock';
@@ -70,7 +65,8 @@ const normalizeEncodedUserData = (encoded: string, stored: Stored) =>
 
     if (parsed.project_id === null) delete parsed.project_id;
 
-    if (stored.authority.store === 'keyring' && parsed.api_key === null) delete parsed.api_key;
+    // Keep api_key: null for keyring logins. A legacy keyring writer omits that field
+    // while copying unknown metadata, so a later reader can recognize the rewrite.
 
     return JSON.stringify(parsed);
   });
@@ -99,6 +95,33 @@ const slotOwnership = (fs: FileSystem.FileSystem, target: string) => ({
     ),
   write: (keyId: KeyId) => atomicWritePrivateFileString({ fs, target, contents: keyId }),
 });
+
+/** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
+const readStoredLogin = (fs: FileSystem.FileSystem, jsonUserConfigPath: string) =>
+  Effect.gen(function* () {
+    const contents = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
+
+    yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
+    const encoded = yield* decodeUserDataJsonObject(contents);
+    const { credential, ...data } = yield* Schema.decodeUnknownEffect(UserData)(encoded);
+    const record = decodeCredentialRecord(credential);
+    const fileKeyId = yield* Option.match(data.apiKey, {
+      onNone: () => Effect.succeedNone,
+      onSome: key => Effect.map(keyIdOf(key, Option.getOrUndefined(record)?.key_id), Option.some),
+    });
+
+    yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(data));
+
+    return {
+      data: data satisfies UserData,
+      stored: storedOf({
+        record,
+        legacyWrite: !Object.hasOwn(encoded, 'api_key'),
+        fileKeyId,
+        hasBackend: Option.isSome(data.baseURL),
+      }),
+    };
+  });
 
 const EMPTY_USER_DATA: UserData = {
   apiKey: Option.none(),
@@ -474,29 +497,7 @@ export const rawComposioUserContextLive = Layer.effect(
         });
       });
 
-    /** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
-    const readJson = Effect.gen(function* () {
-      const contents = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
-
-      yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
-      const { credential, ...data } = yield* userDataFromJSON(contents);
-      const record = decodeCredentialRecord(credential);
-      const fileKeyId = yield* Option.match(data.apiKey, {
-        onNone: () => Effect.succeedNone,
-        onSome: key => Effect.map(keyIdOf(key, Option.getOrUndefined(record)?.key_id), Option.some),
-      });
-
-      yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(data));
-
-      return {
-        data: data satisfies UserData,
-        stored: storedOf({
-          record,
-          fileKeyId,
-          hasBackend: Option.isSome(data.baseURL),
-        }),
-      };
-    });
+    const readJson = readStoredLogin(fs, jsonUserConfigPath);
     /** A concurrent deletion leaves no stored login. Other I/O errors must stop the write. */
     const readCurrent = readJson.pipe(
       Effect.catch(error =>

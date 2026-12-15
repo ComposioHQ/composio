@@ -1,7 +1,7 @@
 import { describe, it } from '@voila.dev/effect-bun-test';
 import { assertEquals } from '@voila.dev/effect-bun-test/utils';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import { Effect, Option } from 'effect';
+import { Effect, FileSystem, Option } from 'effect';
 import { keyOf, makeCredentialWorld, orgOf } from 'test/__utils__/services/credential-world';
 
 const login = (generation: number) => ({ key: keyOf(generation), org: orgOf(generation) });
@@ -171,6 +171,35 @@ describe('credential lifecycle reproductions', () => {
 
       assertEquals(yield* stale.logout('rejected'), false);
       assertEquals(Option.getOrUndefined((yield* world.open('A')).data.orgId), orgOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('reads a matching key after losing the shared generation file', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const fs = yield* FileSystem.FileSystem;
+
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      yield* fs.remove(world.generationPath);
+      const restored = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restored.data.apiKey), keyOf(1));
+      assertEquals(Option.getOrUndefined(restored.data.orgId), orgOf(1));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('recognizes a legacy keychain login that preserved unknown JSON metadata', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      yield* world.legacyLogin('A', keyOf(2), orgOf(2));
+      const restored = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(restored.data.apiKey), keyOf(2));
+      assertEquals(Option.getOrUndefined(restored.data.orgId), orgOf(2));
+      assertEquals(yield* restored.logout('rejected'), true);
+      assertEquals(world.keyringValue(), undefined);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 });
