@@ -4055,6 +4055,28 @@ class TestSessionUpdateContract:
         kwargs = mock_client.tool_router.session.patch.call_args.kwargs
         assert kwargs["manage_connections"] == {"callback_url": None}
 
+    @pytest.mark.parametrize("slugs", [["github", "gmail"], []])
+    def test_update_sends_toolkit_lists_as_allowlists(self, slugs):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+        session.update(toolkits=slugs)
+
+        assert requests[-1].method == "PATCH"
+        assert json.loads(requests[-1].content) == {"toolkits": {"enable": slugs}}
+
+    def test_update_distinguishes_omitted_and_cleared_toolkits(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+        session.update(proxy_execute=False)
+        assert "toolkits" not in json.loads(requests[-1].content)
+
+        session.update(toolkits=None)
+        assert json.loads(requests[-1].content) == {"toolkits": None}
+
     def test_update_preserves_empty_toolkit_allowlist(self, session, mock_client):
         session.update(toolkits={"enable": []})
 

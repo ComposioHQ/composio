@@ -44,6 +44,7 @@ import {
   KEY_AND_USER_API_KEY_MESSAGE,
   KEY_NOT_PENDING_MESSAGE,
   ORG_WITHOUT_USER_API_KEY_MESSAGE,
+  orgOverriddenByEnvMessage,
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   SESSION_NOT_LINKED_MESSAGE,
@@ -76,7 +77,7 @@ import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { ProjectContext } from 'src/services/project-context';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
-import { ComposioUserContext } from 'src/services/user-context';
+import { ComposioUserContext, type OrgOverride } from 'src/services/user-context';
 import { isUsageFailure } from 'src/commands/errors';
 import { MockConsole, ToolkitsTest } from 'test/__utils__';
 import { notFoundError } from 'test/__utils__/layers/not-found';
@@ -247,6 +248,8 @@ interface LoginFixture {
   /** The stored login the user context starts with. */
   readonly apiKey?: Option.Option<string>;
   readonly orgId?: Option.Option<string>;
+  /** `COMPOSIO_ORG_ID`, when set, with the org the login stored. */
+  readonly orgOverride?: Option.Option<OrgOverride>;
   readonly pending?: Parameters<typeof PendingLoginSessionTest>[0];
   /** What `getSession` answers; a failure stands for the API's answer to a bad lookup. */
   readonly session?: GetSession;
@@ -337,6 +340,7 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
           testUserId: Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: fixture.orgOverride ?? Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
         logout: Effect.void,
         login: (loginApiKey, orgId, testUserId) =>
@@ -569,6 +573,35 @@ describe('runLogin', () => {
 
       expect(logins.map(login => login.apiKey)).toEqual(['uak_direct']);
       expect(createdSessions).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    '[Given] COMPOSIO_ORG_ID names another org than the stored one [Then] warns on stderr',
+    () => {
+      const { layer } = loginHandlerTest({
+        orgOverride: Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_stored') }),
+      });
+
+      return Effect.gen(function* () {
+        yield* runLogin(params({ userApiKey: Option.some('uak_direct') }));
+
+        expect(yield* stderr).toContain(
+          `Warning: ${orgOverriddenByEnvMessage({ orgId: 'org_env', storedOrgId: 'org_stored' })}`
+        );
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect('[Given] COMPOSIO_ORG_ID names the stored org [Then] prints no warning', () => {
+    const { layer } = loginHandlerTest({
+      orgOverride: Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_env') }),
+    });
+
+    return Effect.gen(function* () {
+      yield* runLogin(params({ userApiKey: Option.some('uak_direct') }));
+
+      expect((yield* stderr).join('\n')).not.toContain('COMPOSIO_ORG_ID');
     }).pipe(Effect.provide(layer));
   });
 
