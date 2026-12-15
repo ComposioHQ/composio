@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Option, Path } from 'effect';
+import { clearApolloIdentityForAnalytics } from 'src/analytics/dispatch';
 import { APP_CONFIG } from 'src/config';
 import { withoutTrailingSlashes } from 'src/config/backend';
 import * as constants from 'src/constants';
@@ -18,17 +19,17 @@ const isRejectedUserApiKey = (value: unknown): boolean =>
  */
 export const isUnauthorized = (value: unknown): boolean => findApiError(value)?.status === 401;
 
+/** `value` as one shell word: unchanged when it is plainly safe, else single-quoted. */
+const shellWord = (value: string) =>
+  /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+
 /**
  * The env vars that make `composio login` target the backend at `baseURL` and its Dashboard at
  * `webURL`, as a command prefix. `COMPOSIO_WEB_URL` is named only when `webURL` is not the
  * Dashboard the other variables already select, so the new login session opens where it can
  * be completed.
  */
-/** `value` as one shell word: unchanged when it is plainly safe, else single-quoted. */
-const shellWord = (value: string) =>
-  /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-
-const loginTargetPrefix = (baseURL: string, webURL: string) => {
+export const loginTargetPrefix = (baseURL: string, webURL: string) => {
   const base = withoutTrailingSlashes(baseURL);
   const [backendVar, impliedWebURL] =
     base === withoutTrailingSlashes(constants.DEFAULT_BASE_URL)
@@ -48,87 +49,76 @@ const keyFromEnv = APP_CONFIG.USER_API_KEY.pipe(
   Effect.orElseSucceed(() => false)
 );
 
-/**
- * Whether the stored login is the saved Composio agent identity's. False when it is not, or when
- * the caller has none of the services that read it.
- */
-const loggedInAsAgent = Effect.gen(function* () {
-  const services = Option.all({
-    ctx: yield* Effect.serviceOption(ComposioUserContext),
+const loginServices = Effect.gen(function* () {
+  return Option.all({
     fs: yield* Effect.serviceOption(FileSystem.FileSystem),
     path: yield* Effect.serviceOption(Path.Path),
     os: yield* Effect.serviceOption(NodeOs),
   });
-
-  if (Option.isNone(services)) {
-    return false;
-  }
-
-  const { ctx, fs, path, os } = services.value;
-
-  return yield* getCurrentLoggedInAgent.pipe(
-    Effect.map(Option.isSome),
-    Effect.provideService(ComposioUserContext, ctx),
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-    Effect.provideService(NodeOs, os),
-    Effect.orElseSucceed(() => false)
-  );
 });
 
-/**
- * The login command that replaces the stored login, on the backend that rejected its key. An
- * agent identity's login uses the saved key through `agent login`, which never signs up a new
- * agent. `composio logout` would delete that key; `login --agent` can replace the identity.
- */
-const loginAgainCommand = Effect.gen(function* () {
-  const ctx = yield* Effect.serviceOption(ComposioUserContext);
-  const prefix = Option.match(ctx, {
-    onNone: () => '',
-    onSome: c => loginTargetPrefix(c.data.baseURL, c.data.webURL),
-  });
-
-  return (yield* loggedInAsAgent)
-    ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
-    : `composio logout && ${prefix}composio login`;
-});
-
-/**
- * How to recover from a rejected user API key. `composio logout` forgets the stored login's
- * backend, so the login command names the backend that rejected the key, and its Dashboard,
- * when they are not production's. Reads the user context when the caller has one, without requiring it.
- */
-export const rejectedUserApiKeyHint = Effect.gen(function* () {
-  if (yield* keyFromEnv) {
-    return 'Replace the key in COMPOSIO_USER_API_KEY, then retry.';
-  }
-
-  return `Log in again, then retry:\n> ${yield* loginAgainCommand}`;
-});
-
-/**
- * How to recover from the 401 in `value`: {@link rejectedUserApiKeyHint} when the backend said
- * the user API key was rejected. Any other 401 names the login only as the likely cause, and
- * not at all without a user API key, which no login could have expired.
- */
-export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<string>> =>
+const recovery = (rejected: boolean) =>
   Effect.gen(function* () {
-    if (isRejectedUserApiKey(value)) {
-      return Option.some(yield* rejectedUserApiKeyHint);
-    }
-
+    const keep = (hint: string) => ({ loggedOut: false, hint });
     if (yield* keyFromEnv) {
-      return Option.some(
-        'If the key in COMPOSIO_USER_API_KEY is no longer valid, replace it, then retry.'
+      return keep(
+        rejected
+          ? 'Replace the key in COMPOSIO_USER_API_KEY, then retry.'
+          : 'If the key in COMPOSIO_USER_API_KEY is no longer valid, replace it, then retry.'
       );
     }
 
-    const ctx = yield* Effect.serviceOption(ComposioUserContext);
-    const loggedIn = Option.exists(ctx, c => Option.isSome(c.data.apiKey));
+    const context = yield* Effect.serviceOption(ComposioUserContext);
+    if (Option.isNone(context) || Option.isNone(context.value.data.apiKey)) {
+      return keep(rejected ? 'Run `composio login`, then retry.' : '');
+    }
 
-    return loggedIn
-      ? Option.some(
-          `If your login expired, log in again, then retry:\n> ${yield* loginAgainCommand}`
-        )
-      : Option.none();
+    const ctx = context.value;
+    // The invocation has already printed the issuer and the overriding variable.
+    if (Option.isSome(ctx.backendMismatch)) return keep('');
+
+    const prefix = loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL);
+    const services = yield* loginServices;
+    const agent =
+      Option.isSome(services) &&
+      (yield* getCurrentLoggedInAgent.pipe(
+        Effect.provideService(ComposioUserContext, ctx),
+        Effect.provideService(FileSystem.FileSystem, services.value.fs),
+        Effect.provideService(Path.Path, services.value.path),
+        Effect.provideService(NodeOs, services.value.os),
+        Effect.match({ onSuccess: Option.isSome, onFailure: () => false })
+      ));
+    const command = agent
+      ? `${prefix}composio agent login <composio_agent_key>\nUse the composio_agent_key from ~/.composio/agent.json.`
+      : `${prefix}composio login`;
+
+    if (!rejected) return keep(`If your login expired, log in again, then retry:\n> ${command}`);
+    const hint = `Log in again, then retry:\n> ${command}`;
+    if (agent) return keep(hint);
+
+    const loggedOut = yield* ctx.logout('rejected').pipe(Effect.orElseSucceed(() => false));
+    if (!loggedOut) {
+      return keep(
+        'Could not clear the rejected login. Run `composio whoami` to check the current login.'
+      );
+    }
+
+    if (Option.isSome(services)) {
+      yield* clearApolloIdentityForAnalytics.pipe(
+        Effect.provideService(FileSystem.FileSystem, services.value.fs),
+        Effect.provideService(Path.Path, services.value.path),
+        Effect.provideService(NodeOs, services.value.os)
+      );
+    }
+    return {
+      loggedOut,
+      hint: `Your saved login is no longer valid. You have been logged out.\n${hint}`,
+    };
   });
+
+export const recoverRejectedUserApiKey = recovery(true);
+
+export const unauthorizedHint = (value: unknown): Effect.Effect<Option.Option<string>> =>
+  recovery(isUnauthorized(value) && isRejectedUserApiKey(value)).pipe(
+    Effect.map(({ hint }) => Option.fromNullishOr(hint || undefined))
+  );

@@ -40,6 +40,12 @@ import {
   PendingLoginSession,
   type PendingLogin,
 } from 'src/services/pending-login-session';
+import {
+  isUnauthorized,
+  loginTargetPrefix,
+  recoverRejectedUserApiKey,
+} from 'src/effects/rejected-user-api-key';
+import { reportFailure } from 'src/effects/report-failure';
 import { printWarning } from 'src/effects/print-warning';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -56,6 +62,9 @@ import {
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
+  REJECTED_KEY_MESSAGE,
+  RELOGIN_MESSAGE,
+  UNVERIFIED_LOGIN_MESSAGE,
   orgOverriddenByEnvMessage,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
@@ -295,10 +304,12 @@ const findOrganization = (apiKey: string, requestedOrg: string) =>
  * prompt, no explicit browser flow was asked for, and the identity is the active login if
  * there is one.
  */
-const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
+const reusableStoredAgent = (
+  requestedExplicitLoginFlow: boolean,
+  activeApiKey: Option.Option<string>
+) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const ctx = yield* ComposioUserContext;
     const { canPrompt } = yield* ui.capabilities;
 
     if (canPrompt || requestedExplicitLoginFlow) {
@@ -306,7 +317,6 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
     }
 
     const stored = yield* getStoredReadyAgent;
-    const activeApiKey = ctx.data.apiKey;
 
     return Option.filter(
       stored,
@@ -407,14 +417,20 @@ export const handleDirectLogin = (
 ) =>
   Effect.gen(function* () {
     const ctx = yield* ComposioUserContext;
+    const ui = yield* TerminalUI;
     const { userApiKey } = params;
-    const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey });
+    const rejected = () =>
+      reportFailure(ui, 'Invalid API key. Pass a valid user API key with --user-api-key.');
+    const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey }).pipe(
+      Effect.catchIf(isUnauthorized, rejected)
+    );
     const homeOrg = sessionInfo.project.org;
     const selectedOrg = yield* Option.match(
       Option.filter(params.org, requestedOrg => requestedOrg.length > 0),
       {
         onNone: () => Effect.succeed({ id: homeOrg.id, name: homeOrg.name ?? homeOrg.id }),
-        onSome: requestedOrg => findOrganization(userApiKey, requestedOrg),
+        onSome: requestedOrg =>
+          findOrganization(userApiKey, requestedOrg).pipe(Effect.catchIf(isUnauthorized, rejected)),
       }
     );
 
@@ -450,23 +466,53 @@ export const handleBrowserLogin = (
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
 
-    if (ctx.isLoggedIn()) {
-      if (Option.isSome(ctx.data.orgId)) {
+    const { apiKey, orgId } = ctx.data;
+
+    if (Option.isSome(apiKey)) {
+      // The invocation already warned that this backend did not issue the saved key.
+      if (Option.isSome(ctx.backendMismatch)) return;
+
+      // Check only the key. An org or project override can fail independently.
+      const status = yield* getSessionInfoByUserApiKey({ userApiKey: apiKey.value }).pipe(
+        Effect.timeout('5 seconds'),
+        Effect.match({
+          onSuccess: () => 'valid',
+          onFailure: error => (isUnauthorized(error) ? 'rejected' : 'unknown'),
+        })
+      );
+
+      if (status === 'unknown') return yield* printWarning(ui, UNVERIFIED_LOGIN_MESSAGE);
+
+      if (status === 'valid' && Option.isSome(orgId)) {
         yield* ui.log.warn(ALREADY_LOGGED_IN_MESSAGE);
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
       }
 
-      yield* ui.log.step(REAUTHENTICATING_MESSAGE);
+      if (status === 'rejected') {
+        const recovery = yield* recoverRejectedUserApiKey;
+        if (!recovery.loggedOut)
+          return yield* reportFailure(ui, REJECTED_KEY_MESSAGE, recovery.hint);
+
+        yield* printWarning(ui, RELOGIN_MESSAGE);
+      } else {
+        yield* ui.log.step(REAUTHENTICATING_MESSAGE);
+      }
     }
 
-    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);
+    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait, apiKey);
+    // A new process cannot infer the issuer from a login we just cleared.
+    const pollPrefix =
+      Option.isSome(apiKey) && !ctx.isLoggedIn()
+        ? loginTargetPrefix(ctx.data.baseURL, ctx.data.webURL)
+        : '';
 
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),
       onNone: () =>
         browserLogin({
           scope: 'user',
+          pollCommand: `${pollPrefix}${POLL_COMMAND}`,
           noBrowser: params.noBrowser,
           noWait: params.noWait,
           skipOrgProjectPicker: params.yes,

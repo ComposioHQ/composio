@@ -548,6 +548,7 @@ export const browserLogin = (params: {
   readonly noWait?: boolean;
   /** When true (login only), skip the org picker and use the session's org. */
   readonly skipOrgProjectPicker?: boolean;
+  readonly pollCommand?: string;
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
@@ -587,7 +588,7 @@ export const browserLogin = (params: {
       const loginInstructions = formatNonInteractiveLoginInstructions({
         loginUrl: url,
         confirmationCode: session.code,
-        pollCommand: POLL_COMMAND,
+        pollCommand: params.pollCommand ?? POLL_COMMAND,
         scope: params.scope,
       });
 
@@ -616,7 +617,11 @@ export const browserLogin = (params: {
       client
         .getSession({ id: session.id, verifier: proof.verifier })
         .pipe(mapSessionEnding(error => error)),
-      { loginUrl: url, resumeCommand: POLL_COMMAND, expiresAt: session.expiresAt }
+      {
+        loginUrl: url,
+        resumeCommand: params.pollCommand ?? POLL_COMMAND,
+        expiresAt: session.expiresAt,
+      }
     ).pipe(settlingPendingLogin(session.id));
 
     yield* Effect.logDebug(`Linked session ID: ${linkedSession.id}`);

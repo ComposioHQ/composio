@@ -32,7 +32,7 @@ const userContext = (backendMismatch: Option.Option<BackendMismatch>) =>
       backendMismatch,
       orgOverride: Option.none(),
       isLoggedIn: () => true,
-      logout: Effect.void,
+      logout: () => Effect.succeed(true),
       login: () => Effect.void,
       update: () => Effect.void,
     })

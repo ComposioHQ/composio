@@ -166,7 +166,13 @@ describe('login session: browser login completed by polling', () => {
       const result = await rig.run('composio login');
 
       expect(result.exitCode).toBe(0);
-      expect(commandRequests(result)).toEqual([]);
+      expect(routesOf(result)).toEqual(['auth.session.retrieveInfo']);
+      expect(commandRequests(result)[0]).toMatchObject({
+        keyClass: 'user',
+        keyKnown: true,
+        orgId: null,
+        requestedProject: null,
+      });
       expect(await readStoredLogin(rig)).toEqual(before);
     },
     TEST_TIMEOUT_MS

@@ -337,7 +337,7 @@ describe('CLI: composio search over the API client', () => {
           expect(exitCodeOf(exit)).toBe(1);
           expect(terminal.stdout()).toBe('');
           expect(terminal.stderr()).toBe(
-            'Invalid API key\nIf your login expired, log in again, then retry:\n> composio logout && COMPOSIO_WEB_URL=https://platform.composio.dev composio login\n'
+            'Invalid API key\nIf your login expired, log in again, then retry:\n> COMPOSIO_WEB_URL=https://platform.composio.dev composio login\n'
           );
         })
       );

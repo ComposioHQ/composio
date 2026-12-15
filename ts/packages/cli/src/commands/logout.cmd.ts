@@ -72,7 +72,7 @@ export const logoutCmd = Command.make('logout', { yes }, ({ yes }) =>
       }
     }
 
-    yield* ctx.logout;
+    yield* ctx.logout();
     yield* clearApolloIdentityForAnalytics;
 
     if (Option.isSome(loggedInAgent)) {

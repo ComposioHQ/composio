@@ -22,6 +22,10 @@ export const invalidTimeoutMessage = (maxSeconds: number) =>
 export const ALREADY_LOGGED_IN_MESSAGE = `You're already logged in!`;
 export const ALREADY_LOGGED_IN_OUTRO =
   'If you want to log in with a different account, please run `composio logout` first.';
+export const REJECTED_KEY_MESSAGE = 'The backend rejected your user API key.';
+export const RELOGIN_MESSAGE = 'Your saved login is no longer valid. Logging in again...';
+export const UNVERIFIED_LOGIN_MESSAGE =
+  'Could not verify your login. Your credentials are unchanged.';
 export const REAUTHENTICATING_MESSAGE = 'Re-authenticating for multi-project support...';
 
 /** `COMPOSIO_ORG_ID` names another org than the one the login stored. */

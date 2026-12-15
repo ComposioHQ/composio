@@ -14,6 +14,7 @@ import { APP_CONFIG } from 'src/config';
 import {
   backendMismatch,
   resolveBackend,
+  type Backend,
   type BackendMismatch,
   type StoredBackend,
 } from 'src/config/backend';
@@ -135,9 +136,10 @@ const readKeyring = (deps: KeyringDeps) =>
  */
 const deleteKeyring = (deps: KeyringDeps) =>
   Effect.gen(function* () {
-    if (deps.useLegacyStorage) return;
+    if (deps.useLegacyStorage) return true;
 
-    yield* deps.keyring.deleteCredential(KEYRING_SERVICE, KEYRING_USER).pipe(
+    return yield* deps.keyring.deleteCredential(KEYRING_SERVICE, KEYRING_USER).pipe(
+      Effect.as(true),
       Effect.catch(err =>
         Effect.gen(function* () {
           if (
@@ -145,10 +147,12 @@ const deleteKeyring = (deps: KeyringDeps) =>
             (err.kind === 'NoEntry' || err.kind === 'NoStorageAccess')
           ) {
             yield* Effect.logDebug(`Keyring delete skipped: ${err.kind}`);
+            return err.kind === 'NoEntry';
           } else {
             yield* Effect.logWarning(
               'Keyring delete failed: ' + (Predicate.isError(err) ? err.message : String(err))
             );
+            return false;
           }
         })
       )
@@ -172,7 +176,10 @@ export class ComposioUserContext extends Context.Service<
     /** Set while `COMPOSIO_ORG_ID` selects the org, whatever org is stored. */
     readonly orgOverride: Option.Option<OrgOverride>;
     isLoggedIn: () => boolean;
-    logout: Effect.Effect<void, Schema.SchemaError | PlatformError.PlatformError, never>;
+    /** A rejected login may have been replaced by another process while the request ran. */
+    logout: (
+      reason?: 'rejected'
+    ) => Effect.Effect<boolean, Schema.SchemaError | PlatformError.PlatformError, never>;
     /**
      * Stores a login and records the backend that issued its key: by default the backend this
      * run resolved (the one the caller verified the key against), or with `issuer:
@@ -251,7 +258,8 @@ export const rawComposioUserContextLive = Layer.effect(
         ? Option.none()
         : Option.map(userData.baseURL, baseURL => ({ baseURL, webURL: userData.webURL }));
 
-    const currentBackend = () => resolveBackend(envBackend, storedLogin());
+    let loginBackend: Backend | undefined;
+    const currentBackend = () => loginBackend ?? resolveBackend(envBackend, storedLogin());
 
     const writeJson = (snapshot: UserData) =>
       Effect.gen(function* () {
@@ -270,21 +278,37 @@ export const rawComposioUserContextLive = Layer.effect(
         });
       });
 
-    const logout = Effect.gen(function* () {
-      yield* deleteKeyring(kDeps);
-      storedApiKey = Option.none();
-      const cleared: UserData = {
-        apiKey: Option.none(),
-        baseURL: Option.none(),
-        webURL: Option.none(),
-        orgId: Option.none(),
-        projectId: Option.none(),
-        testUserId: Option.none(),
-      };
+    const logout = (reason?: 'rejected') =>
+      Effect.gen(function* () {
+        if (reason === 'rejected') {
+          if (Option.isSome(apiKey) || Option.isNone(storedApiKey)) return false;
+          const current = keepApiKeyInFile
+            ? (yield* fs
+                .readFileString(jsonUserConfigPath, 'utf8')
+                .pipe(Effect.flatMap(userDataFromJSON))).apiKey
+            : yield* readKeyring(kDeps);
+          if (!Option.contains(current, storedApiKey.value)) return false;
+        }
+        if (reason !== 'rejected' || !keepApiKeyInFile) {
+          const deleted = yield* deleteKeyring(kDeps);
+          if (!deleted && reason === 'rejected') return false;
+        }
+        // A browser login can continue in this invocation after removing the rejected key.
+        loginBackend = reason === 'rejected' ? currentBackend() : undefined;
+        storedApiKey = Option.none();
+        const cleared: UserData = {
+          apiKey: Option.none(),
+          baseURL: Option.none(),
+          webURL: Option.none(),
+          orgId: Option.none(),
+          projectId: Option.none(),
+          testUserId: Option.none(),
+        };
 
-      userData = cleared;
-      yield* writeJson(cleared);
-    });
+        userData = cleared;
+        yield* writeJson(cleared);
+        return true;
+      });
 
     const login = (apiKey: string, orgId?: string, testUserId?: string, options?: LoginOptions) =>
       Effect.gen(function* () {
@@ -297,6 +321,7 @@ export const rawComposioUserContextLive = Layer.effect(
         // Keyring write failed (NoStorageAccess / headless Linux): keep api_key in the JSON
         // so it survives across process restarts.
         keepApiKeyInFile = useLegacyStorage || !keyringOk;
+        loginBackend = undefined;
         storedApiKey = Option.some(apiKey);
         const next: UserData = {
           ...userData,

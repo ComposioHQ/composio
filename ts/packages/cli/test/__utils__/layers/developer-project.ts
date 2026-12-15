@@ -117,7 +117,7 @@ export const DirectoryProjectTest = Layer.mergeAll(
       backendMismatch: Option.none(),
       orgOverride: Option.none(),
       isLoggedIn: () => true,
-      logout: Effect.void,
+      logout: () => Effect.succeed(true),
       login: () => Effect.void,
       update: () => Effect.void,
     })

@@ -69,7 +69,7 @@ const projectsListTest = (fixture: ProjectsListFixture = {}) => {
         backendMismatch: Option.none(),
         orgOverride: Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
-        logout: Effect.void,
+        logout: () => Effect.succeed(true),
         login: () => Effect.void,
         update: () => Effect.void,
       })

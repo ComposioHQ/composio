@@ -3,7 +3,7 @@
  * did not issue it, and a key of the wrong class.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import {
   DEVELOPER_PROJECT,
   FOREIGN_USER_API_KEY,
@@ -19,6 +19,7 @@ import {
   PLAYGROUND_EXECUTE_SLACK,
   readStoredLogin,
   RIG_TIMEOUT_MS,
+  routesOf,
   SEARCH_SLACK,
   TEST_TIMEOUT_MS,
   writeDebugLog,
@@ -82,8 +83,11 @@ describe('auth faults: a stored key the backend stops accepting', () => {
 
   beforeAll(async () => {
     rig = await startCliRig({ label: 'auth-rejected' });
-    await rig.login();
   }, RIG_TIMEOUT_MS);
+
+  beforeEach(async () => {
+    await rig.login();
+  }, TEST_TIMEOUT_MS);
 
   afterEach(() => rig.fake.faults.clear());
 
@@ -131,17 +135,95 @@ describe('auth faults: a stored key the backend stops accepting', () => {
     TEST_TIMEOUT_MS
   );
 
-  it(
-    '`whoami` fails when the backend rejects the stored key',
-    async () => {
-      reject();
-      const result = await rig.run('composio whoami');
+  const revoke = (route: string | RegExp) =>
+    rig.fake.faults.inject({
+      route,
+      fault: {
+        kind: 'status',
+        status: 401,
+        slug: 'UserApiKey_Unauthorized',
+        message: 'Invalid or revoked user API key',
+      },
+    });
 
-      expect(result.exitCode).toBe(1);
-      expect(result.stdout).toBe('');
+  for (const command of ['composio whoami', SEARCH_SLACK]) {
+    it(
+      `\`${command}\` logs out a revoked user key and names the login command`,
+      async () => {
+        revoke(/^(GET|POST) \/api\//);
+        const result = await rig.run(command);
+
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe('');
+        const stderr = clean(result.stderr);
+
+        expect(stderr).toContain('You have been logged out');
+        expect(stderr).toContain(`COMPOSIO_BASE_URL=${rig.fake.docker.http}`);
+        expect(stderr).toContain('composio login');
+        expect((await readStoredLogin(rig)).api_key).toBeNull();
+
+        const next = await rig.run('composio whoami');
+
+        expect(next.exitCode).toBe(1);
+        expect(clean(next.stderr)).toBe(NOT_LOGGED_IN);
+        expect(commandRequests(next)).toEqual([]);
+      },
+      TEST_TIMEOUT_MS
+    );
+  }
+
+  it(
+    '`login` replaces a revoked login with a pending session',
+    async () => {
+      const restore = revoke('auth.session.retrieveInfo');
+      const result = await rig.run('unset COMPOSIO_BASE_URL COMPOSIO_WEB_URL; composio login');
+
+      expect(result.exitCode).toBe(0);
+      expect(routesOf(result)).toEqual([
+        'auth.session.retrieveInfo',
+        '_internal.cli.createSession',
+      ]);
+      expect(clean(result.stderr)).toContain('Your saved login is no longer valid');
+      const poll = `COMPOSIO_BASE_URL=${rig.fake.docker.http} COMPOSIO_WEB_URL=${rig.fake.docker.https} composio login --poll`;
+
+      expect(clean(result.stdout)).toContain(poll);
+      expect((await readStoredLogin(rig)).api_key).toBeNull();
+
+      restore();
+      rig.fake.world.linkLoginSession();
+      const completed = await rig.run(`${poll} --no-skill-install`);
+
+      expect(completed.exitCode).toBe(0);
+      expect((await readStoredLogin(rig)).api_key).toBe(USER_API_KEY);
     },
     TEST_TIMEOUT_MS
   );
+
+  for (const { command, source } of [
+    {
+      command: `COMPOSIO_USER_API_KEY=${FOREIGN_USER_API_KEY} composio whoami`,
+      source: 'COMPOSIO_USER_API_KEY',
+    },
+    {
+      command: `composio login --user-api-key ${FOREIGN_USER_API_KEY} --no-skill-install`,
+      source: '--user-api-key',
+    },
+  ]) {
+    it(
+      `\`${command}\` keeps a different saved key when the supplied key is revoked`,
+      async () => {
+        const before = await readStoredLogin(rig);
+
+        revoke('auth.session.retrieveInfo');
+        const result = await rig.run(command);
+
+        expect(result.exitCode).toBe(1);
+        expect(clean(result.stderr)).toContain(source);
+        expect(await readStoredLogin(rig)).toEqual(before);
+      },
+      TEST_TIMEOUT_MS
+    );
+  }
 });
 
 describe('auth faults: a key sent to another backend', () => {

@@ -47,30 +47,31 @@ const InMemoryKeyringLayer = (() => {
   return Layer.succeed(KeyringService, makeKeyringService(store));
 })();
 
-const MockCliUserConfigLayer = Layer.succeed(
-  ComposioCliUserConfig,
-  ComposioCliUserConfig.of({
-    data: {
+const mockCliUserConfigLayer = (security: 'auto' | 'keychain') =>
+  Layer.succeed(
+    ComposioCliUserConfig,
+    ComposioCliUserConfig.of({
+      data: {
+        channel: 'beta',
+        developerModeEnabled: true,
+        developerDangerousCommandsEnabled: false,
+        experimentalFeatures: {},
+        artifactDirectory: undefined,
+        security,
+      },
+      raw: CliUserConfig.make({
+        developer: { enabled: true, destructiveActions: false },
+        experimentalFeatures: {},
+        artifactDirectory: Option.none(),
+        security,
+      }),
       channel: 'beta',
-      developerModeEnabled: true,
-      developerDangerousCommandsEnabled: false,
-      experimentalFeatures: {},
-      artifactDirectory: undefined,
-      security: 'auto',
-    },
-    raw: CliUserConfig.make({
-      developer: { enabled: true, destructiveActions: false },
-      experimentalFeatures: {},
-      artifactDirectory: Option.none(),
-      security: 'auto',
-    }),
-    channel: 'beta',
-    isDevModeEnabled: () => true,
-    areDeveloperDangerousCommandsEnabled: () => false,
-    isExperimentalFeatureEnabled: () => true,
-    update: () => Effect.void,
-  })
-);
+      isDevModeEnabled: () => true,
+      areDeveloperDangerousCommandsEnabled: () => false,
+      isExperimentalFeatureEnabled: () => true,
+      update: () => Effect.void,
+    })
+  );
 
 /** The fields of a written `user_data.json` that the org tests read. */
 const readStoredUserData = (userDataPath: string) =>
@@ -85,7 +86,7 @@ const readStoredUserData = (userDataPath: string) =>
 
 const ComposioUserContextLive = Layer.provide(
   rawComposioUserContextLive,
-  Layer.mergeAll(InMemoryKeyringLayer, MockCliUserConfigLayer)
+  Layer.mergeAll(InMemoryKeyringLayer, mockCliUserConfigLayer('auto'))
 );
 
 describe('ComposioUserContext', () => {
@@ -723,10 +724,58 @@ describe('ComposioUserContext', () => {
         )
     );
 
+    it.effect('removes a rejected key from the OS keyring across invocations', () => {
+      const home = tempy.temporaryDirectory();
+      const layer = Layer.provide(
+        rawComposioUserContextLive,
+        Layer.mergeAll(
+          InMemoryKeyringLayer,
+          mockCliUserConfigLayer('keychain'),
+          BunFileSystem.layer,
+          BunPath.layer,
+          Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+          withMapConfigProvider(new Map())
+        )
+      );
+      const load = ComposioUserContext.pipe(Effect.provide(layer));
+
+      return Effect.gen(function* () {
+        yield* (yield* load).login('uak_keyring', 'org_1');
+        const ctx = yield* load;
+        assertEquals(ctx.isLoggedIn(), true);
+        assertEquals(yield* ctx.logout('rejected'), true);
+        assertEquals((yield* load).isLoggedIn(), false);
+      });
+    });
+
+    it.effect('keeps the issuer for a replacement login after clearing a rejected key', () =>
+      withContext({}, stagingLogin, (ctx, userDataPath) =>
+        Effect.gen(function* () {
+          assertEquals(yield* ctx.logout('rejected'), true);
+          assertEquals(readStored(userDataPath).api_key, null);
+          assertEquals(ctx.isLoggedIn(), false);
+          assertEquals(ctx.data.baseURL, STAGING.base_url);
+          assertEquals(ctx.data.webURL, STAGING.web_url);
+          yield* ctx.login('uak_new', 'org_new');
+          assertEquals(readStored(userDataPath).base_url, STAGING.base_url);
+        })
+      )
+    );
+
+    it.effect('keeps a newer login written while a rejected request was in flight', () =>
+      withContext({}, stagingLogin, (ctx, userDataPath) =>
+        Effect.gen(function* () {
+          fs.writeFileSync(userDataPath, JSON.stringify({ ...stagingLogin, api_key: 'uak_new' }));
+          assertEquals(yield* ctx.logout('rejected'), false);
+          assertEquals(readStored(userDataPath).api_key, 'uak_new');
+        })
+      )
+    );
+
     it.effect('[When] logging out [Then] the recorded backend is forgotten', () =>
       withContext({}, stagingLogin, (ctx, userDataPath) =>
         Effect.gen(function* () {
-          yield* ctx.logout;
+          yield* ctx.logout();
           const stored = readStored(userDataPath);
 
           assertEquals(stored.base_url, null);

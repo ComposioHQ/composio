@@ -85,7 +85,7 @@ export const AgentHandlerTest = (fixture: AgentHandlerFixture = {}) => {
         backendMismatch: Option.none(),
         orgOverride: Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
-        logout: Effect.void,
+        logout: () => Effect.succeed(true),
         login: (loginApiKey, orgId) =>
           Effect.sync(() => {
             logins.push({ apiKey: loginApiKey, orgId });

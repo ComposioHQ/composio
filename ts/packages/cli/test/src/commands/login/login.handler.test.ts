@@ -257,8 +257,8 @@ interface LoginFixture {
   readonly challengeMethod?: string | null;
   /** stdin and stderr are terminals, so the login waits instead of printing instructions. */
   readonly interactive?: boolean;
-  /** The account lookup after the key arrives fails. */
-  readonly sessionInfoFails?: boolean;
+  readonly sessionInfo?: typeof sessionInfoFor;
+  readonly env?: Record<string, string>;
 }
 
 // A resource the account mocks do not shadow reaches this transport and dies with its URL.
@@ -288,7 +288,7 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
   const challenges: Array<string> = [];
   const sessionRequests: Array<{ readonly id: string; readonly verifier: string }> = [];
   const pending = PendingLoginSessionTest(fixture.pending);
-  const apiKey = fixture.apiKey ?? Option.none();
+  let apiKey = fixture.apiKey ?? Option.none();
 
   const clientFor = (scope: MockRequestScope): ComposioClientShape =>
     // The shadows answer only the fields the handlers read; `test-layer.ts` shadows its mock
@@ -297,11 +297,7 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
       ...baseClient,
       ...mockAccountResources(
         {
-          sessionInfo: fixture.sessionInfoFails
-            ? () => {
-                throw new Error('session info unavailable');
-              }
-            : sessionInfoFor,
+          sessionInfo: fixture.sessionInfo ?? sessionInfoFor,
           organizations: ORGANIZATIONS,
         },
         scope
@@ -332,7 +328,9 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
       ComposioUserContext,
       ComposioUserContext.of({
         data: {
-          apiKey,
+          get apiKey() {
+            return apiKey;
+          },
           baseURL: 'https://mock.invalid',
           webURL: 'https://platform.mock.invalid/',
           orgId: fixture.orgId ?? Option.none(),
@@ -342,7 +340,11 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
         backendMismatch: Option.none(),
         orgOverride: fixture.orgOverride ?? Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
-        logout: Effect.void,
+        logout: () =>
+          Effect.sync(() => {
+            apiKey = Option.none();
+            return true;
+          }),
         login: (loginApiKey, orgId, testUserId) =>
           Effect.sync(() => {
             logins.push({ apiKey: loginApiKey, orgId, testUserId });
@@ -411,7 +413,9 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
         arch: 'arm64',
       })
     ),
-    ConfigProvider.layer(hostOnlyEnvConfigProvider)
+    ConfigProvider.layer(
+      fixture.env ? ConfigProvider.fromEnvRecord(fixture.env) : hostOnlyEnvConfigProvider
+    )
   );
 
   return { layer, logins, outputs, createdSessions, challenges, sessionRequests, pending };
@@ -659,7 +663,9 @@ describe('handlePollLogin', () => {
     () => {
       const { layer, logins } = loginHandlerTest({
         pending: cachedLogin(),
-        sessionInfoFails: true,
+        sessionInfo: () => {
+          throw new Error('session info unavailable');
+        },
       });
 
       return Effect.gen(function* () {
@@ -1105,7 +1111,39 @@ describe('handleSessionKeyLogin', () => {
   );
 });
 
+const rejectKey = () => {
+  throw sessionFailure(401, {
+    slug: 'UserApiKey_Unauthorized',
+    code: 401,
+    message: 'Invalid or revoked user API key',
+  });
+};
+
 describe('handleDirectLogin', () => {
+  it.effect(
+    '[Given] an invalid --user-api-key [Then] keeps the current login and names the flag',
+    () => {
+      const { layer, logins } = loginHandlerTest({
+        apiKey: Option.some('uak_existing'),
+        sessionInfo: rejectKey,
+      });
+
+      return Effect.gen(function* () {
+        yield* Effect.flip(
+          handleDirectLogin({
+            userApiKey: 'uak_rejected',
+            org: Option.none(),
+            noSkillInstall: true,
+          })
+        );
+
+        expect((yield* ComposioUserContext).data.apiKey).toEqual(Option.some('uak_existing'));
+        expect((yield* stderr).join('\n')).toContain('--user-api-key');
+        expect(logins).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
   it.effect('[Given] --org naming an org by name [Then] stores that org', () => {
     const { layer, logins, outputs } = loginHandlerTest();
 
@@ -1182,6 +1220,90 @@ describe('handleDirectLogin', () => {
 });
 
 describe('handleBrowserLogin', () => {
+  it.effect(
+    '[Given] a revoked human login [Then] signs out and starts a fresh user session',
+    () => {
+      const { layer, createdSessions, outputs } = loginHandlerTest({
+        apiKey: Option.some('uak_revoked'),
+        orgId: Option.some('org_existing'),
+        sessionInfo: rejectKey,
+      });
+
+      return Effect.gen(function* () {
+        yield* writeStoredAgentIdentity(makeAgentIdentity());
+        yield* handleBrowserLogin(params());
+
+        expect((yield* ComposioUserContext).isLoggedIn()).toBe(false);
+        expect((yield* stderr).join('\n')).toContain('Your saved login is no longer valid');
+        expect(createdSessions).toEqual(['user']);
+        expect(outputs[0]).toContain(
+          'COMPOSIO_BASE_URL=https://mock.invalid COMPOSIO_WEB_URL=https://platform.mock.invalid composio login --poll'
+        );
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect(
+    '[Given] the backend is unreachable [Then] keeps the login without claiming success',
+    () => {
+      const { layer, createdSessions } = loginHandlerTest({
+        apiKey: Option.some('uak_existing'),
+        orgId: Option.some('org_existing'),
+        sessionInfo: () => {
+          throw new Error('session info unavailable');
+        },
+      });
+
+      return Effect.gen(function* () {
+        yield* handleBrowserLogin(params());
+
+        expect((yield* ComposioUserContext).isLoggedIn()).toBe(true);
+        expect((yield* stderr).join('\n')).toContain('Could not verify your login');
+        expect(yield* stderr).not.toContain(ALREADY_LOGGED_IN_MESSAGE);
+        expect(createdSessions).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect.each([
+    { source: 'agent', hint: 'composio agent login <composio_agent_key>' },
+    { source: 'environment', hint: 'COMPOSIO_USER_API_KEY' },
+  ])(
+    '[Given] a revoked $source key [Then] explains how to replace it without starting a session',
+    ({ source, hint }) => {
+      const { layer, createdSessions } = loginHandlerTest({
+        env: source === 'environment' ? { COMPOSIO_USER_API_KEY: 'uak_agent' } : {},
+        apiKey: Option.some('uak_agent'),
+        orgId: source === 'agent' ? Option.some('org_existing') : Option.none(),
+        sessionInfo: rejectKey,
+      });
+
+      return Effect.gen(function* () {
+        if (source === 'agent') yield* writeStoredAgentIdentity(makeAgentIdentity());
+
+        yield* Effect.flip(handleBrowserLogin(params()));
+
+        expect((yield* stderr).join('\n')).toContain(hint);
+        expect((yield* ComposioUserContext).isLoggedIn()).toBe(true);
+        expect(createdSessions).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect(
+    '[Given] a valid login without an org [Then] starts multi-project reauthentication',
+    () => {
+      const { layer, createdSessions } = loginHandlerTest({ apiKey: Option.some('uak_legacy') });
+
+      return Effect.gen(function* () {
+        yield* handleBrowserLogin(params());
+
+        expect((yield* ComposioUserContext).isLoggedIn()).toBe(true);
+        expect(createdSessions).toEqual(['user']);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
   it.effect('[Given] a stored login with an org [Then] warns and starts no session', () => {
     const { layer, createdSessions, outputs } = loginHandlerTest({
       apiKey: Option.some('uak_existing'),

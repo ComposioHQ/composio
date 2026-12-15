@@ -118,7 +118,7 @@ const orgsSwitchTest = (fixture: OrgsSwitchFixture = {}) => {
         backendMismatch: Option.none(),
         orgOverride: fixture.orgOverride ?? Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
-        logout: Effect.void,
+        logout: () => Effect.succeed(true),
         login: () => Effect.die('orgs switch must update the org, not log in again'),
         update: (data: Partial<UserData>) =>
           Effect.sync(() => {
