@@ -590,7 +590,11 @@ Instant accounts run on Composio's shared provider credentials, so Composio limi
 
 When you reach a limit, the call returns HTTP `429` with error code `7800` (`ManagedAppRateLimit_Exceeded`), a `Retry-After` header and `X-RateLimit-Scope: managed_app`. Composio refuses the call before it reaches the provider, so it is not charged. Wait the `Retry-After` seconds before retrying.
 
-A limit hit at the provider instead returns HTTP `200` with `successful: false` and the provider's error in the result. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) for the full response, headers and recovery steps.
+When an agent calls tools through `session.tools()`, `COMPOSIO_MULTI_EXECUTE_TOOL` or the Session MCP endpoint, the refusal comes back in that tool's result as an error message instead of a top-level HTTP `429`. It is still not charged.
+
+A limit hit at the provider instead comes back from `session.execute()` with `result_type: "failed"` (`resultType: "failed"` in TypeScript) and the provider's error in `error`.
+
+To avoid the shared limits, connect your own account or API key for the toolkit. Calls on your own connection use your own provider quota, not the shared Instant account. You can also upgrade your plan for higher limits. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) for the full response, headers and recovery steps.
 
 ## Balance, usage, and troubleshooting
 
