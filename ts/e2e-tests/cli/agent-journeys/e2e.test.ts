@@ -41,14 +41,17 @@ describe('the rig', () => {
     'left alone after a login, records no request, changes nothing, and still runs commands',
     async () => {
       const rig = await startCliRig({ label: 'idle' });
+
       try {
         await rig.login();
         const mark = rig.fake.journal.mark();
         const before = worldHash(rig.fake.world);
+
         await Bun.sleep(IDLE_MS);
         expect(summarize(rig.fake.journal.since(mark))).toEqual([]);
         expect(worldHash(rig.fake.world)).toBe(before);
         const alive = await rig.run('echo alive');
+
         expect(alive.exitCode).toBe(0);
         expect(alive.stdout.trim()).toBe('alive');
       } finally {
@@ -62,6 +65,7 @@ describe('the rig', () => {
 describe('the fixture set', () => {
   it('has no fixture for a journey that does not exist', () => {
     const known = new Set(JOURNEYS.map(journey => journey.id));
+
     expect(fixtures.filter(fixture => !known.has(fixture.journeyId))).toEqual([]);
   });
 
@@ -73,6 +77,7 @@ describe('the fixture set', () => {
         .filter(fixture => fixture.provider === 'openai' && fixture.model === HAND_AUTHORED)
         .map(fixture => fixture.journeyId)
     );
+
     expect(JOURNEYS.map(journey => journey.id).filter(id => !scripted.has(id))).toEqual([]);
   });
 });
@@ -97,8 +102,10 @@ for (const journey of JOURNEYS) {
           mock = new LLMock({ port: 0, strict: true, logLevel: 'silent' });
           mock.loadFixtureFile(fixture.path);
           const baseURL = await mock.start();
+
           run = await runJourney(journey, adapterFor(fixture.provider, fixture.model, baseURL));
           const attempts = startingWorlds.get(journey.id) ?? [];
+
           attempts.push({
             fixture: `${fixture.provider} ${fixture.model}`,
             hash: run.startingWorldHash,
@@ -120,9 +127,11 @@ for (const journey of JOURNEYS) {
 
         it('replays every recorded turn, and nothing else', () => {
           const requests = mock.getRequests();
+
           expect(requests.map(request => request.response.status)).toEqual(requests.map(() => 200));
           // Each fixture answered exactly one request: none skipped, none reused.
           const served = requests.map(request => request.response.fixture);
+
           expect(new Set(served).size).toBe(served.length);
           expect(served).toHaveLength(mock.getFixtures().length);
         });
@@ -136,6 +145,7 @@ for (const journey of JOURNEYS) {
 
         it('reached the goal', () => {
           const failed = journey.checks(run).filter(check => !check.ok);
+
           expect(failed).toEqual([]);
         });
 
@@ -143,14 +153,17 @@ for (const journey of JOURNEYS) {
           // The scripted path is the one the skill teaches; it never leaves its tree.
           it('took no detour', () => {
             const taken = (journey.detours?.(run) ?? []).filter(check => !check.ok);
+
             expect(taken).toEqual([]);
           });
         }
 
         if (origin === 'hand-authored' && journey.scriptedChecks) {
           const { scriptedChecks } = journey;
+
           it('the CLI answered each scripted command as described', () => {
             const failed = scriptedChecks(run).filter(check => !check.ok);
+
             expect(failed).toEqual([]);
           });
         }
@@ -169,6 +182,7 @@ describe('attempt isolation', () => {
     const differing = [...startingWorlds].filter(
       ([, attempts]) => new Set(attempts.map(attempt => attempt.hash)).size > 1
     );
+
     expect(Object.fromEntries(differing)).toEqual({});
   });
 });

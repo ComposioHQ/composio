@@ -15,6 +15,7 @@ describe('CLI: composio agent', () => {
         const cacheDir = yield* setupCacheDir;
         const agentConfigPath = path.join(cacheDir, 'agent.json');
         const encodedIdentity = `${JSON.stringify(makeAgentIdentity(), null, 2)}\n`;
+
         yield* fs.writeFileString(agentConfigPath, encodedIdentity);
         yield* fs.chmod(agentConfigPath, 0o644);
         expect((yield* fs.stat(agentConfigPath)).mode & 0o777).toBe(0o644);

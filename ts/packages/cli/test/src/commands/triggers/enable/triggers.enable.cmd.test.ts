@@ -36,6 +36,7 @@ describe('CLI: composio dev triggers enable', () => {
         yield* cli(['dev', 'triggers', 'enable', 'trg_123']);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output).toContain('enabled');
       })
     );

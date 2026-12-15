@@ -12,7 +12,6 @@ export const formatConnectionsJson = (
     acc.set(item.toolkit.slug, (acc.get(item.toolkit.slug) ?? 0) + 1);
     return acc;
   }, new Map());
-
   const grouped = items.reduce<
     Record<
       string,
@@ -42,6 +41,7 @@ export const formatConnectionsJson = (
     if (!acc[toolkit]) {
       acc[toolkit] = [];
     }
+
     acc[toolkit].push(entry);
     return acc;
   }, {});

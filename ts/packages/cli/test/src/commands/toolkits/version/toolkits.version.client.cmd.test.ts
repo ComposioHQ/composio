@@ -52,6 +52,7 @@ describe('CLI: composio dev toolkits version over the API client', () => {
             meta: { available_versions: ['20260101_00', '20260201_00'] },
           })
         );
+
         yield* cli(['dev', 'toolkits', 'version', 'gmail']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 

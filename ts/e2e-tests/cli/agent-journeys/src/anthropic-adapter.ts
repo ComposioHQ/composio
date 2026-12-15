@@ -20,6 +20,7 @@ export const anthropicAdapter = (options: {
   // No retries: a miss in strict replay, or a live failure while recording, must surface once.
   const client = new Anthropic({ baseURL: options.baseURL, apiKey: options.apiKey, maxRetries: 0 });
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: options.prompt }];
+
   let usage: Usage = ZERO_USAGE;
 
   return {
@@ -40,6 +41,7 @@ export const anthropicAdapter = (options: {
         ],
         messages,
       });
+
       usage = addTokens(usage, options.model, {
         // A replayed answer may carry no usage at all.
         input: response.usage?.input_tokens ?? 0,
@@ -57,8 +59,8 @@ export const anthropicAdapter = (options: {
       const calls = response.content
         .filter(block => block.type === 'tool_use')
         .map(block => ({ id: block.id, command: ShellInput.parse(block.input).command }));
-
       const continues = response.stop_reason === 'tool_use' || response.stop_reason === 'end_turn';
+
       return { text, calls, stopped: continues ? undefined : (response.stop_reason ?? 'unknown') };
     },
     record: results => {

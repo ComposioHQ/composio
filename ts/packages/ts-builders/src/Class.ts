@@ -29,6 +29,7 @@ export class ClassDeclaration extends TypeBuilder {
     for (const item of items) {
       this.add(item);
     }
+
     return this;
   }
 
@@ -44,6 +45,7 @@ export class ClassDeclaration extends TypeBuilder {
 
   write(writer: Writer): void {
     writer.write('class ').write(this.name);
+
     if (this.genericParameters.length > 0) {
       writer.write('<').writeJoined(', ', this.genericParameters).write('>');
     }
@@ -51,6 +53,7 @@ export class ClassDeclaration extends TypeBuilder {
     if (this.extendedTypes.length > 0) {
       writer.write(' extends ').writeJoined(', ', this.extendedTypes);
     }
+
     if (this.items.length === 0) {
       writer.writeLine(' {}');
       return;

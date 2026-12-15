@@ -19,6 +19,7 @@ const testConfigProvider = ConfigProvider.fromEnv({
 
 const enableListen = Effect.gen(function* () {
   const config = yield* ComposioCliUserConfig;
+
   yield* config.update({
     experimentalFeatures: {
       ...config.raw.experimentalFeatures,
@@ -103,6 +104,7 @@ describe('CLI: composio dev listen', () => {
       Effect.gen(function* () {
         yield* enableListen;
         const terminal = redirectedTerminalUI();
+
         yield* cli([
           'dev',
           'listen',
@@ -141,6 +143,7 @@ describe('CLI: composio dev listen', () => {
         yield* enableListen;
         const outFile = '/tmp/composio-dev-listen-test-out.jsonl';
         const terminal = redirectedTerminalUI();
+
         yield* cli(['dev', 'listen', '--out', outFile, '--max-events', '1']).pipe(
           Effect.provide(
             Layer.merge(
@@ -258,13 +261,16 @@ describe('CLI: composio dev listen', () => {
         yield* enableListen;
         const terminal = redirectedTerminalUI();
         const held: Array<ServerResponse> = [];
+
         yield* withHttpServerEffect(
           (_req, res) => {
             const first = held.shift();
+
             if (first === undefined) {
               held.push(res);
               return;
             }
+
             res.end();
             setTimeout(() => first.writeHead(500).end(), 100);
           },
@@ -334,10 +340,12 @@ describe('CLI: composio dev listen', () => {
         yield* enableListen;
         const terminal = redirectedTerminalUI();
         const held: Array<ServerResponse> = [];
+
         let requests = 0;
         const exit = yield* withHttpServerEffect(
           (_req, res) => {
             requests += 1;
+
             if (requests === 1) res.end();
             else if (requests === 2) held.push(res);
             else setTimeout(() => res.writeHead(500).end(), 100);
@@ -406,13 +414,16 @@ describe('CLI: composio dev listen', () => {
       Effect.gen(function* () {
         yield* enableListen;
         const terminal = redirectedTerminalUI({ decoratedStderr: true });
+
         yield* cli(['dev', 'listen', '--table', '--max-events', '1']).pipe(
           Effect.provide(terminal.layer)
         );
 
         const lines = terminal.stdout().slice(0, -1).split('\n');
+
         expect(lines).toHaveLength(2);
         const row = lines[1] ?? '';
+
         expect(row.replace(sgr, '')).not.toMatch(dataControl);
         expect(row.replace(sgr, '')).not.toContain('\u001b');
         expect(row.replace(sgr, '').split(' ').filter(Boolean)).toEqual([
@@ -439,16 +450,19 @@ describe('CLI: composio dev listen', () => {
           });
           const outFile = nodePath.join(directory, 'events.jsonl');
           const terminal = redirectedTerminalUI({ decoratedStderr: true });
+
           yield* cli(['dev', 'listen', '--json', '--out', outFile, '--max-events', '1']).pipe(
             Effect.provide(terminal.layer)
           );
 
           const stdout = terminal.stdout();
+
           expect(stdout.split('\n')).toHaveLength(2);
           expect(stdout).not.toMatch(dataControl);
           expect(JSON.parse(stdout)).toEqual(formattingEvent);
 
           const stderr = terminal.stderr().replace(sgr, '');
+
           expect(stderr).not.toMatch(dataControl);
           expect(stderr).toContain('Trigger: GM\\u0007AIL_NEW');
           expect(stderr).toContain('Connected Account: ca\\u000d\\u000a1');

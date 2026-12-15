@@ -27,6 +27,7 @@ describe('DEBUG_CONFIG', () => {
         COMPOSIO_DEBUG_OVERRIDE_VERSION: 'x',
         UPGRADE_TARGET: 'x',
       });
+
       deepStrictEqual(actual.UPGRADE_TARGET, undefined);
       deepStrictEqual(actual.VERSION, undefined);
     })

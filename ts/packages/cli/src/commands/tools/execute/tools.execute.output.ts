@@ -68,6 +68,7 @@ export const prepareExecuteOutput = (
   Effect.gen(function* () {
     const json = serializeExecuteOutput(result);
     const sizeBytes = new TextEncoder().encode(json).length;
+
     // `composio run` always prints inline.
     if (
       sizeBytes <= EXECUTE_INLINE_OUTPUT_BYTE_THRESHOLD ||

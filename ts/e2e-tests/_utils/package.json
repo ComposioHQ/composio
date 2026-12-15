@@ -26,6 +26,9 @@
     "test": "bun test test/image-lifecycle.test.ts"
   },
   "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -6,6 +6,7 @@ import importlib
 import json
 import os
 import typing as t
+from collections.abc import Callable
 
 import pydantic
 import pytest
@@ -602,12 +603,12 @@ MATRIX_PROVIDERS: t.Dict[str, t.Tuple[str, str]] = {
     "autogen_ag2": ("autogen", "AutogenProvider"),
     "google_adk": ("google_adk", "GoogleAdkProvider"),
     "llamaindex": ("llamaindex", "LlamaIndexProvider"),
+    "llamaindex_async": ("llamaindex", "LlamaIndexProvider"),
     "openai_agents": ("openai_agents", "OpenAIAgentsProvider"),
 }
 
-# Providers that validate arguments on the client. LlamaIndex and OpenAI
-# Agents pass the model's arguments through, so they only get preservation
-# rows.
+# Providers that validate arguments on the client and report rejections as
+# results. LlamaIndex raises instead, so it has its own rejection tests.
 VALIDATING_PROVIDERS = frozenset(
     {
         "crewai",
@@ -633,18 +634,37 @@ def _matrix_provider(row: str):
     return getattr(module, class_name)()
 
 
-def _matrix_call(row: str, input_parameters: t.Dict[str, t.Any], arguments):
-    """Wrap a tool, call it through the framework, and record what executes."""
-    received: t.List[t.Dict[str, t.Any]] = []
+class _AsyncExecutor:
+    """A tool callback with the native async entry point AsyncComposio provides."""
 
-    def execute_tool(slug: str, arguments: t.Dict[str, t.Any]):
+    def __init__(self, execute: Callable[[str, dict[str, t.Any]], t.Any]):
+        self._execute = execute
+
+    def __call__(self, slug: str, arguments: dict[str, t.Any]):
+        return self._execute(slug, arguments)
+
+    async def aexecute(self, slug: str, arguments: dict[str, t.Any]):
+        return self._execute(slug, arguments)
+
+
+def _matrix_wrap(row: str, input_parameters: dict[str, t.Any]):
+    """Wrap a tool for a row; `_async` rows get an async-capable callback."""
+    received: list[dict[str, t.Any]] = []
+
+    def execute_tool(slug: str, arguments: dict[str, t.Any]):
         assert slug == "TEST_TOOL"
         received.append(arguments)
         return {"successful": True, "data": {}, "error": None}
 
+    callback = _AsyncExecutor(execute_tool) if row.endswith("_async") else execute_tool
     provider = _matrix_provider(row)
-    tool = _make_tool(input_parameters)
-    wrapped = provider.wrap_tool(tool, execute_tool)
+    wrapped = provider.wrap_tool(_make_tool(input_parameters), callback)
+    return provider, wrapped, received
+
+
+def _matrix_call(row: str, input_parameters: t.Dict[str, t.Any], arguments):
+    """Wrap a tool, call it through the framework, and record what executes."""
+    provider, wrapped, received = _matrix_wrap(row, input_parameters)
     result = _matrix_invoke(row, provider, wrapped, arguments)
     return received, result
 
@@ -902,6 +922,53 @@ def _rejection_error(row: str, result: t.Any) -> t.Optional[str]:
     assert result["successful"] is False
     assert result["data"] is None
     return result["error"]
+
+
+# ---------------------------------------------------------------------------
+# LlamaIndex: sync and native async calls validate the same way.
+# ---------------------------------------------------------------------------
+
+LLAMAINDEX_ROWS = ("llamaindex", "llamaindex_async")
+
+_SEND_MAIL_SCHEMA = {
+    "type": "object",
+    "title": "SendMail",
+    "properties": {
+        "to": {"type": "string"},
+        "count": {"type": "integer", "default": 5},
+    },
+    "required": ["to"],
+}
+
+
+@pytest.mark.parametrize(
+    ("row", "case"), _matrix_params(LLAMAINDEX_ROWS, REJECTION_CASES)
+)
+def test_llamaindex_rejects_invalid_arguments_without_executing(row: str, case: str):
+    input_parameters, arguments = REJECTION_CASES[case]
+    provider, wrapped, received = _matrix_wrap(row, input_parameters)
+
+    with pytest.raises(pydantic.ValidationError, match=REJECTION_FIELDS[case]):
+        _matrix_invoke(row, provider, wrapped, arguments)
+
+    assert received == []
+
+
+@pytest.mark.parametrize("row", LLAMAINDEX_ROWS)
+def test_llamaindex_rejects_missing_required_arguments(row: str):
+    provider, wrapped, received = _matrix_wrap(row, _SEND_MAIL_SCHEMA)
+
+    with pytest.raises(pydantic.ValidationError, match="to"):
+        _matrix_invoke(row, provider, wrapped, {"count": 1})
+
+    assert received == []
+
+
+@pytest.mark.parametrize("row", LLAMAINDEX_ROWS)
+def test_llamaindex_sends_schema_defaults(row: str):
+    received, _ = _matrix_call(row, _SEND_MAIL_SCHEMA, {"to": "x"})
+
+    assert received == [{"to": "x", "count": 5}]
 
 
 # ---------------------------------------------------------------------------

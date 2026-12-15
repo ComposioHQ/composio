@@ -50,12 +50,14 @@ const toolsInfoTest = () => {
         }),
     }),
   });
+
   return { layer, outputs };
 };
 
 describe('runToolsInfo', () => {
   it.effect('[Given] no slug [Then] fails with a usage error before any request', () => {
     const { layer, outputs } = toolsInfoTest();
+
     return Effect.gen(function* () {
       const failure = yield* runToolsInfo({ slug: Option.none() }).pipe(
         // Every repository method dies, so reaching the API fails the test.
@@ -78,11 +80,13 @@ describe('runToolsInfo', () => {
 
   it.effect('[Given] a known slug [Then] prints the tool and its cached input schema', () => {
     const { layer, outputs } = toolsInfoTest();
+
     return Effect.gen(function* () {
       yield* runToolsInfo({ slug: Option.some('GMAIL_SEND_EMAIL') });
 
       expect(outputs).toHaveLength(1);
       const printed = JSON.parse(outputs[0] ?? '{}') as Record<string, unknown>;
+
       expect(Object.keys(printed)).toEqual([
         'slug',
         'name',
@@ -107,6 +111,7 @@ describe('runToolsInfo', () => {
     '[Given] an unknown slug [Then] reports it with suggestions, prints nothing, and exits 1',
     () => {
       const { layer, outputs } = toolsInfoTest();
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(runToolsInfo({ slug: Option.some('GMAIL_SEND') }));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');

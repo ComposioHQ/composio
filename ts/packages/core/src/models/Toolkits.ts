@@ -43,6 +43,7 @@ import {
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
+
 /**
  * Toolkits class
  *
@@ -74,11 +75,13 @@ export class Toolkits {
   ): Promise<ToolKitListResponse> {
     try {
       const parsedQuery = ToolkitsListParamsSchema.safeParse(query);
+
       if (!parsedQuery.success) {
         throw new ValidationError('Failed to parse toolkit list query', {
           cause: parsedQuery.error,
         });
       }
+
       const listParams = {
         category: parsedQuery.data.category,
         managed_by: parsedQuery.data.managedBy,
@@ -96,6 +99,7 @@ export class Toolkits {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       throw new ComposioToolkitFetchError('Failed to fetch toolkits', {
         cause: error,
       });
@@ -123,11 +127,13 @@ export class Toolkits {
         () => this.client.toolkits.retrieve(slug, undefined, requestOptions),
         requestOptions?.signal
       );
+
       return transformToolkitRetrieveResponse(result);
     } catch (error) {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       if (error instanceof APIError && (error.status === 404 || error.status === 400)) {
         throw new ComposioToolkitNotFoundError(`Toolkit with slug ${slug} not found`, {
           meta: {
@@ -136,6 +142,7 @@ export class Toolkits {
           cause: error,
         });
       }
+
       throw new ComposioToolkitFetchError(`Couldn't fetch Toolkit with slug: ${slug}`, {
         meta: {
           slug,
@@ -206,6 +213,7 @@ export class Toolkits {
     if (typeof arg === 'string') {
       return this.getToolkitBySlug(arg, requestOptions);
     }
+
     return this.getToolkits(arg ?? {}, requestOptions);
   }
 
@@ -233,17 +241,21 @@ export class Toolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolKitListResponse> {
     const parsedSlugs = ToolkitGetManySlugsSchema.safeParse(slugs);
+
     if (!parsedSlugs.success) {
       throw new ValidationError('Failed to parse toolkit slugs', {
         cause: parsedSlugs.error,
       });
     }
+
     const parsedParams = ToolkitsGetManyParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse toolkit getMany params', {
         cause: parsedParams.error,
       });
     }
+
     const body = {
       toolkits: parsedSlugs.data,
       category: parsedParams.data.category,
@@ -252,16 +264,19 @@ export class Toolkits {
       cursor: parsedParams.data.cursor,
       limit: parsedParams.data.limit,
     };
+
     try {
       const result = await withCancellation(
         () => this.client.toolkits.retrieveMulti(body, requestOptions),
         requestOptions?.signal
       );
+
       return transformToolkitListResponse(result);
     } catch (error) {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       throw new ComposioToolkitFetchError('Failed to fetch toolkits', {
         meta: { slugs: parsedSlugs.data },
         cause: error,
@@ -287,6 +302,7 @@ export class Toolkits {
       () => this.client.toolkits.retrieveChangelog(requestOptions),
       requestOptions?.signal
     );
+
     return transformToolkitChangelogResponse(result);
   }
 
@@ -318,16 +334,19 @@ export class Toolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolkitRecommendScopesResponse> {
     const parsedParams = ToolkitRecommendScopesParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse toolkit recommendScopes params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformToolkitRecommendScopesParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.toolkits.recommendScopes(toolkitSlug, body, requestOptions),
       requestOptions?.signal
     );
+
     return transformToolkitRecommendScopesResponse(result);
   }
 
@@ -361,16 +380,19 @@ export class Toolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolkitListGrantContextsResponse> {
     const parsedParams = ToolkitListGrantContextsParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse toolkit listGrantContexts params', {
         cause: parsedParams.error,
       });
     }
+
     const query = transformToolkitListGrantContextsParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.toolkits.retrieveScopesGrantContext(toolkitSlug, query, requestOptions),
       requestOptions?.signal
     );
+
     return transformToolkitListGrantContextsResponse(result);
   }
 
@@ -381,6 +403,7 @@ export class Toolkits {
     requiredOnly: boolean
   ): Promise<ToolkitAuthFieldsResponse> {
     const toolkit = await this.getToolkitBySlug(toolkitSlug);
+
     if (!toolkit.authConfigDetails) {
       throw new ComposioAuthConfigNotFoundError('No auth config found for toolkit', {
         meta: {
@@ -423,6 +446,7 @@ export class Toolkits {
       ...field,
       required: true,
     }));
+
     if (requiredOnly) {
       return requiredFields;
     }
@@ -497,6 +521,7 @@ export class Toolkits {
       () => this.client.toolkits.retrieveCategories(requestOptions),
       requestOptions?.signal
     );
+
     return transformToolkitRetrieveCategoriesResponse(result);
   }
 
@@ -524,6 +549,7 @@ export class Toolkits {
     // Forward cancellation through auth config resolution and account creation.
     const toolkit = await this.getToolkitBySlug(toolkitSlug, requestOptions);
     const composioAuthConfig = new AuthConfigs(this.client);
+
     let selectedConfig:
       { id: string; authScheme?: string; isComposioManaged?: boolean } | undefined = authConfigId
       ? await composioAuthConfig.get(authConfigId, requestOptions)
@@ -536,6 +562,7 @@ export class Toolkits {
         },
         requestOptions
       );
+
       // pick the first auth config if none is passed
       selectedConfig = authConfig.items[0];
     }
@@ -553,6 +580,7 @@ export class Toolkits {
             },
             requestOptions
           );
+
           selectedConfig = authConfig;
         } catch (error) {
           if (error instanceof ComposioClient.APIError && error.status === 400) {
@@ -569,6 +597,7 @@ export class Toolkits {
               }
             );
           }
+
           throw error;
         }
       } else {
@@ -582,8 +611,10 @@ export class Toolkits {
         );
       }
     }
+
     const composioConnectedAccount = new ConnectedAccounts(this.client);
     const options = { allowMultiple: true };
+
     if (
       selectedConfig.isComposioManaged &&
       ['OAUTH1', 'OAUTH2', 'DCR_OAUTH', 'CIMD_OAUTH'].includes(selectedConfig.authScheme ?? '')
@@ -602,9 +633,11 @@ export class Toolkits {
         ) {
           throw error.cause;
         }
+
         throw error;
       }
     }
+
     return composioConnectedAccount.initiate(userId, selectedConfig.id, options, requestOptions);
   }
 }

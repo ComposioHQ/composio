@@ -15,15 +15,22 @@ export const parseArray = (
   // Handle anyOf pattern first
   if (jsonSchema.anyOf || jsonSchema.oneOf || jsonSchema.allOf) {
     const { anyOf, oneOf, allOf, ...base } = jsonSchema;
+
     let model = parseArray(base, ctx);
+
     if (anyOf) model = backend.intersection(model, parseAnyOf({ anyOf }, ctx));
+
     if (oneOf) model = backend.intersection(model, parseOneOf({ oneOf }, ctx));
+
     if (allOf) model = backend.intersection(model, parseAllOf({ allOf }, ctx));
+
     return model;
   }
+
   const modernPrefix =
     jsonSchemaDraft(ctx.root) === '2020-12' && Array.isArray(jsonSchema.prefixItems);
   const tupleItems = modernPrefix ? (jsonSchema.prefixItems as JsonSchema[]) : jsonSchema.items;
+
   if (Array.isArray(tupleItems)) {
     const restSchema = modernPrefix ? jsonSchema.items : jsonSchema.additionalItems;
     const parsedItems = tupleItems.map((item, index) =>
@@ -37,6 +44,7 @@ export const parseArray = (
     );
 
     let fullLengthSchema: ZodType;
+
     if (restSchema === false) {
       fullLengthSchema = backend.tuple(parsedItems, undefined);
     } else if (restSchema && restSchema !== true) {
@@ -52,6 +60,7 @@ export const parseArray = (
     }
 
     const variants = [...prefixSchemas, fullLengthSchema];
+
     let tupleSchema: ZodType = variants.length === 1 ? variants[0] : backend.union(variants);
 
     if (typeof jsonSchema.minItems === 'number') {
@@ -61,6 +70,7 @@ export const parseArray = (
         `Array must contain at least ${jsonSchema.minItems} element(s)`
       );
     }
+
     if (typeof jsonSchema.maxItems === 'number') {
       tupleSchema = backend.refine<unknown[]>(
         tupleSchema,

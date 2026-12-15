@@ -31,7 +31,6 @@ export const runAuthConfigsInfo = ({ id }: AuthConfigsInfoParams) =>
 
     const idValue = id.value;
     const project = yield* resolveDeveloperResourceProject;
-
     // Auth config IDs are opaque nanoids — "Did you mean?" suggestions would not be useful
     const item = yield* ui
       .withSpinner(`Fetching auth config "${idValue}"...`, repo.getAuthConfig(project, idValue))

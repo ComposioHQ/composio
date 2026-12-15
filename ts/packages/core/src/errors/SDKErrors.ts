@@ -121,7 +121,9 @@ export function isRequestAbortError(error: unknown): boolean {
 
 function _isRequestAbortErrorAt(error: unknown, depth: number): boolean {
   if (depth > 5) return false;
+
   if (error instanceof APIUserAbortError) return true;
+
   if (
     typeof DOMException !== 'undefined' &&
     error instanceof DOMException &&
@@ -129,7 +131,9 @@ function _isRequestAbortErrorAt(error: unknown, depth: number): boolean {
   ) {
     return true;
   }
+
   if (!(error instanceof Error)) return false;
+
   if (
     error.constructor.name === 'APIUserAbortError' ||
     error.name === 'AbortError' ||
@@ -137,8 +141,10 @@ function _isRequestAbortErrorAt(error: unknown, depth: number): boolean {
   ) {
     return true;
   }
+
   if ('cause' in error && error.cause !== undefined && error.cause !== null) {
     return _isRequestAbortErrorAt(error.cause, depth + 1);
   }
+
   return false;
 }

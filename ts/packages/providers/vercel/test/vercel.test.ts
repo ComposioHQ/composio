@@ -17,6 +17,7 @@ type ValidatingSchema = { validate: (value: unknown) => Promise<{ success: boole
 // Mock the ai module
 vi.mock('ai', async importOriginal => {
   const actual = await importOriginal<typeof import('ai')>();
+
   return {
     tool: vi.fn().mockImplementation(toolConfig => {
       return {
@@ -98,7 +99,6 @@ describe('VercelProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutParams,
         mockExecuteToolFn
@@ -121,9 +121,9 @@ describe('VercelProvider', () => {
           (config: { execute: (input: unknown) => Promise<unknown> }) => unknown
         >
       ).mock.calls[0][0].execute;
-
       // Test the execute function with an object parameter
       const params = { input: 'test-value' };
+
       await executeFunction(params);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(mockTool.slug, params);
@@ -131,6 +131,7 @@ describe('VercelProvider', () => {
       // Reset and test with a JSON string parameter
       vi.clearAllMocks();
       const stringParams = JSON.stringify(params);
+
       await executeFunction(stringParams);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(mockTool.slug, params);
@@ -157,7 +158,6 @@ describe('VercelProvider', () => {
         },
         mockExecuteToolFn
       ) as unknown as MockedVercelTool;
-
       const schema = wrapped.inputSchema as ValidatingSchema;
 
       // Optional parameters are still accepted, and may be null.
@@ -233,7 +233,6 @@ describe('VercelProvider', () => {
         },
         mockExecuteToolFn
       ) as unknown as MockedVercelTool;
-
       const schema = wrapped.inputSchema as ValidatingSchema;
 
       // `name` stays optional and `headers` still accepts arbitrary keys.
@@ -249,7 +248,6 @@ describe('VercelProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       // Verify the result has the expected properties
@@ -273,6 +271,7 @@ describe('VercelProvider', () => {
 
     it('should return an empty object for empty tools array', () => {
       const wrapped = provider.wrapTools([], mockExecuteToolFn);
+
       expect(wrapped).toEqual({});
       expect(tool).not.toHaveBeenCalled();
     });

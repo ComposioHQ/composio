@@ -11,6 +11,7 @@ await mock.module('xz-decompress', () => ({
           // Reuse the buffer so the test exercises the accumulated decoded size
           // without allocating a 256 MiB archive.
           const chunk = new Uint8Array(1024 * 1024);
+
           Array.from({ length: 256 }, () => chunk).forEach(bytes => controller.enqueue(bytes));
           controller.enqueue(new Uint8Array(1));
           controller.close();
@@ -47,6 +48,7 @@ describe('readTarXzFiles', () => {
 
   it('rejects decoded data one byte above 256 MiB before parsing the archive', async () => {
     const parseArchive = vi.fn();
+
     stubValue(
       Bun,
       'Archive',

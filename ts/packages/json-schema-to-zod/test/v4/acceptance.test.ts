@@ -18,13 +18,16 @@ describe('format and integer acceptance without rewriting the input', () => {
   ])('uses the same URI assertion for $name', ({ value, accepted }) => {
     const schema: JsonSchema = { type: 'string', format: 'uri' };
     const result = jsonSchemaToZod(schema).safeParse(value);
+
     expect(result.success).toBe(accepted);
+
     if (accepted) expect(result.success && result.data).toBe(value);
   });
 
   it('accepts a uuid with a non-RFC variant', () => {
     const schema: JsonSchema = { type: 'string', format: 'uuid' };
     const value = '123e4567-e89b-12d3-c456-426614174000';
+
     expect(jsonSchemaToZod(schema).safeParse(value).success).toBe(true);
     expect(jsonSchemaToZod(schema).safeParse('not-a-uuid').success).toBe(false);
   });
@@ -32,6 +35,7 @@ describe('format and integer acceptance without rewriting the input', () => {
   it('accepts an integer above 2^53, as Ajv does', () => {
     const schema: JsonSchema = { type: 'integer' };
     const value = 2 ** 53 + 2;
+
     expect(ajv.compile(schema)(value)).toBe(true);
     expect(jsonSchemaToZod(schema).safeParse(value).success).toBe(true);
     expect(jsonSchemaToZod(schema).safeParse(1.5).success).toBe(false);

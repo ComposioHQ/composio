@@ -22,6 +22,7 @@ describe('v4 JSON Schema rendering', () => {
   describe.each(['input', 'output'] as const)('with io %s', io => {
     it.each(everyCase)('renders $id', testCase => {
       const { schema } = testCase;
+
       if (testCase.constructionError) {
         expect(() => jsonSchemaToZod(schema as JsonSchema)).toThrow(
           {
@@ -33,7 +34,9 @@ describe('v4 JSON Schema rendering', () => {
         );
         return;
       }
+
       const converted = jsonSchemaToZod(schema as JsonSchema);
+
       expect(() => z4.toJSONSchema(converted, { io })).not.toThrow();
     });
   });
@@ -48,6 +51,7 @@ describe('native annotation cloning', () => {
       oneOf: [{ properties: { value: { maximum: 3 } } }, { properties: { value: { minimum: 8 } } }],
     };
     const converted = jsonSchemaToZod(source).meta({ title: 'Annotated' }).describe('Updated');
+
     expect(() => z4.toJSONSchema(converted)).not.toThrow();
     expect(converted.safeParse({ value: 5 }).success).toBe(false);
     expect(converted.safeParse({ value: 2 }).success).toBe(true);

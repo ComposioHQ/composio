@@ -41,6 +41,7 @@ describe('file tuple positions', () => {
     const source = JSON.parse(
       '{"prefixItems":[true,false,{"properties":{"constructor":{"file_uploadable":true}}}]}'
     );
+
     expect(JSONSchemaPropertySchema.parse(source)).toEqual(source);
     expect(JSONSchemaPropertySchema.safeParse({ prefixItems: ['not a schema'] }).success).toBe(
       false
@@ -54,6 +55,7 @@ describe('file tuple positions', () => {
   ])('ignores prefixItems under profile %s', async $schema => {
     const source: JSONSchemaProperty = { $schema, prefixItems: [upload] };
     const leaf = vi.fn(async value => value);
+
     expect(schemaHasFileUploadable(source)).toBe(false);
     expect(transformProperties({ value: source }).value).toEqual(source);
     expect(await walkFileUploadableLeaves(['unchanged'], source, leaf)).toEqual(['unchanged']);
@@ -65,6 +67,7 @@ describe('file tuple positions', () => {
     const nested = tuple({ prefixItems: [upload] });
     const source: JSONSchemaProperty = { type: 'object', properties: { value: nested } };
     const leaf = vi.fn(async value => value);
+
     expect(schemaHasFileUploadable(source)).toBe(false);
     expect(transformProperties(source.properties!, '7').value).toEqual(nested);
     expect(await walkFileUploadableLeaves({ value: ['unchanged'] }, source, leaf)).toEqual({
@@ -84,6 +87,7 @@ describe('file tuple positions', () => {
     });
     const before = structuredClone(source);
     const transformed = transformProperties({ value: source }).value;
+
     expect(transformed).toMatchObject({
       properties: {
         nested: {
@@ -126,6 +130,7 @@ describe('file tuple positions', () => {
     const schema = tuple({ prefixItems: [true, upload, false] });
     const input = ['plain', 'file.txt', false, 'tail.txt', ''];
     const leaf = vi.fn(async value => ({ staged: value }));
+
     expect(await walkFileUploadableLeaves(input, schema, leaf)).toEqual([
       'plain',
       { staged: 'file.txt' },
@@ -142,6 +147,7 @@ describe('file tuple positions', () => {
   it.each([true, false])('preserves values under boolean trailing items %s', async items => {
     const schema = tuple({ type: 'array', prefixItems: [upload], items });
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(await walkFileUploadableLeaves(['first', 'tail'], schema, leaf)).toEqual([
       'staged:first',
       'tail',
@@ -152,6 +158,7 @@ describe('file tuple positions', () => {
 
   it('applies uniform items only after the prefix, including an empty prefix', async () => {
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(
       await walkFileUploadableLeaves(
         ['plain', 'tail', 'tail2'],
@@ -168,6 +175,7 @@ describe('file tuple positions', () => {
   it('keeps legacy tuple positions and ignores their inactive prefix annotations', async () => {
     const schema: JSONSchemaProperty = { items: [true, upload], prefixItems: [upload] };
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(await walkFileUploadableLeaves(['plain', 'file', 'tail'], schema, leaf)).toEqual([
       'plain',
       'staged:file',
@@ -190,6 +198,7 @@ describe('file tuple positions', () => {
     });
     const input = { value: [JSON.parse('{"__proto__":"file.txt","other":"plain"}')] };
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(await walkFileUploadableLeaves(input, schema, leaf)).toEqual({
       value: [JSON.parse('{"__proto__":"staged:file.txt","other":"plain"}')],
     });
@@ -202,6 +211,7 @@ describe('file tuple positions', () => {
   it('recognizes typeless modern file arrays used as empty optional values', async () => {
     const schema = tuple({ anyOf: [{ prefixItems: [upload] }, { type: 'null' }] });
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(await walkFileUploadableLeaves('', schema, leaf)).toBe('staged:');
     expect(await walkFileUploadableLeaves('', tuple({ prefixItems: [upload] }), leaf)).toBe(
       'staged:'
@@ -216,6 +226,7 @@ describe('file tuple positions', () => {
       );
       const before = structuredClone(source);
       const modified = await new Modifier({} as ComposioClient).modifyToolSchema(source);
+
       expect(modified.inputParameters?.properties?.value).toMatchObject({
         prefixItems: [{ format: 'path' }],
       });
@@ -231,11 +242,13 @@ describe('file tuple positions', () => {
       })
     );
     const modifier = new FileToolModifier({} as ComposioClient);
+
     vi.mocked(getFileDataAfterUploadingToS3).mockClear();
     const result = await modifier.fileUploadModifier(source, {
       toolSlug: source.slug,
       params: { arguments: { value: ['plain', 'file.txt', 'plain2', 'tail.txt'] } },
     });
+
     expect(result.arguments).toEqual({
       value: ['plain', { staged: 'file.txt' }, 'plain2', { staged: 'tail.txt' }],
     });
@@ -252,6 +265,7 @@ describe('file tuple positions', () => {
       additionalItems: { ...upload, file_downloadable: true },
     };
     const before = structuredClone(schema);
+
     expect(JSONSchemaPropertySchema.parse(schema)).toEqual(schema);
     expect(schemaHasFileUploadable(schema)).toBe(true);
     expect(schemaHasFileDownloadable(schema)).toBe(true);
@@ -260,6 +274,7 @@ describe('file tuple positions', () => {
     const source = tool({ type: 'object', properties: { value: schema } });
     const modifier = new FileToolModifier({} as ComposioClient);
     const declaration = await modifier.modifyToolSchema(source);
+
     expect(declaration.inputParameters?.properties?.value).toMatchObject({
       items: [true],
       additionalItems: { format: 'path' },
@@ -269,6 +284,7 @@ describe('file tuple positions', () => {
       toolSlug: source.slug,
       params: { arguments: { value: ['plain', 'tail.txt', 'more.txt'] } },
     });
+
     expect(result.arguments).toEqual({
       value: ['plain', { staged: 'tail.txt' }, { staged: 'more.txt' }],
     });
@@ -287,6 +303,7 @@ describe('file tuple positions', () => {
     ]) {
       const before = structuredClone(schema);
       const leaf = vi.fn(async value => `staged:${value}`);
+
       expect(schemaHasFileUploadable(schema)).toBe(false);
       expect(transformProperties({ value: schema }).value).toEqual(schema);
       expect(await walkFileUploadableLeaves(['plain', 'tail'], schema, leaf)).toEqual([
@@ -302,6 +319,7 @@ describe('file tuple positions', () => {
     for (const additionalItems of [true, false]) {
       const schema: JSONSchemaProperty = { items: [upload], additionalItems };
       const leaf = vi.fn(async value => `staged:${value}`);
+
       expect(await walkFileUploadableLeaves(['file', ''], schema, leaf)).toEqual([
         'staged:file',
         '',
@@ -310,6 +328,7 @@ describe('file tuple positions', () => {
       expect(transformProperties({ value: schema }).value).toMatchObject({ additionalItems });
       expect(schemaHasFileUploadable({ items: [true], additionalItems })).toBe(false);
     }
+
     expect(JSONSchemaPropertySchema.safeParse({ additionalItems: 'invalid schema' }).success).toBe(
       false
     );
@@ -323,6 +342,7 @@ describe('file tuple positions', () => {
       },
     };
     const leaf = vi.fn(async value => `staged:${value}`);
+
     expect(schemaHasFileUploadable(schema)).toBe(true);
     expect(await walkFileUploadableLeaves({ value: ['plain', 'tail'] }, schema, leaf)).toEqual({
       value: ['plain', 'staged:tail'],

@@ -25,6 +25,7 @@ export const makeSessionInfo = (
 ): SessionRetrieveInfoResponse => {
   const orgId = params.orgId ?? 'org_default';
   const projectId = params.projectId ?? 'project_id_default';
+
   return {
     project: {
       auto_id: 1,

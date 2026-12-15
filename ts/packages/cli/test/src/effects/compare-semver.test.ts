@@ -8,6 +8,7 @@ describe('compare-semver.ts', () => {
       it.effect('should return -1 when first version is older', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0', '2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -15,6 +16,7 @@ describe('compare-semver.ts', () => {
       it.effect('should return 1 when first version is newer', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('2.0.0', '1.0.0');
+
           expect(result).toBe(1);
         })
       );
@@ -22,6 +24,7 @@ describe('compare-semver.ts', () => {
       it.effect('should return 0 when versions are equal', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0', '1.0.0');
+
           expect(result).toBe(0);
         })
       );
@@ -31,6 +34,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle v prefix on first version', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('v1.0.0', '2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -38,6 +42,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle v prefix on second version', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0', 'v2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -45,6 +50,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle v prefix on both versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('v1.0.0', 'v2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -52,6 +58,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle mixed v prefix scenarios', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('v2.0.0', '1.0.0');
+
           expect(result).toBe(1);
         })
       );
@@ -59,6 +66,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle equal versions with and without v prefix', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('v1.0.0', '1.0.0');
+
           expect(result).toBe(0);
         })
       );
@@ -68,6 +76,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle cli@ prefix on first version', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('cli@1.0.0', '2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -75,6 +84,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle cli@ prefix on second version', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0', 'cli@2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -82,6 +92,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle cli@ prefix on both versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('cli@1.0.0', 'cli@2.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -89,6 +100,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle mixed cli@ prefix scenarios', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('cli@2.0.0', '1.0.0');
+
           expect(result).toBe(1);
         })
       );
@@ -96,6 +108,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle equal versions with and without cli@ prefix', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('cli@1.0.0', '1.0.0');
+
           expect(result).toBe(0);
         })
       );
@@ -105,6 +118,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare major versions correctly', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('2.0.0', '1.9.9');
+
           expect(result).toBe(1);
         })
       );
@@ -112,6 +126,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare minor versions correctly', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.2.0', '1.1.9');
+
           expect(result).toBe(1);
         })
       );
@@ -119,6 +134,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare patch versions correctly', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.2', '1.0.1');
+
           expect(result).toBe(1);
         })
       );
@@ -128,6 +144,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle alpha versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0-alpha.1', '1.0.0-alpha.2');
+
           expect(result).toBe(-1);
         })
       );
@@ -135,6 +152,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle beta versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0-beta.2', '1.0.0-beta.1');
+
           expect(result).toBe(1);
         })
       );
@@ -142,6 +160,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle rc versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0-rc.1', '1.0.0-rc.1');
+
           expect(result).toBe(0);
         })
       );
@@ -149,6 +168,7 @@ describe('compare-semver.ts', () => {
       it.effect('should prioritize release over pre-release', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0', '1.0.0-alpha.1');
+
           expect(result).toBe(1);
         })
       );
@@ -156,6 +176,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare pre-release identifiers', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0-alpha', '1.0.0-beta');
+
           expect(result).toBe(-1);
         })
       );
@@ -165,6 +186,7 @@ describe('compare-semver.ts', () => {
       it.effect('should ignore build metadata in comparison', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0+build.1', '1.0.0+build.2');
+
           expect(result).toBe(0);
         })
       );
@@ -172,6 +194,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare versions with build metadata correctly', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.1+build.1', '1.0.0+build.2');
+
           expect(result).toBe(1);
         })
       );
@@ -179,6 +202,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle pre-release with build metadata', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.0.0-alpha.1+build.1', '1.0.0-alpha.2+build.2');
+
           expect(result).toBe(-1);
         })
       );
@@ -188,6 +212,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle multi-digit versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('10.15.20', '9.99.99');
+
           expect(result).toBe(1);
         })
       );
@@ -195,6 +220,7 @@ describe('compare-semver.ts', () => {
       it.effect('should accept zero-padded components', () =>
         Effect.gen(function* () {
           const result = yield* Effect.flip(semverComparator('1.01.0', '1.1.0'));
+
           expect(result).toBeInstanceOf(CompareSemverError);
           expect((result as CompareSemverError).message).toContain('Failed to compare versions');
         })
@@ -206,6 +232,7 @@ describe('compare-semver.ts', () => {
             '1.0.0-alpha.very.long.identifier',
             '1.0.0-alpha.very.long.identifier.2'
           );
+
           expect(result).toBe(-1);
         })
       );
@@ -215,6 +242,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle identical versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.2.3', '1.2.3');
+
           expect(result).toBe(0);
         })
       );
@@ -223,6 +251,7 @@ describe('compare-semver.ts', () => {
         Effect.gen(function* () {
           // The semver library considers leading zeros as invalid
           const result = yield* Effect.flip(semverComparator('01.02.03', '1.2.3'));
+
           expect(result).toBeInstanceOf(CompareSemverError);
           expect(result.message).toContain('Failed to compare versions: 01.02.03 vs 1.2.3');
           expect(result.cause.message).toContain('Invalid Version: 01.02.03');
@@ -232,6 +261,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle minimal versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('0.0.1', '0.0.0');
+
           expect(result).toBe(1);
         })
       );
@@ -239,6 +269,7 @@ describe('compare-semver.ts', () => {
       it.effect('should handle large version numbers', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('999.999.999', '1000.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -248,6 +279,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare Node.js-style versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('v18.16.0', 'v20.0.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -255,6 +287,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare npm package versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('3.2.1', '3.10.0');
+
           expect(result).toBe(-1);
         })
       );
@@ -262,6 +295,7 @@ describe('compare-semver.ts', () => {
       it.effect('should compare development versions', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('2.0.0-dev.20240101', '2.0.0-dev.20240102');
+
           expect(result).toBe(-1);
         })
       );
@@ -275,7 +309,6 @@ describe('compare-semver.ts', () => {
             ['2.0.0', '3.0.0'],
             ['1.0.0', '3.0.0'],
           ] as const;
-
           // Since we can't actually use the Effect in Array.sort, verify each
           // pairwise result carries the polarity an ascending sort relies on
           const results = yield* Effect.forEach(pairs, ([left, right]) =>
@@ -291,6 +324,7 @@ describe('compare-semver.ts', () => {
       it.effect('should be reflexive (a == a)', () =>
         Effect.gen(function* () {
           const result = yield* semverComparator('1.5.0', '1.5.0');
+
           expect(result).toBe(0);
         })
       );
@@ -326,6 +360,7 @@ describe('compare-semver.ts', () => {
       it.effect('should reject empty strings', () =>
         Effect.gen(function* () {
           const result = yield* Effect.flip(semverComparator('', '1.0.0'));
+
           expect(result).toBeInstanceOf(CompareSemverError);
           expect(result.message).toContain('Failed to compare versions');
           expect(result.cause.message).toContain('Invalid Version');
@@ -335,6 +370,7 @@ describe('compare-semver.ts', () => {
       it.effect('should reject invalid version formats', () =>
         Effect.gen(function* () {
           const result = yield* Effect.flip(semverComparator('not.a.version', '1.0.0'));
+
           expect(result).toBeInstanceOf(CompareSemverError);
           expect(result.message).toContain('Failed to compare versions: not.a.version vs 1.0.0');
           expect(result.cause.message).toContain('Invalid Version: not.a.version');
@@ -344,6 +380,7 @@ describe('compare-semver.ts', () => {
       it.effect('should reject null-like strings', () =>
         Effect.gen(function* () {
           const result = yield* Effect.flip(semverComparator('null', 'undefined'));
+
           expect(result).toBeInstanceOf(CompareSemverError);
           expect(result.message).toContain('Failed to compare versions: null vs undefined');
           expect(result.cause.message).toContain('Invalid Version: null');

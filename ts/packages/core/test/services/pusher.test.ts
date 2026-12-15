@@ -44,6 +44,7 @@ const {
     clients: createdClients,
     createClient: () => {
       const client = new FakeClient();
+
       createdClients.push(client);
       testHooks.onClientCreated();
       return client;
@@ -97,6 +98,7 @@ const deferred = <T>() => {
     resolve = res;
     reject = rej;
   });
+
   return { promise, resolve, reject };
 };
 
@@ -156,6 +158,7 @@ describe('PusherService subscription errors', () => {
     await flushMacrotask();
 
     const payload = { type: 'AuthError', error: 'Auth error: 401', status: 401 };
+
     clients[0].channel.emit('pusher:subscription_error', payload);
 
     expect(onSubscriptionError).toHaveBeenCalledWith(payload);
@@ -208,8 +211,10 @@ describe('PusherService subscription errors', () => {
     // String() throws on an object without a prototype; the failure log runs as a rejection
     // handler, so a throw there would escape as an unhandled rejection.
     const unhandledRejection = vi.fn();
+
     process.on('unhandledRejection', unhandledRejection);
     const unprintable = Object.create(null);
+
     unprintable.self = unprintable;
     const service = createService();
 
@@ -234,6 +239,7 @@ describe('PusherService subscription errors', () => {
 describe('PusherService trigger callback errors', () => {
   it('contains synchronous throws and async rejections from the trigger callback', async () => {
     const unhandledRejection = vi.fn();
+
     process.on('unhandledRejection', unhandledRejection);
     const service = createService();
 
@@ -275,6 +281,7 @@ describe('PusherService chunked triggers', () => {
   it('reassembles out-of-order chunks and counts duplicates once', async () => {
     const service = createService();
     const handler = vi.fn();
+
     await service.subscribe(handler);
 
     emitChunk('event', 2, '2}', true);
@@ -290,6 +297,7 @@ describe('PusherService chunked triggers', () => {
   it('keeps at most 100 incomplete events and evicts the least recently used', async () => {
     const service = createService();
     const handler = vi.fn();
+
     await service.subscribe(handler);
 
     Array.from({ length: 100 }, (_, index) => emitChunk(String(index), 0, '{"id":'));
@@ -305,6 +313,7 @@ describe('PusherService chunked triggers', () => {
   it('ignores an out-of-range chunk without discarding the rest of the event', async () => {
     const service = createService();
     const handler = vi.fn();
+
     await service.subscribe(handler);
 
     emitChunk('event', 0, '{"id":');
@@ -318,6 +327,7 @@ describe('PusherService chunked triggers', () => {
   it('clears expired chunks while idle and stops the sweep on unsubscribe', async () => {
     const service = createService();
     const handler = vi.fn();
+
     await service.subscribe(handler);
 
     emitChunk('expired', 0, '{"id":');
@@ -341,11 +351,13 @@ describe('PusherService connection lifecycle', () => {
   it('disconnects the client and removes its handlers on unsubscribe', async () => {
     const service = createService();
     const handler = vi.fn();
+
     await service.subscribe(handler);
 
     await service.unsubscribe();
 
     const [client] = clients;
+
     expect(client.unsubscribe).toHaveBeenCalledWith('private-project-id_triggers');
     expect(client.channel.unbind_all).toHaveBeenCalledTimes(1);
     expect(client.disconnect).toHaveBeenCalledTimes(1);
@@ -365,12 +377,13 @@ describe('PusherService connection lifecycle', () => {
 
   it('shares one client between concurrent subscribe calls', async () => {
     const credentialsResponse = deferred<typeof credentials>();
+
     mockGetCredentials.mockReturnValueOnce(credentialsResponse.promise);
     const service = createService();
     const first = vi.fn();
     const second = vi.fn();
-
     const subscriptions = Promise.all([service.subscribe(first), service.subscribe(second)]);
+
     credentialsResponse.resolve(credentials);
     await subscriptions;
 
@@ -386,10 +399,11 @@ describe('PusherService connection lifecycle', () => {
 
   it('cancels a subscribe that is still waiting for credentials', async () => {
     const credentialsResponse = deferred<typeof credentials>();
+
     mockGetCredentials.mockReturnValueOnce(credentialsResponse.promise);
     const service = createService();
-
     const subscription = service.subscribe(vi.fn());
+
     await service.unsubscribe();
     credentialsResponse.resolve(credentials);
 
@@ -399,10 +413,11 @@ describe('PusherService connection lifecycle', () => {
 
   it('does not report a credentials failure for a subscribe cancelled by unsubscribe', async () => {
     const credentialsResponse = deferred<typeof credentials>();
+
     mockGetCredentials.mockReturnValueOnce(credentialsResponse.promise);
     const service = createService();
-
     const subscription = service.subscribe(vi.fn());
+
     await service.unsubscribe();
     credentialsResponse.reject(new Error('network down'));
 
@@ -417,25 +432,27 @@ describe('PusherService connection lifecycle', () => {
     const created = new Promise<void>(resolve => {
       hooks.onClientCreated = resolve;
     });
-
     const subscription = service.subscribe(handler);
+
     await created;
     await service.unsubscribe();
     await subscription;
 
     const [client] = clients;
+
     expect(client.disconnect).toHaveBeenCalledTimes(1);
     expect(client.channel.bind).not.toHaveBeenCalled();
   });
 
   it('keeps the later subscribe when unsubscribe interleaves with pending setup', async () => {
     const staleCredentials = deferred<typeof credentials>();
+
     mockGetCredentials.mockReturnValueOnce(staleCredentials.promise);
     const service = createService();
     const staleHandler = vi.fn();
     const liveHandler = vi.fn();
-
     const stale = service.subscribe(staleHandler);
+
     await service.unsubscribe();
     await service.subscribe(liveHandler);
     staleCredentials.resolve(credentials);
@@ -461,6 +478,7 @@ describe('PusherService connection lifecycle', () => {
 
     expect(clients).toHaveLength(2);
     const [oldClient, newClient] = clients;
+
     // A late event or auth reply on the old client reaches nothing.
     oldClient.channel.emit('trigger_to_client', triggerEvent);
     oldClient.channel.emit('pusher:subscription_error', { error: 401 });
@@ -480,6 +498,7 @@ describe('PusherService connection lifecycle', () => {
     }
 
     expect(clients).toHaveLength(5);
+
     for (const client of clients) {
       expect(client.channel.bind).toHaveBeenCalled();
       expect(client.channel.unbind_all).toHaveBeenCalledTimes(1);
@@ -503,11 +522,13 @@ describe('PusherService connection lifecycle', () => {
 
 describe('PusherService channel authorization credentials', () => {
   const baseURL = 'https://backend.composio.dev';
+
   const channelAuthHeaders = () => {
     const options = pusherConstructorOptions.at(-1)!;
     const channelAuthorization = options.channelAuthorization as {
       headers: Record<string, string>;
     };
+
     return channelAuthorization.headers;
   };
 

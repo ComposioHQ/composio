@@ -33,7 +33,9 @@ export const corpus: Corpus = JSON.parse(
 
 export const corpusTool = (name: string): Tool => {
   const entry = corpus.tools.find(candidate => candidate.name === name);
+
   if (entry === undefined) throw new Error(`No corpus entry named ${name}`);
+
   return entry.tool;
 };
 
@@ -61,6 +63,7 @@ export const noul = (probability: number): Answer => ({ type: 'noul', noul: prob
 export const choice = (question: TypesafeQuestion, key: string, confidence: number): Answer => {
   const keys = Object.keys(question.type === 'choice' ? question.criteria : {});
   const rest = keys.length > 1 ? (1 - confidence) / (keys.length - 1) : 0;
+
   return {
     type: 'choice',
     choice: key,
@@ -82,8 +85,10 @@ export type Responder = (
 export function mockClient(responder: Responder, model = 'jev-1.13') {
   const systemOne = vi.fn((request: TypesafeSystemOneRequest) => {
     const answers: Record<string, Answer> = {};
+
     for (const [questionId, question] of Object.entries(request.questions)) {
       const answered = responder(questionId, question, request);
+
       if (answered !== undefined) answers[questionId] = answered;
       else if (question.type === 'noul') {
         answers[questionId] = noul(questionId.startsWith('gate') ? 0.95 : 0.05);
@@ -91,11 +96,13 @@ export function mockClient(responder: Responder, model = 'jev-1.13') {
         answers[questionId] = choice(question, Object.keys(question.criteria).at(-1) ?? '', 0.9);
       }
     }
+
     const result = Promise.resolve({
       model,
       answers,
       usage: { input_tokens: 1, output_tokens: 1 },
     });
+
     return Object.assign(result, {
       withResponse: async () => ({
         data: await result,
@@ -104,14 +111,17 @@ export function mockClient(responder: Responder, model = 'jev-1.13') {
     });
   });
   const client: TypesafeClientLike = { systemOne };
+
   return { client, systemOne };
 }
 
 export const failingClient = (error: unknown) => {
   const systemOne = vi.fn(() => {
     const result = Promise.reject(error);
+
     result.catch(() => undefined);
     return Object.assign(result, { withResponse: () => result });
   });
+
   return { client: { systemOne } as TypesafeClientLike, systemOne };
 };

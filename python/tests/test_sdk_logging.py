@@ -9,6 +9,9 @@ all surface as :class:`ComposioDeprecationWarning`.
 import asyncio
 import io
 import logging
+import os
+import subprocess
+import sys
 import typing as t
 import warnings
 
@@ -16,7 +19,12 @@ import httpx
 import pytest
 from composio_client import ProjectAuth
 
-from composio import Composio, ComposioDeprecationWarning, exceptions
+from composio import (
+    AsyncComposio,
+    Composio,
+    ComposioDeprecationWarning,
+    exceptions,
+)
 from composio.client import (
     CLIENT_LOGGER_NAME,
     _ClientLogForwarder,
@@ -24,7 +32,7 @@ from composio.client import (
 )
 from composio.client._async import AsyncHttpClient
 from composio.core.models.base import allow_tracking
-from composio.utils.logging import LogLevel
+from composio.utils.logging import LogLevel, _VerbosityWrapper, setup
 
 _LIST_BODY: dict[str, t.Any] = {
     "items": [],
@@ -300,7 +308,6 @@ class TestLoggingLevel:
 
         assert logger.level == logging.WARNING
         assert logging.getLogger(CLIENT_LOGGER_NAME).level == logging.WARNING
-        assert composio._logging_level == "WARNING"
 
         composio.logger.info("sdk info dropped")
         logging.getLogger(CLIENT_LOGGER_NAME).info("client info dropped")
@@ -325,6 +332,135 @@ class TestLoggingLevel:
         text = output.getvalue()
         assert "sdk debug kept" in text
         assert "client debug kept" in text
+
+    @pytest.mark.parametrize("sdk", [Composio, AsyncComposio])
+    @pytest.mark.parametrize("level", [5, 15, 25, 55])
+    def test_logger_with_unnamed_numeric_level_is_accepted(
+        self, custom_logger, sdk, level
+    ):
+        logger, output = custom_logger
+        logger.setLevel(level)
+
+        composio = sdk(api_key="test-key", logger=logger)
+
+        assert composio.logger.level == level
+        composio.logger.error("sdk error")
+        assert ("sdk error" in output.getvalue()) is (level <= logging.ERROR)
+
+    def test_level_follows_later_changes(self):
+        composio = Composio(api_key="test-key")
+        original = composio.logger.level
+        try:
+            setup(LogLevel.ERROR)
+            assert composio.logger.level == logging.ERROR
+        finally:
+            logging.getLogger("composio").setLevel(original)
+
+
+_LONG_LINE = "line " * 1000
+
+
+def _run_with_verbosity(value: t.Optional[str], code: str) -> str:
+    """Run ``code`` in a fresh process, as the SDK reads the variable on import."""
+    env = {k: v for k, v in os.environ.items() if k != "COMPOSIO_LOG_VERBOSITY"}
+    if value is not None:
+        env["COMPOSIO_LOG_VERBOSITY"] = value
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+_LOG_ONE_LINE = """
+import logging, sys
+from composio import Composio
+
+logger = logging.getLogger("custom")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.setLevel(logging.INFO)
+logger.propagate = False
+Composio(api_key="test-key", logger=logger).logger.info("line " * 1000)
+"""
+
+_LOG_FROM_CLONES_AFTER_ENVIRONMENT_CHANGE = """
+import asyncio, logging, os, sys
+from composio import AsyncComposio, Composio
+from composio.core.models._async_resources.subscription import AsyncTriggerSubscription
+
+os.environ["COMPOSIO_LOG_VERBOSITY"] = "1"
+logger = logging.getLogger("composio")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.propagate = False
+
+async def main():
+    client = Composio(api_key="test-key").client
+    async_client = AsyncComposio(api_key="test-key").client
+    for source in (
+        client,
+        client.with_options(timeout=1),
+        client.without_retries,
+        async_client,
+        async_client.with_options(timeout=1),
+        async_client.without_retries,
+        AsyncTriggerSubscription(async_client, None),
+    ):
+        source.logger.info("line " * 1000)
+
+asyncio.run(main())
+"""
+
+
+class TestVerbosity:
+    @pytest.mark.parametrize(
+        ("value", "limit"),
+        [
+            (None, 256),
+            ("", 256),
+            ("abc", 256),
+            ("-1", 256),
+            ("2", 1024),
+            ("7", None),
+        ],
+    )
+    def test_environment_value_sets_line_limit(self, value, limit):
+        expected = _LONG_LINE if limit is None else _LONG_LINE[:limit] + "..."
+        assert _run_with_verbosity(value, _LOG_ONE_LINE) == expected + "\n"
+
+    def test_clones_keep_the_limit_when_the_environment_changes(self):
+        output = _run_with_verbosity("2", _LOG_FROM_CLONES_AFTER_ENVIRONMENT_CHANGE)
+
+        assert output.splitlines() == [_LONG_LINE[:1024] + "..."] * 7
+
+    def test_explicit_value_overrides_environment(self):
+        output = _run_with_verbosity(
+            "2",
+            """
+import logging, sys
+from composio.utils.logging import _VerbosityWrapper
+
+logger = logging.getLogger("custom")
+logger.addHandler(logging.StreamHandler(sys.stdout))
+logger.setLevel(logging.INFO)
+logger.propagate = False
+for verbosity_level in (-1, 0, 1, 4):
+    _VerbosityWrapper(logger, verbosity_level=verbosity_level).info("line " * 1000)
+""",
+        )
+
+        assert output.splitlines() == [
+            _LONG_LINE[:256] + "...",
+            _LONG_LINE[:256] + "...",
+            _LONG_LINE[:512] + "...",
+            _LONG_LINE,
+        ]
+
+    def test_line_at_the_limit_is_not_marked_as_truncated(self, custom_logger):
+        logger, output = custom_logger
+
+        _VerbosityWrapper(logger, verbosity_level=0).info(_LONG_LINE[:256])
+
+        assert output.getvalue() == _LONG_LINE[:256] + "\n"
 
 
 class TestDeprecationWarnings:

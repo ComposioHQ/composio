@@ -33,9 +33,11 @@ async function localToolsAliases(): Promise<void> {
   const asCustom: CustomTool = asLocal;
   const backToLocal: ExperimentalLocalTool = asCustom satisfies ExperimentalCustomTool;
   const toolkit: LocalToolkit = localToolkit satisfies CustomToolkit;
+
   void backToLocal;
 
   const params: CreateLocalToolParams<z.ZodTypeAny> = legacyParams;
+
   void params;
 
   const session = await composio.create('u', {
@@ -45,6 +47,7 @@ async function localToolsAliases(): Promise<void> {
   const legacyTools: RegisteredCustomTool[] = session.localTools({ toolkit: 'DEV_TOOLS' });
   const toolkits: RegisteredLocalToolkit[] = session.customToolkits();
   const legacyToolkits: RegisteredCustomToolkit[] = session.localToolkits();
+
   void [tools, legacyTools, toolkits, legacyToolkits];
 
   await composio.sessions.use('session_123', { localTools: [asLocal], localToolkits: [toolkit] });
@@ -54,4 +57,5 @@ async function localToolsAliases(): Promise<void> {
     mcp: true,
   });
 }
+
 void localToolsAliases;

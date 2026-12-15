@@ -35,6 +35,7 @@ export const listTools = action({
         ...(args.cursor !== undefined && { cursor: args.cursor }),
       })
     );
+
     return {
       items: page.items.map(tool => ({
         slug: tool.slug,
@@ -60,6 +61,7 @@ export const getTool = action({
         args.version === undefined ? {} : { version: args.version }
       )
     );
+
     return {
       slug: tool.slug,
       name: tool.name,
@@ -97,6 +99,7 @@ export const executeTool = action({
   returns: toolOutput,
   handler: async (ctx, args) => {
     const client = createComposioClient(args);
+
     if (args.connectedAccountId !== undefined) {
       if (args.userId === undefined) {
         throw new ConvexError({
@@ -104,8 +107,10 @@ export const executeTool = action({
           message: 'connectedAccountId requires the userId that owns it',
         });
       }
+
       await assertOwnedAccount(ctx, client, args.userId, args.connectedAccountId);
     }
+
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
     const result = await composioCall('tools.execute', () =>
       client.tools.execute(
@@ -123,6 +128,7 @@ export const executeTool = action({
       )
     );
     const data = capJson(result.data, clampChars(args.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS));
+
     return {
       successful: result.successful,
       error: result.error,

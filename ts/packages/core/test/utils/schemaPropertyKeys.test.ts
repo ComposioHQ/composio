@@ -10,9 +10,12 @@ const policy: KeySanitizationPolicy = {
   isValidKey: key => /^[a-z_][a-z_0-9]*$/.test(key),
   aliasKey: (key, taken) => {
     const base = `renamed_${key.replace(/[^a-z0-9]/g, '')}`;
+
     let alias = base;
     let suffix = 0;
+
     while (taken.has(alias)) alias = `${base}_${++suffix}`;
+
     return alias;
   },
 };
@@ -29,6 +32,7 @@ describe('schema property aliases and delivered arguments', () => {
     };
     const before = structuredClone(source);
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.required).toEqual(['renamed_top_1', 'renamed_top']);
     expect(schema.default).toEqual({ $top: 3 });
     expect(restoreOriginalKeys({ renamed_top_1: 3, renamed_top: 4 }, mapping)).toEqual({
@@ -48,6 +52,7 @@ describe('schema property aliases and delivered arguments', () => {
         },
         policy
       );
+
       expect(restoreOriginalKeys({ renamed_top: 1, renamed_skip: 2 }, mapping)).toEqual({
         $top: 1,
         $skip: 2,
@@ -59,6 +64,7 @@ describe('schema property aliases and delivered arguments', () => {
     'keeps %s branch renames at the same value level',
     keyword => {
       const { mapping } = sanitizeSchemaPropertyKeys({ [keyword]: object('$top') }, policy);
+
       expect(restoreOriginalKeys({ renamed_top: 1 }, mapping)).toEqual({ $top: 1 });
     }
   );
@@ -73,6 +79,7 @@ describe('schema property aliases and delivered arguments', () => {
       },
       policy
     );
+
     expect(
       restoreOriginalKeys(
         { child: { renamed_top: 1, renamed_skip: 2 }, rows: [{ renamed_top: 3, renamed_skip: 4 }] },
@@ -95,6 +102,7 @@ describe('schema property aliases and delivered arguments', () => {
       },
       policy
     );
+
     expect(
       restoreOriginalKeys(
         [
@@ -111,6 +119,7 @@ describe('schema property aliases and delivered arguments', () => {
   it('uses positional aliases without changing an untyped tail', () => {
     const { mapping } = sanitizeSchemaPropertyKeys({ items: [object('$top'), true] }, policy);
     const tail = { untouched: 3 };
+
     expect(restoreOriginalKeys([{ renamed_top: 1 }, 2, tail], mapping)).toEqual([
       { $top: 1 },
       2,
@@ -126,6 +135,7 @@ describe('schema property aliases and delivered arguments', () => {
       policy
     );
     const value = [{ valid: 1 }];
+
     expect(mappingHasRenames(mapping)).toBe(false);
     expect(restoreOriginalKeys(value, mapping)).toBe(value);
   });
@@ -138,6 +148,7 @@ describe('schema property aliases and delivered arguments', () => {
       },
       policy
     );
+
     expect(restoreOriginalKeys([{ renamed_top: 1 }, { renamed_skip: 2 }], mapping)).toEqual([
       { $top: 1 },
       { $skip: 2 },
@@ -151,6 +162,7 @@ describe('schema property aliases and delivered arguments', () => {
       { items: [object('$top')], prefixItems: [true] },
       policy
     );
+
     expect(restoreOriginalKeys([{ renamed_top: 1 }], combined.mapping)).toEqual([{ $top: 1 }]);
   });
 
@@ -214,6 +226,7 @@ describe('schema property aliases and delivered arguments', () => {
       { ...object('$top'), propertyNames: true },
       policy
     );
+
     expect(restoreOriginalKeys({ renamed_top: 1 }, mapping)).toEqual({ $top: 1 });
   });
 
@@ -222,6 +235,7 @@ describe('schema property aliases and delivered arguments', () => {
       '{"properties":{"__proto__":{"type":"string"},"constructor":{"type":"string"}}}'
     );
     const { mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(
       restoreOriginalKeys(JSON.parse('{"__proto__":"data","constructor":"value"}'), mapping)
     ).toEqual(JSON.parse('{"__proto__":"data","constructor":"value"}'));
@@ -237,6 +251,7 @@ describe('schema property aliases and delivered arguments', () => {
     { $schema: modern, prefixItems: [true], items: object('$top'), const: [{}, { $top: 1 }] },
   ])('rejects literal assertions whose original object keys would change', schema => {
     const before = structuredClone(schema);
+
     expect(() => sanitizeSchemaPropertyKeys(schema, policy)).toThrow('object-valued const or enum');
     expect(schema).toEqual(before);
   });
@@ -249,6 +264,7 @@ describe('schema property aliases and delivered arguments', () => {
       enum: [[false, { $top: 2 }]],
     };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.const).toEqual(source.const);
     expect(schema.enum).toEqual(source.enum);
     expect(restoreOriginalKeys([{ renamed_top: 1 }, { renamed_top: 2 }], mapping)).toEqual([
@@ -259,6 +275,7 @@ describe('schema property aliases and delivered arguments', () => {
       { properties: { $top: { const: 1, enum: [1, 2] } } },
       policy
     );
+
     expect(primitive.schema.properties).toEqual({ renamed_top: { const: 1, enum: [1, 2] } });
     expect(restoreOriginalKeys({ renamed_top: 1 }, primitive.mapping)).toEqual({ $top: 1 });
   });
@@ -290,9 +307,11 @@ describe('schema property aliases and delivered arguments', () => {
       dependentSchemas: { other: object('safe') },
     };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema).toEqual(source);
     expect(mappingHasRenames(mapping)).toBe(false);
     const legacy = { ...object('$top'), dependentRequired: { $top: ['$other'] } };
+
     expect(sanitizeSchemaPropertyKeys(legacy, policy).schema.dependentRequired).toEqual(
       legacy.dependentRequired
     );
@@ -311,6 +330,7 @@ describe('schema property aliases and delivered arguments', () => {
   ])('rejects authored assertion names that collide with a generated wire alias', constraints => {
     const source = { ...object('$top'), additionalProperties: false, ...constraints };
     const before = structuredClone(source);
+
     expect(() => sanitizeSchemaPropertyKeys(source, policy)).toThrow(
       /Cannot alias.*(?:dependency|undeclared required)/
     );
@@ -324,6 +344,7 @@ describe('schema property aliases and delivered arguments', () => {
       dependentSchemas: { renamed_top: false },
     };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.required).toEqual(['renamed_top']);
     expect(schema.dependentSchemas).toEqual(source.dependentSchemas);
     expect(restoreOriginalKeys({ renamed_top: 1 }, mapping)).toEqual({ $top: 1 });
@@ -334,16 +355,21 @@ describe('schema property aliases and delivered arguments', () => {
     keyword => {
       for (const $schema of [modern, `${modern}#`]) {
         const source = { $schema, [keyword]: object('$top') };
+
         expect(() => sanitizeSchemaPropertyKeys(source, policy)).toThrow(
           `Cannot restore aliases inside ${keyword}`
         );
         expect(source[keyword]).toEqual(object('$top'));
         const unchanged = { $schema, [keyword]: object('safe') };
+
         expect(sanitizeSchemaPropertyKeys(unchanged, policy).schema).toEqual(unchanged);
         const boolean = { $schema, [keyword]: false };
+
         expect(sanitizeSchemaPropertyKeys(boolean, policy).schema).toEqual(boolean);
       }
+
       const inactive = { ...object('$top'), [keyword]: object('$nested') };
+
       expect(sanitizeSchemaPropertyKeys(inactive, policy).schema[keyword]).toEqual(
         object('$nested')
       );
@@ -356,6 +382,7 @@ describe('schema property aliases and delivered arguments', () => {
   ])('rejects duplicate restored argument names before losing a value', value => {
     const { mapping } = sanitizeSchemaPropertyKeys(object('$top'), policy);
     const before = structuredClone(value);
+
     expect(() => restoreOriginalKeys(value, mapping)).toThrow('colliding argument keys');
     expect(value).toEqual(before);
   });
@@ -365,6 +392,7 @@ describe('schema property aliases and delivered arguments', () => {
       { properties: { child: object('$top'), rows: { items: [object('$top')] } } },
       policy
     );
+
     expect(() => restoreOriginalKeys({ child: { $top: 1, renamed_top: 2 } }, mapping)).toThrow(
       'colliding argument keys'
     );
@@ -386,6 +414,7 @@ describe('schema property aliases and delivered arguments', () => {
         { ...object('$top'), [keyword]: [{ propertyNames: true }] },
         policy
       );
+
       expect(restoreOriginalKeys({ renamed_top: 1 }, mapping)).toEqual({ $top: 1 });
     }
   );
@@ -418,6 +447,7 @@ describe('schema property aliases and delivered arguments', () => {
       patternProperties: { '^safe_': true },
     };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.patternProperties).toEqual(source.patternProperties);
     expect(restoreOriginalKeys({ renamed_top: 1, safe_value: 2 }, mapping)).toEqual({
       $top: 1,
@@ -428,6 +458,7 @@ describe('schema property aliases and delivered arguments', () => {
   it('restores legacy additionalItems aliases only after an unchanged tuple prefix', () => {
     const source = { items: [true, object('safe')], additionalItems: object('$top') };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.additionalItems).toEqual(object('renamed_top'));
     expect(
       restoreOriginalKeys([{ renamed_top: 1 }, { safe: 2 }, { renamed_top: 3 }], mapping)
@@ -441,6 +472,7 @@ describe('schema property aliases and delivered arguments', () => {
   it('restores modern items aliases only after an unchanged prefixItems tuple', () => {
     const source = { $schema: modern, prefixItems: [true, object('safe')], items: object('$top') };
     const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
     expect(schema.items).toEqual(object('renamed_top'));
     expect(
       restoreOriginalKeys([{ renamed_top: 1 }, { safe: 2 }, { renamed_top: 3 }], mapping)
@@ -450,9 +482,12 @@ describe('schema property aliases and delivered arguments', () => {
 
   it('bounds schema and argument depth before exhausting the stack', () => {
     let schema: Record<string, unknown> = object('$top');
+
     for (let index = 0; index < 514; index++) schema = { properties: { child: schema } };
+
     expect(() => sanitizeSchemaPropertyKeys(schema, policy)).toThrow('maximum supported depth');
     const { mapping } = sanitizeSchemaPropertyKeys(object('$top'), policy);
+
     expect(() => restoreOriginalKeys({}, mapping, 512)).toThrow('maximum supported depth');
   });
 });
@@ -465,6 +500,7 @@ it('keeps branch aliases when an outer object closes the same property namespace
     allOf: [{ properties: { $top: { type: 'integer' } }, additionalProperties: true }],
   };
   const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
   expect(schema.additionalProperties).toBe(false);
   expect(restoreOriginalKeys({ renamed_top: 3 }, mapping)).toEqual({ $top: 3 });
 });
@@ -478,6 +514,7 @@ it.each(['const', 'enum'])(
         additionalProperties: false,
         [keyword]: keyword === 'const' ? literal : [literal],
       };
+
       expect(() => sanitizeSchemaPropertyKeys(source, policy)).toThrow('literal keys');
     }
   }
@@ -491,6 +528,7 @@ it('rewrites inherited required names across a boolean allOf branch', () => {
   };
   const before = structuredClone(source);
   const { schema, mapping } = sanitizeSchemaPropertyKeys(source, policy);
+
   expect(schema.allOf).toEqual([true, { required: ['renamed_top'] }]);
   expect(restoreOriginalKeys({ renamed_top: 5 }, mapping)).toEqual({ $top: 5 });
   expect(source).toEqual(before);

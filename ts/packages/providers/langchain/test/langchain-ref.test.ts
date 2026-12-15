@@ -84,6 +84,7 @@ describe('LangchainProvider regression: $ref in JSON Schema', () => {
 
   it('retains the declaration and validates referenced arguments before execution', async () => {
     const wrapped = provider.wrapTool(refTool, executeToolFn);
+
     expect(convertToOpenAITool(wrapped).function.parameters).toMatchObject({
       properties: { message: { $ref: '#/$defs/Message' } },
     });

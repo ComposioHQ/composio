@@ -41,6 +41,7 @@ export const atomicWriteFileString = (params: {
       ? Option.map(yield* fs.stat(target).pipe(Effect.option), info => info.mode & 0o7777)
       : Option.none<number>();
     const targetMode = Option.fromUndefinedOr(params.mode).pipe(Option.orElse(() => preservedMode));
+
     const stage = (attempt: number): Effect.Effect<string, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const tmpPath = atomicTmpPath(target);
@@ -51,12 +52,15 @@ export const atomicWriteFileString = (params: {
 
         if (Result.isFailure(created)) {
           const isCollision = Predicate.isTagged(created.failure.reason, 'AlreadyExists');
+
           if (isCollision && attempt < MAX_ATOMIC_WRITE_ATTEMPTS) {
             return yield* stage(attempt + 1);
           }
+
           if (!isCollision) {
             yield* fs.remove(tmpPath, { force: true }).pipe(Effect.ignore);
           }
+
           return yield* Effect.fail(created.failure);
         }
 

@@ -54,6 +54,7 @@ const getJson = <S extends Schema.Top>(path: string, schema: S) =>
       HttpClientRequest.setHeader('accept', 'application/vnd.github+json'),
       source.token === undefined ? request => request : HttpClientRequest.bearerToken(source.token)
     );
+
     return yield* client
       .execute(request)
       .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)));

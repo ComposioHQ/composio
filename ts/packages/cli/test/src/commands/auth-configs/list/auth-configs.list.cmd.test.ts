@@ -143,6 +143,7 @@ describe('CLI: composio dev auth-configs list', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'auth-configs', 'list']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -206,6 +207,7 @@ describe('CLI: composio dev auth-configs list acts on the developer project', ()
   // Before the command named a project, the backend answered from its default developer project;
   // a directory without a usable project of its own still gets that one, named on stderr.
   const sessionRequests: Array<MockAccountRequest> = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -256,6 +258,7 @@ describe('CLI: composio dev auth-configs list acts on the developer project', ()
       () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_mine');
           const terminal = redirectedTerminalUI();
           const { exitCode, calls } = yield* runRecordingRepositoryScopes(

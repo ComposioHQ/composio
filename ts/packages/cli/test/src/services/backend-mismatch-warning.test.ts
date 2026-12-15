@@ -30,6 +30,7 @@ const userContext = (backendMismatch: Option.Option<BackendMismatch>) =>
         testUserId: Option.none(),
       },
       backendMismatch,
+      orgOverride: Option.none(),
       isLoggedIn: () => true,
       logout: Effect.void,
       login: () => Effect.void,
@@ -58,6 +59,7 @@ const recordingTerminal = (stderrIsTTY: boolean) => {
       },
     })
   );
+
   return { layer, written };
 };
 
@@ -79,8 +81,10 @@ describe('BackendMismatchWarning', () => {
     '[Given] $situation, stderr TTY $stderrIsTTY [Then] warns only on a mismatch, in the form stderr supports',
     ({ backendMismatch, stderrIsTTY, expected }) => {
       const terminal = recordingTerminal(stderrIsTTY);
+
       return Effect.gen(function* () {
         const warning = yield* BackendMismatchWarning;
+
         yield* warning.run({ identity: commandIdentity(['whoami']) });
         expect<unknown>(terminal.written).toEqual(expected);
       }).pipe(

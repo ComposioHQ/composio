@@ -44,6 +44,7 @@ import {
   KEY_AND_USER_API_KEY_MESSAGE,
   KEY_NOT_PENDING_MESSAGE,
   ORG_WITHOUT_USER_API_KEY_MESSAGE,
+  orgOverriddenByEnvMessage,
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   SESSION_NOT_LINKED_MESSAGE,
@@ -76,7 +77,7 @@ import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { ProjectContext } from 'src/services/project-context';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
-import { ComposioUserContext } from 'src/services/user-context';
+import { ComposioUserContext, type OrgOverride } from 'src/services/user-context';
 import { isUsageFailure } from 'src/commands/errors';
 import { MockConsole, ToolkitsTest } from 'test/__utils__';
 import { notFoundError } from 'test/__utils__/layers/not-found';
@@ -193,6 +194,7 @@ const whileAnotherTerminalCaches = <A, E, R>(self: Effect.Effect<A, E, R>) =>
     const pendingLogin = yield* PendingLoginSession;
     const repository = yield* ComposioSessionRepository;
     const { cachedAt: _cachedAt, ...started } = OTHER_LOGIN;
+
     return yield* Effect.provideService(
       self,
       ComposioSessionRepository,
@@ -220,6 +222,7 @@ const sessionFailure = (
     details: { ...envelope, status },
     body: { error: { ...envelope, status } },
   };
+
   return status === 401
     ? new AuthenticationError(fields)
     : status === 409
@@ -231,6 +234,7 @@ const sessionFailure = (
 const whilePolling = <A, E, R>(self: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fiber = yield* Effect.forkChild(self);
+
     yield* Effect.yieldNow.pipe(
       Effect.andThen(TestClock.adjust('5 seconds')),
       Effect.repeat({ until: () => fiber.pollUnsafe() !== undefined, times: 200 })
@@ -244,6 +248,8 @@ interface LoginFixture {
   /** The stored login the user context starts with. */
   readonly apiKey?: Option.Option<string>;
   readonly orgId?: Option.Option<string>;
+  /** `COMPOSIO_ORG_ID`, when set, with the org the login stored. */
+  readonly orgOverride?: Option.Option<OrgOverride>;
   readonly pending?: Parameters<typeof PendingLoginSessionTest>[0];
   /** What `getSession` answers; a failure stands for the API's answer to a bad lookup. */
   readonly session?: GetSession;
@@ -334,6 +340,7 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
           testUserId: Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: fixture.orgOverride ?? Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
         logout: Effect.void,
         login: (loginApiKey, orgId, testUserId) =>
@@ -406,6 +413,7 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
     ),
     ConfigProvider.layer(hostOnlyEnvConfigProvider)
   );
+
   return { layer, logins, outputs, createdSessions, challenges, sessionRequests, pending };
 };
 
@@ -423,6 +431,7 @@ const runWithAdvancingClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       Effect.forever(Effect.andThen(Effect.yieldNow, () => TestClock.adjust('10 seconds')))
     );
     const result = yield* Fiber.join(run);
+
     yield* Fiber.interrupt(pump);
     return result;
   });
@@ -498,6 +507,7 @@ describe('runLogin', () => {
     },
   ])('[Given] $name [Then] fails with a usage error', ({ flags, message, option }) => {
     const { layer, logins, createdSessions } = loginHandlerTest();
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(runLogin(params(flags)));
 
@@ -514,6 +524,7 @@ describe('runLogin', () => {
 
   it.effect('[Given] --poll and nothing cached [Then] runs the poll flow', () => {
     const { layer } = loginHandlerTest();
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(runLogin(params({ poll: true })));
 
@@ -535,6 +546,7 @@ describe('runLogin', () => {
   ])('[Given] --poll --timeout $name [Then] it $outcome', ({ timeout, outcome }) => {
     const accepted = outcome === 'is accepted';
     const { layer } = loginHandlerTest();
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(
         runLogin(params({ poll: true, timeout: Option.some(timeout) }))
@@ -555,6 +567,7 @@ describe('runLogin', () => {
 
   it.effect('[Given] --user-api-key [Then] runs the direct flow, not the browser one', () => {
     const { layer, logins, createdSessions } = loginHandlerTest();
+
     return Effect.gen(function* () {
       yield* runLogin(params({ userApiKey: Option.some('uak_direct') }));
 
@@ -563,8 +576,38 @@ describe('runLogin', () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect(
+    '[Given] COMPOSIO_ORG_ID names another org than the stored one [Then] warns on stderr',
+    () => {
+      const { layer } = loginHandlerTest({
+        orgOverride: Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_stored') }),
+      });
+
+      return Effect.gen(function* () {
+        yield* runLogin(params({ userApiKey: Option.some('uak_direct') }));
+
+        expect(yield* stderr).toContain(
+          `Warning: ${orgOverriddenByEnvMessage({ orgId: 'org_env', storedOrgId: 'org_stored' })}`
+        );
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect('[Given] COMPOSIO_ORG_ID names the stored org [Then] prints no warning', () => {
+    const { layer } = loginHandlerTest({
+      orgOverride: Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_env') }),
+    });
+
+    return Effect.gen(function* () {
+      yield* runLogin(params({ userApiKey: Option.some('uak_direct') }));
+
+      expect((yield* stderr).join('\n')).not.toContain('COMPOSIO_ORG_ID');
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect('[Given] no flags [Then] runs the browser flow', () => {
     const { layer, createdSessions } = loginHandlerTest();
+
     return Effect.gen(function* () {
       yield* runLogin(params());
 
@@ -580,6 +623,7 @@ describe('handlePollLogin', () => {
       const { layer, logins, outputs, pending, sessionRequests } = loginHandlerTest({
         pending: cachedLogin(),
       });
+
       return Effect.gen(function* () {
         yield* handlePollLogin({ noSkillInstall: true, timeout: Option.none() });
 
@@ -617,6 +661,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         sessionInfoFails: true,
       });
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(
           handlePollLogin({ noSkillInstall: true, timeout: Option.none() })
@@ -632,6 +677,7 @@ describe('handlePollLogin', () => {
     '[Given] --timeout long enough for the person to finish [Then] completes the login as the default wait does',
     () => {
       const { layer, logins, pending } = loginHandlerTest({ pending: cachedLogin() });
+
       return Effect.gen(function* () {
         yield* handlePollLogin({ noSkillInstall: true, timeout: Option.some('60') });
 
@@ -650,6 +696,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         session: Effect.never,
       });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           runWithAdvancingClock(
@@ -676,6 +723,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         session: Effect.succeed(pendingSession('session-key')),
       });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           runWithAdvancingClock(
@@ -705,6 +753,7 @@ describe('handlePollLogin', () => {
     '[Given] another terminal caches its own login while --poll waits [Then] completes this login and keeps the other one cached',
     () => {
       const { layer, logins, pending } = loginHandlerTest({ pending: cachedLogin() });
+
       return Effect.gen(function* () {
         yield* whileAnotherTerminalCaches(
           handlePollLogin({ noSkillInstall: true, timeout: Option.none() })
@@ -720,6 +769,7 @@ describe('handlePollLogin', () => {
     '[Given] a cached login is completed while stderr is not a terminal [Then] names the account from session info on stderr',
     () => {
       const { layer } = loginHandlerTest({ pending: cachedLogin() });
+
       return Effect.gen(function* () {
         yield* handlePollLogin({ noSkillInstall: true, timeout: Option.none() });
 
@@ -734,6 +784,7 @@ describe('handlePollLogin', () => {
       const { layer, logins, sessionRequests } = loginHandlerTest({
         pending: cachedLogin({ verifier: undefined }),
       });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           handlePollLogin({ noSkillInstall: true, timeout: Option.none() })
@@ -805,6 +856,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         session: Effect.fail(failure),
       });
+
       return Effect.gen(function* () {
         const error = yield* whilePolling(
           Effect.flip(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }))
@@ -831,6 +883,7 @@ describe('handlePollLogin', () => {
             )
       );
       const { layer, logins, pending } = loginHandlerTest({ pending: cachedLogin(), session });
+
       return Effect.gen(function* () {
         yield* whilePolling(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }));
 
@@ -847,6 +900,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         session: Effect.succeed(pendingSession('session-key')),
       });
+
       return Effect.gen(function* () {
         const error = yield* whilePolling(
           Effect.flip(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }))
@@ -880,6 +934,7 @@ describe('handlePollLogin', () => {
         pending: cachedLogin(),
         session: Effect.fail(connectionError),
       });
+
       return Effect.gen(function* () {
         const error = yield* whilePolling(
           Effect.flip(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }))
@@ -903,6 +958,7 @@ describe('login --agent', () => {
     '[Given] a stored READY agent identity while stderr is not a terminal [Then] names the agent account on stderr',
     () => {
       const { layer, outputs } = loginHandlerTest();
+
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
         spyOnFetch().mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
@@ -925,6 +981,7 @@ describe('handleSessionKeyLogin', () => {
       const { layer, logins, outputs, pending, sessionRequests } = loginHandlerTest({
         pending: cachedLogin(),
       });
+
       return Effect.gen(function* () {
         yield* handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true });
 
@@ -946,6 +1003,7 @@ describe('handleSessionKeyLogin', () => {
     '[Given] --key while $name [Then] fails with the expected --key error and sends nothing',
     ({ pending }) => {
       const { layer, logins, sessionRequests } = loginHandlerTest({ pending });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true })
@@ -979,6 +1037,7 @@ describe('handleSessionKeyLogin', () => {
           clear: () => Effect.void,
         })
       );
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true })
@@ -1006,6 +1065,7 @@ describe('handleSessionKeyLogin', () => {
         pending: cachedLogin(),
         session: Effect.fail(connectionError),
       });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true })
@@ -1029,6 +1089,7 @@ describe('handleSessionKeyLogin', () => {
         pending: cachedLogin(),
         session: Effect.succeed(pendingSession('session-key')),
       });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(
           handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true })
@@ -1047,6 +1108,7 @@ describe('handleSessionKeyLogin', () => {
 describe('handleDirectLogin', () => {
   it.effect('[Given] --org naming an org by name [Then] stores that org', () => {
     const { layer, logins, outputs } = loginHandlerTest();
+
     return Effect.gen(function* () {
       yield* handleDirectLogin({
         userApiKey: 'uak_direct',
@@ -1065,6 +1127,7 @@ describe('handleDirectLogin', () => {
 
   it.effect('[Given] an empty --org [Then] keeps the home org of the key', () => {
     const { layer, logins } = loginHandlerTest();
+
     return Effect.gen(function* () {
       yield* handleDirectLogin({
         userApiKey: 'uak_direct',
@@ -1081,6 +1144,7 @@ describe('handleDirectLogin', () => {
     '[Given] a user API key while stderr is not a terminal [Then] names the account on stderr',
     () => {
       const { layer } = loginHandlerTest();
+
       return Effect.gen(function* () {
         yield* handleDirectLogin({
           userApiKey: 'uak_direct',
@@ -1095,6 +1159,7 @@ describe('handleDirectLogin', () => {
 
   it.effect('[Given] --org naming no visible org [Then] fails without storing the key', () => {
     const { layer, logins, outputs } = loginHandlerTest();
+
     return Effect.gen(function* () {
       const error = yield* Effect.flip(
         handleDirectLogin({
@@ -1122,6 +1187,7 @@ describe('handleBrowserLogin', () => {
       apiKey: Option.some('uak_existing'),
       orgId: Option.some('org_existing'),
     });
+
     return Effect.gen(function* () {
       yield* handleBrowserLogin(params());
 
@@ -1135,12 +1201,14 @@ describe('handleBrowserLogin', () => {
     '[Given] a headless run and no stored agent [Then] creates a proof-bound session, caches its verifier, and prints the poll instructions with the confirmation code',
     () => {
       const { layer, createdSessions, challenges, outputs, pending, logins } = loginHandlerTest();
+
       return Effect.gen(function* () {
         yield* handleBrowserLogin(params());
 
         expect(createdSessions).toEqual(['user']);
         const cached = Option.getOrThrow(pending.current());
         const verifier = cached.verifier ?? '';
+
         expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(challenges).toEqual([yield* s256(verifier)]);
         expect(cached).toEqual({
@@ -1169,6 +1237,7 @@ describe('handleBrowserLogin', () => {
     '[Given] create-session does not echo the challenge method [Then] fails closed, naming --user-api-key, and caches nothing',
     () => {
       const { layer, outputs, pending, logins } = loginHandlerTest({ challengeMethod: null });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(handleBrowserLogin(params()));
 
@@ -1191,6 +1260,7 @@ describe('handleBrowserLogin', () => {
       const { layer, challenges, sessionRequests, logins, pending } = loginHandlerTest({
         interactive: true,
       });
+
       return Effect.gen(function* () {
         yield* handleBrowserLogin(params({ yes: true }));
 
@@ -1200,6 +1270,7 @@ describe('handleBrowserLogin', () => {
         expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(Option.isNone(pending.current())).toBe(true);
         const lines = (yield* MockConsole.getLines()).join('\n');
+
         expect(lines).toContain('Confirmation code: 001122');
         expect(lines).not.toContain(sessionRequests[0].verifier);
       }).pipe(Effect.provide(layer));
@@ -1210,6 +1281,7 @@ describe('handleBrowserLogin', () => {
     '[Given] another terminal caches its own login while an interactive login waits [Then] completes this login and keeps the other one cached',
     () => {
       const { layer, logins, pending } = loginHandlerTest({ interactive: true });
+
       return Effect.gen(function* () {
         yield* whileAnotherTerminalCaches(handleBrowserLogin(params({ yes: true })));
 
@@ -1223,12 +1295,14 @@ describe('handleBrowserLogin', () => {
     '[Given] an interactive login that is approved and an org picked [Then] shows one account line, naming the account from session info',
     () => {
       const { layer } = loginHandlerTest({ interactive: true });
+
       return Effect.gen(function* () {
         yield* handleBrowserLogin(params());
 
         const accountLines = (yield* MockConsole.getLines({ stripAnsi: true })).filter(line =>
           line.includes('Logged in')
         );
+
         expect(accountLines).toEqual(['Logged in as cli@example.com in "First Org"']);
       }).pipe(Effect.provide(layer));
     }
@@ -1247,6 +1321,7 @@ describe('handleBrowserLogin', () => {
           })
         ),
       });
+
       return Effect.gen(function* () {
         const error = yield* whilePolling(Effect.flip(handleBrowserLogin(params({ yes: true }))));
 

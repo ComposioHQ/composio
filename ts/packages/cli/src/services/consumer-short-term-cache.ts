@@ -69,6 +69,7 @@ const cacheKey = (orgId: string, consumerUserId: string) => `${orgId}:${consumer
 const cachePath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const cacheDir = yield* setupCacheDir;
+
   return path.join(cacheDir, CACHE_FILE);
 });
 
@@ -76,6 +77,7 @@ const cwdHash = (cwd: string): string => djb2Hash(cwd).toString(36);
 
 const createProbablyMyCliSessionId = (cwd: string): string => {
   const random = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+
   return `cli_s_${cwdHash(cwd)}_${random}`;
 };
 
@@ -88,15 +90,15 @@ const resolveSearchSessionMetadata = (params: {
   const previousMap = {
     ...(params.currentEntry?.probablyMyCliSessionsByCwdHash ?? {}),
   };
-
   const probablyMyCliSessionsByCwdHash = EffectRecord.fromEntries(
     EffectRecord.toEntries(previousMap).filter(([, session]) => {
       const expiresAtMs = Date.parse(session.expiresAt);
+
       return Number.isFinite(expiresAtMs) && expiresAtMs > now;
     })
   );
-
   const currentSession = probablyMyCliSessionsByCwdHash[currentCwdHash];
+
   if (currentSession) {
     probablyMyCliSessionsByCwdHash[currentCwdHash] = {
       id: currentSession.id,
@@ -120,10 +122,13 @@ const readCache = () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const filePath = yield* cachePath;
+
     if (!(yield* fs.exists(filePath))) {
       return {} satisfies CacheState;
     }
+
     const raw = yield* fs.readFileString(filePath, 'utf8');
+
     return decodeCacheStateTolerant(raw);
   });
 
@@ -132,6 +137,7 @@ const writeCache = (state: CacheState) =>
     const fs = yield* FileSystem.FileSystem;
     const cacheDir = yield* setupCacheDir;
     const filePath = yield* cachePath;
+
     yield* fs.makeDirectory(cacheDir, { recursive: true }).pipe(Effect.catch(() => Effect.void));
     yield* fs
       .writeFileString(filePath, JSON.stringify(state, null, 2))
@@ -161,6 +167,7 @@ const normalizeAuthConfigMappings = (
       .map(([toolkit, authConfigId]) => [toolkit.toLowerCase(), authConfigId])
       .filter(([, authConfigId]) => typeof authConfigId === 'string' && authConfigId.length > 0)
   );
+
   if (EffectRecord.isEmptyRecord(authConfigs)) {
     return undefined;
   }
@@ -176,7 +183,9 @@ const mergeAuthConfigMappings = (params: {
 }) => {
   const current = normalizeAuthConfigMappings(params.current);
   const next = normalizeAuthConfigMappings(params.next);
+
   if (!current) return next;
+
   if (!next) return current;
 
   return normalizeAuthConfigMappings({
@@ -200,7 +209,6 @@ const normalizeConnectedAccountMappings = (
           typeof connectedAccountId === 'string' && connectedAccountId.length > 0
       )
   );
-
   const availableConnectedAccounts = Object.fromEntries(
     Object.entries(mappings.availableConnectedAccounts ?? {})
       .map(([toolkit, accounts]) => [
@@ -239,7 +247,9 @@ const mergeConnectedAccountMappings = (params: {
 }) => {
   const current = normalizeConnectedAccountMappings(params.current);
   const next = normalizeConnectedAccountMappings(params.next);
+
   if (!current) return next;
+
   if (!next) return current;
 
   return normalizeConnectedAccountMappings({
@@ -259,18 +269,24 @@ const mergeConnectedAccountMappings = (params: {
 const getFreshCacheEntry = (params: { orgId: string; consumerUserId: string }) =>
   Effect.gen(function* () {
     const disabled = yield* APP_CONFIG.DISABLE_CONNECTED_ACCOUNT_CACHE;
+
     if (disabled) {
       return Option.none<CacheEntry>();
     }
+
     const state = yield* readCache();
     const entry = state[cacheKey(params.orgId, params.consumerUserId)];
+
     if (!entry) {
       return Option.none<CacheEntry>();
     }
+
     const expiresAtMs = Date.parse(entry.expiresAt);
+
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
       return Option.none<CacheEntry>();
     }
+
     return Option.some(entry);
   });
 
@@ -286,11 +302,13 @@ export const getFreshConsumerToolRouterAuthConfigsFromCache = (params: {
 }) =>
   Effect.gen(function* () {
     const entry = yield* getFreshCacheEntry(params);
+
     if (Option.isNone(entry)) {
       return Option.none<ConsumerToolRouterAuthConfigMappings>();
     }
 
     const mappings = normalizeAuthConfigMappings(entry.value.toolRouterAuthConfigs);
+
     if (!mappings) {
       return Option.none<ConsumerToolRouterAuthConfigMappings>();
     }
@@ -301,11 +319,14 @@ export const getFreshConsumerToolRouterAuthConfigsFromCache = (params: {
 
     const requestedToolkits = params.toolkits.map(toolkit => toolkit.toLowerCase());
     const requestedAuthConfigs: Record<string, string> = {};
+
     for (const toolkit of requestedToolkits) {
       const authConfigId = mappings.authConfigs?.[toolkit];
+
       if (typeof authConfigId !== 'string') {
         return Option.none<ConsumerToolRouterAuthConfigMappings>();
       }
+
       requestedAuthConfigs[toolkit] = authConfigId;
     }
 
@@ -321,11 +342,13 @@ export const getFreshConsumerToolRouterConnectedAccountsFromCache = (params: {
 }) =>
   Effect.gen(function* () {
     const entry = yield* getFreshCacheEntry(params);
+
     if (Option.isNone(entry)) {
       return Option.none<ConsumerToolRouterConnectedAccountMappings>();
     }
 
     const mappings = normalizeConnectedAccountMappings(entry.value.toolRouterConnectedAccounts);
+
     if (!mappings) {
       return Option.none<ConsumerToolRouterConnectedAccountMappings>();
     }
@@ -338,6 +361,7 @@ export const getFreshConsumerToolRouterConnectedAccountsFromCache = (params: {
     const filteredConnectedAccounts = EffectRecord.fromEntries(
       requestedToolkits.flatMap(toolkit => {
         const connectedAccountId = mappings.connectedAccounts?.[toolkit];
+
         return typeof connectedAccountId === 'string'
           ? [[toolkit, connectedAccountId] as const]
           : [];
@@ -349,6 +373,7 @@ export const getFreshConsumerToolRouterConnectedAccountsFromCache = (params: {
     > = EffectRecord.fromEntries(
       requestedToolkits.flatMap(toolkit => {
         const accounts = mappings.availableConnectedAccounts?.[toolkit];
+
         return Array.isArray(accounts) && accounts.length > 0 ? [[toolkit, accounts] as const] : [];
       })
     );
@@ -366,6 +391,7 @@ export const invalidateConsumerConnectedToolkitsCache = () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const filePath = yield* cachePath;
+
     if (yield* fs.exists(filePath)) {
       yield* fs.remove(filePath);
     }
@@ -384,6 +410,7 @@ const resolveConsumerScope = (params?: {
     }
 
     const project = yield* resolveCommandProject({ mode: 'consumer' }).pipe(Effect.option);
+
     if (Option.isSome(project) && project.value.projectType === 'CONSUMER') {
       return {
         orgId: project.value.orgId,
@@ -394,16 +421,20 @@ const resolveConsumerScope = (params?: {
     const userContext = yield* ComposioUserContext;
     const apiKey = Option.getOrUndefined(userContext.data.apiKey);
     const orgId = Option.getOrUndefined(userContext.data.orgId);
+
     if (!apiKey || !orgId) {
       return null;
     }
+
     const consumerProject = yield* resolveConsumerProject({
       apiKey,
       orgId,
     }).pipe(Effect.option);
+
     if (Option.isNone(consumerProject)) {
       return null;
     }
+
     return {
       orgId,
       consumerUserId: consumerProject.value.consumer_user_id,
@@ -416,14 +447,18 @@ export const refreshConsumerConnectedToolkitsCache = (params?: {
 }) =>
   Effect.gen(function* () {
     const disabled = yield* APP_CONFIG.DISABLE_CONNECTED_ACCOUNT_CACHE;
+
     if (disabled) return;
+
     const scope = yield* resolveConsumerScope(params);
+
     if (!scope?.consumerUserId) {
       return;
     }
 
     const userContext = yield* ComposioUserContext;
     const apiKey = Option.getOrUndefined(userContext.data.apiKey);
+
     if (!apiKey) {
       return;
     }
@@ -446,9 +481,9 @@ export const refreshConsumerConnectedToolkitsCache = (params?: {
         client,
         scope.consumerUserId
       );
+
       return connectionContext;
     }).pipe(Effect.option);
-
     const connectedToolkits =
       Option.isSome(directToolkits) && directToolkits.value.connectedToolkits.length > 0
         ? directToolkits.value.connectedToolkits
@@ -457,7 +492,6 @@ export const refreshConsumerConnectedToolkitsCache = (params?: {
             orgId: scope.orgId,
             consumerUserId: scope.consumerUserId,
           })).toolkits;
-
     const noAuthToolkits = yield* getAlwaysConnectedNoAuthToolkits();
     const state = yield* readCache();
     const key = cacheKey(scope.orgId, scope.consumerUserId);
@@ -467,6 +501,7 @@ export const refreshConsumerConnectedToolkitsCache = (params?: {
       currentEntry,
       cwd: proc.cwd,
     });
+
     yield* writeCache({
       ...state,
       [key]: {
@@ -501,7 +536,9 @@ export const writeConsumerConnectedToolkitsCache = (params: {
 }) =>
   Effect.gen(function* () {
     const disabled = yield* APP_CONFIG.DISABLE_CONNECTED_ACCOUNT_CACHE;
+
     if (disabled) return;
+
     const noAuthToolkits = yield* getAlwaysConnectedNoAuthToolkits();
     const state = yield* readCache();
     const key = cacheKey(params.orgId, params.consumerUserId);
@@ -549,8 +586,11 @@ export const getOrCreateProbablyMyCliSessionIdForCurrentCwd = (params?: {
 }) =>
   Effect.gen(function* () {
     const disabled = yield* APP_CONFIG.DISABLE_CONNECTED_ACCOUNT_CACHE;
+
     if (disabled) return Option.none<string>();
+
     const scope = yield* resolveConsumerScope(params);
+
     if (!scope?.consumerUserId) {
       return Option.none<string>();
     }
@@ -565,6 +605,7 @@ export const getOrCreateProbablyMyCliSessionIdForCurrentCwd = (params?: {
     });
     const currentCwdHash = cwdHash(proc.cwd);
     const session = searchSessionFields.probablyMyCliSessionsByCwdHash[currentCwdHash];
+
     if (!session) {
       return Option.none<string>();
     }

@@ -150,9 +150,9 @@ export const emitExecuteFailureTelemetry = (params: {
     const apiCode = apiDetails?.code;
     const isNoConnectionError =
       normalized instanceof ComposioNoActiveConnectionError || Boolean(mapped.override);
-
     const isValidationError = isMaybeToolValidationError({ message, errorSlug, apiCode });
     const executionStage = params.stage === 'validation' ? 'execution' : params.stage;
+
     const failureEvent = () => {
       if (isValidationError) {
         return getToolExecuteValidationFailedEvent({
@@ -172,6 +172,7 @@ export const emitExecuteFailureTelemetry = (params: {
           logId: params.logId,
         });
       }
+
       if (isMaybeToolNotFoundError({ message, errorSlug, status, apiCode })) {
         return getToolExecuteToolNotFoundEvent({
           toolSlug: params.toolSlug,
@@ -189,6 +190,7 @@ export const emitExecuteFailureTelemetry = (params: {
           message,
         });
       }
+
       return getToolExecuteFailedEvent({
         toolSlug: params.toolSlug,
         toolkitSlug,
@@ -290,6 +292,7 @@ export const handleExecutionError = (
   Effect.gen(function* () {
     const { cause: error, toolkit, mapped } = failure;
     const normalized = mapped.normalized;
+
     if (normalized instanceof ToolInputValidationError) {
       yield* emitExecuteFailureTelemetry({
         toolSlug: context.toolSlug,
@@ -330,20 +333,24 @@ export const handleExecutionError = (
     // The message and details can quote the API or the tool; the returned summary keeps them as
     // they are for the JSON result.
     const displayMessage = escapeTerminalText(mapped.message);
+
     if (normalized instanceof ComposioNoActiveConnectionError) {
       yield* ui.log.error(displayMessage);
+
       if (toolkit) {
         yield* ui.note(
           connectionTips({ toolkit, toolSlug: context.toolSlug, surface: context.surface }),
           'Tips'
         );
       }
+
       return { error: mapped.message, slug: slugValue ?? context.toolSlug };
     }
 
     yield* ui.log.error(displayMessage);
 
     const detailsObject = apiDetails;
+
     if (detailsObject) {
       yield* ui.note(
         escapeTerminalLines(formatUnknownObject(redactRequestId(detailsObject))),
@@ -356,6 +363,7 @@ export const handleExecutionError = (
         orgId: context.projectScope.orgId,
         projectMode: context.projectMode,
       });
+
       yield* printBillingRecovery(ui, recovery);
       return { error: billingRecoveryText(recovery), slug: slugValue, action_url: recovery.url };
     }

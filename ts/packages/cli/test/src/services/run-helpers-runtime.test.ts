@@ -29,6 +29,7 @@ const installedGlobalNames = [
 
 const readInstalledFunction = (name: string): ((...args: ReadonlyArray<unknown>) => unknown) => {
   const value: unknown = Reflect.get(globalThis, name);
+
   assert(typeof value === 'function', `installRunHelpers() did not install ${name}().`);
   return (...args) => Reflect.apply(value, undefined, [...args]);
 };
@@ -58,6 +59,7 @@ describe('run-helpers-runtime', () => {
     await installRunHelpers({ cliPrefix: ['composio'] });
 
     const helperNames = ['execute', 'search', 'proxy', 'experimental_subAgent', 'invokeAgent'];
+
     expect(helperNames.map(name => typeof Reflect.get(globalThis, name))).toEqual(
       helperNames.map(() => 'function')
     );
@@ -103,6 +105,7 @@ describe('run-helpers-runtime', () => {
         headers: { 'content-type': 'application/json' },
       })
     );
+
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
@@ -116,6 +119,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'proxy') &&
         typeof installedGlobals.proxy === 'function',
@@ -155,6 +159,7 @@ describe('run-helpers-runtime', () => {
           }
         )
       );
+
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
@@ -168,6 +173,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'proxy') &&
         typeof installedGlobals.proxy === 'function',
@@ -212,6 +218,7 @@ describe('run-helpers-runtime', () => {
           headers: { 'content-type': 'application/json' },
         })
       );
+
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
@@ -225,6 +232,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'proxy') &&
         typeof installedGlobals.proxy === 'function',
@@ -246,6 +254,7 @@ describe('run-helpers-runtime', () => {
       consumerProjectId: 'test-project',
       consumerUserId: 'test-user',
     };
+
     // What a proxy request carries today, before any agent session header.
     const proxyRequestHeaders = () => ({
       ...cliRequestHeaders(),
@@ -254,10 +263,12 @@ describe('run-helpers-runtime', () => {
       'x-org-id': 'test-org',
       'x-project-id': 'test-project',
     });
+
     const sessionHeaders = agentSessionHeaders({
       host: 'claude',
       id: 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd',
     });
+
     const jsonResponse = (body: unknown) =>
       new Response(JSON.stringify(body), {
         status: 200,
@@ -273,10 +284,12 @@ describe('run-helpers-runtime', () => {
         (mock, response) => mock.mockResolvedValueOnce(response),
         vi.fn()
       );
+
       stubGlobal('fetch', fetchMock);
       await installRunHelpers({ cliPrefix: ['composio'], helperContext });
 
       const proxyFetch = await readInstalledFunction('proxy')('github');
+
       assert(typeof proxyFetch === 'function', 'proxy() did not return a fetch function.');
       await proxyFetch('https://api.github.com/user');
       return fetchMock;
@@ -307,12 +320,13 @@ describe('run-helpers-runtime', () => {
         }),
         jsonResponse({ status: 200, data: { id: 1 } })
       );
-
       const [original, sameOrigin, crossOrigin] = fetchMock.mock.calls.slice(1);
+
       expect(sameOrigin?.[0]).toBe('https://backend.composio.dev/proxy-redirect');
       expect(sameOrigin?.[1].method).toBe('POST');
       expect(sameOrigin?.[1].body).toBe(original?.[1].body);
       const sameOriginHeaders = new Headers(sameOrigin?.[1].headers);
+
       expect(sameOriginHeaders.get('x-cli-agent-session-id')).toBe(
         sessionHeaders['x-cli-agent-session-id']
       );
@@ -330,6 +344,7 @@ describe('run-helpers-runtime', () => {
         'x-project-id',
         'content-type',
       ];
+
       expect(protectedHeaders.filter(name => crossOriginHeaders.has(name))).toEqual([]);
     });
 
@@ -350,6 +365,7 @@ describe('run-helpers-runtime', () => {
       stubEnv('HTTPS_PROXY', undefined);
       stubEnv('https_proxy', undefined);
       const binaryURL = 'https://1.1.1.1/proxy-response.bin';
+
       await withHttpServer(
         (_request, response) => response.end('bytes'),
         async baseUrl => {
@@ -369,17 +385,21 @@ describe('run-helpers-runtime', () => {
                 );
               }
             );
+
           try {
             const fetchMock = await proxyOnce(
               { ...proxyContext, agentSessionHeaders: sessionHeaders },
               jsonResponse({ session_id: 'session-1' }),
               jsonResponse({ status: 200, binary_data: { url: binaryURL } })
             );
+
             expect(fetchMock).toHaveBeenCalledTimes(2);
             expect(download).toHaveBeenCalledTimes(1);
             const [url, options] = download.mock.calls[0]!;
+
             expect(String(url)).toBe(binaryURL);
             const headerNames = Object.keys(options?.headers ?? {});
+
             expect(Object.keys(sessionHeaders).filter(name => headerNames.includes(name))).toEqual(
               []
             );
@@ -415,6 +435,7 @@ describe('run-helpers-runtime', () => {
         )
       )
       .mockResolvedValueOnce(new Response('stolen cloud credentials', { status: 200 }));
+
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
@@ -428,6 +449,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'proxy') &&
         typeof installedGlobals.proxy === 'function',
@@ -435,6 +457,7 @@ describe('run-helpers-runtime', () => {
     );
 
     const proxyFetch = await installedGlobals.proxy('github');
+
     expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
       code: 'TS-SDK::BLOCKED_INTERNAL_URL',
       name: 'ComposioBlockedInternalUrlError',
@@ -467,6 +490,7 @@ describe('run-helpers-runtime', () => {
         )
       )
       .mockResolvedValueOnce(new Response('untrusted proxied response', { status: 200 }));
+
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
@@ -480,6 +504,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'proxy') &&
         typeof installedGlobals.proxy === 'function',
@@ -487,6 +512,7 @@ describe('run-helpers-runtime', () => {
     );
 
     const proxyFetch = await installedGlobals.proxy('github');
+
     expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
       code: 'TS-SDK::BLOCKED_INTERNAL_URL',
       name: 'ComposioBlockedInternalUrlError',
@@ -499,6 +525,7 @@ describe('run-helpers-runtime', () => {
       'console.log(JSON.stringify({ successful: false, data: {}, error: "User not found" }));',
       'process.exit(1);',
     ].join('\n');
+
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
 
     const returned = readInstalledFunction('execute')('HACKERNEWS_GET_USER', {
@@ -515,6 +542,7 @@ describe('run-helpers-runtime', () => {
 
   it('[Given] file labels larger than the Linux environment limit [Then] the child reads all labels from a temporary manifest', async () => {
     const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-batch-'));
+
     stubEnv('TMPDIR', outputDir);
     const childScript = [
       'const fs = require("node:fs");',
@@ -526,7 +554,9 @@ describe('run-helpers-runtime', () => {
       'console.log(JSON.stringify({ successful: true, data: { manifestPath, argumentsPath: input.slice(1), manifestBytes: Buffer.byteLength(manifest), mode: fs.statSync(manifestPath).mode & 0o777, count: Object.keys(labels).length, dataCount: data.files.length, first: labels[data.files[0]], last: labels[data.files.at(-1)] } }));',
     ].join('\n');
     const mimeType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
     const fileName = (i: number) => `${i}-${'a'.repeat(200)}.pptx`;
+
     try {
       await installRunHelpers({
         cliPrefix: [process.execPath, '-e', childScript],
@@ -538,6 +568,7 @@ describe('run-helpers-runtime', () => {
           (_, i) => new File(['PK'], fileName(i), { type: mimeType })
         ),
       });
+
       assert(
         Predicate.hasProperty(result, 'data') &&
           Predicate.hasProperty(result.data, 'manifestPath') &&
@@ -578,12 +609,14 @@ describe('run-helpers-runtime', () => {
           : []),
         'process.exit(1);',
       ].join('\n');
+
       try {
         await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
         expect(
           readInstalledFunction('execute')('TEST_UPLOAD', { file: new File(['x'], 'x.txt') })
         ).rejects.toBeInstanceOf(Error);
         const manifestPath = fs.readFileSync(observedPath, 'utf8');
+
         expect(fs.existsSync(path.dirname(manifestPath))).toBe(false);
       } finally {
         fs.rmSync(outputDir, { recursive: true, force: true });
@@ -595,6 +628,7 @@ describe('run-helpers-runtime', () => {
     stubEnv('COMPOSIO_RUN_STAGED_FILES_FILE', '/stale/metadata.json');
     const childScript =
       'console.log(JSON.stringify({ successful: true, data: { manifestPath: process.env.COMPOSIO_RUN_STAGED_FILES_FILE } }));';
+
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
     expect(await readInstalledFunction('execute')('TEST_UPLOAD', { text: 'plain' })).toMatchObject({
       data: { manifestPath: '' },
@@ -614,14 +648,15 @@ describe('run-helpers-runtime', () => {
       'const fileModes = Object.values(data).map(mode);',
       'console.log(JSON.stringify({ successful: true, data: { data, stagedFiles, exists, directory, directoryMode: mode(directory), fileModes } }));',
     ].join('\n');
+
     // A value the run process inherited must not reach the child.
     stubEnv('COMPOSIO_RUN_STAGED_FILES_FILE', '/stale/metadata.json');
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-tmp-'));
+
     stubEnv('TMPDIR', tmpRoot);
     onTestFinished(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
     const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
     const result = await readInstalledFunction('execute')('CANVA_CREATE_DESIGN_IMPORT_JOB', {
       named: new File(['PK'], 'deck.pptx', { type: PPTX }),
       sameName: new File(['PK'], 'deck.pptx', { type: PPTX }),
@@ -643,6 +678,7 @@ describe('run-helpers-runtime', () => {
     );
     const staged = result.data.data;
     const stagedPaths = Object.values(staged).map(String);
+
     // Every File is staged under a generated name, with its extension when it has one…
     expect(stagedPaths.map(stagedPath => path.basename(stagedPath))).toEqual([
       expect.stringMatching(/^file-[0-9a-f]{8}\.pptx$/),
@@ -660,6 +696,7 @@ describe('run-helpers-runtime', () => {
     );
     expect(new Set(stagedPaths).size).toBe(stagedPaths.length);
     const stagingDirectory = path.dirname(stagedPaths[0] ?? '');
+
     expect(path.dirname(stagingDirectory)).toBe(tmpRoot);
     expect(path.basename(stagingDirectory)).toMatch(/^composio-run-staged-/);
     expect(new Set(stagedPaths.map(stagedPath => path.dirname(stagedPath)))).toEqual(
@@ -692,6 +729,7 @@ describe('run-helpers-runtime', () => {
 
   it('[Given] a CLI child exits non-zero without a failed result [Then] the helper rejects with the exit code', async () => {
     const childScript = ['console.error("boom");', 'process.exit(2);'].join('\n');
+
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
 
     expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
@@ -725,6 +763,7 @@ describe('run-helpers-runtime', () => {
     });
 
     const installedGlobals: unknown = globalThis;
+
     assert(
       Predicate.hasProperty(installedGlobals, 'search') &&
         typeof installedGlobals.search === 'function',

@@ -72,6 +72,7 @@ const AUTHORIZATION_PATH = /^\/api\/v\d+(?:\.\d+)?\/s\/([^/]+)$/;
 const urlsIn = (message: string): URL[] =>
   (message.match(/https?:\/\/[^\s<>"'`)\]]+/g) ?? []).flatMap(candidate => {
     const text = candidate.replace(/[.,;:!?*_]+$/, '');
+
     return URL.canParse(text) ? [new URL(text)] : [];
   });
 
@@ -85,6 +86,7 @@ export const personFor = (world: World, urls: PersonUrls): Person => {
       for (const url of urlsIn(message)) {
         const loginId =
           url.origin === dashboard && url.pathname === '/' ? url.searchParams.get('cliKey') : null;
+
         if (
           loginId !== null &&
           world.loginSessions.some(
@@ -93,13 +95,19 @@ export const personFor = (world: World, urls: PersonUrls): Person => {
         ) {
           world.linkLoginSession(loginId);
         }
+
         const connectionId =
           url.origin === backend ? AUTHORIZATION_PATH.exec(url.pathname)?.[1] : undefined;
+
         if (connectionId !== undefined) world.authorizeConnection(connectionId);
       }
+
       if (!waiting) return undefined;
+
       const news = world.unreportedApprovals().filter(id => !acknowledged.has(id));
+
       for (const id of news) acknowledged.add(id);
+
       return news.length > 0 ? PERSON_REPLY : undefined;
     },
   };

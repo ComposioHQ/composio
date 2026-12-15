@@ -154,6 +154,7 @@ const toolkitDetails = (toolkit: SeededToolkit, world: World) => ({
 const toolDetails = (tool: SeededTool, world: World) => {
   const toolkit = world.findToolkit(tool.toolkit);
   const version = toolkit?.version ?? 'latest';
+
   return {
     slug: tool.slug,
     name: tool.name,
@@ -180,6 +181,7 @@ const toolDetails = (tool: SeededTool, world: World) => {
 
 const connectedAccount = (connection: Connection, urls: RouteContext['urls']) => {
   if (connection.status === 'ACTIVE') connection.reportedActive = true;
+
   return {
     toolkit: { slug: connection.toolkit },
     auth_config: {
@@ -272,14 +274,18 @@ const runTool = (
   | { kind: 'not-connected'; toolkit: string }
   | { kind: 'ran'; data: Record<string, unknown>; logId: string } => {
   const tool = world.findTool(params.slug);
+
   if (!tool) return { kind: 'unknown-tool' };
+
   const toolkit = world.findToolkit(tool.toolkit);
+
   if (
     !toolkit?.noAuth &&
     !world.reportActiveConnection(params.projectLabel, params.userId, tool.toolkit)
   ) {
     return { kind: 'not-connected', toolkit: tool.toolkit };
   }
+
   return { kind: 'ran', data: tool.respond(params.args), logId: world.nextLogId() };
 };
 
@@ -297,10 +303,12 @@ const searchResponse = (
     const tools = world.tools.filter(tool => {
       const haystack =
         `${tool.slug} ${tool.name} ${tool.description} ${tool.toolkit}`.toLowerCase();
+
       return words.some(word => haystack.includes(word));
     });
     // Toolkit names outrank incidental word overlap ("send" matches Slack and Gmail).
     const named = tools.filter(tool => words.includes(tool.toolkit));
+
     return { useCase, tools: named.length > 0 ? named : tools };
   });
   const toolkits = [...new Set(matches.flatMap(match => match.tools.map(tool => tool.toolkit)))];
@@ -321,6 +329,7 @@ const searchResponse = (
       const toolkit = world.findToolkit(slug);
       const connection = world.reportActiveConnection(session.projectLabel, session.userId, slug);
       const connected = toolkit?.noAuth === true || connection !== undefined;
+
       return {
         toolkit: slug,
         description: toolkit?.description ?? '',
@@ -413,6 +422,7 @@ const ACCOUNT_ROUTES: ReadonlyArray<Route> = [
         project =>
           project.kind === 'developer' && project.orgId === (identity.orgId ?? world.org.id)
       );
+
       return {
         json: {
           data: projects.map(project => ({
@@ -447,9 +457,12 @@ const ACCOUNT_ROUTES: ReadonlyArray<Route> = [
     auth: 'user',
     handle: ({ world, params, body }) => {
       const project = world.findProject(params.projectId);
+
       if (!project) return notFound(`Project ${params.projectId} not found`, 'Project_NotFound');
+
       const { name } = ApiKeyCreateBody.parse(body);
       const key = world.mintProjectKey(project.label, name);
+
       return {
         json: { id: `key_${world.mintedProjectKeys.length}`, name, key, created_at: SEEDED_AT },
         acted: { project: project.label },
@@ -496,6 +509,7 @@ const ACCOUNT_ROUTES: ReadonlyArray<Route> = [
             connection.status === 'ACTIVE'
         )
         .map(connection => connection.toolkit);
+
       return {
         json: { toolkits: [...new Set(toolkits)] },
         acted: { project: CONSUMER_PROJECT.label, userId },
@@ -544,6 +558,7 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
     handle: ({ world, body }) => {
       const challenge = CreateSessionBody.parse(body ?? {}).code_challenge ?? null;
       const session = world.createLoginSession(challenge);
+
       return {
         json: {
           id: session.id,
@@ -565,7 +580,9 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
     handle: ({ world, query, headers }) => {
       const reference = query.get('id') ?? query.get('code') ?? '';
       const session = world.loginSessions.find(s => s.id === reference || s.code === reference);
+
       if (!session) return notFound(`CLI session ${reference} not found`, 'Cli_SessionNotFound');
+
       if (
         session.codeChallenge !== null &&
         !provesSession(session.codeChallenge, headers.get('x-cli-session-secret'))
@@ -579,8 +596,11 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
           }),
         };
       }
+
       const linked = session.status === 'linked';
+
       if (linked) session.reportedLinked = true;
+
       return {
         json: {
           id: session.id,
@@ -631,6 +651,7 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
       const items = world.toolkits
         .filter(toolkit => !search || toolkit.slug.startsWith(search))
         .map(toolkit => toolkitListItem(toolkit, world));
+
       return { json: singlePage(items) };
     },
   }),
@@ -642,6 +663,7 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
     auth: 'key',
     handle: ({ world, params }) => {
       const toolkit = world.findToolkit(params.slug ?? '');
+
       return toolkit
         ? { json: toolkitDetails(toolkit, world) }
         : notFound(`Toolkit ${params.slug} not found`, 'Toolkit_NotFound');
@@ -660,6 +682,7 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
         .filter(tool => !toolkit || tool.toolkit === toolkit)
         .filter(tool => !slugs || slugs.includes(tool.slug))
         .map(tool => toolDetails(tool, world));
+
       return { json: singlePage(items) };
     },
   }),
@@ -671,7 +694,9 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
     auth: 'key',
     handle: ({ world, params }) => {
       const tool = world.findTool(params.slug ?? '');
+
       if (!tool) return unknownTool(params.slug ?? '');
+
       return {
         json: {
           slug: tool.slug,
@@ -689,6 +714,7 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
     auth: 'key',
     handle: ({ world, params }) => {
       const tool = world.findTool(params.slug ?? '');
+
       return tool ? { json: toolDetails(tool, world) } : unknownTool(params.slug ?? '');
     },
   }),
@@ -704,6 +730,7 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     handle: ({ world, body, project, urls }) => {
       const { user_id: userId } = SessionCreateBody.parse(body);
       const session = world.createToolRouterSession(project!.label, userId);
+
       return {
         status: 201,
         json: {
@@ -731,8 +758,11 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     auth: 'project',
     handle: context => {
       const session = sessionOf(context);
+
       if (!session) return unknownSession(context);
+
       const { queries } = SearchBody.parse(context.body);
+
       return {
         json: searchResponse(
           context,
@@ -751,7 +781,9 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     auth: 'project',
     handle: context => {
       const session = sessionOf(context);
+
       if (!session) return unknownSession(context);
+
       const request = ExecuteBody.parse(context.body);
       const acted = { project: session.projectLabel, userId: session.userId };
       const outcome = runTool(context.world, {
@@ -760,9 +792,12 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
         slug: request.tool_slug,
         args: request.arguments ?? {},
       });
+
       if (outcome.kind === 'unknown-tool') return { ...unknownTool(request.tool_slug), acted };
+
       if (outcome.kind === 'not-connected')
         return { ...noActiveConnection(outcome.toolkit), acted };
+
       return {
         json: { result_type: 'completed', data: outcome.data, error: null, log_id: outcome.logId },
         acted,
@@ -779,8 +814,11 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     auth: 'project',
     handle: context => {
       const session = sessionOf(context);
+
       if (!session) return unknownSession(context);
+
       const request = ExecuteMetaBody.parse(context.body);
+
       return {
         json: {
           result_type: 'completed',
@@ -800,16 +838,21 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     auth: 'project',
     handle: context => {
       const session = sessionOf(context);
+
       if (!session) return unknownSession(context);
+
       const request = SessionLinkBody.parse(context.body);
       const toolkit = context.world.findToolkit(request.toolkit);
+
       if (!toolkit) return notFound(`Toolkit ${request.toolkit} not found`, 'Toolkit_NotFound');
+
       const connection = context.world.beginConnection({
         projectLabel: session.projectLabel,
         userId: session.userId,
         toolkit: toolkit.slug,
         alias: request.alias,
       });
+
       return {
         status: 201,
         json: {
@@ -830,7 +873,9 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
     auth: 'project',
     handle: context => {
       const session = sessionOf(context);
+
       if (!session) return unknownSession(context);
+
       const { world } = context;
       const wanted = context.query.get('toolkits')?.toLowerCase().split(',');
       const items = world.toolkits
@@ -841,6 +886,7 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
             session.userId,
             toolkit.slug
           );
+
           return {
             name: toolkit.name,
             slug: toolkit.slug,
@@ -863,6 +909,7 @@ const SESSION_ROUTES: ReadonlyArray<Route> = [
               : null,
           };
         });
+
       return {
         json: singlePage(items),
         acted: { project: session.projectLabel, userId: session.userId },
@@ -884,6 +931,7 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
         .filter(authConfig => authConfig.projectLabel === project!.label)
         .filter(authConfig => !toolkit || authConfig.toolkit === toolkit)
         .map(authConfig => authConfigItem(authConfig, world));
+
       return { json: singlePage(items) };
     },
   }),
@@ -897,6 +945,7 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
       const authConfig = world.authConfigs.find(
         candidate => candidate.id === params.id && candidate.projectLabel === project!.label
       );
+
       return authConfig
         ? { json: { ...authConfigItem(authConfig, world), keyring_routed: false } }
         : notFound(`Auth config ${params.id} not found`, 'AuthConfig_NotFound');
@@ -918,6 +967,7 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
         .filter(connection => toolkits.length === 0 || toolkits.includes(connection.toolkit))
         .filter(connection => statuses.length === 0 || statuses.includes(connection.status))
         .map(connection => connectedAccount(connection, urls));
+
       return {
         json: singlePage(items),
         acted: { userId: userIds.length === 1 ? (userIds[0] ?? null) : null },
@@ -934,7 +984,9 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
       const connection = world.connections.find(
         candidate => candidate.id === params.id && candidate.projectLabel === project!.label
       );
+
       if (connection) world.pollConnection(connection);
+
       return connection
         ? { json: connectedAccount(connection, urls), acted: { userId: connection.userId } }
         : notFound(`Connected account ${params.id} not found`, 'ConnectedAccount_NotFound');
@@ -952,15 +1004,18 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
         candidate =>
           candidate.id === request.auth_config_id && candidate.projectLabel === project!.label
       );
+
       if (!authConfig) {
         return notFound(`Auth config ${request.auth_config_id} not found`, 'AuthConfig_NotFound');
       }
+
       const connection = world.beginConnection({
         projectLabel: project!.label,
         userId: request.user_id,
         toolkit: authConfig.toolkit,
         alias: request.alias,
       });
+
       return {
         status: 201,
         json: {
@@ -995,7 +1050,9 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
         slug,
         args: request.arguments ?? {},
       });
+
       if (outcome.kind === 'unknown-tool') return { ...unknownTool(slug), acted };
+
       if (outcome.kind === 'not-connected') {
         return {
           status: 400,
@@ -1008,6 +1065,7 @@ const DEVELOPER_ROUTES: ReadonlyArray<Route> = [
           acted,
         };
       }
+
       return {
         json: { data: outcome.data, error: null, successful: true, log_id: outcome.logId },
         acted,
@@ -1035,6 +1093,7 @@ const DASHBOARD_ROUTES: ReadonlyArray<Route> = [
     auth: 'none',
     handle: ({ world, identity, body }) => {
       const acted = { project: CONSUMER_PROJECT.label, userId: CONSUMER_USER_ID };
+
       if (identity.keyClass !== 'user' || !identity.keyKnown) {
         return {
           status: 401,
@@ -1050,6 +1109,7 @@ const DASHBOARD_ROUTES: ReadonlyArray<Route> = [
           acted,
         };
       }
+
       const request = ExecuteBody.parse(TrpcBody.parse(body).json);
       const outcome = runTool(world, {
         projectLabel: CONSUMER_PROJECT.label,
@@ -1057,8 +1117,10 @@ const DASHBOARD_ROUTES: ReadonlyArray<Route> = [
         slug: request.tool_slug,
         args: request.arguments ?? {},
       });
+
       if (outcome.kind === 'unknown-tool') {
         const failure = unknownTool(request.tool_slug);
+
         return {
           json: trpcReply({
             ok: false,
@@ -1068,13 +1130,16 @@ const DASHBOARD_ROUTES: ReadonlyArray<Route> = [
           acted,
         };
       }
+
       if (outcome.kind === 'not-connected') {
         const failure = noActiveConnection(outcome.toolkit);
+
         return {
           json: trpcReply({ ok: false, status: failure.status, error: failure.json.error }),
           acted,
         };
       }
+
       return {
         json: trpcReply({
           ok: true,
@@ -1100,6 +1165,7 @@ const DASHBOARD_ROUTES: ReadonlyArray<Route> = [
     auth: 'none',
     handle: ({ world, body }) => {
       const request = ExecuteMetaBody.parse(TrpcBody.parse(body).json);
+
       return {
         json: trpcReply({
           ok: true,
@@ -1185,6 +1251,7 @@ const RELEASE_ROUTES: ReadonlyArray<Route> = [
     auth: 'none',
     handle: ({ world, params, urls }) => {
       const release = world.releases.find(candidate => candidate.tag === params.tag);
+
       return release
         ? { json: releaseJson(release, urls.backend) }
         : { status: 404, json: { message: 'Not Found', status: '404' } };
@@ -1201,6 +1268,7 @@ const RELEASE_ROUTES: ReadonlyArray<Route> = [
       const asset = world.releases
         .find(candidate => candidate.tag === params.tag)
         ?.assets.find(candidate => candidate.name === params.asset);
+
       return asset ? { bytes: asset.read() } : { status: 404, text: 'Not Found\n' };
     },
   },

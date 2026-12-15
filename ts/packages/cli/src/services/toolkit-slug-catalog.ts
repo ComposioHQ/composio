@@ -50,6 +50,7 @@ const refreshKnownToolkitSlugs = (
       ],
       { concurrency: 'unbounded' }
     );
+
     yield* remember([
       ...BAKED_TOOLKIT_SLUGS,
       ...[...toolkits, ...projectToolkits].map(t => t.slug),
@@ -122,17 +123,22 @@ const makeToolkitSlugCatalog = Effect.gen(function* () {
     Effect.gen(function* () {
       const learnedSomething = yield* Ref.modify(recorded, current => {
         const next = new Set([...current, ...slugs.map(slug => slug.toLowerCase())]);
+
         return [next.size > current.size, next] as const;
       });
+
       if (!learnedSomething && !refresh) return;
+
       // Partial foreground discoveries do not prove the native catalog is
       // current. Only a successful background refresh advances freshness.
       if (refresh) yield* Ref.set(refreshedAt, yield* DateTime.now);
+
       yield* Effect.forkDetach(
         writes.withPermits(1)(
           Effect.gen(function* () {
             const slugs = yield* Ref.get(recorded);
             const lastRefresh = yield* Ref.get(refreshedAt);
+
             yield* writeKnownToolkitSlugs([...slugs], lastRefresh);
           })
         )
@@ -143,7 +149,9 @@ const makeToolkitSlugCatalog = Effect.gen(function* () {
     Effect.gen(function* () {
       const learned = yield* readKnownToolkitSlugs;
       const slugs = [...BAKED_TOOLKIT_SLUGS, ...learnedSlugs(learned)];
+
       if (Option.isSome(learned)) yield* Ref.set(refreshedAt, learned.value.refreshedAt);
+
       yield* Ref.update(recorded, current => new Set([...current, ...slugs]));
       yield* refreshInBackgroundIfStale(learned, slugs => remember(slugs, true));
       return { slugs, longestPrefix: makeLongestPrefixMatcher(slugs) } satisfies LocalToolkitSlugs;

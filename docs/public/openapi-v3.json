@@ -54,12 +54,12 @@
       "description": "Webhook configuration"
     },
     {
-      "name": "Webhook Endpoints",
-      "description": "Per-OAuth-app webhook ingress endpoints. Inbound URLs the provider posts to, plus signing secret storage and verification."
+      "name": "Provider Webhook Endpoints",
+      "description": "The URL a provider (e.g. Slack, GitHub) delivers webhook events to — provider → Composio. One per OAuth app; stores the signing secret Composio uses to verify incoming requests."
     },
     {
       "name": "Webhook Subscriptions",
-      "description": "Webhook delivery subscriptions. Outbound URLs Composio posts trigger events to, plus signing secret rotation and event-type filters."
+      "description": "The URL Composio delivers trigger events to — Composio → your application. One per project; supports event-type filters and signing-secret rotation."
     },
     {
       "name": "Team",
@@ -2451,22 +2451,29 @@
                             "seen_connect_announcement": {
                               "type": "boolean",
                               "description": "True once the user has dismissed the Composio For You announcement modal in the developer dashboard."
+                            },
+                            "onboarding_source": {
+                              "type": "string",
+                              "description": "What the user answered to \"How did you find Composio?\" during onboarding."
+                            },
+                            "onboarding_source_submitted_at": {
+                              "type": "string",
+                              "description": "When `onboarding_source` was saved, as an ISO 8601 timestamp."
+                            },
+                            "source": {
+                              "type": "string",
+                              "description": "Channel that provisioned the user, set when the user is created (e.g. `stripe_projects`)."
+                            },
+                            "restoredFromMarketplaceInstall": {
+                              "type": "boolean",
+                              "description": "True when the user row was recreated while resuming a marketplace OAuth install."
+                            },
+                            "restoredAuthSource": {
+                              "type": "string",
+                              "description": "Auth source of the session that recreated the user during a marketplace install resume."
                             }
                           },
-                          "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "number"
-                              }
-                            ]
-                          },
-                          "description": "User metadata (JSONB). Typed keys are shown; additional keys pass through unchanged."
+                          "description": "User metadata (JSONB). Only the typed keys are returned."
                         }
                       },
                       "required": [
@@ -7079,7 +7086,7 @@
                       "type": "string",
                       "format": "ip"
                     },
-                    "description": "IPv4 or IPv6 addresses allowed to use the project API key. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
+                    "description": "IPv4 or IPv6 addresses allowed to use the project API key, at most 1024. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
                     "example": [
                       "203.0.113.10"
                     ]
@@ -7172,7 +7179,7 @@
                       "theme": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Link-auth theme for the hosted connect page. Opaque to the API; the dashboard owns the token vocabulary and all value validation."
+                        "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan."
                       },
                       "enable_instant": {
                         "type": "boolean",
@@ -8885,7 +8892,7 @@
         "summary": "Create webhook endpoint",
         "description": "Creates a shared webhook endpoint for a toolkit + OAuth app + project. Returns the webhook URL that the customer registers in their app dashboard. Idempotent — returns existing endpoint if one already exists for this toolkit + client_id + project.",
         "tags": [
-          "Webhook Endpoints"
+          "Provider Webhook Endpoints"
         ],
         "operationId": "postWebhookEndpoints",
         "security": [
@@ -9064,7 +9071,7 @@
         "summary": "List webhook endpoints",
         "description": "Lists webhook endpoints for the authenticated project, optionally filtered by toolkit.",
         "tags": [
-          "Webhook Endpoints"
+          "Provider Webhook Endpoints"
         ],
         "operationId": "getWebhookEndpoints",
         "security": [
@@ -9155,7 +9162,7 @@
         "summary": "Get webhook endpoint",
         "description": "Retrieves a single webhook endpoint. Secret values are redacted. Use GET /webhook_endpoints/schema to discover field definitions.",
         "tags": [
-          "Webhook Endpoints"
+          "Provider Webhook Endpoints"
         ],
         "operationId": "getWebhookEndpointsByNanoId",
         "security": [
@@ -9272,7 +9279,7 @@
         "summary": "Put webhook endpoint configuration",
         "description": "Full replacement of webhook endpoint configuration. All required setup fields must be provided. Use PATCH to update individual fields.",
         "tags": [
-          "Webhook Endpoints"
+          "Provider Webhook Endpoints"
         ],
         "operationId": "postWebhookEndpointsByNanoId",
         "security": [
@@ -9410,7 +9417,7 @@
         "summary": "Update webhook endpoint configuration",
         "description": "Updates app-specific secrets and credentials. Uses merge semantics — only included fields are updated; omitted fields are preserved. Can be called on active endpoints (e.g., to rotate a signing secret).",
         "tags": [
-          "Webhook Endpoints"
+          "Provider Webhook Endpoints"
         ],
         "operationId": "patchWebhookEndpointsByNanoId",
         "security": [
@@ -18261,6 +18268,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {

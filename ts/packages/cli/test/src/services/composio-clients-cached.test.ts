@@ -86,7 +86,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
       ({ calls }) =>
         Effect.gen(function* () {
           const repository = yield* ComposioToolkitsRepository;
-
           const results = yield* Effect.all([
             repository.getToolkits(),
             repository.getToolkits(),
@@ -127,7 +126,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
       ({ calls }) =>
         Effect.gen(function* () {
           const repository = yield* ComposioToolkitsRepository;
-
           const first = yield* Effect.result(repository.getToolkits());
           const second = yield* Effect.result(repository.getToolkits());
 
@@ -145,6 +143,7 @@ describe('ComposioToolkitsRepositoryCached', () => {
       ({ calls, cacheDir }) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs
             .writeFileString(
               `${cacheDir}/${CACHE_FILES.toolkits}`,
@@ -170,11 +169,13 @@ describe('ComposioToolkitsRepositoryCached', () => {
           const fs = yield* FileSystem.FileSystem;
           const cacheFile = `${cacheDir}/${CACHE_FILES.toolkits}`;
           const cached = yield* toolkitsToJSON(testToolkits).pipe(Effect.orDie);
+
           yield* fs.writeFileString(cacheFile, cached).pipe(Effect.orDie);
 
           const repository = yield* ComposioToolkitsRepository;
           const toolkits = yield* repository.getToolkits();
           const projectToolkits = yield* repository.getProjectToolkits();
+
           yield* repository.getProjectToolkits();
 
           expect(toolkits.map(t => t.slug)).toEqual(['github', 'gmail']);
@@ -196,7 +197,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
         Effect.gen(function* () {
           const repository = yield* ComposioToolkitsRepository;
           const scope = { orgId: 'org_a', projectId: 'pr_a' };
-
           const first = yield* Effect.result(repository.getProjectToolkits(scope));
           const second = yield* Effect.result(repository.getProjectToolkits(scope));
 
@@ -216,7 +216,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
           const repository = yield* ComposioToolkitsRepository;
           const scopeA = { orgId: 'org_a', projectId: 'pr_a' };
           const scopeB = { orgId: 'org_a', projectId: 'pr_b' };
-
           const results = yield* Effect.all([
             repository.getProjectToolkits(scopeA),
             repository.getProjectToolkits(scopeB),
@@ -247,7 +246,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
         Effect.gen(function* () {
           const repository = yield* ComposioToolkitsRepository;
           const scope = { orgId: 'org_a', projectId: 'pr_a' };
-
           const results = yield* Effect.all(
             [
               repository.getProjectToolkits(scope),
@@ -286,7 +284,6 @@ describe('ComposioToolkitsRepositoryCached', () => {
       );
       const underlying = makeToolkitsRepositoryStub({ searchTools });
       const params = { search: 'gmail', limit: 3 };
-
       const repository = yield* ComposioToolkitsRepository.pipe(
         Effect.provide(
           Layer.provide(
@@ -295,6 +292,7 @@ describe('ComposioToolkitsRepositoryCached', () => {
           )
         )
       );
+
       yield* repository.searchTools(params);
 
       expect(searchTools).toHaveBeenCalledTimes(1);
@@ -305,8 +303,8 @@ describe('ComposioToolkitsRepositoryCached', () => {
   it.effect('exposes an underlying method it does not know about', () =>
     Effect.gen(function* () {
       const addedLater = () => Effect.succeed('added later');
-      const underlying = Object.assign(makeToolkitsRepositoryStub({}), { addedLater });
 
+      const underlying = Object.assign(makeToolkitsRepositoryStub({}), { addedLater });
       const repository = yield* ComposioToolkitsRepository.pipe(
         Effect.provide(
           Layer.provide(

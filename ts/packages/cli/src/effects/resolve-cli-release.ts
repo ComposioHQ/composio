@@ -84,6 +84,7 @@ const STABLE_CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+$/u;
  */
 export const parseLatestStableReleaseMetadata = (body: string): Option.Option<string> => {
   const content = body.replaceAll('\r', '').replace(/\n+$/u, '');
+
   return !content.includes('\n') && STABLE_CLI_RELEASE_TAG_PATTERN.test(content)
     ? Option.some(content)
     : Option.none();
@@ -103,6 +104,7 @@ export const fetchLatestStableTagFromMetadata = (
     const tag = yield* downloadText(httpClient, CLI_RELEASE_METADATA_URL).pipe(
       Effect.map(Option.flatMap(parseLatestStableReleaseMetadata))
     );
+
     yield* Option.match(tag, {
       onNone: () =>
         Effect.logDebug('CLI release metadata is unavailable; using the GitHub release API'),
@@ -146,6 +148,7 @@ export const fetchReleaseFromDownloadPath = ({
     Effect.map(
       Option.flatMap((text): Option.Option<GitHubRelease> => {
         const manifest = parseChecksumsText(text);
+
         return manifest.size === 0
           ? Option.none()
           : Option.some({
@@ -178,13 +181,17 @@ const RATE_LIMIT_MESSAGE = /rate limit/iu;
 
 const formatRateLimitReset = (headers: HttpClientResponse.HttpClientResponse['headers']) => {
   const resetSeconds = Number(headers['x-ratelimit-reset']);
+
   if (Number.isFinite(resetSeconds) && resetSeconds > 0) {
     return `after ${new Date(resetSeconds * 1000).toISOString().replace(/\.\d{3}Z$/u, 'Z')}`;
   }
+
   const retryAfterSeconds = Number(headers['retry-after']);
+
   if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
     return `in ${retryAfterSeconds} seconds`;
   }
+
   return 'later';
 };
 
@@ -211,6 +218,7 @@ const releaseApiStatusError = ({
       (status === 403 &&
         (headers['x-ratelimit-remaining'] === '0' ||
           RATE_LIMIT_MESSAGE.test(yield* response.text.pipe(Effect.orElseSucceed(() => '')))));
+
     if (!rateLimited) {
       return yield* new CliReleaseResolutionError({
         message: httpStatusMessage,
@@ -218,9 +226,11 @@ const releaseApiStatusError = ({
         status,
       });
     }
+
     const tokenHint = githubConfig.accessToken
       ? ''
       : ', or set COMPOSIO_GITHUB_ACCESS_TOKEN to a GitHub token to raise the limit';
+
     return yield* new CliReleaseResolutionError({
       message: `GitHub API rate limit exceeded while ${action}. Retry ${formatRateLimitReset(headers)}${tokenHint}.`,
       reason: 'rate-limit',
@@ -338,6 +348,7 @@ export const fetchLatestCliRelease = ({
         onSome: release => [release],
       })
     );
+
     if (releases.length < rawReleases.length) {
       yield* Effect.logDebug(
         `Skipped ${rawReleases.length - releases.length} malformed GitHub release entries.`
@@ -365,6 +376,7 @@ export const fetchLatestCliRelease = ({
     }
 
     let latest = matchingReleases[0];
+
     for (const release of matchingReleases.slice(1)) {
       const comparison = yield* semverComparator(latest.tag_name, release.tag_name).pipe(
         Effect.mapError(

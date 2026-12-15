@@ -34,9 +34,11 @@ function isServiceClassNode(node: ESTree.Node | null, names: EffectModuleNames):
 /** The parent outside parentheses and erased TypeScript expression wrappers. */
 function expressionParent(node: ESTree.Node): ESTree.Node | null {
   let current = node;
+
   while (current.parent !== null && unwrapNode(current.parent) === node) {
     current = current.parent;
   }
+
   return current.parent;
 }
 
@@ -52,6 +54,7 @@ function isConstructionRoot(
     !node.computed
   ) {
     const name = keyName(node.key);
+
     return (
       node.value === child &&
       name !== null &&
@@ -59,6 +62,7 @@ function isConstructionRoot(
       isServiceClassNode(node.parent.parent, names)
     );
   }
+
   if (
     node.type === 'Property' &&
     !node.computed &&
@@ -66,35 +70,48 @@ function isConstructionRoot(
     keyName(node.key) === 'make'
   ) {
     const options = node.parent;
+
     if (options.type !== 'ObjectExpression') return false;
+
     const superCall = expressionParent(options);
+
     if (superCall?.type !== 'CallExpression') return false;
+
     const owner = expressionParent(superCall);
+
     return (
       (owner?.type === 'ClassDeclaration' || owner?.type === 'ClassExpression') &&
       serviceClass(owner, names)?.options === options
     );
   }
+
   if (node.type === 'CallExpression' && node.arguments.some(argument => argument === child)) {
     return isLayerConstructor(moduleCallName(node, names, 'Layer'));
   }
+
   return false;
 }
 
 /** The Effect constructor a function is passed to, such as `gen` for `Effect.gen(function* () {})`. */
 function effectConstructorOf(fn: ESTree.Node, names: EffectModuleNames): string | null {
   const parent = fn.parent;
+
   if (parent?.type !== 'CallExpression' || !parent.arguments.some(argument => argument === fn))
     return null;
+
   return moduleCallName(parent, names, 'Effect');
 }
 
 /** Whether `node` is `Effect.fn(...)(...)` or `Effect.fnUntraced(...)`: an operation definition. */
 function isOperationDefinition(node: ESTree.Node, names: EffectModuleNames): boolean {
   if (node.type !== 'CallExpression') return false;
+
   const direct = moduleCallName(node, names, 'Effect');
+
   if (direct !== null && operationConstructors.has(direct)) return true;
+
   const curried = moduleCallName(node.callee, names, 'Effect');
+
   return curried !== null && operationConstructors.has(curried);
 }
 
@@ -107,13 +124,17 @@ function isInServiceConstruction(node: ESTree.Node, names: EffectModuleNames): b
   let child: ESTree.Node = node;
   let current: ESTree.Node | null = node.parent;
   let yielded = false;
+
   while (current !== null) {
     if (isFunction(current)) {
       if (current.parent !== null && isConstructionRoot(current.parent, current, names))
         return true;
+
       const constructor = effectConstructorOf(current, names);
+
       if (constructor === 'gen') {
         if (!yielded) return false;
+
         yielded = false;
       } else if (constructor === null || !transparentThunks.has(constructor)) {
         return false;
@@ -125,9 +146,11 @@ function isInServiceConstruction(node: ESTree.Node, names: EffectModuleNames): b
     } else if (current.type === 'YieldExpression' && current.delegate) {
       yielded = true;
     }
+
     child = current;
     current = current.parent;
   }
+
   return false;
 }
 
@@ -148,6 +171,7 @@ export const noOrDieInServiceConstructionRule = defineRule({
   },
   create(context) {
     if (isTestFile(context.filename)) return {};
+
     const names = collectEffectModuleNames(context.sourceCode);
 
     return {
@@ -156,9 +180,12 @@ export const noOrDieInServiceConstructionRule = defineRule({
           context.report({ node, messageId: 'layerOrDie' });
           return;
         }
+
         const member = moduleMemberName(node, names, 'Effect');
+
         if (member === null || !orDieMembers.has(member) || !isInServiceConstruction(node, names))
           return;
+
         context.report({ node, messageId: 'constructionOrDie', data: { member } });
       },
     };

@@ -7,7 +7,6 @@ describe('ProjectKeys', () => {
     it.effect('decodes valid JSON with required fields only', () =>
       Effect.gen(function* () {
         const json = JSON.stringify({ org_id: 'abc', project_id: 'def' });
-
         const result = yield* projectKeysFromJSON(json);
 
         expect(result.orgId).toBe('abc');
@@ -29,7 +28,6 @@ describe('ProjectKeys', () => {
           email: 'test@test.com',
           test_user_id: 'pg-test-user-123',
         });
-
         const result = yield* projectKeysFromJSON(json);
 
         expect(result.orgId).toBe('abc');
@@ -51,7 +49,6 @@ describe('ProjectKeys', () => {
           email: null,
           test_user_id: null,
         });
-
         const result = yield* projectKeysFromJSON(json);
 
         expect(result.orgId).toBe('abc');
@@ -70,9 +67,9 @@ describe('ProjectKeys', () => {
           project_id: 'def',
           future_field: 'unknown',
         });
-
         // Should not fail -- onExcessProperty: 'ignore' silently drops extra keys
         const result = yield* projectKeysFromJSON(json);
+
         expect(result.orgId).toBe('abc');
         expect(result.projectId).toBe('def');
       })
@@ -82,6 +79,7 @@ describe('ProjectKeys', () => {
       Effect.gen(function* () {
         const json = JSON.stringify({ project_id: 'def' });
         const error = yield* Effect.flip(projectKeysFromJSON(json));
+
         expect(error).toBeInstanceOf(Schema.SchemaError);
       })
     );
@@ -90,6 +88,7 @@ describe('ProjectKeys', () => {
       Effect.gen(function* () {
         const json = JSON.stringify({ org_id: 'abc' });
         const error = yield* Effect.flip(projectKeysFromJSON(json));
+
         expect(error).toBeInstanceOf(Schema.SchemaError);
       })
     );
@@ -98,6 +97,7 @@ describe('ProjectKeys', () => {
       Effect.gen(function* () {
         const json = JSON.stringify({ org_id: 123, project_id: 'def' });
         const error = yield* Effect.flip(projectKeysFromJSON(json));
+
         expect(error).toBeInstanceOf(Schema.SchemaError);
       })
     );
@@ -106,6 +106,7 @@ describe('ProjectKeys', () => {
       Effect.gen(function* () {
         const json = JSON.stringify({ org_id: 'abc', project_id: true });
         const error = yield* Effect.flip(projectKeysFromJSON(json));
+
         expect(error).toBeInstanceOf(Schema.SchemaError);
       })
     );
@@ -113,6 +114,7 @@ describe('ProjectKeys', () => {
     it.effect('fails on invalid JSON', () =>
       Effect.gen(function* () {
         const error = yield* Effect.flip(projectKeysFromJSON('not json'));
+
         expect(error).toBeInstanceOf(Schema.SchemaError);
       })
     );
@@ -121,6 +123,7 @@ describe('ProjectKeys', () => {
       Effect.gen(function* () {
         const json = JSON.stringify({ org_id: '', project_id: '' });
         const result = yield* projectKeysFromJSON(json);
+
         expect(result.orgId).toBe('');
         expect(result.projectId).toBe('');
       })
@@ -138,7 +141,6 @@ describe('ProjectKeys', () => {
           email: Option.some('test@test.com'),
           testUserId: Option.some('pg-test-user-123'),
         };
-
         const json = yield* projectKeysToJSON(keys);
         const parsed = JSON.parse(json);
 
@@ -161,7 +163,6 @@ describe('ProjectKeys', () => {
           email: Option.none(),
           testUserId: Option.none(),
         };
-
         const json = yield* projectKeysToJSON(keys);
         const parsed = JSON.parse(json);
 
@@ -186,7 +187,6 @@ describe('ProjectKeys', () => {
           email: Option.some('user@example.com'),
           testUserId: Option.some('pg-test-user-123'),
         };
-
         const json = yield* projectKeysToJSON(original);
         const decoded = yield* projectKeysFromJSON(json);
 
@@ -215,7 +215,6 @@ describe('ProjectKeys', () => {
           email: Option.none(),
           testUserId: Option.none(),
         };
-
         const json = yield* projectKeysToJSON(original);
         const decoded = yield* projectKeysFromJSON(json);
 

@@ -6,11 +6,15 @@ export type BillingRefusal = Predicate.Refinement.Out<typeof isMeteringPaymentRe
 export const findBillingRefusal = (error: unknown): Option.Option<BillingRefusal> => {
   let current = error;
   const seen = new Set<Error>();
+
   while (current instanceof Error && !seen.has(current)) {
     seen.add(current);
+
     if (isMeteringPaymentRequired(current)) return Option.some(current);
+
     current = current.cause;
   }
+
   return Option.none();
 };
 

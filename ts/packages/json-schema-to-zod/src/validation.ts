@@ -8,6 +8,7 @@ import {
 } from './whole-schema-validation';
 
 import { assertJsonSchemaDefaults as assertPreparedDefaults } from './schema-defaults';
+
 export const assertJsonSchemaDefaults = (schema: JsonSchema): void => {
   assertPreparedDefaults(prepareJsonSchemaObjectPolicy(schema));
 };
@@ -27,14 +28,18 @@ export const createJsonSchemaValidator = (schema: JsonSchema, draft?: JsonSchema
     draft !== undefined && typeof schema === 'object'
       ? { ...schema, $schema: schemaUris[draft] }
       : schema;
+
   return createPreparedValidator(prepareJsonSchemaObjectPolicy(effective), draft);
 };
 
 /** Validate a branch while retaining the complete document's reference scope. */
 export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) => {
   if (pointer === '#' || pointer === '') return createJsonSchemaValidator(root);
+
   const path = pointer.startsWith('#/') ? decodeJsonPointer(pointer.slice(1)) : undefined;
+
   if (path === undefined) throw new Error('Expected a local JSON Schema pointer.');
+
   const node = path.reduce<unknown>(
     (value, key) =>
       typeof value === 'object' && value !== null && Object.hasOwn(value, key)
@@ -42,6 +47,7 @@ export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) =
         : undefined,
     root
   );
+
   if (
     typeof node !== 'boolean' &&
     (typeof node !== 'object' || node === null || Array.isArray(node))
@@ -52,12 +58,16 @@ export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) =
   // nullable schemas. The caller's document and definition names stay intact.
   const object = root as Exclude<JsonSchema, boolean>;
   const definitions = object.$defs ?? {};
+
   let name = '__composio_scoped_validation';
+
   while (Object.hasOwn(definitions, name)) name += '_';
+
   const prepared = prepareJsonSchemaObjectPolicy({
     ...object,
     $defs: { ...definitions, [name]: { $ref: pointer } },
   });
+
   return createPreparedValidator(
     guardSchemaAt(prepared.$defs[name], { root: prepared, path: ['$defs', name] })
   );

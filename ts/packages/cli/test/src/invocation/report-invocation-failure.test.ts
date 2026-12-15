@@ -24,6 +24,7 @@ const report = (cause: Cause.Cause<unknown>) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(reportInvocationFailure(cause));
     const stderr = yield* MockConsole.getLines({ stream: 'stderr' });
+
     return { exit, stderr };
   }).pipe(Effect.provide(TestLayer));
 
@@ -55,7 +56,6 @@ describe('reportInvocationFailure', () => {
   it.effect('[Given] a failure already on screen [Then] it is re-failed without printing', () =>
     Effect.gen(function* () {
       const failure = new ReportedFailure({ message: 'already shown' });
-
       const { exit, stderr } = yield* report(Cause.fail(failure));
 
       expect(failureOf(exit)).toBe(failure);
@@ -67,7 +67,6 @@ describe('reportInvocationFailure', () => {
   it.effect('[Given] an unreported defect [Then] it is printed once and exits 1', () =>
     Effect.gen(function* () {
       const defect = new Error('boom');
-
       const { exit, stderr } = yield* report(Cause.die(defect));
 
       expect(failureOf(exit)).toBe(defect);
@@ -88,7 +87,6 @@ describe('reportInvocationFailure', () => {
           url: 'https://backend.composio.dev/api/v3.1/toolkits',
         }),
       });
-
       const { exit, stderr } = yield* report(Cause.fail(failure));
 
       expect(failureOf(exit)).toBe(failure);
@@ -104,7 +102,6 @@ describe('reportInvocationFailure', () => {
         method: 'POST',
         url: 'https://backend.composio.dev/api/v3.1/auth_configs',
       });
-
       const { exit, stderr } = yield* report(Cause.fail(failure));
 
       expect(exitCodeOf(exit)).toBe(1);
@@ -119,7 +116,6 @@ describe('reportInvocationFailure', () => {
         const failure = new RemoteExpectedFailure({
           message: `Request failed: ${remoteText}\r\nRun the command again.\rdone`,
         });
-
         const { exit, stderr } = yield* report(Cause.fail(failure));
 
         expect(failureOf(exit)).toBe(failure);
@@ -149,7 +145,6 @@ describe('reportInvocationFailure', () => {
           },
           body: undefined,
         });
-
         const { exit, stderr } = yield* report(Cause.fail(failure));
 
         expect(exitCodeOf(exit)).toBe(1);

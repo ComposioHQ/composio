@@ -11,6 +11,7 @@ import {
 const composio = createComposio();
 const session = await createApprovalSession(composio);
 const terminal = readline.createInterface({ input: process.stdin, output: process.stdout });
+
 try {
   const result = await runWithApprovals(
     options =>
@@ -19,6 +20,7 @@ try {
         : session.execute(tool, toolArguments, options),
     question => askForApproval(question, prompt => terminal.question(prompt))
   );
+
   console.log(JSON.stringify(result, null, 2));
 } finally {
   terminal.close();

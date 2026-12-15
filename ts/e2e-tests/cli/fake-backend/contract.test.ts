@@ -306,12 +306,14 @@ describe('fake backend contract', () => {
     it(`${sample.operation} (${sample.variant}) decodes with the client's schema`, async () => {
       const response = await call(sample);
       const json: unknown = await response.json();
+
       expect({ status: response.status, json }).toMatchObject({
         status: sample.expectStatus ?? 200,
       });
       expect(fake.journal.entries().at(-1)?.route).toBe(sample.operation);
 
       const schema = await schemaLoaders[sample.operation]();
+
       // Throws with the path of the first field the client would reject.
       decodeWith(schema, json);
     });
@@ -322,6 +324,7 @@ describe('fake backend contract', () => {
     const unsampled = ROUTES.filter(route => route.typed && !sampled.has(route.name)).map(
       route => route.name
     );
+
     expect(unsampled).toEqual([]);
   });
 
@@ -329,12 +332,14 @@ describe('fake backend contract', () => {
     const unknown = ROUTES.filter(route => route.typed && !isOperationName(route.name)).map(
       route => route.name
     );
+
     expect(unknown).toEqual([]);
   });
 
   it('rejects a response that drifts from the client schema', async () => {
     // Guards the guard: a decoder that accepts anything would make this file vacuous.
     const schema = await schemaLoaders['toolRouter.session.link']();
+
     expect(() => decodeWith(schema, { link_token: 'lt_1' })).toThrow();
   });
 });
