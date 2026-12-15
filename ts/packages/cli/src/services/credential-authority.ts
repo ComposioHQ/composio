@@ -1,10 +1,13 @@
 import { Option, Schema } from 'effect';
+import { setup, types } from 'xstate';
 
 /**
  * Which copy of the stored login is authoritative, decided from what `user_data.json` records
- * and what the OS keyring slot holds. Every function here is pure: `ComposioUserContext` reads
- * the file and the keyring under the credential lock, asks these functions what to do, and
- * carries it out. Keys never reach this module; it compares them by `KeyId`.
+ * and what the OS keyring slot holds. Everything here is pure: `ComposioUserContext` reads the
+ * file under the credential lock, then steps the `credentials` statechart with the pure
+ * `transition` API, carrying out what each state asks (read the slot, write or delete it, write
+ * the record) and reporting the outcome as the next event. Keys never reach this module; it
+ * compares them by `KeyId`.
  *
  * The keyring slot is shared by every cache directory (`COMPOSIO_CACHE_DIR`), so a cache
  * directory's `user_data.json` records which key its metadata (org, backend) belongs to, and
@@ -133,39 +136,6 @@ const namedKey = (stored: Stored, slot: Slot): Option.Option<KeyId> => {
 };
 
 /**
- * Keyring housekeeping a load does while the slot is reachable: remove an obsolete key the slot
- * still holds, then move the file's key into an empty slot. One command at a time; the
- * interpreter reports each outcome through `afterHousekeeping`.
- */
-export const nextHousekeeping = (
-  stored: Stored,
-  slot: Slot
-): Option.Option<'delete-obsolete' | 'move-file-key'> => {
-  if (slot.state === 'inaccessible') return Option.none();
-
-  if (slot.state === 'found' && Option.contains(stored.obsolete, slot.keyId)) {
-    return Option.some('delete-obsolete');
-  }
-
-  return stored.authority.store === 'file' && slot.state === 'absent'
-    ? Option.some('move-file-key')
-    : Option.none();
-};
-
-/** The slot after a housekeeping command; a failed one leaves it unreachable for this load. */
-export const afterHousekeeping = (
-  stored: Stored,
-  command: 'delete-obsolete' | 'move-file-key',
-  succeeded: boolean
-): Slot => {
-  if (!succeeded) return INACCESSIBLE;
-
-  return command === 'move-file-key' && stored.authority.store === 'file'
-    ? { state: 'found', keyId: stored.authority.keyId }
-    : ABSENT;
-};
-
-/**
  * What `user_data.json` records once housekeeping ended with the slot observed as `slot`: the
  * file's key once the slot holds it, an earlier release's keyring login bound to its key, and
  * no obsolete key the slot no longer holds.
@@ -232,6 +202,190 @@ export const planLogout = (
     },
   };
 };
+
+/** What a process does to the stored login. */
+export type Operation =
+  | { readonly kind: 'load' }
+  | { readonly kind: 'login'; readonly keyId: KeyId }
+  /** With `rejected`, only while that key is still the stored login. */
+  | { readonly kind: 'logout'; readonly rejected: Option.Option<KeyId> };
+
+export interface Credentials {
+  readonly operation: Operation;
+  /** What `user_data.json` records, or will once the state writing it succeeds. */
+  readonly stored: Stored;
+  /** What the slot was last observed to hold; inaccessible until then. */
+  readonly slot: Slot;
+  /** The key a load uses, decided from the slot as first read. */
+  readonly session: Session;
+}
+
+/**
+ * A login stored in the slot, or in the file when the slot refused it. A keyring login the
+ * file login replaces stays recorded as obsolete: the slot may still hold it, and a later load
+ * removes it only if it still does, never a newer key another cache directory stored.
+ */
+const loggedIn = ({ operation, stored }: Credentials, inKeyring: boolean) => {
+  if (operation.kind !== 'login') return { stored, slot: INACCESSIBLE };
+
+  const { keyId } = operation;
+
+  if (inKeyring) {
+    return {
+      stored: { authority: { store: 'keyring', keyId }, obsolete: Option.none() },
+      slot: { state: 'found', keyId },
+    } satisfies Pick<Credentials, 'stored' | 'slot'>;
+  }
+
+  const replaced = Option.filter(
+    stored.authority.store === 'keyring' ? Option.some(stored.authority.keyId) : Option.none(),
+    id => id !== keyId
+  );
+
+  return {
+    stored: {
+      authority: { store: 'file', keyId },
+      obsolete: Option.orElse(replaced, () => stored.obsolete),
+    },
+    slot: INACCESSIBLE,
+  } satisfies Pick<Credentials, 'stored' | 'slot'>;
+};
+
+const sameRecord = (a: Stored, b: Stored) =>
+  JSON.stringify(recordOf(a)) === JSON.stringify(recordOf(b));
+
+/**
+ * One load, login or logout under the credential lock. States the interpreter acts in:
+ * `reading` (send `observed` with the slot), `storing` (write the login's key to the slot),
+ * `recording` and `amending` (write `stored` to `user_data.json`), `removing` (delete the slot)
+ * and `migrating` (write the file's key to the slot); each reports `succeeded` or `failed`.
+ *
+ * Final states: `done`; `pending`, when keyring cleanup or its record is left for a later load
+ * (the obsolete key stays recorded, so it cannot come back); `unchanged`, when a rejected login
+ * is no longer the stored one; `failed`, when the record could not be written.
+ */
+export const credentials = setup({
+  schemas: {
+    input: types<Pick<Credentials, 'operation' | 'stored'>>(),
+    context: types<Credentials>(),
+    events: {
+      observed: types<{ readonly slot: Slot }>(),
+      succeeded: types<object>(),
+      failed: types<object>(),
+    },
+  },
+}).createMachine({
+  context: ({ input }): Credentials => ({
+    ...input,
+    slot: INACCESSIBLE,
+    session: { use: 'none', why: 'logged-out' },
+  }),
+  initial: 'starting',
+  states: {
+    starting: {
+      always: ({ context }) => {
+        if (context.operation.kind === 'login') return { target: 'storing' };
+        if (needsSlot(context.stored)) return { target: 'reading' };
+        return { target: 'deciding', context: { ...context, slot: ABSENT } };
+      },
+    },
+    reading: {
+      on: {
+        observed: ({ context, event }) => ({
+          target: 'deciding',
+          context: { ...context, slot: event.slot },
+        }),
+      },
+    },
+    deciding: {
+      always: ({ context }) => {
+        const { operation, stored, slot } = context;
+
+        if (operation.kind !== 'logout') {
+          return {
+            target: 'reconciling',
+            context: { ...context, session: sessionOf(stored, slot) },
+          };
+        }
+
+        const plan = planLogout(stored, slot, operation.rejected);
+
+        // The removed key stays recorded as obsolete until the slot no longer holds it.
+        return plan.applies
+          ? { target: 'recording', context: { ...context, stored: plan.stored } }
+          : { target: 'unchanged' };
+      },
+    },
+    storing: {
+      on: {
+        succeeded: ({ context }) => ({
+          target: 'recording',
+          context: { ...context, ...loggedIn(context, true) },
+        }),
+        failed: ({ context }) => ({
+          target: 'recording',
+          context: { ...context, ...loggedIn(context, false) },
+        }),
+      },
+    },
+    recording: {
+      on: { succeeded: { target: 'reconciling' }, failed: { target: 'failed' } },
+    },
+    reconciling: {
+      always: ({ context: { stored, slot } }) => {
+        if (slot.state === 'found' && Option.contains(stored.obsolete, slot.keyId)) {
+          return { target: 'removing' };
+        }
+        if (slot.state === 'absent' && stored.authority.store === 'file') {
+          return { target: 'migrating' };
+        }
+        return { target: 'settling' };
+      },
+    },
+    removing: {
+      on: {
+        succeeded: ({ context }) => ({
+          target: 'reconciling',
+          context: { ...context, slot: ABSENT },
+        }),
+        failed: { target: 'pending' },
+      },
+    },
+    migrating: {
+      on: {
+        succeeded: ({ context }) => {
+          const { authority } = context.stored;
+
+          return authority.store === 'file'
+            ? {
+                target: 'settling',
+                context: { ...context, slot: { state: 'found', keyId: authority.keyId } },
+              }
+            : { target: 'settling' };
+        },
+        // The slot stays empty, so the next load moves the file's key again.
+        failed: { target: 'settling' },
+      },
+    },
+    settling: {
+      always: ({ context }) => {
+        const settled = settle(context.stored, context.slot);
+
+        return sameRecord(settled, context.stored)
+          ? { target: 'done' }
+          : { target: 'amending', context: { ...context, stored: settled } };
+      },
+    },
+    amending: {
+      // The record stays as it was; the next load settles it again.
+      on: { succeeded: { target: 'done' }, failed: { target: 'pending' } },
+    },
+    done: { type: 'final' },
+    pending: { type: 'final' },
+    unchanged: { type: 'final' },
+    failed: { type: 'final' },
+  },
+});
 
 /** Whether a process that loaded the login `loaded` may still change its metadata. */
 export const isSameLogin = (stored: Stored, loaded: Option.Option<KeyId>) => {

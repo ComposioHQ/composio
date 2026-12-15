@@ -2,21 +2,18 @@ import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { Effect, Context, Data, Layer, Option, PlatformError, Predicate, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
+import { initialTransition, transition } from 'xstate';
 import {
   ABSENT,
-  afterHousekeeping,
   CredentialRecord,
+  credentials,
   INACCESSIBLE,
   isSameLogin,
   LOGGED_OUT,
-  needsSlot,
-  nextHousekeeping,
-  planLogout,
   recordOf,
-  sessionOf,
-  settle,
   storedOf,
   type KeyId,
+  type Operation,
   type Slot,
   type Stored,
 } from 'src/services/credential-authority';
@@ -198,59 +195,92 @@ const deleteKeyring = (deps: KeyringDeps) =>
     );
   });
 
-/** The slot, read only when deciding needs it; the plaintext storage modes never read it. */
-const readSlot = (deps: KeyringDeps, stored: Stored): Effect.Effect<SlotRead> =>
-  deps.useLegacyStorage
-    ? Effect.succeed({ slot: INACCESSIBLE, apiKey: Option.none() })
-    : needsSlot(stored)
-      ? readKeyring(deps)
-      : Effect.succeed({ slot: ABSENT, apiKey: Option.none() });
+/** What the record keeps beside the key, and the key the file holds when the login lives there. */
+interface CredentialRecordIo {
+  readonly data: UserData;
+  readonly fileApiKey: Option.Option<string>;
+}
 
-/** Removes an obsolete key the slot still holds, then moves the file's key into an empty slot. */
-const housekeep = (
-  deps: KeyringDeps,
+interface CredentialDeps {
+  readonly keyring: KeyringDeps;
+  readonly writeJson: (
+    data: UserData,
+    stored: Stored,
+    fileApiKey: Option.Option<string>
+  ) => Effect.Effect<void, Schema.SchemaError | PlatformError.PlatformError>;
+}
+
+/**
+ * Steps the `credentials` statechart through `operation` on the stored login `stored`, doing
+ * what each state asks: `storing` and `migrating` write `record.fileApiKey` to the slot. Keys
+ * stay here, out of the statechart; the one the slot holds is returned beside the final state.
+ */
+const stepCredentials = (
+  deps: CredentialDeps,
+  operation: Operation,
   stored: Stored,
-  slot: Slot,
-  fileApiKey: Option.Option<string>
-): Effect.Effect<Slot> =>
-  Option.match(nextHousekeeping(stored, slot), {
-    onNone: () => Effect.succeed(slot),
-    onSome: command =>
-      (command === 'delete-obsolete'
-        ? deleteKeyring(deps)
-        : Option.match(fileApiKey, {
-            onNone: () => Effect.succeed(false),
-            onSome: key => writeKeyring(deps, key),
-          })
-      ).pipe(
-        Effect.flatMap(ok =>
-          housekeep(deps, stored, afterHousekeeping(stored, command, ok), fileApiKey)
-        )
-      ),
-  });
-
-/** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
-const readUserDataFile = (fs: FileSystem.FileSystem, target: string) =>
+  record: CredentialRecordIo
+) =>
   Effect.gen(function* () {
-    yield* ensurePrivateFileMode({ fs, target });
-    const { credential, ...data } = yield* fs
-      .readFileString(target, 'utf8')
-      .pipe(Effect.flatMap(userDataFromJSON));
-    const fileKeyId = yield* Option.match(data.apiKey, {
-      onNone: () => Effect.succeedNone,
-      onSome: key => Effect.map(keyIdOf(key), Option.some),
+    let [state] = initialTransition(credentials, { operation, stored });
+    let slotApiKey = Option.none<string>();
+    let failure = Option.none<Schema.SchemaError | PlatformError.PlatformError>();
+
+    const outcome = (ok: boolean): { readonly type: 'succeeded' | 'failed' } => ({
+      type: ok ? 'succeeded' : 'failed',
     });
+    const toSlot = Option.match(record.fileApiKey, {
+      onNone: () => Effect.succeed(false),
+      onSome: key => writeKeyring(deps.keyring, key),
+    });
+    const write = (next: Stored) =>
+      deps
+        .writeJson(
+          record.data,
+          next,
+          next.authority.store === 'file' ? record.fileApiKey : Option.none()
+        )
+        .pipe(
+          Effect.as(true),
+          Effect.catch(error =>
+            Effect.sync(() => {
+              failure = Option.some(error);
+              return false;
+            })
+          )
+        );
 
-    yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(data));
+    while (state.status === 'active') {
+      if (state.matches('reading')) {
+        const read = deps.keyring.useLegacyStorage
+          ? { slot: INACCESSIBLE, apiKey: Option.none<string>() }
+          : yield* readKeyring(deps.keyring);
 
-    return {
-      data: data satisfies UserData,
-      stored: storedOf({
-        record: decodeCredentialRecord(credential),
-        fileKeyId,
-        hasBackend: Option.isSome(data.baseURL),
-      }),
-    };
+        slotApiKey = read.apiKey;
+        [state] = transition(credentials, state, { type: 'observed', slot: read.slot });
+      } else {
+        const ok = yield* state.matches('storing') || state.matches('migrating')
+          ? toSlot
+          : state.matches('removing')
+            ? deleteKeyring(deps.keyring)
+            : write(state.context.stored);
+
+        [state] = transition(credentials, state, outcome(ok));
+      }
+    }
+
+    if (state.matches('failed')) {
+      return yield* Option.match(failure, {
+        onNone: () => Effect.die('The credential record failed without an error'),
+        onSome: error => Effect.fail(error),
+      });
+    }
+
+    if (state.matches('pending')) {
+      yield* Effect.logDebug('Keyring cleanup left for a later load', ...Option.toArray(failure));
+    }
+
+    return { state, slotApiKey };
   });
 
 // -----------------------------------------------------------------------------
@@ -395,7 +425,28 @@ export const rawComposioUserContextLive = Layer.effect(
         });
       });
 
-    const readJson = readUserDataFile(fs, jsonUserConfigPath);
+    /** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
+    const readJson = Effect.gen(function* () {
+      yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
+      const { credential, ...data } = yield* fs
+        .readFileString(jsonUserConfigPath, 'utf8')
+        .pipe(Effect.flatMap(userDataFromJSON));
+      const fileKeyId = yield* Option.match(data.apiKey, {
+        onNone: () => Effect.succeedNone,
+        onSome: key => Effect.map(keyIdOf(key), Option.some),
+      });
+
+      yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(data));
+
+      return {
+        data: data satisfies UserData,
+        stored: storedOf({
+          record: decodeCredentialRecord(credential),
+          fileKeyId,
+          hasBackend: Option.isSome(data.baseURL),
+        }),
+      };
+    });
 
     /** user_data.json under the lock; a missing or unreadable one is no login. */
     const readCurrent = readJson.pipe(
@@ -406,6 +457,9 @@ export const rawComposioUserContextLive = Layer.effect(
       )
     );
 
+    const runCredentials = (operation: Operation, stored: Stored, record: CredentialRecordIo) =>
+      stepCredentials({ keyring: kDeps, writeJson }, operation, stored, record);
+
     const logout = (reason?: 'rejected') =>
       Effect.gen(function* () {
         if (reason === 'rejected' && (Option.isSome(apiKey) || Option.isNone(loadedKeyId))) {
@@ -413,26 +467,13 @@ export const rawComposioUserContextLive = Layer.effect(
         }
 
         const current = yield* readCurrent;
-        const { slot } = yield* readSlot(kDeps, current.stored);
-        const plan = planLogout(
+        const { state } = yield* runCredentials(
+          { kind: 'logout', rejected: reason === 'rejected' ? loadedKeyId : Option.none() },
           current.stored,
-          slot,
-          reason === 'rejected' ? loadedKeyId : Option.none()
+          { data: EMPTY_USER_DATA, fileApiKey: Option.none() }
         );
 
-        if (!plan.applies) return false;
-
-        // The key stays recorded as obsolete until the keyring confirms it is gone, so a
-        // failure from here on cannot bring it back.
-        yield* writeJson(EMPTY_USER_DATA, plan.stored, Option.none());
-
-        if (Option.isSome(plan.deleteFromSlot) && (yield* deleteKeyring(kDeps))) {
-          yield* writeJson(
-            EMPTY_USER_DATA,
-            { ...plan.stored, obsolete: Option.none() },
-            Option.none()
-          ).pipe(Effect.catch(error => Effect.logDebug('Kept the obsolete key record:', error)));
-        }
+        if (state.matches('unchanged')) return false;
 
         // A browser login can continue in this invocation after removing the rejected key.
         loginBackend = reason === 'rejected' ? currentBackend() : undefined;
@@ -450,12 +491,6 @@ export const rawComposioUserContextLive = Layer.effect(
             : currentBackend();
         const keyId = yield* keyIdOf(apiKey);
         const current = yield* readCurrent;
-        // Keyring write failed (NoStorageAccess / headless Linux): keep api_key in the JSON
-        // so it survives across process restarts.
-        const inKeyring = yield* writeKeyring(kDeps, apiKey);
-        const stored: Stored = inKeyring
-          ? { authority: { store: 'keyring', keyId }, obsolete: Option.none() }
-          : { authority: { store: 'file', keyId }, obsolete: current.stored.obsolete };
         const next: UserData = {
           ...userData,
           apiKey: Option.some(apiKey),
@@ -466,7 +501,11 @@ export const rawComposioUserContextLive = Layer.effect(
           testUserId: Option.fromNullishOr(testUserId),
         };
 
-        yield* writeJson(next, stored, inKeyring ? Option.none() : Option.some(apiKey));
+        // A keyring write that fails (NoStorageAccess, headless Linux) keeps the key in the file.
+        yield* runCredentials({ kind: 'login', keyId }, current.stored, {
+          data: next,
+          fileApiKey: Option.some(apiKey),
+        });
         loginBackend = undefined;
         storedApiKey = Option.some(apiKey);
         loadedKeyId = Option.some(keyId);
@@ -538,8 +577,19 @@ export const rawComposioUserContextLive = Layer.effect(
         return;
       }
 
-      const read = yield* readSlot(kDeps, current.stored);
-      const session = sessionOf(current.stored, read.slot);
+      const { state, slotApiKey } = yield* runCredentials({ kind: 'load' }, current.stored, {
+        data: current.data,
+        fileApiKey,
+      });
+      const { session } = state.context;
+
+      if (
+        state.matches('done') &&
+        current.stored.authority.store === 'file' &&
+        state.context.stored.authority.store === 'keyring'
+      ) {
+        yield* Effect.logInfo('Composio API key migrated from user_data.json to the OS keyring');
+      }
 
       yield* Effect.logDebug(
         session.use === 'none'
@@ -551,7 +601,7 @@ export const rawComposioUserContextLive = Layer.effect(
         session.use === 'file'
           ? fileApiKey
           : session.use === 'keyring'
-            ? read.apiKey
+            ? slotApiKey
             : Option.none();
       loadedKeyId = session.use === 'none' ? Option.none() : Option.some(session.keyId);
       // Fields recorded for a login this process cannot use belong to no key it holds.
@@ -559,27 +609,6 @@ export const rawComposioUserContextLive = Layer.effect(
         session.use === 'none'
           ? { ...current.data, ...EMPTY_USER_DATA }
           : { ...userData, ...current.data, apiKey: storedApiKey };
-
-      const slot = yield* housekeep(kDeps, current.stored, read.slot, fileApiKey);
-      const settled = settle(current.stored, slot);
-
-      if (JSON.stringify(recordOf(settled)) !== JSON.stringify(recordOf(current.stored))) {
-        yield* writeJson(
-          current.data,
-          settled,
-          settled.authority.store === 'file' ? fileApiKey : Option.none()
-        ).pipe(
-          Effect.tap(() =>
-            settled.authority.store === 'keyring' && Option.isSome(fileApiKey)
-              ? Effect.logInfo('Composio API key migrated from user_data.json to the OS keyring')
-              : Effect.void
-          ),
-          // The stored record stays as it was; the next load tries again.
-          Effect.catch(error =>
-            Effect.logDebug('Could not record the keyring housekeeping:', error)
-          )
-        );
-      }
     });
 
     yield* serialized(load);

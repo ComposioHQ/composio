@@ -131,16 +131,10 @@ const housekeeping = (ctx: ModelContext, cache: CacheName, fault: Fault | undefi
 const clear = (ctx: ModelContext, cache: CacheName, fault: Fault | undefined) => {
   const { holder, tombstone } = ctx.caches[cache];
 
-  if (holder?.where !== 'slot') return withCache(ctx, cache, { holder: null });
+  const obsolete = holder?.where === 'slot' ? holder.gen : tombstone;
+  const loggedOut = withCache(ctx, cache, { holder: null, tombstone: obsolete });
 
-  if (!ctx.online) return withCache(ctx, cache, { holder: null, tombstone: holder.gen });
-
-  if (ctx.slot !== holder.gen) return withCache(ctx, cache, { holder: null, tombstone });
-
-  if (fault === 'keyringDelete')
-    return withCache(ctx, cache, { holder: null, tombstone: holder.gen });
-
-  return withCache({ ...ctx, slot: null }, cache, { holder: null, tombstone });
+  return housekeeping(loggedOut, cache, fault);
 };
 
 export const applyEvent = (ctx: ModelContext, event: ModelEvent): ModelContext => {
@@ -180,9 +174,11 @@ export const applyEvent = (ctx: ModelContext, event: ModelEvent): ModelContext =
 
       if (fault === 'file') return { ...advanced, expected: { op: 'login', ok: false } };
 
+      const previous = ctx.caches[cache];
+      const obsolete = previous.holder?.where === 'slot' ? previous.holder.gen : previous.tombstone;
       const stored = withCache(advanced, cache, {
         holder,
-        tombstone: ctx.online ? null : ctx.caches[cache].tombstone,
+        tombstone: ctx.online ? null : obsolete,
       });
 
       return {
