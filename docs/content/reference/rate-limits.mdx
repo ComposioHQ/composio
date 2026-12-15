@@ -61,7 +61,7 @@ For retry code in Python and TypeScript, telling Composio limits from provider q
 
 A [Composio managed OAuth app](/toolkits/managed-auth) or [Instant account](/docs/instant-tools) uses Composio's provider credentials. Those credentials have one quota from the provider, shared by every organization that uses them. To keep one workload from using it up, Composio limits how fast each organization can call them.
 
-Limits are set per toolkit, and some toolkits also limit individual operations. Toolkits without a limit are not throttled by Composio. The limit covers tool execution, proxy requests, trigger setup, and trigger polling. When you reach a limit, Composio refuses the call before it reaches the provider. Composio retries a refused trigger poll for you.
+Limits are set per toolkit, and some toolkits also limit individual operations. Toolkits without a limit are not throttled by Composio. The limit covers tool execution, proxy requests, trigger setup, and trigger polling. When you reach a limit, Composio refuses the call before it reaches the provider.
 
 These limits apply only to Composio's shared credentials. Connections made with [your own OAuth app or provider credentials](/docs/authentication/custom-app-vs-managed-app) are not subject to them, though the provider's own limits still apply.
 
