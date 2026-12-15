@@ -155,6 +155,26 @@ describe('filesystem faults: a read-only home', () => {
   });
 
   it(
+    'reads a saved login from a read-only cache created before credential locking',
+    async () => {
+      const lock = '~/.composio/user_data.json.lock';
+
+      expect((await rig.run(`mv ${lock} ${lock}.bak`)).exitCode).toBe(0);
+
+      try {
+        const whoami = await rig.run('composio whoami', asUser);
+
+        expect(whoami.exitCode).toBe(0);
+        expect(stdoutJson(whoami, Whoami).email).toBe(MEMBER.email);
+        expect((await rig.run(`test ! -e ${lock}`)).exitCode).toBe(0);
+      } finally {
+        await rig.run(`mv ${lock}.bak ${lock}`);
+      }
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
     'reads keep working: `whoami` and `search` succeed with data on stdout',
     async () => {
       const whoami = await rig.run('composio whoami', asUser);

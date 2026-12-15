@@ -79,6 +79,7 @@
     "@composio/json-schema-to-effect-schema": "workspace:*",
     "@composio/ts-builders": "workspace:*",
     "@effect/platform-bun": "catalog:",
+    "@xstate/effect": "1.0.0-beta.5",
     "effect": "catalog:",
     "extract-zip": "^2.0.1",
     "fast-string-width": "^3.0.2",
@@ -90,6 +91,7 @@
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
     "uniku": "^0.10.0",
+    "xstate": "6.0.0-beta.12",
     "xz-decompress": "0.2.3",
     "zod": "catalog:"
   },

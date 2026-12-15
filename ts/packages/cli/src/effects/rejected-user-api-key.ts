@@ -137,6 +137,12 @@ const recovery = (reason: 'confirmed' | 'reported' | 'other') =>
 
     const loggedOut = yield* ctx.logout('rejected').pipe(Effect.orElseSucceed(() => false));
 
+    if (loggedOut === 'superseded') {
+      return keep(
+        'The rejected login was cleared. Another login owns the keyring. Run `composio whoami` to check the current login.'
+      );
+    }
+
     if (!loggedOut) {
       return keep(
         'Could not clear the rejected login. Run `composio whoami` to check the current login.'
