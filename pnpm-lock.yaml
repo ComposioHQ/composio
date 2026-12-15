@@ -1579,6 +1579,9 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)
+      '@xstate/effect':
+        specifier: 1.0.0-beta.5
+        version: 1.0.0-beta.5(@oxlint/plugins@1.97.0)(effect@4.2.1)(xstate@6.0.0-beta.12)
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1634,9 +1637,6 @@ importers:
       '@voila.dev/effect-bun-test':
         specifier: 4.0.4
         version: 4.0.4(@types/bun@1.4.5)(effect@4.2.1)
-      '@xstate/effect':
-        specifier: 1.0.0-beta.5
-        version: 1.0.0-beta.5(@oxlint/plugins@1.97.0)(effect@4.2.1)(xstate@6.0.0-beta.12)
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0

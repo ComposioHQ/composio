@@ -1,7 +1,18 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Effect, Context, Data, Layer, Option, PlatformError, Predicate, Schema } from 'effect';
+import {
+  Effect,
+  Match,
+  Context,
+  Data,
+  Layer,
+  Option,
+  PlatformError,
+  Predicate,
+  Schema,
+} from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
+import { taggedState } from '@xstate/effect';
 import { initialTransition, transition } from 'xstate';
 import {
   ABSENT,
@@ -250,23 +261,30 @@ const stepCredentials = (
           )
         );
 
+    const observe = Effect.gen(function* () {
+      const read = deps.keyring.useLegacyStorage
+        ? { slot: INACCESSIBLE, apiKey: Option.none<string>() }
+        : yield* readKeyring(deps.keyring);
+
+      slotApiKey = read.apiKey;
+      return { type: 'observed', slot: read.slot } as const;
+    });
+    const save = () => Effect.map(write(state.context.stored), outcome);
+    const store = () => Effect.map(toSlot, outcome);
+    const unexpected = () => Effect.die('Expected a stable credential state');
+
     while (state.status === 'active') {
-      if (state.matches('reading')) {
-        const read = deps.keyring.useLegacyStorage
-          ? { slot: INACCESSIBLE, apiKey: Option.none<string>() }
-          : yield* readKeyring(deps.keyring);
+      const event = yield* Match.value(taggedState(state)).pipe(
+        Match.tag('reading', () => observe),
+        Match.tag('storing', 'migrating', store),
+        Match.tag('removing', () => Effect.map(deleteKeyring(deps.keyring), outcome)),
+        Match.tag('recording', 'amending', save),
+        Match.tag('starting', 'deciding', 'reconciling', 'settling', unexpected),
+        Match.tag('failed', 'pending', 'unchanged', 'done', unexpected),
+        Match.exhaustive
+      );
 
-        slotApiKey = read.apiKey;
-        [state] = transition(credentials, state, { type: 'observed', slot: read.slot });
-      } else {
-        const ok = yield* state.matches('storing') || state.matches('migrating')
-          ? toSlot
-          : state.matches('removing')
-            ? deleteKeyring(deps.keyring)
-            : write(state.context.stored);
-
-        [state] = transition(credentials, state, outcome(ok));
-      }
+      [state] = transition(credentials, state, event);
     }
 
     if (state.matches('failed')) {
