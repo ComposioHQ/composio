@@ -170,8 +170,8 @@ export const makeCredentialWorld = Effect.gen(function* () {
     restoreBackend: (cache: CacheName) => rewrite(cache, { base_url: 'https://example.com' }),
     legacyLogin: (cache: CacheName, key: string, org: string) =>
       Effect.gen(function* () {
-        slot.forEach((_, id) => slot.set(id, new TextEncoder().encode(key)));
-        yield* rewrite(cache, { org_id: org });
+        slot.set('com.composio.cli\0default', new TextEncoder().encode(key));
+        yield* rewrite(cache, { org_id: org, base_url: 'https://example.com' });
       }),
     faults,
     open,

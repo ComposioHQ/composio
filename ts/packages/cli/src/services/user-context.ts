@@ -93,6 +93,11 @@ const slotOwnership = (fs: FileSystem.FileSystem, target: string) => ({
           : Effect.fail(error)
       )
     ),
+  clear: fs
+    .remove(target, { force: true })
+    .pipe(
+      Effect.catch(error => Effect.logDebug('Could not clear the old keyring generation:', error))
+    ),
   write: (keyId: KeyId) => atomicWritePrivateFileString({ fs, target, contents: keyId }),
 });
 
@@ -116,7 +121,7 @@ const readStoredLogin = (fs: FileSystem.FileSystem, jsonUserConfigPath: string) 
       data: data satisfies UserData,
       stored: storedOf({
         record,
-        legacyWrite: !Object.hasOwn(encoded, 'api_key'),
+        legacyWrite: !Object.hasOwn(encoded, 'api_key') && Option.isSome(data.baseURL),
         fileKeyId,
       }),
     };
@@ -221,7 +226,7 @@ const deleteKeyring = (deps: KeyringDeps) =>
   Effect.gen(function* () {
     if (deps.useLegacyStorage) return false;
 
-    return yield* deps.keyring.deleteCredential(KEYRING_SERVICE, KEYRING_USER).pipe(
+    const removed = yield* deps.keyring.deleteCredential(KEYRING_SERVICE, KEYRING_USER).pipe(
       Effect.as(true),
       Effect.catch(err =>
         Effect.gen(function* () {
@@ -240,6 +245,10 @@ const deleteKeyring = (deps: KeyringDeps) =>
         })
       )
     );
+
+    if (removed) yield* deps.ownership.clear;
+
+    return removed;
   });
 
 /** What the record keeps beside the key, and the key the file holds when the login lives there. */

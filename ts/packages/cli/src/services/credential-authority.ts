@@ -22,7 +22,7 @@ export type KeyId = string;
 
 /** Where `user_data.json` says its login keeps the key. */
 export type Authority =
-  | { readonly store: 'none' }
+  | { readonly store: 'none'; readonly legacyWrite?: boolean }
   | { readonly store: 'file'; readonly keyId: KeyId }
   | { readonly store: 'keyring'; readonly keyId: KeyId; readonly legacyWrite?: boolean }
   /** Written by a release that recorded nothing: the file's key, else whatever the slot holds. */
@@ -76,7 +76,7 @@ export const storedOf = (file: {
   }
 
   if (recorded?.store === 'none') {
-    return { authority: { store: 'none' }, obsolete };
+    return { authority: { store: 'none', legacyWrite: file.legacyWrite }, obsolete };
   }
 
   if (recorded?.store === 'keyring' && recorded.key_id !== undefined) {
@@ -101,7 +101,9 @@ export const recordOf = ({ authority, obsolete }: Stored): CredentialRecord | un
 
 /** Whether deciding needs the keyring slot. */
 export const needsSlot = (stored: Stored) =>
-  stored.authority.store !== 'none' || stored.obsolete.length > 0;
+  stored.authority.store !== 'none' ||
+  stored.authority.legacyWrite === true ||
+  stored.obsolete.length > 0;
 
 /** The key a process loading `stored` uses, given the slot. */
 export const sessionOf = (stored: Stored, slot: Slot): Session => {
@@ -109,6 +111,17 @@ export const sessionOf = (stored: Stored, slot: Slot): Session => {
 
   switch (authority.store) {
     case 'none':
+      // An older keychain writer keeps unknown fields. Its file shape alone cannot
+      // authorize a slot owned by another generation or a pending logout.
+      if (
+        authority.legacyWrite &&
+        slot.state === 'found' &&
+        !slot.keyId.includes('.') &&
+        !stored.obsolete.some(id => id === slot.keyId || id.startsWith(`${slot.keyId}.`))
+      ) {
+        return { use: 'keyring', keyId: slot.keyId };
+      }
+
       return { use: 'none', why: 'logged-out' };
     case 'file':
       return { use: 'file', keyId: authority.keyId };

@@ -236,4 +236,34 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(world.keyringValue(), undefined);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('accepts a legacy keychain login after a completed logout', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const ctx = yield* world.open('A');
+
+      yield* ctx.login(keyOf(1), orgOf(1));
+      yield* ctx.logout();
+      yield* world.legacyLogin('A', keyOf(1), orgOf(2));
+      const renewed = yield* world.open('A');
+
+      assertEquals(Option.getOrUndefined(renewed.data.apiKey), keyOf(1));
+      assertEquals(Option.getOrUndefined(renewed.data.orgId), orgOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('an older writer cannot pair stale backend metadata with a different cache login', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const ctx = yield* world.open('A');
+
+      yield* ctx.login(keyOf(1), orgOf(1));
+      yield* ctx.logout();
+      yield* (yield* world.open('B')).login(keyOf(2), orgOf(2));
+      yield* world.restoreBackend('A');
+
+      assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
+      assertEquals(world.keyringValue(), keyOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });
