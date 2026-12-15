@@ -427,10 +427,9 @@ export const rawComposioUserContextLive = Layer.effect(
 
     /** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
     const readJson = Effect.gen(function* () {
+      const contents = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
       yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
-      const { credential, ...data } = yield* fs
-        .readFileString(jsonUserConfigPath, 'utf8')
-        .pipe(Effect.flatMap(userDataFromJSON));
+      const { credential, ...data } = yield* userDataFromJSON(contents);
       const fileKeyId = yield* Option.match(data.apiKey, {
         onNone: () => Effect.succeedNone,
         onSome: key => Effect.map(keyIdOf(key), Option.some),
@@ -448,12 +447,12 @@ export const rawComposioUserContextLive = Layer.effect(
       };
     });
 
-    /** user_data.json under the lock; a missing or unreadable one is no login. */
+    /** A concurrent deletion leaves no stored login. Other I/O errors must stop the write. */
     const readCurrent = readJson.pipe(
       Effect.catch(error =>
-        Effect.logDebug('No readable user data, reading it as no login:', error).pipe(
-          Effect.as({ data: EMPTY_USER_DATA, stored: LOGGED_OUT })
-        )
+        Predicate.isTagged(error, 'PlatformError') && Predicate.isTagged(error.reason, 'NotFound')
+          ? Effect.succeed({ data: EMPTY_USER_DATA, stored: LOGGED_OUT })
+          : Effect.fail(error)
       )
     );
 
@@ -537,31 +536,32 @@ export const rawComposioUserContextLive = Layer.effect(
         yield* Effect.logDebug('User data updated:', redactSensitiveLogValue(userData));
       }).pipe(serialized);
 
-    const load = Effect.gen(function* () {
-      yield* Effect.logDebug('Loading user data from', jsonUserConfigPath);
+    const initialize = readJson.pipe(
+      Effect.catch(error => {
+        if (
+          Predicate.isTagged(error, 'PlatformError') &&
+          !Predicate.isTagged(error.reason, 'NotFound')
+        ) {
+          return Effect.fail(error);
+        }
 
-      const exists = yield* fs.exists(jsonUserConfigPath);
-      const current = exists
-        ? yield* readJson.pipe(
-            Effect.catch(error =>
-              Effect.gen(function* () {
-                yield* Effect.logDebug(
-                  'Failed to load user data file (empty or corrupted), resetting to defaults:',
-                  error
-                );
-                yield* writeJson(userData, LOGGED_OUT, Option.none());
-                return { data: EMPTY_USER_DATA, stored: LOGGED_OUT };
-              })
-            )
-          )
-        : yield* Effect.logDebug('User data file does not exist, creating a new one').pipe(
-            Effect.andThen(writeJson(userData, LOGGED_OUT, Option.none())),
-            Effect.as({ data: EMPTY_USER_DATA, stored: LOGGED_OUT })
-          );
+        return writeJson(userData, LOGGED_OUT, Option.none()).pipe(
+          Effect.as({ data: EMPTY_USER_DATA, stored: LOGGED_OUT })
+        );
+      })
+    );
+
+    // Plaintext reads see one atomically replaced file, even on a read-only volume without a
+    // lock file. Recheck under the writer lock before creating or repairing a missing login.
+    const fileOnly = useLegacyStorage || Option.isSome(apiKey);
+    const load = Effect.gen(function* () {
+      const current = fileOnly
+        ? yield* readJson.pipe(Effect.catch(() => serialized(initialize)))
+        : yield* initialize;
       const fileApiKey = current.data.apiKey;
 
       // COMPOSIO_USER_API_KEY and the plaintext storage modes never read the keyring.
-      if (Option.isSome(apiKey) || useLegacyStorage) {
+      if (fileOnly) {
         const { authority } = current.stored;
 
         storedApiKey = authority.store === 'file' ? fileApiKey : Option.none();
@@ -611,7 +611,7 @@ export const rawComposioUserContextLive = Layer.effect(
           : { ...userData, ...current.data, apiKey: storedApiKey };
     });
 
-    yield* serialized(load);
+    yield* fileOnly ? load : serialized(load);
 
     const isLoggedIn = () => Option.isSome(userData.apiKey);
 
