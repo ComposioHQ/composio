@@ -76,10 +76,29 @@ const normalizeEncodedUserData = (encoded: string, stored: Stored) =>
   });
 
 /** The `KeyId` of `apiKey`: never the key itself. */
-const keyIdOf = (apiKey: string) =>
+const keyIdOf = (apiKey: string, recorded?: string) =>
   Effect.promise(() => sha256Hex(new TextEncoder().encode(apiKey))).pipe(
-    Effect.map(digest => digest.slice(0, 32))
+    Effect.map(digest => {
+      const fingerprint = digest.slice(0, 32);
+
+      return recorded?.startsWith(`${fingerprint}.`) ? recorded : fingerprint;
+    })
   );
+
+// Keep the OS password readable by older CLIs. All caches sharing the slot also share
+// this non-secret generation file and the same lock. Ignore it if the password changed.
+const slotOwnership = (fs: FileSystem.FileSystem, target: string) => ({
+  read: fs
+    .readFileString(target, 'utf8')
+    .pipe(
+      Effect.catch(error =>
+        Predicate.isTagged(error.reason, 'NotFound')
+          ? Effect.succeed(undefined)
+          : Effect.fail(error)
+      )
+    ),
+  write: (keyId: KeyId) => atomicWritePrivateFileString({ fs, target, contents: keyId }),
+});
 
 const EMPTY_USER_DATA: UserData = {
   apiKey: Option.none(),
@@ -99,6 +118,7 @@ const EMPTY_USER_DATA: UserData = {
 type KeyringDeps = {
   keyring: KeyringServiceShape;
   useLegacyStorage: boolean;
+  ownership: ReturnType<typeof slotOwnership>;
 };
 
 /**
@@ -146,7 +166,8 @@ interface SlotRead {
 const readKeyring = (deps: KeyringDeps): Effect.Effect<SlotRead> =>
   deps.keyring.getPassword(KEYRING_SERVICE, KEYRING_USER).pipe(
     Effect.flatMap(apiKey =>
-      keyIdOf(apiKey).pipe(
+      deps.ownership.read.pipe(
+        Effect.flatMap(id => keyIdOf(apiKey, id)),
         Effect.map(keyId => ({
           slot: { state: 'found' as const, keyId },
           apiKey: Option.some(apiKey),
@@ -234,7 +255,18 @@ const stepCredentials = (
 
     const toSlot = Option.match(record.fileApiKey, {
       onNone: () => Effect.succeed(false),
-      onSome: key => writeKeyring(deps.keyring, key),
+      onSome: key =>
+        Effect.gen(function* () {
+          const fileId = stored.authority.store === 'file' ? stored.authority.keyId : undefined;
+          const keyId = operation.kind === 'login' ? operation.keyId : fileId;
+
+          if (keyId === undefined) return false;
+
+          if (!(yield* writeKeyring(deps.keyring, key))) return false;
+
+          yield* deps.keyring.ownership.write(keyId);
+          return true;
+        }),
     });
 
     const write = (next: Stored) =>
@@ -387,7 +419,6 @@ export const rawComposioUserContextLive = Layer.effect(
     // `"keychain"` opt into the OS credential store.
     const useLegacyStorage =
       cliConfig.data.security === 'auto' || cliConfig.data.security === 'json';
-    const kDeps: KeyringDeps = { keyring, useLegacyStorage };
     const cacheDir = yield* setupCacheDir;
     const jsonUserConfigPath = path.join(cacheDir, constants.USER_CONFIG_FILE_NAME);
     const os = yield* NodeOs;
@@ -398,6 +429,11 @@ export const rawComposioUserContextLive = Layer.effect(
 
     if (lockDir !== cacheDir) yield* fs.makeDirectory(lockDir, { recursive: true });
 
+    const kDeps = {
+      keyring,
+      useLegacyStorage,
+      ownership: slotOwnership(fs, path.join(lockDir, 'keyring.id')),
+    };
     const serialized = withCredentialLock(
       path.join(lockDir, `${constants.USER_CONFIG_FILE_NAME}.lock`)
     );
@@ -444,9 +480,10 @@ export const rawComposioUserContextLive = Layer.effect(
 
       yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
       const { credential, ...data } = yield* userDataFromJSON(contents);
+      const record = decodeCredentialRecord(credential);
       const fileKeyId = yield* Option.match(data.apiKey, {
         onNone: () => Effect.succeedNone,
-        onSome: key => Effect.map(keyIdOf(key), Option.some),
+        onSome: key => Effect.map(keyIdOf(key, Option.getOrUndefined(record)?.key_id), Option.some),
       });
 
       yield* Effect.logDebug('User data (parsed):', redactSensitiveLogValue(data));
@@ -454,7 +491,7 @@ export const rawComposioUserContextLive = Layer.effect(
       return {
         data: data satisfies UserData,
         stored: storedOf({
-          record: decodeCredentialRecord(credential),
+          record,
           fileKeyId,
           hasBackend: Option.isSome(data.baseURL),
         }),
@@ -501,7 +538,7 @@ export const rawComposioUserContextLive = Layer.effect(
           options?.issuer === 'environment'
             ? resolveBackend(envBackend, Option.none())
             : currentBackend();
-        const keyId = yield* keyIdOf(apiKey);
+        const keyId = `${yield* keyIdOf(apiKey)}.${crypto.randomUUID()}`;
         const current = yield* readCurrent;
         const next: UserData = {
           ...userData,

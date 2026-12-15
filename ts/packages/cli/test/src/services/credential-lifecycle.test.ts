@@ -142,4 +142,35 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(Option.getOrUndefined((yield* world.open('A')).data.apiKey), keyOf(1));
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('delayed logout cannot delete another cache’s renewal of the same key', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const first = yield* world.open('A');
+
+      yield* first.login(keyOf(1), orgOf(1));
+      world.faults.online = false;
+      yield* first.logout();
+      world.faults.online = true;
+      yield* (yield* world.open('B')).login(keyOf(1), orgOf(2));
+      yield* world.open('A');
+      const renewed = yield* world.open('B');
+
+      assertEquals(Option.getOrUndefined(renewed.data.apiKey), keyOf(1));
+      assertEquals(Option.getOrUndefined(renewed.data.orgId), orgOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('rejection from a stale process cannot clear a same-key login', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const stale = yield* world.open('A');
+
+      yield* stale.login(keyOf(1), orgOf(1));
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(2));
+
+      assertEquals(yield* stale.logout('rejected'), false);
+      assertEquals(Option.getOrUndefined((yield* world.open('A')).data.orgId), orgOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });

@@ -15,8 +15,8 @@ import { setup, types } from 'xstate';
  */
 
 /**
- * The first 32 hex digits of an API key's SHA-256 digest. It identifies a key so a stored
- * record can tell its own key from a newer one; it is not a credential.
+ * A truncated SHA-256 fingerprint and a unique login generation. Legacy keys have only
+ * the fingerprint. A new login with the same key must invalidate older cleanup requests.
  */
 export type KeyId = string;
 
@@ -91,7 +91,7 @@ export const recordOf = ({ authority, obsolete }: Stored): CredentialRecord | un
 
   return {
     store: authority.store,
-    key_id: authority.store === 'keyring' ? authority.keyId : undefined,
+    key_id: authority.store === 'none' ? undefined : authority.keyId,
     obsolete_key_ids: obsolete.length > 0 ? obsolete : undefined,
   };
 };
