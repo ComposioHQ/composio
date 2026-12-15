@@ -43,7 +43,10 @@ export type Slot =
 /** The key a process uses after loading, or why it has none. */
 export type Session =
   | { readonly use: 'file' | 'keyring'; readonly keyId: KeyId }
-  | { readonly use: 'none'; readonly why: 'logged-out' | 'absent' | 'inaccessible' | 'superseded' };
+  | {
+      readonly use: 'none';
+      readonly why: 'logged-out' | 'absent' | 'inaccessible' | 'superseded' | 'ambiguous';
+    };
 
 /** The `credential` field of `user_data.json`. Earlier releases ignore it and keep it as is. */
 export const CredentialRecord = Schema.Struct({
@@ -111,15 +114,15 @@ export const sessionOf = (stored: Stored, slot: Slot): Session => {
 
   switch (authority.store) {
     case 'none':
-      // An older keychain writer keeps unknown fields. Its file shape alone cannot
-      // authorize a slot owned by another generation or a pending logout.
+      // A legacy login and a stale org update can produce identical JSON. No
+      // unversioned password can prove which cache wrote it after logout.
       if (
         authority.legacyWrite &&
         slot.state === 'found' &&
         !slot.keyId.includes('.') &&
-        !stored.obsolete.some(id => id === slot.keyId || id.startsWith(`${slot.keyId}.`))
+        !stored.obsolete.includes(slot.keyId)
       ) {
-        return { use: 'keyring', keyId: slot.keyId };
+        return { use: 'none', why: 'ambiguous' };
       }
 
       return { use: 'none', why: 'logged-out' };
@@ -134,7 +137,7 @@ export const sessionOf = (stored: Stored, slot: Slot): Session => {
         }
 
         if (authority.legacyWrite && !slot.keyId.includes('.')) {
-          return { use: 'keyring', keyId: slot.keyId };
+          return { use: 'none', why: 'ambiguous' };
         }
 
         return { use: 'none', why: 'superseded' };

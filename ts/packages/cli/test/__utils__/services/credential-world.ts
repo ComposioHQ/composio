@@ -65,6 +65,7 @@ export const makeCredentialWorld = Effect.gen(function* () {
   const faults = {
     online: true,
     failNextKeyringDelete: false,
+    failNextKeyringWrite: false,
     failNextFileWrite: false,
     failNextOwnershipWrite: false,
   };
@@ -77,6 +78,11 @@ export const makeCredentialWorld = Effect.gen(function* () {
     persistence: () => CredentialPersistence.UntilDelete,
     async setSecret(service, user, secret) {
       if (!faults.online) throw offline();
+
+      if (faults.failNextKeyringWrite) {
+        faults.failNextKeyringWrite = false;
+        throw new KeyringError({ kind: 'PlatformFailure', cause: 'injected write failure' });
+      }
 
       slot.set(`${service}\0${user}`, new Uint8Array(secret));
     },

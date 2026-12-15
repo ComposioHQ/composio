@@ -298,7 +298,11 @@ const stepCredentials = (
 
             if (!prepared) return false;
 
-            return yield* writeKeyring(deps.keyring, key);
+            const copied = yield* writeKeyring(deps.keyring, key);
+
+            if (!copied) yield* deps.keyring.ownership.clear;
+
+            return copied;
           }
 
           if (operation.kind !== 'login') return false;
@@ -658,6 +662,12 @@ export const rawComposioUserContextLive = Layer.effect(
         state.context.stored.authority.store === 'keyring'
       ) {
         yield* Effect.logInfo('Composio API key migrated from user_data.json to the OS keyring');
+      }
+
+      if (session.use === 'none' && session.why === 'ambiguous') {
+        yield* Effect.logWarning(
+          'An older CLI changed the saved login. Run `composio login` to confirm which account to use.'
+        );
       }
 
       yield* Effect.logDebug(

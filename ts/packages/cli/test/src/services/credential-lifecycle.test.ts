@@ -188,7 +188,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect('recognizes a legacy keychain login that preserved unknown JSON metadata', () =>
+  it.effect('requires confirmation when a legacy writer replaced a recorded key', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
 
@@ -196,10 +196,10 @@ describe('credential lifecycle reproductions', () => {
       yield* world.legacyLogin('A', keyOf(2), orgOf(2));
       const restored = yield* world.open('A');
 
-      assertEquals(Option.getOrUndefined(restored.data.apiKey), keyOf(2));
-      assertEquals(Option.getOrUndefined(restored.data.orgId), orgOf(2));
-      assertEquals(yield* restored.logout('rejected'), true);
-      assertEquals(world.keyringValue(), undefined);
+      assertEquals(Option.isNone(restored.data.apiKey), true);
+      assertEquals(Option.isNone(restored.data.orgId), true);
+      assertEquals(yield* restored.logout('rejected'), false);
+      assertEquals(world.keyringValue(), keyOf(2));
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
@@ -237,7 +237,7 @@ describe('credential lifecycle reproductions', () => {
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 
-  it.effect('accepts a legacy keychain login after a completed logout', () =>
+  it.effect('allows explicit reauthentication after an ambiguous legacy login', () =>
     Effect.gen(function* () {
       const world = yield* makeCredentialWorld;
       const ctx = yield* world.open('A');
@@ -245,6 +245,10 @@ describe('credential lifecycle reproductions', () => {
       yield* ctx.login(keyOf(1), orgOf(1));
       yield* ctx.logout();
       yield* world.legacyLogin('A', keyOf(1), orgOf(2));
+      const ambiguous = yield* world.open('A');
+
+      assertEquals(Option.isNone(ambiguous.data.apiKey), true);
+      yield* ambiguous.login(keyOf(1), orgOf(2));
       const renewed = yield* world.open('A');
 
       assertEquals(Option.getOrUndefined(renewed.data.apiKey), keyOf(1));
@@ -264,6 +268,43 @@ describe('credential lifecycle reproductions', () => {
 
       assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
       assertEquals(world.keyringValue(), keyOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('does not adopt an unversioned key written in another cache after logout', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const ctx = yield* world.open('A');
+
+      yield* ctx.login(keyOf(1), orgOf(1));
+      yield* ctx.logout();
+      yield* world.open('B');
+      yield* world.legacyLogin('B', keyOf(2), orgOf(2));
+      yield* world.restoreBackend('A');
+
+      assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
+      assertEquals(world.keyringValue(), keyOf(2));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
+
+  it.effect('a failed keyring copy cannot claim a later legacy login with the same key', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+
+      world.faults.online = false;
+      yield* (yield* world.open('A')).login(keyOf(1), orgOf(1));
+      world.faults.online = true;
+      world.faults.failNextKeyringWrite = true;
+      const ctx = yield* world.open('A');
+
+      world.faults.online = false;
+      yield* ctx.logout();
+      world.faults.online = true;
+      yield* world.open('B');
+      yield* world.legacyLogin('B', keyOf(1), orgOf(2));
+      yield* world.open('A');
+
+      assertEquals(world.keyringValue(), keyOf(1));
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
 });
