@@ -1,16 +1,7 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import {
-  Effect,
-  Match,
-  Context,
-  Data,
-  Layer,
-  Option,
-  PlatformError,
-  Predicate,
-  Schema,
-} from 'effect';
+import type { PlatformError } from 'effect';
+import { Effect, Match, Context, Data, Layer, Option, Predicate, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { taggedState } from '@xstate/effect';
 import { initialTransition, transition } from 'xstate';
@@ -73,7 +64,9 @@ const decodeCredentialRecord = Schema.decodeUnknownOption(CredentialRecord);
 const normalizeEncodedUserData = (encoded: string, stored: Stored) =>
   Effect.gen(function* () {
     const decoded = yield* decodeUserDataJsonObject(encoded);
-    const parsed: Record<string, unknown> = { ...decoded, credential: recordOf(stored) };
+    const parsed = { ...decoded };
+
+    parsed.credential = recordOf(stored);
 
     if (parsed.project_id === null) delete parsed.project_id;
 
@@ -237,13 +230,13 @@ const stepCredentials = (
     let slotApiKey = Option.none<string>();
     let failure = Option.none<Schema.SchemaError | PlatformError.PlatformError>();
 
-    const outcome = (ok: boolean): { readonly type: 'succeeded' | 'failed' } => ({
-      type: ok ? 'succeeded' : 'failed',
-    });
+    const outcome = (ok: boolean) => ({ type: ok ? 'succeeded' : 'failed' }) as const;
+
     const toSlot = Option.match(record.fileApiKey, {
       onNone: () => Effect.succeed(false),
       onSome: key => writeKeyring(deps.keyring, key),
     });
+
     const write = (next: Stored) =>
       deps
         .writeJson(
@@ -262,15 +255,18 @@ const stepCredentials = (
         );
 
     const observe = Effect.gen(function* () {
-      const read = deps.keyring.useLegacyStorage
-        ? { slot: INACCESSIBLE, apiKey: Option.none<string>() }
-        : yield* readKeyring(deps.keyring);
+      const read = yield* deps.keyring.useLegacyStorage
+        ? Effect.succeed({ slot: INACCESSIBLE, apiKey: Option.none<string>() })
+        : readKeyring(deps.keyring);
 
       slotApiKey = read.apiKey;
       return { type: 'observed', slot: read.slot } as const;
     });
+
     const save = () => Effect.map(write(state.context.stored), outcome);
+
     const store = () => Effect.map(toSlot, outcome);
+
     const unexpected = () => Effect.die('Expected a stable credential state');
 
     while (state.status === 'active') {
@@ -392,7 +388,6 @@ export const rawComposioUserContextLive = Layer.effect(
     const useLegacyStorage =
       cliConfig.data.security === 'auto' || cliConfig.data.security === 'json';
     const kDeps: KeyringDeps = { keyring, useLegacyStorage };
-
     const cacheDir = yield* setupCacheDir;
     const jsonUserConfigPath = path.join(cacheDir, constants.USER_CONFIG_FILE_NAME);
     const os = yield* NodeOs;
@@ -446,6 +441,7 @@ export const rawComposioUserContextLive = Layer.effect(
     /** user_data.json as stored: its fields, its record, and the key it keeps, if any. */
     const readJson = Effect.gen(function* () {
       const contents = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
+
       yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
       const { credential, ...data } = yield* userDataFromJSON(contents);
       const fileKeyId = yield* Option.match(data.apiKey, {
@@ -464,7 +460,6 @@ export const rawComposioUserContextLive = Layer.effect(
         }),
       };
     });
-
     /** A concurrent deletion leaves no stored login. Other I/O errors must stop the write. */
     const readCurrent = readJson.pipe(
       Effect.catch(error =>
@@ -541,10 +536,11 @@ export const rawComposioUserContextLive = Layer.effect(
         }
 
         const nextUserData = {
-          ...userData,
+          ...current.data,
           ...data,
-          baseURL: userData.baseURL,
-          webURL: userData.webURL,
+          apiKey: userData.apiKey,
+          baseURL: current.data.baseURL,
+          webURL: current.data.webURL,
         } satisfies UserData;
         const fileApiKey =
           current.stored.authority.store === 'file' ? current.data.apiKey : Option.none();
@@ -568,14 +564,13 @@ export const rawComposioUserContextLive = Layer.effect(
         );
       })
     );
-
     // Plaintext reads see one atomically replaced file, even on a read-only volume without a
     // lock file. Recheck under the writer lock before creating or repairing a missing login.
     const fileOnly = useLegacyStorage || Option.isSome(apiKey);
     const load = Effect.gen(function* () {
-      const current = fileOnly
-        ? yield* readJson.pipe(Effect.catch(() => serialized(initialize)))
-        : yield* initialize;
+      const current = yield* fileOnly
+        ? readJson.pipe(Effect.catch(() => serialized(initialize)))
+        : initialize;
       const fileApiKey = current.data.apiKey;
 
       // COMPOSIO_USER_API_KEY and the plaintext storage modes never read the keyring.
@@ -615,12 +610,12 @@ export const rawComposioUserContextLive = Layer.effect(
           : `Using the stored login from the ${session.use}`
       );
 
-      storedApiKey =
-        session.use === 'file'
-          ? fileApiKey
-          : session.use === 'keyring'
-            ? slotApiKey
-            : Option.none();
+      storedApiKey = Match.value(session.use).pipe(
+        Match.when('file', () => fileApiKey),
+        Match.when('keyring', () => slotApiKey),
+        Match.when('none', () => Option.none<string>()),
+        Match.exhaustive
+      );
       loadedKeyId = session.use === 'none' ? Option.none() : Option.some(session.keyId);
       // Fields recorded for a login this process cannot use belong to no key it holds.
       userData =

@@ -63,6 +63,7 @@ export const makeCredentialWorld = Effect.gen(function* () {
   const home = yield* disk.makeTempDirectoryScoped();
   const slot = new Map<string, Uint8Array>();
   const faults = { online: true, failNextKeyringDelete: false, failNextFileWrite: false };
+
   const offline = () => new KeyringError({ kind: 'NoStorageAccess', cause: 'disconnected' });
 
   const store: CredentialStore = {
@@ -94,7 +95,6 @@ export const makeCredentialWorld = Effect.gen(function* () {
       if (!slot.delete(`${service}\0${user}`)) throw new KeyringError({ kind: 'NoEntry' });
     },
   };
-
   // The last step of every user_data.json write, so a failure leaves the old file in place.
   const files = FileSystem.make({
     ...disk,

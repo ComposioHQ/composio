@@ -13,6 +13,7 @@ import {
 } from './credential-world';
 import {
   credentialModel,
+  PROCESSES,
   describeEvent,
   switchedOrg,
   type ModelContext,
@@ -32,14 +33,15 @@ const fail = (trace: ReadonlyArray<ModelEvent>, message: string): never => {
 };
 
 /** Every string in a parsed JSON value, with the key it sits under. */
-const strings = (value: unknown, key = ''): Array<[string, string]> =>
-  typeof value === 'string'
-    ? [[key, value]]
-    : Array.isArray(value)
-      ? value.flatMap(item => strings(item, key))
-      : value !== null && typeof value === 'object'
-        ? Object.entries(value).flatMap(([k, v]) => strings(v, k))
-        : [];
+const strings = (value: unknown, key = ''): Array<[string, string]> => {
+  if (typeof value === 'string') return [[key, value]];
+
+  if (Array.isArray(value)) return value.flatMap(item => strings(item, key));
+
+  if (value === null || typeof value !== 'object') return [];
+
+  return Object.entries(value).flatMap(([k, v]) => strings(v, k));
+};
 
 const checkInvariants = (
   world: CredentialWorld,
@@ -114,10 +116,15 @@ export const replay = (input: ModelInput, events: ReadonlyArray<ModelEvent>) =>
   Effect.gen(function* () {
     const world = yield* makeCredentialWorld;
     const contexts = new Map<ProcessName, Context>();
+
     let [snapshot] = initialTransition(credentialModel, input);
     const trace: ModelEvent[] = [];
 
-    for (const [p, cache] of Object.entries(input.processes) as Array<[ProcessName, 'A' | 'B']>) {
+    for (const p of PROCESSES) {
+      const cache = input.processes[p];
+
+      if (!cache) continue;
+
       contexts.set(p, yield* world.open(cache));
     }
 
@@ -142,7 +149,7 @@ export const replay = (input: ModelInput, events: ReadonlyArray<ModelEvent>) =>
       world.faults.failNextFileWrite = event.fault === 'file';
       world.faults.failNextKeyringDelete = event.fault === 'keyringDelete';
 
-      const cache = before.processes[event.p]!.cache;
+      const cache = before.processes[event.p]?.cache ?? fail(trace, 'missing process');
 
       if (event.type === 'restart') {
         const exit = yield* Effect.exit(world.open(cache));
@@ -154,7 +161,9 @@ export const replay = (input: ModelInput, events: ReadonlyArray<ModelEvent>) =>
             : fail(trace, `${event.p} could not load: ${Cause.pretty(exit.cause)}`)
         );
       } else {
-        const exit = yield* Effect.exit(run(world, contexts.get(event.p)!, before, event));
+        const exit = yield* Effect.exit(
+          run(world, contexts.get(event.p) ?? fail(trace, 'missing context'), before, event)
+        );
         const ok = Exit.isSuccess(exit);
 
         if (expected.op !== 'restart' && expected.op !== 'keyring' && ok !== expected.ok) {

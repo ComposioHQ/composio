@@ -31,7 +31,7 @@ export type Authority =
 export interface Stored {
   readonly authority: Authority;
   /** A key a logout could not remove from the keyring, removed once the slot is reachable. */
-  readonly obsolete: Option.Option<KeyId>;
+  readonly obsolete: ReadonlyArray<KeyId>;
 }
 
 /** What the keyring slot was observed to hold, under the credential lock. */
@@ -49,13 +49,13 @@ export type Session =
 export const CredentialRecord = Schema.Struct({
   store: Schema.Literals(['none', 'file', 'keyring']),
   key_id: Schema.optional(Schema.String),
-  obsolete_key_id: Schema.optional(Schema.String),
+  obsolete_key_ids: Schema.optional(Schema.Array(Schema.String)),
 });
 export type CredentialRecord = typeof CredentialRecord.Type;
 
 export const ABSENT: Slot = { state: 'absent' };
 export const INACCESSIBLE: Slot = { state: 'inaccessible' };
-export const LOGGED_OUT: Stored = { authority: { store: 'none' }, obsolete: Option.none() };
+export const LOGGED_OUT: Stored = { authority: { store: 'none' }, obsolete: [] };
 
 /**
  * The authority `user_data.json` records. A key in the file always wins: an earlier release
@@ -67,10 +67,9 @@ export const storedOf = (file: {
   readonly fileKeyId: Option.Option<KeyId>;
   readonly hasBackend: boolean;
 }): Stored => {
-  const obsolete = Option.flatMap(file.record, record =>
-    Option.fromUndefinedOr(record.obsolete_key_id)
-  );
   const recorded = Option.getOrUndefined(file.record);
+  const live = Option.getOrElse(file.fileKeyId, () => recorded?.key_id);
+  const obsolete = (recorded?.obsolete_key_ids ?? []).filter(id => id !== live);
 
   if (Option.isSome(file.fileKeyId)) {
     return { authority: { store: 'file', keyId: file.fileKeyId.value }, obsolete };
@@ -87,20 +86,19 @@ export const storedOf = (file: {
   return { authority: { store: 'unrecorded' }, obsolete };
 };
 
-export const recordOf = (stored: Stored): CredentialRecord => {
-  const obsolete = Option.getOrUndefined(stored.obsolete);
-  const { authority } = stored;
-  const base =
-    authority.store === 'keyring'
-      ? { store: authority.store, key_id: authority.keyId }
-      : { store: authority.store === 'file' ? ('file' as const) : ('none' as const) };
+export const recordOf = ({ authority, obsolete }: Stored): CredentialRecord | undefined => {
+  if (authority.store === 'unrecorded') return undefined;
 
-  return obsolete === undefined ? base : { ...base, obsolete_key_id: obsolete };
+  return {
+    store: authority.store,
+    key_id: authority.store === 'keyring' ? authority.keyId : undefined,
+    obsolete_key_ids: obsolete.length > 0 ? obsolete : undefined,
+  };
 };
 
 /** Whether deciding needs the keyring slot. */
 export const needsSlot = (stored: Stored) =>
-  stored.authority.store !== 'none' || Option.isSome(stored.obsolete);
+  stored.authority.store !== 'none' || stored.obsolete.length > 0;
 
 /** The key a process loading `stored` uses, given the slot. */
 export const sessionOf = (stored: Stored, slot: Slot): Session => {
@@ -143,10 +141,6 @@ const namedKey = (stored: Stored, slot: Slot): Option.Option<KeyId> => {
 export const settle = (stored: Stored, slot: Slot): Stored => {
   if (slot.state === 'inaccessible') return stored;
 
-  const obsolete = Option.filter(
-    stored.obsolete,
-    keyId => slot.state === 'found' && slot.keyId === keyId
-  );
   const { authority } = stored;
   const bound =
     slot.state === 'found' &&
@@ -155,7 +149,7 @@ export const settle = (stored: Stored, slot: Slot): Stored => {
 
   return {
     authority: bound ? { store: 'keyring', keyId: slot.keyId } : authority,
-    obsolete,
+    obsolete: [],
   };
 };
 
@@ -170,11 +164,9 @@ const logoutRecord = (
 
   if (Option.isSome(rejected) && !Option.contains(current, rejected.value)) return Option.none();
 
-  const matching = Option.filter(current, id => slot.state === 'found' && slot.keyId === id);
-  const obsolete =
-    slot.state === 'inaccessible'
-      ? Option.orElse(stored.obsolete, () => current)
-      : Option.orElse(matching, () => stored.obsolete);
+  // After an interrupted migration either the prior slot key or the file key can be
+  // present. Keep both candidates until the slot can be inspected under the lock.
+  const obsolete = [...new Set([...stored.obsolete, ...Option.toArray(current)])];
 
   return Option.some({ authority: { store: 'none' }, obsolete });
 };
@@ -208,7 +200,7 @@ const loggedIn = ({ operation, stored }: Credentials, inKeyring: boolean) => {
 
   if (inKeyring) {
     return {
-      stored: { authority: { store: 'keyring', keyId }, obsolete: Option.none() },
+      stored: { authority: { store: 'keyring', keyId }, obsolete: [] },
       slot: { state: 'found', keyId },
     } satisfies Pick<Credentials, 'stored' | 'slot'>;
   }
@@ -221,7 +213,7 @@ const loggedIn = ({ operation, stored }: Credentials, inKeyring: boolean) => {
   return {
     stored: {
       authority: { store: 'file', keyId },
-      obsolete: Option.orElse(replaced, () => stored.obsolete),
+      obsolete: [...Option.toArray(replaced), ...stored.obsolete].filter(id => id !== keyId),
     },
     slot: INACCESSIBLE,
   } satisfies Pick<Credentials, 'stored' | 'slot'>;
@@ -237,7 +229,7 @@ const sameRecord = (a: Stored, b: Stored) =>
  * and `migrating` (write the file's key to the slot); each reports `succeeded` or `failed`.
  *
  * Final states: `done`; `pending`, when keyring cleanup or its record is left for a later load
- * (the obsolete key stays recorded, so it cannot come back); `unchanged`, when a rejected login
+ * (only matching keys can be removed on retry); `unchanged`, when a rejected login
  * is no longer the stored one; `failed`, when the record could not be written.
  */
 export const credentials = setup({
@@ -261,7 +253,9 @@ export const credentials = setup({
     starting: {
       always: ({ context }) => {
         if (context.operation.kind === 'login') return { target: 'storing' };
+
         if (needsSlot(context.stored)) return { target: 'reading' };
+
         return { target: 'deciding', context: { ...context, slot: ABSENT } };
       },
     },
@@ -308,13 +302,21 @@ export const credentials = setup({
       on: { succeeded: { target: 'reconciling' }, failed: { target: 'failed' } },
     },
     reconciling: {
-      always: ({ context: { stored, slot } }) => {
-        if (slot.state === 'found' && Option.contains(stored.obsolete, slot.keyId)) {
+      always: ({ context }) => {
+        const { stored, slot } = context;
+
+        if (
+          slot.state === 'found' &&
+          stored.obsolete.includes(slot.keyId) &&
+          !(context.session.use !== 'none' && context.session.keyId === slot.keyId)
+        ) {
           return { target: 'removing' };
         }
+
         if (slot.state === 'absent' && stored.authority.store === 'file') {
           return { target: 'migrating' };
         }
+
         return { target: 'settling' };
       },
     },

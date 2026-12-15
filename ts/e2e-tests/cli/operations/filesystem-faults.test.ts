@@ -160,6 +160,7 @@ describe('filesystem faults: a read-only home', () => {
       const lock = '~/.composio/user_data.json.lock';
 
       expect((await rig.run(`mv ${lock} ${lock}.bak`)).exitCode).toBe(0);
+
       try {
         const whoami = await rig.run('composio whoami', asUser);
 

@@ -2,4 +2,4 @@
 '@composio/cli': patch
 ---
 
-With `security` set to `keychain` or `keychain-subprocess`, a logout stays in effect after a restart, even when the OS keyring was unavailable while you logged in or out. The CLI no longer pairs an older keyring key with a newer login's org, no longer removes a login another cache directory (`COMPOSIO_CACHE_DIR`) saved to the shared keyring, and `composio orgs switch` no longer changes a login another process replaced.
+When the OS keyring is unavailable, logging out or clearing a rejected login now stays in effect after a restart. The CLI preserves newer logins in other cache directories and prevents stale commands from changing a replacement login's organization. Commands such as `composio whoami` can read a saved JSON login from a read-only home.

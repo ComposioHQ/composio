@@ -16,10 +16,12 @@
  * - An operation whose `user_data.json` write fails reports a failure and changes nothing but
  *   the keyring writes made before it.
  */
+import { Array as Arr, Record as Rec } from 'effect';
 import { createMachine, initialTransition, types } from 'xstate';
 import { type CacheName, orgOf } from './credential-world';
 
-export type ProcessName = 'p1' | 'p2' | 'p3';
+export const PROCESSES = ['p1', 'p2', 'p3'] as const;
+export type ProcessName = (typeof PROCESSES)[number];
 export type Fault = 'file' | 'keyringDelete';
 
 interface Holder {
@@ -98,6 +100,7 @@ const housekeeping = (ctx: ModelContext, cache: CacheName, fault: Fault | undefi
   if (!ctx.online) return ctx;
 
   const { holder, tombstone } = ctx.caches[cache];
+
   let slot = ctx.slot;
   let nextTombstone = tombstone;
   let fileWrite = false;
@@ -130,7 +133,6 @@ const housekeeping = (ctx: ModelContext, cache: CacheName, fault: Fault | undefi
 /** Removes the cache directory's login, as an explicit logout or a confirmed rejection does. */
 const clear = (ctx: ModelContext, cache: CacheName, fault: Fault | undefined) => {
   const { holder, tombstone } = ctx.caches[cache];
-
   const obsolete = holder?.gen === ctx.slot ? holder.gen : (tombstone ?? holder?.gen ?? null);
   const loggedOut = withCache(ctx, cache, { holder: null, tombstone: obsolete });
 
@@ -234,8 +236,8 @@ const FAULTS: Record<ProcessOp, ReadonlyArray<Fault | undefined>> = {
 
 /** The events worth sending from `ctx`: each one changes what the model expects. */
 export const enabledEvents = (ctx: ModelContext): ReadonlyArray<ModelEvent> => {
-  const processEvents = (Object.keys(ctx.processes) as ProcessName[]).flatMap(p =>
-    (Object.keys(FAULTS) as ProcessOp[])
+  const processEvents = PROCESSES.filter(p => ctx.processes[p] !== undefined).flatMap(p =>
+    Rec.keys(FAULTS)
       .filter(op => {
         const held = ctx.processes[p]?.gen ?? null;
 
@@ -264,8 +266,8 @@ export const credentialModel = createMachine({
       reject: types<{ p: ProcessName; fault?: Fault }>(),
       switchOrg: types<{ p: ProcessName; fault?: Fault }>(),
       restart: types<{ p: ProcessName; fault?: Fault }>(),
-      disconnect: types<{}>(),
-      reconnect: types<{}>(),
+      disconnect: types<object>(),
+      reconnect: types<object>(),
     },
   },
   context: ({ input }) => ({
@@ -300,7 +302,7 @@ export const walk = (
   return choices.reduce<{ context: ModelContext; trace: ReadonlyArray<ModelEvent> }>(
     ({ context, trace }, choice) => {
       const enabled = enabledEvents(context);
-      const event = enabled[choice % enabled.length]!;
+      const event = Arr.getUnsafe(enabled, choice % enabled.length);
 
       return { context: applyEvent(context, event), trace: [...trace, event] };
     },

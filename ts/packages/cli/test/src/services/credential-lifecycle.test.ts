@@ -125,4 +125,21 @@ describe('credential lifecycle reproductions', () => {
       assertEquals(Option.isNone((yield* world.open('A')).data.apiKey), true);
     }).pipe(Effect.provide(BunFileSystem.layer))
   );
+
+  it.effect('signing back in offline cancels pending removal of that key', () =>
+    Effect.gen(function* () {
+      const world = yield* makeCredentialWorld;
+      const ctx = yield* world.open('A');
+
+      yield* ctx.login(keyOf(1), orgOf(1));
+      world.faults.online = false;
+      yield* ctx.logout();
+      yield* ctx.login(keyOf(1), orgOf(1));
+      world.faults.online = true;
+      yield* world.open('A');
+      yield* world.open('A');
+      assertEquals(world.keyringValue(), keyOf(1));
+      assertEquals(Option.getOrUndefined((yield* world.open('A')).data.apiKey), keyOf(1));
+    }).pipe(Effect.provide(BunFileSystem.layer))
+  );
 });

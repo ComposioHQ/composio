@@ -39,7 +39,7 @@ const traversal = (input: ModelInput) => ({
  * walk shrinks by dropping and lowering its choices; the failure names the trace it took.
  */
 const traces = (input: ModelInput) => {
-  const choices = Array.from({ length: 64 }, (_, choice) => choice) as [number, ...number[]];
+  const choices: [number, ...number[]] = [0, ...Array.from({ length: 63 }, (_, n) => n + 1)];
 
   return Arbitrary.array(Arbitrary.schema(Schema.Literals(choices)), { maxLength: 40 }).pipe(
     Arbitrary.map(picked => walk(input, picked))
@@ -59,11 +59,13 @@ const exhaustive = (input: ModelInput) => {
 
   getShortestPaths(credentialModel, traversal(input)).forEach(path => {
     const trace = path.steps.slice(1).map(({ event }) => event);
+
     paths.push(trace);
     enabledEvents(path.state.context).forEach(event => {
       const name = describeEvent(event);
 
       if (covered.has(name)) return;
+
       covered.add(name);
       paths.push([...trace, event]);
     });
