@@ -61,6 +61,7 @@ const PROJECT_NAMES: Record<ProjectName, Option.Option<string>> = {
 const actingUserLayer = (fixture: Fixture, warnings: Array<string>) => {
   const has = (candidate: Exclude<Candidates, 'none'>) =>
     CANDIDATE_ORDER.indexOf(candidate) >= CANDIDATE_ORDER.indexOf(fixture.candidates);
+
   const directory: ProjectKeys = {
     orgId: ORG_ID,
     projectId: DIRECTORY_PROJECT_ID,
@@ -163,13 +164,16 @@ const expectedUser = ({
   if (tree === 'root') {
     return Option.some({ userId: CONSUMER_USER_ID, source: 'consumer' });
   }
+
   if (candidates === 'flag') {
     return Option.some({ userId: 'flag-user', source: 'flag' });
   }
+
   // The directory test user stands in only for the directory's own project.
   if (candidates === 'directory' && projectName !== 'other') {
     return Option.some({ userId: 'directory-user', source: 'directory-test-user' });
   }
+
   return candidates === 'none'
     ? Option.none()
     : Option.some({ userId: 'global-user', source: 'global-test-user' });
@@ -226,6 +230,7 @@ describe('actingUser', () => {
         expect(result).toMatchObject({ failure: { _tag: 'commands/MissingActingUserError' } });
         return;
       }
+
       expect(result).toMatchObject({
         success: { ...expected.value, project: { projectId: expectedProjectId(fixture) } },
       });

@@ -46,6 +46,7 @@ const orgsListTest = (fixture: OrgsListFixture = {}) => {
       limits.push((request.params as { readonly limit?: number } | undefined)?.limit);
     },
   };
+
   const clientFor = (scope: MockRequestScope): ComposioClientShape =>
     // The shadows answer only the fields the handler reads, as in `test-layer.ts`.
     ({
@@ -92,12 +93,14 @@ const orgsListTest = (fixture: OrgsListFixture = {}) => {
       })
     )
   );
+
   return { layer, outputs, limits };
 };
 
 describe('runOrgsList', () => {
   it.effect('[Given] a current org [Then] flags only that org as selected', () => {
     const { layer, outputs } = orgsListTest({ orgId: Option.some('org_second') });
+
     return Effect.gen(function* () {
       yield* runOrgsList({ limit: 50 });
 
@@ -112,6 +115,7 @@ describe('runOrgsList', () => {
 
   it.effect('[Given] no current org [Then] flags no org as selected', () => {
     const { layer, outputs } = orgsListTest();
+
     return Effect.gen(function* () {
       yield* runOrgsList({ limit: 50 });
 
@@ -129,6 +133,7 @@ describe('runOrgsList', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] limit $limit [Then] requests $expected organizations', ({ limit, expected }) => {
     const { layer, limits } = orgsListTest();
+
     return Effect.gen(function* () {
       yield* runOrgsList({ limit });
 
@@ -138,6 +143,7 @@ describe('runOrgsList', () => {
 
   it.effect('[Given] no organizations [Then] warns and outputs nothing', () => {
     const { layer, outputs } = orgsListTest({ organizations: [] });
+
     return Effect.gen(function* () {
       yield* runOrgsList({ limit: 50 });
 
@@ -150,6 +156,7 @@ describe('runOrgsList', () => {
     '[Given] no stored API key [Then] fails with NotLoggedInError before any request',
     () => {
       const { layer, limits } = orgsListTest({ apiKey: Option.none() });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(runOrgsList({ limit: 50 }));
 

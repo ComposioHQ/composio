@@ -18,6 +18,7 @@ describe('registered reference resolution', () => {
       properties: { value: { $ref: 'leaf.json#leaf' } },
     };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(source, '#/$defs/leaf')).toBe(leaf);
     expect(resolver.resolve(source, 'leaf.json#leaf')).toBe(leaf);
     expect(resolver.resolve(leaf, '#leaf')).toBe(leaf);
@@ -35,6 +36,7 @@ describe('registered reference resolution', () => {
       $defs: { leaf },
       ...inactive,
     };
+
     expect(createJsonSchemaReferenceResolver(source).resolve(source, 'leaf.json')).toBe(leaf);
   });
 
@@ -44,6 +46,7 @@ describe('registered reference resolution', () => {
       type: 'object',
       dependentSchemas: 'annotation',
     } as unknown as JsonSchema;
+
     expect(jsonSchemaToZod(source).safeParse({}).success).toBe(true);
   });
 
@@ -51,6 +54,7 @@ describe('registered reference resolution', () => {
     const target = { $anchor: 'λ', type: 'string' };
     const source = { $defs: { 'a/~': target } };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(source, '#/$defs/a~1~0')).toBe(target);
     expect(resolver.resolve(source, '#%CE%BB')).toBe(target);
     expect(resolver.resolve(source, '#%invalid')).toBeUndefined();
@@ -60,6 +64,7 @@ describe('registered reference resolution', () => {
       $id: 'https://example.com/tool',
       x: { $id: 'https://example.com/tool', type: 'string' },
     };
+
     expect(() => createJsonSchemaReferenceResolver(source).resolve(source, '#')).toThrow(
       'Ambiguous JSON Schema resource'
     );
@@ -70,6 +75,7 @@ describe('registered reference resolution', () => {
       x: [{ $id: 'https://example.com/array' }],
     };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(source, 'https://example.com/data')).toBeUndefined();
     expect(resolver.resolve(source, 'https://example.com/array')).toBeUndefined();
   });
@@ -82,11 +88,13 @@ describe('reference graph contracts', () => {
       'Unsupported recursive JSON Schema reference in a finite schema declaration.'
     );
     const model = jsonSchemaToZod(productive);
+
     expect(model.safeParse({ next: { next: {} } }).success).toBe(true);
     expect(model.safeParse({ next: { next: 1 } }).success).toBe(false);
   });
   it('does not evaluate unused definitions while checking reachable cycles', () => {
     const schema = { type: 'integer', $defs: { unused: { $ref: '#/$defs/unused' } } };
+
     expect(() => assertJsonSchemaReferences(schema)).not.toThrow();
     expect(() => assertFiniteJsonSchemaReferences(schema)).not.toThrow();
   });
@@ -100,6 +108,7 @@ describe('reference graph contracts', () => {
       $defs: { unused: { $schema: nestedDialect, dependentSchemas: [], default: {} } },
     } as unknown as JsonSchema;
     const model = jsonSchemaToZod(schema);
+
     expect(model.safeParse('value').success).toBe(true);
     expect(model.safeParse(1).success).toBe(false);
   });
@@ -123,9 +132,11 @@ describe('reference graph contracts', () => {
 
 import { parseSchema } from '../src/parsers/parse-schema';
 import { propertyPresenceSchema } from '../src/parsers/parse-ref';
+
 it('materializes a standalone parser reference with its own root scope', () => {
   const source: JsonSchema = { $ref: '#/$defs/Value', $defs: { Value: { type: 'string' } } };
   const model = parseSchema(source, { path: [], seen: new Map() });
+
   expect(model.parse('value')).toBe('value');
   expect(model.safeParse(1).success).toBe(false);
 });
@@ -134,6 +145,7 @@ it('inherits a standalone referring property default through a reference chain',
     $ref: '#/$defs/A',
     $defs: { A: { $ref: '#/$defs/B' }, B: { type: 'integer', default: 3 } },
   };
+
   expect(propertyPresenceSchema(source, { path: [], seen: new Map() })).toMatchObject({
     default: 3,
   });

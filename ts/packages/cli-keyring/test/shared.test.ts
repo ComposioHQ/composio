@@ -13,16 +13,20 @@ describe('shared encoding', () => {
       // 1 KiB of pseudo-random data
       crypto.getRandomValues(new Uint8Array(1024)),
     ];
+
     for (const bytes of inputs) {
       const encoded = encodeSecret(bytes);
+
       expect(encoded.startsWith('b64:')).toBe(true);
       const decoded = decodeSecret(encoded);
+
       expect(Array.from(decoded)).toEqual(Array.from(bytes));
     }
   });
 
   it('tolerates a trailing newline from CLI stdout', () => {
     const encoded = encodeSecret(new Uint8Array([1, 2, 3]));
+
     expect(Array.from(decodeSecret(encoded + '\n'))).toEqual([1, 2, 3]);
   });
 

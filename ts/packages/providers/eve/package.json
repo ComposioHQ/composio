@@ -1,6 +1,6 @@
 {
   "name": "@composio/eve",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "eve provider for the Composio SDK",
   "main": "src/index.ts",
   "type": "module",
@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "eve": "^1.9.0",
+    "eve": "^1.10.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

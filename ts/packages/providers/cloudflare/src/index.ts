@@ -122,6 +122,7 @@ export class CloudflareProvider extends BaseNonAgenticProvider<
       type: 'function',
       function: formattedSchema,
     };
+
     return cloudflareTool;
   }
 
@@ -252,6 +253,7 @@ export class CloudflareProvider extends BaseNonAgenticProvider<
   ): Promise<string> {
     // Models occasionally emit tool arguments as a JSON string rather than an object (issue #2406).
     const toolArguments = normalizeToolArguments(tool.arguments, tool.name);
+
     if (typeof executionTarget !== 'string') {
       const result = await this.executeToolForTarget(
         executionTarget,
@@ -260,6 +262,7 @@ export class CloudflareProvider extends BaseNonAgenticProvider<
         options,
         modifiers
       );
+
       return JSON.stringify(result);
     }
 
@@ -271,8 +274,8 @@ export class CloudflareProvider extends BaseNonAgenticProvider<
       customConnectionData: options?.customConnectionData,
       userId: executionTarget,
     };
-
     const result = await this.executeTool(tool.name, payload, modifiers);
+
     return JSON.stringify(result);
   }
 }

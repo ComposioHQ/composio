@@ -35,7 +35,18 @@ class AsyncMCPCreateResponse(CustomCreateResponse):
 
 
 class AsyncMCP(AsyncResource):
-    """Async counterpart to MCP."""
+    """
+    Async counterpart to MCP.
+
+    .. deprecated::
+        Use a session's MCP endpoint instead:
+        ``await composio.create(user_id=user_id, mcp=True)`` returns a session that exposes
+        ``session.mcp.url`` / ``session.mcp.headers``. MCP is now opt-in per
+        session; this standalone ``composio.mcp`` server-management API is kept
+        only for backwards compatibility. Prefer the session MCP endpoint; do
+        not generate new code against ``composio.mcp``.
+        See https://docs.composio.dev/docs/sessions-via-mcp
+    """
 
     async def create(
         self,

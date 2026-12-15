@@ -32,7 +32,6 @@ export const runToolsList = ({ toolkit, query, tags, limit }: ToolsListParams) =
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
-
     const result = yield* ui.withSpinner(
       FETCHING_TOOLS_MESSAGE,
       repo.searchTools({
@@ -50,6 +49,7 @@ export const runToolsList = ({ toolkit, query, tags, limit }: ToolsListParams) =
           yield* ui.log.info(formatToolsListing(tools, result.total_pages));
 
           const firstSlug = Arr.headNonEmpty(tools).slug;
+
           if (firstSlug) {
             yield* ui.log.step(inspectToolHint(firstSlug));
           }

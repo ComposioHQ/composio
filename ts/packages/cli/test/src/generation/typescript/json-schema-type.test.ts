@@ -20,7 +20,9 @@ import notionCreateComment from 'test/__fixtures__/notion-create-comment.json';
  */
 const expectSameOutput = async (name: string, properties: unknown) => {
   const expected = await printWithOpenApiTypeScript(name, properties);
+
   if (!expected.ok) return false;
+
   expect(printTypeFromJsonSchema(name, properties)).toBe(expected.text);
   return true;
 };

@@ -31,11 +31,15 @@ export const resolveInput = (input: Option.Option<string>) =>
         })) ?? '{}'
       );
     }
+
     const stdin = yield* Stdin;
+
     if (stdin.isTTY()) {
       return '{}';
     }
+
     const piped = yield* stdin.readAllUnlessSilent(PIPED_STDIN_SILENCE_TIMEOUT);
+
     if (Option.isNone(piped)) {
       // Running the tool with `{}` could act without the arguments still on their way.
       return yield* Effect.fail(
@@ -45,6 +49,7 @@ export const resolveInput = (input: Option.Option<string>) =>
         )
       );
     }
+
     return piped.value;
   });
 
@@ -66,6 +71,7 @@ const hasNestedKey = (
   pathParts: ReadonlyArray<string | number>
 ): boolean => {
   let current: unknown = record;
+
   for (const key of pathParts) {
     if (Array.isArray(current) && typeof key === 'number' && key < current.length) {
       current = current[key];
@@ -73,6 +79,7 @@ const hasNestedKey = (
       current = current[key];
     } else return false;
   }
+
   return true;
 };
 
@@ -104,6 +111,7 @@ export const injectSingleFileArgument = (params: {
     }
 
     const targetPath = uploadablePaths[0] ?? [];
+
     if (hasNestedKey(params.args, targetPath)) {
       return yield* new ToolExecutionError({
         reason: 'file_input',

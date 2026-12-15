@@ -22,7 +22,9 @@ import path from 'node:path';
 
 const InMemoryKeyringLayer = (() => {
   const items = new Map<string, Uint8Array>();
+
   const key = (s: string, u: string) => `${s}\0${u}`;
+
   const store: CredentialStore = {
     id: 'memory',
     vendor: 'test',
@@ -32,13 +34,16 @@ const InMemoryKeyringLayer = (() => {
     },
     async getSecret(s: string, u: string, _m: EntryModifiers) {
       const v = items.get(key(s, u));
+
       if (!v) throw new KeyringError({ kind: 'NoEntry' });
+
       return v;
     },
     async deleteCredential(s: string, u: string, _m: EntryModifiers) {
       if (!items.delete(key(s, u))) throw new KeyringError({ kind: 'NoEntry' });
     },
   };
+
   return Layer.succeed(KeyringService, makeKeyringService(store));
 })();
 
@@ -84,7 +89,6 @@ describe('ComposioUserContext', () => {
       it.effect('[Then] it contains default user data', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -93,7 +97,6 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;
-
           const expectedUserData = UserDataWithDefaults.make({
             apiKey: Option.none(),
             baseURL: 'https://backend.composio.dev',
@@ -102,6 +105,7 @@ describe('ComposioUserContext', () => {
             projectId: Option.none(),
             testUserId: Option.none(),
           });
+
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), false);
         }).pipe(Effect.provide(ComposioUserContextTest));
@@ -115,7 +119,6 @@ describe('ComposioUserContext', () => {
           ['COMPOSIO_USER_API_KEY', 'api_key'],
           ['COMPOSIO_BASE_URL', 'https://test.composio.localhost'],
         ]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -124,7 +127,6 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;
-
           const expectedUserData = UserDataWithDefaults.make({
             apiKey: Option.some('api_key'),
             baseURL: 'https://test.composio.localhost',
@@ -133,6 +135,7 @@ describe('ComposioUserContext', () => {
             projectId: Option.none(),
             testUserId: Option.none(),
           });
+
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), true);
         }).pipe(Effect.provide(ComposioUserContextTest));
@@ -141,7 +144,6 @@ describe('ComposioUserContext', () => {
       it.effect('[Then] COMPOSIO_API_KEY alone does not authenticate user context', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([['COMPOSIO_API_KEY', 'legacy_api_key']]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -150,6 +152,7 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const ctx = yield* ComposioUserContext;
+
           deepStrictEqual(ctx.isLoggedIn(), false);
           deepStrictEqual(Option.getOrUndefined(ctx.data.apiKey), undefined);
         }).pipe(Effect.provide(ComposioUserContextTest));
@@ -163,7 +166,6 @@ describe('ComposioUserContext', () => {
       it('[Then] it reflects the config file', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -180,15 +182,16 @@ describe('ComposioUserContext', () => {
             testUserId: Option.none(),
           });
           const userDataAsJson = yield* userDataToJSON(expectedUserData);
-
           const fs = yield* FileSystem.FileSystem;
           const userDataPath = path.join(cwd, '.composio', 'user_data.json');
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           yield* fs.writeFileString(userDataPath, userDataAsJson);
           yield* fs.chmod(userDataPath, 0o644);
           assertEquals((yield* fs.stat(userDataPath)).mode & 0o777, 0o644);
 
           const ctx = yield* ComposioUserContext;
+
           deepStrictEqual(ctx.data, {
             ...expectedUserData,
             baseURL: expectedUserData.baseURL.pipe(Option.getOrUndefined),
@@ -205,7 +208,6 @@ describe('ComposioUserContext', () => {
       it.effect('[Then] it overrides the config file', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([['COMPOSIO_USER_API_KEY', 'api_key']]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -222,8 +224,8 @@ describe('ComposioUserContext', () => {
             testUserId: Option.none(),
           });
           const userDataAsJson = yield* userDataToJSON(expectedUserData);
-
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           yield* fs.writeFileString(path.join(cwd, '.composio', 'user_data.json'), userDataAsJson);
 
@@ -243,6 +245,7 @@ describe('ComposioUserContext', () => {
       const cwd = tempy.temporaryDirectory();
       const map = new Map([]) satisfies Map<string, string>;
       const userDataPath = path.join(cwd, '.composio', 'user_data.json');
+
       fs.mkdirSync(path.dirname(userDataPath), { recursive: true });
       fs.writeFileSync(
         userDataPath,
@@ -264,12 +267,14 @@ describe('ComposioUserContext', () => {
       return Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const ctx = yield* ComposioUserContext;
+
         yield* ctx.login('new-api-key');
 
         const parsed = JSON.parse(yield* fileSystem.readFileString(userDataPath, 'utf8')) as {
           api_key: string;
           future_auth: { provider: string; scopes: Array<string> };
         };
+
         assertEquals(parsed.api_key, 'new-api-key');
         assertEquals(parsed.future_auth, {
           provider: 'custom',
@@ -282,7 +287,6 @@ describe('ComposioUserContext', () => {
       it('[Then] it falls back to defaults and overwrites the file', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -291,13 +295,13 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           // Write an empty file
           yield* fs.writeFileString(path.join(cwd, '.composio', 'user_data.json'), '');
 
           // Should NOT throw — should fall back to defaults
           const ctx = yield* ComposioUserContext;
-
           const expectedUserData = UserDataWithDefaults.make({
             apiKey: Option.none(),
             baseURL: 'https://backend.composio.dev',
@@ -306,6 +310,7 @@ describe('ComposioUserContext', () => {
             projectId: Option.none(),
             testUserId: Option.none(),
           });
+
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), false);
 
@@ -315,6 +320,7 @@ describe('ComposioUserContext', () => {
             'utf8'
           );
           const parsed = JSON.parse(contents);
+
           deepStrictEqual(parsed.api_key, null);
         }).pipe(Effect.provide(ComposioUserContextTest));
       });
@@ -324,7 +330,6 @@ describe('ComposioUserContext', () => {
       it('[Then] it falls back to defaults and overwrites the file', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -333,6 +338,7 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           // Write corrupted JSON
           yield* fs.writeFileString(
@@ -342,7 +348,6 @@ describe('ComposioUserContext', () => {
 
           // Should NOT throw — should fall back to defaults
           const ctx = yield* ComposioUserContext;
-
           const expectedUserData = UserDataWithDefaults.make({
             apiKey: Option.none(),
             baseURL: 'https://backend.composio.dev',
@@ -351,6 +356,7 @@ describe('ComposioUserContext', () => {
             projectId: Option.none(),
             testUserId: Option.none(),
           });
+
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), false);
         }).pipe(Effect.provide(ComposioUserContextTest));
@@ -361,7 +367,6 @@ describe('ComposioUserContext', () => {
       it('[Then] it falls back to defaults and overwrites the file', () => {
         const cwd = tempy.temporaryDirectory();
         const map = new Map([]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -370,6 +375,7 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           // Write valid JSON but with wrong schema (api_key should be string|null, not number)
           yield* fs.writeFileString(
@@ -379,7 +385,6 @@ describe('ComposioUserContext', () => {
 
           // Should NOT throw — should fall back to defaults
           const ctx = yield* ComposioUserContext;
-
           const expectedUserData = UserDataWithDefaults.make({
             apiKey: Option.none(),
             baseURL: 'https://backend.composio.dev',
@@ -388,6 +393,7 @@ describe('ComposioUserContext', () => {
             projectId: Option.none(),
             testUserId: Option.none(),
           });
+
           deepStrictEqual(ctx.data, expectedUserData);
           deepStrictEqual(ctx.isLoggedIn(), false);
         }).pipe(Effect.provide(ComposioUserContextTest));
@@ -401,7 +407,6 @@ describe('ComposioUserContext', () => {
           ['COMPOSIO_USER_API_KEY', 'env_api_key'],
           ['COMPOSIO_API_KEY', 'legacy_api_key_should_be_ignored'],
         ]) satisfies Map<string, string>;
-
         const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
         const ComposioUserContextTest = Layer.provideMerge(
           ComposioUserContextLive,
@@ -410,6 +415,7 @@ describe('ComposioUserContext', () => {
 
         return Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
+
           yield* fs.makeDirectory(path.join(cwd, '.composio'), { recursive: true });
           yield* fs.writeFileString(path.join(cwd, '.composio', 'user_data.json'), '');
 
@@ -441,10 +447,12 @@ describe('ComposioUserContext', () => {
     ) => {
       const home = tempy.temporaryDirectory();
       const userDataPath = path.join(home, '.composio', 'user_data.json');
+
       if (stored !== undefined) {
         fs.mkdirSync(path.dirname(userDataPath), { recursive: true });
         fs.writeFileSync(userDataPath, JSON.stringify(stored));
       }
+
       const layer = Layer.provideMerge(
         ComposioUserContextLive,
         Layer.mergeAll(
@@ -454,12 +462,15 @@ describe('ComposioUserContext', () => {
           withMapConfigProvider(new Map(Object.entries(env)))
         )
       );
+
       return Effect.flatMap(ComposioUserContext, ctx => use(ctx, userDataPath)).pipe(
         Effect.provide(layer)
       );
     };
+
     const readStored = (userDataPath: string) =>
       JSON.parse(fs.readFileSync(userDataPath, 'utf8')) as Record<string, unknown>;
+
     const stagingLogin = { api_key: 'uak_staging', org_id: 'org_1', ...STAGING };
 
     it.effect('[Given] a staging login and no env var [Then] it uses staging', () =>
@@ -535,6 +546,7 @@ describe('ComposioUserContext', () => {
             Effect.gen(function* () {
               yield* ctx.update({ orgId: Option.some('org_2') });
               const stored = readStored(userDataPath);
+
               assertEquals(stored.org_id, 'org_2');
               assertEquals(stored.base_url, STAGING.base_url);
               assertEquals(stored.web_url, STAGING.web_url);
@@ -549,6 +561,7 @@ describe('ComposioUserContext', () => {
           Effect.gen(function* () {
             yield* ctx.login('uak_new', 'org_1');
             const stored = readStored(userDataPath);
+
             assertEquals(stored.base_url, STAGING.base_url);
             assertEquals(stored.web_url, STAGING.web_url);
           })
@@ -577,6 +590,7 @@ describe('ComposioUserContext', () => {
             Effect.gen(function* () {
               yield* ctx.update({ orgId: Option.some('org_2') });
               const stored = readStored(userDataPath);
+
               assertEquals(stored.org_id, 'org_2');
               assertEquals(stored.api_key, 'uak_staging');
               assertEquals(stored.base_url, STAGING.base_url);
@@ -593,6 +607,7 @@ describe('ComposioUserContext', () => {
           Effect.gen(function* () {
             yield* ctx.update({ orgId: Option.some('org_2') });
             const stored = readStored(userDataPath);
+
             assertEquals(stored.org_id, 'org_2');
             assertEquals(stored.api_key ?? null, null);
           })
@@ -609,6 +624,7 @@ describe('ComposioUserContext', () => {
             Effect.gen(function* () {
               yield* ctx.login('uak_agent', 'org_agent', undefined, { issuer: 'environment' });
               const stored = readStored(userDataPath);
+
               assertEquals(stored.api_key, 'uak_agent');
               assertEquals(stored.base_url, PRODUCTION.base_url);
               assertEquals(stored.web_url, PRODUCTION.web_url);
@@ -636,6 +652,7 @@ describe('ComposioUserContext', () => {
         Effect.gen(function* () {
           yield* ctx.logout;
           const stored = readStored(userDataPath);
+
           assertEquals(stored.base_url, null);
           assertEquals(stored.web_url, null);
           assertEquals(ctx.data.baseURL, PRODUCTION.base_url);

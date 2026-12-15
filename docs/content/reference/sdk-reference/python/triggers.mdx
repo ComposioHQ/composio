@@ -3,7 +3,83 @@ title: "Triggers"
 description: "Triggers (instance) class"
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Methods
+
+### list_enum()
+
+List the slug of every available trigger type.
+
+```python signature
+def list_enum() -> triggers_type_retrieve_enum_response.TriggersTypeRetrieve...
+```
+
+**Returns**
+
+`triggers_type_retrieve_enum_response.TriggersTypeRetrieve...` — The trigger type slugs.
+
+---
+
+### delete()
+
+Delete a trigger instance.
+
+```python signature
+def delete(trigger_id: str) -> manage_delete_response.ManageDeleteResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_delete_response.ManageDeleteResponse` — The deletion result.
+
+---
+
+### enable()
+
+Enable a trigger instance.
+
+```python signature
+def enable(trigger_id: str) -> manage_update_response.ManageUpdateResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_update_response.ManageUpdateResponse` — The update result.
+
+---
+
+### disable()
+
+Disable a trigger instance.
+
+```python signature
+def disable(trigger_id: str) -> manage_update_response.ManageUpdateResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_update_response.ManageUpdateResponse` — The update result.
+
+---
 
 ### set_webhook_subscription()
 
@@ -27,11 +103,26 @@ def set_webhook_subscription(*, webhook_url: str, enabled_events: Sequence[str] 
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    await composio.triggers.set_webhook_subscription(
+        webhook_url="https://example.com/webhooks/composio",
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.triggers.set_webhook_subscription(
     webhook_url="https://example.com/webhooks/composio",
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -171,6 +262,8 @@ def verify_webhook(*, id: str, payload: str, secret: str, signature: str, timest
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
 ```python
 from collections.abc import Mapping
 
@@ -185,6 +278,24 @@ def verify_trigger(body: str, headers: Mapping[str, str], secret: str):
     )
     return result["payload"]
 ```
+</Tab>
+<Tab value="Sync">
+```python
+from collections.abc import Mapping
+
+def verify_trigger(body: str, headers: Mapping[str, str], secret: str):
+    # Pass the raw body and headers from your HTTP handler.
+    result = composio.triggers.verify_webhook(
+        id=headers["webhook-id"],
+        payload=body,
+        signature=headers["webhook-signature"],
+        timestamp=headers["webhook-timestamp"],
+        secret=secret,
+    )
+    return result["payload"]
+```
+</Tab>
+</Tabs>
 
 ---
 
@@ -218,6 +329,8 @@ def parse(request: Any = ..., *, body: Union[str, bytes, Mapping[str, Any], None
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
 ```python
 from collections.abc import Mapping
 
@@ -230,7 +343,23 @@ def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
     )
     return result["payload"]
 ```
+</Tab>
+<Tab value="Sync">
+```python
+from collections.abc import Mapping
+
+def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
+    # Pass the raw body and headers from your HTTP handler.
+    result = composio.triggers.parse(
+        body=body,
+        headers=headers,
+        verify_secret=secret,
+    )
+    return result["payload"]
+```
+</Tab>
+</Tabs>
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1426)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1430)

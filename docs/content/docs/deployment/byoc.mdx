@@ -4,6 +4,7 @@ description: Run Composio in your own AWS, Google Cloud, or Azure account. Compo
 keywords: [BYOC, bring your own cloud, self-hosted, self-hosting, private deployment, managed VPC, data residency, enterprise, AWS, Google Cloud, Azure, security review, cross-account access, external ID, support access, encryption keys, base URL, COMPOSIO_BASE_URL, OAuth redirect URI]
 ---
 
+
 Composio BYOC runs Composio in a cloud account you own. Composio deploys and operates it, and your team approves every release. Tool calls run in your account, your account stores the credentials and logs, and requests to provider APIs leave from your network.
 
 BYOC is available to Enterprise customers on AWS, Google Cloud, and Azure. This page uses AWS service names, from the [AWS reference architecture](/docs/deployment/byoc-architecture). To plan a deployment, [contact Composio](https://composio.dev/contact?utm_source=docs).
@@ -145,6 +146,25 @@ Set the base URL to your deployment's API hostname. Both SDKs and the [Composio 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your-project-api-key",
+        base_url="https://composio.internal.example.com",
+    ) as composio:
+        toolkits = await composio.toolkits.get()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -155,6 +175,8 @@ composio = Composio(
 
 toolkits = composio.toolkits.get()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

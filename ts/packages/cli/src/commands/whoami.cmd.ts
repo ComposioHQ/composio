@@ -52,6 +52,7 @@ export const whoamiCmd = Command.make('whoami', {}).pipe(
                   })
                 )
               );
+
               yield* Option.match(sessionInfo, {
                 onNone: () => Effect.void,
                 onSome: info => linkApolloIdentityForAnalytics(info.org_member.id, apiKey),

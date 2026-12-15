@@ -14,18 +14,21 @@ import {
 describe('ComposioError subclass names', () => {
   it('ComposioToolVersionRequiredError reports its own name', () => {
     const error = new ComposioToolVersionRequiredError();
+
     expect(error).toBeInstanceOf(ComposioError);
     expect(error.name).toBe('ComposioToolVersionRequiredError');
   });
 
   it('JsonSchemaToZodError reports its own name', () => {
     const error = new JsonSchemaToZodError();
+
     expect(error).toBeInstanceOf(ComposioError);
     expect(error.name).toBe('JsonSchemaToZodError');
   });
 
   it('JsonSchemaRefResolutionError reports its own name', () => {
     const error = new JsonSchemaRefResolutionError();
+
     expect(error).toBeInstanceOf(ComposioError);
     expect(error.name).toBe('JsonSchemaRefResolutionError');
   });

@@ -134,9 +134,11 @@ const orgsSwitchTest = (fixture: OrgsSwitchFixture = {}) => {
     BunPath.layer,
     Layer.sync(NodeOs, () => {
       const dir = tempy.temporaryDirectory();
+
       return NodeOs.of({ homedir: dir, tmpdir: dir, arch: 'arm64', platform: 'darwin' });
     })
   );
+
   return { layer, outputs, orgUpdates, prompts, requests };
 };
 
@@ -150,6 +152,7 @@ describe('runOrgsSwitch', () => {
     const { layer, outputs, orgUpdates, prompts, requests } = orgsSwitchTest({
       testUserId: Option.some('test_user'),
     });
+
     return Effect.gen(function* () {
       yield* runOrgsSwitch({ orgId: Option.some('org_explicit'), limit: 50 });
 
@@ -168,6 +171,7 @@ describe('runOrgsSwitch', () => {
         orgId: Option.some('org_current'),
         pick: 'Third Org',
       });
+
       return Effect.gen(function* () {
         yield* runOrgsSwitch({ orgId: Option.none(), limit: 50 });
 
@@ -187,6 +191,7 @@ describe('runOrgsSwitch', () => {
 
   it.effect('[Given] several orgs and no current one [Then] the picker keeps the API order', () => {
     const { layer, prompts } = orgsSwitchTest({ pick: 'First Org' });
+
     return Effect.gen(function* () {
       yield* runOrgsSwitch({ orgId: Option.none(), limit: 50 });
 
@@ -200,6 +205,7 @@ describe('runOrgsSwitch', () => {
     const { layer, orgUpdates, prompts } = orgsSwitchTest({
       organizations: [{ id: 'org_only', name: 'Only Org' }],
     });
+
     return Effect.gen(function* () {
       yield* runOrgsSwitch({ orgId: Option.none(), limit: 50 });
 
@@ -210,6 +216,7 @@ describe('runOrgsSwitch', () => {
 
   it.effect('[Given] no orgs [Then] stores nothing, links nothing, and outputs nothing', () => {
     const { layer, outputs, orgUpdates } = orgsSwitchTest({ organizations: [] });
+
     return Effect.gen(function* () {
       yield* runOrgsSwitch({ orgId: Option.none(), limit: 50 });
 
@@ -227,6 +234,7 @@ describe('runOrgsSwitch', () => {
     { limit: 1001, expected: 1000 },
   ])('[Given] limit $limit [Then] requests $expected organizations', ({ limit, expected }) => {
     const { layer, requests } = orgsSwitchTest();
+
     return Effect.gen(function* () {
       yield* runOrgsSwitch({ orgId: Option.none(), limit });
 
@@ -238,6 +246,7 @@ describe('runOrgsSwitch', () => {
     '[Given] no stored API key [Then] fails with NotLoggedInError before any request',
     () => {
       const { layer, orgUpdates, requests } = orgsSwitchTest({ apiKey: Option.none() });
+
       return Effect.gen(function* () {
         const error = yield* Effect.flip(runOrgsSwitch({ orgId: Option.none(), limit: 50 }));
 

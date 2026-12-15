@@ -168,16 +168,16 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       properties: {},
       required: [],
     }) as InputSchema;
-
     const effective = prepareJsonSchemaObjectPolicy(rawSchema);
     // Alias restoration needs concrete value locations. Expand finite graphs
     // only when a name requires rewriting; ordinary reference graphs survive.
     const needsAliases = schemaNeedsPropertyAliases(effective);
+
     if (needsAliases) assertFiniteJsonSchemaReferences(effective);
+
     const dereferenced = needsAliases
       ? dereferenceJsonSchema(effective, { onCycle: 'throw' })
       : effective;
-
     // Anthropic rejects the whole `tools` array if any property key falls outside
     // `^[a-zA-Z0-9_.-]{1,64}$` (e.g. OData params like `$top`, `@odata.type`, or
     // over-long flattened keys). Rewrite offending keys and remember how to undo it.
@@ -244,6 +244,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    */
   override wrapTools(tools: ComposioTool[]): AnthropicToolCollection {
     const wrapped = tools.map(tool => this.wrapTool(tool));
+
     // A cache_control breakpoint caches every block up to and including it,
     // so one breakpoint on the last tool covers the entire tool list.
     // Anthropic caps breakpoints at 4 per request (shared with the system
@@ -254,6 +255,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
         delete tool.cache_control;
       }
     }
+
     return wrapped;
   }
 
@@ -308,13 +310,14 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
     // (issue #2406). Normalize to a plain object first so key restoration below can
     // walk it; restoring before normalizing would no-op on a raw string.
     const normalizedInput = normalizeToolArguments(toolUse.input, toolUse.name);
-
     // Undo any key sanitization applied in `wrapTool` so the backend receives the
     // tool's original parameter names (e.g. `dollar_top` -> `$top`). The mapping
     // is only present when this same instance wrapped the tool and rewrote keys
     // (see `toolKeyMappings`); otherwise the arguments pass through untouched.
     const mapping = this.toolKeyMappings.get(toolUse.name);
+
     let toolArguments = normalizedInput;
+
     if (mapping) {
       toolArguments = restoreOriginalKeys(normalizedInput, mapping) as Record<string, unknown>;
       logger.debug(`AnthropicProvider restored original argument keys for tool "${toolUse.name}"`);
@@ -327,6 +330,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       options,
       modifiers
     );
+
     return JSON.stringify(result.error === null ? result.data : { error: result.error });
   }
 
@@ -390,7 +394,6 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
   ): Promise<Anthropic.Messages.MessageParam[]> {
     this.assertToolCallExecutionOptions(executionTarget, options, modifiers);
     const outputs: Anthropic.Messages.ToolResultBlockParam[] = [];
-
     // Filter and map tool use blocks from message content
     const toolUseBlocks: AnthropicToolUseBlock[] = [];
 
@@ -419,6 +422,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
         typeof executionTarget === 'string'
           ? await this.executeToolCall(executionTarget, toolUse, options, modifiers)
           : await this.executeToolCall(executionTarget, toolUse);
+
       outputs.push({
         type: 'tool_result',
         tool_use_id: toolUse.id,

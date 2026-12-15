@@ -46,14 +46,17 @@ export class LlamaindexProvider extends BaseAgenticProvider<
       prepareJsonSchemaObjectPolicy(tool.inputParameters ?? {})
     );
     const validator = jsonSchemaToZod(parameters as JsonSchema);
+
     const execute = async (input: unknown) => {
       // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
       const result = await executeTool(
         tool.slug,
         await validator.parseAsync(normalizeToolArguments(input, tool.slug))
       );
+
       return JSON.stringify(result);
     };
+
     return new FunctionTool<unknown, Promise<string>>(
       execute,
       {

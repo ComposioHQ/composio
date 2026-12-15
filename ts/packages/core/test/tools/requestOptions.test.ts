@@ -18,6 +18,7 @@ describe('Cancellation — error normalization', () => {
 
   it('translates a real APIUserAbortError (which inherits name==="Error") into ComposioRequestCancelledError', async () => {
     const realAbort = new APIUserAbortError();
+
     expect(realAbort.name).toBe('Error');
 
     mockClient.tools.list.mockImplementationOnce(async () => {
@@ -34,6 +35,7 @@ describe('Cancellation — error normalization', () => {
   it('translates a generic AbortError into ComposioRequestCancelledError', async () => {
     mockClient.tools.list.mockImplementationOnce(async () => {
       const err = new Error('The operation was aborted');
+
       err.name = 'AbortError';
       throw err;
     });
@@ -49,6 +51,7 @@ describe('Cancellation — error normalization', () => {
     mockClient.tools.list.mockImplementationOnce(async () => {
       const inner = new APIUserAbortError();
       const outer = new Error('Request failed during retry', { cause: inner });
+
       outer.name = 'APIError';
       throw outer;
     });
@@ -66,6 +69,7 @@ describe('Cancellation — error normalization', () => {
     // with a late abort must surface as-is, never as a caller cancellation.
     const controller = new AbortController();
     const serverError = new Error('Internal Server Error');
+
     mockClient.tools.list.mockImplementationOnce(async () => {
       controller.abort();
       throw serverError;
@@ -80,12 +84,14 @@ describe('Cancellation — error normalization', () => {
 
   it('abort during execute surfaces as ComposioRequestCancelledError, not ComposioToolExecutionError', async () => {
     const controller = new AbortController();
+
     vi.spyOn(tools, 'getRawComposioToolBySlug').mockResolvedValueOnce(
       toolMocks.transformedTool as never
     );
     mockClient.tools.execute.mockImplementationOnce(async () => {
       controller.abort();
       const err = new Error('Request was aborted');
+
       err.name = 'APIUserAbortError';
       throw err;
     });
@@ -107,6 +113,7 @@ describe('Cancellation — error normalization', () => {
     mockClient.tools.retrieve.mockReset();
     mockClient.tools.retrieve.mockImplementationOnce(async () => {
       const err = new Error('Request was aborted');
+
       err.name = 'APIUserAbortError';
       throw err;
     });
@@ -122,6 +129,7 @@ describe('Cancellation — error normalization', () => {
     mockClient.tools.list.mockReset();
     mockClient.tools.list.mockImplementationOnce(async () => {
       const err = new Error('The operation was aborted');
+
       err.name = 'APIUserAbortError';
       throw err;
     });
@@ -149,8 +157,8 @@ describe('Cancellation — execute signal forwarding', () => {
   it('forwards signal to client.tools.execute and schema lookup', async () => {
     const controller = new AbortController();
     const requestOptions = { signal: controller.signal };
-
     const getRawSpy = vi.spyOn(tools, 'getRawComposioToolBySlug');
+
     getRawSpy.mockResolvedValueOnce(toolMocks.transformedTool as never);
     mockClient.tools.execute.mockResolvedValueOnce(toolMocks.rawToolExecuteResponse);
 
@@ -173,6 +181,7 @@ describe('Cancellation — execute signal forwarding', () => {
     );
 
     const controller = new AbortController();
+
     controller.abort();
 
     await expect(
@@ -198,7 +207,6 @@ describe('Cancellation — execute signal forwarding', () => {
     });
 
     const afterExecute = vi.fn(({ result }) => result);
-
     const result = await tools.execute(
       'COMPOSIO_TOOL',
       { userId: 'user_1', arguments: {}, dangerouslySkipVersionCheck: true },
@@ -223,11 +231,11 @@ describe('Cancellation — custom-tool AbortError classification', () => {
       inputParams: z.object({}),
       execute: async () => {
         const err = new Error('Tool internal timeout');
+
         err.name = 'AbortError';
         throw err;
       },
     });
-
     const controller = new AbortController();
     const result = await executeCustomTool(
       { handle: customTool, finalSlug: 'LOCAL_OWN_ABORT_TOOL' } as never,
@@ -245,7 +253,6 @@ describe('Cancellation — custom-tool AbortError classification', () => {
     const { createCustomTool } = await import('../../src/models/CustomTool');
     const { executeCustomTool } = await import('../../src/models/customToolExecution');
     const controller = new AbortController();
-
     const customTool = createCustomTool('COOP_CANCEL_TOOL', {
       name: 'Coop cancel',
       description: 'test',
@@ -253,6 +260,7 @@ describe('Cancellation — custom-tool AbortError classification', () => {
       execute: async () => {
         controller.abort();
         const err = new Error('The operation was aborted');
+
         err.name = 'AbortError';
         throw err;
       },
@@ -282,8 +290,8 @@ describe('Cancellation — custom-tool AbortError classification', () => {
         return {};
       },
     });
-
     const controller = new AbortController();
+
     controller.abort();
 
     await expect(
@@ -311,7 +319,6 @@ describe('Cancellation — SessionContext signal forwarding', () => {
     const { SessionContextImpl } = await import('../../src/models/SessionContext');
     const { executeCustomTool: execCustomTool } =
       await import('../../src/models/customToolExecution');
-
     const controller = new AbortController();
     const sessionExecuteSpy = vi.fn().mockImplementation(async () => {
       controller.abort();
@@ -359,7 +366,6 @@ describe('Cancellation — composite operation forwarding', () => {
   it('toolkits.authorize forwards signal through every preflight call', async () => {
     const { Toolkits } = await import('../../src/models/Toolkits');
     const toolkits = new Toolkits(mockClient as unknown as ComposioClient);
-
     const getToolkitBySlugSpy = vi
       .spyOn(
         toolkits as unknown as { getToolkitBySlug: (...args: unknown[]) => Promise<unknown> },
@@ -381,6 +387,7 @@ describe('Cancellation — composite operation forwarding', () => {
           totalPages: 1,
         };
       });
+
     mockClient.authConfigs.list.mockResolvedValueOnce({
       items: [{ id: 'ac_existing' }],
       totalPages: 1,
@@ -393,8 +400,8 @@ describe('Cancellation — composite operation forwarding', () => {
       connected_account_id: 'ca_new',
       redirect_url: 'https://example.test/cb',
     } as never);
-
     const requestOptions = { signal: new AbortController().signal };
+
     await toolkits.authorize('user_1', 'github', undefined, requestOptions);
 
     expect(getToolkitBySlugSpy).toHaveBeenCalledWith('github', requestOptions);
@@ -420,6 +427,7 @@ describe('Cancellation — composite operation forwarding', () => {
     });
 
     const requestOptions = { signal: new AbortController().signal };
+
     await connectedAccounts.initiate('user_1', 'ac_1', { allowMultiple: true }, requestOptions);
 
     expect(mockClient.connectedAccounts.list).toHaveBeenCalledWith(
@@ -447,6 +455,7 @@ describe('Cancellation — composite operation forwarding', () => {
     } as never);
 
     const requestOptions = { signal: new AbortController().signal };
+
     await connectedAccounts.link('user_1', 'ac_1', { allowMultiple: true }, requestOptions);
 
     expect(mockClient.connectedAccounts.list).toHaveBeenCalledWith(

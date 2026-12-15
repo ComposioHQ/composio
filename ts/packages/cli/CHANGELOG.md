@@ -1,21 +1,56 @@
 # @composio/cli
 
-## Unreleased
+## 0.6.7
+
+### Minor Changes
+
+- Add CLI-owned agent hooks (`composio internal hook session-start|user-prompt-submit`) and opt-in `composio setup hooks` for Claude Code and Codex.
+
+- Preview CLI-managed agent setup with `composio setup --managed --yes` for Claude Code and Codex. Setup verifies the managed skill and registers the CLI hooks without removing an existing marketplace plugin. Use `--managed --uninstall` to remove the CLI-owned hooks and skill link.
+
+- Deliver Composio skills from the decoupled `ComposioHQ/plugins` manifest with deterministic A/B variant bucketing. Confirm selected official bundles against their published release manifest and attach `skill_version` and `skill_variant` for the default managed skill to CLI telemetry events.
+
+  Refresh CLI-managed skills in the background during `composio execute`, `composio proxy`, and `composio run`. Re-running `composio setup --yes` checks for a new manifest skill, and interactive login installs the skill for Codex when it detects a Codex session.
+
+### Patch Changes
+
+- Update @composio/client to 2.6.1 to include the latest API changes.
+
+- Update `uniku` to 0.10.
+
+- Stop sending CLI telemetry to PostHog. The CLI no longer spawns its analytics worker, makes PostHog capture requests, creates or sends an analytics install ID, or links a login to an analytics identity.
+
+- Keep the CLI-managed skill installed as `composio-cli` instead of renaming it to `composio`, avoiding collisions with the developer router skill at `~/.agents/skills/composio`.
+
+- `composio login` now proves that the terminal finishing a browser login is the one that started it, so a leaked login URL or session id no longer yields an API key. The CLI prints a confirmation code next to the login URL; check that the browser approval page shows the same code before you approve.
+
+- Fix the CLI failing to start in a directory whose name is not a valid regular expression, such as `c++`.
+
+- Show a cached upgrade notice on stderr when tools such as coding agents capture `composio version`. Keep stdout parseable, point to `composio version --check` in root help, and show a single update status when running the explicit check.
+
+[Compare with 0.6.6](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.6...%40composio%2Fcli%400.6.7)
+
+## 0.6.6
 
 ### Patch Changes
 
 - Tool executions refused for an empty wallet, the Hobby tool-call limit, or a spend cap now show billing guidance for the workspace and your role. Failure JSON includes an `action_url` when the CLI can verify the destination.
 
+- Update @composio/client to 2.2.0 to include the latest API changes.
+
+- Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.
+
 - Update @composio/client to 2.5.0 to include the latest API changes.
+
+- `composio execute --account instant_account` runs the tool on the Composio Instant account instead of failing with `No connected account matched "instant_account"`. It works for toolkits you haven't connected and in `--parallel` runs, and fails instead of falling back to your own account when the toolkit has no Instant account. With enhanced controls on, Instant calls follow their own permission rules and approvals, and users with no connected accounts now get the default `ask_every_call` policy instead of none.
 
 - The CLI resolves the latest stable release from the `cli-release-metadata` branch's `latest.txt` and reads release assets from the release download URL, verified against the release's `checksums.txt`, instead of GitHub's REST API, which allows 60 anonymous requests an hour per IP. This covers the background update check, `composio upgrade`, and `composio setup` and `composio setup skill`, which installs the `composio-cli` skill. The beta channel, mirrors, custom `COMPOSIO_GITHUB_*` sources, and releases those paths cannot serve still use the release API, which now sends `COMPOSIO_GITHUB_ACCESS_TOKEN` when set. A rate-limited release lookup now says so, with the reset time, instead of reporting the release as not found.
 
 - The `composio-cli` skill now recognizes everyday requests such as summarizing unread email and finding company news. It guides agents through account linking for private data and explains wallet charges for Instant web tools.
 
-- Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.
-
 - `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
-- Update @composio/client to 2.2.0 to include the latest API changes.
+
+[Compare with 0.6.5](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.5...%40composio%2Fcli%400.6.6)
 
 ## 0.6.5
 

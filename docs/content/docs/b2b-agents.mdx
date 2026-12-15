@@ -4,6 +4,7 @@ description: Structure tenants, members, projects, sessions, and connections for
 keywords: [b2b agent, multi tenant, workspace, organization, users, projects]
 ---
 
+
 A B2B agent serves organizations with multiple members. Before writing integration code, decide who owns each app connection: an individual member or the customer workspace. That decision determines the Composio user ID and access model.
 
 ## Choose the connection owner
@@ -17,6 +18,30 @@ Use globally unique, immutable IDs. Prefixing your member ID with the workspace 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        workspace_id = "org_42"
+        member_id = "user_7"
+        composio_user_id = f"{workspace_id}:{member_id}"
+
+        session = await composio.sessions.create(
+            user_id=composio_user_id,
+            toolkits=["slack", "salesforce"],
+        )
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -32,6 +57,8 @@ session = composio.sessions.create(
 )
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

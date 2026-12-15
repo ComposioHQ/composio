@@ -270,6 +270,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
   ): Promise<string> {
     // Models occasionally emit tool args as a JSON string rather than an object (issue #2406).
     const toolArguments = normalizeToolArguments(tool.args, tool.name);
+
     if (typeof executionTarget !== 'string') {
       const result = await this.executeToolForTarget(
         executionTarget,
@@ -278,6 +279,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
         options,
         modifiers
       );
+
       return JSON.stringify(result);
     }
 
@@ -289,8 +291,8 @@ export class GoogleProvider extends BaseNonAgenticProvider<
       customConnectionData: options?.customConnectionData,
       userId: executionTarget,
     };
-
     const result = await this.executeTool(tool.name, payload, modifiers);
+
     return JSON.stringify(result);
   }
 }

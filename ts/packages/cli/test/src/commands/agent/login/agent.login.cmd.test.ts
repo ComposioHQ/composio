@@ -46,11 +46,13 @@ describe('CLI: composio agent login', () => {
             })
           );
           const ctx = yield* ComposioUserContext;
+
           expect(Option.getOrUndefined(ctx.data.apiKey)).toBe('uak_agent');
           expect(Option.getOrUndefined(ctx.data.orgId)).toBe('org_agent');
 
           const fs = yield* FileSystem.FileSystem;
           const agentConfigRaw = yield* fs.readFileString(yield* agentConfigPath, 'utf8');
+
           expect(JSON.parse(agentConfigRaw)).toMatchObject({
             composio_agent_key: 'cak_existing',
             agent_key: 'cak_existing',
@@ -58,6 +60,7 @@ describe('CLI: composio agent login', () => {
           });
 
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           expect(lines).toContain('Logged in as Composio agent test-agent@agent.composio.ai');
           expect(lines.at(-1)).toBe(
             JSON.stringify({
@@ -88,8 +91,10 @@ describe('CLI: composio agent login', () => {
 
         expect(error).toMatchObject({ message: 'Invalid agent key', status: 401 });
         const ctx = yield* ComposioUserContext;
+
         expect(Option.getOrUndefined(ctx.data.apiKey)).toBeUndefined();
         const fs = yield* FileSystem.FileSystem;
+
         expect(yield* fs.exists(yield* agentConfigPath)).toBe(false);
       })
     );
@@ -105,12 +110,13 @@ describe('CLI: composio agent login', () => {
           );
 
           const exit = yield* Effect.exit(cli(['agent', 'login', 'cak_existing']));
-
           const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
           expect(output).toContain('Agent identity is not ready yet.');
           expect(output).not.toContain('"logged_in":true');
           expect(exitCodeOf(exit)).toBe(1);
           const ctx = yield* ComposioUserContext;
+
           expect(Option.getOrUndefined(ctx.data.apiKey)).toBeUndefined();
         })
     );
@@ -120,7 +126,6 @@ describe('CLI: composio agent login', () => {
     it.effect('[Given] the CLI is signed in as a human user [Then] shows a soft auth warning', () =>
       Effect.gen(function* () {
         const fetchSpy = spyOnFetch();
-
         const exit = yield* Effect.exit(cli(['agent', 'login', 'cak_existing']));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
 

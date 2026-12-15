@@ -13,6 +13,7 @@ describe('runAgentLogin', () => {
     '[Given] a key the agents API knows [Then] stores the identity under that key and logs in',
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         // The API answers without the key; the stored identity keeps the one the user passed.
         const fetchSpy = spyOnFetch().mockImplementation(async () =>
@@ -33,7 +34,8 @@ describe('runAgentLogin', () => {
           agent_key: 'cak_existing',
         });
         expect(logins).toEqual([{ apiKey: 'uak_agent', orgId: 'org_agent' }]);
-        expect(yield* MockConsole.getLines({ stripAnsi: true })).toEqual([
+        // stderr is not a terminal here, so the account line is written plainly on stderr.
+        expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([
           'Logged in as Composio agent test-agent@agent.composio.ai',
         ]);
         expect(outputs.map(output => JSON.parse(output.data))).toEqual([
@@ -45,6 +47,7 @@ describe('runAgentLogin', () => {
 
   it.effect('[Given] the CLI is logged in as this agent [Then] logs in again', () => {
     const { layer, logins } = AgentHandlerTest({ apiKey: 'uak_agent' });
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
       spyOnFetch().mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
@@ -57,9 +60,9 @@ describe('runAgentLogin', () => {
 
   it.effect('[Given] a human login [Then] warns, exits 1, and looks nothing up', () => {
     const { layer, outputs, logins } = AgentHandlerTest({ apiKey: 'uak_human' });
+
     return Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
-
       const exit = yield* Effect.exit(runAgentLogin({ composioAgentKey: 'cak_existing' }));
 
       expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([

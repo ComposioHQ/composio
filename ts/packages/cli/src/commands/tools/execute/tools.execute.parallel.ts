@@ -73,7 +73,6 @@ const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
       spec => resolveExecuteSchemaProject(params).pipe(Effect.map(project => ({ spec, project }))),
       { concurrency: 'unbounded' }
     );
-
     const ui = yield* TerminalUI;
     const results = yield* Effect.forEach(
       entries,
@@ -83,6 +82,7 @@ const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
             orgId: project.orgId,
             projectId: project.projectId,
           });
+
           return {
             slug: spec.slug,
             successful: true,
@@ -116,6 +116,7 @@ const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
 
     for (const result of results) {
       const slugLabel = escapeTerminalText(result.slug);
+
       if (!result.successful) {
         yield* ui.log.error(`[${slugLabel}] ${escapeTerminalText(result.error)}`);
         continue;
@@ -125,6 +126,7 @@ const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
     }
 
     const successful = results.every(result => result.successful);
+
     yield* ui.log.message(
       `Parallel execute completed: ${results.filter(result => result.successful).length}/${results.length} successful`
     );
@@ -140,6 +142,7 @@ const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
         2
       )
     );
+
     if (!successful) {
       return yield* new ReportedToolExecutionError({
         reason: 'parallel_failed',
@@ -163,7 +166,6 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
       spec => prepareExecuteCall({ ...spec, file: Option.none(), surface: params.surface }, user),
       { concurrency: 'unbounded' }
     );
-
     const ui = yield* TerminalUI;
     const verificationDisabled = params.skipChecks || params.skipToolParamsCheck;
     const outcomes = yield* Effect.forEach(
@@ -175,6 +177,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
             skipChecks: params.skipChecks,
             debug: false,
           });
+
           if (Option.isSome(missing)) {
             return yield* new ToolExecutionError({
               reason: 'connection_check',
@@ -188,6 +191,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
           }
 
           const result = yield* runPreparedCall(call, verificationDisabled ? 'skip' : 'required');
+
           if (!result.successful) {
             const failed = {
               slug: call.slug,
@@ -195,11 +199,14 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
               error: result.error ?? 'Execution failed.',
               logId: result.logId,
             };
+
             if (!result.instantCharge) return failed;
+
             return { ...failed, instantCharge: result.instantCharge };
           }
 
           const output = yield* prepareExecuteOutput(call.slug, result, call.executeOutputDir);
+
           if (output.kind === 'file') {
             return {
               slug: call.slug,
@@ -239,11 +246,13 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
 
     for (const result of results) {
       const slugLabel = escapeTerminalText(result.slug);
+
       if (!result.successful) {
         const logId =
           'logId' in result && typeof result.logId === 'string' && result.logId.length > 0
             ? ` (logId: ${redact({ value: result.logId, prefix: 'log_' })})`
             : '';
+
         yield* ui.log.error(`[${slugLabel}] ${escapeTerminalText(`${result.error}${logId}`)}`);
         continue;
       }
@@ -261,6 +270,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
       }
 
       yield* ui.log.step(`[${slugLabel}] Execution successful${executionSuccessSuffix(result)}`);
+
       if ('data' in result) {
         yield* ui.note(
           escapeTerminalLines(serializeExecuteOutput(result)),
@@ -270,10 +280,12 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
     }
 
     const distinctRefusals = new Map<string, RefusedInOrg>();
+
     for (const outcome of outcomes) {
       if (Option.isSome(outcome.billingRefusal)) {
         const refusal = outcome.billingRefusal.value;
         const key = refusalKey(refusal);
+
         if (!distinctRefusals.has(key)) distinctRefusals.set(key, refusal);
       }
     }
@@ -286,14 +298,15 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
         ),
       { concurrency: 'unbounded' }
     );
+
     for (const [, recovery] of recoveries) {
       yield* printBillingRecovery(ui, recovery);
     }
 
     const recoveryByRefusal = new Map(recoveries);
     const actionUrls = new Set(recoveries.map(([, recovery]) => recovery.url));
-
     const successful = results.every(result => result.successful);
+
     yield* ui.log.message(
       `Parallel execute completed: ${results.filter(result => result.successful).length}/${results.length} successful`
     );
@@ -337,6 +350,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
 export const runParallelToolsExecute = (params: ParallelExecuteParams) =>
   Effect.gen(function* () {
     const surface = yield* CommandSurface;
+
     return yield* runParallelBatch(params).pipe(
       Effect.provideService(
         CommandSurface,

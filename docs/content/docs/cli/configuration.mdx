@@ -25,7 +25,7 @@ Interrupted commands exit `130` for `SIGINT`, `143` for `SIGTERM`, and `129` for
 
 Missing required IDs or names for `composio dev auth-configs info`, `composio tools info`, and `composio dev triggers create` or `enable` cause exit `1`. The `--custom-credentials` option for auth config creation and `--trigger-config` option for trigger creation must contain JSON objects. Invalid input prints a message on stderr, leaves stdout empty, and sends no request.
 
-When a toolkit has several connected accounts, pass `--account <id|alias>` or assign one account the `default` alias. If `--account` matches no connected account, `composio execute` and `composio proxy` print a usage error on stderr and exit `1`. If `composio orgs switch` has no usable stored API key, it exits `1` and asks you to run `composio login`.
+When a toolkit has several connected accounts, pass `--account <id|alias>` or assign one account the `default` alias. To run `composio execute` on the Composio [Instant account](/docs/instant-tools) for the toolkit, pass `--account instant_account`; the call fails rather than falling back to your own account. If `--account` matches no connected account, `composio execute` and `composio proxy` print a usage error on stderr and exit `1`. If `composio orgs switch` has no usable stored API key, it exits `1` and asks you to run `composio login`.
 
 ## Execution telemetry
 

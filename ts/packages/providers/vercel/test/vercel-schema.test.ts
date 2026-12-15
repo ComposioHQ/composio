@@ -73,8 +73,11 @@ const render = async (tool: Tool, strict: boolean): Promise<Json> =>
 /** Every schema node of `schema`, including nested properties, items, and branches. */
 const nodes = (schema: unknown): Json[] => {
   if (typeof schema !== 'object' || schema === null) return [];
+
   if (Array.isArray(schema)) return schema.flatMap(nodes);
+
   const node = schema as Json;
+
   return [
     node,
     ...Object.values((node.properties as Json | undefined) ?? {}).flatMap(nodes),
@@ -112,6 +115,7 @@ describe('VercelProvider schema sent to the model', () => {
       contentEncoding: 'base16',
       contentMediaType: 'application/octet-stream',
     });
+
     for (const format of formats) {
       expect(STRICT_STRING_FORMATS).toContain(format);
     }
@@ -131,6 +135,7 @@ describe('VercelProvider tool-call validation', () => {
 
       for (const instance of testCase.instances) {
         const result = await schema.validate!(instance.input);
+
         expect(result.success, JSON.stringify(instance.input)).toBe(acceptedFor(instance, 'zod'));
       }
     });

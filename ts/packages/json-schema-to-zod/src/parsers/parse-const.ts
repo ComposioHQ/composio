@@ -9,6 +9,7 @@ export const parseConst = (
   ctx: ParseContext
 ): ZodType => {
   const { const: value, ...baseSchema } = jsonSchema;
+
   return backend.intersection(
     parseSchema(baseSchema, { ...ctx, seen: new Map(ctx.seen) }, true),
     parseLiteralValues([value])

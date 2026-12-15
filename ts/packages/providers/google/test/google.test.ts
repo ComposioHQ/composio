@@ -71,7 +71,6 @@ describe('GoogleProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutParams);
 
       expect(wrapped).toEqual({
@@ -110,10 +109,10 @@ describe('GoogleProvider', () => {
           },
         },
       });
-
       const params = wrapped.parametersJsonSchema as {
         properties: Record<string, unknown>;
       };
+
       expect(params.properties).toEqual({
         properties: {
           type: 'object',
@@ -156,7 +155,6 @@ describe('GoogleProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       expect(wrapped).toHaveLength(2);
@@ -188,6 +186,7 @@ describe('GoogleProvider', () => {
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual([]);
     });
   });
@@ -199,7 +198,6 @@ describe('GoogleProvider', () => {
         name: 'test-tool',
         args: { input: 'test-value' },
       };
-
       const result = await provider.executeToolCall(userId, toolCall);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -248,14 +246,12 @@ describe('GoogleProvider', () => {
         name: 'test-tool',
         args: { input: 'test-value' },
       };
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -299,7 +295,6 @@ describe('GoogleProvider', () => {
           resultType: 'completed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         args: { query: 'send an email' },
@@ -327,7 +322,6 @@ describe('GoogleProvider', () => {
           resultType: 'failed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         args: {},

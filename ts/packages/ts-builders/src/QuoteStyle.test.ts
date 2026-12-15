@@ -34,6 +34,7 @@ describe('QuoteStyle', () => {
     it('should use double quotes by default', () => {
       const literal = stringLiteral('hello world');
       const writer = new Writer(0, undefined);
+
       literal.write(writer);
       expect(writer.toString()).toBe('"hello world"');
     });
@@ -41,6 +42,7 @@ describe('QuoteStyle', () => {
     it('should use single quotes when configured', () => {
       const literal = stringLiteral('hello world');
       const writer = new Writer(0, undefined, { quoteStyle: QuoteStyle.Single });
+
       literal.write(writer);
       expect(writer.toString()).toBe("'hello world'");
     });
@@ -48,34 +50,37 @@ describe('QuoteStyle', () => {
     it('should use backticks when configured', () => {
       const literal = stringLiteral('hello world');
       const writer = new Writer(0, undefined, { quoteStyle: QuoteStyle.Backtick });
+
       literal.write(writer);
       expect(writer.toString()).toBe('`hello world`');
     });
 
     it('should handle quotes in content correctly', () => {
       const literal = stringLiteral('hello "world"');
-
       // Double quotes - content quotes are escaped
       const doubleWriter = new Writer(0, undefined, { quoteStyle: QuoteStyle.Double });
+
       literal.write(doubleWriter);
       expect(doubleWriter.toString()).toBe('"hello \\"world\\""');
 
       // Single quotes - content quotes are not escaped
       const singleWriter = new Writer(0, undefined, { quoteStyle: QuoteStyle.Single });
+
       literal.write(singleWriter);
       expect(singleWriter.toString()).toBe('\'hello "world"\'');
     });
 
     it('should handle single quotes in content correctly', () => {
       const literal = stringLiteral("hello 'world'");
-
       // Double quotes - content quotes are not escaped
       const doubleWriter = new Writer(0, undefined, { quoteStyle: QuoteStyle.Double });
+
       literal.write(doubleWriter);
       expect(doubleWriter.toString()).toBe('"hello \'world\'"');
 
       // Single quotes - content quotes are escaped
       const singleWriter = new Writer(0, undefined, { quoteStyle: QuoteStyle.Single });
+
       literal.write(singleWriter);
       expect(singleWriter.toString()).toBe("'hello \\'world\\''");
     });
@@ -83,6 +88,7 @@ describe('QuoteStyle', () => {
     it('should handle special characters in backticks', () => {
       const literal = stringLiteral('hello `$world`');
       const writer = new Writer(0, undefined, { quoteStyle: QuoteStyle.Backtick });
+
       literal.write(writer);
       expect(writer.toString()).toBe('`hello \\`\\$world\\``');
     });

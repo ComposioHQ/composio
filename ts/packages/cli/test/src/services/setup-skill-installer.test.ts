@@ -53,6 +53,7 @@ describe('SetupSkillInstaller', () => {
         const path = yield* Path.Path;
         const installDir = tempy.temporaryDirectory();
         const execPath = path.join(installDir, 'composio');
+
         yield* fs.writeFileString(
           path.join(installDir, 'release-tag.txt'),
           '@composio/cli@0.2.20-beta.42\n'
@@ -82,6 +83,7 @@ describe('SetupSkillInstaller', () => {
         const home = tempy.temporaryDirectory();
         const target = path.join(home, '.claude', 'skills', 'composio-cli');
         const skillDir = path.join(home, '.agents', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(skillDir, { recursive: true });
         yield* fs.makeDirectory(path.dirname(target), { recursive: true });
         yield* fs.symlink(path.relative(path.dirname(target), skillDir), target);
@@ -101,6 +103,7 @@ describe('SetupSkillInstaller', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const home = tempy.temporaryDirectory();
+
         yield* fs.makeDirectory(path.join(home, '.claude', 'skills', 'composio-cli'), {
           recursive: true,
         });
@@ -115,6 +118,7 @@ describe('SetupSkillInstaller', () => {
         const path = yield* Path.Path;
         const home = tempy.temporaryDirectory();
         const target = path.join(home, '.claude', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(target, { recursive: true });
         yield* fs.writeFileString(
           path.join(target, SKILL_RELEASE_TAG_FILENAME),
@@ -132,6 +136,7 @@ describe('SetupSkillInstaller', () => {
         const home = tempy.temporaryDirectory();
         const canonical = path.join(home, '.agents', 'skills', 'composio-cli');
         const claude = path.join(home, '.claude', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(canonical, { recursive: true });
         yield* fs.writeFileString(
           path.join(canonical, SKILL_RELEASE_TAG_FILENAME),
@@ -156,6 +161,7 @@ describe('SetupSkillInstaller', () => {
         const canonical = path.join(home, '.agents', 'skills', 'composio-cli');
         const claude = path.join(home, '.claude', 'skills', 'composio-cli');
         const openclaw = path.join(home, '.openclaw', 'skills', 'composio-cli');
+
         yield* fs.makeDirectory(canonical, { recursive: true });
         yield* fs.writeFileString(
           path.join(canonical, SKILL_RELEASE_TAG_FILENAME),

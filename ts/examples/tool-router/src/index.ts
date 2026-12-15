@@ -9,7 +9,6 @@ const composio = new Composio({
 });
 const session = await composio.create('user_123', { toolkits: ['gmail'] });
 
-
 const tools = await session.tools(modifiers);
 
 const stream = streamText({

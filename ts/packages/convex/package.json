@@ -1,6 +1,6 @@
 {
   "name": "@composio/convex",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Composio Convex component for managed OAuth connections, Tool Router AI agent tools, direct tool execution, and inbound webhook triggers.",
   "type": "module",
   "sideEffects": false,

@@ -29,7 +29,9 @@ export const hostOnlyEnvConfigProvider: ConfigProvider.ConfigProvider = ConfigPr
   configPath => {
     const name = configPath.map(String).join('_');
     const pinned = PINNED[name];
+
     if (pinned !== undefined) return Effect.succeed(ConfigProvider.makeValue(pinned));
+
     return MASKED_PREFIXES.some(prefix => name.startsWith(prefix))
       ? Effect.succeed(undefined)
       : liveEnvConfigProvider.load(configPath);

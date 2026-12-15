@@ -26,14 +26,12 @@ async function run() {
       return result;
     },
   });
-
   const messages: ModelMessage[] = [
     {
       role: MessageRoles.USER,
       content: 'Who is the user "pg" on hackernews?',
     },
   ];
-
   const { text } = await generateText({
     model: openai('gpt-4o-mini'),
     tools,

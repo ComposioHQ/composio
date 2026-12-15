@@ -11,12 +11,14 @@ describe('CLI: composio', () => {
     it.effect("[Given] no arguments [Then] prints composio's version from package.json", () =>
       Effect.gen(function* () {
         const args = ['version'];
+
         yield* cli(args);
         // `composio version` writes the bare semver to stdout via `ui.output()`
         // (the data channel scripts parse). Assert the stdout stream directly
         // instead of the merged buffer, so decoration written elsewhere can
         // never leak into — or be mistaken for — this contract.
         const stdoutLines = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(stdoutLines).toEqual([pkg.version]);
       })
     );
@@ -26,9 +28,11 @@ describe('CLI: composio', () => {
     it.effect('[Given] `DEBUG_OVERRIDE_VERSION` env var [Then] prints overridden version', () =>
       Effect.gen(function* () {
         const args = ['version'];
+
         yield* cli(args);
 
         const stdoutLines = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(stdoutLines).toEqual(['1.2.3-test']);
       })
     );

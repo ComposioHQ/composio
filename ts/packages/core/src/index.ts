@@ -24,6 +24,8 @@ export type {
 } from './utils/jsonSchema';
 export { getExtensionFromMimeType } from './utils/mime';
 export { normalizeToolArguments } from './utils/toolArguments';
+export { answerInputRequests, targetsRequiringApproval, toolCallTargets } from './lib/toolApproval';
+export type { ToolApprovalDecision, ToolApprovalPolicy, ToolCallTarget } from './lib/toolApproval';
 // Sensitive-file-upload denylist guard. This is the single canonical
 // implementation; downstream packages (e.g. `@composio/cli`) import it here so
 // every local-file upload path enforces the same denylist. Safe in the edge

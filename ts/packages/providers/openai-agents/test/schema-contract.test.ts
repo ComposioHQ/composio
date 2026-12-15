@@ -9,6 +9,7 @@ import {
 providerSchemaContract('typescript/openai-agents', tool => {
   const recorder = recordingExecutor();
   const wrapped = new OpenAIAgentsProvider().wrapTool(tool, recorder.execute);
+
   return {
     schema: wrapped.parameters,
     invoke: args => recorder.observe(() => wrapped.invoke(new RunContext(), JSON.stringify(args))),
@@ -18,6 +19,7 @@ providerSchemaContract('typescript/openai-agents', tool => {
 providerStrictSchemaContract('typescript/openai-agents/strict', tool => {
   const recorder = recordingExecutor();
   const wrapped = new OpenAIAgentsProvider({ strict: true }).wrapTool(tool, recorder.execute);
+
   return {
     schema: wrapped.parameters,
     strict: wrapped.strict,

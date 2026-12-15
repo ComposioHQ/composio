@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import typing as t
 import warnings
 
@@ -13,12 +12,16 @@ from composio.client._async import AsyncHttpClient
 from composio.client.types import (
     connected_account_complete_auth_response,
     connected_account_create_params,
+    connected_account_delete_response,
+    connected_account_list_params,
+    connected_account_list_response,
     connected_account_patch_params,
     connected_account_patch_response,
     connected_account_refresh_params,
     connected_account_refresh_response,
     connected_account_retrieve_response,
     connected_account_revoke_response,
+    connected_account_update_status_response,
     link_create_params,
 )
 from composio.core.models import connected_accounts as sync
@@ -107,15 +110,85 @@ class AsyncConnectedAccounts:
 
     def __init__(self, client: AsyncHttpClient):
         self._client = client
-        self.get = self._client.connected_accounts.retrieve
-        self.list = self._client.connected_accounts.list
-        self.delete = self._client.connected_accounts.delete
-        self.update_status = self._client.connected_accounts.update_status
-        self.enable = functools.partial(
-            self._client.connected_accounts.update_status, enabled=True
+
+    async def get(
+        self, nanoid: str
+    ) -> connected_account_retrieve_response.ConnectedAccountRetrieveResponse:
+        """
+        Get a connected account by its ID.
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :return: The connected account.
+        """
+        return await self._client.connected_accounts.retrieve(nanoid)
+
+    async def list(
+        self,
+        **query: te.Unpack[connected_account_list_params.ConnectedAccountListParams],
+    ) -> connected_account_list_response.ConnectedAccountListResponse:
+        """
+        List connected accounts that match the given filters.
+
+        Shared accounts are returned only when ``account_type`` is ``"SHARED"``
+        or ``"ALL"``.
+
+        :return: A page of connected accounts and the cursor for the next page.
+        """
+        return await self._client.connected_accounts.list(**query)
+
+    async def delete(
+        self, nanoid: str, *, revoke_on_delete: bool = False
+    ) -> connected_account_delete_response.ConnectedAccountDeleteResponse:
+        """
+        Delete a connected account.
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :param revoke_on_delete: Also revoke the upstream credentials in the
+            background. Revocation cannot be undone.
+        :return: The deletion result.
+        """
+        return await self._client.connected_accounts.delete(
+            nanoid, revoke_on_delete=revoke_on_delete
         )
-        self.disable = functools.partial(
-            self._client.connected_accounts.update_status, enabled=False
+
+    async def update_status(
+        self, nano_id: str, *, enabled: bool
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Enable or disable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :param enabled: Whether the connected account is enabled.
+        :return: The status update result.
+        """
+        return await self._client.connected_accounts.update_status(
+            nano_id, enabled=enabled
+        )
+
+    async def enable(
+        self, nano_id: str
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Enable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :return: The status update result.
+        """
+        return await self._client.connected_accounts.update_status(
+            nano_id, enabled=True
+        )
+
+    async def disable(
+        self, nano_id: str
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Disable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :return: The status update result.
+        """
+        return await self._client.connected_accounts.update_status(
+            nano_id, enabled=False
         )
 
     @te.deprecated(_REFRESH_DEPRECATION, category=None)

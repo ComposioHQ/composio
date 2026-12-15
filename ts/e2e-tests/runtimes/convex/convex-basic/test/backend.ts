@@ -42,6 +42,7 @@ type BackendAsset = { file: string; sha256: string };
 
 const backendAsset = (): BackendAsset => {
   const target = `${process.arch}-${process.platform}`;
+
   switch (target) {
     case 'arm64-darwin':
       return {
@@ -75,34 +76,42 @@ const backendAsset = (): BackendAsset => {
 export const ensureBackendBinary = async (): Promise<string> => {
   const versionDir = path.join(homedir(), '.cache', 'convex', 'binaries', BACKEND_VERSION);
   const binary = path.join(versionDir, 'convex-local-backend');
+
   if (existsSync(binary)) return binary;
 
   const asset = backendAsset();
   const url = `https://github.com/convex/convex-backend/releases/download/${BACKEND_VERSION}/${asset.file}`;
   const response = await fetch(url);
+
   if (!response.ok || !response.body) {
     throw new Error(`Downloading ${url} failed: ${response.status} ${response.statusText}`);
   }
+
   // Extract next to the final directory and rename, so an interrupted
   // download never leaves a partial binary in the cache.
   const staging = `${versionDir}.partial-${process.pid}`;
+
   mkdirSync(staging, { recursive: true });
   const zip = path.join(staging, 'backend.zip');
   const file = createWriteStream(zip);
   const hash = createHash('sha256');
+
   try {
     for await (const chunk of response.body) {
       hash.update(chunk);
       file.write(chunk);
     }
+
     file.end();
     await once(file, 'close');
     const actualSha256 = hash.digest('hex');
+
     if (actualSha256 !== asset.sha256) {
       throw new Error(
         `SHA-256 mismatch for ${asset.file}: expected ${asset.sha256}, got ${actualSha256}`
       );
     }
+
     await run('unzip', ['-q', '-o', zip, '-d', staging]);
     rmSync(zip);
     chmodSync(path.join(staging, 'convex-local-backend'), 0o755);
@@ -112,19 +121,23 @@ export const ensureBackendBinary = async (): Promise<string> => {
     rmSync(staging, { recursive: true, force: true });
     throw error;
   }
+
   return binary;
 };
 
 const freePortPair = async (): Promise<[number, number]> => {
   const first = createServer();
   const second = createServer();
+
   first.listen(0, '127.0.0.1');
   await once(first, 'listening');
+
   try {
     second.listen(0, '127.0.0.1');
     await once(second, 'listening');
     const portA = z.object({ port: z.number() }).parse(first.address()).port;
     const portB = z.object({ port: z.number() }).parse(second.address()).port;
+
     second.close();
     await once(second, 'close');
     return [portA, portB];
@@ -138,17 +151,22 @@ const freePortPair = async (): Promise<[number, number]> => {
 
 const waitForBackend = async (url: string, child: ChildProcess, logFile: string) => {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+
   while (Date.now() < deadline) {
     if (child.exitCode !== null) break;
+
     const name = await fetch(`${url}/instance_name`, {
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
     }).then(
       response => (response.ok ? response.text() : null),
       () => null
     );
+
     if (name === INSTANCE_NAME) return;
+
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+
   throw new Error(`Convex backend did not start. Log:\n${readFileSync(logFile, 'utf8')}`);
 };
 
@@ -175,6 +193,7 @@ export const startBackend = async (stateDir: string): Promise<Backend> => {
   const [port, sitePort] = await freePortPair();
   const logFile = path.join(stateDir, 'backend.log');
   const log = createWriteStream(logFile);
+
   await once(log, 'open');
   const child = spawn(
     binary,
@@ -196,29 +215,37 @@ export const startBackend = async (stateDir: string): Promise<Backend> => {
     ],
     { stdio: ['ignore', log, log] }
   );
+
   // Last line of defense if the test process exits without running afterAll.
   const killOnExit = () => child.kill('SIGKILL');
+
   process.once('exit', killOnExit);
 
   const stop = async () => {
     process.removeListener('exit', killOnExit);
+
     if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
+
       child.kill('SIGTERM');
       const timer = setTimeout(() => child.kill('SIGKILL'), 5_000);
+
       await exited;
       clearTimeout(timer);
     }
+
     log.end();
   };
 
   const url = `http://127.0.0.1:${port}`;
+
   try {
     await waitForBackend(url, child, logFile);
   } catch (error) {
     await stop();
     throw error;
   }
+
   return { url, siteUrl: `http://127.0.0.1:${sitePort}`, adminKey: stdout.trim(), logFile, stop };
 };
 
@@ -229,7 +256,9 @@ const PackageManifest = z.object({
 
 const linkInto = (nodeModules: string, name: string, target: string) => {
   const link = path.join(nodeModules, name);
+
   if (existsSync(link)) return;
+
   mkdirSync(path.dirname(link), { recursive: true });
   symlinkSync(target, link, 'dir');
 };
@@ -249,20 +278,26 @@ const installPackedCopy = (nodeModules: string, name: string) => {
     JSON.parse(readFileSync(path.join(source, 'package.json'), 'utf8'))
   );
   const destination = path.join(nodeModules, name);
+
   mkdirSync(destination, { recursive: true });
   cpSync(path.join(source, 'package.json'), path.join(destination, 'package.json'));
   const exclusions = manifest.files
     .filter(entry => entry.startsWith('!'))
     .map(entry => entry.slice(1));
+
   const included = (file: string) =>
     !exclusions.some(pattern => path.matchesGlob(path.relative(source, file), pattern));
+
   for (const entry of manifest.files) {
     if (entry.startsWith('!')) continue;
+
     const from = path.join(source, entry);
+
     if (existsSync(from)) {
       cpSync(from, path.join(destination, entry), { recursive: true, filter: included });
     }
   }
+
   for (const dependency of Object.keys(manifest.dependencies)) {
     linkInto(nodeModules, dependency, realpathSync(path.join(source, 'node_modules', dependency)));
   }
@@ -277,18 +312,25 @@ const PACKED_PACKAGES = ['@composio/core', '@composio/convex'];
  */
 export const stageProject = (projectDir: string) => {
   const nodeModules = path.join(projectDir, 'node_modules');
+
   mkdirSync(nodeModules, { recursive: true });
   cpSync(path.join(FIXTURE_DIR, 'package.json'), path.join(projectDir, 'package.json'));
   cpSync(path.join(FIXTURE_DIR, 'convex'), path.join(projectDir, 'convex'), { recursive: true });
+
   for (const name of PACKED_PACKAGES) installPackedCopy(nodeModules, name);
+
   const fixtureModules = path.join(FIXTURE_DIR, 'node_modules');
+
   for (const entry of readdirSync(fixtureModules)) {
     if (entry.startsWith('.')) continue;
+
     const names = entry.startsWith('@')
       ? readdirSync(path.join(fixtureModules, entry)).map(scoped => `${entry}/${scoped}`)
       : [entry];
+
     for (const name of names) {
       if (PACKED_PACKAGES.includes(name)) continue;
+
       linkInto(nodeModules, name, realpathSync(path.join(fixtureModules, name)));
     }
   }
@@ -300,15 +342,19 @@ const convexCli = async (backend: Backend, projectDir: string, args: string[], s
     CONVEX_SELF_HOSTED_URL: backend.url,
     CONVEX_SELF_HOSTED_ADMIN_KEY: backend.adminKey,
   };
+
   delete env.CONVEX_DEPLOYMENT;
   delete env.CONVEX_DEPLOY_KEY;
   const child = spawn(CONVEX_CLI, args, { cwd: projectDir, env, stdio: 'pipe' });
+
   let output = '';
   child.stdout.on('data', chunk => (output += chunk));
   child.stderr.on('data', chunk => (output += chunk));
   child.stdin.end(stdin);
   const [code] = await once(child, 'close');
+
   if (code !== 0) throw new Error(`convex ${args.join(' ')} exited with ${code}:\n${output}`);
+
   return output;
 };
 
@@ -317,6 +363,7 @@ export const deploy = async (backend: Backend, projectDir: string, env: Record<s
   const dotenv = Object.entries(env)
     .map(([name, value]) => `${name}=${value}`)
     .join('\n');
+
   await convexCli(backend, projectDir, ['env', 'set', '--force'], `${dotenv}\n`);
   // The committed `convex/_generated` comes from this push: set
   // CONVEX_E2E_CODEGEN=1 to regenerate it and copy it back into the fixture.
@@ -329,6 +376,7 @@ export const deploy = async (backend: Backend, projectDir: string, env: Record<s
     '--codegen',
     codegen ? 'enable' : 'disable',
   ]);
+
   if (codegen) {
     cpSync(
       path.join(projectDir, 'convex', '_generated'),
@@ -338,5 +386,6 @@ export const deploy = async (backend: Backend, projectDir: string, env: Record<s
       }
     );
   }
+
   return output;
 };

@@ -31,9 +31,9 @@ async function main() {
         'x-request-id': 'custom-value',
       },
     });
-
     // use the session to make API calls
     const tools = await session.tools.get('default', 'HACKERNEWS_GET_USER');
+
     console.log(`✅ Found ${tools.length} tools`);
   } catch (error) {
     console.error('❌ Error running example:', error);

@@ -60,6 +60,16 @@ const config = {
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
   },
+  async headers() {
+    return [
+      {
+        // Some logos come from another repository. An SVG opened directly must
+        // not run script on this origin; <img> rendering is unaffected.
+        source: '/:path*.svg',
+        headers: [{ key: 'Content-Security-Policy', value: "script-src 'none'; sandbox" }],
+      },
+    ];
+  },
   async rewrites() {
     return [
       // Serve markdown for AI agents: /any/path.md → /llms.mdx/any/path

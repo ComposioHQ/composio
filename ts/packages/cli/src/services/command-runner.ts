@@ -30,6 +30,7 @@ const makeCommandRunner = Effect.sync((): CommandRunnerShape => ({
     Effect.scoped(
       Effect.gen(function* () {
         const childProcess = yield* command;
+
         return Number(yield* childProcess.exitCode);
       })
     ),
@@ -45,6 +46,7 @@ const makeCommandRunner = Effect.sync((): CommandRunnerShape => ({
           ],
           { concurrency: 'unbounded' }
         );
+
         return { exitCode: Number(exitCode), stdout, stderr } satisfies CommandResult;
       })
     ),

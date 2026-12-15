@@ -191,7 +191,6 @@ describe('ConnectionRequest', () => {
           slug: 'test-toolkit',
         },
       };
-
       // Mock "active" response for the second call
       const activeResponse = {
         ...pendingResponse,
@@ -276,6 +275,7 @@ describe('ConnectionRequest', () => {
 
       // Mock the API call to fail
       const apiError = new ComposioError('API error');
+
       mockClient.connectedAccounts.retrieve.mockRejectedValueOnce(apiError);
 
       // Start the waitForConnection call but don't await it yet
@@ -298,6 +298,7 @@ describe('ConnectionRequest', () => {
         status: ConnectedAccountStatuses.REVOKED,
         status_reason: 'revoked by user',
       };
+
       mockClient.connectedAccounts.retrieve.mockResolvedValueOnce(revokedResponse);
 
       await expect(connectionRequest.waitForConnection(3000)).rejects.toThrow(
@@ -310,8 +311,10 @@ describe('ConnectionRequest', () => {
 
   describe('waitForConnection polling', () => {
     const pending = { id: connectedAccountId, status: ConnectedAccountStatuses.INITIATED };
+
     const rateLimited = (headers: Record<string, string> = {}) =>
       new RateLimitError(429, undefined, 'slow down', new Headers(headers));
+
     const start = (timeout?: number) => {
       vi.useFakeTimers();
       const request = createConnectionRequest(
@@ -319,6 +322,7 @@ describe('ConnectionRequest', () => {
         connectedAccountId
       );
       const result = request.waitForConnection(timeout).catch(error => error);
+
       return result;
     };
 
@@ -326,11 +330,13 @@ describe('ConnectionRequest', () => {
     const pollTimes = async (until: number) => {
       const started = Date.now();
       const times: number[] = [];
+
       mockClient.connectedAccounts.retrieve.mockImplementation(async () => {
         times.push(Date.now() - started);
         return pending;
       });
       const result = start(until);
+
       await vi.advanceTimersByTimeAsync(until);
       return { times, result };
     };
@@ -374,6 +380,7 @@ describe('ConnectionRequest', () => {
         });
 
       const result = start();
+
       await vi.advanceTimersByTimeAsync(9999);
       expect(mockClient.connectedAccounts.retrieve).toHaveBeenCalledTimes(1);
 
@@ -390,6 +397,7 @@ describe('ConnectionRequest', () => {
         );
 
         const result = start(5000);
+
         await vi.advanceTimersByTimeAsync(5000);
 
         expect(await result).toBeInstanceOf(ConnectionRequestTimeoutError);
@@ -425,6 +433,7 @@ describe('ConnectionRequest', () => {
       )
         .waitForConnection()
         .catch(error => error);
+
       await vi.advanceTimersByTimeAsync(9999);
       expect(mockClient.connectedAccounts.retrieve).toHaveBeenCalledTimes(1);
 
@@ -452,6 +461,7 @@ describe('ConnectionRequest', () => {
           baseURL: 'https://backend.invalid',
           transport: createFetchTransport({ fetch }),
         });
+
         let settled = false;
         const result = createConnectionRequest(client, connectedAccountId)
           .waitForConnection(timeout)
@@ -475,6 +485,7 @@ describe('ConnectionRequest', () => {
       );
 
       const result = start(1000);
+
       await vi.advanceTimersByTimeAsync(1000);
 
       expect(await result).toBeInstanceOf(ConnectionRequestTimeoutError);
@@ -483,6 +494,7 @@ describe('ConnectionRequest', () => {
 
     it('still fails on other API errors', async () => {
       const serverError = new APIError(500, undefined, 'boom', new Headers());
+
       mockClient.connectedAccounts.retrieve.mockRejectedValueOnce(serverError);
 
       expect(await start()).toBe(serverError);
@@ -496,6 +508,7 @@ describe('ConnectionRequest', () => {
         );
 
       const result = start();
+
       await vi.advanceTimersByTimeAsync(1000);
 
       expect(await result).toBeInstanceOf(ComposioConnectedAccountNotFoundError);
@@ -529,9 +542,11 @@ describe('ConnectionRequest', () => {
       );
 
       const jsonString = connectionRequest.toString();
+
       expect(typeof jsonString).toBe('string');
 
       const parsedObj = JSON.parse(jsonString);
+
       expect(parsedObj).toHaveProperty('id', connectedAccountId);
       expect(parsedObj).toHaveProperty('status', ConnectedAccountStatuses.INITIATED);
       expect(parsedObj).toHaveProperty('redirectUrl', redirectUrl);

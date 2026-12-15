@@ -13,6 +13,7 @@ on:
     paths:
       - 'test/fixtures/json-schema/**'
       - 'test/json-schema-oracle.ts'
+      - 'scripts/lib/**'
       - 'ts/packages/json-schema-to-zod/src/**'
       - '.github/workflows/json-schema-official-suite.yml'
   workflow_dispatch:
@@ -44,9 +45,9 @@ jobs:
 
       - name: Run suite through the Ajv and oracle adapters
         run: |
-          node test/fixtures/json-schema/run-official-suite.mjs \
+          bun test/fixtures/json-schema/run-official-suite.ts \
             --adapter ajv --report official-suite-ajv.json
-          node test/fixtures/json-schema/run-official-suite.mjs \
+          bun test/fixtures/json-schema/run-official-suite.ts \
             --adapter oracle --report official-suite-oracle.json
 
       - name: Build the TypeScript converter
@@ -54,7 +55,7 @@ jobs:
 
       - name: Run suite through the TypeScript converter
         run: |
-          node test/fixtures/json-schema/run-official-suite.mjs \
+          bun test/fixtures/json-schema/run-official-suite.ts \
             --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs \
             --report official-suite-json-schema-to-zod.json
 

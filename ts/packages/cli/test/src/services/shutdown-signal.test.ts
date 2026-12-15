@@ -18,6 +18,7 @@ describe('ShutdownSignal', () => {
       const takes = (signal: 'SIGINT' | 'SIGTERM' | 'SIGHUP') =>
         Effect.gen(function* () {
           const controller = makeShutdownController();
+
           yield* controller.service.cooperate(LISTENER_STOP);
           return controller.offer(signal);
         }).pipe(Effect.scoped);
@@ -33,6 +34,7 @@ describe('ShutdownSignal', () => {
     () =>
       Effect.gen(function* () {
         const controller = makeShutdownController();
+
         yield* controller.service.cooperate(LISTENER_STOP);
         const waiting = yield* Effect.forkChild(controller.service.requested);
 
@@ -44,6 +46,7 @@ describe('ShutdownSignal', () => {
   it.effect('[Given] the cooperating scope closed [Then] a signal interrupts again', () =>
     Effect.gen(function* () {
       const controller = makeShutdownController();
+
       yield* Effect.scoped(controller.service.cooperate(LISTENER_STOP));
 
       expect(controller.offer('SIGINT')).toBe(false);
@@ -56,6 +59,7 @@ describe('ShutdownSignal', () => {
       Effect.gen(function* () {
         const controller = makeShutdownController();
         const forced = yield* Deferred.make<void>();
+
         yield* controller.service.cooperate({
           signals: ['SIGINT'],
           onForce: () => Deferred.doneUnsafe(forced, Effect.void),
@@ -70,6 +74,7 @@ describe('ShutdownSignal', () => {
   it.effect('[Given] a listener only [Then] a forced exit does not re-raise', () =>
     Effect.gen(function* () {
       const controller = makeShutdownController();
+
       yield* controller.service.cooperate(LISTENER_STOP);
 
       expect(controller.force()).toEqual({ reraise: false });

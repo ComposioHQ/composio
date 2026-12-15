@@ -5,6 +5,7 @@ const originalGlobals = new Map<PropertyKey, PropertyDescriptor | undefined>();
 
 export function stubEnv(name: string, value: string | undefined) {
   if (!originalEnv.has(name)) originalEnv.set(name, process.env[name]);
+
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
 }
@@ -14,6 +15,7 @@ export function unstubAllEnvs() {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+
   originalEnv.clear();
 }
 
@@ -21,6 +23,7 @@ const restoreValues: Array<() => void> = [];
 
 export function stubValue<T extends object, K extends keyof T>(object: T, name: K, value: T[K]) {
   const descriptor = Object.getOwnPropertyDescriptor(object, name);
+
   Object.defineProperty(object, name, { value });
   restoreValues.push(() => {
     if (descriptor) Object.defineProperty(object, name, descriptor);
@@ -36,9 +39,11 @@ export function stubGlobal(name: PropertyKey, value: unknown) {
   if (!originalGlobals.has(name)) {
     originalGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   }
+
   if (originalGlobals.get(name)?.configurable === false) {
     throw new Error(`Stub a property of ${String(name)} instead of replacing the global`);
   }
+
   Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
 }
 
@@ -56,6 +61,7 @@ export function unstubAllGlobals() {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);
     else Reflect.deleteProperty(globalThis, name);
   }
+
   originalGlobals.clear();
 }
 

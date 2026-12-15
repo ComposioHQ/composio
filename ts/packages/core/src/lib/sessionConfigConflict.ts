@@ -27,14 +27,18 @@ export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(
   input: unknown
 ): z.output<TSchema> => {
   const result = schema.safeParse(input);
+
   if (result.success) {
     return result.data;
   }
+
   const isConflict = result.error.issues.some(
     issue => issue.code === z.ZodIssueCode.custom && issue.params?.[SESSION_CONFIG_CONFLICT_MARKER]
   );
+
   if (isConflict) {
     throw new ValidationError('Invalid session config', { cause: result.error });
   }
+
   throw result.error;
 };

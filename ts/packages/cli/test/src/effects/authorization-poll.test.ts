@@ -23,6 +23,7 @@ const checksOfAPendingAuthorization = (schedule: ReturnType<typeof authorization
       Effect.forever(Effect.andThen(Effect.yieldNow, () => TestClock.adjust('100 millis')))
     );
     const exit = yield* Fiber.join(fiber);
+
     yield* Fiber.interrupt(pump);
     return { exit, checkedAt };
   });

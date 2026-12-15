@@ -36,7 +36,9 @@ afterEach(async () => {
   unstubAllEnvs();
   unstubAllGlobals();
   const directory = testConfigDirectory;
+
   testConfigDirectory = undefined;
+
   if (directory) {
     await runFs(
       Effect.flatMap(FileSystem.FileSystem, fs =>

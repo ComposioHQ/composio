@@ -4,6 +4,7 @@ description: Override the default OAuth scopes Composio requests for a toolkit
 keywords: [oauth scopes, scopes, permissions, custom scopes, user scopes, least privilege]
 ---
 
+
 Scopes are the permissions an OAuth toolkit grants your app: read email, write to a repo, manage calendar events. Composio requests a sensible set of default scopes for each toolkit, so most apps never set scopes at all. Override them when the defaults grant too much or too little: to follow least privilege, or to reach an API the defaults don't cover.
 
 You control scopes on an [auth config](/docs/authentication#behind-the-scenes), then [pass that auth config to a session](#use-the-auth-config-in-a-session) so the session requests your scopes when users connect.
@@ -46,6 +47,29 @@ Pass a `scopes` field in `credentials` to override the defaults while still usin
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        auth_config = await composio.auth_configs.create(
+            toolkit="hubspot",
+            options={
+                "type": "use_composio_managed_auth",
+                "name": "HubSpot",
+                "credentials": {"scopes": "sales-email-read,tickets"},
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -60,6 +84,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -97,6 +123,31 @@ Use your own OAuth app when a tool needs a scope that Composio's managed app isn
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+import os
+from typing import cast
+from composio.client.types import auth_config_create_params as auth_types
+
+auth_config = await composio.auth_configs.create(
+    toolkit="github",
+    options={
+        "type": "use_custom_auth",
+        "auth_scheme": "OAUTH2",
+        "name": "GitHub",
+        # The generated credentials type omits OAuth client fields accepted by the API.
+        "credentials": cast(auth_types.AuthConfigUnionMember1Credentials, {
+            "client_id": os.environ["GITHUB_CLIENT_ID"],
+            "client_secret": os.environ["GITHUB_CLIENT_SECRET"],
+            "scopes": "repo,read:org",
+        }),
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from typing import cast
@@ -117,6 +168,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -164,6 +217,28 @@ Change the scopes on an auth config you already created without recreating it.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+The high-level `auth_configs.update()` helper does not forward `scopes` or `user_scopes`. Use the public generated client for these fields:
+
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        await composio.client.auth_configs.update(
+            "ac_1234",
+            type="default",
+            scopes="repo,read:org,read:user",
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 The high-level `auth_configs.update()` helper does not forward `scopes` or `user_scopes`. Use the public generated client for these fields:
 
 ```python
@@ -176,6 +251,8 @@ composio.client.auth_configs.update(
     scopes="repo,read:org,read:user",
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -212,12 +289,25 @@ Setting scopes on an auth config does nothing until a session uses it. Pass the 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.create(
+    user_id="user_123",
+    auth_configs={"github": auth_config.id},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
     auth_configs={"github": auth_config.id},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

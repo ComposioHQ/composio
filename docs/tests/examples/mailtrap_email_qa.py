@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 page = (Path(__file__).parents[2] / "content/examples/mailtrap-email-qa.mdx").read_text()
-source = re.search(r'```python title="email_qa.py"\n([\s\S]*?)\n```', page)[1]
+source = re.search(r'<Tab value="Sync">\n```python title="email_qa.py"\n([\s\S]*?)\n```', page)[1]
 tree = ast.parse(source)
 # Retain the real functions and stdlib imports, replacing only external SDKs.
 tree.body = [node for node in tree.body if not isinstance(node, (ast.ImportFrom, ast.If))

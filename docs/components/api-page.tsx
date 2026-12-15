@@ -11,9 +11,11 @@ import { hideDeprecatedFields } from '@/lib/openapi-deprecated';
 import { generateSchemaData } from './schema-generator';
 import { CustomSchemaUI } from './custom-schema-ui';
 import { apiCodeUsages } from '@/lib/api-code-usages';
+import { APICodeBlock } from './api-code-block';
 
 export const APIPage = createOpenAPIPage({
   codeUsages: apiCodeUsages,
+  components: { CodeBlock: APICodeBlock },
   generateTypeScriptDefinitions: false,
   playground: {
     enabled: true,

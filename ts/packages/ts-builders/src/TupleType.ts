@@ -16,6 +16,7 @@ export class TupleItem implements BasicBuilder {
     if (this.name) {
       writer.write(this.name).write(': ');
     }
+
     writer.write(this.type);
   }
 }
@@ -28,6 +29,7 @@ export class TupleType extends TypeBuilder {
     if (item instanceof TypeBuilder) {
       item = new TupleItem(item);
     }
+
     this.items.push(item);
     return this;
   }

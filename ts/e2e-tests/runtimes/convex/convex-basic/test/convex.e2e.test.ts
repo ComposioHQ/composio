@@ -47,6 +47,7 @@ beforeAll(async () => {
   tempDir = mkdtempSync(path.join(tmpdir(), 'composio-convex-e2e-'));
   const stateDir = path.join(tempDir, 'backend');
   const projectDir = path.join(tempDir, 'project');
+
   mkdirSync(stateDir);
   mock = await startMockComposio();
   backend = await startBackend(stateDir);
@@ -62,6 +63,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await backend?.stop();
   await mock?.close();
+
   if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -81,11 +83,13 @@ const nowSeconds = () => String(Math.floor(Date.now() / 1000));
 
 const postWebhook = async (body: string, headers: Record<string, string>) => {
   if (!backend) throw new Error('backend is not running');
+
   const response = await fetch(`${backend.siteUrl}/composio/webhook`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body,
   });
+
   return { status: response.status, body: WebhookReply.parse(await response.json()) };
 };
 
@@ -129,7 +133,9 @@ describe('@composio/core', () => {
     const result = await convex.call('action', internal.coreV8.probe, {
       connectedAccountId: 'ca_core_v8',
     });
+
     if (result.status === 'error') throw new Error(result.errorMessage);
+
     // Convex warns about promises still pending when an action returns.
     expect(result.logLines.filter(line => /unawaited|dangling/i.test(line))).toEqual([]);
     expect(CoreProbe.parse(result.value)).toEqual({
@@ -160,6 +166,7 @@ describe('@composio/core', () => {
       { connectedAccountId: 'ca_core_node' },
       CoreProbe
     );
+
     expect(probe).toMatchObject({ supportsFileSystem: true, connectedAccountId: 'ca_core_node' });
     expect(probe.ssrfGuardExports).toContain('isBlockedIp');
   });
@@ -168,6 +175,7 @@ describe('@composio/core', () => {
 describe('@composio/convex', () => {
   test('browser-callable functions reject callers without an identity', async () => {
     const result = await convex.call('query', api.composio.listConnections, {}, 'anonymous');
+
     expect(result).toMatchObject({
       status: 'error',
       errorData: { code: 'UNAUTHENTICATED' },
@@ -176,6 +184,7 @@ describe('@composio/convex', () => {
 
   test('createConnectLink and syncConnection persist INITIATED, then ACTIVE', async () => {
     const link = await connectLink('user_connect', { kind: 'toolkit', toolkit: 'gmail' });
+
     expect(link.redirectUrl).toBe(`https://connect.example/${link.connectedAccountId}`);
     expect(mock.calls).toContainEqual(
       expect.objectContaining({
@@ -194,6 +203,7 @@ describe('@composio/convex', () => {
       { userId: 'user_connect', connectedAccountId: link.connectedAccountId },
       Connection
     );
+
     expect(synced.status).toBe('ACTIVE');
     expect(await connectionsOf('user_connect')).toMatchObject([
       { connectedAccountId: link.connectedAccountId, status: 'ACTIVE' },
@@ -207,6 +217,7 @@ describe('@composio/convex', () => {
       { userId: 'user_tools', toolSlug: 'COMPOSIO_SEARCH_TOOLS', input: { queries: [] } },
       AgentToolRun
     );
+
     expect(run.toolNames).toEqual(META_TOOLS);
     expect(ModelOutput.parse(JSON.parse(run.outputJson))).toEqual({
       successful: true,
@@ -224,6 +235,7 @@ describe('@composio/convex', () => {
       AgentToolRun
     );
     const output = ModelOutput.parse(JSON.parse(run.outputJson));
+
     expect(output).toMatchObject({ successful: true, truncated: true });
     expect(Buffer.byteLength(run.outputJson)).toBeLessThan(ONE_MIB);
   });
@@ -232,9 +244,11 @@ describe('@composio/convex', () => {
     test('a signed activated event returns 202 and marks the connection ACTIVE; a replay is a duplicate', async () => {
       const userId = 'user_webhook';
       const link = await connectLink(userId, { kind: 'authConfig', authConfigId: 'ac_github' });
+
       expect(await connectionsOf(userId)).toMatchObject([{ status: 'INITIATED' }]);
 
       const body = activatedEvent('evt_activated', link.connectedAccountId, userId);
+
       expect(await postSignedWebhook('msg_activated', body)).toEqual({
         status: 202,
         body: { status: 'accepted' },
@@ -253,6 +267,7 @@ describe('@composio/convex', () => {
         { userId },
         z.array(z.object({ webhookId: z.string(), eventType: z.string() }))
       );
+
       expect(events).toMatchObject([
         { webhookId: 'msg_activated', eventType: 'composio.connected_account.activated' },
       ]);
@@ -266,6 +281,7 @@ describe('@composio/convex', () => {
         metadata: {},
         data: {},
       });
+
       expect(await postSignedWebhook('msg_unknown', body)).toEqual({
         status: 202,
         body: { status: 'ignored' },
@@ -282,6 +298,7 @@ describe('@composio/convex', () => {
       });
       const staleTimestamp = String(Math.floor(Date.now() / 1000) - 600);
       const stale = await postSignedWebhook('msg_stale', body, staleTimestamp);
+
       expect([unsigned.status, badSignature.status, stale.status]).toEqual([401, 401, 401]);
       expect(await connectionsOf('attacker')).toEqual([]);
     });
@@ -291,6 +308,7 @@ describe('@composio/convex', () => {
     const userId = 'user_housekeeping';
     const pending = await connectLink(userId, { kind: 'authConfig', authConfigId: 'ac_github' });
     const active = await connectLink(userId, { kind: 'authConfig', authConfigId: 'ac_github' });
+
     await postSignedWebhook(
       'msg_housekeeping',
       activatedEvent('evt_hk', active.connectedAccountId, userId)
@@ -303,8 +321,10 @@ describe('@composio/convex', () => {
       { maxAgeMs: 0 },
       z.object({ expiredCount: z.number(), hasMore: z.boolean() })
     );
+
     expect(expired.expiredCount).toBeGreaterThanOrEqual(1);
     const rows = await connectionsOf(userId);
+
     expect(rows.find(row => row.connectedAccountId === pending.connectedAccountId)?.status).toBe(
       'EXPIRED'
     );
@@ -318,6 +338,7 @@ describe('@composio/convex', () => {
       { olderThanMs: 0 },
       z.object({ deletedCount: z.number(), hasMore: z.boolean() })
     );
+
     expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
     expect(
       await convex.value(

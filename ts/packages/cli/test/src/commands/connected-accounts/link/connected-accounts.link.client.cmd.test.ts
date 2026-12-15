@@ -39,6 +39,7 @@ describe('CLI: composio link over the API client', () => {
         const firstPage = Array.from({ length: 50 }, (_, index) => account(`con_${index}`));
         const stub = stubClientResources(['connectedAccounts'], request => {
           const cursor = new URL(request.path, 'https://stub.invalid').searchParams.get('cursor');
+
           return Response.json({
             items: cursor === 'page-2' ? [account('con_last')] : firstPage,
             next_cursor: cursor === 'page-2' ? null : 'page-2',
@@ -49,6 +50,7 @@ describe('CLI: composio link over the API client', () => {
 
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const result = JSON.parse(String(lines.at(-1)));
+
         expect(result.total).toBe(51);
         expect(result.items.at(-1).id).toBe('con_last');
         expect(stub.requests).toHaveLength(2);
@@ -58,6 +60,7 @@ describe('CLI: composio link over the API client', () => {
           statuses: 'ACTIVE',
           limit: '50',
         };
+
         expect(
           stub.requests.map(request =>
             Object.fromEntries(new URL(request.path, 'https://stub.invalid').searchParams)
@@ -106,11 +109,11 @@ describe('CLI: composio link over the API client', () => {
           ];
           const stub = stubClientResources(['connectedAccounts', 'toolRouter', 'link'], () => {
             const page = pages.shift();
+
             return page === undefined
               ? rejection(403, 'Unexpected request', 'Forbidden')
               : Response.json(page);
           });
-
           const exit = yield* Effect.exit(cli(args).pipe(Effect.provide(stub.layer)));
 
           expect(exitCodeOf(exit)).toBe(1);
@@ -120,6 +123,7 @@ describe('CLI: composio link over the API client', () => {
           expect(stub.requests).toHaveLength(2);
           expect(stub.requests.every(request => request.method === 'GET')).toBe(true);
           const query = { user_ids: userId, [filter]: value, statuses: 'ACTIVE', limit: '50' };
+
           expect(
             stub.requests.map(request =>
               Object.fromEntries(new URL(request.path, 'https://stub.invalid').searchParams)
