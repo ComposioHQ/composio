@@ -11,6 +11,7 @@ from __future__ import annotations
 import typing as t
 from enum import Enum
 
+import pydantic
 import typing_extensions as te
 
 
@@ -70,9 +71,9 @@ class ConnectionStateVal(te.TypedDict, total=False):
     access_token: str
     refresh_token: t.Optional[str]
     token_type: str
-    expires_in: t.Union[int, str, None]
+    expires_in: t.Union[int, float, str, None]
     scope: t.Union[str, t.List[str], None]
-    id_token: str
+    id_token: t.Optional[str]
     code_verifier: str
     callback_url: str
     # OAuth1 fields
@@ -245,14 +246,35 @@ WebhookEvent = t.Union[
 ]
 
 
+_CONNECTION_EXPIRED_ADAPTER = pydantic.TypeAdapter(ConnectionExpiredEvent)
+_CONNECTION_ACTIVATED_ADAPTER = pydantic.TypeAdapter(ConnectionActivatedEvent)
+_TRIGGER_DISABLED_ADAPTER = pydantic.TypeAdapter(TriggerDisabledEvent)
+
+
+def _is_event(
+    payload: t.Any, event_type: WebhookEventType, adapter: pydantic.TypeAdapter[t.Any]
+) -> bool:
+    if not isinstance(payload, dict) or payload.get("type") != event_type.value:
+        return False
+    try:
+        adapter.validate_python(payload)
+    except pydantic.ValidationError:
+        return False
+    return True
+
+
 def is_connection_expired_event(
     payload: t.Dict[str, t.Any],
 ) -> t.TypeGuard[ConnectionExpiredEvent]:
     """
-    Check if a webhook payload is a connection expired event.
+    Check if a webhook payload is a valid connection expired event.
+
+    The payload must have the connection expired ``type`` and every field
+    ``ConnectionExpiredEvent`` requires, with the right types. Fields the SDK
+    doesn't know are allowed. The payload itself is narrowed, not copied.
 
     :param payload: The webhook payload to check
-    :return: True if this is a connection expired event
+    :return: True if this is a valid connection expired event
 
     Example:
         >>> from composio.core.models.webhook_events import is_connection_expired_event
@@ -260,9 +282,8 @@ def is_connection_expired_event(
         >>> if is_connection_expired_event(payload):
         ...     handle_connection_expired(payload)  # payload is narrowed to ConnectionExpiredEvent
     """
-    return (
-        isinstance(payload, dict)
-        and payload.get("type") == WebhookEventType.CONNECTION_EXPIRED.value
+    return _is_event(
+        payload, WebhookEventType.CONNECTION_EXPIRED, _CONNECTION_EXPIRED_ADAPTER
     )
 
 
@@ -270,10 +291,14 @@ def is_connection_activated_event(
     payload: t.Dict[str, t.Any],
 ) -> t.TypeGuard[ConnectionActivatedEvent]:
     """
-    Check if a webhook payload is a connection activated event.
+    Check if a webhook payload is a valid connection activated event.
+
+    The payload must have the connection activated ``type`` and every field
+    ``ConnectionActivatedEvent`` requires, with the right types. Fields the SDK
+    doesn't know are allowed. The payload itself is narrowed, not copied.
 
     :param payload: The webhook payload to check
-    :return: True if this is a connection activated event
+    :return: True if this is a valid connection activated event
 
     Example:
         >>> from composio.core.models.webhook_events import is_connection_activated_event
@@ -281,9 +306,8 @@ def is_connection_activated_event(
         >>> if is_connection_activated_event(payload):
         ...     handle_connection_activated(payload)  # payload is narrowed to ConnectionActivatedEvent
     """
-    return (
-        isinstance(payload, dict)
-        and payload.get("type") == WebhookEventType.CONNECTION_ACTIVATED.value
+    return _is_event(
+        payload, WebhookEventType.CONNECTION_ACTIVATED, _CONNECTION_ACTIVATED_ADAPTER
     )
 
 
@@ -291,10 +315,14 @@ def is_trigger_disabled_event(
     payload: t.Dict[str, t.Any],
 ) -> t.TypeGuard[TriggerDisabledEvent]:
     """
-    Check if a webhook payload is a trigger disabled event.
+    Check if a webhook payload is a valid trigger disabled event.
+
+    The payload must have the trigger disabled ``type`` and every field
+    ``TriggerDisabledEvent`` requires, with the right types. Fields the SDK
+    doesn't know are allowed. The payload itself is narrowed, not copied.
 
     :param payload: The webhook payload to check
-    :return: True if this is a trigger disabled event
+    :return: True if this is a valid trigger disabled event
 
     Example:
         >>> from composio.core.models.webhook_events import is_trigger_disabled_event
@@ -302,7 +330,6 @@ def is_trigger_disabled_event(
         >>> if is_trigger_disabled_event(payload):
         ...     handle_trigger_disabled(payload)  # payload is narrowed to TriggerDisabledEvent
     """
-    return (
-        isinstance(payload, dict)
-        and payload.get("type") == WebhookEventType.TRIGGER_DISABLED.value
+    return _is_event(
+        payload, WebhookEventType.TRIGGER_DISABLED, _TRIGGER_DISABLED_ADAPTER
     )
