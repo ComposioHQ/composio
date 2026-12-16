@@ -349,3 +349,22 @@ class TestWebhookEventGuards:
         }
 
         assert guard(example) is True
+
+    @pytest.mark.parametrize(
+        ("event_type", "guard", "value"),
+        [
+            (
+                "composio.connected_account.expired",
+                is_connection_expired_event,
+                "false",
+            ),
+            ("composio.connected_account.activated", is_connection_activated_event, 0),
+        ],
+    )
+    def test_guard_rejects_a_value_it_would_have_to_coerce(
+        self, event_type: str, guard, value: object
+    ) -> None:
+        example = _contract_example(event_type)
+        example["data"]["is_disabled"] = value
+
+        assert guard(example) is False

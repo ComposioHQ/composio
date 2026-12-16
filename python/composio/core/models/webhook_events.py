@@ -256,8 +256,10 @@ def _is_event(
 ) -> bool:
     if not isinstance(payload, dict) or payload.get("type") != event_type.value:
         return False
+    # Strict, because the caller keeps the original dict: a value lax mode would
+    # coerce (such as "false" for a bool) must fail rather than pass unconverted.
     try:
-        adapter.validate_python(payload)
+        adapter.validate_python(payload, strict=True)
     except pydantic.ValidationError:
         return False
     return True
