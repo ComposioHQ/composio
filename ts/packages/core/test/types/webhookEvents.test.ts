@@ -11,6 +11,7 @@ import {
   SingleConnectedAccountDetailedResponseSchema,
   WebhookConnectionMetadataSchema,
 } from '../../src/types/webhookEvents.types';
+import { SessionWebhookEventSchema } from '../../src/types/sessionWebhooks.types';
 
 const WebhookContractSchema = z.object({
   webhooks: z.record(
@@ -521,4 +522,15 @@ describe('WebhookEventSchema', () => {
 
     expect(result.success).toBe(false);
   });
+});
+
+describe('SessionWebhookEventSchema', () => {
+  it.each(['composio.session_hook.before_execute', 'composio.session_hook.after_execute'])(
+    'parses the %s contract example',
+    eventType => {
+      const example = contractExample(eventType);
+
+      expect(SessionWebhookEventSchema.parse(example)).toEqual(example);
+    }
+  );
 });
