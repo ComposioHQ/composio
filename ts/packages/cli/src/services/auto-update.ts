@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Path, Schema } from 'effect';
-import { APP_CONFIG, GITHUB_CONFIG } from 'src/config';
+import { APP_CONFIG, DEBUG_CONFIG, GITHUB_CONFIG } from 'src/config';
 import { IS_RELEASE_BUILD } from 'src/constants';
 import { isOfficialReleaseSource } from 'src/effects/resolve-cli-release';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from './detached-process';
@@ -104,6 +104,7 @@ const readFacts = ({ execPath, workingDirectory, releaseBuild }: CliInstallation
     const path = yield* Path.Path;
     const { homedir } = yield* NodeOs;
     const source = yield* GITHUB_CONFIG;
+    const localTarget = yield* DEBUG_CONFIG.UPGRADE_TARGET;
     const envFiles = yield* Effect.filter(PROJECT_ENV_FILES, name =>
       fs.exists(path.join(workingDirectory, name))
     );
@@ -114,7 +115,7 @@ const readFacts = ({ execPath, workingDirectory, releaseBuild }: CliInstallation
       releaseBuild,
       disabled: yield* APP_CONFIG.AUTO_UPDATE_DISABLED,
       insideRunScript: (yield* APP_CONFIG.CLI_INVOCATION_ORIGIN) === 'run',
-      officialSource: isOfficialReleaseSource(source),
+      officialSource: isOfficialReleaseSource(source) && localTarget === undefined,
       projectEnvFile: envFiles.length > 0,
       releaseRequestedByEnv: source.tag !== undefined,
       policy: yield* readPolicy(installDir),

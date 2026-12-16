@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Path } from 'effect';
+import { Effect, FileSystem, Path, Stream, String as Str } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
 import { autoUpdateDecision, type CliInstallation, runningInstallation } from './auto-update';
@@ -16,24 +16,33 @@ const UPDATE_TIMEOUT = '15 minutes';
 const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const reported = yield* spawner
-      .string(
+    const { exitCode, version } = yield* Effect.gen(function* () {
+      const probe = yield* spawner.spawn(
         ChildProcess.make(binaryPath, ['--version'], {
           env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
           extendEnv: true,
         })
-      )
-      .pipe(
-        Effect.timeout(VERSION_PROBE_TIMEOUT),
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({ cause, message: `The ${releaseTag} executable did not run` })
-        )
       );
 
-    if (reported.trim() !== normalizeCliReleaseVersion(releaseTag)) {
+      return yield* Effect.all(
+        {
+          exitCode: probe.exitCode,
+          version: Stream.mkString(Stream.decodeText(probe.stdout)).pipe(Effect.map(Str.trim)),
+        },
+        { concurrency: 'unbounded' }
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.timeout(VERSION_PROBE_TIMEOUT),
+      Effect.mapError(
+        cause =>
+          new UpgradeBinaryError({ cause, message: `The ${releaseTag} executable did not run` })
+      )
+    );
+
+    if (exitCode !== 0 || version !== normalizeCliReleaseVersion(releaseTag)) {
       return yield* new UpgradeBinaryError({
-        message: `The ${releaseTag} executable reports version "${reported.trim()}"`,
+        message: `The ${releaseTag} executable exited with ${exitCode} and reports version "${version}"`,
       });
     }
   });
@@ -57,7 +66,6 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
     const upgradeBinary = yield* UpgradeBinary;
     const readInstalledTag = readInstalledReleaseTag(installation.execPath);
     const initialTag = yield* readInstalledTag;
-
     // The download takes a while: the user may have pinned, upgraded, or reinstalled meanwhile.
     const ensureInstallUnchanged = Effect.gen(function* () {
       const decision = yield* autoUpdateDecision(installation);
