@@ -24,7 +24,7 @@
 
 # Composio
 
-Composio gives your AI agents 1000+ pre-authenticated toolkits, per-user sessions, authentication, triggers, and a sandbox, so you can ship agents that turn intent into action.
+Composio gives your AI agents 2000+ pre-authenticated toolkits, per-user sessions, authentication, triggers, and a sandbox, so you can ship agents that turn intent into action.
 
 This is the Composio SDK monorepo. It contains:
 
@@ -35,7 +35,7 @@ This is the Composio SDK monorepo. It contains:
 
 ## Quickstart
 
-Create a session for a user, hand its tools to your agent, and let the agent take action across 1000+ apps. Grab a `COMPOSIO_API_KEY` from the [dashboard](https://dashboard.composio.dev/settings) first.
+Create a session for a user, hand its tools to your agent, and let the agent take action across 2000+ apps. Grab a `COMPOSIO_API_KEY` from the [dashboard](https://dashboard.composio.dev/settings) first.
 
 ### TypeScript
 
@@ -127,6 +127,7 @@ A provider adapts Composio tools to your agent framework's native tool format:
 | LlamaIndex | [`@composio/llamaindex`](ts/packages/providers/llamaindex) | [`composio-llamaindex`](python/providers/llamaindex) |
 | Mastra | [`@composio/mastra`](ts/packages/providers/mastra) | — |
 | eve | [`@composio/eve`](ts/packages/providers/eve) | — |
+| TanStack AI | [`@composio/tanstack-ai`](ts/packages/providers/tanstack-ai) | — |
 | Pi | [`@composio/experimental`](ts/packages/experimental)* | — |
 | Cloudflare Workers AI | [`@composio/cloudflare`](ts/packages/providers/cloudflare) | — |
 | Convex | [`@composio/convex`](ts/packages/convex)† | — |
@@ -152,7 +153,7 @@ Everything published from this repo:
 | [`@composio/experimental`](ts/packages/experimental) | Experimental integrations, including the Pi provider |
 | [`@composio/convex`](ts/packages/convex) | Convex component for managed connections, agent tools, tool execution, and triggers |
 | [`@composio/json-schema-to-zod`](ts/packages/json-schema-to-zod) | JSON Schema to Zod conversion |
-| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, Google ADK, LangChain, LlamaIndex, Mastra, eve, Cloudflare, TypeSafe |
+| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, Google ADK, LangChain, LlamaIndex, Mastra, eve, TanStack AI, Cloudflare, TypeSafe |
 | [`composio`](python) | Python SDK |
 | `composio-*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Gemini, Google, Google ADK, LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen, TypeSafe |
 

@@ -119,7 +119,7 @@ Commands below run from the repository root after the pinned toolchain and depen
 The focused test for the example is the first check.
 
 ```bash
-pnpm --filter @composio/cli exec vitest run test/src/commands/connections/list/connections.list.cmd.test.ts
+(cd ts/packages/cli && bun test --isolate ./test/src/commands/connections/list/connections.list.cmd.test.ts)
 ```
 
 A new command needs a mirrored argv-level test and a registration in its group or the root tree. When a command path, registration, or help summary changes, the catalog is regenerated and committed with the change.
@@ -142,3 +142,7 @@ pnpm --filter @composio/cli test
 ```
 
 A compiled-binary or packaging change also needs the relevant [Docker CLI checks](../../e2e-tests/cli/README.md). Documentation-only changes do not need a Changeset.
+
+## Change a package script
+
+The scripts in `scripts/` (the binary build and packaging, the validators, the mock servers, the recordings and the command catalog) follow the [repository script rules](../../../scripts/README.md): Bun programs that declare their arguments with `effect/cli` and start through `runCommand`. The package lint and typecheck cover them.

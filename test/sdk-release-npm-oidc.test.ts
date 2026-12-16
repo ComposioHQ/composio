@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { ConfigProvider, Console, Effect } from 'effect';
 import { NpmCli, publishNpm, type Distribution } from '../scripts/sdk-release/registry';
-import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import { CommandError } from '../scripts/lib/command';
+import { sha256Hex } from '../scripts/lib/files';
 import { batch } from './sdk-release-controller-fixture';
 import { fetchInputUrl, runRelease, type Fetch } from './sdk-release-harness';
 

@@ -8,7 +8,7 @@ import { ComposioUserContext } from 'src/services/user-context';
 import { findApiError } from 'src/utils/api-error-extraction';
 
 /** Whether `value` (or a failure it wraps) is the backend rejecting the user API key. */
-const isRejectedUserApiKey = (value: unknown): boolean =>
+export const isRejectedUserApiKey = (value: unknown): boolean =>
   findApiError(value)?.details?.slug === 'UserApiKey_Unauthorized';
 
 /**
@@ -43,7 +43,7 @@ const loginTargetPrefix = (baseURL: string, webURL: string) => {
   return `${backendVar}${webVar}`;
 };
 
-const keyFromEnv = APP_CONFIG.USER_API_KEY.pipe(
+export const keyFromEnv = APP_CONFIG.USER_API_KEY.pipe(
   Effect.map(key => key !== undefined),
   Effect.orElseSucceed(() => false)
 );

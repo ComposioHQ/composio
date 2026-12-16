@@ -1,5 +1,15 @@
 # @composio/experimental
 
+## 0.4.1
+
+### Patch Changes
+
+- 5f9a0ac: Update `typebox` to 1.4.8.
+- Updated dependencies [f664bb0]
+- Updated dependencies [4937355]
+- Updated dependencies [2091be8]
+  - @composio/core@0.35.0
+
 ## 0.4.0
 
 ### Minor Changes

@@ -756,6 +756,155 @@ class TestVerifyWebhook:
         assert result["version"] == WebhookVersion.V2
         assert result["payload"]["user_id"] == "user-456"
 
+    def test_verify_webhook_v2_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v2_payload
+    ):
+        """The webhook spec allows a null user_id on V2 trigger data."""
+        mock_v2_payload["data"]["user_id"] = None
+        payload = json.dumps(mock_v2_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V2
+        assert result["payload"]["user_id"] == ""
+        assert result["payload"]["metadata"]["connected_account"]["user_id"] == ""
+
+    def test_verify_webhook_v3_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v3_payload
+    ):
+        """The webhook spec allows a null user_id on V3 trigger metadata."""
+        mock_v3_payload["metadata"]["user_id"] = None
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V3
+        assert result["payload"]["trigger_slug"] == "GITHUB_PUSH_EVENT"
+        assert result["payload"]["user_id"] == ""
+        assert (
+            result["payload"]["metadata"]["connected_account"]["id"] == "conn-nano-123"
+        )
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("log_id", None),
+            ("trigger_slug", None),
+            ("trigger_id", 42),
+            ("connected_account_id", None),
+            ("auth_config_id", ["ac_1"]),
+            ("user_id", 5),
+            ("toolkit_slug", 7),
+        ],
+    )
+    def test_verify_webhook_rejects_malformed_trigger_message(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        field,
+        value,
+    ):
+        """A trigger message whose metadata breaks the webhook contract is rejected."""
+        mock_v3_payload["metadata"][field] = value
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        with pytest.raises(exceptions.WebhookPayloadError) as exc_info:
+            triggers.verify_webhook(
+                id=test_webhook_id,
+                payload=payload,
+                signature=signature,
+                timestamp=test_timestamp,
+                secret=test_secret,
+            )
+
+        assert "composio.trigger.message" in str(exc_info.value)
+        assert f"metadata.{field}" in str(exc_info.value)
+
+    @pytest.mark.parametrize("field", ["log_id", "user_id"])
+    def test_verify_webhook_rejects_trigger_message_missing_field(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        field,
+    ):
+        """A trigger message without a required metadata field is rejected."""
+        del mock_v3_payload["metadata"][field]
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        with pytest.raises(exceptions.WebhookPayloadError) as exc_info:
+            triggers.verify_webhook(
+                id=test_webhook_id,
+                payload=payload,
+                signature=signature,
+                timestamp=test_timestamp,
+                secret=test_secret,
+            )
+
+        assert f"metadata.{field}" in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        ("toolkit_slug", "expected"),
+        [({"toolkit_slug": "one_drive"}, "ONE_DRIVE"), ({}, "ONE")],
+    )
+    def test_verify_webhook_toolkit_slug(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        toolkit_slug,
+        expected,
+    ):
+        """The toolkit comes from toolkit_slug, or the trigger slug prefix without it."""
+        mock_v3_payload["metadata"]["trigger_slug"] = "ONE_DRIVE_FILE_CREATED_TRIGGER"
+        mock_v3_payload["metadata"].update(toolkit_slug)
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["payload"]["toolkit_slug"] == expected
+        assert result["payload"]["metadata"]["toolkit_slug"] == expected
+
     # Successful verification with V1 payload
 
     def test_verify_webhook_v1_payload(
@@ -1478,23 +1627,6 @@ class TestTriggerSubscriptionParsing:
         assert result["trigger_slug"] == "composio.connected_account.expired"
         assert result["original_payload"] == json.loads(event)
 
-    def test_parse_payload_trigger_empty_metadata_does_not_raise(self, subscription):
-        """A trigger frame with empty metadata is delivered with empty identity."""
-        event = json.dumps(
-            {
-                "id": "evt-1",
-                "type": "composio.trigger.message",
-                "metadata": {},
-                "data": {},
-            }
-        )
-
-        result = subscription._parse_payload(event)
-
-        assert result is not None
-        assert result["trigger_slug"] == ""
-        assert result["toolkit_slug"] == "UNKNOWN"
-
     def test_parse_payload_legacy_missing_optional_fields(self, subscription):
         """A legacy frame missing optional fields is delivered, not dropped."""
         event = json.dumps(
@@ -1525,60 +1657,86 @@ class TestTriggerSubscriptionParsing:
         assert result["original_payload"] is None
         assert result["metadata"]["trigger_data"] is None
 
-    def test_parse_payload_trigger_keyed_off_type_not_all_metadata(self, subscription):
-        """A trigger frame missing one metadata field is still a trigger event.
-
-        Detection keys off ``type == "composio.trigger.message"`` rather than
-        requiring all six metadata fields, so the event is delivered (not
-        silently demoted to a non-trigger COMPOSIO event).
-        """
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            {},
+            {
+                "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
+                "trigger_id": "ti_abc",
+                "connected_account_id": "ca_abc",
+                "auth_config_id": "ac_abc",
+                "user_id": "user-1",
+            },
+            {
+                "trigger_slug": None,
+                "trigger_id": "ti_abc",
+                "connected_account_id": "ca_abc",
+                "auth_config_id": "ac_abc",
+                "user_id": 123,
+                "log_id": "log-1",
+            },
+        ],
+        ids=["empty", "missing-log-id", "mistyped"],
+    )
+    def test_parse_payload_skips_malformed_trigger_message(
+        self, subscription, metadata
+    ):
+        """A trigger frame whose metadata breaks the contract is skipped, not raised."""
         event = json.dumps(
             {
                 "id": "evt-1",
                 "type": "composio.trigger.message",
-                "metadata": {
-                    # ``log_id`` intentionally omitted
-                    "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
-                    "trigger_id": "ti_abc",
-                    "connected_account_id": "ca_abc",
-                    "auth_config_id": "ac_abc",
-                    "user_id": "user-1",
-                },
+                "metadata": metadata,
                 "data": {"subject": "hello"},
+            }
+        )
+
+        assert subscription._parse_payload(event) is None
+
+    def test_handle_event_does_not_deliver_malformed_trigger_message(
+        self, subscription
+    ):
+        """Only a well-formed trigger frame reaches the callback."""
+        callback = Mock(__name__="callback")
+        subscription.handle()(callback)
+        malformed = json.loads(self._v3_frame("GMAIL_NEW_GMAIL_MESSAGE"))
+        del malformed["metadata"]["connected_account_id"]
+
+        subscription._handle_event(json.dumps(malformed))
+        callback.assert_not_called()
+
+        subscription._handle_event(self._v3_frame("GMAIL_NEW_GMAIL_MESSAGE"))
+        callback.assert_called_once()
+
+    def test_parse_payload_legacy_null_client_unique_user_id(self, subscription):
+        """A legacy frame whose clientUniqueUserId is null reports an empty user id."""
+        event = json.dumps(
+            {
+                "appName": "gmail",
+                "payload": {},
+                "metadata": {
+                    "id": "uuid-1",
+                    "nanoId": "ti_abc",
+                    "triggerName": "GMAIL_NEW_GMAIL_MESSAGE",
+                    "triggerConfig": {},
+                    "connection": {
+                        "id": "conn-uuid",
+                        "connectedAccountNanoId": "ca_abc",
+                        "authConfigNanoId": "ac_abc",
+                        "integrationId": "int-uuid",
+                        "clientUniqueUserId": None,
+                        "status": "ACTIVE",
+                    },
+                },
             }
         )
 
         result = subscription._parse_payload(event)
 
         assert result is not None
-        assert result["trigger_slug"] == "GMAIL_NEW_GMAIL_MESSAGE"
-        assert result["toolkit_slug"] == "GMAIL"
-        assert result["user_id"] == "user-1"
-
-    def test_parse_payload_non_string_trigger_slug_does_not_raise(self, subscription):
-        """A null/non-string trigger_slug must not raise AttributeError (Vector A)."""
-        event = json.dumps(
-            {
-                "id": "evt-1",
-                "type": "composio.trigger.message",
-                "metadata": {
-                    "trigger_slug": None,
-                    "trigger_id": "ti_abc",
-                    "connected_account_id": "ca_abc",
-                    "auth_config_id": "ac_abc",
-                    "user_id": 123,
-                    "log_id": "log-1",
-                },
-                "data": {"subject": "hello"},
-            }
-        )
-
-        result = subscription._parse_payload(event)
-
-        assert result is not None
-        assert result["trigger_slug"] == ""
-        assert result["toolkit_slug"] == "UNKNOWN"
-        assert result["user_id"] == "123"
+        assert result["user_id"] == ""
+        assert result["metadata"]["connected_account"]["user_id"] == ""
 
     @staticmethod
     def _make_event(**overrides):
@@ -1663,6 +1821,55 @@ class TestTriggerSubscriptionParsing:
         assert len(truncated) < len(long)
         assert truncated.startswith("y" * _MAX_LOGGED_FRAME_CHARS)
         assert str(len(long)) in truncated
+
+
+class TestWebhookContractExamples:
+    """The examples in the published webhook contract parse through ``parse()``."""
+
+    @pytest.fixture
+    def triggers(self):
+        return Triggers(client=Mock())
+
+    @staticmethod
+    def _example(event: str) -> str:
+        spec = json.loads(
+            (
+                pathlib.Path(__file__).parents[2]
+                / "docs"
+                / "public"
+                / "openapi-webhooks.json"
+            ).read_text()
+        )
+        body = spec["webhooks"][event]["post"]["requestBody"]
+        return json.dumps(body["content"]["application/json"]["example"])
+
+    def test_trigger_message_example(self, triggers):
+        result = triggers.parse(
+            body=self._example("composio.trigger.message"), headers={}
+        )
+
+        assert result["version"] == WebhookVersion.V3
+        assert result["payload"]["id"] == "ti_xyz789"
+        assert result["payload"]["trigger_slug"] == "GITHUB_COMMIT_EVENT"
+        assert result["payload"]["toolkit_slug"] == "GITHUB"
+        assert result["payload"]["user_id"] == "user-123"
+        connected_account = result["payload"]["metadata"]["connected_account"]
+        assert connected_account["id"] == "ca_def456"
+        assert connected_account["auth_config_id"] == "ac_xyz789"
+
+    def test_trigger_message_v2_example(self, triggers):
+        result = triggers.parse(
+            body=self._example("composio.trigger.message.v2"), headers={}
+        )
+
+        assert result["version"] == WebhookVersion.V2
+        assert result["payload"]["id"] == "ti_xyz789"
+        assert result["payload"]["uuid"] == "5727dbbb-3b26-4abe-aec6-181a7b2c3d4e"
+        assert result["payload"]["trigger_slug"] == "GITHUB_COMMIT_EVENT"
+        assert result["payload"]["user_id"] == "user-123"
+        connected_account = result["payload"]["metadata"]["connected_account"]
+        assert connected_account["id"] == "ca_def456"
+        assert connected_account["uuid"] == "d3547de1-d1f2-4344-b4c2-6d1e5a7b8c9d"
 
 
 class TestChunkedEventResilience:

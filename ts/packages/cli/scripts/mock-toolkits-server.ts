@@ -1,6 +1,11 @@
 #!/usr/bin/env bun
 
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Effect, Option } from 'effect';
+import { Command, Flag } from 'effect/cli';
+import type { HttpServerRequest } from 'effect/http';
+import { onSignals } from '../../../../scripts/lib/platform';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { requestUrl, sendJson, startMockServer, type MockServerOptions } from './_mock-server';
 
 const GMAIL_TOOLKIT = {
   name: 'Gmail',
@@ -60,11 +65,6 @@ export interface MockToolkitsServer {
   readonly close: () => Promise<void>;
 }
 
-const sendJson = (res: ServerResponse, statusCode: number, body: unknown): void => {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
-};
-
 const matchingToolkits = (search: string | null): ReadonlyArray<typeof GMAIL_TOOLKIT> => {
   if (search === null || search.length === 0) {
     return [GMAIL_TOOLKIT];
@@ -79,129 +79,90 @@ const matchingToolkits = (search: string | null): ReadonlyArray<typeof GMAIL_TOO
   return [];
 };
 
-const parseLimit = (req: IncomingMessage): number => {
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+const parseLimit = (url: URL): number => {
   const parsed = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
 
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
 };
 
-export async function startMockToolkitsListServer(options?: {
-  host?: string;
-  port?: number;
-}): Promise<MockToolkitsServer> {
-  const host = options?.host ?? '0.0.0.0';
-  const port = options?.port ?? 0;
+export async function startMockToolkitsListServer(
+  options?: MockServerOptions
+): Promise<MockToolkitsServer> {
   const requests: string[] = [];
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
-    const method = req.method ?? 'GET';
 
-    requests.push(`${method} ${url.pathname}${url.search}`);
+  const handle = (request: HttpServerRequest.HttpServerRequest) =>
+    Effect.sync(() => {
+      const url = requestUrl(request);
+      const method = request.method;
 
-    if (
-      method === 'GET' &&
-      (url.pathname === '/api/v3/toolkits' || url.pathname === '/api/v3.1/toolkits')
-    ) {
-      const items = matchingToolkits(url.searchParams.get('search')).slice(0, parseLimit(req));
+      requests.push(`${method} ${url.pathname}${url.search}`);
 
-      sendJson(res, 200, {
-        items,
-        total_items: items.length,
-        total_pages: 1,
-        current_page: 1,
-        next_cursor: null,
-      });
-      return;
-    }
+      if (
+        method === 'GET' &&
+        (url.pathname === '/api/v3/toolkits' || url.pathname === '/api/v3.1/toolkits')
+      ) {
+        const items = matchingToolkits(url.searchParams.get('search')).slice(0, parseLimit(url));
 
-    if (
-      method === 'GET' &&
-      (url.pathname === '/api/v3/toolkits/gmail' || url.pathname === '/api/v3.1/toolkits/gmail')
-    ) {
-      sendJson(res, 200, GMAIL_TOOLKIT_DETAILED);
-      return;
-    }
+        return sendJson(200, {
+          items,
+          total_items: items.length,
+          total_pages: 1,
+          current_page: 1,
+          next_cursor: null,
+        });
+      }
 
-    if (
-      method === 'GET' &&
-      (url.pathname.startsWith('/api/v3/toolkits/') ||
-        url.pathname.startsWith('/api/v3.1/toolkits/'))
-    ) {
-      sendJson(res, 404, {
-        error: `Toolkit not found: ${url.pathname.split('/').at(-1) ?? 'unknown'}`,
-      });
-      return;
-    }
+      if (
+        method === 'GET' &&
+        (url.pathname === '/api/v3/toolkits/gmail' || url.pathname === '/api/v3.1/toolkits/gmail')
+      ) {
+        return sendJson(200, GMAIL_TOOLKIT_DETAILED);
+      }
 
-    if (method === 'POST' && url.pathname === '/api/v3/cli/analytics') {
-      sendJson(res, 204, {});
-      return;
-    }
+      if (
+        method === 'GET' &&
+        (url.pathname.startsWith('/api/v3/toolkits/') ||
+          url.pathname.startsWith('/api/v3.1/toolkits/'))
+      ) {
+        return sendJson(404, {
+          error: `Toolkit not found: ${url.pathname.split('/').at(-1) ?? 'unknown'}`,
+        });
+      }
 
-    sendJson(res, 404, {
-      error: `Unhandled mock route: ${method} ${url.pathname}`,
-    });
-  });
+      if (method === 'POST' && url.pathname === '/api/v3/cli/analytics') {
+        return sendJson(204, {});
+      }
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen({ host, port }, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-
-  const address = server.address();
-
-  if (address === null || typeof address === 'string') {
-    throw new Error('Failed to bind mock toolkits list server to a TCP port');
-  }
-
-  const close = () =>
-    new Promise<void>((resolve, reject) => {
-      server.close(error => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve();
+      return sendJson(404, {
+        error: `Unhandled mock route: ${method} ${url.pathname}`,
       });
     });
 
-  return {
-    hostBaseUrl: `http://127.0.0.1:${address.port}`,
-    dockerBaseUrl: `http://host.docker.internal:${address.port}`,
-    requests,
-    close,
-  };
+  const server = await startMockServer('mock toolkits list server', handle, options);
+
+  return { ...server, requests };
 }
 
-const parsePortArg = (): number | undefined => {
-  const index = process.argv.indexOf('--port');
+// Ends, and exits 0, on the first SIGINT or SIGTERM.
+const untilStopped = Effect.callback<void>(resume => {
+  const restore = onSignals(['SIGINT', 'SIGTERM'], () => resume(Effect.void));
 
-  if (index === -1) return undefined;
+  return Effect.sync(restore);
+});
 
-  const value = Number.parseInt(process.argv[index + 1] ?? '', 10);
+const command = Command.make(
+  'mock-toolkits-server',
+  {
+    port: Flag.Int('port').pipe(
+      Flag.withDescription('The port to listen on; a free one by default.'),
+      Flag.optional
+    ),
+  },
+  ({ port }) =>
+    Effect.acquireRelease(
+      Effect.tryPromise(() => startMockToolkitsListServer({ port: Option.getOrUndefined(port) })),
+      server => Effect.promise(() => server.close())
+    ).pipe(Effect.andThen(untilStopped), Effect.scoped)
+).pipe(Command.withDescription('Serve the mock toolkits API the CLI e2e suites use.'));
 
-  return Number.isFinite(value) ? value : undefined;
-};
-
-if (import.meta.main) {
-  const server = await startMockToolkitsListServer({ port: parsePortArg() });
-
-  const shutdown = async () => {
-    await server.close();
-    process.exit(0);
-  };
-
-  process.on('SIGINT', () => {
-    void shutdown();
-  });
-  process.on('SIGTERM', () => {
-    void shutdown();
-  });
-
-  await new Promise(() => {});
-}
+if (import.meta.main) runCommand(command, { interruptOnSignal: false });

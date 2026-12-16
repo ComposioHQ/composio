@@ -5,12 +5,12 @@ import { z } from 'zod';
 import {
   render as renderContractConstants,
   targets as generatedTargets,
-} from './fixtures/json-schema/generate-contract-constants.mjs';
+} from './fixtures/json-schema/generate-contract-constants';
 import {
   assertPinnedUpstream,
   OFFICIAL_SUITE_REPOSITORY,
   pinnedUpstream,
-} from './fixtures/json-schema/run-official-suite.mjs';
+} from './fixtures/json-schema/run-official-suite';
 import { forEachSchema, UnsupportedDialectError } from './json-schema-oracle';
 
 const root = path.join(import.meta.dir, '..');

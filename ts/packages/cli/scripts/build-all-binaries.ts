@@ -10,47 +10,33 @@
  * Output: `dist/binaries/composio-*`
  */
 
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, References } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { buildCompanionModules, compileBinary, teardown } from './_shared';
+import { Console, Effect } from 'effect';
+import { Command } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { scriptLogging } from './_logging';
+import { buildCompanionModules, compileBinary } from './_shared';
 import { RELEASE_TARGETS } from './_release-artifacts';
 
-export function buildAllBinaries() {
-  return Effect.gen(function* () {
-    yield* Console.log(`Building ${RELEASE_TARGETS.length} platform binaries...`);
+export const buildAllBinaries = Effect.gen(function* () {
+  yield* Console.log(`Building ${RELEASE_TARGETS.length} platform binaries...`);
 
-    for (const target of RELEASE_TARGETS) {
-      yield* Console.log(`\nBuilding ${target.artifact} (${target.bunTarget})...`);
-      const outfile = yield* compileBinary(target);
+  for (const target of RELEASE_TARGETS) {
+    yield* Console.log(`\nBuilding ${target.artifact} (${target.bunTarget})...`);
+    const outfile = yield* compileBinary(target);
 
-      yield* Console.log(`Built: ${outfile}`);
-    }
+    yield* Console.log(`Built: ${outfile}`);
+  }
 
-    const companionOutputDir = './dist/binaries/companions';
+  const companionOutputDir = './dist/binaries/companions';
 
-    yield* Console.log(`\nBuilding run companion modules in ${companionOutputDir}...`);
-    yield* buildCompanionModules(companionOutputDir);
+  yield* Console.log(`\nBuilding run companion modules in ${companionOutputDir}...`);
+  yield* buildCompanionModules(companionOutputDir);
 
-    yield* Console.log(`\nAll ${RELEASE_TARGETS.length} binaries built successfully.`);
-  });
-}
+  yield* Console.log(`\nAll ${RELEASE_TARGETS.length} binaries built successfully.`);
+});
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
+const command = Command.make('build-all-binaries', {}, () =>
+  buildAllBinaries.pipe(Effect.provide(scriptLogging()))
+).pipe(Command.withDescription('Build the CLI binary for every release target.'));
 
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  buildAllBinaries().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunServices.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

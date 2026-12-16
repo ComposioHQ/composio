@@ -1,8 +1,8 @@
 import { Composio } from '@composio/core';
-import { OpenAIProvider } from '@composio/openai';
+import { OpenAIResponsesProvider } from '@composio/openai';
 import OpenAI from 'openai';
 
-const MODEL = 'gpt-5-mini';
+const MODEL = 'gpt-6.1-terra';
 const USER_ID = 'example-user';
 const MAX_STEPS = 10;
 
@@ -36,16 +36,15 @@ export async function runDirectHackerNewsAgent(
   });
   const composio = new Composio({
     apiKey: composioApiKey,
-    provider: new OpenAIProvider(),
+    provider: new OpenAIResponsesProvider(),
   });
   const tools = await composio.tools.get(USER_ID, 'HACKERNEWS_GET_USER_BY_USERNAME');
-  const messages: OpenAI.ChatCompletionMessageParam[] = [
-    {
-      role: 'system',
-      content: 'You are a helpful assistant that looks up HackerNews users.',
-    },
+  const instructions = 'You are a helpful assistant that looks up HackerNews users.';
+
+  let input: OpenAI.Responses.ResponseInput = [
     { role: 'user', content: 'Tell me about the HackerNews user `pg`.' },
   ];
+  let previousResponseId: string | undefined;
 
   let hasSuccessfulToolExecution = false;
 
@@ -56,26 +55,22 @@ export async function runDirectHackerNewsAgent(
       toolChoice = 'required';
     }
 
-    const response = await openai.chat.completions.create({
+    const response = await openai.responses.create({
       model: MODEL,
-      messages,
+      instructions,
+      input,
       tools,
       tool_choice: toolChoice,
+      previous_response_id: previousResponseId,
     });
-    const message = response.choices[0]?.message;
+    const toolCalls = response.output.filter(item => item.type === 'function_call');
 
-    if (!message) {
-      throw new Error('OpenAI returned no assistant message.');
-    }
-
-    messages.push(message);
-
-    if (!message.tool_calls?.length) {
+    if (!toolCalls.length) {
       if (!hasSuccessfulToolExecution) {
         throw new Error('Agent returned without successfully executing a Composio tool.');
       }
 
-      const text = message.content?.trim();
+      const text = response.output_text.trim();
 
       if (!text) {
         throw new Error('Agent returned empty output — expected a non-empty response.');
@@ -84,7 +79,8 @@ export async function runDirectHackerNewsAgent(
       return text;
     }
 
-    const toolMessages = await composio.provider.handleToolCalls(USER_ID, response, undefined, {
+    previousResponseId = response.id;
+    input = await composio.provider.handleResponse(USER_ID, response, undefined, {
       beforeExecute: ({ toolSlug, params }) => {
         console.log(`🔧 executing ${toolSlug} with ${JSON.stringify(params.arguments)}`);
         return params;
@@ -98,8 +94,6 @@ export async function runDirectHackerNewsAgent(
         return result;
       },
     });
-
-    messages.push(...toolMessages);
   }
 
   throw new Error(`Agent exceeded the ${MAX_STEPS}-step tool-call budget.`);

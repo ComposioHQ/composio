@@ -276,12 +276,7 @@ const report = (cause: Cause.Cause<unknown>) =>
       return;
     }
 
-    const captured = yield* captureErrors(unreported, { stripCwd: true });
-    const message = prettyPrintFromCapturedErrors(captured, {
-      hideStackTrace: true,
-      stripCwd: true,
-      enabled: true,
-    }).trim();
+    const message = prettyPrintFromCapturedErrors(captureErrors(unreported)).trim();
 
     if (message.length > 0) {
       yield* ui.error(message);

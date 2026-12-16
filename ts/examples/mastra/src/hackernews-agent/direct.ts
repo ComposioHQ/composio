@@ -47,7 +47,7 @@ export async function runDirectHackerNewsAgent(
     id: 'hackernews-agent',
     name: 'HackerNews Agent',
     instructions: 'You are a helpful assistant that looks up HackerNews users.',
-    model: openai('gpt-5-mini'),
+    model: openai('gpt-6.1-terra'),
     tools,
   });
   const { text } = await agent.generate(

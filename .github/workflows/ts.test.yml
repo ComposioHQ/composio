@@ -1,49 +1,10 @@
 name: Test Typescript SDK
 
 on:
-  push:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - '.changeset/**'
-      - 'ts/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.test.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'package.json'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'test/release-workflow.test.ts'
-      - 'test/provider-compatibility.test.ts'
-      - 'test/json-schema-*.ts'
-      - 'tsconfig.json-schema.json'
-      - 'test/fixtures/mime/**'
-      - 'python/tests/fixtures/session-execution/**'
-      - 'turbo.jsonc'
-  pull_request:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - '.changeset/**'
-      - 'ts/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.test.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'package.json'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'test/release-workflow.test.ts'
-      - 'test/provider-compatibility.test.ts'
-      - 'test/json-schema-*.ts'
-      - 'tsconfig.json-schema.json'
-      - 'test/fixtures/mime/**'
-      - 'python/tests/fixtures/session-execution/**'
-      - 'turbo.jsonc'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -69,16 +30,15 @@ jobs:
       - name: Check Python helpers codegen is up to date
         run: pnpm --filter @composio/experimental run check:python-helpers
 
-      # Mirrors the root `test` script (package.json) with the turbo segment
-      # re-scoped to exclude @composio/cli: its suite runs in the dedicated
-      # `test-cli` job below so one flaky CLI test cannot fail the umbrella.
+      # Mirrors the root `test` script (package.json) without the CLI's two parts,
+      # which cli.check.yml runs: the install script tests, and @composio/cli in the
+      # turbo segment, so one flaky CLI test cannot fail the umbrella.
       # Keep this chain in sync with package.json `scripts.test`. The schema
       # coverage gate runs after turbo, whose `^build` leaves the converter
       # packages built for core's coverage run.
       - name: Run Tests
         run: >-
           pnpm run test:toolchain
-          && pnpm run test:install-sh
           && pnpm run test:release-workflow
           && pnpm run test:issue-triage
           && pnpm run test:provider-compatibility
@@ -89,16 +49,9 @@ jobs:
           && pnpm run test:schema:coverage
           && pnpm run test:examples
 
-      - name: Build packages for consumer compatibility
-        run: pnpm run build:packages
-
-      - name: Check packed provider compatibility
-        run: pnpm run check:provider-compatibility
-
-  test-cli:
-    name: Test CLI (@composio/cli)
+  provider-compatibility:
+    name: Packed provider compatibility
     runs-on: ubuntu-latest
-    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -109,10 +62,13 @@ jobs:
         with:
           enable-turbo-cache: 'true'
 
+      # Building the packages and packing them needs no dependency lifecycle script; the
+      # check installs its fixtures with lifecycle scripts skipped too.
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # Package-scoped turbo invocation so the CLI's dependency builds
-      # (test dependsOn ^build) still run before its Bun test suite.
-      - name: Run CLI Tests
-        run: pnpm exec turbo run test --filter=@composio/cli
+      - name: Build packages for consumer compatibility
+        run: pnpm run build:packages
+
+      - name: Check packed provider compatibility
+        run: pnpm run check:provider-compatibility

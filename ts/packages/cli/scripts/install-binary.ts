@@ -1,34 +1,27 @@
-import process from 'node:process';
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, References } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { teardown } from './_shared';
-import path from 'node:path';
-import os from 'node:os';
-import { mkdir } from 'node:fs/promises';
-import { $ } from 'bun';
+import { Config, Console, Effect, FileSystem, Path } from 'effect';
+import { Argument, Command } from 'effect/cli';
+import { fail } from '../../../../scripts/lib/errors';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import { collectExpectedRunCompanionAssetRelativePaths } from '../src/services/run-companion-modules';
+import { NodeOs } from '../src/services/node-os';
+import { scriptLogging } from './_logging';
 
 /**
- * Usage: `COMPOSIO_INSTALL_DIR=<INSTALL_DIR> bun scripts/build-binary.ts <BINARY_PATH>`
+ * Usage: `COMPOSIO_INSTALL_DIR=<INSTALL_DIR> bun scripts/install-binary.ts <BINARY_PATH>`
  */
-export function installBinary() {
-  return Effect.gen(function* () {
-    const binaryPath = process.argv[2];
-
-    if (!binaryPath) {
-      return yield* Effect.logError('Missing <BINARY_PATH> argument');
-    }
-
-    const defaultInstallDir = path.join(os.homedir(), '.composio');
+export const installBinary = (binaryPath: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const defaultInstallDir = path.join((yield* NodeOs).homedir, '.composio');
     const installDir = yield* Config.String('COMPOSIO_INSTALL_DIR').pipe(
       Config.withDefault(defaultInstallDir)
     );
 
     yield* Effect.logDebug(`Installing binary in ${installDir}`);
 
-    yield* Effect.tryPromise(() => mkdir(installDir, { recursive: true }));
-    yield* Effect.tryPromise(() => $`cp ${binaryPath} ${installDir}/composio`.quiet());
+    yield* fs.makeDirectory(installDir, { recursive: true });
+    yield* fs.copyFile(binaryPath, `${installDir}/composio`);
 
     const sourceDirectory = path.dirname(path.resolve(binaryPath));
     const companionRelativePaths =
@@ -38,35 +31,30 @@ export function installBinary() {
       const sourcePath = path.join(sourceDirectory, relativePath);
       const targetPath = path.join(installDir, relativePath);
 
-      yield* Effect.tryPromise(async () => {
-        if (!(await Bun.file(sourcePath).exists())) {
-          throw new Error(`Missing companion module: ${sourcePath}`);
-        }
+      if (!(yield* fs.exists(sourcePath))) {
+        return yield* fail(`Missing companion module: ${sourcePath}`);
+      }
 
-        await $`mkdir -p ${path.dirname(targetPath)}`.quiet();
-        await $`cp ${sourcePath} ${targetPath}`.quiet();
-      });
+      yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
+      yield* fs.copyFile(sourcePath, targetPath);
     }
 
     yield* Console.log('Binary successfully installed in', installDir);
   });
-}
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
+const command = Command.make(
+  'install-binary',
+  {
+    binaryPath: Argument.String('BINARY_PATH').pipe(
+      Argument.withDescription('The compiled executable, with its companion modules next to it.')
+    ),
+  },
+  ({ binaryPath }) =>
+    installBinary(binaryPath).pipe(Effect.provide(scriptLogging()), Effect.provide(NodeOs.Default))
+).pipe(
+  Command.withDescription(
+    'Install a compiled executable and its companion modules into COMPOSIO_INSTALL_DIR (default ~/.composio).'
+  )
+);
 
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  installBinary().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunServices.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

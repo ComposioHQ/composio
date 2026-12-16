@@ -1,9 +1,13 @@
 import { getPackages } from '@manypkg/get-packages';
 import { Config, Console, Effect, Option, Path, Schema } from 'effect';
+import { Command } from 'effect/cli';
 import { pythonVersion } from './channel';
 import { GitHub, REPOSITORY_PATH, Sha, TagRef, request, requestOptional } from './github';
 import { PYTHON_RELEASE_MARKER, type Language } from './lanes';
-import { ensure, fail, fromPromise, readFile, readJson, runMain } from './runtime';
+import { runCommand } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { readFile, readJson } from '../lib/files';
+import { ensure, fail } from './runtime';
 import { BATCH_PATH, ReleaseBatch, channelOf } from './source';
 
 /** One package's GitHub Release: its tag, and the changelog section of the published version. */
@@ -158,4 +162,8 @@ const main = Effect.gen(function* () {
   yield* createReleases(releases, env.sha).pipe(Effect.provide(GitHub.layer(env.token)));
 });
 
-if (import.meta.main) runMain(main);
+const command = Command.make('github-releases', {}, () => main).pipe(
+  Command.withDescription('Create the GitHub releases of a published batch.')
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

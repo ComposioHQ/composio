@@ -1,12 +1,19 @@
 import { commandInputError } from 'src/commands/errors';
+import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
 import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
-import { readInstalledSkillMetadata } from 'src/services/skill-manifest';
-import { CLI_EXPERIMENTAL_FEATURES } from 'src/constants';
+import {
+  MANAGED_SKILL_NAME,
+  readInstalledSkillMetadata,
+  readInstalledSkillMetadataAt,
+} from 'src/services/skill-manifest';
+import { APP_VERSION, CLI_EXPERIMENTAL_FEATURES } from 'src/constants';
 import { discoverSkillRoots } from 'src/effects/discover-skill-roots';
+import { SKILL_RELEASE_TAG_FILENAME } from 'src/effects/install-skill';
 import { buildComposioCliSkill } from '../../../skills-src/composio-cli/index';
 import type { SkillFeatureFlag } from '../../../skills-src/composio-cli/reference-schema';
 
@@ -27,11 +34,20 @@ const stateArg = Argument.String('state').pipe(
 );
 
 const rebuildSkill = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const ui = yield* TerminalUI;
   const os = yield* NodeOs;
   const cliConfig = yield* ComposioCliUserConfig;
   const hasManifestSkill = Option.isSome(yield* readInstalledSkillMetadata);
-  const roots = yield* discoverSkillRoots(os.homedir, { canonicalFallback: !hasManifestSkill });
+  const discoveredRoots = yield* discoverSkillRoots(os.homedir, {
+    canonicalFallback: !hasManifestSkill,
+  });
+  const roots = yield* Effect.filter(discoveredRoots, root =>
+    readInstalledSkillMetadataAt(path.join(root, MANAGED_SKILL_NAME)).pipe(
+      Effect.map(Option.isNone)
+    )
+  );
   // Build the feature overrides from the current config
   const featureOverrides: Partial<Record<SkillFeatureFlag, boolean>> = {};
 
@@ -40,6 +56,11 @@ const rebuildSkill = Effect.gen(function* () {
   }
 
   for (const root of roots) {
+    const markerPath = path.join(root, MANAGED_SKILL_NAME, SKILL_RELEASE_TAG_FILENAME);
+    const releaseTag = yield* fs
+      .readFileString(markerPath)
+      .pipe(Effect.orElseSucceed(() => `@composio/cli@${APP_VERSION}\n`));
+
     yield* Effect.try(() =>
       buildComposioCliSkill({
         channel: cliConfig.channel,
@@ -47,6 +68,7 @@ const rebuildSkill = Effect.gen(function* () {
         featureOverrides,
       })
     );
+    yield* fs.writeFileString(markerPath, releaseTag);
   }
 
   if (roots.length > 0) {

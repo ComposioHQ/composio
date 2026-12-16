@@ -17,7 +17,7 @@ import semver from 'semver';
 import {
   findIgnoredChangesetReleases,
   validateChangesets,
-} from '../ts/scripts/validate-changesets.mjs';
+} from '../ts/scripts/validate-changesets';
 
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const tsCorePackageJson = JSON.parse(
@@ -329,13 +329,13 @@ touch "$target/dist/provider.whl"
   }
 }
 
-if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-changesets.mjs') {
+if (packageJson.scripts?.['validate:changesets'] !== 'bun ts/scripts/validate-changesets.ts') {
   throw new Error('validate:changesets must use the ignored-package guard');
 }
 
 if (
   packageJson.scripts?.['check:provider-compatibility'] !==
-  'tsx ts/scripts/check-provider-compatibility.ts'
+  'bun ts/scripts/check-provider-compatibility.ts'
 ) {
   throw new Error('check:provider-compatibility must use the packed consumer harness');
 }
@@ -1073,11 +1073,11 @@ if (!(packageSkillsIdx < generateChecksumsIdx)) {
 }
 
 if (
-  !generateChecksumsScript.includes("from './_teardown'") ||
+  !generateChecksumsScript.includes("from './_logging'") ||
   generateChecksumsScript.includes("from './_shared'")
 ) {
   throw new Error(
-    'CLI checksum generation must use the dependency-light teardown without loading CLI runtime helpers'
+    'CLI checksum generation must use the dependency-light logging without loading CLI runtime helpers'
   );
 }
 
@@ -1197,7 +1197,8 @@ if (!buildCliWorkflow.includes('RELEASE_TAG: ${{ needs.prepare.outputs.release_t
 }
 
 if (
-  !cliBuildSharedScript.includes('...buildCliReleaseVersionDefineArgs(process.env.RELEASE_TAG)')
+  !cliBuildSharedScript.includes("Config.String('RELEASE_TAG')") ||
+  !cliBuildSharedScript.includes('...buildCliReleaseVersionDefineArgs(env.releaseTag)')
 ) {
   throw new Error('CLI binary compilation must embed the resolved GitHub release version');
 }

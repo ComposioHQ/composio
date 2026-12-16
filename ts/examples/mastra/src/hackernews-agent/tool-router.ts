@@ -42,7 +42,7 @@ export async function runToolRouterHackerNewsAgent(
     name: 'HackerNews Router Agent',
     instructions:
       'You are a helpful assistant. Use the available Composio tools to search for and read HackerNews data before answering.',
-    model: openai('gpt-5-mini'),
+    model: openai('gpt-6.1-terra'),
     tools,
   });
   const { text } = await agent.generate(

@@ -133,6 +133,7 @@ const wireTest = (env: Record<string, string> = {}) => {
           testUserId: Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => false,
         logout: Effect.void,
         login: () => Effect.die(new Error('unexpected credential store')),

@@ -23,6 +23,16 @@ export const ALREADY_LOGGED_IN_MESSAGE = `You're already logged in!`;
 export const ALREADY_LOGGED_IN_OUTRO =
   'If you want to log in with a different account, please run `composio logout` first.';
 export const REAUTHENTICATING_MESSAGE = 'Re-authenticating for multi-project support...';
+export const REVOKED_LOGIN_MESSAGE = 'Your saved login is no longer valid. Logging in again...';
+export const REVOKED_ENV_KEY_MESSAGE =
+  'Composio rejected the key in COMPOSIO_USER_API_KEY. Replace it, then retry.';
+
+/** `COMPOSIO_ORG_ID` names another org than the one the login stored. */
+export const orgOverriddenByEnvMessage = (params: {
+  readonly orgId: string;
+  readonly storedOrgId: string;
+}) =>
+  `COMPOSIO_ORG_ID is set to ${params.orgId}, so commands act in that org instead of your stored org ${params.storedOrgId}. Unset COMPOSIO_ORG_ID to use ${params.storedOrgId}.`;
 
 export const KEY_NOT_PENDING_MESSAGE =
   '`--key` completes only the login this machine started last. Run `composio login --poll` to complete it, or `composio login` to start a new login.';

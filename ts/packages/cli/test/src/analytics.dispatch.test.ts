@@ -1375,6 +1375,37 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
+    itPostHog('attaches org_id from COMPOSIO_ORG_ID over the user config', () => {
+      const home = tempy.temporaryDirectory();
+      const scriptPath = `${home}/composio.ts`;
+
+      enableTelemetry();
+      stubEnv('COMPOSIO_CACHE_DIR', `${home}/.composio`);
+      stubEnv('COMPOSIO_ORG_ID', 'org_env');
+      process.argv[1] = scriptPath;
+
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+
+        yield* fs.writeFileString(scriptPath, '');
+        const composioDir = path.join(home, '.composio');
+
+        yield* fs.makeDirectory(composioDir, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(composioDir, USER_CONFIG_FILE_NAME),
+          JSON.stringify({ api_key: 'uak_test', org_id: 'org_acme' })
+        );
+
+        yield* trackCliEventEffect({ name: 'producer_event' });
+
+        const encodedPayload = String(childProcessMocks.spawn.mock.calls[0]?.[1]?.[2]);
+        const payload = decodeWorkerPayload<{ properties?: { org_id?: string } }>(encodedPayload);
+
+        expect(payload.properties?.org_id).toBe('org_env');
+      }).pipe(Effect.provide(makePlatformLayer(home)));
+    });
+
     itPostHog('reads the user config from COMPOSIO_CACHE_DIR rather than the homedir', () => {
       const home = tempy.temporaryDirectory();
       const cacheDir = tempy.temporaryDirectory();

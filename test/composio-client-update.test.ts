@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { Effect, FileSystem, Schema } from 'effect';
@@ -7,6 +8,7 @@ import {
   ClientUpdateIoError,
   ClientUpdateRegistryError,
   applyArtifact,
+  catalogClientDependents,
   catalogVersion,
   commonStableVersion,
   isStableVersion,
@@ -45,6 +47,15 @@ const files = {
     "catalog:\n  '@composio/client': 2.0.0\n  effect: ^4.1.0\nminimumReleaseAgeExclude:\n  - '@composio/*'\n  - effect@4.0.3\n",
   'python/pyproject.toml': 'dependencies = [\n  "composio-client==2.0.0",\n]\n',
   'python/setup.py': 'install_requires=["composio-client==2.0.0"],\n',
+};
+const dependents = ['@composio/convex', '@composio/core'];
+const manifests = {
+  'ts/packages/core/package.json':
+    '{"name":"@composio/core","dependencies":{"@composio/client":"catalog:"}}',
+  'ts/packages/convex/package.json':
+    '{"name":"@composio/convex","dependencies":{"@composio/client":"catalog:"}}',
+  'ts/packages/cli/package.json':
+    '{"name":"@composio/cli","private":true,"dependencies":{"@composio/client":"catalog:"}}',
 };
 
 test('only canonical stable versions cross the registry/event boundary', () => {
@@ -123,8 +134,35 @@ test('exact registry metadata must confirm usable distributions from both packag
   expect(() => verifyReleases('2.0.1', { ...npm, dist: {} }, pypi)).toThrow();
 });
 
+test('published packages that take the client from the catalog are its changeset dependents', () => {
+  expect(
+    catalogClientDependents([
+      ...Object.values(manifests),
+      '{"name":"@composio/slim","peerDependencies":{"@composio/client":"catalog:default"}}',
+      '{"name":"pinned","dependencies":{"@composio/client":"2.0.0"}}',
+      '{"name":"unrelated","dependencies":{"effect":"catalog:"}}',
+      '{"private":true}',
+    ])
+  ).toEqual(['@composio/convex', '@composio/core', '@composio/slim']);
+});
+
+test('every published workspace package on the catalog client is a dependent', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const listed = Bun.spawnSync(['git', 'ls-files', '-z', '--', '*package.json'], { cwd: root });
+  const found = catalogClientDependents(
+    listed.stdout
+      .toString()
+      .split('\0')
+      .filter(path => path.endsWith('/package.json'))
+      .map(path => readFileSync(join(root, path), 'utf8'))
+  );
+
+  expect(found).toEqual(expect.arrayContaining(['@composio/convex', '@composio/core']));
+  expect(found).not.toContain('@composio/cli');
+});
+
 test('planning updates owned pins, SDK changeset and CLI release note once', () => {
-  const plan = planUpdates(files, '2.0.1');
+  const plan = planUpdates(files, '2.0.1', dependents);
 
   expect(plan.typescript).toBe(true);
   expect(plan.python).toBe(true);
@@ -134,7 +172,10 @@ test('planning updates owned pins, SDK changeset and CLI release note once', () 
   );
   expect(plan.changed['python/setup.py']).toContain('composio-client==2.0.1');
   expect(plan.changed['python/pyproject.toml']).toContain('composio-client==2.0.1');
-  expect(plan.changed['.changeset/composio-client-update.md']).toContain("'@composio/core': patch");
+  expect(plan.changed['.changeset/composio-client-update.md']).toContain(
+    "---\n'@composio/convex': patch\n'@composio/core': patch\n'@composio/python-sdk': patch\n---\n"
+  );
+  expect(() => planUpdates(files, '2.0.1', [])).toThrow('No published package');
   expect(plan.changed['.changeset/composio-client-update.md']).toContain(
     "'@composio/python-sdk': patch"
   );
@@ -142,8 +183,8 @@ test('planning updates owned pins, SDK changeset and CLI release note once', () 
   expect(plan.changed['.changeset/cli-composio-client-update.md']).toBe(
     "---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to 2.0.1 to include the latest API changes.\n"
   );
-  expect(planUpdates({ ...files, ...plan.changed }, '2.0.1').changed).toEqual({});
-  expect(planUpdates(files, '2.0.1').changed).toEqual(plan.changed);
+  expect(planUpdates({ ...files, ...plan.changed }, '2.0.1', dependents).changed).toEqual({});
+  expect(planUpdates(files, '2.0.1', dependents).changed).toEqual(plan.changed);
 });
 
 test('the workspace exempts every first-party package from the release-age wait', async () => {
@@ -159,37 +200,40 @@ test('the workspace exempts every first-party package from the release-age wait'
 
 test('repeat notifications preserve the open update only when all three pins match', () => {
   const target = '2.0.1';
-  const pending = { ...files, ...planUpdates(files, target).changed };
+  const pending = { ...files, ...planUpdates(files, target, dependents).changed };
 
-  expect(planUpdates(files, target, target, pending)).toEqual({
+  expect(planUpdates(files, target, dependents, target, pending)).toEqual({
     changed: {},
     typescript: false,
     python: false,
   });
   // A leftover branch with no open PR still needs a new PR.
-  expect(planUpdates(files, target, target).changed).toEqual(planUpdates(files, target).changed);
+  expect(planUpdates(files, target, dependents, target).changed).toEqual(
+    planUpdates(files, target, dependents).changed
+  );
 
   for (const path of ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const) {
-    expect(planUpdates(files, target, target, { ...pending, [path]: files[path] }).changed).toEqual(
-      planUpdates(files, target).changed
-    );
+    expect(
+      planUpdates(files, target, dependents, target, { ...pending, [path]: files[path] }).changed
+    ).toEqual(planUpdates(files, target, dependents).changed);
   }
 
-  expect(planUpdates(files, '2.0.2', target, pending).changed).toEqual(
-    planUpdates(files, '2.0.2').changed
+  expect(planUpdates(files, '2.0.2', dependents, target, pending).changed).toEqual(
+    planUpdates(files, '2.0.2', dependents).changed
   );
 });
 
 test('never lowers current or pending versions, and rejects inconsistent Python metadata', () => {
-  expect(() => planUpdates(files, '1.9.9')).toThrow('downgrade');
-  expect(() => planUpdates(files, '2.0.1', '2.0.2')).toThrow('downgrade');
+  expect(() => planUpdates(files, '1.9.9', dependents)).toThrow('downgrade');
+  expect(() => planUpdates(files, '2.0.1', dependents, '2.0.2')).toThrow('downgrade');
   expect(() =>
-    planUpdates({ ...files, 'python/setup.py': '"composio-client==2.0.2"' }, '2.0.3')
+    planUpdates({ ...files, 'python/setup.py': '"composio-client==2.0.2"' }, '2.0.3', dependents)
   ).toThrow('disagree');
   expect(() =>
     planUpdates(
       { ...files, 'pnpm-workspace.yaml': files['pnpm-workspace.yaml'].repeat(2) },
-      '2.0.1'
+      '2.0.1',
+      dependents
     )
   ).toThrow('exactly one');
 });
@@ -197,7 +241,8 @@ test('never lowers current or pending versions, and rejects inconsistent Python 
 test('Python-only catchup does not create a TypeScript release', () => {
   const plan = planUpdates(
     { ...files, 'pnpm-workspace.yaml': files['pnpm-workspace.yaml'].replace('2.0.0', '2.0.1') },
-    '2.0.1'
+    '2.0.1',
+    dependents
   );
 
   expect(plan.typescript).toBe(false);
@@ -256,7 +301,7 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
     const commands: string[][] = [];
 
     try {
-      for (const [path, content] of Object.entries(files)) {
+      for (const [path, content] of Object.entries({ ...files, ...manifests })) {
         await run(
           withFs(fs =>
             Effect.andThen(fs.makeDirectory(dirname(join(root, path)), { recursive: true }), () =>
@@ -344,6 +389,9 @@ test('offline preparation runs scoped lock commands and publishes no artifact on
           ],
         ]);
         expect(JSON.parse(await readText(artifactPath)).version).toBe('2.0.1');
+        expect(await readText(join(root, '.changeset/composio-client-update.md'))).toContain(
+          "'@composio/convex': patch\n'@composio/core': patch\n"
+        );
       }
 
       expect(catalogVersion(await readText(join(root, 'pnpm-workspace.yaml')))).toBe('2.0.1');
@@ -441,6 +489,6 @@ test('CLI reports a failed command once without dumping structured causes', () =
 
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString().trim()).toBe(
-    'Usage: bun scripts/update-composio-client.ts prepare|apply'
+    'ERROR\n  Unknown subcommand "invalid-command" for "update-composio-client"'
   );
 });

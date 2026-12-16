@@ -1,5 +1,35 @@
 # @composio/cli
 
+## 0.6.7
+
+### Minor Changes
+
+- Add CLI-owned agent hooks (`composio internal hook session-start|user-prompt-submit`) and opt-in `composio setup hooks` for Claude Code and Codex.
+
+- Preview CLI-managed agent setup with `composio setup --managed --yes` for Claude Code and Codex. Setup verifies the managed skill and registers the CLI hooks without removing an existing marketplace plugin. Use `--managed --uninstall` to remove the CLI-owned hooks and skill link.
+
+- Deliver Composio skills from the decoupled `ComposioHQ/plugins` manifest with deterministic A/B variant bucketing. Confirm selected official bundles against their published release manifest and attach `skill_version` and `skill_variant` for the default managed skill to CLI telemetry events.
+
+  Refresh CLI-managed skills in the background during `composio execute`, `composio proxy`, and `composio run`. Re-running `composio setup --yes` checks for a new manifest skill, and interactive login installs the skill for Codex when it detects a Codex session.
+
+### Patch Changes
+
+- Update @composio/client to 2.6.1 to include the latest API changes.
+
+- Update `uniku` to 0.10.
+
+- Stop sending CLI telemetry to PostHog. The CLI no longer spawns its analytics worker, makes PostHog capture requests, creates or sends an analytics install ID, or links a login to an analytics identity.
+
+- Keep the CLI-managed skill installed as `composio-cli` instead of renaming it to `composio`, avoiding collisions with the developer router skill at `~/.agents/skills/composio`.
+
+- `composio login` now proves that the terminal finishing a browser login is the one that started it, so a leaked login URL or session id no longer yields an API key. The CLI prints a confirmation code next to the login URL; check that the browser approval page shows the same code before you approve.
+
+- Fix the CLI failing to start in a directory whose name is not a valid regular expression, such as `c++`.
+
+- Show a cached upgrade notice on stderr when tools such as coding agents capture `composio version`. Keep stdout parseable, point to `composio version --check` in root help, and show a single update status when running the explicit check.
+
+[Compare with 0.6.6](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.6...%40composio%2Fcli%400.6.7)
+
 ## 0.6.6
 
 ### Patch Changes

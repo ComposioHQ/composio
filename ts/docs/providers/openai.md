@@ -154,7 +154,7 @@ const session = await composio.create('default');
 const tools = await session.tools();
 
 let response = await openai.responses.create({
-  model: 'gpt-5',
+  model: 'gpt-6.2-sol',
   tools,
   input: 'Find information about the Composio SDK repository',
 });
@@ -162,7 +162,7 @@ let response = await openai.responses.create({
 while (response.output.some(item => item.type === 'function_call')) {
   const toolOutputs = await composio.provider.handleResponse(session, response);
   response = await openai.responses.create({
-    model: 'gpt-5',
+    model: 'gpt-6.2-sol',
     tools,
     previous_response_id: response.id,
     input: toolOutputs,

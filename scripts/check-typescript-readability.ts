@@ -1,9 +1,11 @@
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Console, Data, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
+import { Console, Data, Effect, FileSystem, Glob, Option, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import ts from 'typescript6';
 
-import { parseJson, readJson, run } from './sdk-release/runtime';
+import { run } from './lib/command';
+import { parseJson, readJson } from './lib/files';
+import { spawnToFiles } from './lib/platform';
+import { runCommand } from './lib/runtime';
 
 export const configFile = '.oxlintrc.readability.json';
 
@@ -65,20 +67,15 @@ const runTool = (tool: keyof typeof toolManifests, args: ReadonlyArray<string>, 
       const stdoutPath = path.join(directory, 'stdout');
       const stderrPath = path.join(directory, 'stderr');
       // A Bun child can exit before a large piped report has flushed.
-      const exitCode = yield* Effect.tryPromise({
-        try: signal =>
-          Bun.spawn(['bun', executable, ...args], {
-            cwd,
-            signal,
-            stdin: 'ignore',
-            stdout: Bun.file(stdoutPath),
-            stderr: Bun.file(stderrPath),
-          }).exited,
-        catch: error =>
-          new ReadabilityError({
-            message: `${tool} could not start: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-      });
+      const exitCode = yield* spawnToFiles(['bun', executable, ...args], {
+        cwd,
+        stdout: stdoutPath,
+        stderr: stderrPath,
+      }).pipe(
+        Effect.mapError(
+          error => new ReadabilityError({ message: `${tool} could not start: ${error.message}` })
+        )
+      );
       const [stdout, stderr] = yield* Effect.all([
         fs.readFileString(stdoutPath),
         fs.readFileString(stderrPath),
@@ -308,10 +305,8 @@ const scanBase = (base: string, paths: ReadonlyMap<string, string>, cwd: string)
 const findingKey = (finding: Finding) =>
   JSON.stringify([finding.file, finding.ruleId, finding.identity]);
 
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (baseRef: string) {
   const path = yield* Path.Path;
-  const stdio = yield* Stdio.Stdio;
-  const [baseRef = 'HEAD'] = yield* stdio.args;
   const cwd = path.resolve('.');
   const base = (yield* run(
     'git',
@@ -319,9 +314,10 @@ const main = Effect.gen(function* () {
     { cwd }
   )).trim();
   const { ignorePatterns } = yield* readJson(Config, path.join(cwd, configFile));
-  const globs = ignorePatterns.map(pattern => new Bun.Glob(pattern));
+  // `dot` lets wildcards match dot-named folders too, so `**/dist/**` also covers `.x/dist/a.ts`.
+  const globs = ignorePatterns.map(pattern => Glob.make(pattern, { dot: true }));
 
-  const ignored = (file: string) => globs.some(glob => glob.match(file));
+  const ignored = (file: string) => globs.some(glob => Glob.match(glob, file));
 
   const changed = yield* run(
     'git',
@@ -399,12 +395,19 @@ const main = Effect.gen(function* () {
   yield* Console.log(`TypeScript readability passed for ${files.length} changed files.`);
 });
 
-if (import.meta.main) {
-  BunRuntime.runMain(
-    main.pipe(
-      Effect.tapError(error => Console.error(error.message)),
-      Effect.provide(BunServices.layer)
+const command = Command.make(
+  'check-typescript-readability',
+  {
+    baseRef: Argument.String('base-ref').pipe(
+      Argument.withDescription('The revision to compare changed TypeScript files against.'),
+      Argument.withDefault('HEAD')
     ),
-    { disableErrorReporting: true }
-  );
-}
+  },
+  ({ baseRef }) => main(baseRef)
+).pipe(
+  Command.withDescription(
+    'Reject new readability findings in TypeScript files changed since a base.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false, print: 'message' });

@@ -12,11 +12,13 @@
     "mutate": "bun run mutate.ts"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
+    "@anthropic-ai/sdk": "^1.18.0",
     "@copilotkit/aimock": "catalog:",
     "@e2e-tests/cli-fake-backend": "workspace:*",
     "@e2e-tests/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
     "@types/bun": "catalog:",
+    "effect": "catalog:",
     "openai": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"

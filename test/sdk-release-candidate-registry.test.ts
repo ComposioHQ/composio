@@ -9,7 +9,8 @@ import {
 } from '../scripts/sdk-release/candidate-registry';
 import { tarballName } from '../scripts/sdk-release/candidates';
 import { CHANNELS } from '../scripts/sdk-release/channel';
-import { run, withoutReleaseTokens } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
+import { withoutReleaseTokens } from '../scripts/sdk-release/runtime';
 import type { ReleaseBatch } from '../scripts/sdk-release/source';
 import { batch } from './sdk-release-controller-fixture';
 import {
@@ -364,25 +365,20 @@ describe('docs workflows', () => {
   const extraChecks = (channel: keyof typeof CHANNELS): ReadonlyArray<string> =>
     CHANNELS[channel].extraChecks;
 
-  /** Reads the only condition shape these jobs use: a negated head-branch prefix. */
-  const headCondition = (condition: unknown) => {
-    const match = /^\$\{\{ !startsWith\(github\.head_ref, '([^']+)'\) \}\}$/.exec(
-      String(condition)
-    );
-
-    expect(match).not.toBeNull();
-    return (head: string) => !head.startsWith(match?.[1] ?? '');
-  };
-
   test.each([
-    ['docs-typescript-check.yml', 'typescript-check'],
-    ['docs-tests.yml', 'test'],
-  ])('%s skips release PR heads, which pin versions npm does not serve yet', async (file, job) => {
-    const runsOn = headCondition((await workflow(file)).jobs[job].if);
+    ['typescript-check', 'inputs.typescript'],
+    ['test', 'inputs.tests'],
+  ])('the docs %s job runs whenever the CI gate asks for it', async (job, input) => {
+    expect((await workflow('docs.check.yml')).jobs[job].if).toBe(input);
+  });
 
-    expect(runsOn('sdk-release/batch-42589989280')).toBe(false);
-    expect(runsOn('feat/docs-change')).toBe(true);
-    expect(runsOn('sdk-release-notes')).toBe(true);
+  test('the CI gate takes release PR heads, which pin versions npm does not serve yet, out of docs scope', async () => {
+    const run = await readText('.github/workflows/ci.yml');
+
+    // test/ci-scopes.test.ts runs this step; here, only that the exception stays tied to the release app.
+    expect(run).toContain('"$HEAD_REF" == sdk-release/batch-*');
+    expect(run).toContain('"$PR_AUTHOR" == \'sdkrelease[bot]\'');
+    expect(run).toContain('"$HEAD_REPOSITORY" == "$REPOSITORY"');
   });
 
   test('the candidate docs job runs on stable release PRs only, with no credentials', async () => {

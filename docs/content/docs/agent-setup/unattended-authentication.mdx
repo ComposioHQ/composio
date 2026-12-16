@@ -23,7 +23,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 For CLI commands, reuse a saved login or have your secret manager supply an existing user API key as `COMPOSIO_USER_API_KEY`. Run `composio whoami` to check which account the CLI uses.
 
-If you have a saved READY agent identity, running `composio login` in a non-interactive terminal can reuse it.
+If you have a saved READY agent identity, running `composio login` in a non-interactive terminal can reuse it. The CLI doesn't reuse it to replace a saved login whose key Composio rejected.
 
 ## Configure the application API key
 

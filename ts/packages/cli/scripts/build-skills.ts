@@ -1,26 +1,32 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { Console, Effect, FileSystem, Path } from 'effect';
+import { Command, Flag } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import { buildComposioCliSkill, type SkillReleaseChannel } from '../skills-src/composio-cli/index';
 
-const args = process.argv.slice(2);
+const main = Effect.fnUntraced(function* (channel: SkillReleaseChannel, outputDirArg: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const outputDir = path.resolve(outputDirArg);
 
-const readArg = (name: string) => {
-  const index = args.indexOf(name);
+  yield* fs.makeDirectory(outputDir, { recursive: true });
+  const skillDir = buildComposioCliSkill({ channel, outputRoot: outputDir });
 
-  return index >= 0 ? args[index + 1] : undefined;
-};
+  yield* Console.log(`Built composio-cli skill for ${channel} at ${skillDir}`);
+});
 
-const channelArg = readArg('--channel') ?? 'stable';
+const command = Command.make(
+  'build-skills',
+  {
+    channel: Flag.Literals('channel', ['stable', 'beta']).pipe(
+      Flag.withDescription('The release channel the skill is built for.'),
+      Flag.withDefault('stable')
+    ),
+    outputDir: Flag.String('output-dir').pipe(
+      Flag.withDescription('Where to write the skill, relative to the working directory.'),
+      Flag.withDefault('dist/skills')
+    ),
+  },
+  ({ channel, outputDir }) => main(channel, outputDir)
+).pipe(Command.withDescription('Build the composio-cli agent skill.'));
 
-if (channelArg !== 'stable' && channelArg !== 'beta') {
-  throw new Error(`Invalid --channel value "${channelArg}". Expected "stable" or "beta".`);
-}
-
-const outputDirArg = readArg('--output-dir') ?? path.resolve(process.cwd(), 'dist/skills');
-const outputDir = path.resolve(process.cwd(), outputDirArg);
-const channel = channelArg as SkillReleaseChannel;
-
-fs.mkdirSync(outputDir, { recursive: true });
-const skillDir = buildComposioCliSkill({ channel, outputRoot: outputDir });
-
-console.log(`Built composio-cli skill for ${channel} at ${skillDir}`);
+if (import.meta.main) runCommand(command);

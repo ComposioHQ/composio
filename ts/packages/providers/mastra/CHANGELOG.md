@@ -1,5 +1,14 @@
 # @composio/mastra
 
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [f664bb0]
+- Updated dependencies [4937355]
+- Updated dependencies [2091be8]
+  - @composio/core@0.35.0
+
 ## 0.11.0
 
 ### Minor Changes
