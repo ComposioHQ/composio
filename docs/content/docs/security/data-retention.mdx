@@ -42,6 +42,8 @@ When a tool uses or returns a file (an attachment, image, document, export, and 
 
 Presigned URL expiry and file deletion are separate. When the URL expires, the link stops resolving, but that does not delete the underlying object. Files staged for tool execution are automatically deleted from temporary object storage after **24 hours**.
 
+If you [store a project's files in your own S3 bucket](/docs/security/customer-file-storage), Composio stages that project's files there instead. Your bucket's lifecycle rules decide how long they stay, and each link lasts up to 59 minutes. Workbench files stay in Composio's temporary object storage.
+
 Workbench storage has two separate lifecycles:
 
 - Files written to `/mnt/files` are backed by temporary object storage and are automatically deleted after **24 hours**.
@@ -61,7 +63,7 @@ Whether or not ZDR is on, data can pass through the following locations during e
 
 - The **destination provider** that receives the tool call.
 - **Composio's execution infrastructure** while the call runs.
-- **Temporary object storage** for files used or returned by tool calls. See [How long files are available](#how-long-files-are-available).
+- **Temporary object storage** for files used or returned by tool calls, or [your own S3 bucket](/docs/security/customer-file-storage) if the project uses one. See [How long files are available](#how-long-files-are-available).
 - Your configured **trigger destinations**, which receive trigger events in real time.
 - An isolated third-party **code sandbox**, if you use Workbench or remote code execution. Ordinary Python or shell execution does not inherently send code or sandbox files to an LLM provider. Model-provider processing occurs only in the cases described below.
 
