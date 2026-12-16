@@ -298,7 +298,8 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
         :return: VerifyWebhookResult containing version, normalized payload, and raw payload
         :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
         :raises WebhookSignatureVerificationError: If signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed
+        :raises WebhookPayloadError: If the payload cannot be parsed, or is a
+            ``composio.trigger.message`` with missing or mistyped metadata
         """
         return super().parse(
             request=request,

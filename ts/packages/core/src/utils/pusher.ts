@@ -43,7 +43,7 @@ export type TriggerData = {
     connection: {
       id: string;
       integrationId: string;
-      clientUniqueUserId: string;
+      clientUniqueUserId: string | null;
       status: string;
       connectedAccountNanoId: string;
       authConfigNanoId: string;
