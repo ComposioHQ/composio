@@ -262,6 +262,7 @@ export const WebhookTriggerPayloadV3Schema = z.object({
     .object({
       log_id: z.string(),
       trigger_slug: z.string(),
+      toolkit_slug: z.string().optional(),
       trigger_id: z.string(),
       connected_account_id: z.string(),
       auth_config_id: z.string(),
