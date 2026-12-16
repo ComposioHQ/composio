@@ -20,8 +20,10 @@ const scanGroups = (pattern: string): { count: number; named: boolean } => {
   let count = 0;
   let named = false;
   let inClass = false;
+
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index];
+
     if (char === '\\') {
       index++;
     } else if (inClass) {
@@ -37,6 +39,7 @@ const scanGroups = (pattern: string): { count: number; named: boolean } => {
       }
     }
   }
+
   return { count, named };
 };
 
@@ -46,14 +49,19 @@ const scanGroups = (pattern: string): { count: number; named: boolean } => {
  */
 const legacyOctalEscape = (pattern: string, index: number): [string, number] => {
   const first = pattern[index];
+
   if (first === '8' || first === '9') {
     return [first, 1];
   }
+
   const maxDigits = first <= '3' ? 3 : 2;
+
   let digits = first;
+
   while (digits.length < maxDigits && /^[0-7]$/.test(pattern[index + digits.length] ?? '')) {
     digits += pattern[index + digits.length];
   }
+
   return [hexEscape(parseInt(digits, 8)), digits.length];
 };
 
@@ -77,6 +85,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
   let inClass = false;
   let previousAtomWasClassEscape = false;
   let index = 0;
+
   while (index < pattern.length) {
     const char = pattern[index];
 
@@ -93,6 +102,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       } else {
         rewritten += char;
       }
+
       previousAtomWasClassEscape = false;
       index++;
       continue;
@@ -100,9 +110,11 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
 
     if (char !== '\\') {
       const quantifier = char === '{' ? QUANTIFIER.exec(pattern.slice(index)) : null;
+
       if (char === '[') {
         inClass = true;
         const opening = pattern[index + 1] === '^' ? '[^' : '[';
+
         rewritten += opening;
         index += opening.length;
       } else if (quantifier) {
@@ -112,13 +124,16 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         rewritten += char === '{' || char === '}' || char === ']' ? `\\${char}` : char;
         index++;
       }
+
       continue;
     }
 
     const escaped = pattern[index + 1];
+
     if (escaped === undefined) {
       return undefined;
     }
+
     previousAtomWasClassEscape = false;
 
     if (CHARACTER_CLASS_ESCAPES.has(escaped)) {
@@ -137,6 +152,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       index += 2;
     } else if (escaped === 'c') {
       const letter = pattern[index + 2];
+
       if (/^[A-Za-z]$/.test(letter)) {
         rewritten += `\\c${letter}`;
         index += 3;
@@ -152,6 +168,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
     } else if (escaped === 'x' || escaped === 'u') {
       const length = escaped === 'x' ? 2 : 4;
       const digits = pattern.slice(index + 2, index + 2 + length);
+
       if (digits.length === length && Array.from(digits).every(digit => HEX_DIGIT.test(digit))) {
         rewritten += `\\${escaped}${digits}`;
         index += 2 + length;
@@ -161,6 +178,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       }
     } else if (/^[0-9]$/.test(escaped)) {
       const decimal = /^\d+/.exec(pattern.slice(index + 1))![0];
+
       if (escaped === '0' && !/^[0-9]$/.test(pattern[index + 2])) {
         rewritten += '\\0';
         index += 2;
@@ -169,6 +187,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         index += 1 + decimal.length;
       } else {
         const [replacement, consumed] = legacyOctalEscape(pattern, index + 1);
+
         rewritten += replacement;
         index += 1 + consumed;
       }

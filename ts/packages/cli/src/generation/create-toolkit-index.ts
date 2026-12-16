@@ -44,12 +44,9 @@ export function createToolkitIndex(input: CreateToolkitIndexInput): Simplify<Too
     Record.fromEntries,
     Record.mapEntries((value, key) => {
       const stripPrefix = String.slice(key.length + 1);
-
       const { slug } = value.toolkit;
-
       // Look up version override for this toolkit (lowercase key lookup)
       const version = versionMap?.get(String.toLowerCase(slug));
-
       const typeableTools = Match.value(value.typeableTools).pipe(
         Match.when({ withTypes: true }, ({ withTypes, tools }) => {
           return {
@@ -65,7 +62,6 @@ export function createToolkitIndex(input: CreateToolkitIndexInput): Simplify<Too
         }),
         Match.exhaustive
       );
-
       const triggerTypes = value.triggerTypes.map(
         triggerType => [stripPrefix(triggerType.slug), triggerType] as const
       );
@@ -103,6 +99,7 @@ type GroupByToolkitOutput = [
 
 const hasToolkitSlugPrefix = <A extends { readonly slug: string }>(toolkitName: ToolkitName) => {
   const hasPrefix = startsWith(`${toolkitName}_`);
+
   return (value: A): value is A & { readonly slug: ToolkitPrefixedSlug } => hasPrefix(value.slug);
 };
 
@@ -114,9 +111,11 @@ const groupByToolkit =
   }: Omit<CreateToolkitIndexInput, 'toolkits'>): GroupByToolkitOutput => {
     const toolkitName = pipe(toolkit.slug, String.toUpperCase, ToolkitName);
     const hasMatchingSlug = hasToolkitSlugPrefix(toolkitName);
+
     const hasMatchingToolSlug = (
       tool: Tool
     ): tool is Tool & { readonly slug: ToolkitPrefixedSlug } => hasMatchingSlug(tool);
+
     const hasMatchingTriggerSlug = (
       triggerType: TriggerType
     ): triggerType is TriggerTypeWithToolkitPrefix => hasMatchingSlug(triggerType);

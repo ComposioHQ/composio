@@ -74,7 +74,11 @@ export class Issues extends Context.Service<
     readonly removeLabel: (number: number, label: string) => Op;
     readonly hasWorkflowComment: (number: number, marker: string) => Op<boolean>;
     readonly comment: (number: number, body: string) => Op;
-    readonly setState: (number: number, state: 'open' | 'closed', reason?: 'completed' | 'not_planned') => Op;
+    readonly setState: (
+      number: number,
+      state: 'open' | 'closed',
+      reason?: 'completed' | 'not_planned'
+    ) => Op;
     readonly assign: (number: number, assignees: ReadonlyArray<string>) => Op;
   }
 >()('issue-triage/Issues') {
@@ -86,7 +90,10 @@ export class Issues extends Context.Service<
         const repo = `/repos/${yield* Schema.decodeUnknownEffect(Repository)(repository)}`;
         const issue = (number: number) => `${repo}/issues/${number}`;
         const send = (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
-          request(method, path, Schema.Unknown, body).pipe(Effect.asVoid, Effect.provideService(GitHub, github));
+          request(method, path, Schema.Unknown, body).pipe(
+            Effect.asVoid,
+            Effect.provideService(GitHub, github)
+          );
         const read = <S extends Schema.Top>(path: string, schema: S) =>
           requestOptional(path, schema).pipe(Effect.provideService(GitHub, github));
         const list = <S extends Schema.Top>(path: string, item: S) =>
@@ -94,13 +101,23 @@ export class Issues extends Context.Service<
 
         return Issues.of({
           get: number =>
-            request('GET', issue(number), GitHubIssue).pipe(Effect.map(toIssue), Effect.provideService(GitHub, github)),
+            request('GET', issue(number), GitHubIssue).pipe(
+              Effect.map(toIssue),
+              Effect.provideService(GitHub, github)
+            ),
           canWrite: login =>
-            read(`${repo}/collaborators/${encodeURIComponent(login)}/permission`, Schema.Struct({ permission: Schema.String })).pipe(
-              Effect.map(found => Option.exists(found, ({ permission }) => WRITE_PERMISSIONS.has(permission)))
+            read(
+              `${repo}/collaborators/${encodeURIComponent(login)}/permission`,
+              Schema.Struct({ permission: Schema.String })
+            ).pipe(
+              Effect.map(found =>
+                Option.exists(found, ({ permission }) => WRITE_PERMISSIONS.has(permission))
+              )
             ),
           ensureLabel: ({ name, color, description }) => {
-            const exists = read(`${repo}/labels/${encodeURIComponent(name)}`, Schema.Unknown).pipe(Effect.map(Option.isSome));
+            const exists = read(`${repo}/labels/${encodeURIComponent(name)}`, Schema.Unknown).pipe(
+              Effect.map(Option.isSome)
+            );
             // Another issue's run may create the label first; a 422 is success once the label exists.
             const create = send('POST', `${repo}/labels`, { name, color, description }).pipe(
               Effect.catchTag('GitHubApiError', error =>
@@ -114,20 +131,32 @@ export class Issues extends Context.Service<
           addLabels: (number, labels) => send('POST', `${issue(number)}/labels`, { labels }),
           removeLabel: (number, label) =>
             send('DELETE', `${issue(number)}/labels/${encodeURIComponent(label)}`).pipe(
-              Effect.catchTag('GitHubApiError', error => (error.status === 404 ? Effect.void : Effect.fail(error)))
+              Effect.catchTag('GitHubApiError', error =>
+                error.status === 404 ? Effect.void : Effect.fail(error)
+              )
             ),
           hasWorkflowComment: (number, marker) =>
             list(
               `${issue(number)}/comments`,
-              Schema.Struct({ user: Schema.NullOr(Login), body: Schema.optionalKey(Schema.NullOr(Schema.String)) })
+              Schema.Struct({
+                user: Schema.NullOr(Login),
+                body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+              })
             ).pipe(
               Effect.map(comments =>
-                comments.some(comment => comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker))
+                comments.some(
+                  comment =>
+                    comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker)
+                )
               )
             ),
           comment: (number, body) => send('POST', `${issue(number)}/comments`, { body }),
           setState: (number, state, reason) =>
-            send('PATCH', issue(number), reason === undefined ? { state } : { state, state_reason: reason }),
+            send(
+              'PATCH',
+              issue(number),
+              reason === undefined ? { state } : { state, state_reason: reason }
+            ),
           assign: (number, assignees) => send('POST', `${issue(number)}/assignees`, { assignees }),
         });
       })

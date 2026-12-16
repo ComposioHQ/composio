@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer, Option } from 'effect';
 import type { TriggerInstanceUpsertParams } from '@composio/client/resources/trigger-instances';
 import { isUsageFailure } from 'src/commands/errors';
@@ -95,6 +96,7 @@ describe('CLI: composio dev triggers create', () => {
           Effect.gen(function* () {
             const previousLines = (yield* MockConsole.getLines()).length;
             const userContext = yield* ComposioUserContext;
+
             yield* userContext.login('test_api_key', 'org_test', globalUserId);
             const project = yield* projectKeysFromJSON(
               JSON.stringify({
@@ -139,6 +141,7 @@ describe('CLI: composio dev triggers create', () => {
             const logs = (yield* MockConsole.getLines({ stripAnsi: true }))
               .slice(previousLines)
               .filter(line => line.includes('test user id'));
+
             expect(logs).toEqual(
               expectedLog === undefined ? [] : [expect.stringContaining(expectedLog)]
             );
@@ -203,6 +206,7 @@ describe('CLI: composio dev triggers create', () => {
                 }),
             })
           );
+
           yield* cli([
             'dev',
             'triggers',
@@ -269,12 +273,14 @@ describe('CLI: composio dev triggers create', () => {
             Effect.flip
           );
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'dev triggers create',
-            option,
-            message: expect.stringMatching(message),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'dev triggers create',
+              option,
+              message: expect.stringMatching(message),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else. The suite shares one
           // console, so this case's line is the last one.
           assert(isUsageFailure(failure));

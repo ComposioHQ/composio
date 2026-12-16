@@ -20,13 +20,16 @@ const batchResponseSchema = z.union([
 
 export function assertBatch(data: unknown, successes: number, failures: number) {
   const batch = batchResponseSchema.parse(data);
+
   assert.equal(batch.total_count, successes + failures);
   assert.equal(batch.results.length, successes + failures);
   assert.equal(batch.success_count, successes);
   assert.equal(batch.error_count, failures);
   let denied = 0;
+
   for (const result of batch.results) {
     const error = result.error ?? result.response?.error;
+
     if (error) {
       assertDenied(error);
       denied++;
@@ -34,6 +37,7 @@ export function assertBatch(data: unknown, successes: number, failures: number) 
       assert.ok(result.response?.successful, 'Tool did not succeed and has no approval denial');
     }
   }
+
   assert.equal(denied, failures);
 }
 

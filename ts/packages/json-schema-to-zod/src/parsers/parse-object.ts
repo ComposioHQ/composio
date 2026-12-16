@@ -39,6 +39,7 @@ function parseObjectProperties(
   }
 
   const propertyKeys = Object.keys(objectSchema.properties);
+
   if (propertyKeys.length === 0) {
     return undefined;
   }
@@ -47,12 +48,10 @@ function parseObjectProperties(
 
   for (const key of propertyKeys) {
     const propJsonSchema = objectSchema.properties[key];
-
     const propZodSchema = parseSchema(propJsonSchema, {
       ...ctx,
       path: [...ctx.path, 'properties', key],
     });
-
     const required = Array.isArray(objectSchema.required)
       ? objectSchema.required.includes(key)
       : false;
@@ -88,7 +87,6 @@ function parseDynamicKeyObject(
       path: [...ctx.path, 'patternProperties', pattern],
     }),
   }));
-
   const declaredKeys = new Set(Object.keys(normalizedSchema.properties ?? {}));
   const rejectsUnmatched =
     (additionalProperties !== undefined && backend.isNever(additionalProperties)) ||
@@ -97,7 +95,6 @@ function parseDynamicKeyObject(
     additionalProperties !== undefined &&
     !backend.isNever(additionalProperties) &&
     normalizedSchema.additionalProperties !== true;
-
   const base = backend.object(shape ?? {}, { kind: 'loose' });
 
   return backend.rewrite<Record<string, unknown>>(base, (value, issues) => {
@@ -109,6 +106,7 @@ function parseDynamicKeyObject(
 
       for (const { parser } of matching) {
         const parsed = backend.run(parser, value[key]);
+
         if (!parsed.success) {
           issues.custom(`Invalid input: key "${key}" must match its patternProperties schema`, {
             path: [key],
@@ -127,6 +125,7 @@ function parseDynamicKeyObject(
         unrecognizedKeys.push(key);
       } else if (validatesUnmatched) {
         const parsed = backend.run(additionalProperties!, value[key]);
+
         if (!parsed.success) {
           issues.custom(`Invalid input: key "${key}" must match the additionalProperties schema`, {
             path: [key],
@@ -154,11 +153,8 @@ export function parseObject(
   ctx: ParseContext
 ): ZodType {
   const hasPatternProperties = Object.keys(objectSchema.patternProperties ?? {}).length > 0;
-
   const normalizedSchema = objectSchema;
-
   const shape = parseObjectProperties(normalizedSchema, ctx);
-
   const additionalProperties =
     normalizedSchema.additionalProperties !== undefined
       ? parseSchema(normalizedSchema.additionalProperties, {
@@ -166,11 +162,11 @@ export function parseObject(
           path: [...ctx.path, 'additionalProperties'],
         })
       : undefined;
-
   // Track if additionalProperties was explicitly set to true
   const isAdditionalPropertiesTrue = normalizedSchema.additionalProperties === true;
 
   let output: ZodType;
+
   if (hasPatternProperties) {
     output = parseDynamicKeyObject(normalizedSchema, shape, additionalProperties, ctx);
   } else if (shape) {
@@ -208,7 +204,9 @@ export function parseObject(
 
   for (const keyword of COMPOSITIONS) {
     const branches = objectSchema[keyword];
+
     if (branches === undefined) continue;
+
     // A typeless branch that constrains properties applies to this object.
     const objectBranches = branches.map(branch =>
       typeof branch === 'object' &&
@@ -217,6 +215,7 @@ export function parseObject(
         ? { ...branch, type: 'object' as const }
         : branch
     );
+
     output = backend.intersection(
       output,
       compositionParsers[keyword](

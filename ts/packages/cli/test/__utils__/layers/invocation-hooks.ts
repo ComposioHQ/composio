@@ -45,6 +45,7 @@ export class InvocationRecorder extends Context.Service<
 /** Every call the recording doubles received so far, oldest first. */
 export const recordedInvocationCalls = Effect.gen(function* () {
   const recorder = yield* InvocationRecorder;
+
   return yield* recorder.calls;
 });
 
@@ -54,6 +55,7 @@ export const recordedInvocationCalls = Effect.gen(function* () {
  */
 export const resetInvocationCalls = Effect.gen(function* () {
   const recorder = yield* InvocationRecorder;
+
   yield* recorder.reset;
 });
 
@@ -65,7 +67,9 @@ export const resetInvocationCalls = Effect.gen(function* () {
 export const InvocationHooksTest = Layer.unwrap(
   Effect.gen(function* () {
     const calls = yield* Ref.make<ReadonlyArray<RecordedInvocationCall>>([]);
+
     const record = (call: RecordedInvocationCall) => Ref.update(calls, all => [...all, call]);
+
     return Layer.mergeAll(
       Layer.succeed(
         InvocationRecorder,

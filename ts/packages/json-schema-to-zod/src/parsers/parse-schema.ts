@@ -62,6 +62,7 @@ const addAnnotations = (jsonSchema: JsonSchemaObject, zodSchema: ZodType): ZodTy
 
 const selectParser = (schema: JsonSchemaObject, ctx: ParseContext): ZodType => {
   if (typeof schema.$ref === 'string' && !ctx.withoutDefaults) return parseRef(schema, ctx);
+
   // Properties apply only to object inputs. Reuse the object materializer
   // conditionally so typeless compositions preserve defaults without rejecting
   // null, scalar, or array values that their source schema admits.
@@ -69,13 +70,18 @@ const selectParser = (schema: JsonSchemaObject, ctx: ParseContext): ZodType => {
     const objectModel = parseObject({ ...schema, type: 'object' }, ctx);
     const materialized = backend.rewrite<unknown>(backend.any(), (value, issues) => {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+
       const result = backend.run(objectModel, value);
+
       if (result.success) return result.data;
+
       issues.forward(result.failure);
       return value;
     });
+
     return backend.attachGuard(materialized, createWholeSchemaGuard(guardSchemaAt(schema, ctx)));
   }
+
   if (requiresPermissiveMaterialization(schema)) {
     // Widen only this node, and let it guard itself so combinators such as
     // `oneOf` still discriminate between branches that were widened.
@@ -131,11 +137,15 @@ export const parseSchema = (
   }
 
   const seen = ctx.seen.get(jsonSchema);
+
   if (seen) return seen.r !== undefined ? seen.r : backend.lazy(() => seen.r!);
+
   const pending = { r: undefined as ZodType | undefined };
+
   ctx.seen.set(jsonSchema, pending);
 
   let parsedZodSchema = selectParser(jsonSchema, ctx);
+
   if (!blockMeta) {
     parsedZodSchema = addDecorations(jsonSchema, parsedZodSchema, ctx);
 

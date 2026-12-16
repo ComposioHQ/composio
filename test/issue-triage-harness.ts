@@ -14,10 +14,18 @@ export const baseAnswers: JevAnswers = {
   feature_request: 0.05,
   sdk_area: { ts: 0.05, py: 0.05, cli: 0.05, docs: 0.05, none: 0.8 },
 };
-export const answers = (overrides: Partial<JevAnswers>): JevAnswers => ({ ...baseAnswers, ...overrides });
+export const answers = (overrides: Partial<JevAnswers>): JevAnswers => ({
+  ...baseAnswers,
+  ...overrides,
+});
 
-export const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+export const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), { status });
 
 /** Runs an effect with fetch replaced, returning its exit so tests can inspect typed failures. */
 export const runWith = <A, E>(effect: Effect.Effect<A, E>, fetch: Fetch) =>
-  Effect.runPromise(Effect.exit(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch as typeof globalThis.fetch))));
+  Effect.runPromise(
+    Effect.exit(
+      effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch as typeof globalThis.fetch))
+    )
+  );

@@ -14,6 +14,7 @@ describe('Tool Router AI - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -36,6 +37,7 @@ describe('Tool Router AI - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/mcp-client');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     const body = (await response.json()) as {
@@ -54,6 +56,7 @@ describe('Tool Router AI - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/agent');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     const body = (await response.json()) as {

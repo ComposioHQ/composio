@@ -1,30 +1,24 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { afterEach } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { makeSessionInfo } from 'test/__utils__/models/account';
+import { mockApolloIdentityLink } from 'test/__utils__/module-mocks';
 import type { MockAccountRequest, MockRequestScope } from 'test/__utils__/services/test-layer';
 
-const analyticsMocks = vi.hoisted(() => ({
+const analyticsMocks = {
   linkCalls: [] as string[],
-}));
+};
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.sync(() => {
-        analyticsMocks.linkCalls.push(apolloUserId);
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.sync(() => {
+    analyticsMocks.linkCalls.push(apolloUserId);
+  })
+);
 
 // The fixture stores a login with current org `org_test` and test user id `global-default`.
 const FIXTURE_WITH_TEST_USER = 'global-test-user-id';
@@ -40,12 +34,12 @@ const readStoredUserConfig = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const cacheDir = yield* setupCacheDir;
   const raw = yield* fs.readFileString(path.join(cacheDir, constants.USER_CONFIG_FILE_NAME));
+
   return JSON.parse(raw) as Record<string, unknown>;
 });
 
 describe('CLI: composio orgs switch', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     analyticsMocks.linkCalls.length = 0;
   });
 
@@ -53,6 +47,7 @@ describe('CLI: composio orgs switch', () => {
     it.effect('[Then] fails with NotLoggedInError', () =>
       Effect.gen(function* () {
         const error = yield* cli(['orgs', 'switch', '--org-id', 'org_selected']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -82,8 +77,8 @@ describe('CLI: composio orgs switch', () => {
   const testConfigProvider = ConfigProvider.fromEnvRecord({
     COMPOSIO_USER_API_KEY: 'uak_switch_test',
   });
-
   const sessionInfoScopes: MockRequestScope[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -105,7 +100,34 @@ describe('CLI: composio orgs switch', () => {
     );
   });
 
+  layer(
+    TestLive({
+      fixture: FIXTURE_WITH_TEST_USER,
+      baseConfigProvider: ConfigProvider.fromEnvRecord({ COMPOSIO_ORG_ID: 'org_env' }),
+    })
+  )('[Given] COMPOSIO_ORG_ID', it => {
+    it.effect(
+      '[Then] fails with the variable named, prints no data, and keeps the stored org',
+      () =>
+        Effect.gen(function* () {
+          const error = yield* cli(['orgs', 'switch', '--org-id', 'org_selected']).pipe(
+            Effect.flip
+          );
+
+          expect(error).toMatchObject({
+            _tag: 'commands/OrgOverriddenByEnvError',
+            orgId: 'org_env',
+            message:
+              'COMPOSIO_ORG_ID is set to org_env, so commands act in that org whatever org is stored. Unset COMPOSIO_ORG_ID, then run `composio orgs switch` again.',
+          });
+          expect(yield* MockConsole.getLines({ stream: 'stdout' })).toEqual([]);
+          expect(yield* readStoredUserConfig).toMatchObject({ org_id: 'org_test' });
+        })
+    );
+  });
+
   const explicitRequests: MockAccountRequest[] = [];
+
   layer(
     TestLive({
       fixture: FIXTURE_WITH_TEST_USER,
@@ -126,6 +148,7 @@ describe('CLI: composio orgs switch', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([JSON.stringify({ scope: 'global', org_id: 'org_selected' })]);
           expect(stderr).toEqual([
             '-- composio orgs switch --',
@@ -159,6 +182,7 @@ describe('CLI: composio orgs switch', () => {
 
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
         const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
         expect(stdout).toEqual([JSON.stringify({ scope: 'global', org_id: 'org_selected' })]);
         expect(stderr).toContain('Loaded 1 orgs');
         expect(stderr).toContain('Updated current org to "Selected Org".');
@@ -176,6 +200,7 @@ describe('CLI: composio orgs switch', () => {
 
           const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
           const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
           expect(stdout).toEqual([]);
           expect(stderr).toEqual([
             '-- composio orgs switch --',

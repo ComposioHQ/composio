@@ -22,6 +22,7 @@ type ValidatingSchema = { validate: (value: unknown) => Promise<{ success: boole
 // Mock the ai module (per-file scoping keeps this independent of vercel.test.ts).
 vi.mock('ai', async importOriginal => {
   const actual = await importOriginal<typeof import('ai')>();
+
   return {
     tool: vi.fn().mockImplementation(toolConfig => {
       return {

@@ -10,6 +10,7 @@ import { extractSchemaProperties } from 'src/ui/extract-schema-properties';
 export const formatTriggerListenSummary = (event: TriggerListenEvent): string => {
   const userId = event.userId || '-';
   const connectedAccountId = event.metadata.connectedAccount.id || '-';
+
   return [
     `Trigger: ${escapeTerminalText(event.triggerSlug)}`,
     `Toolkit: ${escapeTerminalText(event.toolkitSlug)}`,
@@ -85,7 +86,6 @@ export const formatTriggerTypesTable = (triggerTypes: ReadonlyArray<TriggerType>
     bold('Type'.padEnd(TRIGGER_TYPES_TABLE.type)),
     bold('Description'),
   ].join(' ');
-
   const rows = triggerTypes.map(triggerType => {
     const slug = truncate(triggerType.slug, TRIGGER_TYPES_TABLE.slug).padEnd(
       TRIGGER_TYPES_TABLE.slug
@@ -97,6 +97,7 @@ export const formatTriggerTypesTable = (triggerTypes: ReadonlyArray<TriggerType>
       TRIGGER_TYPES_TABLE.type
     );
     const description = gray(truncate(triggerType.description, 50));
+
     return `${slug} ${name} ${type} ${description}`;
   });
 
@@ -117,6 +118,7 @@ export const formatTriggerTypesJson = (triggerTypes: ReadonlyArray<TriggerType>)
 
 function formatSchemaProperties(schema: Record<string, unknown>): string {
   const entries = extractSchemaProperties(schema);
+
   if (entries.length === 0) {
     return '  (none)';
   }
@@ -129,17 +131,20 @@ function formatSchemaProperties(schema: Record<string, unknown>): string {
   return entries
     .map(e => {
       const lines: string[] = [];
+
       lines.push(`  ${bold(e.name)}`);
       lines.push(
         `    ${'description:'.padEnd(metadataLabelWidth)} ${e.description ? gray(truncate(e.description, 70)) : '-'}`
       );
       lines.push(`    ${'type:'.padEnd(metadataLabelWidth)} ${e.type.padEnd(typeWidth)}`);
       lines.push(`    ${'required:'.padEnd(metadataLabelWidth)} ${e.label.padEnd(labelWidth)}`);
+
       if (e.hasDefault) {
         lines.push(
           `    ${'default:'.padEnd(metadataLabelWidth)} ${gray(truncate(JSON.stringify(e.defaultValue), 40))}`
         );
       }
+
       return lines.join('\n');
     })
     .join('\n\n');
@@ -181,6 +186,7 @@ const toStatus = (item: TriggerInstanceItem): string =>
 
 export const toolkitSlugFromTriggerName = (triggerName: string): string => {
   const prefix = triggerName.split('_')[0];
+
   return prefix ? prefix.toLowerCase() : '-';
 };
 
@@ -193,9 +199,9 @@ export const formatTriggersStatusTable = (items: ReadonlyArray<TriggerInstanceIt
     bold('Connected Account'.padEnd(TRIGGER_STATUS_TABLE.connectedAccountId)),
     bold('Status'),
   ].join(' ');
-
   const rows = items.map(item => {
     const status = toStatus(item);
+
     return [
       truncate(item.id, TRIGGER_STATUS_TABLE.id).padEnd(TRIGGER_STATUS_TABLE.id),
       truncate(item.trigger_name, TRIGGER_STATUS_TABLE.triggerName).padEnd(

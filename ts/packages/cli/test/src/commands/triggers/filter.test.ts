@@ -1,4 +1,5 @@
-import { describe, expect, it } from '@effect/vitest';
+import { test } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { matchesTriggerListenFilters } from 'src/commands/triggers/filter';
 import type { TriggerListenEvent } from 'src/commands/triggers/types';
 
@@ -6,6 +7,7 @@ import type { TriggerListenEvent } from 'src/commands/triggers/types';
 // toolkit is the trigger slug's first `_` segment.
 const eventFor = (triggerSlug: string): TriggerListenEvent => {
   const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() ?? 'UNKNOWN';
+
   return {
     id: 'ti_abc',
     uuid: 'ti_abc',
@@ -44,7 +46,7 @@ describe('matchesTriggerListenFilters', () => {
 
     // `one_drive`, `launch_darkly` and `agent_mail` contain an underscore, so the
     // derived toolkit is `ONE`, not `ONE_DRIVE` (#4947).
-    it.each([
+    test.each([
       ['one_drive', 'ONE_DRIVE_FILE_CREATED_TRIGGER'],
       ['ONE_DRIVE', 'ONE_DRIVE_FILE_CREATED_TRIGGER'],
       ['launch_darkly', 'LAUNCH_DARKLY_FLAG_UPDATED'],

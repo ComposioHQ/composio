@@ -4,7 +4,7 @@ import {
   InternalServerError,
   RateLimitError,
 } from '@composio/client/effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { HttpDecodingError } from 'src/services/composio-errors';
 import {
   extractApiErrorDetails,

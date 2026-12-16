@@ -11,11 +11,19 @@ export type SupportStateLabel = (typeof SUPPORT_STATE_LABELS)[number];
 // Left by the old Plain forwarding; issues carrying them are left alone.
 export const LEGACY_FORWARD_LABELS = ['support: forwarded', 'support: forward failed'] as const;
 
-export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; readonly description: string }>> = {
+export const LABEL_METADATA: Readonly<
+  Record<string, { readonly color: string; readonly description: string }>
+> = {
   [SUPPORT_LABEL]: { color: '0e8a16', description: 'Needs support team follow-up' },
-  [REDIRECT_PENDING]: { color: 'cfd3d7', description: 'Redirect started; apply can finish it on retry' },
+  [REDIRECT_PENDING]: {
+    color: 'cfd3d7',
+    description: 'Redirect started; apply can finish it on retry',
+  },
   [REDIRECTED]: { color: 'cfd3d7', description: 'Redirected to the dashboard Support page' },
-  [NEEDS_HUMAN]: { color: 'fbca04', description: 'Support signal unclear; needs maintainer triage' },
+  [NEEDS_HUMAN]: {
+    color: 'fbca04',
+    description: 'Support signal unclear; needs maintainer triage',
+  },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
   docs: ['Sushmithamallesh'],
@@ -144,8 +152,15 @@ const SUPPORT_BANDS = [
   state: SupportStateLabel;
 }>;
 
-function supportState(answers: JevAnswers, labels: readonly string[], canClose: boolean, thresholds: Thresholds) {
-  const band = SUPPORT_BANDS.find(({ signal, threshold }) => answers[signal] >= thresholds[threshold]);
+function supportState(
+  answers: JevAnswers,
+  labels: readonly string[],
+  canClose: boolean,
+  thresholds: Thresholds
+) {
+  const band = SUPPORT_BANDS.find(
+    ({ signal, threshold }) => answers[signal] >= thresholds[threshold]
+  );
   if (!band && !labels.includes(SUPPORT_LABEL)) return null;
   const state = band?.state ?? (labels.includes(NEEDS_HUMAN) ? NEEDS_HUMAN : REDIRECTED);
   // Only an opened issue or an explicit request may close; anything else waits for a human.
@@ -153,8 +168,12 @@ function supportState(answers: JevAnswers, labels: readonly string[], canClose: 
 }
 
 function pickSdkArea(probabilities: JevAnswers['sdk_area'], threshold: number): SdkArea | null {
-  const best = SDK_AREAS.reduce((left, right) => (probabilities[right] > probabilities[left] ? right : left));
-  return probabilities[best] >= threshold && probabilities[best] >= probabilities.none ? best : null;
+  const best = SDK_AREAS.reduce((left, right) =>
+    probabilities[right] > probabilities[left] ? right : left
+  );
+  return probabilities[best] >= threshold && probabilities[best] >= probabilities.none
+    ? best
+    : null;
 }
 
 /** Bug, area, feature-request, tool-request, and missing-details handling for a classified issue. */
@@ -169,7 +188,11 @@ function issueTriage(
   const isFeatureRequest = answers.feature_request >= thresholds.featureRequest;
   const area = pickSdkArea(answers.sdk_area, thresholds.sdkArea);
   const toolRequest =
-    !isSupport && !isBug && !isFeatureRequest && !area && answers.new_toolkit >= thresholds.newToolkit;
+    !isSupport &&
+    !isBug &&
+    !isFeatureRequest &&
+    !area &&
+    answers.new_toolkit >= thresholds.newToolkit;
   // Like the tool-request note, it posts only when the issue opens or a maintainer asks, so an
   // edit or a rerun of an already-triaged issue never repeats it.
   const missingDetails =
@@ -177,10 +200,15 @@ function issueTriage(
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
     ...(area ? addMissing(labels, area) : []),
-    ...(area && ASSIGNEES[area].length > 0 ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
+    ...(area && ASSIGNEES[area].length > 0
+      ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }]
+      : []),
     ...(toolRequest ? addMissing(labels, 'tool-request') : []),
     ...(toolRequest && canClose
-      ? [{ type: 'comment' as const, body: TOOL_REQUEST_COMMENT }, { type: 'close' as const, reason: 'not_planned' as const }]
+      ? [
+          { type: 'comment' as const, body: TOOL_REQUEST_COMMENT },
+          { type: 'close' as const, reason: 'not_planned' as const },
+        ]
       : []),
     ...(!isBug && isFeatureRequest ? addMissing(labels, 'feature-request') : []),
     ...(missingDetails ? [{ type: 'comment' as const, body: MISSING_DETAILS_COMMENT }] : []),
@@ -193,7 +221,8 @@ function issueTriage(
  */
 function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): TriageAction[] {
   const resumable =
-    labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : labels.includes(REDIRECT_PENDING));
+    labels.includes(REDIRECTED) &&
+    (state === 'closed' ? closedByWorkflow : labels.includes(REDIRECT_PENDING));
   if (!resumable) return [];
   return [
     ...(state === 'closed' ? [{ type: 'reopen' as const }] : []),

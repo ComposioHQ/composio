@@ -1,6 +1,6 @@
 /**
  * Official-suite adapter for the TypeScript converter, for
- * `run-official-suite.mjs --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs`.
+ * `run-official-suite.ts --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs`.
  * It loads the built package, so build it first:
  *
  *   pnpm --filter @composio/json-schema-to-zod build

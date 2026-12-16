@@ -1,5 +1,6 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { cli, liveEnvConfigProvider, TestLive } from 'test/__utils__';
@@ -43,8 +44,8 @@ describe('CLI: composio generate py', () => {
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
-
             const args = ['generate', 'py'];
+
             yield* cli(args);
 
             const outputDir = path.join(
@@ -55,7 +56,6 @@ describe('CLI: composio generate py', () => {
               'site-packages',
               'composio'
             );
-
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
             const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
 
@@ -111,10 +111,9 @@ describe('CLI: composio generate py', () => {
           const process = yield* NodeProcess;
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
-
           const outputDir = path.join(cwd, '.generated', 'composio-py');
-
           const args = ['generate', 'py', '--output-dir', outputDir];
+
           yield* cli(args);
 
           const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
@@ -287,8 +286,8 @@ describe('CLI: composio generate py', () => {
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
           const outputDir = path.join(cwd, '.generated', 'composio-py-filtered');
-
           const args = ['generate', 'py', '--toolkits', 'gmail', '--output-dir', outputDir];
+
           yield* cli(args);
 
           // Check generated files - only gmail.py should exist (no slack.py)
@@ -300,6 +299,7 @@ describe('CLI: composio generate py', () => {
 
           // Verify gmail.py contains GMAIL class
           const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
+
           expect(gmailSourceCode).toContain('GMAIL');
         })
       );
@@ -311,7 +311,6 @@ describe('CLI: composio generate py', () => {
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
           const outputDir = path.join(cwd, '.generated', 'composio-py-multi');
-
           const args = [
             'generate',
             'py',
@@ -322,6 +321,7 @@ describe('CLI: composio generate py', () => {
             '--output-dir',
             outputDir,
           ];
+
           yield* cli(args);
 
           // Check generated files - both gmail.py and slack.py should exist
@@ -334,6 +334,7 @@ describe('CLI: composio generate py', () => {
           // Verify both files contain their respective classes
           const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
           const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
+
           expect(gmailSourceCode).toContain('GMAIL');
           expect(slackSourceCode).toContain('SLACK');
         })
@@ -345,14 +346,15 @@ describe('CLI: composio generate py', () => {
           const process = yield* NodeProcess;
           const cwd = process.cwd;
           const outputDir = path.join(cwd, '.generated', 'composio-py-invalid');
-
           const args = ['generate', 'py', '--toolkits', 'nonexistent', '--output-dir', outputDir];
           const failure = yield* cli(args).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            message: expect.stringContaining('Invalid toolkit(s): nonexistent'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              message: expect.stringContaining('Invalid toolkit(s): nonexistent'),
+            })
+          );
         })
       );
 
@@ -363,8 +365,8 @@ describe('CLI: composio generate py', () => {
           const cwd = process.cwd;
           const fs = yield* FileSystem.FileSystem;
           const outputDir = path.join(cwd, '.generated', 'composio-py-uppercase');
-
           const args = ['generate', 'py', '--toolkits', 'GMAIL', '--output-dir', outputDir];
+
           yield* cli(args);
 
           // Check generated files - only gmail.py should exist
@@ -382,26 +384,25 @@ describe('CLI: composio generate py', () => {
         '[Given] COMPOSIO_TOOLKIT_VERSION_GMAIL env var [Then] it adds version comment to generated file',
         () =>
           Effect.gen(function* () {
-            const { vi } = yield* Effect.promise(() => import('vitest'));
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
 
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
             const outputDir = path.join(cwd, '.generated', 'composio-py-version');
-
             const args = ['generate', 'py', '--output-dir', outputDir];
+
             yield* cli(args);
 
             // Check that gmail.py contains the version comment
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
+
             expect(gmailSourceCode).toContain('# @toolkit-version: 20250901_00');
 
             // Check that slack.py does NOT contain a version comment
             const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
-            expect(slackSourceCode).not.toContain('@toolkit-version');
 
-            vi.unstubAllEnvs();
+            expect(slackSourceCode).not.toContain('@toolkit-version');
           })
       );
 
@@ -409,25 +410,24 @@ describe('CLI: composio generate py', () => {
         '[Given] multiple COMPOSIO_TOOLKIT_VERSION_* env vars [Then] it adds version comments to both generated files',
         () =>
           Effect.gen(function* () {
-            const { vi } = yield* Effect.promise(() => import('vitest'));
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
 
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
             const outputDir = path.join(cwd, '.generated', 'composio-py-multi-version');
-
             const args = ['generate', 'py', '--output-dir', outputDir];
+
             yield* cli(args);
 
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
+
             expect(gmailSourceCode).toContain('# @toolkit-version: 20250901_00');
 
             const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
-            expect(slackSourceCode).toContain('# @toolkit-version: 20250815_00');
 
-            vi.unstubAllEnvs();
+            expect(slackSourceCode).toContain('# @toolkit-version: 20250815_00');
           })
       );
 
@@ -435,21 +435,19 @@ describe('CLI: composio generate py', () => {
         '[Given] COMPOSIO_TOOLKIT_VERSION_GMAIL=latest [Then] it treats same as no override (no version comment)',
         () =>
           Effect.gen(function* () {
-            const { vi } = yield* Effect.promise(() => import('vitest'));
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', 'latest');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', 'latest');
 
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
             const outputDir = path.join(cwd, '.generated', 'composio-py-latest');
-
             const args = ['generate', 'py', '--output-dir', outputDir];
+
             yield* cli(args);
 
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
-            expect(gmailSourceCode).not.toContain('@toolkit-version');
 
-            vi.unstubAllEnvs();
+            expect(gmailSourceCode).not.toContain('@toolkit-version');
           })
       );
 
@@ -457,28 +455,27 @@ describe('CLI: composio generate py', () => {
         '[Given] --toolkits gmail and COMPOSIO_TOOLKIT_VERSION_SLACK env var [Then] it ignores env var for non-requested toolkit',
         () =>
           Effect.gen(function* () {
-            const { vi } = yield* Effect.promise(() => import('vitest'));
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
 
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
             const outputDir = path.join(cwd, '.generated', 'composio-py-filtered-env');
-
             const args = ['generate', 'py', '--toolkits', 'gmail', '--output-dir', outputDir];
+
             yield* cli(args);
 
             // Only gmail.py should exist
             const files = yield* fs.readDirectory(outputDir);
             const fileNames = files.map(file => path.basename(file));
+
             expect(fileNames).toContain('gmail.py');
             expect(fileNames).not.toContain('slack.py');
 
             // gmail.py should NOT have version comment
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
-            expect(gmailSourceCode).not.toContain('@toolkit-version');
 
-            vi.unstubAllEnvs();
+            expect(gmailSourceCode).not.toContain('@toolkit-version');
           })
       );
 
@@ -486,21 +483,19 @@ describe('CLI: composio generate py', () => {
         '[Given] --toolkits gmail and COMPOSIO_TOOLKIT_VERSION_GMAIL env var [Then] it applies version override to filtered toolkit',
         () =>
           Effect.gen(function* () {
-            const { vi } = yield* Effect.promise(() => import('vitest'));
-            vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+            stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
 
             const process = yield* NodeProcess;
             const cwd = process.cwd;
             const fs = yield* FileSystem.FileSystem;
             const outputDir = path.join(cwd, '.generated', 'composio-py-filtered-version');
-
             const args = ['generate', 'py', '--toolkits', 'gmail', '--output-dir', outputDir];
+
             yield* cli(args);
 
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
-            expect(gmailSourceCode).toContain('# @toolkit-version: 20250901_00');
 
-            vi.unstubAllEnvs();
+            expect(gmailSourceCode).toContain('# @toolkit-version: 20250901_00');
           })
       );
     });

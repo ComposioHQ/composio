@@ -39,6 +39,7 @@ import { Sessions } from './models/Sessions';
 import { CONFIG_DEFAULTS } from './utils/config-defaults';
 import { expandHomeAndResolve, expandHomeAndResolveMany } from './utils/fileDirs';
 import { createToolkitDeprecationFetch } from './utils/toolkitDeprecation';
+
 export type ComposioConfig<
   TProvider extends BaseComposioProvider<unknown, unknown, unknown> = OpenAIProvider,
 > = {
@@ -290,7 +291,9 @@ export type ComposioConfig<
  */
 const toClientLogLevel = (level: LogLevel): ClientLogLevel => {
   if (level === 'silent') return 'off';
+
   if (level === 'info') return 'warn';
+
   return level;
 };
 
@@ -502,7 +505,6 @@ export class Composio<
         orgApiKey: config?.orgApiKey,
       }
     );
-
     // The SDK owns the credential: it resolves the keys (with their
     // environment fallbacks) and folds a credential default header into them,
     // so the API client receives one `auth` and never a credential header.
@@ -627,6 +629,7 @@ export class Composio<
         host: this.config.host,
       });
     }
+
     // instrument the composio instance
     telemetry.instrument(this, 'Composio');
     // instrument the provider since we are not using the provider class directly
@@ -649,6 +652,7 @@ export class Composio<
     if (!this.client) {
       throw new Error('Composio client is not initialized. Please initialize it first.');
     }
+
     return this.client;
   }
 

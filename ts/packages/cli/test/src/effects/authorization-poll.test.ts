@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, Exit, Fiber } from 'effect';
 import { TestClock } from 'effect/testing';
 import {
@@ -23,6 +23,7 @@ const checksOfAPendingAuthorization = (schedule: ReturnType<typeof authorization
       Effect.forever(Effect.andThen(Effect.yieldNow, () => TestClock.adjust('100 millis')))
     );
     const exit = yield* Fiber.join(fiber);
+
     yield* Fiber.interrupt(pump);
     return { exit, checkedAt };
   });

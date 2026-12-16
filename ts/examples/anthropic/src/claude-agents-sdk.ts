@@ -36,6 +36,7 @@ async function main() {
    * The tools are already wrapped by composio.tools.get() into Claude Agent SDK format
    */
   const tools = await composio.tools.get('default', 'GMAIL_FETCH_EMAILS');
+
   console.log(`✅ Fetched ${tools.length} tool(s)`);
 
   /**
@@ -48,6 +49,7 @@ async function main() {
     version: '1.0.0',
     tools,
   });
+
   console.log('✅ MCP server created');
 
   /**
@@ -60,7 +62,8 @@ async function main() {
   let finalResponse = '';
 
   for await (const message of query({
-    prompt: 'Fetch my latest email from Gmail and provide a brief summary of it, including the sender, subject, and a one-sentence summary of the content.',
+    prompt:
+      'Fetch my latest email from Gmail and provide a brief summary of it, including the sender, subject, and a one-sentence summary of the content.',
     options: {
       mcpServers: { composio: mcpServer },
       // Allow the agent to use MCP tools without manual permission prompts
@@ -81,6 +84,7 @@ async function main() {
           .filter((block: { type: string }) => block.type === 'text')
           .map((block: { type: string; text?: string }) => block.text)
           .join('\n');
+
         if (textContent) {
           finalResponse = textContent;
         }
@@ -95,7 +99,6 @@ async function main() {
   console.log('✅ Agent completed');
   console.log('\n📋 Final Response:');
   console.log(finalResponse || 'No response generated');
-
 }
 
 await main();

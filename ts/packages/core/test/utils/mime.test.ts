@@ -80,6 +80,7 @@ describe('MIME_TYPES_BY_EXTENSION', () => {
     const fromMimePackage = Object.fromEntries(
       Object.keys(known).map(extension => [extension, mime.getType(`file.${extension}`)])
     );
+
     expect(fromMimePackage).toEqual(known);
   });
 
@@ -87,6 +88,7 @@ describe('MIME_TYPES_BY_EXTENSION', () => {
     const fromMimePackage = EXTENSIONS_UNKNOWN_TO_MIME.map(extension =>
       mime.getType(`file.${extension}`)
     );
+
     expect(fromMimePackage).toEqual(EXTENSIONS_UNKNOWN_TO_MIME.map(() => null));
   });
 });

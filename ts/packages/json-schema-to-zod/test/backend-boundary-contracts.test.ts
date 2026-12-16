@@ -14,8 +14,11 @@ describe('backend boundary contracts', () => {
     });
     const object = backend.object({ argument: value }, { kind: 'strict' });
     const result = backend.run(object, { argument: 'value' });
+
     expect(result.success).toBe(false);
+
     if (result.success) throw new Error('Expected custom argument failure');
+
     expect(result.failure.issues).toMatchObject([
       { code: 'custom', path: ['argument', 'detail'], params: { rule: 'custom' } },
       { code: 'custom', path: ['argument'], message: 'General argument constraint' },
@@ -26,6 +29,7 @@ describe('backend boundary contracts', () => {
     const union = backend.superRefine(backend.any(), (input, issues) => {
       const first = backend.run(backend.string(), input);
       const second = backend.run(backend.number(), input);
+
       if (!first.success && !second.success)
         issues.invalidUnion('Expected a string or number', [first.failure, second.failure], {
           path: ['choice'],
@@ -33,8 +37,11 @@ describe('backend boundary contracts', () => {
     });
     const object = backend.object({ value: union }, { kind: 'strict' });
     const result = backend.run(object, { value: false });
+
     expect(result.success).toBe(false);
+
     if (result.success) throw new Error('Expected invalid union');
+
     expect(result.failure.issues).toMatchObject([
       {
         code: 'invalid_union',
@@ -47,6 +54,7 @@ describe('backend boundary contracts', () => {
 
   it('keeps nullable values and freezes readonly object outputs', () => {
     const nullable = backend.nullable(backend.string());
+
     expect(backend.run(nullable, null)).toEqual({ success: true, data: null });
     expect(backend.run(nullable, 'value')).toEqual({ success: true, data: 'value' });
     expect(backend.run(nullable, 1).success).toBe(false);
@@ -54,14 +62,18 @@ describe('backend boundary contracts', () => {
       backend.object({ value: backend.string() }, { kind: 'strict' })
     );
     const result = backend.run(readonly, { value: 'value' });
+
     expect(result).toEqual({ success: true, data: { value: 'value' } });
+
     if (!result.success) throw new Error('Expected readonly object');
+
     expect(Object.isFrozen(result.data)).toBe(true);
   });
 
   it('reports conflicting intersection outputs as a failed parse', () => {
     const left = backend.rewrite(backend.string(), () => ({ result: 1 }));
     const right = backend.rewrite(backend.string(), () => ({ result: 2 }));
+
     expect(backend.run(backend.intersection(left, right), 'input').success).toBe(false);
   });
 });
@@ -69,6 +81,7 @@ describe('backend boundary contracts', () => {
 describe('native boolean declarations', () => {
   it.each([true, false])('exports the retained boolean source %s', source => {
     const model = jsonSchemaToZod(source);
+
     expect(z4.toJSONSchema(model)).toEqual({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       ...(source ? {} : { not: {} }),

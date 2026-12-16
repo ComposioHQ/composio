@@ -1,6 +1,6 @@
 ---
 title: CLI configuration and execution behavior
-description: Backend routing, execution errors, timeouts, and telemetry in the Composio CLI.
+description: Backend routing, organization selection, execution errors, timeouts, and telemetry in the Composio CLI.
 ---
 
 This reference describes routing and execution behavior for the [CLI workflows](/docs/cli/workflows).
@@ -9,9 +9,17 @@ This reference describes routing and execution behavior for the [CLI workflows](
 
 The CLI uses the backend recorded by `composio login`. `COMPOSIO_BASE_URL` and `COMPOSIO_ENVIRONMENT` override that backend. If an override sends your stored key to a different backend, the CLI warns on stderr. If your key is rejected, follow the printed command to log in again.
 
+Before `composio login` reports that you're already logged in, it checks that Composio still accepts your saved key. If Composio rejects the key, for example because it was revoked, the CLI warns and starts a new login. If the rejected key comes from `COMPOSIO_USER_API_KEY`, `composio login` exits with an error instead. Replace the variable's value, then run the command again.
+
 `composio execute` sends single executions, `--parallel` executions, and meta tool calls through the Dashboard recorded with your login. For the default deployment, allow outbound requests to both `dashboard.composio.dev` and `backend.composio.dev`. Other commands, including `composio dev playground-execute`, use the backend API.
 
 For a custom deployment, setting `COMPOSIO_BASE_URL` without `COMPOSIO_WEB_URL` keeps executions on that backend. Set both variables to route executions through your deployment's Dashboard. `COMPOSIO_WEB_URL` must use HTTPS and contain no credentials, query string, or fragment. HTTP is accepted only for `localhost`. An invalid URL causes `composio execute` to fail before sending a request.
+
+## Organization selection
+
+The CLI acts in the organization that `composio login` or `composio orgs switch` stored. To choose the organization from the environment instead, set `COMPOSIO_ORG_ID`. With `COMPOSIO_USER_API_KEY`, it configures the CLI without a stored login, for example in a container. The variable overrides the stored organization for every command, and the CLI never writes it to disk.
+
+While `COMPOSIO_ORG_ID` is set, `composio orgs switch` exits `1` and changes nothing. Unset the variable to switch organizations. If `composio login` stores a different organization than the variable names, the CLI warns on stderr. `composio whoami` reports where the current organization comes from in `current_org_source`: `env`, `stored`, or `null` when no organization is selected.
 
 ## Execution failures and exit codes
 
@@ -25,7 +33,7 @@ Interrupted commands exit `130` for `SIGINT`, `143` for `SIGTERM`, and `129` for
 
 Missing required IDs or names for `composio dev auth-configs info`, `composio tools info`, and `composio dev triggers create` or `enable` cause exit `1`. The `--custom-credentials` option for auth config creation and `--trigger-config` option for trigger creation must contain JSON objects. Invalid input prints a message on stderr, leaves stdout empty, and sends no request.
 
-When a toolkit has several connected accounts, pass `--account <id|alias>` or assign one account the `default` alias. If `--account` matches no connected account, `composio execute` and `composio proxy` print a usage error on stderr and exit `1`. If `composio orgs switch` has no usable stored API key, it exits `1` and asks you to run `composio login`.
+When a toolkit has several connected accounts, pass `--account <id|alias>` or assign one account the `default` alias. To run `composio execute` on the Composio [Instant account](/docs/instant-tools) for the toolkit, pass `--account instant_account`; the call fails rather than falling back to your own account. If `--account` matches no connected account, `composio execute` and `composio proxy` print a usage error on stderr and exit `1`. If `composio orgs switch` has no usable stored API key, it exits `1` and asks you to run `composio login`.
 
 ## Execution telemetry
 

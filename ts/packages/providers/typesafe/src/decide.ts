@@ -92,6 +92,7 @@ export function assertSettings({ thresholds, contextScope }: DecideSettings): vo
   if (!ThresholdsSchema.safeParse(thresholds ?? {}).success) {
     throw new TypesafeInvalidOptionsError('Every threshold must be a number from 0 to 1.');
   }
+
   if (!ContextScopeSchema.safeParse(contextScope).success) {
     throw new TypesafeInvalidOptionsError("`contextScope` must be 'arguments' or 'all'.");
   }
@@ -115,24 +116,36 @@ const notJson = (): TypesafeInvalidOptionsError =>
  */
 export function stable(value: Record<string, unknown>): TypesafeJsonObject;
 export function stable(value: unknown, ancestors?: ReadonlySet<object>): TypesafeJsonValue;
+
 export function stable(
   value: unknown,
   ancestors: ReadonlySet<object> = new Set()
 ): TypesafeJsonValue {
   if (value === null) return null;
+
   if (value === undefined) throw notJson();
+
   if (typeof value === 'string' || typeof value === 'boolean') return value;
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw notJson();
+
     return value;
   }
+
   if (typeof value !== 'object') throw notJson();
+
   // A value that contains itself has no JSON form.
   if (ancestors.has(value)) throw notJson();
+
   const path = new Set(ancestors).add(value);
+
   if (Array.isArray(value)) return Array.from(value, entry => stable(entry, path));
+
   const prototype: unknown = Object.getPrototypeOf(value);
+
   if (prototype !== Object.prototype && prototype !== null) throw notJson();
+
   // `fromEntries` defines own properties, so a `__proto__` key stays data.
   return Object.fromEntries(
     Object.entries(value)
@@ -152,16 +165,20 @@ interface NormalizedState {
 
 export function normalizeState(state: TypesafeState): NormalizedState {
   const parsed = StateSchema.safeParse(state);
+
   if (!parsed.success) {
     throw new TypesafeInvalidOptionsError(
       'State must be a string or an object with a string `request` and an optional `context`. Other top-level keys are not sent, so they are rejected.'
     );
   }
+
   if (typeof parsed.data === 'string') {
     return { request: parsed.data, requestOnly: parsed.data, full: parsed.data, hasContext: false };
   }
+
   const { request, context } = parsed.data;
   const hasContext = context !== undefined && context !== null;
+
   return {
     request,
     requestOnly: { request },
@@ -198,15 +215,19 @@ export function createAsk(
 ): Ask {
   return async (state, questions) => {
     if (requestOptions.signal?.aborted) throw new TypesafeApiError('aborted');
+
     const client = await getClient();
+
     let data: unknown;
     let requestId: string | undefined;
+
     try {
       const options: TypesafeRequestOptions = {
         ...(requestOptions.signal === undefined ? {} : { signal: requestOptions.signal }),
         ...(requestOptions.timeout === undefined ? {} : { timeout: requestOptions.timeout }),
       };
       const pending = client.systemOne({ state, questions, model }, options);
+
       if (typeof pending.withResponse === 'function') {
         ({ data, requestId } = await pending.withResponse());
       } else {
@@ -216,6 +237,7 @@ export function createAsk(
       onRequest?.(undefined);
       throw toProviderError(error);
     }
+
     onRequest?.(requestId);
     return { ...validateAnswers(data, questions, requestId), requestId };
   };
@@ -234,15 +256,20 @@ function argumentQuestions(
 ): Record<string, TypesafeQuestion> {
   const questions: Record<string, TypesafeQuestion> = {};
   const prefix = toolPrefix(toolIndex);
+
   for (const argument of tool.arguments) {
     if (prefilled.has(argument.name)) continue;
+
     if (argument.kind === 'choice') {
       questions[prefix + argument.questionId] = argument.question;
       continue;
     }
+
     questions[prefix + argument.mentionedId] = argument.mentioned;
+
     for (const member of argument.members) questions[prefix + member.questionId] = member.question;
   }
+
   return questions;
 }
 
@@ -255,15 +282,21 @@ function readArgument(
 ): ArgumentOutcome {
   if (argument.kind === 'choice') {
     const answer = answers.choices.get(prefix + argument.questionId);
+
     if (answer === undefined || answer.choice === argument.notStatedKey)
       return { kind: 'not_stated' };
+
     const values = optionValues(argument.options);
+
     if (!values.has(answer.choice)) return { kind: 'not_stated' };
+
     return { kind: 'stated', value: values.get(answer.choice), score: answer.confidence };
   }
 
   const mentioned = answers.nouls.get(prefix + argument.mentionedId)?.noul ?? 0;
+
   if (mentioned < 0.5) return { kind: 'not_stated' };
+
   const members = argument.members.map((member, index) => ({
     index,
     value: member.value,
@@ -274,12 +307,15 @@ function readArgument(
     .sort((left, right) => right.probability - left.probability || left.index - right.index)
     .slice(0, argument.maxItems ?? members.length)
     .sort((left, right) => left.index - right.index);
+
   // An undersized selection is not what the request stated, so nothing is bound.
   if (selected.length < (argument.minItems ?? 0)) return { kind: 'not_stated' };
+
   const score = Math.min(
     mentioned,
     ...members.map(member => Math.max(member.probability, 1 - member.probability))
   );
+
   return { kind: 'stated', value: selected.map(member => member.value), score };
 }
 
@@ -291,7 +327,9 @@ function resolveThresholds(
   // An explicit `undefined` reads as an omitted key, so it never erases the layer below.
   const pick = (name: keyof TypesafeThresholds): number =>
     call.thresholds?.[name] ?? provider.thresholds?.[name] ?? DEFAULT_THRESHOLDS[name];
+
   const routing = pick('routing');
+
   return {
     // No threshold lowers a destructive tool's routing floor.
     routing:
@@ -316,6 +354,7 @@ export async function decide(
     strategy: 'none',
     requestCount: 0,
   };
+
   const abstain = (
     reason: TypesafeAbstainDecision['reason'],
     candidates: TypesafeAbstainDecision['candidates'] = [],
@@ -323,19 +362,23 @@ export async function decide(
   ): TypesafeAbstainDecision => ({ kind: 'abstain', reason, candidates, confidence, meta });
 
   const { tools } = toolSet;
+
   if (tools.length === 0) return abstain('no_tools');
+
   if (normalized.request.trim().length === 0) return abstain('empty_state');
+
   if (tools.length > MAX_TOOLS) throw new TypesafeLimitError('tools');
 
   const ask = askWith(requestId => {
     meta.requestCount += 1;
+
     if (requestId !== undefined) meta.requestIds.push(requestId);
   });
-
   const routing = routingQuestion(tools);
   const routeQuestions: Record<string, TypesafeQuestion> = {
     [ROUTING_QUESTION_ID]: routing.question,
   };
+
   GATE_QUESTIONS.forEach((question, index) => {
     routeQuestions[gateId(index)] = question;
   });
@@ -345,6 +388,7 @@ export async function decide(
   // structural: Jev is not an LLM, so telling it to ignore `context` is not a control.
   const splitContext = normalized.hasContext && contextScope === 'arguments';
   const routeState = splitContext ? normalized.requestOnly : normalized.full;
+
   if (estimateTokens(routeState, routeQuestions) > REQUEST_BUDGET_TOKENS) {
     throw new TypesafeLimitError('request_budget');
   }
@@ -361,9 +405,11 @@ export async function decide(
 
   if (!splitContext) {
     const fanOut = { ...routeQuestions };
+
     tools.forEach((tool, index) =>
       Object.assign(fanOut, argumentQuestions(tool, index, prefilledNames))
     );
+
     if (estimateTokens(normalized.full, fanOut) <= REQUEST_BUDGET_TOKENS) {
       try {
         answers = await ask(normalized.full, fanOut);
@@ -375,14 +421,18 @@ export async function decide(
       }
     }
   }
+
   if (answers === undefined) {
     meta.strategy = 'route_then_arguments';
     answers = await ask(routeState, routeQuestions);
   }
+
   meta.model = answers.model;
 
   const route = answers.choices.get(ROUTING_QUESTION_ID);
+
   if (route === undefined) throw new TypesafeMalformedResponseError('missing_answer');
+
   const candidates = tools
     .map((tool, index) => ({
       tool: tool.slug,
@@ -393,27 +443,30 @@ export async function decide(
     .map(({ tool, probability }) => ({ tool, probability }));
   const topConfidence =
     route.choice === NONE_KEY ? (candidates[0]?.probability ?? 0) : route.confidence;
-
   const gateScores = GATE_QUESTIONS.map((_, index) => answers.nouls.get(gateId(index))?.noul ?? 0);
   // The gate contributes its probability directly, so a confident "no action" abstains.
   const gate = gateScores.reduce((sum, score) => sum + score, 0) / gateScores.length;
-
   const toolIndex = routing.keys.indexOf(route.choice);
   const tool = toolIndex === -1 ? undefined : tools[toolIndex];
   const thresholds = resolveThresholds(tool, settings, options);
 
   if (gate < thresholds.gate) return abstain('no_action_requested', candidates, topConfidence);
+
   if (tool === undefined) return abstain('none_fit', candidates, topConfidence);
+
   if (route.confidence < thresholds.routing)
     return abstain('low_confidence', candidates, topConfidence);
 
   if (tool.version !== undefined) meta.toolVersion = tool.version;
+
   if (argumentAnswers === undefined) {
     const questions = argumentQuestions(tool, toolIndex, prefilledNames);
+
     if (Object.keys(questions).length > 0) {
       if (estimateTokens(normalized.full, questions) > REQUEST_BUDGET_TOKENS) {
         throw new TypesafeLimitError('request_budget');
       }
+
       argumentAnswers = await ask(normalized.full, questions);
     }
   }
@@ -430,9 +483,13 @@ export async function decide(
 
   for (const argument of tool.arguments) {
     if (prefilledNames.has(argument.name) || argumentAnswers === undefined) continue;
+
     const outcome = readArgument(argument, prefix, argumentAnswers);
+
     if (outcome.kind === 'not_stated') continue;
+
     const confident = outcome.score >= thresholds.argument;
+
     judgements.push({
       kind: 'argument',
       path: [argument.name],
@@ -440,6 +497,7 @@ export async function decide(
       // A judgement counts toward the call confidence only when the call depends on it.
       required: argument.required && confident,
     });
+
     if (confident) {
       bound[argument.name] = outcome.value;
       stated.add(argument.name);
@@ -451,7 +509,9 @@ export async function decide(
   }
 
   const callArguments = { ...bound };
+
   for (const name of prefilledNames) callArguments[name] = prefilled[name];
+
   const missing = tool.required
     .filter(name => !stated.has(name) && !prefilledNames.has(name))
     .map(name => [name]);
@@ -468,6 +528,7 @@ export async function decide(
     requiresConfirmation: tool.risk === 'destructive',
     meta,
   };
+
   return missing.length === 0
     ? { kind: 'call', ...shared }
     : { kind: 'partial', ...shared, missing, suggestions };

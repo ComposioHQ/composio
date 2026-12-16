@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from '@effect/vitest';
+import { afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import { Option } from 'effect';
 import {
   makeChunkedEventAssembler,
@@ -16,36 +17,41 @@ describe('resolvePusherConstructor', () => {
   class FakePusher {}
 
   it('resolves the constructor from `module.default` (Node interop, running from source)', () => {
-    expect(resolvePusherConstructor({ default: FakePusher })).toEqual(Option.some(FakePusher));
+    expect<unknown>(resolvePusherConstructor({ default: FakePusher })).toEqual(
+      Option.some(FakePusher)
+    );
   });
 
   it('resolves the constructor from `module.default.default` (defensive double-wrapped interop)', () => {
-    expect(resolvePusherConstructor({ default: { default: FakePusher } })).toEqual(
+    expect<unknown>(resolvePusherConstructor({ default: { default: FakePusher } })).toEqual(
       Option.some(FakePusher)
     );
   });
 
   it('prefers the nested constructor when both interop levels are callable', () => {
     const outer = Object.assign(function outer() {}, { default: FakePusher });
-    expect(resolvePusherConstructor({ default: outer })).toEqual(Option.some(FakePusher));
+
+    expect<unknown>(resolvePusherConstructor({ default: outer })).toEqual(Option.some(FakePusher));
   });
 
   it('falls back to the module object itself when it is the constructor', () => {
-    expect(resolvePusherConstructor(FakePusher)).toEqual(Option.some(FakePusher));
+    expect<unknown>(resolvePusherConstructor(FakePusher)).toEqual(Option.some(FakePusher));
   });
 
   it('resolves a named `Pusher` export on the default namespace (pusher-js 8.5.0 shape, issue #3918)', () => {
-    expect(
+    expect<unknown>(
       resolvePusherConstructor({ default: { Pusher: FakePusher }, Pusher: FakePusher })
     ).toEqual(Option.some(FakePusher));
   });
 
   it('resolves a named `Pusher` export on the module itself', () => {
-    expect(resolvePusherConstructor({ Pusher: FakePusher })).toEqual(Option.some(FakePusher));
+    expect<unknown>(resolvePusherConstructor({ Pusher: FakePusher })).toEqual(
+      Option.some(FakePusher)
+    );
   });
 
   it('resolves a `default.Pusher` namespace export without a top-level `Pusher` fallback', () => {
-    expect(resolvePusherConstructor({ default: { Pusher: FakePusher } })).toEqual(
+    expect<unknown>(resolvePusherConstructor({ default: { Pusher: FakePusher } })).toEqual(
       Option.some(FakePusher)
     );
   });
@@ -53,6 +59,7 @@ describe('resolvePusherConstructor', () => {
   it('resolves the constructor from the real installed pusher-js module', async () => {
     const pusherModule = await import('pusher-js');
     const resolved = resolvePusherConstructor(pusherModule);
+
     expect(Option.isSome(resolved)).toBe(true);
   });
 
@@ -76,8 +83,10 @@ describe('makeChunkedEventAssembler', () => {
   const setup = () => {
     const events: Array<unknown> = [];
     const { receive } = makeChunkedEventAssembler(event => events.push(event), Date.now);
+
     const chunk = (id: string, index: number, value: string, final = false) =>
       receive({ id, index, chunk: value, final });
+
     return { events, chunk };
   };
 

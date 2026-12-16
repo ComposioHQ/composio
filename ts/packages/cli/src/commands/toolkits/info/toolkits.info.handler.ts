@@ -65,12 +65,15 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
               projectId: acting.value.project.projectId,
             });
             const { sessionId } = yield* resolveToolRouterSession(client, acting.value.userId);
-            const sessionToolkits = yield* client.toolRouter.session
-              // Only the first item is read, and only a few of its fields.
-              .toolkits(sessionId, { toolkits: [slugValue] }, idempotent)
-              .pipe(
-                failedWith(ToolkitsInfoRequestError, `Failed to fetch toolkit "${slugValue}".`)
-              );
+            const sessionToolkits = yield* (
+              client.toolRouter.session
+                // Only the first item is read, and only a few of its fields.
+                .toolkits(sessionId, { toolkits: [slugValue] }, idempotent)
+                .pipe(
+                  failedWith(ToolkitsInfoRequestError, `Failed to fetch toolkit "${slugValue}".`)
+                )
+            );
+
             return { toolkit: sessionToolkits.items[0], detailedToolkitOpt };
           }
 
@@ -89,6 +92,7 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
               composio_managed_auth_schemes: [...detailed.composio_managed_auth_schemes],
             }),
           });
+
           return { toolkit, detailedToolkitOpt };
         })
       )
@@ -96,12 +100,12 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
         Effect.catch(error =>
           Effect.gen(function* () {
             const message = extractMessage(error) ?? `Failed to fetch toolkit "${slugValue}".`;
+
             yield* Effect.logDebug('Toolkit info error:', error);
             return yield* reportFailure(ui, message, BROWSE_TOOLKITS_HINT);
           })
         )
       );
-
     const toolkit = result.toolkit;
     const detailedToolkit = Option.getOrUndefined(result.detailedToolkitOpt);
 
@@ -116,11 +120,11 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
         ),
         Effect.catch(() => Effect.succeed([] as { label: string; command: string }[]))
       );
-
       const [first] = suggestions;
       const hint = first
         ? `Did you mean?\n${suggestions.map(s => `  ${s.label}`).join('\n')}\n\n${first.command}`
         : BROWSE_TOOLKITS_HINT;
+
       return yield* reportFailure(ui, `Toolkit "${slugValue}" not found.`, hint);
     }
 

@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect } from 'effect';
 import { TELEMETRY_CONFIG } from 'src/config';
 import * as constants from 'src/constants';
@@ -44,6 +44,7 @@ describe('TELEMETRY_CONFIG', () => {
         COMPOSIO_POSTHOG_INGEST_URL: 'https://posthog.example.test/i/v0/e/',
         COMPOSIO_POSTHOG_PROJECT_API_KEY: ' phc_test ',
       });
+
       deepStrictEqual(actual.POSTHOG_INGEST_URL, 'https://posthog.example.test/i/v0/e/');
       deepStrictEqual(actual.POSTHOG_PROJECT_API_KEY, 'phc_test');
     })

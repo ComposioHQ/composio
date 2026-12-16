@@ -25,16 +25,24 @@ export const checkPreparedCallConnection = (
   Effect.gen(function* () {
     const { slug, resolvedProject, resolvedUserId } = call;
     const debug = options.debug ? perfDebugLog : () => Effect.void;
-    if (options.skipChecks || options.skipConnectionCheck) {
-      yield* debug('execute.connected_toolkits.skipped', {
-        slug,
-        reason: options.skipChecks ? 'skip-checks' : 'skip-connection-check',
-      });
+    // The instant account needs no connection of the user's.
+    const skipReason = options.skipChecks
+      ? 'skip-checks'
+      : options.skipConnectionCheck
+        ? 'skip-connection-check'
+        : call.executeParams.useInstantAccount
+          ? 'instant-account'
+          : undefined;
+
+    if (skipReason) {
+      yield* debug('execute.connected_toolkits.skipped', { slug, reason: skipReason });
       return Option.none();
     }
+
     if (resolvedProject.projectType !== 'CONSUMER') return Option.none();
 
     const scope = { orgId: resolvedProject.orgId, consumerUserId: resolvedUserId };
+
     yield* debug('execute.connected_toolkits.refresh_start', { slug, ...scope });
     yield* refreshConsumerConnectedToolkitsCache(scope).pipe(
       Effect.tap(() =>
@@ -48,9 +56,11 @@ export const checkPreparedCallConnection = (
     );
 
     const toolkit = yield* toolkitFromToolSlug(slug, toolkitProjectScope(resolvedProject));
+
     if (!toolkit) return Option.none();
 
     const cachedToolkits = yield* getFreshConsumerConnectedToolkitsFromCache(scope);
+
     yield* debug(
       Option.isSome(cachedToolkits)
         ? 'execute.connected_toolkits.cache_hit'
@@ -70,6 +80,7 @@ export const checkPreparedCallConnection = (
         message: `Toolkit "${toolkit}" is not connected for this user (cached within the last 5 minutes). If you just connected the account, use --skip-connection-check.`,
       });
     }
+
     return Option.none();
   });
 
@@ -82,6 +93,7 @@ export const previewPreparedCall = (call: PreparedExecuteCall, verificationDisab
       projectScope: toolkitProjectScope(resolvedProject),
       verificationDisabled,
     });
+
     return {
       successful: true,
       dryRun: true,
@@ -100,8 +112,10 @@ export const runPreparedCall = (
   Effect.gen(function* () {
     const { slug, args, resolvedProject, executeParams } = call;
     const executor = yield* ToolsExecutor;
+
     if (validation !== 'skip') {
       const check = validateToolInputArguments(slug, args, toolkitProjectScope(resolvedProject));
+
       yield* validation === 'best-effort'
         ? check.pipe(
             Effect.catchIf(
@@ -111,5 +125,6 @@ export const runPreparedCall = (
           )
         : check;
     }
+
     return yield* executor.execute(slug, executeParams);
   });

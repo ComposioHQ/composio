@@ -7,7 +7,11 @@ description: "An async session bound to one user, its provider tools and optiona
 
 | Name | Type |
 |------|------|
+| `preload` | `ToolRouterSessionPreloadConfig` |
+| `session_id` | `str` |
+| `config` | `ToolRouterSessionConfig` |
 | [`experimental`](/reference/sdk-reference/python/async-tool-router-session-experimental) | `AsyncToolRouterSessionExperimental` |
+| `config_version` | `int \| None` |
 
 ## Methods
 
@@ -240,17 +244,17 @@ async def proxy_execute(*, toolkit: str, endpoint: str, method: Literal['GET', '
 
 ### update()
 
-Partially update the session configuration.
+Partially update the session configuration.  A toolkit list replaces the session's allowlist. For example, `toolkits=["github"]` means `toolkits={"enable": ["github"]}`. An empty list sends an empty allowlist. Pass `None` to remove the toolkit filter or omit `toolkits` to keep it unchanged.
 
 ```python signature
-async def update(*, toolkits: Union[session_patch_params.Toolkits | None, 'Omit'] = ..., instant: Union[Literal[False], ToolRouterInstantConfig, 'Omit'] = ..., tools: Union[Dict[str, session_patch_params.Tools] | None, 'Omit'] = ..., tags: Union[session_patch_params.Tags | None, 'Omit'] = ..., auth_configs: Union[Dict[str, str] | None, 'Omit'] = ..., connected_accounts: Union[Dict[str, SequenceNotStr[str]] | None, 'Omit'] = ..., manage_connections: Union[session_patch_params.ManageConnections | None, ToolRouterUpdateManageConnectionsConfig | None, 'Omit'] = ..., sandbox: Union[session_patch_params.Workbench | None, 'Omit'] = ..., workbench: Union[session_patch_params.Workbench | None, 'Omit'] = ..., multi_account: Union[session_patch_params.MultiAccount | None, ToolRouterUpdateMultiAccountConfig | None, 'Omit'] = ..., proxy_execute: Union[Union[bool, ToolRouterProxyExecuteConfig] | None, 'Omit'] = ..., hooks: Union[List[ToolRouterHook] | None, 'Omit'] = ..., preload: Union[session_patch_params.Preload | None, 'Omit'] = ..., search: Union[session_patch_params.Search | None, 'Omit'] = ..., execute: Union[session_patch_params.Execute | None, 'Omit'] = ..., experimental: Union[session_patch_params.Experimental | None, ToolRouterUpdateExperimentalConfig | None, 'Omit'] = ..., expected_config_version: Union[int, None, Literal[False]] = ...) -> ToolRouterSessionConfig
+async def update(*, toolkits: Union[List[str], session_patch_params.Toolkits, None, 'Omit'] = ..., instant: Union[Literal[False], ToolRouterInstantConfig, 'Omit'] = ..., tools: Union[Dict[str, session_patch_params.Tools] | None, 'Omit'] = ..., tags: Union[session_patch_params.Tags | None, 'Omit'] = ..., auth_configs: Union[Dict[str, str] | None, 'Omit'] = ..., connected_accounts: Union[Dict[str, SequenceNotStr[str]] | None, 'Omit'] = ..., manage_connections: Union[session_patch_params.ManageConnections | None, ToolRouterUpdateManageConnectionsConfig | None, 'Omit'] = ..., sandbox: Union[session_patch_params.Workbench | None, 'Omit'] = ..., workbench: Union[session_patch_params.Workbench | None, 'Omit'] = ..., multi_account: Union[session_patch_params.MultiAccount | None, ToolRouterUpdateMultiAccountConfig | None, 'Omit'] = ..., proxy_execute: Union[Union[bool, ToolRouterProxyExecuteConfig] | None, 'Omit'] = ..., hooks: Union[List[ToolRouterHook] | None, 'Omit'] = ..., preload: Union[session_patch_params.Preload | None, 'Omit'] = ..., search: Union[session_patch_params.Search | None, 'Omit'] = ..., execute: Union[session_patch_params.Execute | None, 'Omit'] = ..., experimental: Union[session_patch_params.Experimental | None, ToolRouterUpdateExperimentalConfig | None, 'Omit'] = ..., expected_config_version: Union[int, None, Literal[False]] = ...) -> ToolRouterSessionConfig
 ```
 
 **Parameters**
 
 | Name | Type |
 |------|------|
-| `toolkits?` | `Union[session_patch_params.Toolkits \| None, 'Omit']` |
+| `toolkits?` | `Union[List[str], session_patch_params.Toolkits, None, 'Omit']` |
 | `instant?` | `Union[Literal[False], ToolRouterInstantConfig, 'Omit']` |
 | `tools?` | `Union[Dict[str, session_patch_params.Tools] \| None, 'Omit']` |
 | `tags?` | `Union[session_patch_params.Tags \| None, 'Omit']` |
@@ -308,4 +312,4 @@ async def delete() -> ToolRouterSessionDeleteResponse
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/_async_sessions.py#L447)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/_async_sessions.py#L450)

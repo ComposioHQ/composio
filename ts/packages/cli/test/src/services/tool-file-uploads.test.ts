@@ -1,4 +1,7 @@
-import { afterEach, assert, describe, expect, it, vi } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { stubGlobal, spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi, beforeEach } from 'bun:test';
 import { createHash } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -24,6 +27,8 @@ import {
   uploadToolInputFiles,
 } from 'src/services/tool-file-uploads';
 import { stubComposioClient } from 'test/__utils__/services/stub-composio-client';
+
+beforeEach(routeHttpsThroughMockFetch);
 
 // Every fixture below lives under the OS temp directory, which these tests
 // treat as the invocation's working directory.
@@ -128,6 +133,7 @@ describe('readRunStagedFiles', () => {
   it.effect('loads original upload names and MIME types from the manifest', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-labels-'));
     const file = path.join(root, 'files.json');
+
     writeFileSync(
       file,
       JSON.stringify({
@@ -137,6 +143,7 @@ describe('readRunStagedFiles', () => {
     );
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
+
       expect(yield* readRunStagedFiles(fsApi, file)).toEqual(
         new Map([
           ['/tmp/file-1', { name: 'deck', mimetype: 'application/pdf' }],
@@ -154,10 +161,13 @@ describe('readRunStagedFiles', () => {
     content => {
       const root = mkdtempSync(path.join(os.tmpdir(), 'composio-labels-'));
       const file = path.join(root, 'files.json');
+
       if (content !== undefined) writeFileSync(file, content);
+
       return Effect.gen(function* () {
         const fsApi = yield* FileSystem.FileSystem;
         const failure = yield* Effect.flip(readRunStagedFiles(fsApi, file));
+
         expect(failure).toBeInstanceOf(ToolFileUploadError);
         expect(failure.reason).toBe('source-read');
       }).pipe(
@@ -169,11 +179,6 @@ describe('readRunStagedFiles', () => {
 });
 
 describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('ignores malformed composition branches without hiding valid schemas', () => {
     expect(
       schemaHasFileUploadable({
@@ -188,7 +193,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
       const { client, requests } = makeClient();
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -216,7 +220,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
         const fsApi = yield* FileSystem.FileSystem;
         const pathApi = yield* Path.Path;
         const { client } = makeClient();
-
         // The CLI has no `sensitiveFileUploadProtection` opt-out (by design), so the
         // error must not point users at that non-existent knob (issue #3763 review #2/#3).
         const failure = yield* Effect.flip(
@@ -241,7 +244,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
       const { client, requests } = makeClient();
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -262,11 +264,13 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
   it.effect('requests one presigned URL for a normal local file and uploads to it', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
+
     writeFileSync(file, 'hello');
 
     const { client, requests } = makeClient();
     const uploadFetch = vi.fn(async () => ({ ok: true, statusText: 'OK' }));
-    vi.stubGlobal('fetch', uploadFetch);
+
+    stubGlobal('fetch', uploadFetch);
 
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
@@ -308,11 +312,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
 });
 
 describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   // A throwaway tree of harmless files:
   //   <base>/project            the invocation's working directory
   //   <base>/project-sibling    shares the working directory's name as a prefix
@@ -340,6 +339,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
     const outside = path.join(base, 'outside');
     const tmp = path.join(base, 'tmp');
     const staging = path.join(tmp, 'composio-run-staged-fixture');
+
     [project, sibling, outside, staging].forEach(dir => mkdirSync(dir, { recursive: true }));
     mkdirSync(path.join(project, 'docs'));
     writeFileSync(path.join(project, 'docs', 'report.pdf'), 'inside');
@@ -374,7 +374,8 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         ok: true,
         statusText: 'OK',
       }));
-      vi.stubGlobal('fetch', uploadFetch);
+
+      stubGlobal('fetch', uploadFetch);
       const result = yield* uploadToolInputFiles({
         fs: yield* FileSystem.FileSystem,
         path: yield* Path.Path,
@@ -385,6 +386,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         stagedFiles: params.stagedFiles,
         uploadScope: params.scope,
       }).pipe(Effect.result);
+
       return { result, requests, uploadFetch };
     });
 
@@ -401,6 +403,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
           attachment: attachment ?? path.join(project, 'docs', 'report.pdf'),
           scope,
         });
+
         assert(Result.isSuccess(result));
         expect(requests).toMatchObject([
           { body: { filename: 'report.pdf', mimetype: 'application/pdf', md5: md5('inside') } },
@@ -426,6 +429,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
           tmp: path.join(tmp, 'report.pdf'),
         }[at];
         const { result, requests, uploadFetch } = yield* upload({ attachment, scope });
+
         assert(Result.isFailure(result));
         expect(result.failure).toBeInstanceOf(ToolFileUploadError);
         expect(result.failure).toMatchObject({ reason: 'outside-upload-scope' });
@@ -445,6 +449,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         Effect.gen(function* () {
           symlinkSync(path.join(outside, 'report.pdf'), path.join(project, 'link.pdf'));
           const { result, requests } = yield* upload({ attachment: 'link.pdf', scope });
+
           assert(Result.isFailure(result));
           expect(result.failure).toMatchObject({ reason: 'outside-upload-scope' });
           expect(result.failure.message).not.toContain(path.join(outside, 'report.pdf'));
@@ -463,6 +468,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
             attachment: 'linked-dir/report.pdf',
             scope,
           });
+
           assert(Result.isFailure(result));
           expect(result.failure).toMatchObject({ reason: 'outside-upload-scope' });
           expect(requests).toEqual([]);
@@ -477,6 +483,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         Effect.gen(function* () {
           symlinkSync(path.join(project, 'docs', 'report.pdf'), path.join(project, 'alias.pdf'));
           const { result, requests } = yield* upload({ attachment: 'alias.pdf', scope });
+
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([{ body: { filename: 'alias.pdf', md5: md5('inside') } }]);
         })
@@ -490,6 +497,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         Effect.gen(function* () {
           const docs = path.join(project, 'docs');
           const appendix = path.join(docs, 'appendix');
+
           mkdirSync(appendix);
           writeFileSync(path.join(project, 'report.pdf'), 'root');
           symlinkSync(appendix, path.join(project, 'latest'));
@@ -497,6 +505,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
             attachment: 'latest/../report.pdf',
             scope,
           });
+
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([{ body: { md5: md5('inside') } }]);
         })
@@ -509,11 +518,13 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
       withTree(({ base, project, scope }) =>
         Effect.gen(function* () {
           const linkedCwd = path.join(base, 'linked-project');
+
           symlinkSync(project, linkedCwd);
           const { result, requests } = yield* upload({
             attachment: path.join(linkedCwd, 'docs', 'report.pdf'),
             scope: { ...scope, cwd: linkedCwd },
           });
+
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([{ body: { md5: md5('inside') } }]);
         })
@@ -526,12 +537,14 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
       withTree(({ staging, scope }) =>
         Effect.gen(function* () {
           const staged = path.join(staging, 'file-0a1b2c3d.pptx');
+
           writeFileSync(staged, 'staged');
           const { result, requests } = yield* upload({
             attachment: staged,
             scope,
             stagedFiles: new Map([[staged, { name: 'deck.pptx', mimetype: 'text/plain' }]]),
           });
+
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([
             { body: { filename: 'deck.pptx', mimetype: 'text/plain', md5: md5('staged') } },
@@ -551,6 +564,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
             scope,
             stagedFiles: new Map([[file, { name: 'deck.pptx', mimetype: 'text/plain' }]]),
           });
+
           assert(Result.isFailure(result));
           expect(result.failure).toMatchObject({ reason: 'outside-upload-scope' });
           expect(requests).toEqual([]);
@@ -571,6 +585,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
             scope,
             stagedFiles: new Map([[attachment, { name: 'report.pdf' }]]),
           });
+
           assert(Result.isFailure(result));
           expect(result.failure).toMatchObject({ reason: 'outside-upload-scope' });
           expect(requests).toEqual([]);
@@ -585,6 +600,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         Effect.gen(function* () {
           writeFileSync(path.join(project, '.env'), 'HARMLESS=fixture');
           const { result, requests } = yield* upload({ attachment: '.env', scope });
+
           assert(Result.isFailure(result));
           expect(result.failure).toMatchObject({ reason: 'source-read' });
           expect(
@@ -603,6 +619,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
           writeFileSync(path.join(project, '.env'), 'HARMLESS=fixture');
           symlinkSync(path.join(project, '.env'), path.join(project, 'notes.txt'));
           const { result, requests } = yield* upload({ attachment: 'notes.txt', scope });
+
           assert(Result.isFailure(result));
           expect(
             result.failure instanceof ToolFileUploadError ? result.failure.cause : undefined
@@ -618,12 +635,21 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
       withTree(({ base }) =>
         Effect.gen(function* () {
           const { result, requests } = yield* upload({
-            attachment: new File(['in memory'], 'memo.txt', { type: 'text/plain' }),
+            attachment: new File(['in memory'], 'memo.txt', {
+              type: 'text/plain',
+            }),
             scope: { cwd: path.join(base, 'missing'), tmpdir: path.join(base, 'missing') },
           });
+
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([
-            { body: { filename: 'memo.txt', mimetype: 'text/plain', md5: md5('in memory') } },
+            {
+              body: {
+                filename: 'memo.txt',
+                mimetype: 'text/plain;charset=utf-8',
+                md5: md5('in memory'),
+              },
+            },
           ]);
         })
       )
@@ -631,11 +657,6 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
 });
 
 describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   const canvaSchema = {
     type: 'object',
@@ -704,6 +725,7 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
     ({ onDisk, staged, name, mimetype }) => {
       const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
       const file = path.join(root, onDisk);
+
       writeFileSync(file, 'PK fake pptx');
 
       const { client, requests } = makeClient();
@@ -711,7 +733,8 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
         ok: true,
         statusText: 'OK',
       }));
-      vi.stubGlobal('fetch', uploadFetch);
+
+      stubGlobal('fetch', uploadFetch);
 
       return Effect.gen(function* () {
         const fsApi = yield* FileSystem.FileSystem;
@@ -753,7 +776,6 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
         const pathApi = yield* Path.Path;
         const { client, requests } = makeClient();
         const envFile = path.join(os.homedir(), '.env');
-
         // The staged-file labels rename an upload; they never exempt a path from the denylist.
         const failure = yield* Effect.flip(
           uploadToolInputFiles({
@@ -775,25 +797,20 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
 });
 
 describe('uploadToolInputFiles — presigned-URL request', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('fails with the API failure, worded as before, when the request is refused', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
+
     writeFileSync(file, 'hello');
     const body = {
       error: { message: 'Unsupported mimetype', code: 1803, slug: 'File_Invalid', status: 400 },
     };
     const { client, requests } = stubComposioClient(() => Response.json(body, { status: 400 }));
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = spyOnFetch();
 
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -823,10 +840,12 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
   it.effect('interrupting the caller interrupts the request', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
+
     writeFileSync(file, 'hello');
     // A transport that never answers, reporting when the request reaches it
     // and when it is interrupted.
     const reached = Promise.withResolvers<void>();
+
     let interrupted = false;
     const client = make(
       {
@@ -848,7 +867,6 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
-
       const fiber = yield* Effect.forkChild(
         uploadToolInputFiles({
           fs: fsApi,
@@ -860,6 +878,7 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
           uploadScope: testUploadScope,
         })
       );
+
       yield* Effect.promise(() => reached.promise);
       yield* Fiber.interrupt(fiber);
 
@@ -872,18 +891,12 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
 });
 
 describe('uploadToolInputFiles — URL SSRF boundary', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects an unsafe source before requesting an upload destination', () =>
     Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
       const { client, requests } = makeClient();
       const sourceUrl = 'http://169.254.169.254/latest/meta-data/credentials';
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -904,8 +917,9 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
   it.effect('rejects an unsafe presigned destination before sending file bytes', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
+
     writeFileSync(file, 'hello');
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = spyOnFetch();
     const { client, requests } = makeClient({
       new_presigned_url: 'http://127.0.0.1:8080/upload',
       key: 's3key-123',
@@ -914,7 +928,6 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -938,15 +951,11 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
 });
 
 describe('uploadToolInputFiles — URL download size cap', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects a remote file that declares a body above the cap before buffering it', () => {
     const { client, requests } = makeClient();
     const oversized = String(MAX_URL_UPLOAD_SIZE_BYTES + 1);
-    vi.stubGlobal(
+
+    stubGlobal(
       'fetch',
       vi.fn(
         async () =>
@@ -960,7 +969,6 @@ describe('uploadToolInputFiles — URL download size cap', () => {
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
-
       const failure = yield* Effect.flip(
         uploadToolInputFiles({
           fs: fsApi,
@@ -1005,6 +1013,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
   ) => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'photo.jpg');
+
     writeFileSync(file, 'jpeg bytes');
     return use({ root, file }).pipe(
       Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer)),
@@ -1024,6 +1033,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
         client,
         uploadScope: testUploadScope,
       }).pipe(Effect.result);
+
       return { result, requests };
     });
 
@@ -1031,8 +1041,8 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
     withTempFile(({ file }) =>
       Effect.gen(function* () {
         const { result, requests } = yield* run({ idCard: 'card', file }, trelloAttachmentSchema);
-
         const failure = yield* Effect.flip(Effect.fromResult(result));
+
         expect(failure).toBeInstanceOf(ToolFileUploadError);
         expect(failure).toMatchObject({ reason: 'not-uploadable' });
         expect(failure.message).toContain(`"file" (${file})`);
@@ -1066,8 +1076,8 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
             },
           }
         );
-
         const failure = yield* Effect.flip(Effect.fromResult(result));
+
         expect(failure.message).toContain(`"files.0.file_path" (${file})`);
       })
     )
@@ -1097,6 +1107,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
       Effect.gen(function* () {
         const file = value(root);
         const { result } = yield* run({ idCard: 'card', file }, trelloAttachmentSchema);
+
         expect(yield* Effect.fromResult(result)).toEqual({ idCard: 'card', file });
       })
     )
@@ -1195,7 +1206,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
   it.effect('uploads, not refuses, a local file for an allOf-split uploadable input', () =>
     withTempFile(({ file }) =>
       Effect.gen(function* () {
-        vi.stubGlobal(
+        stubGlobal(
           'fetch',
           vi.fn(async () => ({ ok: true, statusText: 'OK' }))
         );
@@ -1214,14 +1225,14 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           file: { name: 'photo.jpg', s3key: 's3key-123' },
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())))
+      })
     )
   );
 
   it.effect('uploads an input once when several branches mark it uploadable', () =>
     withTempFile(({ file }) =>
       Effect.gen(function* () {
-        vi.stubGlobal(
+        stubGlobal(
           'fetch',
           vi.fn(async () => ({ ok: true, statusText: 'OK' }))
         );
@@ -1241,7 +1252,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           note: 'keep',
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())))
+      })
     )
   );
 
@@ -1279,26 +1290,24 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
 });
 
 describe('multiple PowerPoint images', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('keeps each nested image reference paired with its uploaded bytes', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-multiple-images-'));
     const first = path.join(root, 'first.png');
     const second = path.join(root, 'second.png');
+
     writeFileSync(first, 'first image bytes');
     writeFileSync(second, 'second image bytes');
     const { client, requests } = stubComposioClient(request => {
       const { filename } = request.body as { filename: string };
+
       return Response.json({
         new_presigned_url: `https://1.1.1.1/${filename}`,
         key: `uploads/${filename}`,
       });
     });
     const uploaded = new Map<string, string>();
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+
+    stubGlobal('fetch', async (url: string, init: RequestInit) => {
       uploaded.set(url, Buffer.from(init.body as Uint8Array).toString());
       return new Response(null, { status: 200 });
     });
@@ -1336,6 +1345,7 @@ describe('multiple PowerPoint images', () => {
         { blocks: [{ type: 'image', image: second }] },
       ],
     };
+
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
       const pathApi = yield* Path.Path;
@@ -1348,6 +1358,7 @@ describe('multiple PowerPoint images', () => {
         client,
         uploadScope: testUploadScope,
       });
+
       expect(requests).toHaveLength(2);
       expect(uploaded).toEqual(
         new Map([

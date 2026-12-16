@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { builders } from './support/builders';
 import { createJsonSchemaValidator } from '../src/validation';
+
 it.each(builders)(
   'preserves valid input when defaults violate ancestor constraints ($name)',
   builder => {
@@ -11,6 +12,7 @@ it.each(builders)(
     };
     const input = {};
     const result = builder.convert(schema).parse(input);
+
     expect(createJsonSchemaValidator(schema)(result).valid).toBe(true);
     expect(result).toEqual({});
   }
@@ -22,7 +24,9 @@ import { jsonSchemaToZod } from '../src/index';
 it('keeps typeless properties scoped to objects while materializing their defaults', () => {
   const source = { properties: { value: { type: 'integer' as const, default: 3 } } };
   const model = jsonSchemaToZod(source);
+
   expect(model.parse({})).toEqual({ value: 3 });
+
   for (const value of [null, 1, 'x', []]) expect(model.parse(value)).toEqual(value);
 });
 it('forwards an explicit parser override failure from a typeless object materializer', () => {
@@ -32,5 +36,6 @@ it('forwards an explicit parser override failure from a typeless object material
       parserOverride: schema => (schema.type === 'integer' ? z4.never() : undefined),
     }
   );
+
   expect(model.safeParse({ value: 1 }).success).toBe(false);
 });

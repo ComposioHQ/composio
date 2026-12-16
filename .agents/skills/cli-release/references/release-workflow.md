@@ -19,7 +19,7 @@
 - `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new ZIP. Add `--tar-xz <archive>` to verify that the candidate also upgrades from the checksummed Unix pilot asset. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
 - `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
-- `.changeset/config.json` ignores `@composio/cli`.
+- `.changeset/cli-*.md` changesets hold the notes for the next stable release.
 
 `sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`. CLI binary releases use their own workflow.
 
@@ -38,16 +38,17 @@ dispatch an explicitly versioned beta, verify it, and promote that exact beta.
 
 ## Changeset Rule
 
-Never create a `.changeset/*.md` entry for `@composio/cli` while it remains in `.changeset/config.json#ignore`.
+Record each user-visible CLI change as a changeset that targets only `@composio/cli`,
+in a file named `.changeset/cli-*.md`. SDK releases and canaries leave these pending.
+The bump type only groups the note in the changelog; the release tag, not the
+changeset, decides the CLI version.
 
-An ignored-package changeset makes `changesets/action` enter version-PR mode, while `changeset version` emits no commit. The action then fails with `No commits between next and changeset-release/next` and blocks unrelated SDK publishing.
-
-Add human-facing CLI notes as bullets under `## Unreleased` in
-`ts/packages/cli/CHANGELOG.md`. The changelog workflow compares the changelog
-snapshots at published stable tags. Its PR moves shipped notes into version
-sections and adds the same notes to the public docs changelog using each
-release's publication date. If that PR was missed, dispatch
-`cli.changelog.yml` on `next` to regenerate it.
+After a stable promotion, the changelog workflow reads the CLI changesets in the
+tree of each published stable tag (and the `## Unreleased` notes of tags cut before
+CLI changesets). Its PR files the notes a release shipped under that version in
+`ts/packages/cli/CHANGELOG.md`, adds them to the public docs changelog with the
+release's publication date, and deletes the consumed changesets. If that PR was
+missed, dispatch `cli.changelog.yml` on `next` to regenerate it.
 
 Run this guard before handoff:
 
@@ -179,7 +180,7 @@ Do not call the release complete until all of these are true:
 2. The stable release is published with `isDraft: false` and `isPrerelease: false`.
 3. The four Linux/macOS archives, skill bundle and checksums are uploaded, plus each independently verified Windows archive. There are six to eight assets.
 4. The workflow's installation-test matrix passed.
-5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs. After the PR merges and deploys, verify the public entry on the docs site.
+5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs, which also deletes the consumed `.changeset/cli-*.md` files. After the PR merges and deploys, verify the public entry on the docs site.
 
 ```bash
 gh release view "$STABLE_TAG" \
@@ -196,4 +197,4 @@ Report the stable tag, promoted beta, target commit, workflow URL, asset count a
 - **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`.
 - **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate.
 - **Installation failed after publication:** do not mutate the published tag. Fix forward through a new beta and the next stable patch.
-- **TS release says there are no commits for the release PR:** remove any pending Changeset that targets an ignored CLI package, preserve its note in the CLI changelog, run `pnpm validate:changesets`, and let the next push retry the SDK release train.
+- **SDK release says `@composio/cli` is not an SDK release target:** a changeset targets the CLI and an SDK package together. Split it into an SDK changeset and a `.changeset/cli-*.md` one, then run `pnpm validate:changesets`.

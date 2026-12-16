@@ -45,7 +45,9 @@ const withoutFrontmatter = (source: string) =>
 
 const pageTitle = (source: string) => {
   const title = FRONTMATTER.exec(source)?.[1]?.match(/^title:\s*(.+?)\s*$/m)?.[1];
+
   if (title === undefined) return null;
+
   return title.replace(/^(['"])(.*)\1$/, '$2');
 };
 
@@ -55,6 +57,7 @@ const textOf = (node: Nodes): string =>
 /** The parser names the offending position in its message, for example `(7:1-7:22)`. */
 const lineOfCause = (cause: unknown) => {
   const line = /\((\d+):\d+/.exec(cause instanceof Error ? cause.message : '')?.[1];
+
   return line === undefined ? null : Number(line);
 };
 
@@ -77,15 +80,20 @@ const languageOf = (language: string | null | undefined) =>
 const inspectFence = (node: Code, source: string) => {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
+
   if (start === undefined || end === undefined) return;
+
   const opening = /^(`{3,}|~{3,})[ \t]*/.exec(source.slice(start, end));
+
   if (!opening) return; // An indented code block has no opening marker.
+
   const marker = opening[1];
   const lastLine = source.lastIndexOf('\n', end - 1) + 1;
   const closing = source
     .slice(lastLine, end)
     .replace(/^(?:[ \t]*>[ \t]?)+/, '')
     .trim();
+
   return {
     languageOffset: start + opening[0].length,
     closed:
@@ -103,6 +111,7 @@ export const parsePage = (page: string, source: string) =>
     const tree = yield* parseTree(page, withoutFrontmatter(source));
     const className = pageTitle(source);
     const candidates: { node: Code; location: FenceLocation }[] = [];
+
     let section: string | null = null;
     let method: string | null = null;
     visit(tree, node => {
@@ -120,42 +129,57 @@ export const parsePage = (page: string, source: string) =>
     });
 
     const fences: PageFence[] = [];
+
     for (const { node, location } of candidates) {
       const marker = inspectFence(node, source);
+
       if (!marker) continue;
+
       const extension = languageOf(node.lang);
+
       if (!extension) {
         if (!node.lang || languageOf(node.lang.toLowerCase())) {
           return yield* invalidFence(page, node, 'Use a lowercase TypeScript fence language');
         }
+
         continue;
       }
+
       if (!marker.closed) return yield* invalidFence(page, node, 'Unclosed TypeScript fence');
+
       fences.push({ location, extension, meta: node.meta ?? null, code: node.value });
     }
+
     return fences;
   });
 
 const hasFenceAtLineStart = (line: string) => {
   let cursor = 0;
+
   while (cursor < line.length) {
     if (' \t>-+*'.includes(line[cursor])) {
       cursor++;
       continue;
     }
+
     if (line.startsWith('```', cursor) || line.startsWith('~~~', cursor)) return true;
 
     const start = cursor;
+
     while (line[cursor] >= '0' && line[cursor] <= '9') cursor++;
+
     if (cursor === start || (line[cursor] !== '.' && line[cursor] !== ')')) return false;
+
     cursor++;
   }
+
   return false;
 };
 
 export const renderAuthoredExample = (example: string, owner: string) =>
   Effect.gen(function* () {
     const body = example.trim();
+
     if (!body) {
       return yield* new PageParseError({
         page: owner,
@@ -163,14 +187,17 @@ export const renderAuthoredExample = (example: string, owner: string) =>
         message: `${owner}: empty @example`,
       });
     }
+
     // Bare JSDoc examples contain TypeScript expressions that need a fence before MDX parses them.
     const hasFence = body.split(/[\r\n\u2028\u2029]/).some(hasFenceAtLineStart);
     const source = hasFence ? body : ['```typescript', body, '```'].join('\n');
     const tree = yield* parseTree(owner, source);
     const blocks: Code[] = [];
+
     visit(tree, 'code', node => {
       blocks.push(node);
     });
+
     if (blocks.length === 0) {
       return yield* new PageParseError({
         page: owner,
@@ -178,9 +205,12 @@ export const renderAuthoredExample = (example: string, owner: string) =>
         message: `${owner}: @example has no TypeScript fence`,
       });
     }
+
     let rendered = source;
+
     for (const node of blocks.reverse()) {
       const marker = inspectFence(node, source);
+
       if (!marker || !languageOf(node.lang)) {
         return yield* invalidFence(
           owner,
@@ -188,12 +218,15 @@ export const renderAuthoredExample = (example: string, owner: string) =>
           `${owner}: use a TypeScript fence with a lowercase language`
         );
       }
+
       if (!marker.closed) {
         return yield* invalidFence(owner, node, `${owner}: unclosed TypeScript fence in @example`);
       }
+
       const mode = yield* decodeFenceOptions(node.meta).pipe(
         Effect.mapError(error => invalidFence(owner, node, `${owner}: ${error.message}`))
       );
+
       if (mode._tag === 'Signature') {
         return yield* invalidFence(
           owner,
@@ -201,10 +234,13 @@ export const renderAuthoredExample = (example: string, owner: string) =>
           `${owner}: the "signature" option is reserved for generated signatures`
         );
       }
+
       if (node.lang === 'ts') {
         const offset = marker.languageOffset;
+
         rendered = rendered.slice(0, offset) + 'typescript' + rendered.slice(offset + 2);
       }
     }
+
     return rendered;
   });

@@ -29,3 +29,4 @@ pnpm test:e2e:cli
 - CLI E2E tests run the compiled standalone binary in a fresh container.
 - Keep package manifests private and scoped under `@e2e-tests/*`.
 - Prefer adding narrow E2E coverage for packaging/runtime regressions instead of broad duplicative tests.
+- The tooling scripts (`_utils/scripts/`, the agent-journeys `eval.ts`, `mutate.ts` and `record.ts`, and the fake backend's `src/main.ts`) follow the [repository script rules](../../scripts/README.md). The suites and the libraries they share do not.

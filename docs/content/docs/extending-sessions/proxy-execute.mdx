@@ -4,6 +4,7 @@ description: Call any API endpoint on a toolkit from a session and let Composio 
 keywords: [proxy, proxy execute, session proxy, custom api call, raw api, raw request, direct http, bearer token injection, oauth token]
 ---
 
+
 `session.proxyExecute()` calls any HTTP endpoint on a toolkit your session can already reach, and Composio injects the authentication (OAuth token, API key, basic auth, and so on) on the server side. Your code never handles raw credentials.
 
 The session is already scoped to a [userID](/docs/sessions), so you pass a `toolkit` slug rather than an account ID. Composio resolves the user's connected account for that toolkit and signs the request with it.
@@ -27,6 +28,38 @@ For a profile lookup during onboarding, use the proxy with the exact connected a
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.create(user_id="user_123", toolkits=["github"])
+
+        response = await session.proxy_execute(
+            toolkit="github",
+            endpoint="/repos/composiohq/composio/issues/1",
+            method="GET",
+            parameters=[
+                {"name": "Accept", "value": "application/vnd.github.v3+json", "in": "header"},
+            ],
+        )
+
+        # A session hook can block the request; only a completed result has a response.
+        if response["result_type"] == "completed":
+            print(response["status"])
+            print(response["data"])
+        else:
+            print(response["message"])
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -49,6 +82,8 @@ if response["result_type"] == "completed":
 else:
     print(response["message"])
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -111,12 +146,30 @@ Set `proxyExecute: true` (`proxy_execute=True` in Python) when creating a Sessio
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.create(user_id="user_123", toolkits=["github"], proxy_execute=True)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
 composio = Composio(api_key="your_api_key")
 session = composio.create(user_id="user_123", toolkits=["github"], proxy_execute=True)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -161,6 +214,18 @@ To remove the raw HTTP path from the session's sandbox for every toolkit, turn p
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.create(
+    user_id="user_123",
+    toolkits=["github"],
+    sandbox={"enable": True, "enable_proxy_execution": False},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -168,6 +233,8 @@ session = composio.create(
     sandbox={"enable": True, "enable_proxy_execution": False},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -227,10 +294,21 @@ response is not a file, so check for it before reading:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+if "binary_data" in response:
+    print(response["binary_data"]["url"])
+```
+</Tab>
+<Tab value="Sync">
 ```python
 if "binary_data" in response:
     print(response["binary_data"]["url"])
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

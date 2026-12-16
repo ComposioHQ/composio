@@ -11,6 +11,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         type: 'string',
       };
       const zodSchema = builder.convert(schema);
+
       expect(builder.kind(zodSchema)).toBe('string');
       expect(zodSchema.parse('test')).toBe('test');
       expect(() => zodSchema.parse(123)).toThrow();
@@ -21,6 +22,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         type: 'number',
       };
       const zodSchema = builder.convert(schema);
+
       expect(builder.kind(zodSchema)).toBe('number');
       expect(zodSchema.parse(123)).toBe(123);
       expect(() => zodSchema.parse('123')).toThrow();
@@ -31,6 +33,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         type: 'integer',
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(123)).toBe(123);
       expect(() => zodSchema.parse(123.45)).toThrow();
     });
@@ -40,6 +43,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         type: 'boolean',
       };
       const zodSchema = builder.convert(schema);
+
       expect(builder.kind(zodSchema)).toBe('boolean');
       expect(zodSchema.parse(true)).toBe(true);
       expect(() => zodSchema.parse('true')).toThrow();
@@ -50,6 +54,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         type: 'null',
       };
       const zodSchema = builder.convert(schema);
+
       expect(builder.kind(zodSchema)).toBe('null');
       expect(zodSchema.parse(null)).toBe(null);
       expect(() => zodSchema.parse(undefined)).toThrow();
@@ -63,6 +68,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         format: 'email',
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('test@example.com')).toBe('test@example.com');
       expect(() => zodSchema.parse('invalid-email')).toThrow();
     });
@@ -73,6 +79,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         format: 'date-time',
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('2024-03-20T12:00:00Z')).toBe('2024-03-20T12:00:00Z');
       expect(() => zodSchema.parse('invalid-date')).toThrow();
     });
@@ -83,6 +90,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         format: 'uuid',
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('123e4567-e89b-12d3-a456-426614174000')).toBe(
         '123e4567-e89b-12d3-a456-426614174000'
       );
@@ -98,6 +106,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         maximum: 100,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(50)).toBe(50);
       expect(() => zodSchema.parse(-1)).toThrow();
       expect(() => zodSchema.parse(101)).toThrow();
@@ -110,6 +119,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         exclusiveMaximum: 100,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(50)).toBe(50);
       expect(() => zodSchema.parse(0)).toThrow();
       expect(() => zodSchema.parse(100)).toThrow();
@@ -121,6 +131,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         multipleOf: 5,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(15)).toBe(15);
       expect(() => zodSchema.parse(17)).toThrow();
     });
@@ -132,6 +143,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 100,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(50)).toBe(50);
       expect(() => zodSchema.parse(-1)).toThrow();
       expect(() => zodSchema.parse(101)).toThrow();
@@ -146,6 +158,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 100,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(50)).toBe(50);
       expect(zodSchema.parse(10)).toBe(10);
       expect(zodSchema.parse(90)).toBe(90);
@@ -162,6 +175,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 10,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('hello')).toBe('hello');
       expect(() => zodSchema.parse('hi')).toThrow();
       expect(() => zodSchema.parse('this is too long')).toThrow();
@@ -176,6 +190,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 10,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('hello')).toBe('hello');
       expect(zodSchema.parse('testing')).toBe('testing');
       expect(() => zodSchema.parse('test')).toThrow(); // Uses minLength (5), not min (3)
@@ -197,7 +212,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
         required: ['username'],
       } satisfies JsonSchema;
-
       const zodSchema = builder.convert(schema);
 
       expect(zodSchema.parse({ username: 'john_doe' })).toEqual({ username: 'john_doe' });
@@ -216,6 +230,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         required: ['name'],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ name: 'John', age: 30 })).toEqual({ name: 'John', age: 30 });
       expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
       expect(() => zodSchema.parse({ age: 30 })).toThrow();
@@ -230,6 +245,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: false,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
       expect(() => zodSchema.parse({ name: 'John', extra: 'field' })).toThrow();
     });
@@ -243,6 +259,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: true,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
       expect(zodSchema.parse({ name: 'John', extra: 'field' })).toEqual({
         name: 'John',
@@ -264,6 +281,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: { type: 'number' },
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
       expect(zodSchema.parse({ name: 'John', age: 30 })).toEqual({
         name: 'John',
@@ -288,6 +306,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
+
       expect(
         zodSchema.parse({
           name: 'John',
@@ -322,6 +341,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
       expect(() => zodSchema.parse({ name: 'John', extra: 'field' })).toThrow();
     });
@@ -379,6 +399,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: { type: 'string' },
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({})).toEqual({});
       expect(zodSchema.parse({ key1: 'value1', key2: 'value2' })).toEqual({
         key1: 'value1',
@@ -426,6 +447,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: true,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({})).toEqual({});
       expect(zodSchema.parse({ any: 'value', another: 123 })).toEqual({
         any: 'value',
@@ -439,6 +461,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         additionalProperties: false,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({})).toEqual({});
       expect(() => zodSchema.parse({ any: 'value' })).toThrow();
     });
@@ -493,6 +516,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse({ prefix_one: 'value1', prefix_two: 'value2' })).toEqual({
         prefix_one: 'value1',
         prefix_two: 'value2',
@@ -508,6 +532,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         items: { type: 'string' },
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(['one', 'two'])).toEqual(['one', 'two']);
       expect(() => zodSchema.parse(['one', 2])).toThrow();
     });
@@ -518,6 +543,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         items: [{ type: 'string' }, { type: 'number' }],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(['test', 123])).toEqual(['test', 123]);
       expect(() => zodSchema.parse(['test', 'wrong'])).toThrow();
     });
@@ -530,6 +556,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         maxItems: 3,
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(['one'])).toEqual(['one']);
       expect(zodSchema.parse(['one', 'two', 'three'])).toEqual(['one', 'two', 'three']);
       expect(() => zodSchema.parse([])).toThrow();
@@ -544,6 +571,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 3,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(['one'])).toEqual(['one']);
       expect(zodSchema.parse(['one', 'two', 'three'])).toEqual(['one', 'two', 'three']);
       expect(() => zodSchema.parse([])).toThrow();
@@ -560,6 +588,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         max: 3,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(['one', 'two'])).toEqual(['one', 'two']);
       expect(zodSchema.parse(['one', 'two', 'three', 'four'])).toEqual([
         'one',
@@ -631,6 +660,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
           required: ['name'],
         },
       };
+
       expect(() => builder.convert(schema)).toThrow('Invalid JSON Schema default');
       const zodSchema = builder.convert(schema, { withoutDefaults: true });
 
@@ -673,6 +703,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         enum: ['one', 'two', 'three'],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('one')).toBe('one');
       expect(() => zodSchema.parse('four')).toThrow();
     });
@@ -682,6 +713,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         enum: ['string', 123, true],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('string')).toBe('string');
       expect(zodSchema.parse(123)).toBe(123);
       expect(zodSchema.parse(true)).toBe(true);
@@ -695,6 +727,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         anyOf: [{ type: 'string' }, { type: 'number' }],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse('test')).toBe('test');
       expect(zodSchema.parse(123)).toBe(123);
       expect(() => zodSchema.parse(true)).toThrow();
@@ -708,6 +741,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         ],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(1)).toBe(1);
       expect(zodSchema.parse(-1)).toBe(-1);
       expect(() => zodSchema.parse(0)).toThrow(); // Should fail as 0 matches both schemas
@@ -721,6 +755,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         ],
       };
       const zodSchema = builder.convert(schema);
+
       expect(zodSchema.parse(50)).toBe(50);
       expect(() => zodSchema.parse(-1)).toThrow();
       expect(() => zodSchema.parse(101)).toThrow();
@@ -754,7 +789,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         required: ['user'],
       };
       const zodSchema = builder.convert(schema);
-
       const validData = {
         user: {
           name: 'John Doe',
@@ -799,7 +833,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
         required: ['username', 'email'],
       };
-
       const zodSchema = builder.convert(schema);
 
       // Test description
@@ -855,7 +888,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
           },
         },
       };
-
       const zodSchema = builder.convert(schema);
 
       // Test property with type
@@ -919,7 +951,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
           },
         },
       };
-
       const zodSchema = builder.convert(schema);
 
       // Test default values for top-level property
@@ -998,7 +1029,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         required: ['username'],
         title: 'GetUserRequest',
       };
-
       const zodSchema = builder.convert(schema);
 
       // Test schema description/title
@@ -1015,6 +1045,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
 
       // Test property description
       const shape = builder.shape(zodSchema);
+
       expect(builder.description(shape.username)).toBe(
         'The username of the Hacker News user to retrieve.'
       );
@@ -1027,6 +1058,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         example: 'john_doe',
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('User name\nExample: "john_doe"');
     });
 
@@ -1036,6 +1068,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         example: 42,
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('Example: 42');
     });
 
@@ -1046,6 +1079,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         example: { name: 'John', age: 30 },
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('User Object\nExample: {"name":"John","age":30}');
     });
 
@@ -1056,6 +1090,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: ['lifecyclestage'],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('Property name\nExample: "lifecyclestage"');
     });
 
@@ -1066,6 +1101,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: ["['lifecyclestage', 'hs_lead_status']", "['hubspot_owner_id']"],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe(
         "List of property names\nExamples:\n  \"['lifecyclestage', 'hs_lead_status']\"\n  \"['hubspot_owner_id']\""
       );
@@ -1079,6 +1115,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: ['example1', 'example2'],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('Property name\nExample: "single_example"');
     });
 
@@ -1089,6 +1126,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: [],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe('Property name');
     });
 
@@ -1103,6 +1141,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         ],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe(
         'Property combinations\nExamples:\n  ["lifecyclestage","hs_lead_status"]\n  ["hubspot_owner_id"]\n  ["created_date","modified_date","status"]'
       );
@@ -1115,6 +1154,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: ['active', 'inactive', 'pending'],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe(
         'Status values\nExamples:\n  "active"\n  "inactive"\n  "pending"'
       );
@@ -1127,6 +1167,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         examples: [42, 3.14, 0, -5],
       } satisfies JsonSchema;
       const zodSchema = builder.convert(schema);
+
       expect(builder.description(zodSchema)).toBe(
         'Various numbers\nExamples:\n  42\n  3.14\n  0\n  -5'
       );
@@ -1236,11 +1277,11 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
-
       const validData = {
         user: { name: 'John', email: 'john@example.com' },
         metadata: { key1: 'value1', key2: 'value2' },
       };
+
       expect(zodSchema.parse(validData)).toEqual(validData);
 
       // Test nested validation
@@ -1312,7 +1353,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
-
       const validData = {
         config: {
           settings: {
@@ -1322,6 +1362,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
           tags: [{ key: 'env', value: 'production' }, { key: 'region' }],
         },
       };
+
       expect(zodSchema.parse(validData)).toEqual(validData);
     });
 
@@ -1462,7 +1503,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         },
       };
       const zodSchema = builder.convert(schema);
-
       const validData = {
         explicit: { a: 'test' },
         implicitFromProperties: { b: 123 },
@@ -1470,6 +1510,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         implicitFromPatternProperties: { abc: 'value' },
         notAnObject: 'just a string',
       };
+
       expect(zodSchema.parse(validData)).toEqual(validData);
 
       // Test each property type validation
@@ -1515,6 +1556,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
 describe.each(builders)('issue paths ($name)', builder => {
   const issuePaths = (schema: JsonSchema, value: unknown) => {
     const result = builder.convert(schema).safeParse(value);
+
     expect(result.success).toBe(false);
     return result.success ? [] : result.error.issues.map(issue => [issue.code, issue.path]);
   };
@@ -1526,6 +1568,7 @@ describe.each(builders)('issue paths ($name)', builder => {
         x: { type: 'object', patternProperties: { '^p_': { type: 'number' } } },
       },
     };
+
     expect(issuePaths(schema, { x: { p_a: 'no' } })).toEqual([['custom', ['x', 'p_a']]]);
   });
 
@@ -1540,6 +1583,7 @@ describe.each(builders)('issue paths ($name)', builder => {
         },
       },
     };
+
     expect(issuePaths(schema, { x: { other: 1 } })).toEqual([['custom', ['x', 'other']]]);
   });
 
@@ -1555,6 +1599,7 @@ describe.each(builders)('issue paths ($name)', builder => {
         },
       },
     };
+
     expect(issuePaths(schema, { x: { zzz: 1 } })).toEqual([['unrecognized_keys', ['x']]]);
   });
 
@@ -1570,6 +1615,7 @@ describe.each(builders)('issue paths ($name)', builder => {
         },
       },
     };
+
     expect(issuePaths(schema, { x: '!!!' })).toEqual([['custom', []]]);
   });
 });
@@ -1579,7 +1625,6 @@ describe.each(builders)('shared cross-SDK object corpus ($name)', builder => {
     describe(testCase.id, () => {
       for (const [index, instance] of testCase.instances.entries()) {
         const expected = acceptedFor(instance, 'zod');
-
         const name = `instance ${index} is ${expected ? 'accepted' : 'rejected'}`;
 
         testFor(builder, `${testCase.id} > ${name}`)(name, () => {
@@ -1587,6 +1632,7 @@ describe.each(builders)('shared cross-SDK object corpus ($name)', builder => {
           const result = zodSchema.safeParse(instance.input);
 
           expect(result.success).toBe(expected);
+
           if (result.success && instance.zod && 'output' in instance.zod) {
             expect(result.data).toEqual(instance.zod.output);
           }

@@ -4,6 +4,7 @@ description: What Zero Data Retention covers, what Composio still stores, what i
 keywords: [zero data retention, ZDR, data retention, payloads, privacy, compliance, dont store data, log storage]
 ---
 
+
 When Zero Data Retention (ZDR) is on, Composio does not store the payloads of covered calls. It runs each covered tool call and Proxy Execute request and returns the result without writing the request arguments, response data, or error text to its execution logs. The log for each call keeps metadata only, such as IDs, the tool, timing, and the HTTP status code.
 
 <Callout type="info">
@@ -66,6 +67,25 @@ Turn off the sandbox when you create a session:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            sandbox={"enable": False},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -76,6 +96,8 @@ session = composio.sessions.create(
     sandbox={"enable": False},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

@@ -19,6 +19,7 @@ describe('the entry point below the zod floor', () => {
 
   it('keeps the deprecated /v4 subpath as the same entry point', async () => {
     const [root, v4] = await Promise.all([import('../src/index'), import('../src/v4')]);
+
     expect(v4.jsonSchemaToZod).toBe(root.jsonSchemaToZod);
     expect(v4.jsonSchemaToZodShape).toBe(root.jsonSchemaToZodShape);
   });

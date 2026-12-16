@@ -23,9 +23,11 @@ let cached: TlsMaterial | undefined;
 /** Self-signed, generated once per test process with the host's `openssl`. */
 export const tlsMaterial = (): TlsMaterial => {
   if (cached) return cached;
+
   const directory = mkdtempSync(join(tmpdir(), 'composio-e2e-tls-'));
   const keyPath = join(directory, 'key.pem');
   const certPath = join(directory, 'cert.pem');
+
   try {
     execFileSync(
       'openssl',

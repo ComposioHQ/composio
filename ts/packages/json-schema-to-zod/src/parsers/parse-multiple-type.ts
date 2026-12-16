@@ -8,6 +8,7 @@ export const parseMultipleType = (
   ctx: ParseContext
 ): ZodType => {
   const { default: _default, ...branchSchema } = jsonSchema;
+
   return backend.union(
     jsonSchema.type.map(type => parseSchema({ ...branchSchema, type } as JsonSchema, ctx))
   );

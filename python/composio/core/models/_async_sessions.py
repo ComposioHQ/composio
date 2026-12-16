@@ -32,7 +32,11 @@ from composio.core.models._async_resources import (
     AsyncToolRouterSessionFilesMount,
 )
 from composio.core.models._async_tools import AsyncTools
-from composio.core.models._modifiers import Modifiers, apply_modifier_by_type
+from composio.core.models._modifiers import (
+    Modifiers,
+    apply_after_execute,
+    apply_before_execute,
+)
 from composio.core.models.base import (
     AsyncResource,
 )
@@ -109,7 +113,6 @@ from composio.core.models.tool_router_session_delete import (
     _delete_response,
 )
 from composio.core.models.tools import (
-    ToolExecuteParams,
     ToolExecutionResponse,
     ToolRouterSessionExecuteResponse,
     _serialize_arguments,
@@ -447,6 +450,21 @@ class AsyncToolRouter(
 class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     """An async session bound to one user, its provider tools and optional MCP endpoint."""
 
+    #: Unique session identifier.
+    session_id: str
+    #: Server-side session configuration (toolkit/tool allowlists, tags,
+    #: preload, sandbox, manage_connections) as returned by the API. Refreshed
+    #: in place by :meth:`update`.
+    config: ToolRouterSessionConfig
+    #: Experimental capabilities available on this session.
+    experimental: "AsyncToolRouterSessionExperimental"
+    #: Version of the server-side configuration this object last observed.
+    #: Refreshed in place by :meth:`update`. Pass it as ``expected_config_version``
+    #: to make an update conditional.
+    config_version: t.Optional[int]
+    #: Tools preloaded into this session.
+    preload: ToolRouterSessionPreloadConfig
+
     def __init__(
         self,
         *,
@@ -551,48 +569,36 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
     def _create_routing_execute_fn(
         self, tools_model: t.Any, modifiers: t.Optional["Modifiers"]
     ) -> t.Callable[..., t.Any]:
-        """Create an execute function that routes local/remote tools."""
+        """Route provider tool calls and apply execution modifiers."""
         backend_execute = self._tool_router_backend_execute(
             tools_model, modifiers=modifiers
         )
 
         async def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
-            if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                processed_arguments = arguments
-                if modifiers is not None:
-                    type_before: t.Literal["before_execute"] = "before_execute"
-                    params: ToolExecuteParams = {"arguments": arguments}
-                    modified = apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit="composio",
-                        tool=slug,
-                        type=type_before,
-                        request=params,
-                    )
-                    processed_arguments = modified.get("arguments", arguments)
-                result = await self._route_multi_execute(
-                    processed_arguments, tools_model
+            is_batch = slug == COMPOSIO_MULTI_EXECUTE_TOOL
+            entry = None if is_batch else find_custom_tool(self._custom_tools_map, slug)
+            if not is_batch and entry is None:
+                assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
+                return await backend_execute(slug, arguments)
+
+            tool = entry.final_slug if entry is not None else slug
+            toolkit = (entry.toolkit or "custom") if entry is not None else "composio"
+            processed_arguments = apply_before_execute(
+                modifiers, tool=tool, toolkit=toolkit, arguments=arguments
+            )
+            if entry is None:
+                result = t.cast(
+                    ToolExecutionResponse,
+                    await self._route_multi_execute(processed_arguments, tools_model),
                 )
-                if modifiers is not None:
-                    type_after: t.Literal["after_execute"] = "after_execute"
-                    result = t.cast(
-                        t.Dict[str, t.Any],
-                        apply_modifier_by_type(
-                            modifiers=modifiers,
-                            toolkit="composio",
-                            tool=slug,
-                            type=type_after,
-                            response=t.cast(ToolExecutionResponse, result),
-                        ),
-                    )
-                return result
-            entry = find_custom_tool(self._custom_tools_map, slug)
-            if entry:
-                return t.cast(
-                    t.Dict[str, t.Any], await self._run_local(entry, arguments)
-                )
-            assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
-            return await backend_execute(slug, arguments)
+            else:
+                result = await self._run_local(entry, processed_arguments)
+            return t.cast(
+                t.Dict[str, t.Any],
+                apply_after_execute(
+                    modifiers, tool=tool, toolkit=toolkit, response=result
+                ),
+            )
 
         return routing_execute
 
@@ -629,31 +635,28 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
             async with limit:
                 return idx, await self._run_local(entry, parsed[idx]["arguments"])
 
-        async def remote(items: list) -> tuple[dict[str, t.Any] | None, str | None]:
-            if not remote_indices:
-                return None, None
-            async with limit:
-                try:
-                    execute = self._tool_router_backend_execute(tools_model)
-                    payload = {
-                        **input_args,
-                        "tools": [items[i] for i in remote_indices],
-                    }
-                    return await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload), None
-                except exceptions.ToolInputRequiredError:
-                    raise
-                except Exception as error:
-                    return None, str(error) or "Remote tool execution failed"
+        # A remote input request must reach the caller before any local handler runs.
+        remote_result: dict[str, t.Any] | None = None
+        remote_error_message: str | None = None
+        if remote_indices:
+            try:
+                execute = self._tool_router_backend_execute(tools_model)
+                payload = {
+                    **input_args,
+                    "tools": [tool_items[i] for i in remote_indices],
+                }
+                remote_result = await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload)
+            except exceptions.ToolInputRequiredError:
+                raise
+            except Exception as error:
+                remote_error_message = str(error) or "Remote tool execution failed"
 
-        # Let work already dispatched settle before surfacing an approval or failure.
-        # Otherwise an immediate retry could overlap the first batch's local callbacks.
         local_tasks = [
             asyncio.create_task(local(idx, entry)) for idx, entry in local_items
         ]
-        remote_task = asyncio.create_task(remote(tool_items))
-        await asyncio.gather(*local_tasks, remote_task, return_exceptions=True)
+        # Let sibling handlers settle before an input request or other error escapes.
+        await asyncio.gather(*local_tasks, return_exceptions=True)
         local_results = [task.result() for task in local_tasks]
-        remote_result, remote_error_message = remote_task.result()
         return _merge_multi_execute_results(
             parsed, local_results, remote_indices, remote_result, remote_error_message
         )
@@ -816,7 +819,9 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
     async def update(
         self,
         *,
-        toolkits: t.Union[t.Optional[session_patch_params.Toolkits], "Omit"] = omit,
+        toolkits: t.Union[
+            t.List[str], session_patch_params.Toolkits, None, "Omit"
+        ] = omit,
         instant: t.Union[t.Literal[False], ToolRouterInstantConfig, "Omit"] = omit,
         tools: t.Union[
             t.Optional[t.Dict[str, session_patch_params.Tools]], "Omit"
@@ -852,7 +857,13 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         ] = omit,
         expected_config_version: t.Union[int, None, t.Literal[False]] = None,
     ) -> ToolRouterSessionConfig:
-        """Partially update the session configuration."""
+        """Partially update the session configuration.
+
+        A toolkit list replaces the session's allowlist. For example,
+        ``toolkits=["github"]`` means ``toolkits={"enable": ["github"]}``.
+        An empty list sends an empty allowlist. Pass ``None`` to remove the
+        toolkit filter or omit ``toolkits`` to keep it unchanged.
+        """
         request, precondition = _session_patch_request(
             self.session_id,
             toolkits=toolkits,

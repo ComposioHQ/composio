@@ -1,0 +1,200 @@
+---
+title: EU region
+description: Composio's EU region is a separate deployment in AWS Frankfurt. Use it to run tool calls and keep credentials, logs, and files in the EU, with its own API, dashboard, organizations, and API keys.
+keywords: [EU region, Europe, European Union, data residency, Frankfurt, eu-central-1, region, multi-region, backend-eu.composio.dev, dashboard-eu.composio.dev, base URL, COMPOSIO_BASE_URL, OAuth redirect URI]
+---
+
+The EU region is an independent deployment in AWS Frankfurt (`eu-central-1`). It has its own API, dashboard, databases, and file storage, and shares none of them with the US region. You create your organization and API keys in the EU region, and Composio handles your users' connections, tool calls, and logs there.
+
+## EU endpoints
+
+The EU region uses its own hosts. To use it, change the base URL and the API key. The SDK calls are the same in both regions.
+
+| | US region | EU region |
+| --- | --- | --- |
+| Dashboard | `dashboard.composio.dev` | `dashboard-eu.composio.dev` |
+| API base URL | `https://backend.composio.dev` | `https://backend-eu.composio.dev` |
+| Connect links your users open | `connect.composio.dev` | `dashboard-eu.composio.dev/link` |
+| OAuth redirect URI | `https://backend.composio.dev/api/v3/toolkits/auth/callback` | `https://backend-eu.composio.dev/api/v3/toolkits/auth/callback` |
+
+MCP URLs follow the API host, so a session you create in the EU region returns an MCP URL on `backend-eu.composio.dev`.
+
+## Each region has its own organizations and keys
+
+The two regions share no database, credential store, or log pipeline, and neither copies data to the other.
+
+- You choose the region when you create your organization. Sign up at [dashboard-eu.composio.dev](https://dashboard-eu.composio.dev?utm_source=docs&utm_medium=content&utm_campaign=eu-region) for the EU region, or at [dashboard.composio.dev](https://dashboard.composio.dev?utm_source=docs&utm_medium=content&utm_campaign=eu-region) for the US region.
+- The EU dashboard has its own sign-in. Create an account there even if you already have one in the US region.
+- An organization exists only in the region where you created it, with its own projects, API keys, auth configs, and connected accounts.
+- An API key works only with the API host of its own region.
+- You can use both regions at the same time. Your code picks the region with the base URL and API key.
+
+## Point your client at the EU region
+
+Sign in at [dashboard-eu.composio.dev](https://dashboard-eu.composio.dev?utm_source=docs&utm_medium=content&utm_campaign=eu-region) to create a project and an API key. Set the EU base URL when you initialize the client. Then create a session for your user.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your-eu-project-api-key",
+        base_url="https://backend-eu.composio.dev",
+    ) as composio:
+        session = await composio.create(
+            user_id="user_123",
+            toolkits=["linear", "notion"],
+            mcp=True,
+        )
+
+        print(session.mcp.url)
+        # https://backend-eu.composio.dev/tool_router/trs_.../mcp
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio(
+    api_key="your-eu-project-api-key",
+    base_url="https://backend-eu.composio.dev",
+)
+
+session = composio.create(
+    user_id="user_123",
+    toolkits=["linear", "notion"],
+    mcp=True,
+)
+
+print(session.mcp.url)
+# https://backend-eu.composio.dev/tool_router/trs_.../mcp
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio({
+  apiKey: 'your-eu-project-api-key',
+  baseURL: 'https://backend-eu.composio.dev',
+});
+
+const session = await composio.create('user_123', {
+  toolkits: ['linear', 'notion'],
+  mcp: true,
+});
+
+console.log(session.mcp.url);
+// https://backend-eu.composio.dev/tool_router/trs_.../mcp
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -s -X POST https://backend-eu.composio.dev/api/v3.1/tool_router/session \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "user_123", "toolkits": {"enable": ["linear", "notion"]}}' | jq -r '.mcp.url'
+# https://backend-eu.composio.dev/tool_router/trs_.../mcp
+```
+</Tab>
+</Tabs>
+
+Both SDKs also read the `COMPOSIO_BASE_URL` environment variable, so you can set the region in your environment and leave the client code unchanged. If you call the API without an SDK, use the `/api/v3.1` routes, as the API example does. The OAuth redirect URI keeps its `/api/v3` path.
+
+Sessions, tools, and user IDs then work as they do in the US region. See [Configure sessions](/docs/configuring-sessions). When a user connects an account, the connect link opens on `dashboard-eu.composio.dev` and the app redirects to `backend-eu.composio.dev`. Composio exchanges the code for a token in Frankfurt and stores the encrypted token there.
+
+## Where your data is kept
+
+When you send a tool call to `backend-eu.composio.dev`, Composio looks up the user's connection, decrypts the token in memory, calls the app, and writes the log entry, all in AWS Frankfurt.
+
+<Figure
+  src="/images/eu-region/region-boundary.svg"
+  alt="Your app sends a tool call to the Composio API and tool runtime in AWS Frankfurt. Credentials, tool call logs, files, sandboxes, and tool search stay inside the region, and backups go to AWS Paris. The request to the app's own API leaves the region."
+  caption="Credentials, logs, files, and tool search stay in the EU region. The tool call itself goes to the app's own API."
+  className="mx-auto max-w-[640px]"
+  width={640}
+  height={572}
+/>
+
+| Data | Where it is kept |
+| --- | --- |
+| Organizations, projects, and API keys | Postgres in Frankfurt |
+| Connected accounts, with their OAuth tokens and API keys | Postgres in Frankfurt, encrypted with a key held in the region |
+| Auth configs, including your OAuth client secrets | Postgres in Frankfurt |
+| Tool call logs | Frankfurt |
+| Files that tools upload or download | Object storage under EU jurisdiction |
+| [Workbench](/docs/sandbox/remote) sandboxes | Started in the EU, with the same file storage mounted |
+| Tool search index | A search cluster in the EU |
+| Database backups | Copied to AWS Paris (`eu-west-3`) |
+
+Tool search runs in the EU as well. When your agent searches for a tool, Composio queries the EU index and calls the embedding and ranking models through their EU endpoints. Every subprocessor that stores or processes the data in this table operates in the EU. [What leaves the region](#what-leaves-the-region) lists the data that goes elsewhere.
+
+[Data retention and handling](/docs/security/data-retention) describes what Composio stores and for how long, and [token custody](/docs/security/token-custody) describes how Composio protects stored credentials. For compliance reports, the Data Processing Addendum, and subprocessors, see the [security overview](/docs/security/overview).
+
+## What leaves the region
+
+Composio stores and processes your data in the EU region. Data goes outside the EU in two cases.
+
+### When an app or vendor is outside the EU
+
+A tool call leaves the EU only if the app or vendor behind the tool hosts its API outside the EU. That depends on the app or vendor, not on Composio.
+
+For most tools, the service behind the tool is the app's own API, such as Linear or Notion. For a tool such as web search, it is the vendor that runs the search. For example, a call to a Notion workspace hosted in the US goes to the US.
+
+The EU region covers the tokens and logs that Composio holds. Each app and vendor decides where it keeps its own data.
+
+### Systems that both regions share
+
+| System | What it receives |
+| --- | --- |
+| SDK usage reports | The SDK method name, the SDK version, and the runtime |
+| Billing, which runs in the United States | How many billable calls your organization made, under its Composio organization ID. No tool inputs, tool results, or user IDs. |
+
+To turn off SDK usage reports, set `allowTracking: false` in TypeScript or `allow_tracking=False` in Python.
+
+## OAuth apps
+
+You can use Composio-managed OAuth apps in the EU region. Composio registers each one with the EU redirect URI, so your users can connect without you creating an app with the provider, and their tokens are stored in the EU region. The dashboard shows which toolkits have a managed app.
+
+For a toolkit without a managed app, or when you want to own the OAuth client, add an auth config with [your own OAuth credentials](/docs/authentication/programmatic-auth-configs#your-own-oauth2-credentials). Register the EU redirect URI with the provider.
+
+```text
+https://backend-eu.composio.dev/api/v3/toolkits/auth/callback
+```
+
+The redirect URI in your OAuth app must exactly match `oauth_redirect_uri` in your auth config. Some toolkit defaults use the legacy path `/api/v1/auth-apps/add` on the same host, which is also supported.
+
+An OAuth app that you create with a provider doesn't belong to a Composio region. Most providers let one OAuth app list more than one redirect URI, so you can add the EU redirect URI to the app you already use with the US region. The redirect URI decides which region receives and stores the token.
+
+Toolkits that use an API key work without an OAuth app.
+
+## IP allowlists
+
+Requests from the EU region to apps, including OAuth authorization, token refreshes, and tool calls, come from three IP addresses in AWS Frankfurt. The US region uses different addresses. If an app accepts requests only from trusted IP addresses, add the [EU region's outbound IP addresses](/docs/security/outbound-ips#eu-region) to its allowlist.
+
+## Features available only in the US region
+
+[Instant tools](/docs/instant-tools) and [Firewall](/docs/firewall) are available only in the US region.
+
+## Serve existing users from the EU region
+
+Nothing is copied between regions. To serve users from the EU region who connected their accounts in your US organization, set them up in the EU region.
+
+Connected account IDs, auth config IDs, and session IDs are different in each region. If your application stores them, store the region with them.
+
+1. Create an organization, a project, and an API key at `dashboard-eu.composio.dev`.
+2. Create the auth configs your agent uses. For your own OAuth apps, add the EU redirect URI with each provider.
+3. Initialize the client with the EU base URL and the EU API key for those users.
+4. Ask those users to connect their accounts again. Their new tokens are issued to and stored in the EU region.
+5. If those users' tokens should no longer be stored in the US region, delete their connected accounts there.

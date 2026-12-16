@@ -24,9 +24,11 @@ const createUnsupportedFilesProxy = (): Files => {
       if (prop === Symbol.toStringTag) {
         return 'Files';
       }
+
       if (prop === 'constructor') {
         return Files;
       }
+
       // For any method access, return a function that throws
       return () => {
         throw new Error(UNSUPPORTED_MESSAGE);

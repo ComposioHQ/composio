@@ -5,6 +5,7 @@ import { providerSchemaContract, recordingExecutor } from '../../test/schema-con
 providerSchemaContract('typescript/langchain', tool => {
   const recorder = recordingExecutor();
   const wrapped = new LangchainProvider().wrapTool(tool, recorder.execute);
+
   return {
     schema: convertToOpenAITool(wrapped).function.parameters,
     invoke: args => recorder.observe(() => wrapped.invoke(args)),

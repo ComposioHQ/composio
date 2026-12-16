@@ -9,6 +9,9 @@ export const ORG_UPDATED_OUTRO = 'Current org updated.';
 
 export const updatedOrgMessage = (orgName: string) => `Updated current org to "${orgName}".`;
 
+export const orgOverriddenByEnvMessage = (orgId: string) =>
+  `COMPOSIO_ORG_ID is set to ${orgId}, so commands act in that org whatever org is stored. Unset COMPOSIO_ORG_ID, then run \`composio orgs switch\` again.`;
+
 // --- stdout -----------------------------------------------------------------------------------
 
 /** The org now stored as the global default. */

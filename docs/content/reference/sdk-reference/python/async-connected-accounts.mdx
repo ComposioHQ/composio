@@ -5,6 +5,128 @@ description: "Async counterpart to ConnectedAccounts."
 
 ## Methods
 
+### get()
+
+Get a connected account by its ID.
+
+```python signature
+async def get(nanoid: str) -> connected_account_retrieve_response.ConnectedAccountRetri...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nanoid` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_retrieve_response.ConnectedAccountRetri...` — The connected account.
+
+---
+
+### list()
+
+List connected accounts that match the given filters.  Shared accounts are returned only when `account_type` is `"SHARED"` or `"ALL"`.
+
+```python signature
+async def list(**query: Unpack[connected_account_list_params.ConnectedAccountListParams]) -> connected_account_list_response.ConnectedAccountListResponse
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `query?` | `Unpack[connected_account_list_params.ConnectedAccountListParams]` |
+
+**Returns**
+
+`connected_account_list_response.ConnectedAccountListResponse` — A page of connected accounts and the cursor for the next page.
+
+---
+
+### delete()
+
+Delete a connected account.
+
+```python signature
+async def delete(nanoid: str, *, revoke_on_delete: bool = ...) -> connected_account_delete_response.ConnectedAccountDeleteR...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nanoid` | `str` | The connected account ID (`ca_xxx`). |
+| `revoke_on_delete?` | `bool` | Also revoke the upstream credentials in the background. Revocation cannot be undone. |
+
+**Returns**
+
+`connected_account_delete_response.ConnectedAccountDeleteR...` — The deletion result.
+
+---
+
+### update_status()
+
+Enable or disable a connected account.
+
+```python signature
+async def update_status(nano_id: str, *, enabled: bool) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+| `enabled` | `bool` | Whether the connected account is enabled. |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
+
+### enable()
+
+Enable a connected account.
+
+```python signature
+async def enable(nano_id: str) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
+
+### disable()
+
+Disable a connected account.
+
+```python signature
+async def disable(nano_id: str) -> connected_account_update_status_response.ConnectedAccount...
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `nano_id` | `str` | The connected account ID (`ca_xxx`). |
+
+**Returns**
+
+`connected_account_update_status_response.ConnectedAccount...` — The status update result.
+
+---
+
 ### refresh()
 
 Refresh the credentials of a connected account.
@@ -183,4 +305,4 @@ async def wait_for_connection(id: str, timeout: float | None = ...) -> connected
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/_async_resources/connected_accounts.py#L105)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/_async_resources/connected_accounts.py#L108)

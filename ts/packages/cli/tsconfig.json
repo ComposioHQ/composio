@@ -8,7 +8,7 @@
       "~/*": ["./*"],
       "effect-errors/*": ["./src/effect-errors/*"]
     },
-    "types": ["@types/bun", "vitest/importMeta"]
+    "types": ["@types/bun"]
   },
   "include": ["src/**/*", "test/**/*", "scripts/**/*", "package.json"]
 }

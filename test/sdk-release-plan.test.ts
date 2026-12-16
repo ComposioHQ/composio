@@ -32,8 +32,10 @@ const discoverPythonPackages = (cwd: string) => runRelease(discoverEffect(cwd));
 
 async function fixture() {
   const cwd = await roots.create();
+
   const json = (path: string, value: unknown) =>
     writeText(`${cwd}/${path}`, JSON.stringify(value, null, 2));
+
   await json('package.json', {
     name: 'release-fixture',
     private: true,
@@ -46,7 +48,7 @@ async function fixture() {
     fixed: [['@composio/core', '@composio/slim']],
     linked: [],
     privatePackages: { version: true, tag: false },
-    ignore: ['@composio/cli'],
+    ignore: [],
     baseBranch: 'next',
     access: 'public',
     updateInternalDependencies: 'patch',
@@ -80,6 +82,7 @@ async function fixture() {
     'from setuptools import setup\nsetup(name="composio")\n'
   );
   await writeText(`${cwd}/python/composio/__version__.py`, '__version__ = "0.31.0"\n');
+
   for (const provider of ['openai', 'outside']) {
     await writeText(
       `${cwd}/python/providers/${provider}/pyproject.toml`,
@@ -90,7 +93,9 @@ async function fixture() {
       `from setuptools import setup\nsetup(name="composio_${provider}", version="0.31.0", author="composio", install_requires=["composio"])\n`
     );
   }
+
   await symlink(await resolvePath('node_modules'), `${cwd}/node_modules`);
+
   const note = async (
     id: string,
     releases: Record<string, string>,
@@ -102,6 +107,7 @@ async function fixture() {
         .map(([name, type]) => `${JSON.stringify(name)}: ${type}`)
         .join('\n')}\n---\n\n${summary}\n`
     );
+
   return { cwd, json, note };
 }
 
@@ -114,9 +120,11 @@ function versions(plan: SdkReleasePlan) {
 describe('SDK release planning', () => {
   test('Python-only fragments version private marker and every Python mirror without npm targets', async () => {
     const { cwd, note } = await fixture();
+
     for (const filename of ['pyproject.toml', 'setup.py']) {
       const file = `${cwd}/python/providers/outside/${filename}`;
       const source = await readText(file);
+
       await writeText(
         file,
         source.replace(
@@ -127,8 +135,10 @@ describe('SDK release planning', () => {
         )
       );
     }
+
     await note('python-fix', { '@composio/python-sdk': 'patch' }, 'Fix connected account updates.');
     const plan = await createSdkReleasePlan(cwd);
+
     expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1' });
     expect(plan.releases[0].language).toBe('python');
     await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
@@ -137,6 +147,7 @@ describe('SDK release planning', () => {
     );
     expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.31.1');
     const packages = await discoverPythonPackages(cwd);
+
     expect(packages.map(pkg => pkg.name)).toEqual([
       'composio',
       'composio-openai',
@@ -160,9 +171,11 @@ describe('SDK release planning', () => {
 
   test('a beta plans snapshot versions of the next stable release, suffixed with its run', async () => {
     const { cwd, note } = await fixture();
+
     await note('core-feature', { '@composio/core': 'minor' }, 'Add trigger polling.');
     await note('python-fix', { '@composio/python-sdk': 'patch' }, 'Fix connected accounts.');
     const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '19087654321' });
+
     expect(versions(plan)).toMatchObject({
       '@composio/core': '0.29.0-beta.19087654321',
       '@composio/slim': '0.29.0-beta.19087654321',
@@ -182,9 +195,11 @@ describe('SDK release planning', () => {
 
   test('a beta publishes every package that requires core, with core pinned to the beta', async () => {
     const { cwd, note, json } = await fixture();
+
     await json('packages/schema/package.json', { name: '@composio/schema', version: '0.4.0' });
     await note('core-feature', { '@composio/core': 'minor' });
     const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '19087654321' });
+
     expect(versions(plan)).toEqual({
       '@composio/core': '0.29.0-beta.19087654321',
       '@composio/slim': '0.29.0-beta.19087654321',
@@ -192,6 +207,7 @@ describe('SDK release planning', () => {
     });
     await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
     const provider = JSON.parse(await readText(`${cwd}/packages/provider/package.json`));
+
     expect(provider.version).toBe('0.11.1-beta.19087654321');
     // npm installs the beta provider beside the beta core only if its peer range admits it.
     expect(
@@ -202,16 +218,20 @@ describe('SDK release planning', () => {
 
   test('a beta with only Python changes publishes no TypeScript packages', async () => {
     const { cwd, note } = await fixture();
+
     await note('python-fix', { '@composio/python-sdk': 'patch' });
     const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '7' });
+
     expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1-beta.7' });
   });
 
   test('a canary plans every language at the version its pending changesets would release, suffixed with its run', async () => {
     const { cwd, note } = await fixture();
+
     await note('core-feature', { '@composio/core': 'minor' });
     await note('python-feature', { '@composio/python-sdk': 'minor' });
     const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '412' });
+
     expect(versions(plan)).toEqual({
       '@composio/core': '0.29.0-canary.412',
       '@composio/slim': '0.29.0-canary.412',
@@ -225,11 +245,13 @@ describe('SDK release planning', () => {
       '@composio/core': '0.29.0-canary.412',
     });
     // PyPI spells a canary as a PEP 440 dev release, which pip installs only when asked for.
-    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');  });
+    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');
+  });
 
   test('a canary with nothing pending publishes the next patch of every package', async () => {
     const { cwd } = await fixture();
     const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '5' });
+
     expect(versions(plan)).toEqual({
       '@composio/core': '0.28.1-canary.5',
       '@composio/slim': '0.28.1-canary.5',
@@ -240,6 +262,7 @@ describe('SDK release planning', () => {
 
   test('a canary needs its planning run', async () => {
     const { cwd } = await fixture();
+
     await expect(createSdkReleasePlan(cwd, { channel: 'canary' })).rejects.toThrow(
       'A canary plan needs its planning run'
     );
@@ -247,6 +270,7 @@ describe('SDK release planning', () => {
 
   test('a beta needs its planning run, so its versions are unique', async () => {
     const { cwd, note } = await fixture();
+
     await note('core-feature', { '@composio/core': 'minor' });
     await expect(createSdkReleasePlan(cwd, { channel: 'beta' })).rejects.toThrow(
       'A beta plan needs its planning run'
@@ -255,12 +279,14 @@ describe('SDK release planning', () => {
 
   test('mixed recommendations retain TS independent provider versions and per-language overrides', async () => {
     const { cwd, note } = await fixture();
+
     await note('mixed', {
       '@composio/core': 'minor',
       '@composio/provider': 'patch',
       '@composio/python-sdk': 'patch',
     });
     const plan = await createSdkReleasePlan(cwd, { python: 'minor' });
+
     expect(versions(plan)).toEqual({
       '@composio/core': '0.29.0',
       '@composio/slim': '0.29.0',
@@ -274,8 +300,10 @@ describe('SDK release planning', () => {
 
   test('lower TS override is applied before fixed-group and peer dependency planning', async () => {
     const { cwd, note } = await fixture();
+
     await note('minor-core', { '@composio/core': 'minor' });
     const plan = await createSdkReleasePlan(cwd, { typescript: 'patch' });
+
     expect(versions(plan)).toEqual({ '@composio/core': '0.28.1', '@composio/slim': '0.28.1' });
     expect(plan.recommended.find(release => release.name === '@composio/core')?.newVersion).toBe(
       '0.29.0'
@@ -284,14 +312,17 @@ describe('SDK release planning', () => {
 
   test('skipping one language preserves its entry and summary in a mixed fragment', async () => {
     const { cwd, note } = await fixture();
+
     await note(
       'mixed',
       { '@composio/core': 'patch', '@composio/python-sdk': 'minor' },
       'Keep this summary for both SDKs.'
     );
     const plan = await createSdkReleasePlan(cwd, { python: 'skip' });
+
     await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
     const remaining = await readText(`${cwd}/.changeset/mixed.md`);
+
     expect(remaining).toContain('"@composio/python-sdk": minor');
     expect(remaining).not.toContain('@composio/core');
     expect(remaining).toContain('Keep this summary for both SDKs.');
@@ -300,10 +331,13 @@ describe('SDK release planning', () => {
 
   test('skipping one language leaves notes that only target it byte-for-byte untouched', async () => {
     const { cwd, note } = await fixture();
+
     await note('python-fix', { '@composio/python-sdk': 'patch' });
     const authored = "---\n'@composio/core': minor\n---\n\nAuthored with single quotes.\n";
+
     await writeText(`${cwd}/.changeset/core-only.md`, authored);
     const plan = await createSdkReleasePlan(cwd, { typescript: 'skip' });
+
     await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
     expect(await readText(`${cwd}/.changeset/core-only.md`)).toBe(authored);
     expect(await exists(`${cwd}/.changeset/python-fix.md`)).toBe(false);
@@ -311,8 +345,10 @@ describe('SDK release planning', () => {
 
   test('empty auto is a no-op and explicit bumps create honest primary-group maintenance releases', async () => {
     const { cwd } = await fixture();
+
     expect((await createSdkReleasePlan(cwd)).releases).toEqual([]);
     const plan = await createSdkReleasePlan(cwd, { typescript: 'patch', python: 'minor' });
+
     expect(versions(plan)).toEqual({
       '@composio/core': '0.28.1',
       '@composio/slim': '0.28.1',
@@ -325,6 +361,7 @@ describe('SDK release planning', () => {
 
   test('prerelease mode is not a stable plan', async () => {
     const { cwd, json } = await fixture();
+
     await json('.changeset/pre.json', { mode: 'pre', tag: 'beta' });
     await expect(createSdkReleasePlan(cwd)).rejects.toThrow('prerelease');
   });
@@ -334,12 +371,14 @@ describe('SDK release planning', () => {
     ['python/providers/outside/setup.py', 'setup(version="0.30.0")\n'],
   ])('rejects Python metadata drift in %s before no-op planning', async (path, contents) => {
     const { cwd } = await fixture();
+
     await writeText(`${cwd}/${path}`, contents);
     await expect(createSdkReleasePlan(cwd)).rejects.toThrow('Python version mirror mismatch');
   });
 
   test('applying Python release metadata regenerates a real uv workspace lock', async () => {
     const { cwd, note } = await fixture();
+
     await writeText(
       `${cwd}/pyproject.toml`,
       '[project]\nname = "release-fixture"\nversion = "0.0.0"\nrequires-python = ">=3.11"\n[tool.uv.workspace]\nmembers = ["python", "python/providers/openai"]\n'
@@ -348,27 +387,53 @@ describe('SDK release planning', () => {
     const plan = await createSdkReleasePlan(cwd);
     const previousOffline = process.env.UV_OFFLINE;
     const previousDownloads = process.env.UV_PYTHON_DOWNLOADS;
+
     process.env.UV_OFFLINE = '1';
     process.env.UV_PYTHON_DOWNLOADS = 'never';
+
     try {
       await applySdkReleasePlan(cwd, plan);
     } finally {
       if (previousOffline === undefined) delete process.env.UV_OFFLINE;
       else process.env.UV_OFFLINE = previousOffline;
+
       if (previousDownloads === undefined) delete process.env.UV_PYTHON_DOWNLOADS;
       else process.env.UV_PYTHON_DOWNLOADS = previousDownloads;
     }
+
     const lock = await readText(`${cwd}/uv.lock`);
+
     expect(lock).toMatch(/name = "composio"\nversion = "0\.31\.1"/);
     expect(lock).toMatch(/name = "composio-openai"\nversion = "0\.31\.1"/);
     expect((await discoverPythonPackages(cwd)).every(pkg => pkg.version === '0.31.1')).toBe(true);
   });
 
-  test('ignored CLI and unrelated private package notes cannot enter SDK releases', async () => {
+  test('CLI notes stay pending through an SDK release and never change its plan', async () => {
+    const { cwd, note } = await fixture();
+
+    await note('core-fix', { '@composio/core': 'patch' });
+    const sdkOnly = await createSdkReleasePlan(cwd);
+
+    await note('cli-fix', { '@composio/cli': 'minor' }, 'A CLI feature.');
+    const plan = await createSdkReleasePlan(cwd);
+
+    expect(plan).toEqual(sdkOnly);
+    expect(versions(plan)).toEqual({ '@composio/core': '0.28.1', '@composio/slim': '0.28.1' });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    expect(await exists(`${cwd}/.changeset/core-fix.md`)).toBe(false);
+    expect(await readText(`${cwd}/.changeset/cli-fix.md`)).toBe(
+      '---\n"@composio/cli": minor\n---\n\nA CLI feature.\n'
+    );
+    expect(JSON.parse(await readText(`${cwd}/packages/cli/package.json`)).version).toBe('0.7.0');
+    expect(await exists(`${cwd}/packages/cli/CHANGELOG.md`)).toBe(false);
+  });
+
+  test('mixed CLI and unrelated private package notes cannot enter SDK releases', async () => {
     const { cwd, note, json } = await fixture();
-    await note('cli', { '@composio/cli': 'patch' });
+
+    await note('mixed', { '@composio/cli': 'patch', '@composio/core': 'patch' });
     await expect(createSdkReleasePlan(cwd)).rejects.toThrow('not an SDK release target');
-    await remove(`${cwd}/.changeset/cli.md`);
+    await remove(`${cwd}/.changeset/mixed.md`);
     await json('packages/example/package.json', {
       name: 'private-example',
       version: '1.0.0',
@@ -380,6 +445,7 @@ describe('SDK release planning', () => {
 
   test('application rejects retained entries that were not in the selected source plan', async () => {
     const { cwd, note } = await fixture();
+
     await note('core', { '@composio/core': 'patch' });
     const selected = await createSdkReleasePlan(cwd);
     const plan = {
@@ -393,6 +459,7 @@ describe('SDK release planning', () => {
         },
       ],
     };
+
     await expect(applySdkReleasePlan(cwd, plan, { updateLockfile: false })).rejects.toThrow(
       'selected source plan'
     );
@@ -402,8 +469,10 @@ describe('SDK release planning', () => {
 
   test('a changed release input is rejected before application changes versions', async () => {
     const { cwd, note } = await fixture();
+
     await note('core', { '@composio/core': 'patch' });
     const plan = await createSdkReleasePlan(cwd);
+
     await note('new-change', { '@composio/core': 'minor' });
     await expect(applySdkReleasePlan(cwd, plan, { updateLockfile: false })).rejects.toThrow(
       'changed'
@@ -424,10 +493,13 @@ test('committed Python provider pins match the requirement the release writes fo
   const repository = await resolvePath('.');
   const packages = await discoverPythonPackages(repository);
   const core = packages.find(pkg => pkg.directory === 'python');
+
   expect(core).toBeDefined();
   const requirement = pythonCoreRequirement(core!.version);
   const providers = packages.filter(pkg => pkg.directory !== 'python');
+
   expect(providers.length).toBeGreaterThan(0);
+
   for (const provider of providers) {
     for (const filename of ['pyproject.toml', 'setup.py']) {
       const source = await readText(`${repository}/${provider.directory}/${filename}`);
@@ -435,6 +507,7 @@ test('committed Python provider pins match the requirement the release writes fo
       const pins = lists.flatMap(([, entries]) =>
         [...entries!.matchAll(/["'](composio(?:[<>=!~][^"']*)?)["']/g)].map(match => match[1])
       );
+
       expect(pins, `${provider.directory}/${filename}`).toEqual([requirement]);
     }
   }

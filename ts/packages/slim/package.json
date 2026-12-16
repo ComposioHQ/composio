@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22.22.3"
   },
-  "version": "0.33.0",
+  "version": "0.35.0",
   "description": "Slim Composio core package without packaged source or docs",
   "main": "dist/index.mjs",
   "publishConfig": {
@@ -126,7 +126,7 @@
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
-    "undici": "^7.30.2"
+    "undici": "^7.30.3"
   },
   "repository": {
     "type": "git",

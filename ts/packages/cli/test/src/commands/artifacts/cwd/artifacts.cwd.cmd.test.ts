@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import * as Path from 'effect/Path';
 import * as tempy from 'tempy';
@@ -28,6 +28,7 @@ describe('CLI: composio artifacts cwd', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const os = yield* NodeOs;
+
         yield* cli(['artifacts', 'cwd']);
 
         expect(yield* MockConsole.getLines({ stream: 'stdout' })).toEqual([
@@ -51,9 +52,11 @@ describe('CLI: composio artifacts cwd', () => {
     it.effect('[Then] prints that session directory under the artifacts root', () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         yield* cli(['artifacts', 'cwd']);
 
         const [directoryPath] = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(path.dirname(directoryPath ?? '')).toBe(sessionRoot);
         expect(path.basename(directoryPath ?? '')).toMatch(/^cli_s_[a-z0-9]+_[a-f0-9]{10}$/i);
       })

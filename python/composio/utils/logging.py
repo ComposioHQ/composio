@@ -11,17 +11,29 @@ from enum import Enum
 from composio.utils.redaction import redact_sensitive_text, redact_sensitive_value
 
 ENV_COMPOSIO_LOGGING_LEVEL = "COMPOSIO_LOGGING_LEVEL"
+ENV_COMPOSIO_LOG_VERBOSITY = "COMPOSIO_LOG_VERBOSITY"
 
 _DEFAULT_FORMAT = "[%(asctime)s][%(levelname)s] %(message)s"
 _DEFAULT_LOGGER_NAME = "composio"
 
-_LOG_VERBOSITY = int(os.environ.get("COMPOSIO_LOG_VERBOSITY", 0))
 _LOG_LINE_SIZE_BY_VERBOSITY = {
     0: 256,
     1: 512,
     2: 1024,
     3: -1,
 }
+_MAX_VERBOSITY = max(_LOG_LINE_SIZE_BY_VERBOSITY)
+
+
+def _parse_verbosity_from_env(default: int) -> int:
+    """Parse log verbosity from environment."""
+    try:
+        return int(os.environ.get(ENV_COMPOSIO_LOG_VERBOSITY, default))
+    except ValueError:
+        return default
+
+
+_LOG_VERBOSITY = _parse_verbosity_from_env(default=0)
 
 _logger: t.Optional[logging.Logger] = None
 """Global logger object for composio."""
@@ -62,15 +74,18 @@ class _VerbosityWrapper:
         verbosity_level: t.Optional[int] = None,
     ) -> None:
         self.logger = logger
-        self.level = logger.level
+        if verbosity_level is None:
+            verbosity_level = _LOG_VERBOSITY
         self.setup(verbosity_level=verbosity_level)
-        self.verbosity = min(verbosity_level or _LOG_VERBOSITY, 3)
-        self.size = _LOG_LINE_SIZE_BY_VERBOSITY[self.verbosity]
+
+    @property
+    def level(self) -> int:
+        return self.logger.level
 
     def setup(self, verbosity_level: t.Optional[int] = None) -> None:
         if verbosity_level is None:
             return
-        self.verbosity = verbosity_level
+        self.verbosity = min(max(verbosity_level, 0), _MAX_VERBOSITY)
         self.size = _LOG_LINE_SIZE_BY_VERBOSITY[self.verbosity]
 
     def _trim(self, msg) -> str:
@@ -78,7 +93,7 @@ class _VerbosityWrapper:
         if self.size == -1:
             return msg
 
-        if len(msg) < self.size:
+        if len(msg) <= self.size:
             return msg
 
         return msg[: self.size] + "..."
@@ -219,9 +234,7 @@ class WithLogger:
         )
         if logging_level is not None:
             self._logger.logger.setLevel(_LEVELS[logging_level])
-            self._logger.level = self._logger.logger.level
         self._logger.setup(verbosity_level=verbosity_level)
-        self._logging_level = logging._levelToName[self._logger.level]
 
     @property
     def logger(self) -> logging.Logger:

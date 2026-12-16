@@ -30,7 +30,9 @@ export const EventPayload = Schema.Struct({
     })
   ),
   // An API dispatch without inputs sends `"inputs": null`.
-  inputs: Schema.optionalKey(Schema.NullOr(Schema.Struct({ issue_number: Schema.optionalKey(Schema.String) }))),
+  inputs: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ issue_number: Schema.optionalKey(Schema.String) }))
+  ),
 });
 export type EventPayload = typeof EventPayload.Type;
 
@@ -89,14 +91,18 @@ export const admission = (eventName: string, payload: EventPayload, actor: strin
       issue.labels.some(label => label.name === REDIRECTED);
     return reporterReply ? 'allow' : 'deny';
   }
-  if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? '')) return 'deny';
+  if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? ''))
+    return 'deny';
   return 'check-permission';
 };
 
 export const authorize = Effect.gen(function* () {
   const run = yield* WorkflowRun;
   const decision = admission(run.eventName, run.payload, run.actor);
-  const allowed = decision === 'check-permission' ? yield* (yield* Issues).canWrite(run.actor) : decision === 'allow';
+  const allowed =
+    decision === 'check-permission'
+      ? yield* (yield* Issues).canWrite(run.actor)
+      : decision === 'allow';
   yield* (yield* StepOutputs).set('allowed', String(allowed));
 });
 
@@ -109,15 +115,20 @@ export const Classification = Schema.Union([
 ]);
 export type Classification = typeof Classification.Type;
 
-export class InvalidIssueNumber extends Schema.TaggedError<InvalidIssueNumber>()('InvalidIssueNumber', {
-  input: Schema.String,
-}) {
+export class InvalidIssueNumber extends Schema.TaggedError<InvalidIssueNumber>()(
+  'InvalidIssueNumber',
+  {
+    input: Schema.String,
+  }
+) {
   override get message() {
     return `Invalid issue_number: ${JSON.stringify(this.input)}`;
   }
 }
 
-export class NotAnIssue extends Schema.TaggedError<NotAnIssue>()('NotAnIssue', { number: Schema.Int }) {
+export class NotAnIssue extends Schema.TaggedError<NotAnIssue>()('NotAnIssue', {
+  number: Schema.Int,
+}) {
   override get message() {
     return `Cannot triage pull request #${this.number} as an issue`;
   }
@@ -143,7 +154,9 @@ const classifyIssue = (issue: Issue) =>
     Effect.map((answers): Classification => ({ kind: 'answers', answers })),
     // A failure still reaches apply, which records it as the triage label.
     Effect.catch(error =>
-      Effect.as(annotate('warning', `Classification failed: ${error.message}`), { kind: 'failed' } as const)
+      Effect.as(annotate('warning', `Classification failed: ${error.message}`), {
+        kind: 'failed',
+      } as const)
     )
   );
 
@@ -167,7 +180,10 @@ export const classify = Effect.gen(function* () {
   yield* publish(classification, [number]);
 });
 
-export class ClassificationFailed extends Schema.TaggedError<ClassificationFailed>()('ClassificationFailed', {}) {
+export class ClassificationFailed extends Schema.TaggedError<ClassificationFailed>()(
+  'ClassificationFailed',
+  {}
+) {
   override get message() {
     return 'Classification failed; added the triage label for a retry.';
   }
@@ -207,7 +223,10 @@ const issueWriter = (issues: Issues['Service'], number: number) => ({
  * A redirect saves its recovery labels before it comments, comments at most once, and clears the
  * pending marker last, so a rerun after any failure finishes the redirect.
  */
-const finishRedirect = Effect.fnUntraced(function* (issue: Issue, actions: ReadonlyArray<TriageAction>) {
+const finishRedirect = Effect.fnUntraced(function* (
+  issue: Issue,
+  actions: ReadonlyArray<TriageAction>
+) {
   const issues = yield* Issues;
   const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
@@ -218,14 +237,21 @@ const finishRedirect = Effect.fnUntraced(function* (issue: Issue, actions: Reado
   yield* write.remove(removes.filter(label => label !== TRIAGE_LABEL));
   if (!(yield* issues.hasWorkflowComment(issue.number, REDIRECT_MARKER)))
     yield* issues.comment(issue.number, REDIRECT_COMMENT);
-  yield* Effect.forEach(actions.filter(action => action.type === 'close'), write.perform, { discard: true });
+  yield* Effect.forEach(
+    actions.filter(action => action.type === 'close'),
+    write.perform,
+    { discard: true }
+  );
   yield* write.remove([...removes.filter(label => label === TRIAGE_LABEL), REDIRECT_PENDING]);
 });
 
 /** Labels kept until the end, so an interrupted run leaves the issue where a retry resumes it. */
 const DEFERRED_REMOVALS = [TRIAGE_LABEL, REDIRECT_PENDING];
 
-const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: ReadonlyArray<TriageAction>) {
+const applyActions = Effect.fnUntraced(function* (
+  issue: Issue,
+  actions: ReadonlyArray<TriageAction>
+) {
   const issues = yield* Issues;
   const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
@@ -240,7 +266,10 @@ const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: Readonl
   yield* write.remove(DEFERRED_REMOVALS.filter(label => removes.includes(label)));
 });
 
-export const applyIssue = Effect.fnUntraced(function* (number: number, classification: Classification) {
+export const applyIssue = Effect.fnUntraced(function* (
+  number: number,
+  classification: Classification
+) {
   const issues = yield* Issues;
   const run = yield* WorkflowRun;
   // Re-fetched under the per-issue lock; everything below decides from this fresh state.
@@ -248,7 +277,12 @@ export const applyIssue = Effect.fnUntraced(function* (number: number, classific
   if (issue.isPullRequest) return;
   const actions = route(
     triageEvent(run.eventName, run.payload),
-    { labels: issue.labels, state: issue.state, closedByWorkflow: issue.closedByWorkflow, rerun: run.attempt > 1 },
+    {
+      labels: issue.labels,
+      state: issue.state,
+      closedByWorkflow: issue.closedByWorkflow,
+      rerun: run.attempt > 1,
+    },
     classification
   );
   yield* actions.some(action => action.type === 'comment' && action.body === REDIRECT_COMMENT)
@@ -266,7 +300,10 @@ export class ApplyFailed extends Schema.TaggedError<ApplyFailed>()('ApplyFailed'
 }
 
 /** Applies triage to every issue in the batch; one issue's failure never stops the others. */
-export const apply = Effect.fnUntraced(function* (classification: Classification, numbers: ReadonlyArray<number>) {
+export const apply = Effect.fnUntraced(function* (
+  classification: Classification,
+  numbers: ReadonlyArray<number>
+) {
   const results = yield* Effect.forEach(numbers, number =>
     applyIssue(number, classification).pipe(
       Effect.result,

@@ -12,6 +12,7 @@ providerSchemaContract('typescript/mastra', tool => {
   const wrapped = new MastraProvider().wrapTool(tool, recorder.execute);
   const schema = wrapped.inputSchema;
   const emitted = standardSchemaToJSONSchema(schema!, { io: 'input' });
+
   return {
     schema: emitted,
     invoke: args => recorder.observe(async () => wrapped.execute?.(args, {} as never)),
@@ -26,6 +27,7 @@ providerStrictSchemaContract('typescript/mastra/strict', tool => {
   const wrapped = projection.value;
   const schema = wrapped.inputSchema;
   const emitted = standardSchemaToJSONSchema(schema!, { io: 'input' });
+
   return {
     schema: emitted,
     strict: projection.supported,

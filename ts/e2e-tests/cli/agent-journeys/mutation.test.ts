@@ -34,6 +34,7 @@ const play = (
   hear?: (message: string, waiting: boolean) => string | undefined
 ) => {
   const ran: string[] = [];
+
   return runAgent({
     adapter,
     maxTurns: 12,
@@ -55,6 +56,7 @@ const turns: ReadonlyArray<ModelTurn> = [
 describe('the scripted path', () => {
   it('reads the hand-authored file turn by turn, shell calls only', () => {
     const path = readScriptedPath(fixturePath('first-run-login', 'openai', HAND_AUTHORED));
+
     expect(scriptedCommands(path)).toEqual([
       'composio whoami',
       'composio login',
@@ -69,6 +71,7 @@ describe('the scripted path', () => {
 
   it('plays every command, then finishes on the last turn', async () => {
     const { transcript, ran } = await play(scriptedAdapter(turns));
+
     expect(ran).toEqual(['composio whoami', 'composio login --poll', 'composio whoami']);
     expect(transcript.stop).toBe('finished');
     expect(transcript.modelTurns).toBe(4);
@@ -76,6 +79,7 @@ describe('the scripted path', () => {
 
   it('leaves out the dropped command and plays the turns after it', async () => {
     const { transcript, ran } = await play(scriptedAdapter(turns, { drop: 1 }));
+
     expect(ran).toEqual(['composio whoami', 'composio whoami']);
     expect(transcript.messages).toEqual(['Open the page, I will wait.', 'Logged in.']);
     expect(transcript.stop).toBe('finished');
@@ -84,6 +88,7 @@ describe('the scripted path', () => {
 
   it('hands the person the text of a turn whose command was dropped', async () => {
     const heard: Array<[string, boolean]> = [];
+
     await play(scriptedAdapter(turns, { drop: 1 }), (message, waiting) => {
       heard.push([message, waiting]);
       return undefined;
@@ -93,6 +98,7 @@ describe('the scripted path', () => {
 
   it('stops as the script ending when the person answers its last turn', async () => {
     const { transcript, ran } = await play(scriptedAdapter(turns), () => 'Thanks.');
+
     expect(ran).toEqual(['composio whoami', 'composio login --poll', 'composio whoami']);
     expect(transcript.stop).toEqual({ provider: 'script-ended' });
   });
@@ -113,6 +119,7 @@ describe('runAgent with an adapter that does not say whether more turns follow',
       say: () => {},
     };
     const { transcript, ran } = await play(adapter);
+
     expect(asked).toBe(1);
     expect(ran).toEqual([]);
     expect(transcript.stop).toBe('finished');
@@ -168,6 +175,7 @@ const loggedIn = journeyChecking(run => [
 
 const linkedWorld = () => {
   const world = new World();
+
   world.linkLoginSession(world.createLoginSession().id);
   return world;
 };
@@ -177,19 +185,23 @@ describe('verdicts', () => {
 
   it('calls a step needed when a check fails without it', () => {
     const mutated = grade(loggedIn, evidenceWith(new World()));
+
     expect(verdictOf(unmutated, mutated)).toBe('needed');
   });
 
   it('calls a step unused when every check passes and the outcome is the same', () => {
     const mutated = grade(loggedIn, evidenceWith(linkedWorld()));
+
     expect(verdictOf(unmutated, mutated)).toBe('unused');
   });
 
   it('calls a check too weak when every check passes but the run ended elsewhere', () => {
     // The same login, plus a Slack account connected that the unmutated run never connected.
     const world = linkedWorld();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     const mutated = grade(loggedIn, evidenceWith(world));
+
     expect(mutated.checks.every(check => check.ok)).toBe(true);
     expect(verdictOf(unmutated, mutated)).toBe('check-too-weak');
   });
@@ -197,6 +209,7 @@ describe('verdicts', () => {
   it('leaves the connections the setup made out of the outcome', () => {
     const world = new World();
     const seeded = world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
+
     expect(outcomeOf({ ...evidenceWith(world), startingConnections: [seeded.id] })).toBe(
       outcomeOf(evidenceWith(new World()))
     );
@@ -204,6 +217,7 @@ describe('verdicts', () => {
 
   it('counts a tool that ran in the outcome, and a request that changed nothing not', () => {
     const quiet = outcomeOf(evidenceWith(new World()));
+
     expect(outcomeOf(evidenceWith(new World(), [entry({ route: 'tools.list' })]))).toBe(quiet);
     expect(
       outcomeOf(
@@ -223,6 +237,7 @@ describe('verdicts', () => {
         tool: { slug: 'SLACK_SEND_MESSAGE', arguments: { channel: 'general' } },
         ...fields,
       });
+
     const ended = (
       options: {
         login?: 'pending' | 'linked';
@@ -233,7 +248,9 @@ describe('verdicts', () => {
     ): Evidence => {
       const world = new World();
       const session = world.createLoginSession();
+
       if ((options.login ?? 'linked') === 'linked') world.linkLoginSession(session.id);
+
       if ((options.connection ?? 'connected') === 'connected') {
         world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
       } else {
@@ -243,6 +260,7 @@ describe('verdicts', () => {
           toolkit: 'slack',
         });
       }
+
       return {
         ...evidenceWith(world, [options.execution ?? sentToGeneral()]),
         whoamiAfter: options.whoamiAfter ?? OK,
@@ -289,6 +307,7 @@ describe('verdicts', () => {
 describe('reports', () => {
   const unmutated = grade(loggedIn, evidenceWith(linkedWorld()));
   const weakWorld = linkedWorld();
+
   weakWorld.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
   const report = reportJourney({
     journey: 'made-up',
@@ -345,6 +364,7 @@ describe('reports', () => {
   // an outcome check to notice, so `unused` is not a grader defect.
   it('exits 0 with --strict when the only steps that are not needed are unused', () => {
     const withoutWeak = { ...report, steps: report.steps.slice(0, 2) };
+
     expect(exitCodeOf([withoutWeak], true)).toBe(0);
     expect(failuresOf([withoutWeak], true)).toEqual([]);
   });
@@ -355,6 +375,7 @@ describe('reports', () => {
 
   it('renders a row per step and a total', () => {
     const table = renderReports([report]);
+
     expect(table).toContain('unmutated path  pass');
     expect(table).toMatch(/^1 +composio login +needed +0\/1$/m);
     expect(table).toContain('failed: a login session was linked');

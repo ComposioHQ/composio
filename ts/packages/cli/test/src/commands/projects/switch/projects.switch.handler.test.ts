@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer } from 'effect';
 import {
   PROJECTS_SWITCH_UNSUPPORTED_MESSAGE,
@@ -24,6 +24,7 @@ describe('runProjectsSwitch', () => {
         })
       )
     );
+
     return Effect.gen(function* () {
       yield* runProjectsSwitch();
 

@@ -8,6 +8,7 @@ vi.mock('../src/contract-constants', async importOriginal => ({
 
 it('caps the work spent checking conjunction defaults', () => {
   const member = { type: 'string', default: 'blue' } as const;
+
   expect(() => assertJsonSchemaDefaults({ allOf: [member] })).not.toThrow();
   expect(() => assertJsonSchemaDefaults({ allOf: [member, { ...member }] })).toThrow(
     'JSON Schema default checking exceeds the supported work budget.'

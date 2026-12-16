@@ -34,39 +34,39 @@ allowBuilds:
   workerd: true
 
 catalog:
-  '@ai-sdk/mcp': 2.0.108
-  '@ai-sdk/openai': 4.0.127
+  '@ai-sdk/mcp': 2.0.111
+  '@ai-sdk/openai': 4.0.133
   '@arethetypeswrong/cli': ^0.18.5
   '@clack/core': '^1.6.0'
   '@clack/prompts': '^1.9.0'
   '@cloudflare/vitest-pool-workers': 0.23.0
-  '@cloudflare/workers-types': ^5.20261129.1
-  '@composio/client': 2.4.0
-  '@copilotkit/aimock': 1.49.0
+  '@cloudflare/workers-types': ^5.20261207.1
+  '@composio/client': 2.7.0
+  '@copilotkit/aimock': 1.50.0
   '@effect/language-service': ^0.87.5
-  '@effect/platform-bun': ^4.1.7
-  '@effect/vitest': ^4.1.7
+  '@effect/platform-bun': ^4.2.1
   # Bisected against ts/examples/mastra's `cf:dry-run`: 1.54.0 moved the
   # workspace/sandbox subsystem behind `@mastra/core/agent`, which drags execa
   # (-> npm-run-path -> unicorn-magic) into the Workers bundle and fails to
   # link. 1.53.0 is the newest release that still bundles for workerd.
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
+  '@oxlint/plugins': 1.97.0
   '@types/bun': ^1.4.5
-  ai: 7.0.187
+  ai: 7.1.2
   dotenv: ^18.0.10
-  effect: ^4.1.7
+  effect: ^4.2.1
   hono: ^4.13.23
   knotkit: 0.1.0
-  openai: ^7.65.0
+  openai: ^7.71.0
   picocolors: ^1.1.1
   publint: ^0.3.25
-  tsdown: ^0.23.7
+  tsdown: ^0.23.9
   tsx: ^4.23.15
   typescript: ^7.0.2
-  '@vitest/ui': ^5.1.0
-  vitest: ^5.1.0
-  wrangler: ^4.169.1
+  '@vitest/ui': ^5.1.2
+  vitest: ^5.1.2
+  wrangler: ^4.172.0
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
 
@@ -74,10 +74,10 @@ catalogs:
   # Mastra 1.53.0's model types accept the OpenAI v3 provider. The v4
   # provider's AI SDK 7 model type is incompatible with Mastra's declarations.
   mastra:
-    '@ai-sdk/openai': 3.0.147
+    '@ai-sdk/openai': 3.0.148
   # @cloudflare/vitest-pool-workers 0.23 only supports Vitest 4. Keep the
-  # Workers test projects on the latest compatible v4 while the rest of the
-  # workspace, including @effect/vitest, runs on Vitest 5.
+  # Workers test projects on the latest compatible v4. The other Vitest
+  # suites run on Vitest 5.
   vitest4:
     '@vitest/ui': ^4.1.12
     vitest: ^4.1.12
@@ -134,6 +134,13 @@ minimumReleaseAgeExclude:
   # version only. Remove after 2026-12-03 18:50 UTC, once it clears the cutoff.
   - knotkit@0.1.0
 
+packageExtensions:
+  # Stylistic uses Oxlint's rule context. eslint-utils uses ESLint only in its types.
+  '@eslint-community/eslint-utils@4.10.1':
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+
 peerDependencyRules:
   allowedVersions:
     typescript: '^6.0.0 || ^7.0.0'
@@ -159,6 +166,8 @@ patchedDependencies:
   'typedoc@0.28.20': patches/typedoc@0.28.20.patch
 
 overrides:
+  # The upstream rules use the same plugin API as the SDK's Oxlint.
+  'oxlint-plugin-anti-slop>@oxlint/plugins': 'catalog:'
   # temporary: GHSA-ghv9-86vm-4v8m, then GHSA-w3gc-668g-rf8f raised the patched
   # floor to 7.1.1; 7.1.2 also fixes a batch-file regression. Every dependent
   # accepts the patched 7.x line. Drop when its lockfile resolution is >=7.1.2
@@ -181,7 +190,7 @@ overrides:
   # GHSA-x5fp-wj9c-mxmx and GHSA-4mjr-xmp4-gh2g; express pulls the 6.15.x line.
   # Drop when its lockfile resolution is >=6.16.0 without an override.
   'qs@<6.16.0': '>=6.16.0 <7'
-  protobufjs: 7.6.5
+  protobufjs: 7.6.6
   # temporary: @redocly/openapi-core@1.34.x (via openapi-typescript) exact-pins
   # vulnerable 4.2.0; GHSA-2883-xcg3-v3hh raised the patched floor to 4.3.2.
   # Drop when it ships >=4.3.2.
@@ -255,9 +264,10 @@ overrides:
   # GHSA-wq5f-xc86-pv6w (bundled librsvg) raised the patched floor to 0.35.5.
   # Drop when miniflare pins >=0.35.5.
   'sharp@<0.35.5': '>=0.35.5 <0.36'
-  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, and the bundled launch-editor
-  # advisories are patched in 7.3.7. Drop when vitest resolves >=7.3.7 itself.
-  'vite@<7.3.7': 7.3.7
+  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, the bundled launch-editor
+  # advisories, and GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, exploited dev-server
+  # RCE) are patched in 7.3.8. Drop when vitest resolves >=7.3.8 itself.
+  'vite@<7.3.8': 7.3.8
   'esbuild@>=0.27.3 <0.28.1': 0.28.1
   # temporary: GHSA-r825-w8mm-5pxw, GHSA-698v-4r3x-3vcv, and GHSA-587h-7wmj-h5pm
   # (launch-editor, via @changesets/cli) and GHSA-pqg4-j6r4-53mv (shell-quote,

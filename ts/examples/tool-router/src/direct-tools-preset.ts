@@ -23,9 +23,11 @@ import { z } from 'zod';
 
 function requireEnv(name: 'COMPOSIO_API_KEY' | 'OPENAI_API_KEY'): string {
   const value = process.env[name];
+
   if (!value) {
     throw new Error(`Set ${name} before running this example.`);
   }
+
   return value;
 }
 
@@ -79,6 +81,7 @@ assert(toolNames.includes('LOCAL_HN_RESEARCH_GET_USER_NOTE'));
 assert(!toolNames.includes('COMPOSIO_SEARCH_TOOLS'));
 
 console.log('Direct tools exposed to the agent:');
+
 for (const tool of tools) {
   console.log(`- ${tool.name}`);
 }

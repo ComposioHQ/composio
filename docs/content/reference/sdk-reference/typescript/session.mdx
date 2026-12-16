@@ -400,12 +400,15 @@ so a 409 is reported exactly once. On conflict this object is left
 unchanged: re-fetch the session with `sessions.use(sessionId)` and retry
 against the fresh `configVersion`.
 
-`experimental.sessionConfigId` applies a saved Session config: it
-replaces the session's toolkit, tool and tag access and cannot be combined
-with `toolkits`, `tools` or `tags` (a `ValidationError` is thrown before
-any request). A 409 while applying it means the session or the config
-changed; re-fetch the session and retry. Backend 400, 403 and 404 errors,
-for example for an archived or missing config, surface unchanged.
+Set `experimental.sessionConfigId` to apply a saved Session config.
+A linked config restricts access alongside the session's own filters.
+A copied config replaces them and rejects `toolkits`, `tools` or `tags`
+in the same request. Set the ID to `null` to detach the config. This
+keeps the session's own filters and leaves the saved config intact.
+Combining a config ID with `hooks` throws a `ValidationError`
+before any request. A 409 while applying a config means the session or the
+config changed; re-fetch the session and retry. Backend 400, 403 and 404
+errors, for example for an archived or missing config, surface unchanged.
 
 `config`, `configVersion`, `preload`, `sandbox`, `warnings` and
 `experimental.sourceSessionConfig` are refreshed in place only after a

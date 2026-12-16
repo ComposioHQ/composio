@@ -65,7 +65,7 @@ See [custom auth configs](/docs/auth-configuration/custom-auth-configs) for the 
 
 ### IP allowlists
 
-If the app uses **Enforce Refresh Token IP Allowlist**, or your org restricts logins with **Login IP Ranges** or **Network Access** trusted IPs, add the four [Composio outbound IP addresses](/docs/security/outbound-ips). For an External Client App, open **External Client App Manager**, choose **Edit Settings** from the app's row menu, expand **OAuth Settings**, and under **Refresh Token IP Allowlist** click **+** for each address, with the same value as the start and end IP. Add the addresses and wait 30 to 45 minutes before you turn on enforcement. Otherwise token refreshes fail with `IP restricted by the app developer` (see below).
+If the app uses **Enforce Refresh Token IP Allowlist**, or your org restricts logins with **Login IP Ranges** or **Network Access** trusted IPs, add the [Composio outbound IP addresses](/docs/security/outbound-ips) for your region. For an External Client App, open **External Client App Manager**, choose **Edit Settings** from the app's row menu, expand **OAuth Settings**, and under **Refresh Token IP Allowlist** click **+** for each address, with the same value as the start and end IP. Add the addresses and wait 30 to 45 minutes before you turn on enforcement. Otherwise token refreshes fail with `IP restricted by the app developer` (see below).
 
 ![Salesforce External Client App Manager row menu with Edit Settings selected](/images/toolkits/salesforce/edit-settings-menu.webp)
 
@@ -91,7 +91,7 @@ Ask a Salesforce org admin to approve or install the connected app. In Salesforc
 
 Your Salesforce connected app or external client app only accepts requests from trusted IP addresses, and Composio's request came from an address that isn't on the list. New connections fail during OAuth, and existing connections expire when their tokens refresh.
 
-Add all four [Composio outbound IP addresses](/docs/security/outbound-ips) to the app's IP allowlist, including its refresh token IP allowlist if it has one. Add each address as its own range, with the same start and end IP. Alternatively, set the app's IP relaxation policy to relax IP restrictions.
+Add every [Composio outbound IP address](/docs/security/outbound-ips) for your region to the app's IP allowlist, including its refresh token IP allowlist if it has one. Add each address as its own range, with the same start and end IP. Alternatively, set the app's IP relaxation policy to relax IP restrictions.
 
 After you update the allowlist, ask affected users to reconnect. Connections that expired don't recover on their own.
 

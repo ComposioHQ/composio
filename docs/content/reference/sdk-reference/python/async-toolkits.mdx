@@ -141,7 +141,7 @@ async def list_categories()
 
 ### authorize()
 
-Authorize a user to a toolkit
+Authorize a user. For managed OAuth, send them to the returned Connect Link.
 
 ```python signature
 async def authorize(*, user_id: str, toolkit: str) -> AsyncConnectionRequest

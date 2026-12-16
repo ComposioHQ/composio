@@ -9,8 +9,10 @@ describe('scoped source validation', () => {
     properties: { 'branch/name~': { $ref: '#/$defs/choice' } },
     $defs: { choice: { type: 'integer' as const, minimum: 2 } },
   });
+
   it('validates a branch against definitions in its original document', () => {
     const validate = createJsonSchemaValidatorAt(root, '#/properties/branch~1name~0');
+
     expect(validate(2).valid).toBe(true);
     expect(validate(1).valid).toBe(false);
     expect(validate('two').valid).toBe(false);
@@ -41,8 +43,10 @@ describe('scoped source validation', () => {
       patternProperties: { '^(a+)+$': { type: 'integer' } },
       additionalProperties: false,
     });
+
     expect(validate({ aaa: 1 }).valid).toBe(true);
     const result = validate({ aaa: 'bad' });
+
     expect(result.valid).toBe(false);
     expect(result.errors.some(error => error.error.includes('^(a+)+$'))).toBe(true);
     expect(validate({ ['a'.repeat(10000) + '!']: 1 }).valid).toBe(false);
@@ -56,6 +60,7 @@ describe('explicit validator draft selection', () => {
       prefixItems: [{ type: 'integer' as const }],
       items: false,
     };
+
     expect(createJsonSchemaValidator(source, '2020-12')([1]).valid).toBe(true);
     expect(createJsonSchemaValidator(source, '2020-12')(['x']).valid).toBe(false);
     expect(createJsonSchemaValidator(source, '7')([1]).valid).toBe(false);
@@ -66,6 +71,7 @@ describe('explicit validator draft selection', () => {
       type: 'object' as const,
       dependentSchemas: { trigger: { $ref: '#/missing' } },
     };
+
     expect(() => createJsonSchemaValidator(source, '2020-12')).toThrow(
       'Unresolved JSON Schema reference'
     );
@@ -74,6 +80,7 @@ describe('explicit validator draft selection', () => {
   });
   it('keeps default conjunction distinct from an explicit old reference-only profile', () => {
     const source = { $ref: '#/$defs/N', maximum: 2, $defs: { N: { type: 'integer' as const } } };
+
     expect(createJsonSchemaValidator(source)(3).valid).toBe(false);
     expect(createJsonSchemaValidator(source, '7')(3).valid).toBe(true);
   });
@@ -82,6 +89,7 @@ describe('explicit validator draft selection', () => {
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       dependentRequired: { trigger: ['required'] },
     };
+
     expect(createJsonSchemaValidator(source)({ trigger: true }).valid).toBe(false);
     expect(createJsonSchemaValidator(source, '7')({ trigger: true }).valid).toBe(true);
     expect(createJsonSchemaValidator(true, '2020-12')(null).valid).toBe(true);

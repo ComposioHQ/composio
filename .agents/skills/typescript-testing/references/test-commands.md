@@ -39,8 +39,6 @@ pnpm --filter @composio/<provider> typecheck
 
 ## CLI Effect v4 tests
 
-`ts/packages/cli` tests run on `effect@^4.1.0` and a matching `@effect/vitest` (both using matching ranges in `pnpm-workspace.yaml`). Read [effect-v4-cli.md](effect-v4-cli.md) before writing or
-porting a CLI test — it covers `it.effect`/`layer(...)` usage, explicit per-service test layers
-(v4's `Context.Service` has no auto-generated `.Default` the way v3's `Effect.Service` did), and
-the `@effect/platform-bun` subpath-import rule that keeps the Node-hosted Vitest runner from
-loading `BunRedis`.
+`pnpm exec turbo run test --filter=@composio/cli` builds dependencies and runs the CLI's validations and Bun test suite. Once dependencies are built, `pnpm --filter @composio/cli run test:unit` runs the suite alone. Run a single file from the package with `bun test --isolate ./test/path.test.ts`.
+
+Read [effect-v4-cli.md](effect-v4-cli.md) before porting a CLI test. It covers Effect's test helpers, service layers, and Bun platform imports.

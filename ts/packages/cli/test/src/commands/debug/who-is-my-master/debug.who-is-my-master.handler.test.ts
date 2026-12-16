@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import { runDebugWhoIsMyMaster } from 'src/commands/debug/who-is-my-master/debug.who-is-my-master.handler';
 import { TerminalUI } from 'src/services/terminal-ui';
@@ -20,6 +20,7 @@ const masterTest = (env: Record<string, string>) => {
     ),
     ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))
   );
+
   return { layer, outputs };
 };
 
@@ -39,6 +40,7 @@ describe('runDebugWhoIsMyMaster', () => {
     { name: 'neither', env: {}, master: 'user' },
   ])('[Given] $name [Then] prints `$master`', ({ env, master }) => {
     const { layer, outputs } = masterTest(env);
+
     return Effect.gen(function* () {
       yield* runDebugWhoIsMyMaster();
 
