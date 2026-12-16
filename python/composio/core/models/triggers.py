@@ -10,6 +10,7 @@ import typing as t
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+import pydantic
 import requests
 import typing_extensions as te
 from composio_client import APIStatusError, Omit, omit
@@ -154,6 +155,7 @@ class WebhookTriggerPayloadV3Metadata(te.TypedDict):
 
     log_id: str
     trigger_slug: str
+    toolkit_slug: te.NotRequired[str]
     trigger_id: str
     connected_account_id: str
     auth_config_id: str
@@ -171,6 +173,11 @@ class WebhookTriggerPayloadV3(te.TypedDict):
 
 
 WebhookPayload = t.Union[WebhookPayloadV1, WebhookPayloadV2, WebhookPayloadV3]
+
+_TRIGGER_MESSAGE_EVENT = "composio.trigger.message"
+_TRIGGER_MESSAGE_METADATA_ADAPTER = pydantic.TypeAdapter(
+    WebhookTriggerPayloadV3Metadata
+)
 
 
 class TriggerConnectedAccountSchema(t.TypedDict):
@@ -512,28 +519,54 @@ def _is_v3_envelope(data: t.Any) -> bool:
     )
 
 
+def _validate_trigger_metadata(
+    data: WebhookPayloadV3,
+) -> WebhookTriggerPayloadV3Metadata:
+    """Validate the metadata of a ``composio.trigger.message`` against the webhook contract.
+
+    :raises WebhookPayloadError: If a field is missing or mistyped. The message
+        names the fields but not their values.
+    """
+    try:
+        return _TRIGGER_MESSAGE_METADATA_ADAPTER.validate_python(
+            data["metadata"], strict=True
+        )
+    except pydantic.ValidationError as error:
+        paths = dict.fromkeys(
+            ".".join(("metadata", *(str(part) for part in issue["loc"])))
+            for issue in error.errors(include_input=False)
+        )
+        raise exceptions.WebhookPayloadError(
+            f"Invalid {_TRIGGER_MESSAGE_EVENT} webhook payload: "
+            f"missing or invalid {', '.join(paths)}"
+        ) from None
+
+
 def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
     """Normalize a V3 envelope (webhook or realtime) into a ``TriggerEvent``.
 
     Trigger frames are identified by their envelope ``type``
-    (``composio.trigger.message``), not by the presence of every metadata
-    field. The trigger-specific metadata fields are then read best-effort and
-    coerced to ``str`` so a frame that omits or mistypes one of them is still
-    delivered rather than silently demoted to a non-trigger event or raising
-    ``AttributeError`` on the toolkit-slug split.
+    (``composio.trigger.message``) and must match the webhook contract: a
+    trigger frame with missing or mistyped metadata raises
+    ``WebhookPayloadError`` rather than being delivered with empty IDs or
+    demoted to a non-trigger event.
     """
-    metadata = data.get("metadata") or {}
     event_type = data.get("type", "")
 
-    if event_type == "composio.trigger.message":
-        trigger_id = _coerce_str(metadata.get("trigger_id"))
-        trigger_slug = _coerce_str(metadata.get("trigger_slug"))
-        user_id = _coerce_str(metadata.get("user_id"))
-        connected_account_id = _coerce_str(metadata.get("connected_account_id"))
-        auth_config_id = _coerce_str(metadata.get("auth_config_id"))
-        toolkit_slug = (
-            trigger_slug.split("_")[0].upper() if "_" in trigger_slug else "UNKNOWN"
-        )
+    if event_type == _TRIGGER_MESSAGE_EVENT:
+        metadata = _validate_trigger_metadata(data)
+        trigger_id = metadata["trigger_id"]
+        trigger_slug = metadata["trigger_slug"]
+        user_id = metadata["user_id"] or ""
+        connected_account_id = metadata["connected_account_id"]
+        auth_config_id = metadata["auth_config_id"]
+        if "toolkit_slug" in metadata:
+            toolkit_slug = metadata["toolkit_slug"].upper()
+        else:
+            # Payloads sent before ``toolkit_slug`` existed only carry the trigger slug.
+            toolkit_slug = (
+                trigger_slug.split("_")[0].upper() if "_" in trigger_slug else "UNKNOWN"
+            )
         return t.cast(
             TriggerEvent,
             {
@@ -738,11 +771,12 @@ class _SubscriptionFrames(WithLogger):
             if check_str and str(value).lower() == check_str.lower():
                 continue
 
-            # Payloads don't carry the toolkit slug, so ``toolkit_slug`` is the
-            # trigger slug's first ``_`` segment, which is wrong for toolkits
-            # whose slug contains an underscore (``ONE_DRIVE_FILE_CREATED_TRIGGER``
-            # gives ``ONE``). Trigger slugs start with ``<TOOLKIT>_``, so the
-            # toolkit filter also matches on that prefix.
+            # V3 trigger messages carry ``toolkit_slug``. Older payloads don't, so
+            # there ``toolkit_slug`` is the trigger slug's first ``_`` segment,
+            # which is wrong for toolkits whose slug contains an underscore
+            # (``ONE_DRIVE_FILE_CREATED_TRIGGER`` gives ``ONE``). Trigger slugs
+            # start with ``<TOOLKIT>_``, so the toolkit filter also matches on
+            # that prefix.
             if (
                 name == "toolkit"
                 and str(value)
@@ -1716,7 +1750,8 @@ class Triggers(Resource, _WebhookParser):
                          Set to 0 to disable timestamp validation.
         :return: VerifyWebhookResult containing version, normalized payload, and raw payload
         :raises WebhookSignatureVerificationError: If the signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid
+        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid,
+            including a ``composio.trigger.message`` with missing or mistyped metadata
 
         Example:
             from collections.abc import Mapping
@@ -1775,7 +1810,8 @@ class Triggers(Resource, _WebhookParser):
         :return: VerifyWebhookResult containing version, normalized payload, and raw payload
         :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
         :raises WebhookSignatureVerificationError: If signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed
+        :raises WebhookPayloadError: If the payload cannot be parsed, or is a
+            ``composio.trigger.message`` with missing or mistyped metadata
 
         Example:
             from collections.abc import Mapping
