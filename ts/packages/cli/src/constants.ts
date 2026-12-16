@@ -93,11 +93,10 @@ export const RUN_STAGED_ARGUMENTS_FILE = 'arguments.json';
 /**
  * Kill switch for the CLI's PostHog telemetry. While `false`, the CLI sends
  * nothing to PostHog: no analytics worker is spawned, no capture request is
- * made, no install ID is created or sent, and no identity is linked. Set it to
- * `true` to re-enable telemetry; the opt-out variables and the baked project
- * key then apply as before.
+ * made, no install ID is created or sent, and no identity is linked. While
+ * `true`, the opt-out variables and the baked project key decide what is sent.
  */
-export const POSTHOG_ENABLED: boolean = false;
+export const POSTHOG_ENABLED: boolean = true;
 
 /**
  * PostHog capture endpoint for CLI telemetry.
