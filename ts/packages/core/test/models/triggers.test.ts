@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
+import { z } from 'zod/v3';
 import { Triggers } from '../../src/models/Triggers';
 import ComposioClient, { APIError } from '@composio/client';
 import {
@@ -455,6 +457,116 @@ describe('Triggers', () => {
       expect(result.payload.userId).toBe('');
       expect(result.payload.metadata.connectedAccount.userId).toBe('');
       expect(result.payload.payload).toEqual({ subject: 'Hi' });
+    });
+
+    it.each([
+      ['a missing log_id', { log_id: undefined }, 'metadata.log_id'],
+      ['a non-string trigger_id', { trigger_id: 42 }, 'metadata.trigger_id'],
+      ['a missing user_id', { user_id: undefined }, 'metadata.user_id'],
+      ['a non-string toolkit_slug', { toolkit_slug: 7 }, 'metadata.toolkit_slug'],
+    ])('rejects a trigger message with %s', async (_case, override, path) => {
+      const body = JSON.stringify({
+        ...v3Payload,
+        metadata: { ...v3Payload.metadata, ...override },
+      });
+      const parsing = triggers.parse({ body, headers: {} });
+
+      await expect(parsing).rejects.toThrow(ComposioWebhookPayloadError);
+      await expect(parsing).rejects.toThrow(
+        expect.objectContaining({
+          message: expect.stringMatching(new RegExp(`composio\\.trigger\\.message.*${path}`)),
+        })
+      );
+    });
+
+    it('reads the toolkit from toolkit_slug', async () => {
+      const body = JSON.stringify({
+        ...v3Payload,
+        metadata: {
+          ...v3Payload.metadata,
+          trigger_slug: 'ONE_DRIVE_FILE_CREATED_TRIGGER',
+          toolkit_slug: 'one_drive',
+        },
+      });
+      const result = await triggers.parse({ body, headers: {} });
+
+      expect(result.payload.toolkitSlug).toBe('ONE_DRIVE');
+      expect(result.payload.metadata.toolkitSlug).toBe('ONE_DRIVE');
+    });
+
+    it('falls back to the trigger slug prefix when toolkit_slug is absent', async () => {
+      const body = JSON.stringify({
+        ...v3Payload,
+        metadata: { ...v3Payload.metadata, trigger_slug: 'ONE_DRIVE_FILE_CREATED_TRIGGER' },
+      });
+      const result = await triggers.parse({ body, headers: {} });
+
+      expect(result.payload.toolkitSlug).toBe('ONE');
+    });
+
+    describe('webhook contract examples', () => {
+      const ExamplesSchema = z.object({
+        webhooks: z.record(
+          z.object({
+            post: z.object({
+              requestBody: z.object({
+                content: z.object({ 'application/json': z.object({ example: z.unknown() }) }),
+              }),
+            }),
+          })
+        ),
+      });
+      const { webhooks } = ExamplesSchema.parse(
+        JSON.parse(
+          readFileSync(
+            new URL('../../../../../docs/public/openapi-webhooks.json', import.meta.url),
+            'utf8'
+          )
+        )
+      );
+
+      const exampleBody = (event: string) =>
+        JSON.stringify(webhooks[event]?.post.requestBody.content['application/json'].example);
+
+      it('parses the composio.trigger.message example', async () => {
+        const result = await triggers.parse({
+          body: exampleBody('composio.trigger.message'),
+          headers: {},
+        });
+
+        expect(result.version).toBe('V3');
+        expect(result.payload).toMatchObject({
+          id: 'ti_xyz789',
+          triggerSlug: 'GITHUB_COMMIT_EVENT',
+          toolkitSlug: 'GITHUB',
+          userId: 'user-123',
+          metadata: {
+            connectedAccount: { id: 'ca_def456', authConfigId: 'ac_xyz789', userId: 'user-123' },
+          },
+        });
+      });
+
+      it('parses the composio.trigger.message.v2 example', async () => {
+        const result = await triggers.parse({
+          body: exampleBody('composio.trigger.message.v2'),
+          headers: {},
+        });
+
+        expect(result.version).toBe('V2');
+        expect(result.payload).toMatchObject({
+          id: 'ti_xyz789',
+          uuid: '5727dbbb-3b26-4abe-aec6-181a7b2c3d4e',
+          triggerSlug: 'GITHUB_COMMIT_EVENT',
+          userId: 'user-123',
+          metadata: {
+            connectedAccount: {
+              id: 'ca_def456',
+              uuid: 'd3547de1-d1f2-4344-b4c2-6d1e5a7b8c9d',
+              userId: 'user-123',
+            },
+          },
+        });
+      });
     });
 
     it('rejects a request whose declared size exceeds the default limit', async () => {
@@ -1570,6 +1682,45 @@ describe('Triggers', () => {
       expect(mockCallback).toHaveBeenCalledWith(mockIncomingTriggerPayload);
       expect(mockedLogger.debug).toHaveBeenCalledWith(
         'Parsed Pusher payload as legacy TriggerData format'
+      );
+    });
+
+    it('skips a malformed V3 trigger message without calling the callback', async () => {
+      await triggers.subscribe(mockCallback);
+      const filterCallback = vi.mocked(mockPusherService.subscribe).mock.calls[0][0];
+
+      expect(() =>
+        filterCallback({
+          ...mockV3Payload,
+          metadata: { ...mockV3Payload.metadata, connected_account_id: undefined },
+        })
+      ).not.toThrow();
+
+      expect(mockCallback).not.toHaveBeenCalled();
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipped a malformed composio.trigger.message')
+      );
+    });
+
+    it('reports a legacy payload whose clientUniqueUserId is null with an empty userId', async () => {
+      await triggers.subscribe(mockCallback);
+      const filterCallback = vi.mocked(mockPusherService.subscribe).mock.calls[0][0];
+
+      filterCallback({
+        ...mockTriggerData,
+        metadata: {
+          ...mockTriggerData.metadata,
+          connection: { ...mockTriggerData.metadata.connection, clientUniqueUserId: null },
+        },
+      });
+
+      expect(mockCallback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: '',
+          metadata: expect.objectContaining({
+            connectedAccount: expect.objectContaining({ userId: '' }),
+          }),
+        })
       );
     });
 
