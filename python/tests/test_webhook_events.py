@@ -1,5 +1,9 @@
 """Tests for webhook event types."""
 
+import json
+from pathlib import Path
+
+import pydantic
 import pytest
 
 from composio.core.models.webhook_events import (
@@ -131,3 +135,31 @@ class TestConnectionExpiredEventType:
         assert event["type"] == "composio.connected_account.expired"
         assert event["data"]["toolkit"]["slug"] == "gmail"
         assert event["metadata"]["project_id"] == "pr_123"
+
+
+class TestConnectionExpiredEventContract:
+    """The TypedDict accepts what the platform's webhook contract sends."""
+
+    @pytest.fixture
+    def example(self) -> dict:
+        contract = json.loads(
+            (
+                Path(__file__).resolve().parents[2]
+                / "docs"
+                / "public"
+                / "openapi-webhooks.json"
+            ).read_text()
+        )
+        return contract["webhooks"]["composio.connected_account.expired"]["post"][
+            "requestBody"
+        ]["content"]["application/json"]["example"]
+
+    def test_accepts_the_contract_example(self, example: dict) -> None:
+        pydantic.TypeAdapter(ConnectionExpiredEvent).validate_python(example)
+
+    def test_accepts_an_event_without_the_deprecated_user_id(
+        self, example: dict
+    ) -> None:
+        del example["data"]["user_id"]
+
+        pydantic.TypeAdapter(ConnectionExpiredEvent).validate_python(example)
