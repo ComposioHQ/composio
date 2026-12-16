@@ -1242,8 +1242,55 @@ describe('handleBrowserLogin', () => {
     }
   );
 
+  it.effect('[Given] session info never answers [Then] gives up after five seconds', () => {
+    const { layer, createdSessions } = loginHandlerTest(savedLogin);
+
+    return Effect.gen(function* () {
+      const singleton = yield* ComposioClientSingleton;
+      const fiber = yield* handleBrowserLogin(params()).pipe(
+        Effect.provideService(
+          ComposioClientSingleton,
+          ComposioClientSingleton.of({
+            ...singleton,
+            getFor: scope =>
+              singleton.getFor(scope).pipe(
+                Effect.map(client => ({
+                  ...client,
+                  auth: {
+                    ...client.auth,
+                    session: { ...client.auth.session, retrieveInfo: () => Effect.never },
+                  },
+                }))
+              ),
+          })
+        ),
+        Effect.forkChild
+      );
+
+      yield* TestClock.adjust('5 seconds');
+      yield* Effect.yieldNow;
+
+      expect(fiber.pollUnsafe()).toBeDefined();
+      yield* Fiber.join(fiber);
+      expect(yield* stderr).toContain(ALREADY_LOGGED_IN_MESSAGE);
+      expect(createdSessions).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect.each([
     { name: 'session info cannot be read', fixture: { sessionInfo: sessionInfoUnavailable } },
+    {
+      name: 'a 401 does not say the backend rejected the user key',
+      fixture: {
+        sessionInfo: () => {
+          throw sessionFailure(401, {
+            slug: 'Auth_InvalidApiKey',
+            code: 401,
+            message: 'Unauthorized',
+          });
+        },
+      },
+    },
     {
       name: 'an env var sends the key to a backend that did not issue it',
       fixture: {

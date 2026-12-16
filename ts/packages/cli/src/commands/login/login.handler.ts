@@ -41,7 +41,7 @@ import {
   type PendingLogin,
 } from 'src/services/pending-login-session';
 import { printWarning } from 'src/effects/print-warning';
-import { isUnauthorized, keyFromEnv } from 'src/effects/rejected-user-api-key';
+import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
 import { reportFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -321,13 +321,14 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
   });
 
 /**
- * Whether the backend rejects `userApiKey` itself. The request names no org or project, so a 401
- * is about the key; any other outcome, a timeout included, proves nothing either way.
+ * Whether the backend rejects `userApiKey` itself, which it reports as a 401 with
+ * `UserApiKey_Unauthorized`. Any other outcome, a timeout or a proxy's 401 included, proves
+ * nothing either way.
  */
 const isRevokedUserApiKey = (userApiKey: string) =>
   getSessionInfoByUserApiKey({ userApiKey }).pipe(
     Effect.timeout('5 seconds'),
-    Effect.match({ onSuccess: () => false, onFailure: isUnauthorized })
+    Effect.match({ onSuccess: () => false, onFailure: isRejectedUserApiKey })
   );
 
 // --- flows ------------------------------------------------------------------------------------
