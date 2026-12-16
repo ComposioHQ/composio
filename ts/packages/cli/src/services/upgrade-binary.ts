@@ -914,13 +914,12 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         return release.tag_name;
       })
     );
-
     const installDir = ctx.path.dirname(currentPath);
     const pinnedTag = explicitTag ?? ctx.githubConfig.tag;
 
     if (pinnedTag !== undefined) {
       yield* reportPinned(ctx, installDir, pinnedTag);
-    } else if (!options.confirmUnattended) {
+    } else if (!options.confirmUnattended && !prerelease) {
       yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'auto')).pipe(
         Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
       );
