@@ -19,6 +19,7 @@ import {
   PLAYGROUND_EXECUTE_SLACK,
   readStoredLogin,
   RIG_TIMEOUT_MS,
+  routesOf,
   SEARCH_SLACK,
   TEST_TIMEOUT_MS,
   writeDebugLog,
@@ -139,6 +140,44 @@ describe('auth faults: a stored key the backend stops accepting', () => {
 
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    '`login` replaces a revoked key through `--poll` on the backend that issued it',
+    async () => {
+      const restore = rig.fake.faults.inject({
+        route: 'auth.session.retrieveInfo',
+        fault: {
+          kind: 'status',
+          status: 401,
+          slug: 'UserApiKey_Unauthorized',
+          message: 'Invalid or revoked user API key',
+        },
+      });
+      // Without these, only the stored login can lead the CLI to the fake backend.
+      const unset = 'unset COMPOSIO_BASE_URL COMPOSIO_WEB_URL;';
+      const result = await rig.run(`${unset} composio login`);
+
+      expect(result.exitCode).toBe(0);
+      expect(routesOf(result)).toEqual([
+        'auth.session.retrieveInfo',
+        '_internal.cli.createSession',
+      ]);
+      expect(clean(result.stderr)).toContain('Your saved login is no longer valid');
+      expect(clean(result.stdout)).toContain('composio login --poll');
+
+      restore();
+      rig.fake.world.linkLoginSession();
+      const completed = await rig.run(`${unset} composio login --poll --no-skill-install`);
+
+      expect(completed.exitCode).toBe(0);
+      expect(await readStoredLogin(rig)).toMatchObject({
+        api_key: USER_API_KEY,
+        base_url: rig.fake.docker.http,
+      });
+      expect((await rig.run(`${unset} composio whoami`)).exitCode).toBe(0);
     },
     TEST_TIMEOUT_MS
   );

@@ -43,7 +43,7 @@ const loginTargetPrefix = (baseURL: string, webURL: string) => {
   return `${backendVar}${webVar}`;
 };
 
-const keyFromEnv = APP_CONFIG.USER_API_KEY.pipe(
+export const keyFromEnv = APP_CONFIG.USER_API_KEY.pipe(
   Effect.map(key => key !== undefined),
   Effect.orElseSucceed(() => false)
 );
