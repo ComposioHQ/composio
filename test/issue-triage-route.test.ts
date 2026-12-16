@@ -42,6 +42,10 @@ describe('needsClassification', () => {
     expect(needsClassification({ type: 'reopened' }, ['support: redirected'])).toBe(false);
     expect(needsClassification({ type: 'author-comment' }, ['support: redirected'])).toBe(false);
     expect(needsClassification({ type: 'labeled', label: 'support' }, ['support'])).toBe(false);
+    for (const legacy of ['support: forwarded', 'support: forward failed']) {
+      expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', legacy])).toBe(false);
+      expect(needsClassification({ type: 'dispatch' }, ['support', legacy])).toBe(false);
+    }
     expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', 'triage'])).toBe(true);
     // Triage or a numbered dispatch on needs human is a fresh classification; a redirect is preserved.
     expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', 'support: needs human', 'triage'])).toBe(true);
@@ -129,6 +133,8 @@ describe('support routing outcomes', () => {
     expect(comment).toBe(REDIRECT_COMMENT);
     expect(comment).toContain(DASHBOARD_SUPPORT_URL);
     expect(comment).toContain('reply here');
+    expect(comment).toContain('support@composio.dev');
+    expect(comment).toContain('security@composio.dev');
     expect(actions.some(a => a.type === 'close')).toBe(true);
     expect(actions.some(a => a.type === 'add-assignees')).toBe(false);
   });
@@ -237,6 +243,8 @@ describe('overrides, recovery, closed issues, and boundaries', () => {
     const swap = route(labeled, { ...openIssue, labels: ['support', 'support: needs human'] }, none);
     expect(removed(swap)).toEqual(['support: needs human']);
     expect(route(labeled, { ...openIssue, labels: ['support', 'support: redirected'] }, none)).toEqual([]);
+    // A rerun of the label's job after the reporter replied leaves the handoff alone.
+    expect(route(labeled, { ...openIssue, labels: ['support', 'support: needs human'], rerun: true }, none)).toEqual([]);
 
     const forwarded = { ...openIssue, labels: ['support', 'support: forwarded'] };
     for (const event of [{ type: 'edited' }, { type: 'reopened' }, { type: 'labeled', label: 'support: forwarded' }] as const) {

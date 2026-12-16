@@ -8,6 +8,8 @@ export const REDIRECTED = 'support: redirected';
 export const NEEDS_HUMAN = 'support: needs human';
 export const SUPPORT_STATE_LABELS = [REDIRECTED, NEEDS_HUMAN] as const;
 export type SupportStateLabel = (typeof SUPPORT_STATE_LABELS)[number];
+// Left by the old Plain forwarding; issues carrying them are left alone.
+export const LEGACY_FORWARD_LABELS = ['support: forwarded', 'support: forward failed'] as const;
 
 export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; readonly description: string }>> = {
   [SUPPORT_LABEL]: { color: '0e8a16', description: 'Needs support team follow-up' },
@@ -23,11 +25,15 @@ export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
 };
 
 export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/support';
+export const SUPPORT_EMAIL = 'support@composio.dev';
+export const SECURITY_EMAIL = 'security@composio.dev';
 // Deterministic marker so a retried redirect can detect that its comment was already posted.
 export const REDIRECT_MARKER = '<!-- composio-support-redirected -->';
 export const REDIRECT_COMMENT = [
   REDIRECT_MARKER,
-  `This looks like a support request. Please open a ticket from the Support page in your Composio dashboard instead: ${DASHBOARD_SUPPORT_URL}. Tickets filed there are tied to your account, so the team can inspect your connections and logs and reply directly.`,
+  `Thanks for reporting this. We're taking a look, but this looks like a support request, and you're more likely to get a faster response by emailing ${SUPPORT_EMAIL} or opening a ticket from the Support page in your Composio dashboard: ${DASHBOARD_SUPPORT_URL}. Tickets filed there are tied to your account, so the team can inspect your connections and logs and reply directly.`,
+  '',
+  `If this is a security concern, please don't share details in a public issue. Email ${SECURITY_EMAIL} instead.`,
   '',
   'This repository is only for issues with the code in it, such as the SDKs, the CLI, and the docs. If you believe this is not a support request, reply here and this issue will be reopened for a maintainer to look at.',
 ].join('\n');
@@ -118,6 +124,7 @@ const isTriageRequest = (event: TriageEvent) =>
 
 export function needsClassification(event: TriageEvent, labels: readonly string[]): boolean {
   if (event.type === 'author-comment') return false;
+  if (LEGACY_FORWARD_LABELS.some(label => labels.includes(label))) return false;
   const states = labels.filter(isSupportStateLabel);
   // Triage on needs human requests a fresh classification; a redirect is preserved.
   if (isTriageRequest(event)) return states.every(label => label === NEEDS_HUMAN);
@@ -197,14 +204,16 @@ function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): Triag
 }
 
 /** Without fresh answers: clear a reopened redirect, or redirect an issue a maintainer labeled `support`. */
-function withoutAnswers(event: TriageEvent, labels: readonly string[]): TriageAction[] {
+function withoutAnswers(event: TriageEvent, { labels, rerun }: IssueContext): TriageAction[] {
   if (event.type === 'reopened') return removePresent(labels, REDIRECT_PENDING);
   // A redirect still marked pending was interrupted, so a rerun of the label's job finishes it.
   const manualRedirect =
     event.type === 'labeled' &&
     event.label === SUPPORT_LABEL &&
     labels.includes(SUPPORT_LABEL) &&
-    (!labels.includes(REDIRECTED) || labels.includes(REDIRECT_PENDING));
+    (!labels.includes(REDIRECTED) || labels.includes(REDIRECT_PENDING)) &&
+    // A rerun must not undo a reporter's reply that already handed the issue to a maintainer.
+    !(rerun === true && labels.includes(NEEDS_HUMAN));
   return manualRedirect ? redirect(labels) : [];
 }
 
@@ -227,7 +236,7 @@ export function route(
   const explicit = isTriageRequest(event);
   const canClose = event.type === 'opened' || explicit;
   if (canClose && unfinishedRedirect) return redirect(labels);
-  if (input.kind === 'none') return withoutAnswers(event, labels);
+  if (input.kind === 'none') return withoutAnswers(event, issue);
 
   // A redirect is preserved, and so is a handoff to a maintainer unless one asks for a fresh classification.
   const kept = labels.includes(REDIRECTED) || (!explicit && labels.includes(NEEDS_HUMAN));
