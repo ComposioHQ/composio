@@ -172,6 +172,23 @@ This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3
 
 Before it replaces anything, `composio upgrade` verifies the release the same way the installers do. See [Release verification](#release-verification).
 
+### Automatic updates
+
+The CLI checks for a new stable release at most once a day. When it finds one, it downloads and installs the release in the background while your command runs, and the next command uses the new version. Set `COMPOSIO_NO_AUTO_UPDATE=1` to turn this off. The CLI keeps checking and prints a notice when an update is available.
+
+The CLI verifies the download's checksum and runs the new executable once before replacing the installed one. If any step fails, your installed version stays in place and the CLI tries again after a few hours. Run `composio upgrade` to see the error.
+
+The CLI doesn't update itself when:
+
+- you pinned a release with `composio upgrade <version>`, `COMPOSIO_INSTALL_VERSION`, or the installer's `version-tag` argument. Run `composio upgrade` without a version to resume automatic updates.
+- you use a beta release
+- `CI` is set. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow updates there.
+- the current directory has a `.env` file that Bun loads, such as `.env` or `.env.local`. The CLI updates when you next run it from another directory.
+- you set `COMPOSIO_GITHUB_API_BASE_URL`, `COMPOSIO_GITHUB_OWNER`, or `COMPOSIO_GITHUB_REPO` to use another release source
+- the install directory is read-only, or you copied the CLI to a directory other than `~/.composio` without the installer
+
+### Upgrade requirements
+
 The CLI uses the archive's `release-manifest.json` to determine which support files to install. On Windows, the CLI retries renaming a busy executable for up to two seconds.
 
 If your installed CLI is too old to upgrade, the command stops before changing anything and prints an install command. Rerun the [installer](/docs/cli#install).
@@ -208,6 +225,7 @@ rm -f \
   "$bin_dir/composio" \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
+  "$install_dir/update-policy.txt" \
   "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
