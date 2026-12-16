@@ -185,20 +185,9 @@ You do not need to change the bucket policy, because the role belongs to the buc
 
 ## Step 4: Connect the bucket in Composio
 
-Send the bucket name, the Region, and the role ARN to the project with your organization API key. AWS takes a short time to apply IAM changes. If you created or changed the role in the last minute, wait a minute before you send the request.
+Send the bucket name, the Region, and the role ARN to [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId) with your organization API key. AWS takes a short time to apply IAM changes. If you created or changed the role in the last minute, wait a minute before you send the request.
 
-<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
-<Tab value="Python">
-<Callout type="info">
-The Python SDK has no method for updating a project with an organization API key. Use the API tab, which calls [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId).
-</Callout>
-</Tab>
-<Tab value="TypeScript">
-<Callout type="info">
-The TypeScript SDK has no method for updating a project with an organization API key. Use the API tab, which calls [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId).
-</Callout>
-</Tab>
-<Tab value="API">
+{/* code-example: single-language reason="Neither SDK can update a project with an organization API key, so the REST API is the only interface for this setting" */}
 ```bash
 curl -X PATCH https://backend.composio.dev/api/v3.1/org/owner/project/$PROJECT_ID \
   -H "x-org-api-key: $COMPOSIO_ORG_API_KEY" \
@@ -214,8 +203,6 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/org/owner/project/$PROJECT_I
     }
   }'
 ```
-</Tab>
-</Tabs>
 
 Composio checks that it can use the bucket before it saves anything.
 
