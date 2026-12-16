@@ -98,7 +98,7 @@ class _ConnectionData(te.TypedDict):
     status: t.Literal["ACTIVE", "INACTIVE"]
     integrationId: str
     authConfigNanoId: str
-    clientUniqueUserId: str
+    clientUniqueUserId: t.Optional[str]
     connectedAccountNanoId: str
 
 
@@ -663,7 +663,9 @@ class _SubscriptionFrames(WithLogger):
                 {
                     "id": legacy["metadata"]["nanoId"],
                     "uuid": legacy["metadata"]["id"],
-                    "user_id": legacy["metadata"]["connection"]["clientUniqueUserId"],
+                    "user_id": _coerce_str(
+                        legacy["metadata"]["connection"]["clientUniqueUserId"]
+                    ),
                     "toolkit_slug": legacy["appName"],
                     "trigger_slug": legacy["metadata"]["triggerName"],
                     "metadata": {
@@ -684,9 +686,9 @@ class _SubscriptionFrames(WithLogger):
                             "auth_config_uuid": legacy["metadata"]["connection"][
                                 "integrationId"
                             ],
-                            "user_id": legacy["metadata"]["connection"][
-                                "clientUniqueUserId"
-                            ],
+                            "user_id": _coerce_str(
+                                legacy["metadata"]["connection"]["clientUniqueUserId"]
+                            ),
                             "status": legacy["metadata"]["connection"]["status"],
                         },
                     },
