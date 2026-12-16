@@ -9,6 +9,8 @@ This reference describes routing and execution behavior for the [CLI workflows](
 
 The CLI uses the backend recorded by `composio login`. `COMPOSIO_BASE_URL` and `COMPOSIO_ENVIRONMENT` override that backend. If an override sends your stored key to a different backend, the CLI warns on stderr. If your key is rejected, follow the printed command to log in again.
 
+Before `composio login` reports that you're already logged in, it checks that Composio still accepts your saved key. If Composio rejects the key, for example because it was revoked, the CLI warns and starts a new login. If the rejected key comes from `COMPOSIO_USER_API_KEY`, `composio login` exits with an error instead. Replace the variable's value, then run the command again.
+
 `composio execute` sends single executions, `--parallel` executions, and meta tool calls through the Dashboard recorded with your login. For the default deployment, allow outbound requests to both `dashboard.composio.dev` and `backend.composio.dev`. Other commands, including `composio dev playground-execute`, use the backend API.
 
 For a custom deployment, setting `COMPOSIO_BASE_URL` without `COMPOSIO_WEB_URL` keeps executions on that backend. Set both variables to route executions through your deployment's Dashboard. `COMPOSIO_WEB_URL` must use HTTPS and contain no credentials, query string, or fragment. HTTP is accepted only for `localhost`. An invalid URL causes `composio execute` to fail before sending a request.
