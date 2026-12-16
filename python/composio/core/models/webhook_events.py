@@ -116,7 +116,9 @@ class SingleConnectedAccountDetailedResponse(te.TypedDict, total=False):
     toolkit: te.Required[ConnectedAccountToolkit]
     auth_config: te.Required[ConnectedAccountAuthConfig]
     id: te.Required[str]
-    user_id: te.Required[str]
+    # Deprecated. The platform's webhook contract marks it optional and plans to
+    # stop sending it, so read it only when present.
+    user_id: str
     status: te.Required[str]  # ConnectionStatusEnum value
     created_at: te.Required[str]
     updated_at: te.Required[str]
@@ -154,7 +156,6 @@ class ConnectionExpiredEvent(te.TypedDict):
         ...     if is_connection_expired_event(payload):
         ...         print(f"Connection {payload['data']['id']} expired")
         ...         print(f"Toolkit: {payload['data']['toolkit']['slug']}")
-        ...         print(f"User: {payload['data']['user_id']}")
     """
 
     id: str  # Unique message ID (e.g., "msg_847cdfcd-d219-4f18-a6dd-91acd42ca94a")

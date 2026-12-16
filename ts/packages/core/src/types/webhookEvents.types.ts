@@ -107,8 +107,11 @@ export const SingleConnectedAccountDetailedResponseSchema = z
     auth_config: WebhookConnectedAccountAuthConfigSchema,
     /** The nano ID of the connected account */
     id: z.string(),
-    /** @deprecated - user ID of the connection owner */
-    user_id: z.string(),
+    /**
+     * @deprecated - user ID of the connection owner. The platform's webhook contract marks it
+     * optional and plans to stop sending it, so read it only when present.
+     */
+    user_id: z.string().optional(),
     /** Connection status */
     status: z.nativeEnum(ConnectionStatuses),
     /** ISO-8601 timestamp of creation */
@@ -176,7 +179,7 @@ export type WebhookConnectionMetadata = z.infer<typeof WebhookConnectionMetadata
  * const result = ConnectionExpiredEventSchema.safeParse(webhookPayload);
  * if (result.success) {
  *   const { data, metadata } = result.data;
- *   console.log(`Connection ${data.id} expired for user ${data.user_id}`);
+ *   console.log(`Connection ${data.id} expired`);
  *   console.log(`Toolkit: ${data.toolkit.slug}`);
  *   console.log(`Project: ${metadata.project_id}`);
  * }
