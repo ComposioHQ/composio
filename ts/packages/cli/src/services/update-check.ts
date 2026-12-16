@@ -515,7 +515,12 @@ export class BackgroundUpdateCheck extends Context.Service<
         Effect.forkDetach(
           Effect.all(
             [
-              refreshReleaseCache.pipe(Effect.andThen(updateFromReleaseCache)),
+              // A script keeps the version it started with: its commands skip the update too.
+              refreshReleaseCache.pipe(
+                Effect.andThen(
+                  commandPathOf(identity) === 'run' ? Effect.void : updateFromReleaseCache
+                )
+              ),
               isSkillRefreshInvocation(identity.path)
                 ? queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers))
                 : Effect.void,

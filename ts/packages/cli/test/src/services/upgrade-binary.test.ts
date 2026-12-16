@@ -962,22 +962,28 @@ describe('UpgradeBinary installed files', () => {
         const release = yield* serveRelease([
           { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
         ]);
-
         const latest = yield* startTestHttpServer((_req, res) => {
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(
             JSON.stringify([
               { tag_name: releaseTag, assets: [{ name: zipName, browser_download_url: 'unused' }] },
+              {
+                tag_name: '@composio/cli@0.7.0-beta.1',
+                prerelease: true,
+                assets: [{ name: zipName, browser_download_url: 'unused' }],
+              },
             ])
           );
         });
-
         const upgradePlainly = runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]]);
 
         yield* upgradePlainly;
         expect(yield* install.installedFiles).not.toContain(UPDATE_POLICY_FILENAME);
 
         yield* runUpgradeSuccess(release.config, { tag: releaseTag });
+        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
+
+        yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]], { prerelease: true });
         expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
 
         yield* upgradePlainly;

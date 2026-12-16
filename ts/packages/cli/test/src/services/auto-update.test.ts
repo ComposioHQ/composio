@@ -1,7 +1,7 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Clock, ConfigProvider, Effect, FileSystem, Path, Schema } from 'effect';
-import { ChildProcessSpawner } from 'effect/process';
+import type { ChildProcessSpawner } from 'effect/process';
 import * as TestClock from 'effect/testing/TestClock';
 import {
   autoUpdateDecision,
@@ -37,6 +37,7 @@ const setUpInstall = (location: 'default' | 'custom' = 'default') =>
       workingDirectory: home,
       releaseBuild: true,
     };
+
     const withEnv =
       (env: Record<string, string> = {}) =>
       <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -106,7 +107,7 @@ describe('decideAutoUpdate', () => {
 });
 
 describe('autoUpdateDecision', () => {
-  it.effect.each([
+  const ENVIRONMENTS: ReadonlyArray<{ env: Record<string, string>; decision: Decision }> = [
     { env: {}, decision: 'update' },
     { env: { COMPOSIO_NO_AUTO_UPDATE: '1' }, decision: 'disabled' },
     { env: { CI: 'true' }, decision: 'disabled' },
@@ -115,15 +116,16 @@ describe('autoUpdateDecision', () => {
     { env: { COMPOSIO_CLI_INVOCATION_ORIGIN: 'run' }, decision: 'inside-run-script' },
     { env: { COMPOSIO_GITHUB_API_BASE_URL: 'http://x' }, decision: 'custom-release-source' },
     { env: { COMPOSIO_GITHUB_OWNER: 'someone' }, decision: 'custom-release-source' },
+    { env: { DEBUG_OVERRIDE_UPGRADE_TARGET: '/tmp/cli' }, decision: 'custom-release-source' },
     { env: { COMPOSIO_GITHUB_TAG: tagOf(0) }, decision: 'pinned' },
-  ] as ReadonlyArray<{ env: Record<string, string>; decision: Decision }>)(
-    'is $decision with $env',
-    ({ env, decision }) =>
-      Effect.gen(function* () {
-        const { installation, withEnv } = yield* setUpInstall();
+  ];
 
-        expect(yield* autoUpdateDecision(installation).pipe(withEnv(env))).toBe(decision);
-      }).pipe(Effect.provide(BunServices.layer))
+  it.effect.each(ENVIRONMENTS)('is $decision with $env', ({ env, decision }) =>
+    Effect.gen(function* () {
+      const { installation, withEnv } = yield* setUpInstall();
+
+      expect(yield* autoUpdateDecision(installation).pipe(withEnv(env))).toBe(decision);
+    }).pipe(Effect.provide(BunServices.layer))
   );
 
   it.effect.each([
@@ -163,6 +165,7 @@ describe('runAutoUpdate', () => {
 
   it.live.each([
     { candidate: 'another version', script: '#!/bin/sh\necho 0.9.0\n' },
+    { candidate: 'the right version but fails', script: '#!/bin/sh\necho 0.9.1\nexit 1\n' },
     { candidate: 'nothing because it cannot start', script: '#!/nonexistent/loader\n' },
   ])('refuses an executable that reports $candidate', ({ script }) =>
     Effect.gen(function* () {
@@ -211,7 +214,6 @@ describe('automatic updates over time', () => {
     ({ steps }) =>
       Effect.gen(function* () {
         const install = yield* setUpInstall();
-
         // What should happen, tracked without looking at the files the updater uses.
         const model = { installed: 0, latest: 0, broken: false, pinned: false, off: false };
 
@@ -227,7 +229,6 @@ describe('automatic updates over time', () => {
             script: model.broken ? '#!/bin/sh\nexit 1\n' : `#!/bin/sh\necho 0.9.${model.latest}\n`,
           };
         });
-
         const runCommand = Effect.gen(function* () {
           // `BackgroundUpdateCheck` queues an update only when a newer release is cached.
           if (model.latest === model.installed) return;
@@ -251,6 +252,7 @@ describe('automatic updates over time', () => {
             model.latest += 1;
             model.broken = broken;
           });
+
         const setPinned = (pinned: boolean) =>
           Effect.andThen(
             recordUpdatePolicy(install.installDir, pinned ? 'pinned' : 'auto'),
@@ -258,6 +260,7 @@ describe('automatic updates over time', () => {
               model.pinned = pinned;
             })
           );
+
         const setOff = (off: boolean) =>
           Effect.sync(() => {
             model.off = off;
