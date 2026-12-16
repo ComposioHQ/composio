@@ -1,8 +1,9 @@
 /**
- * The SDK's webhook schemas accept every trigger payload the platform's webhook
- * contract describes, and cover every field it names.
+ * The SDK's webhook schemas accept every trigger and connection-expired payload the
+ * platform's webhook contract describes, and cover every trigger field it names.
  */
 import type {
+  ComposioConnectedAccountExpiredWebhookPayload,
   ComposioTriggerMessageV2WebhookPayload,
   ComposioTriggerMessageWebhookPayload,
 } from '@composio/client/webhooks';
@@ -11,6 +12,7 @@ import type {
   WebhookPayloadV2Schema,
   WebhookTriggerPayloadV3Schema,
 } from '../src/types/triggers.types';
+import type { ConnectionExpiredEventSchema } from '../src/types/webhookEvents.types';
 
 type Expect<T extends true> = T;
 type IsAssignable<From, To> = [From] extends [To] ? true : false;
@@ -28,6 +30,12 @@ type V2Schema = typeof WebhookPayloadV2Schema;
 export type ContractChecks = [
   Expect<IsAssignable<ComposioTriggerMessageWebhookPayload, z.input<V3Schema>>>,
   Expect<IsAssignable<ComposioTriggerMessageV2WebhookPayload, z.input<V2Schema>>>,
+  Expect<
+    IsAssignable<
+      ComposioConnectedAccountExpiredWebhookPayload,
+      z.input<typeof ConnectionExpiredEventSchema>
+    >
+  >,
   Expect<
     IsNever<
       UncoveredKeys<ComposioTriggerMessageWebhookPayload['metadata'], V3Schema['shape']['metadata']>

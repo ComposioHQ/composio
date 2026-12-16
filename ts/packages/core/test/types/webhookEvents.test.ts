@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   ConnectionExpiredEventSchema,
@@ -204,6 +206,26 @@ describe('ConnectionExpiredEventSchema', () => {
       expect(result.data.data.status).toBe('EXPIRED');
       expect(result.data.metadata.project_id).toBe('pr_koucdrMIwRsf');
     }
+  });
+
+  it('accepts an event without the deprecated user_id', () => {
+    const { user_id: _userId, ...data } = validPayload.data;
+    const result = ConnectionExpiredEventSchema.safeParse({ ...validPayload, data });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('parses the example in the platform webhook contract', () => {
+    const contract = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../../../docs/public/openapi-webhooks.json'), 'utf8')
+    );
+    const example =
+      contract.webhooks['composio.connected_account.expired'].post.requestBody.content[
+        'application/json'
+      ].example;
+    const result = ConnectionExpiredEventSchema.safeParse(example);
+
+    expect(result.success).toBe(true);
   });
 
   it('rejects invalid event type', () => {
