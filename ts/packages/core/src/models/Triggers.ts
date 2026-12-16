@@ -1128,9 +1128,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       };
     }
 
-    // Non-trigger V3 event (e.g., connection expired)
-    // Return a minimal payload; callers should use specific schemas
-    // (e.g., ConnectionExpiredEventSchema) on rawPayload for type-safe access
+    // Non-trigger V3 event (e.g., connection expired or trigger disabled)
+    // Return a minimal payload; callers should parse rawPayload with
+    // WebhookEventSchema for type-safe access
     return {
       id: payload.id,
       uuid: payload.id,
