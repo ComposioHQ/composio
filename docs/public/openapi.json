@@ -5564,54 +5564,103 @@
                     "keys": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "kty": {
-                            "type": "string",
-                            "enum": [
-                              "RSA"
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kty": {
+                                "type": "string",
+                                "enum": [
+                                  "RSA"
+                                ],
+                                "description": "Key type. `RSA` for an RSA key."
+                              },
+                              "n": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "RSA modulus, base64url-encoded."
+                              },
+                              "e": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "RSA public exponent, base64url-encoded."
+                              },
+                              "alg": {
+                                "type": "string",
+                                "enum": [
+                                  "RSA-OAEP-256"
+                                ],
+                                "description": "Key-management algorithm for the JWE. Pair it with the `A256GCM` content algorithm."
+                              },
+                              "use": {
+                                "type": "string",
+                                "enum": [
+                                  "enc"
+                                ],
+                                "description": "Key use. Always `enc`."
+                              },
+                              "kid": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Key identifier. Put it in the JWE protected header so keyring can select the unwrapping key."
+                              }
+                            },
+                            "required": [
+                              "kty",
+                              "n",
+                              "e",
+                              "alg",
+                              "use",
+                              "kid"
                             ],
-                            "description": "Key type. Always `RSA`."
+                            "description": "An RSA public JWK. Seal to it with `RSA-OAEP-256` and `A256GCM`."
                           },
-                          "n": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "RSA modulus, base64url-encoded."
-                          },
-                          "e": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "RSA public exponent, base64url-encoded."
-                          },
-                          "alg": {
-                            "type": "string",
-                            "enum": [
-                              "RSA-OAEP-256"
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kty": {
+                                "type": "string",
+                                "enum": [
+                                  "AKP"
+                                ],
+                                "description": "Key type. `AKP` for an ML-KEM key."
+                              },
+                              "pub": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "ML-KEM-1024 public key, base64url-encoded."
+                              },
+                              "alg": {
+                                "type": "string",
+                                "enum": [
+                                  "HPKE-13"
+                                ],
+                                "description": "Sealing algorithm for the JWE: HPKE integrated encryption with ML-KEM-1024, the SHAKE256 KDF and AES-256-GCM. The JWE Encrypted Key is the KEM ciphertext, the protected header carries no `enc`, and the IV and authentication tag segments are empty."
+                              },
+                              "use": {
+                                "type": "string",
+                                "enum": [
+                                  "enc"
+                                ],
+                                "description": "Key use. Always `enc`."
+                              },
+                              "kid": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Key identifier. Put it in the JWE protected header so keyring can select the decapsulation key."
+                              }
+                            },
+                            "required": [
+                              "kty",
+                              "pub",
+                              "alg",
+                              "use",
+                              "kid"
                             ],
-                            "description": "Key-management algorithm for the JWE. Pair it with the `A256GCM` content algorithm."
-                          },
-                          "use": {
-                            "type": "string",
-                            "enum": [
-                              "enc"
-                            ],
-                            "description": "Key use. Always `enc`."
-                          },
-                          "kid": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Key identifier. Put it in the JWE protected header so keyring can select the unwrapping key."
+                            "description": "A post-quantum ML-KEM-1024 public JWK. Seal to it with `HPKE-13`."
                           }
-                        },
-                        "required": [
-                          "kty",
-                          "n",
-                          "e",
-                          "alg",
-                          "use",
-                          "kid"
                         ],
-                        "description": "A public JWK a secret can be sealed to."
+                        "description": "A public JWK a secret can be sealed to. Its `alg` names the one sealing algorithm the key accepts."
                       },
                       "description": "Every currently accepted transfer key, newest first. Seal to `active_kid`."
                     }
@@ -8647,7 +8696,7 @@
       },
       "patch": {
         "summary": "Update project configuration",
-        "description": "Updates a project's configuration and returns it as saved. Omitted fields stay as they are; null clears `display_name`, `logo_url` or `theme`. The body must set at least one field. Only an org admin's key may update a project.",
+        "description": "Updates a project's configuration and returns it as saved. Omitted fields stay as they are; null clears `display_name`, `logo_url`, `theme` or `customer_file_storage`. The body must set at least one field. Composio checks a `customer_file_storage` bucket before it saves anything, and the response does not include that field. Only an org admin's key may update a project.",
         "tags": [
           "Projects"
         ],
@@ -8721,6 +8770,42 @@
                         "nullable": true,
                         "additionalProperties": {},
                         "description": "Theme of the hosted Connect Link page. Design it in the Composio dashboard under project Settings → White Labeling, switch the theme editor to JSON, click Copy for API, and send the copied JSON unchanged. Treat the value as opaque. A theme that is invalid or fails the contrast check renders as the default theme. Requires a paid plan. Replaces the whole stored theme; null clears it."
+                      },
+                      "customer_file_storage": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "aws_s3"
+                            ]
+                          },
+                          "bucket": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
+                            "description": "Name of the S3 bucket, without dots."
+                          },
+                          "region": {
+                            "type": "string",
+                            "pattern": "^(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\\d$",
+                            "description": "AWS region of the bucket, such as us-east-1."
+                          },
+                          "role_arn": {
+                            "type": "string",
+                            "pattern": "^arn:aws:iam::\\d{12}:role\\/(?:[\\w+=,.@-]+\\/)*[\\w+=,.@-]{1,64}$",
+                            "description": "ARN of a role named composio-customer-* (without a path) in the bucket owner's account. Its trust policy must allow Composio with the organization ID as the external ID."
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "bucket",
+                          "region",
+                          "role_arn"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Experimental, paid plans only. Your own S3 bucket for this project's tool-execution files and Proxy Execute binaries. Composio checks that it can write and read there through signed links before it saves anything. Null removes it, so new files go back to Composio storage.",
+                        "x-experimental": true
                       }
                     },
                     "additionalProperties": false
@@ -8797,7 +8882,7 @@
             }
           },
           "400": {
-            "description": "The body sets no field, has an unknown field, or a value is invalid, such as a theme over 16384 characters.",
+            "description": "The body sets no field, has an unknown field, or a value is invalid, such as a theme over 16384 characters. Also returned when Composio cannot use the requested bucket, and the error says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8817,7 +8902,7 @@
             }
           },
           "403": {
-            "description": "The org API key's owner is not an org admin, or the request sets a theme and the organization's plan does not include it.",
+            "description": "The org API key's owner is not an org admin, or the request sets a theme or a bucket and the organization's plan does not include it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8848,6 +8933,16 @@
           },
           "500": {
             "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "S3 did not complete the bucket check, so nothing was saved. Try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19499,6 +19594,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -19551,6 +19656,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -20015,6 +20130,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -20067,6 +20192,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -20428,6 +20563,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -20480,6 +20625,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -31005,6 +31160,11 @@
                             "nullable": true,
                             "description": "ISO 8601 timestamp when the trigger instance was disabled, if applicable"
                           },
+                          "disabled_reason": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Human-readable reason the trigger instance was disabled, if applicable. For an auto-disabled polling trigger this is the provider error from the last failed poll; null when the trigger is not disabled."
+                          },
                           "disabledAt": {
                             "type": "string",
                             "nullable": true,
@@ -31061,6 +31221,7 @@
                           "state",
                           "updated_at",
                           "disabled_at",
+                          "disabled_reason",
                           "disabledAt",
                           "connectedAccountId",
                           "triggerName",
@@ -35927,6 +36088,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -35979,6 +36150,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
