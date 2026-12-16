@@ -34,14 +34,29 @@ Projects without ZDR keep storing payloads. Send requests that need ZDR only to 
 
 ## What ZDR covers
 
-In a ZDR project, Composio does not store payloads for:
+In a ZDR project, Composio does not store payloads for the following.
 
 - Tool calls, whether you execute a tool directly or through a session.
 - [Proxy Execute](/docs/extending-sessions/proxy-execute) requests.
+- [Trigger events](#triggers-in-zdr-projects).
+- [Files that tools upload or download](#files-in-zdr-projects), when the project stores them in your own S3 bucket.
 
 **ZDR covers calls through Composio Managed apps only on the Enterprise plan.**
 
 <ZdrLogVisual />
+
+### Triggers in ZDR projects
+
+Trigger logs in a ZDR project keep metadata, such as IDs, timestamps, and the delivery status, but no event payload. Composio holds each event, encrypted, only while it matches the event to your triggers and delivers it, which usually takes a few seconds. It deletes an event that matches no trigger right away.
+
+- If Composio cannot process an event for about an hour, it moves the encrypted event to a dead-letter queue so that it can deliver the event later. Composio deletes the event within 15 days of its arrival.
+- A polling trigger keeps the encrypted state it needs to find new events, such as the last event seen. Composio deletes that state at the first poll after you delete or disable the trigger.
+
+### Files in ZDR projects
+
+When the project uses [bring your own S3 bucket (BYOB)](/docs/security/byob), Composio stages tool uploads, tool outputs, and Proxy Execute binary responses in your bucket instead of its own storage. Your bucket's lifecycle rules decide how long they stay. Files in the sandbox, such as the Workbench mount, stay in Composio's storage.
+
+Without your own bucket, Composio stages these files in its temporary storage and deletes them after 24 hours. For data that needs ZDR, connect a bucket, or do not use tools that upload or download files.
 
 ### Firewall in ZDR projects
 
@@ -55,9 +70,7 @@ ZDR does not cover the following, even in a ZDR project. For how long Composio k
 | --- | --- | --- |
 | Composio Managed apps, except on the Enterprise plan | Auth configs that use Composio's own OAuth app. | Use [your own OAuth app](/docs/authentication/custom-app-vs-managed-app#create-a-custom-auth-config) for toolkits that need ZDR. Existing users reconnect through the new auth config. You can also [contact sales](https://composio.dev/contact?utm_source=docs&cta_placement=docs-zero-data-retention) about Enterprise. |
 | Instant Tools | Composio does not store their payloads, but the third-party provider behind each [hosted account](/docs/instant-tools#know-which-account-runs-the-tool) may keep data under its own policy. | Set `instant=False` in Python or `instant: false` in TypeScript when you create Sessions that handle data that needs ZDR. |
-| Triggers | With ZDR on, trigger logs leave out event payloads, but Composio still stores the events to process and deliver them. | Do not use triggers for data that needs ZDR. |
 | Sandbox | The sandbox includes the Workbench and remote Bash. Sessions also offload large responses to it. Sessions turn on the sandbox by default. | [Disable the sandbox](#disable-the-sandbox-in-sessions) when you create sessions. |
-| Files | Composio stages files that tools upload or download, including Proxy Execute binary responses, and cleans them up after 24 hours. | Do not use tools that upload or download files for data that needs ZDR. |
 | Tool search in sessions | Composio can cache search queries to improve results. | Keep sensitive data out of search queries, or use the [direct tools preset](/docs/sessions/loading-tools#direct-tools-preset) to turn off tool search. |
 | Third parties | The destination apps you connect, your model provider, external MCP servers, and your own logs keep their own data policies. | Review each provider's data policy, and set retention for your own logs. |
 
@@ -154,6 +167,7 @@ ZDR replaces the **Don't store data** option under **Log storage**. Projects tha
 ## Related
 
 - [Data retention and handling](/docs/security/data-retention): the standard retention policy for every plan.
+- [Bring your own S3 bucket (BYOB)](/docs/security/byob): keep a project's tool files in a bucket you own.
 - [Token custody architecture](/docs/security/token-custody): where credentials live and how Composio uses them.
 - [Composio Trust Center](https://trust.composio.dev): compliance reports and the sub-processor list.
 - [Data Processing Addendum](https://composio.dev/legal/dpa) and [Business Associate Agreement](https://composio.dev/legal/baa).
