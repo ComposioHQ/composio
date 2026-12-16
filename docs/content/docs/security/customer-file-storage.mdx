@@ -7,7 +7,7 @@ keywords: [customer-owned storage, own bucket, bring your own bucket, S3, file s
 Composio can store your project's files in an Amazon S3 bucket that you own. After you connect a bucket, the files your tools upload and download go to that bucket. Composio signs every link to them with temporary credentials from an IAM role that you control. You decide how long files stay, how they are encrypted, and who can reach them.
 
 <Callout type="info">
-This feature is experimental and available on paid plans. You connect a bucket through the API, and the dashboard does not show the setting yet.
+This feature is experimental and available on paid plans. You can connect a bucket through the API today, and the dashboard experience is coming soon.
 </Callout>
 
 ## How it works
@@ -190,7 +190,6 @@ The TypeScript SDK has no method for updating a project with an organization API
 </Callout>
 </Tab>
 <Tab value="API">
-{/* code-example: unchecked-api reason="The committed v3.1 schema predates the experimental customer_file_storage field" rule="api-body-schema" operation="PATCH /api/v3.1/org/owner/project/{nano_id}" field="config.customer_file_storage" */}
 ```bash
 curl -X PATCH https://backend.composio.dev/api/v3.1/org/owner/project/$PROJECT_ID \
   -H "x-org-api-key: $COMPOSIO_ORG_API_KEY" \
@@ -217,7 +216,7 @@ Composio checks that it can use the bucket before it saves anything.
 4. It checks that the bucket belongs to the role's AWS account.
 5. It reads the file back through a signed link.
 
-If any check fails, Composio saves nothing and returns the error. For each message and its fix, see [Troubleshooting](#troubleshooting). A 503 status means S3 did not answer, so send the request again. Because the role does not allow deletes, each check leaves one small file in your bucket. Your lifecycle rule removes it like any other file.
+If any check fails, Composio saves nothing and returns an error that says what failed. A 503 status means S3 did not answer, so send the request again. Because the role does not allow deletes, each check leaves one small file in your bucket. Your lifecycle rule removes it like any other file.
 
 When the check passes, Composio saves the setting, and the project's next file goes to your bucket. Composio records the change in your organization's audit log with the bucket, the Region, and the role ARN. The API does not return the setting yet.
 
@@ -245,33 +244,3 @@ If your organization moves to the Hobby plan, the project keeps its bucket, and 
 | Network access | The bucket must accept signed requests from the internet |
 | Buckets per project | One at a time |
 | Files stored before you connect | Not moved |
-
-## Troubleshooting
-
-### When you connect the bucket
-
-| Message | Cause | Fix |
-| --- | --- | --- |
-| Only an org admin can change project settings. | The organization API key belongs to a member who is not an Admin. | Use a key that belongs to an organization admin. |
-| Storing project files in your own S3 bucket requires a paid plan. Upgrade your organization in Billing to connect a bucket. | The organization is on the Hobby plan. | Upgrade the organization to a paid plan in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=customer-file-storage). |
-| Use 3 to 63 lowercase letters, numbers, and hyphens, starting and ending with a letter or number | The bucket name has dots, capitals, or other characters Composio does not accept. | Use a bucket whose name meets the rule in Step 1. |
-| Use an AWS commercial region, such as us-east-1 | The Region is misspelled or outside the standard AWS partition. | Enter the bucket's Region code exactly as AWS shows it. |
-| Use a role named `composio-customer-*`, without a path, such as `arn:aws:iam::123456789012:role/composio-customer-files` | The role name does not start with `composio-customer-`, or the role has a path. | Create the role as in Step 3. |
-| `<role ARN>` is in one of Composio's own AWS accounts. | The role ARN names an AWS account that Composio owns. | Use a role in your own AWS account. |
-| Composio could not assume the role `<role ARN>`. | The trust policy does not name Composio's AWS account, the external ID is not your organization ID, or AWS has not applied a new role yet. | Compare the trust policy with Step 3 and the values in Step 2. If you created the role in the last minute, wait a minute and send the request again. |
-| The trust policy of `<role ARN>` lets Composio assume the role with an external ID other than `<organization ID>`. | The trust policy does not require the external ID, or it accepts a pattern such as `ok_*`. | Require your organization ID with the `StringEquals` condition from Step 3. |
-| Composio assumed the role but could not write `<location>` through a signed link (AccessDenied). | The permissions policy is missing `s3:PutObject` on `project_scope/*`, or its `aws:ResourceAccount` ID is wrong. A bucket policy or a service control policy (SCP) denies the role, the role cannot use the bucket's KMS key, or another account owns the bucket. A policy change can also take a minute to apply. | Compare the permissions policy with Step 3. Check the bucket policy, the key policy, and any SCP that limits S3 to certain Regions. After a change, wait a minute and send the request again. |
-| Composio assumed the role but could not write `<location>` through a signed link (NoSuchBucket). | No bucket has that name. | Check the bucket name against the S3 console. |
-| Composio assumed the role but could not write `<location>` through a signed link (PermanentRedirect). | The bucket is in a different Region from the one you sent. | Send the Region that the S3 console shows for the bucket. |
-| Composio wrote `<location>` but could not confirm that the role's AWS account owns the bucket. | Another AWS account owns the bucket, or the role lacks `s3:GetObject`. | Use a bucket in the role's own account, with the permissions policy from Step 3. |
-| Composio wrote `<location>` but could not read it back through a signed link. | The permissions policy is missing `s3:GetObject`, or the role lacks `kms:Decrypt` on the bucket's key. | Add the missing permission from Step 3. |
-| S3 did not answer the setup check for `<location>`. Try again. | S3 timed out or returned an error, so Composio responded with a 503 status. | Send the request again. |
-| Another message that ends with "Try again." | AWS or S3 failed or timed out during the check, so Composio saved nothing. | Send the request again. |
-
-### After the bucket is connected
-
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| Tool calls that use files fail with an error that says Composio was refused access to the project's own S3 bucket, or could not reach it, and names a reason code such as `AccessDenied`. | The role, its policies, the bucket, or its KMS key changed after you connected the bucket. | Restore what changed, or disconnect the bucket to send new files to Composio's storage. |
-| A download link returns `AccessDenied` with `Request has expired`. | The link is older than its lifetime of up to 59 minutes. | Run the tool again to get a new link. |
-| A download link returns `AccessDenied` for a third-party app but works on your network. | A bucket policy restricts access to a VPC endpoint or fixed IP ranges. | Allow signed requests from the internet for the `project_scope/` folder. |
