@@ -125,6 +125,35 @@ export function verifyReleases(version: string, npmData: unknown, pypiData: unkn
 
 export const decodeArtifact = decodeExact(artifactSchema);
 
+const manifest = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.optional(Schema.String),
+    private: Schema.optional(Schema.Boolean),
+    dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    peerDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  })
+);
+
+/**
+ * The published packages whose `@composio/client` comes from the default catalog, so a catalog
+ * bump ships only in their next release. Private packages release nothing; the CLI gets its own note.
+ */
+export function catalogClientDependents(manifests: readonly string[]): string[] {
+  return manifests
+    .flatMap(text => {
+      const pkg = decode(manifest)(text);
+      const spec =
+        pkg.dependencies?.['@composio/client'] ?? pkg.peerDependencies?.['@composio/client'];
+
+      return pkg.name !== undefined &&
+        pkg.private !== true &&
+        (spec === 'catalog:' || spec === 'catalog:default')
+        ? [pkg.name]
+        : [];
+    })
+    .sort();
+}
+
 const catalogPattern = /^(\s*'@composio\/client':\s*)([^\s#]+)(\s*)$/gm;
 const pythonPattern = /("composio-client==)([^"\s]+)(")/g;
 
@@ -161,6 +190,7 @@ function clientPins(files: Record<string, string>) {
 export function planUpdates(
   files: Record<string, string>,
   targetInput: string,
+  clientDependents: readonly string[],
   existingCandidate?: string,
   openPrFiles?: Record<string, string>
 ) {
@@ -191,11 +221,14 @@ export function planUpdates(
   const releases: string[] = [];
 
   if (current[0] !== target) {
+    if (clientDependents.length === 0)
+      throw new Error('No published package takes @composio/client from the catalog');
+
     changed['pnpm-workspace.yaml'] = required(files, 'pnpm-workspace.yaml').replace(
       catalogPattern,
       `$1${target}$3`
     );
-    releases.push("'@composio/core': patch");
+    releases.push(...clientDependents.map(name => `'${name}': patch`));
     // The CLI ships the shared catalog's client too. Its note is a separate changeset because SDK
     // releases leave CLI notes pending; a newer client update replaces an unreleased one.
     changed['.changeset/cli-composio-client-update.md'] =
@@ -435,7 +468,18 @@ export const prepare = (
       );
     }
 
-    const plan = yield* checked(() => planUpdates(files, version, existing, openPrFiles));
+    const listed = yield* git(['ls-files', '-z', '--', '*package.json'], root);
+    const manifests = yield* Effect.forEach(
+      listed.stdout
+        .split('\0')
+        .filter(path => path === 'package.json' || path.endsWith('/package.json')),
+      path => read(resolve(root, path)),
+      { concurrency: 'unbounded' }
+    );
+    const dependents = yield* checked(() => catalogClientDependents(manifests));
+    const plan = yield* checked(() =>
+      planUpdates(files, version, dependents, existing, openPrFiles)
+    );
     const changed = Object.keys(plan.changed).length > 0;
 
     yield* setOutput('changed', String(changed));
