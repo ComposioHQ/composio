@@ -37,6 +37,7 @@ describe('APP_CONFIG', () => {
         CLI_PARENT_RUN_ID: undefined,
         RUN_OUTPUT_DIR: undefined,
         RUN_STAGED_FILES_FILE: undefined,
+        AUTO_UPDATE_DISABLED: false,
         DISABLE_CONNECTED_ACCOUNT_CACHE: true,
         TOOLKIT_VERSIONS: Option.none(),
       });
@@ -74,6 +75,7 @@ describe('APP_CONFIG', () => {
         COMPOSIO_CLI_PARENT_RUN_ID: 'run_parent',
         COMPOSIO_RUN_OUTPUT_DIR: '\t/tmp/composio-output\n',
         COMPOSIO_RUN_STAGED_FILES_FILE: '/tmp/composio-output/metadata.json',
+        COMPOSIO_NO_AUTO_UPDATE: '1',
         COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE: 'OFF',
         COMPOSIO_TOOLKIT_VERSION_GMAIL: '20250901_00',
       });
@@ -103,6 +105,7 @@ describe('APP_CONFIG', () => {
         CLI_PARENT_RUN_ID: 'run_parent',
         RUN_OUTPUT_DIR: '/tmp/composio-output',
         RUN_STAGED_FILES_FILE: '/tmp/composio-output/metadata.json',
+        AUTO_UPDATE_DISABLED: true,
         DISABLE_CONNECTED_ACCOUNT_CACHE: false,
         TOOLKIT_VERSIONS: Option.some({ GMAIL: '20250901_00' }),
       });

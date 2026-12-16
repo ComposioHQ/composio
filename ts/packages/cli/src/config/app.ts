@@ -1,7 +1,7 @@
 import { Config, Option, Schema } from 'effect';
 import * as constants from 'src/constants';
 import type { EnvBackend } from './backend';
-import { developerOverride, flag, optionalLogLevel, optionalString } from './env';
+import { developerOverride, flag, optionalFlag, optionalLogLevel, optionalString } from './env';
 
 const ENVIRONMENT = optionalString('COMPOSIO_ENVIRONMENT');
 
@@ -98,6 +98,13 @@ export const APP_CONFIG = {
   RUN_OUTPUT_DIR: optionalString('COMPOSIO_RUN_OUTPUT_DIR'),
   // Staged file path -> name and MIME type, for the Files a `composio run` script passed to `execute()`
   RUN_STAGED_FILES_FILE: optionalString('COMPOSIO_RUN_STAGED_FILES_FILE'),
+
+  // Keep the installed release until `composio upgrade` runs. CI does by default, and an explicit
+  // value wins in both directions.
+  AUTO_UPDATE_DISABLED: Config.all({
+    explicit: optionalFlag('COMPOSIO_NO_AUTO_UPDATE'),
+    ci: flag('CI'),
+  }).pipe(Config.map(({ explicit, ci }) => explicit ?? ci)),
 
   // Disable connected account cache (defaults to true — cache is off by default)
   DISABLE_CONNECTED_ACCOUNT_CACHE: flag('COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE', true),

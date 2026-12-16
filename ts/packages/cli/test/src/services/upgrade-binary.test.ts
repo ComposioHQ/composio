@@ -20,7 +20,9 @@ import {
   UpgradeBelowMinimumError,
   UpgradeBinary,
   UpgradeBinaryError,
+  type UpgradeBinaryShape,
 } from 'src/services/upgrade-binary';
+import { UPDATE_POLICY_FILENAME } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
 import {
   collectExpectedRunCompanionAssetRelativePaths,
@@ -98,10 +100,7 @@ const NodeOsTest = Layer.succeed(
 
 const TestPlatform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
-type UpgradeOptions = {
-  readonly prerelease?: boolean;
-  readonly tag?: string;
-};
+type UpgradeOptions = NonNullable<Parameters<UpgradeBinaryShape['upgrade']>[0]>;
 
 const makeUpgradeEffect = (
   configEntries: ReadonlyArray<[string, string]>,
@@ -954,6 +953,53 @@ describe('UpgradeBinary installed files', () => {
         expect(yield* install.readInstalled(RUN_COMPANION_RELEASE_TAG_FILENAME)).toBe(
           `${releaseTag}\n`
         );
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('pins a requested release, and a plain upgrade only lifts a pin', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli(releaseTag);
+        const release = yield* serveRelease([
+          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+        ]);
+
+        const latest = yield* startTestHttpServer((_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify([
+              { tag_name: releaseTag, assets: [{ name: zipName, browser_download_url: 'unused' }] },
+            ])
+          );
+        });
+
+        const upgradePlainly = runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]]);
+
+        yield* upgradePlainly;
+        expect(yield* install.installedFiles).not.toContain(UPDATE_POLICY_FILENAME);
+
+        yield* runUpgradeSuccess(release.config, { tag: releaseTag });
+        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
+
+        yield* upgradePlainly;
+        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('leaves installed files unchanged when an unattended upgrade is refused', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+        const before = yield* snapshot(install);
+        const release = yield* serveRelease([
+          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+        ]);
+        const error = yield* runUpgrade(release.config, {
+          tag: releaseTag,
+          confirmUnattended: candidate =>
+            Effect.fail(new UpgradeBinaryError({ message: `refused ${candidate.releaseTag}` })),
+        });
+
+        expect(error.message).toBe(`refused ${releaseTag}`);
+        expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
 

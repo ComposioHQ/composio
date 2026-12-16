@@ -126,6 +126,7 @@ rm -f \
   "$bin_dir/composio" \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
+  "$install_dir/update-policy.txt" \
   "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
