@@ -42,7 +42,7 @@ When a tool uses or returns a file (an attachment, image, document, export, and 
 
 Presigned URL expiry and file deletion are separate. When the URL expires, the link stops resolving, but that does not delete the underlying object. Files staged for tool execution are automatically deleted from temporary object storage after **24 hours**.
 
-If a project uses [bring your own bucket (BYOB)](/docs/security/byob), Composio stages its files in your S3 bucket instead. Your bucket's lifecycle rules decide how long they stay, and each link lasts up to 59 minutes. Workbench files stay in Composio's temporary object storage.
+If a project uses [bring your own S3 bucket (BYOB)](/docs/security/byob), Composio stages its files in your bucket instead. Your bucket's lifecycle rules decide how long they stay, and each link lasts up to 59 minutes. Workbench files stay in Composio's temporary object storage.
 
 Workbench storage has two separate lifecycles:
 

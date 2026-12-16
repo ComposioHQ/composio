@@ -1,7 +1,7 @@
 ---
-title: Bring your own bucket (BYOB)
+title: Bring your own S3 bucket (BYOB)
 description: Connect an Amazon S3 bucket you own, so Composio stages a project's tool files there and signs every link with temporary credentials from an IAM role you control.
-keywords: [BYOB, bring your own bucket, customer-owned storage, own bucket, S3, file storage, data residency, IAM role, external ID, zero data retention]
+keywords: [BYOB, bring your own S3 bucket, bring your own bucket, customer-owned storage, own bucket, S3, file storage, data residency, IAM role, external ID, zero data retention]
 ---
 
 With BYOB, Composio stores your project's files in an Amazon S3 bucket that you own. After you connect a bucket, the files your tools upload and download go to that bucket. Composio signs every link to them with temporary credentials from an IAM role that you control. You decide how long files stay, how they are encrypted, and who can reach them.
@@ -54,6 +54,7 @@ You can use a new bucket or an existing one. A dedicated bucket keeps Composio's
 2. Create the bucket in the AWS Region where you want the files to live, for example `eu-central-1`. Note the Region, because you enter it in Step 4.
 3. Keep **Block all public access** turned on. Composio reaches the bucket through your role and through signed links, never through public access.
 4. Keep default encryption turned on. SSE-S3 needs no extra setup. If you use SSE-KMS with a customer managed key, the role also needs permission to use that key, as shown in Step 3.
+5. Add a lifecycle rule that expires objects under `project_scope/` after the number of days you want to keep files, such as 1 day. One day matches how long Composio keeps files in its own storage. Composio never deletes files in your bucket, so without a rule they stay until you delete them.
 
 To create the bucket with the AWS CLI, run this command.
 
@@ -65,6 +66,14 @@ aws s3api create-bucket \
 ```
 
 In `us-east-1`, leave out the `--create-bucket-configuration` option. You do not need a CORS rule unless code in a web browser uploads files directly with the links Composio returns.
+
+To add the lifecycle rule with the AWS CLI, run this command. It replaces any lifecycle rules the bucket already has, so add the rule in the S3 console instead if you use an existing bucket.
+
+```bash
+aws s3api put-bucket-lifecycle-configuration \
+  --bucket my-composio-files \
+  --lifecycle-configuration '{"Rules": [{"ID": "expire-composio-files", "Filter": {"Prefix": "project_scope/"}, "Status": "Enabled", "Expiration": {"Days": 1}}]}'
+```
 
 ## Step 2: Copy your Composio values
 
