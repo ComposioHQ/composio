@@ -235,7 +235,7 @@ export const WebhookPayloadV2Schema = z.object({
       connection_nano_id: z.string(),
       trigger_nano_id: z.string(),
       trigger_id: z.string(),
-      user_id: z.string(),
+      user_id: z.string().nullable(),
     })
     .passthrough(),
 });
@@ -265,7 +265,7 @@ export const WebhookTriggerPayloadV3Schema = z.object({
       trigger_id: z.string(),
       connected_account_id: z.string(),
       auth_config_id: z.string(),
-      user_id: z.string(),
+      user_id: z.string().nullable(),
     })
     .passthrough(),
   data: z.record(z.unknown()),

@@ -1029,13 +1029,14 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     // Extract data fields
     const { connection_id, connection_nano_id, trigger_nano_id, trigger_id, user_id, ...restData } =
       payload.data;
+    const userId = user_id ?? '';
 
     return {
       id: trigger_nano_id,
       uuid: trigger_id,
       triggerSlug,
       toolkitSlug,
-      userId: user_id,
+      userId,
       payload: restData,
       originalPayload: restData,
       metadata: {
@@ -1049,7 +1050,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
           uuid: connection_id,
           authConfigId: '',
           authConfigUUID: '',
-          userId: user_id,
+          userId,
           status: 'ACTIVE',
         },
       },
@@ -1068,6 +1069,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     if (triggerResult.success) {
       const triggerSlug = triggerResult.data.metadata.trigger_slug;
+      const userId = triggerResult.data.metadata.user_id ?? '';
       const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN';
 
       return {
@@ -1075,7 +1077,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
         uuid: triggerResult.data.metadata.trigger_id,
         triggerSlug,
         toolkitSlug,
-        userId: triggerResult.data.metadata.user_id,
+        userId,
         payload: payload.data,
         originalPayload: payload.data,
         metadata: {
@@ -1089,7 +1091,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
             uuid: triggerResult.data.metadata.connected_account_id,
             authConfigId: triggerResult.data.metadata.auth_config_id,
             authConfigUUID: triggerResult.data.metadata.auth_config_id,
-            userId: triggerResult.data.metadata.user_id,
+            userId,
             status: 'ACTIVE',
           },
         },

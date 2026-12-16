@@ -157,7 +157,7 @@ class WebhookTriggerPayloadV3Metadata(te.TypedDict):
     trigger_id: str
     connected_account_id: str
     auth_config_id: str
-    user_id: str
+    user_id: t.Optional[str]
 
 
 class WebhookTriggerPayloadV3(te.TypedDict):
@@ -1384,6 +1384,7 @@ class _WebhookParser:
     def _normalize_v2_payload(self, data: WebhookPayloadV2) -> TriggerEvent:
         """Normalize V2 payload to TriggerEvent format."""
         payload_data = data["data"]
+        user_id = _coerce_str(payload_data.get("user_id"))
         return t.cast(
             TriggerEvent,
             {
@@ -1391,7 +1392,7 @@ class _WebhookParser:
                     "trigger_nano_id", payload_data.get("trigger_id", "")
                 ),
                 "uuid": payload_data.get("trigger_id", ""),
-                "user_id": payload_data.get("user_id", ""),
+                "user_id": user_id,
                 "toolkit_slug": data["type"].upper() if data.get("type") else "",
                 "trigger_slug": data["type"].upper() if data.get("type") else "",
                 "metadata": {
@@ -1406,7 +1407,7 @@ class _WebhookParser:
                         "uuid": payload_data.get("connection_id", ""),
                         "auth_config_id": "",
                         "auth_config_uuid": "",
-                        "user_id": payload_data.get("user_id", ""),
+                        "user_id": user_id,
                         "status": "ACTIVE",
                     },
                 },
