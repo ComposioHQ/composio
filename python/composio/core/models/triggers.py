@@ -596,7 +596,8 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
             },
         )
 
-    # Non-trigger V3 event (e.g., connection expired)
+    # Non-trigger V3 event (e.g., connection expired or trigger disabled).
+    # Callers narrow raw_payload with the guards in webhook_events for typed access.
     event_id = _coerce_str(data.get("id"))
     return t.cast(
         TriggerEvent,
