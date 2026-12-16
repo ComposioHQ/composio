@@ -7,10 +7,28 @@ import pydantic
 import pytest
 
 from composio.core.models.webhook_events import (
+    ConnectionActivatedEvent,
     ConnectionExpiredEvent,
+    TriggerDisabledEvent,
     WebhookEventType,
+    is_connection_activated_event,
     is_connection_expired_event,
+    is_trigger_disabled_event,
 )
+
+
+def _contract_example(event_type: str) -> dict:
+    contract = json.loads(
+        (
+            Path(__file__).resolve().parents[2]
+            / "docs"
+            / "public"
+            / "openapi-webhooks.json"
+        ).read_text()
+    )
+    return contract["webhooks"][event_type]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["example"]
 
 
 class TestWebhookEventType:
@@ -26,6 +44,15 @@ class TestWebhookEventType:
     def test_trigger_message_value(self) -> None:
         """Should have correct value for TRIGGER_MESSAGE."""
         assert WebhookEventType.TRIGGER_MESSAGE.value == "composio.trigger.message"
+
+    def test_connection_activated_value(self) -> None:
+        assert (
+            WebhookEventType.CONNECTION_ACTIVATED.value
+            == "composio.connected_account.activated"
+        )
+
+    def test_trigger_disabled_value(self) -> None:
+        assert WebhookEventType.TRIGGER_DISABLED.value == "composio.trigger.disabled"
 
 
 class TestIsConnectionExpiredEvent:
@@ -142,17 +169,7 @@ class TestConnectionExpiredEventContract:
 
     @pytest.fixture
     def example(self) -> dict:
-        contract = json.loads(
-            (
-                Path(__file__).resolve().parents[2]
-                / "docs"
-                / "public"
-                / "openapi-webhooks.json"
-            ).read_text()
-        )
-        return contract["webhooks"]["composio.connected_account.expired"]["post"][
-            "requestBody"
-        ]["content"]["application/json"]["example"]
+        return _contract_example("composio.connected_account.expired")
 
     def test_accepts_the_contract_example(self, example: dict) -> None:
         pydantic.TypeAdapter(ConnectionExpiredEvent).validate_python(example)
@@ -163,3 +180,76 @@ class TestConnectionExpiredEventContract:
         example["data"].pop("user_id", None)
 
         pydantic.TypeAdapter(ConnectionExpiredEvent).validate_python(example)
+
+
+class TestConnectionActivatedEventContract:
+    """The TypedDict accepts what the platform's webhook contract sends."""
+
+    @pytest.fixture
+    def example(self) -> dict:
+        return _contract_example("composio.connected_account.activated")
+
+    def test_accepts_the_contract_example(self, example: dict) -> None:
+        pydantic.TypeAdapter(ConnectionActivatedEvent).validate_python(example)
+
+    def test_accepts_an_event_without_the_deprecated_user_id(
+        self, example: dict
+    ) -> None:
+        example["data"].pop("user_id", None)
+
+        pydantic.TypeAdapter(ConnectionActivatedEvent).validate_python(example)
+
+    def test_rejects_another_event_type(self, example: dict) -> None:
+        example["type"] = "composio.connected_account.expired"
+
+        with pytest.raises(pydantic.ValidationError):
+            pydantic.TypeAdapter(ConnectionActivatedEvent).validate_python(example)
+
+
+class TestTriggerDisabledEventContract:
+    """The TypedDict accepts what the platform's webhook contract sends."""
+
+    @pytest.fixture
+    def example(self) -> dict:
+        return _contract_example("composio.trigger.disabled")
+
+    def test_accepts_the_contract_example(self, example: dict) -> None:
+        pydantic.TypeAdapter(TriggerDisabledEvent).validate_python(example)
+
+    def test_accepts_a_null_user_id(self, example: dict) -> None:
+        example["data"]["user_id"] = None
+
+        pydantic.TypeAdapter(TriggerDisabledEvent).validate_python(example)
+
+    def test_rejects_data_without_disabled_reason(self, example: dict) -> None:
+        example["data"].pop("disabled_reason", None)
+
+        with pytest.raises(pydantic.ValidationError):
+            pydantic.TypeAdapter(TriggerDisabledEvent).validate_python(example)
+
+
+class TestWebhookEventGuards:
+    """Each guard accepts its own event and rejects the others."""
+
+    @pytest.mark.parametrize(
+        ("event_type", "guard"),
+        [
+            ("composio.connected_account.expired", is_connection_expired_event),
+            ("composio.connected_account.activated", is_connection_activated_event),
+            ("composio.trigger.disabled", is_trigger_disabled_event),
+        ],
+    )
+    def test_guard_matches_only_its_event(self, event_type: str, guard) -> None:
+        for other_type in (
+            "composio.connected_account.expired",
+            "composio.connected_account.activated",
+            "composio.trigger.disabled",
+        ):
+            assert guard(_contract_example(other_type)) is (other_type == event_type)
+
+    @pytest.mark.parametrize(
+        "guard", [is_connection_activated_event, is_trigger_disabled_event]
+    )
+    def test_guard_rejects_non_dict_payloads(self, guard) -> None:
+        assert guard(None) is False
+        assert guard({}) is False
