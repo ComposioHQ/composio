@@ -127,6 +127,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Invoke-Installer | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'Windows PowerShell installation failed.'
     Assert ((Invoke-Cli @('--version')) -eq $ExpectedVersion) 'Unexpected baked CLI version.'
+    Assert ((Get-Content -LiteralPath (Join-Path $installDir 'update-policy.txt')) -eq 'pinned') 'A requested version was not pinned.'
     Invoke-Cli @('--help') | Out-Host
     Assert ((Invoke-Cli @('run', 'console.log(process.arch)')) -eq $ExpectedArch) 'The installed CLI is not native to the expected architecture.'
     Assert ((Invoke-Cli @('run', 'console.log("windows-inline-ok")')) -eq 'windows-inline-ok') 'Inline companion execution failed.'
@@ -182,6 +183,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
         Assert ($LASTEXITCODE -eq 0) "Default installation failed: $output"
         Assert (($output -join "`n") -like '*Installed @composio/cli@1.2.3*') 'The installer did not pick the latest stable release.'
         Assert ($output[-1].Trim() -eq $ExpectedVersion) 'composio was not on PATH after installation.'
+        Assert ((Get-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt')) -eq 'auto') 'A default installation was pinned.'
     }
     $userPathEntries = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     Assert (@($userPathEntries | Where-Object { $_ -eq $latestDir }).Count -eq 1) 'The User PATH entry is missing or duplicated.'

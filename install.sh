@@ -324,6 +324,14 @@ install_bundle() {
     chmod +x "$stage/composio" || error 'Failed to set permissions on staged executable'
     printf '%s\n' "$version" >"$stage/release-tag.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
+    # Read by the CLI's background updater: a requested version stays installed.
+    if [ -n "$requested_version" ]; then
+        update_policy=pinned
+    else
+        update_policy=auto
+    fi
+    printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
+        error "Failed to stage install metadata in \"$resolved_install_dir\""
 
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         if [ ! -e "$staged_entry" ] && [ ! -L "$staged_entry" ]; then
