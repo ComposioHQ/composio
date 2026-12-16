@@ -360,3 +360,29 @@ recordings:
       height: dynamic
       settings:
         TypingSpeed: 5ms
+
+  # A revoked login: each recording starts its own fake backend, stores a login there, then has the
+  # backend refuse that login's key (HTTP 401, slug `UserApiKey_Unauthorized`). The backend approves
+  # the next browser login by itself, standing in for the person in the browser.
+  login:
+    - name: revoked-login
+      description: Log in again after the backend revokes the saved login
+      setup:
+        - 'source recordings/fixtures/revoked-login-setup.sh'
+      command: 'composio login --no-browser --no-skill-install --yes'
+      sleepAfterEnter: 6s
+      height: dynamic
+      settings:
+        TypingSpeed: 5ms
+
+    - name: revoked-env-key
+      description: Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+      setup:
+        - 'source recordings/fixtures/revoked-login-setup.sh'
+      command: |-
+        export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+        composio login --no-skill-install; echo "exit code: $?"
+      sleepAfterEnter: 4s
+      height: 500
+      settings:
+        TypingSpeed: 5ms
