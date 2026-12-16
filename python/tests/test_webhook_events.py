@@ -160,6 +160,6 @@ class TestConnectionExpiredEventContract:
     def test_accepts_an_event_without_the_deprecated_user_id(
         self, example: dict
     ) -> None:
-        del example["data"]["user_id"]
+        example["data"].pop("user_id", None)
 
         pydantic.TypeAdapter(ConnectionExpiredEvent).validate_python(example)
