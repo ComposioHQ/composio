@@ -199,6 +199,21 @@ class TestConnectionActivatedEventContract:
 
         pydantic.TypeAdapter(ConnectionActivatedEvent).validate_python(example)
 
+    def test_accepts_the_oauth2_state_values_the_contract_allows(
+        self, example: dict
+    ) -> None:
+        example["data"]["state"] = {
+            "authScheme": "OAUTH2",
+            "val": {
+                "status": "ACTIVE",
+                "access_token": "token",
+                "id_token": None,
+                "expires_in": 3599.5,
+            },
+        }
+
+        pydantic.TypeAdapter(ConnectionActivatedEvent).validate_python(example)
+
     def test_rejects_another_event_type(self, example: dict) -> None:
         example["type"] = "composio.connected_account.expired"
 
@@ -253,3 +268,84 @@ class TestWebhookEventGuards:
     def test_guard_rejects_non_dict_payloads(self, guard) -> None:
         assert guard(None) is False
         assert guard({}) is False
+
+    @pytest.mark.parametrize(
+        ("event_type", "guard", "section", "field"),
+        [
+            (
+                "composio.connected_account.expired",
+                is_connection_expired_event,
+                "data",
+                "status",
+            ),
+            (
+                "composio.connected_account.expired",
+                is_connection_expired_event,
+                "metadata",
+                "org_id",
+            ),
+            (
+                "composio.connected_account.activated",
+                is_connection_activated_event,
+                "data",
+                "auth_config",
+            ),
+            (
+                "composio.trigger.disabled",
+                is_trigger_disabled_event,
+                "data",
+                "disabled_reason",
+            ),
+        ],
+    )
+    def test_guard_rejects_its_event_without_a_required_field(
+        self, event_type: str, guard, section: str, field: str
+    ) -> None:
+        example = _contract_example(event_type)
+        example[section].pop(field, None)
+
+        assert guard(example) is False
+
+    @pytest.mark.parametrize(
+        ("event_type", "guard"),
+        [
+            ("composio.connected_account.expired", is_connection_expired_event),
+            ("composio.connected_account.activated", is_connection_activated_event),
+            ("composio.trigger.disabled", is_trigger_disabled_event),
+        ],
+    )
+    def test_guard_keeps_fields_the_sdk_does_not_know_yet(
+        self, event_type: str, guard
+    ) -> None:
+        example = _contract_example(event_type)
+        example["added_later"] = True
+        example["data"]["added_later"] = {"nested": True}
+
+        assert guard(example) is True
+        assert example["added_later"] is True
+        assert example["data"]["added_later"] == {"nested": True}
+
+    @pytest.mark.parametrize(
+        ("event_type", "guard"),
+        [
+            ("composio.connected_account.expired", is_connection_expired_event),
+            ("composio.connected_account.activated", is_connection_activated_event),
+        ],
+    )
+    def test_connection_guard_accepts_what_the_contract_allows(
+        self, event_type: str, guard
+    ) -> None:
+        example = _contract_example(event_type)
+        example["data"].pop("user_id", None)
+        example["data"]["status_reason"] = None
+        example["data"]["state"] = {
+            "authScheme": "OAUTH2",
+            "val": {
+                "status": "ACTIVE",
+                "access_token": "token",
+                "id_token": None,
+                "expires_in": 3599.5,
+            },
+        }
+
+        assert guard(example) is True
