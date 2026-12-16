@@ -54,7 +54,7 @@ Trigger logs in a ZDR project keep metadata, such as IDs, timestamps, and the de
 
 ### Files in ZDR projects
 
-When you [store the project's files in your own S3 bucket](/docs/security/customer-file-storage), Composio stages tool uploads, tool outputs, and Proxy Execute binary responses in your bucket instead of its own storage. Files in the sandbox, such as the Workbench mount, stay in Composio's storage.
+When the project uses [bring your own bucket (BYOB)](/docs/security/byob), Composio stages tool uploads, tool outputs, and Proxy Execute binary responses in your S3 bucket instead of its own storage. Files in the sandbox, such as the Workbench mount, stay in Composio's storage.
 
 Without your own bucket, Composio stages these files in its temporary storage and deletes them after 24 hours. For data that needs ZDR, connect a bucket, or do not use tools that upload or download files.
 
@@ -167,7 +167,7 @@ ZDR replaces the **Don't store data** option under **Log storage**. Projects tha
 ## Related
 
 - [Data retention and handling](/docs/security/data-retention): the standard retention policy for every plan.
-- [Store files in your own S3 bucket](/docs/security/customer-file-storage): keep a project's tool files in a bucket you own.
+- [Bring your own bucket (BYOB)](/docs/security/byob): keep a project's tool files in an S3 bucket you own.
 - [Token custody architecture](/docs/security/token-custody): where credentials live and how Composio uses them.
 - [Composio Trust Center](https://trust.composio.dev): compliance reports and the sub-processor list.
 - [Data Processing Addendum](https://composio.dev/legal/dpa) and [Business Associate Agreement](https://composio.dev/legal/baa).

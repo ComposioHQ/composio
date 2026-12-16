@@ -9,6 +9,6 @@
     "outbound-ips",
     "data-retention",
     "zero-data-retention",
-    "customer-file-storage"
+    "byob"
   ]
 }

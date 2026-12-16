@@ -1,13 +1,13 @@
 ---
-title: Store files in your own S3 bucket
+title: Bring your own bucket (BYOB)
 description: Connect an Amazon S3 bucket you own, so Composio stages a project's tool files there and signs every link with temporary credentials from an IAM role you control.
-keywords: [customer-owned storage, own bucket, bring your own bucket, S3, file storage, data residency, IAM role, external ID, zero data retention]
+keywords: [BYOB, bring your own bucket, customer-owned storage, own bucket, S3, file storage, data residency, IAM role, external ID, zero data retention]
 ---
 
-Composio can store your project's files in an Amazon S3 bucket that you own. After you connect a bucket, the files your tools upload and download go to that bucket. Composio signs every link to them with temporary credentials from an IAM role that you control. You decide how long files stay, how they are encrypted, and who can reach them.
+With BYOB, Composio stores your project's files in an Amazon S3 bucket that you own. After you connect a bucket, the files your tools upload and download go to that bucket. Composio signs every link to them with temporary credentials from an IAM role that you control. You decide how long files stay, how they are encrypted, and who can reach them.
 
 <Callout type="info">
-This feature is experimental and available on paid plans. You can connect a bucket through the API today, and the dashboard experience is coming soon.
+BYOB is experimental and available on paid plans. You can connect a bucket through the API today, and the dashboard experience is coming soon.
 </Callout>
 
 ## How it works
