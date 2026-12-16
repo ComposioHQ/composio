@@ -756,6 +756,53 @@ class TestVerifyWebhook:
         assert result["version"] == WebhookVersion.V2
         assert result["payload"]["user_id"] == "user-456"
 
+    def test_verify_webhook_v2_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v2_payload
+    ):
+        """The webhook spec allows a null user_id on V2 trigger data."""
+        mock_v2_payload["data"]["user_id"] = None
+        payload = json.dumps(mock_v2_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V2
+        assert result["payload"]["user_id"] == ""
+        assert result["payload"]["metadata"]["connected_account"]["user_id"] == ""
+
+    def test_verify_webhook_v3_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v3_payload
+    ):
+        """The webhook spec allows a null user_id on V3 trigger metadata."""
+        mock_v3_payload["metadata"]["user_id"] = None
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V3
+        assert result["payload"]["trigger_slug"] == "GITHUB_PUSH_EVENT"
+        assert result["payload"]["user_id"] == ""
+        assert (
+            result["payload"]["metadata"]["connected_account"]["id"] == "conn-nano-123"
+        )
+
     # Successful verification with V1 payload
 
     def test_verify_webhook_v1_payload(

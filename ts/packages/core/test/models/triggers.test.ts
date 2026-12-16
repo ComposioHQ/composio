@@ -415,6 +415,48 @@ describe('Triggers', () => {
       });
     });
 
+    // The webhook spec allows a null user_id on V3 trigger metadata and V2 data.
+    it('parses a V3 trigger message whose user_id is null', async () => {
+      const body = JSON.stringify({
+        ...v3Payload,
+        metadata: { ...v3Payload.metadata, user_id: null },
+      });
+      const result = await triggers.parse({ body, headers: {} });
+
+      expect(result.version).toBe('V3');
+      expect(result.payload.triggerSlug).toBe('GMAIL_NEW_GMAIL_MESSAGE');
+      expect(result.payload.id).toBe('trigger-456');
+      expect(result.payload.userId).toBe('');
+      expect(result.payload.metadata.connectedAccount).toMatchObject({
+        id: 'conn-123',
+        authConfigId: 'auth-456',
+        userId: '',
+      });
+    });
+
+    it('parses a V2 trigger message whose user_id is null', async () => {
+      const body = JSON.stringify({
+        type: 'gmail_new_gmail_message',
+        timestamp: '2026-01-28T12:00:00Z',
+        log_id: 'log-789',
+        data: {
+          connection_id: 'conn-uuid',
+          connection_nano_id: 'conn-123',
+          trigger_nano_id: 'trigger-456',
+          trigger_id: 'trigger-uuid',
+          user_id: null,
+          subject: 'Hi',
+        },
+      });
+      const result = await triggers.parse({ body, headers: {} });
+
+      expect(result.version).toBe('V2');
+      expect(result.payload.triggerSlug).toBe('GMAIL_NEW_GMAIL_MESSAGE');
+      expect(result.payload.userId).toBe('');
+      expect(result.payload.metadata.connectedAccount.userId).toBe('');
+      expect(result.payload.payload).toEqual({ subject: 'Hi' });
+    });
+
     it('rejects a request whose declared size exceeds the default limit', async () => {
       const request = new Request('https://example.com/webhooks/composio', {
         method: 'POST',
