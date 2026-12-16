@@ -147,7 +147,7 @@ export type TriggerData = {
       connectedAccountNanoId: string;
       integrationId: string;
       authConfigNanoId: string;
-      clientUniqueUserId: string;
+      clientUniqueUserId: string | null;
       status: string;
     };
   };
