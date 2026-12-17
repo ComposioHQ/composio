@@ -298,6 +298,36 @@
         "mise.lock"
       ]
     },
+    "schema-fuzz": {
+      "workflow": "sdk.schema-fuzz.yml",
+      "comment": "Both strict projections, the modules each SDK validates arguments with, the generator, the recorder and the checker.",
+      "paths": [
+        "ts/packages/core/src/utils/jsonSchema.ts",
+        "ts/packages/core/src/utils/jsonSchemaContract.ts",
+        "ts/packages/core/src/utils/modifiers/FileToolModifier.utils.neutral.ts",
+        "ts/packages/core/test/fixtures/json-schema-conversion/strict-arbitraries.ts",
+        "ts/packages/core/scripts/strict-fuzz-records.ts",
+        "ts/packages/core/package.json",
+        "ts/packages/json-schema-to-zod/**",
+        "python/composio/utils/strict_schema.py",
+        "python/composio/utils/json_schema.py",
+        "python/composio/utils/schema_*.py",
+        "python/scripts/check_strict_fuzz_records.py",
+        "python/pyproject.toml",
+        "test/fixtures/json-schema/**",
+        "scripts/lib/**",
+        ".github/workflows/sdk.schema-fuzz.yml",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/actions/setup-python-uv/action.yml",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.jsonc",
+        "uv.lock",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
     "sdk-release-check": {
       "workflow": "sdk.release.check.yml",
       "paths": [

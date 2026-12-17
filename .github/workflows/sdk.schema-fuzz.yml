@@ -1,0 +1,104 @@
+name: Strict schema fuzz
+
+# TypeScript draws seeded strict-mode tool calls and records what its SDK makes of
+# them. The Python SDK must reproduce every record. ci.yml calls this on pull
+# requests with the default seed, so a pull request fails only when the code under
+# test changed behaviour, never by luck. sdk.schema-fuzz-nightly.yml calls it with a
+# fresh seed, more cases, and the schema property tests on fresh examples.
+# .github/CI.md shows how to replay a failure.
+on:
+  workflow_call:
+    inputs:
+      seed:
+        description: The fast-check seed. The same seed and count draw the same cases.
+        type: string
+        default: '1'
+      count:
+        description: How many cases to draw.
+        type: number
+        default: 2000
+      explore:
+        description: Also run the schema property tests on fresh examples.
+        type: boolean
+        default: false
+
+concurrency:
+  group: schema-fuzz-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Strict schema fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SEED: ${{ inputs.seed }}
+      COUNT: ${{ inputs.count }}
+      RECORDS: strict-fuzz-records.jsonl
+
+    steps:
+      - name: Name the seed in the job summary
+        run: |
+          echo "Seed \`$SEED\`, $COUNT cases. .github/CI.md shows how to replay a failing record." \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The recorder imports @composio/json-schema-to-zod, whose exports point at its build.
+      - name: Build the JSON Schema converter
+        run: pnpm exec turbo run build --filter=@composio/json-schema-to-zod
+
+      - name: Set up Python
+        id: python
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install the Python SDK
+        working-directory: python
+        env:
+          PYTHON_VERSION: ${{ steps.python.outputs.python-version }}
+        run: |
+          uv venv --python "$PYTHON_VERSION"
+          source .venv/bin/activate
+          uv pip install -e . hypothesis pytest
+
+      - name: Record strict calls with the TypeScript SDK
+        run: bun ts/packages/core/scripts/strict-fuzz-records.ts --seed "$SEED" --count "$COUNT" --out "$RECORDS"
+
+      - name: Replay the records through the Python SDK
+        working-directory: python
+        run: .venv/bin/python scripts/check_strict_fuzz_records.py "../$RECORDS"
+
+      # Under CI hypothesis replays the same examples on every run; the explore profile
+      # in python/tests/conftest.py draws new ones.
+      - name: Python schema property tests on fresh examples
+        if: ${{ !cancelled() && inputs.explore }}
+        working-directory: python
+        run: >-
+          .venv/bin/python -m pytest tests/test_strict_schema_properties.py
+          tests/test_schema_property_semantics.py --hypothesis-profile=explore
+
+      - name: TypeScript schema property tests on a fresh seed
+        if: ${{ !cancelled() && inputs.explore }}
+        run: |
+          (cd ts/packages/core && pnpm exec vitest run test/utils/*.property.test.ts)
+          (cd ts/packages/json-schema-to-zod && pnpm exec vitest run test/property-semantics.test.ts)
+
+      - name: Upload the records
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strict-fuzz-records-${{ inputs.seed }}
+          path: ${{ env.RECORDS }}
+          retention-days: 14

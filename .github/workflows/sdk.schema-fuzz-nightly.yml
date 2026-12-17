@@ -1,0 +1,40 @@
+name: Strict schema fuzz nightly
+
+# Runs the strict schema fuzz with a seed drawn from the run ID and ten times the
+# pull request's cases, then the schema property tests on fresh examples. Dispatch
+# it with a seed and count to replay a failure.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: The seed to replay. Empty draws one from the run ID.
+        type: string
+        default: ''
+      count:
+        description: How many cases to draw.
+        type: number
+        default: 20000
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    uses: ./.github/workflows/sdk.schema-fuzz.yml
+    with:
+      seed: ${{ inputs.seed || github.run_id }}
+      count: ${{ inputs.count || 20000 }}
+      explore: true
+
+  report-failure:
+    needs: fuzz
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

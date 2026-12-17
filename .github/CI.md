@@ -33,6 +33,7 @@ Scope detection fails safe. With no usable base commit, every scope is affected.
 | `docs-links`            | `docs.check.yml`, job `links`                          | yes          | no             | no              |
 | `sdk-release-check`     | `sdk.release.check.yml`                                | yes          | no             | yes             |
 | `cli-windows`           | `cli.windows.yml`                                      | yes          | no             | no              |
+| `schema-fuzz`           | `sdk.schema-fuzz.yml` (strict schema fuzz)             | yes          | no             | yes             |
 
 A suite that doesn't block the gate still reports on the pull request. It isn't one of the `needs` of the `gate` job.
 
@@ -73,7 +74,23 @@ These keep their own triggers, each for a reason.
 
 - Production monitors: `cli.install-health-check.yml`, `docs.health-check.yml`, `docs-toolkit-parity.yml`, `docs-check-links.yml` (external links), `apollo-contract-nightly.yml`.
 - Staging sweeps: `ts.examples-nightly.yml`, `examples-live.yml`.
+- Fuzzing: `sdk.schema-fuzz-nightly.yml` calls `sdk.schema-fuzz.yml` with a fresh seed. See [Strict schema fuzz](#strict-schema-fuzz).
 - Data and dependency syncs: `client.update.yml`, `docs-update-data.yml`, `docs.sync-connect-clients.yml`, `cli.update-toolkit-slugs.yml`.
 - Maintenance: `ci.prewarm-e2e-images.yml`, `dead-code.yml`, `stale.yml`, `issue-triage.yml`, `context7-check.yml`.
 
 `report-workflow-failure.yml` is a reusable helper the scheduled workflows call when they fail.
+
+## Strict schema fuzz
+
+`sdk.schema-fuzz.yml` checks that both SDKs agree on strict-mode tool calls. The TypeScript SDK draws seeded tool schemas and arguments a model may send for their strict declaration. It records its strict schema, the arguments it restores, and whether it accepts them. The Python SDK must reproduce every record.
+
+On a pull request the seed is fixed, so the check fails only when the code under test changed behaviour. `sdk.schema-fuzz-nightly.yml` draws the seed from its run ID and ten times the cases. It also runs the schema property tests in both SDKs on fresh examples. The Python ones select the `explore` hypothesis profile from `python/tests/conftest.py`, because under CI hypothesis replays the same examples on every run.
+
+The job summary names the seed and the count. A failure prints each mismatch with its seed and index, and uploads the records. A seed draws the same cases in the same order whatever the count, so a count above the index replays the record. Build the converter once with `pnpm exec turbo run build --filter=@composio/json-schema-to-zod` and install the Python SDK in `python/.venv`, then run:
+
+```bash
+bun ts/packages/core/scripts/strict-fuzz-records.ts --seed <seed> --count <index + 1> --out /tmp/records.jsonl
+(cd python && .venv/bin/python scripts/check_strict_fuzz_records.py /tmp/records.jsonl)
+```
+
+To replay in CI, dispatch `sdk.schema-fuzz-nightly.yml` with the seed and count. A failing Python property test prints a `@reproduce_failure` blob, and a failing fast-check property prints its seed.
