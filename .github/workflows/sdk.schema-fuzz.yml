@@ -48,18 +48,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Node.js, pnpm, Bun
-        uses: ./.github/actions/setup-node-pnpm-bun
-        with:
-          enable-turbo-cache: 'true'
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # The recorder imports @composio/json-schema-to-zod, whose exports point at its build.
-      - name: Build the JSON Schema converter
-        run: pnpm exec turbo run build --filter=@composio/json-schema-to-zod
-
+      # Python comes first. setup-uv builds its cache key from globs over the whole
+      # workspace, and with node_modules already installed this step ran past 12 minutes.
       - name: Set up Python
         id: python
         uses: ./.github/actions/setup-python-uv
@@ -72,6 +62,18 @@ jobs:
           uv venv --python "$PYTHON_VERSION"
           source .venv/bin/activate
           uv pip install -e . hypothesis pytest
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The recorder imports @composio/json-schema-to-zod, whose exports point at its build.
+      - name: Build the JSON Schema converter
+        run: pnpm exec turbo run build --filter=@composio/json-schema-to-zod
 
       - name: Record strict calls with the TypeScript SDK
         run: bun ts/packages/core/scripts/strict-fuzz-records.ts --seed "$SEED" --count "$COUNT" --out "$RECORDS"
