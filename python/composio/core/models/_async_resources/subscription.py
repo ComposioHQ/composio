@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import json
 import typing as t
+from collections import OrderedDict
 
 from pysher import Pusher
 from typing_extensions import Unpack
@@ -40,7 +41,7 @@ class AsyncTriggerSubscription(_SubscriptionFrames):
         self._client = client
         self._on_error = on_error
         self._callbacks: list[tuple[_Callback, TriggerEventFilters]] = []
-        self._chunks = {}
+        self._chunks = OrderedDict()
         self._tasks: set[asyncio.Task[None]] = set()
         self._pusher: Pusher | None = None
         self._ready = asyncio.Event()
