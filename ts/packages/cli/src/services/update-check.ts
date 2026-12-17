@@ -15,6 +15,7 @@ import {
   releasesApiUrl,
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
 import { commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
@@ -151,7 +152,7 @@ const defaultConfig = (stateFile: string) =>
       releasesUrl: `${releasesApiUrl(github)}?per_page=100`,
       binaryAssetName: resolveBinaryAssetName({ platform: os.platform, arch: os.arch }),
       accessToken: github.accessToken,
-      fetchFn: fetch,
+      fetchFn: (url, init) => fetch(url, { ...init, ...VERIFY_CERTIFICATES }),
       stableReleaseMetadata: stableReleaseMetadataFor(github),
     } satisfies UpdateCheckConfig;
   });

@@ -17,6 +17,7 @@ import {
   type GitHubRelease,
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
+import { verifyCertificates } from 'src/effects/verify-certificates';
 import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
@@ -888,7 +889,7 @@ const upgrade = (
 // Service to manage CLI binary upgrades
 const makeUpgradeBinary = Effect.gen(function* () {
   const ctx: UpgradeBinaryContext = {
-    httpClient: yield* HttpClient.HttpClient,
+    httpClient: verifyCertificates(yield* HttpClient.HttpClient),
     fs: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
     githubConfig: yield* GITHUB_CONFIG,

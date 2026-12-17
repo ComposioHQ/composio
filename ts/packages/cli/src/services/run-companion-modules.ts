@@ -9,6 +9,7 @@ import semver from 'semver';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { APP_VERSION, IS_RELEASE_BUILD } from 'src/constants';
 import { GitHubRelease, releasesApiUrl } from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
 import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
@@ -465,13 +466,14 @@ const fetchGitHubJson = async <A, I>(
     fetchErrorMessage: string;
   }
 ): Promise<A> => {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'composio-cli-run-repair',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
+  const headers = new Headers({
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'composio-cli-run-repair',
   });
+
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
+  const response = await fetch(url, { ...VERIFY_CERTIFICATES, headers });
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
@@ -496,6 +498,7 @@ const fetchChecksums = async ({
   }
 
   const response = await fetch(checksumsAsset.browser_download_url, {
+    ...VERIFY_CERTIFICATES,
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
   });
 
@@ -633,6 +636,7 @@ export const repairMissingInstalledRunCompanionModules = ({
     const archiveData = yield* Effect.tryPromise({
       try: async () => {
         const archiveResponse = await fetch(asset.browser_download_url, {
+          ...VERIFY_CERTIFICATES,
           headers: githubConfig.accessToken
             ? { Authorization: `Bearer ${githubConfig.accessToken}` }
             : undefined,
