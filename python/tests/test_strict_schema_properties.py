@@ -11,6 +11,12 @@ generated optional property:
   and nothing more unless a ``oneOf`` was converted to ``anyOf``
 - the rewrite is idempotent
 
+And for whole arguments a model may send for a strict declaration, over tool
+schemas whose union branches overlap: the arguments left after
+:func:`omit_null_tool_arguments` are accepted by the tool's schema as the SDK
+validates it before execution, only nulls were omitted, and arguments the tool
+already accepts come back unchanged.
+
 The TypeScript counterpart is
 ``ts/packages/core/test/utils/jsonSchema.strict.property.test.ts``; keep the
 generators and invariants aligned.
@@ -28,6 +34,7 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
 
+from composio.utils.schema_converter import _validate_json_schema
 from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
 
 TYPES = ("string", "integer", "boolean", "null")
@@ -220,3 +227,168 @@ def test_cyclic_references_resolve_to_the_least_fixed_point(
             assert widened == reference
         else:
             assert widened == {"anyOf": [reference, {"type": "null"}]}
+
+
+# Object branches draw their property names from one small pool, so the
+# branches of a union overlap. That is where a null placeholder is ambiguous:
+# which nulls stand for an omitted field depends on the branch the arguments
+# were written for. `oneOf` is left out on purpose: strict mode declares it as
+# `anyOf`, so a model may send arguments two branches accept, which the tool
+# rejects by design.
+# ``rate%`` keeps a name in play that a JSON Pointer fragment has to escape.
+NAMES = ("id", "note", "state", "tag", "rate%")
+OVERLAP_DEFINITIONS: dict[str, t.Any] = {
+    "Text": {"type": "string"},
+    "NullableText": {"type": ["string", "null"]},
+    "Pair": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}, "note": {"type": "string"}},
+        "required": ["id"],
+        "additionalProperties": False,
+    },
+}
+OVERLAP_LEAVES: tuple[dict[str, t.Any], ...] = (
+    {"type": "string"},
+    {"type": "integer"},
+    {"type": "boolean"},
+    {"type": "null"},
+    {"type": ["string", "null"]},
+    {"type": "string", "nullable": True},
+    {"enum": ["open", None]},
+    {"enum": ["open", "closed"]},
+    {"const": "k"},
+    {"$ref": "#/$defs/Text"},
+    {"$ref": "#/$defs/NullableText"},
+    {"$ref": "#/$defs/Pair"},
+)
+SCALARS: dict[str, tuple[t.Any, ...]] = {
+    "string": ("x", "open", "k"),
+    "integer": (0, 7),
+    "boolean": (True, False),
+    "null": (None,),
+}
+MAX_SCHEMA_DEPTH = 3
+# Repeated to weight how often each kind of node is drawn.
+KINDS = ("leaf", "leaf", "object", "object", "array", "union", "union", "union")
+
+
+@st.composite
+def object_schemas(
+    draw: st.DrawFn, properties: st.SearchStrategy[dict[str, t.Any]]
+) -> dict[str, t.Any]:
+    names = draw(st.lists(st.sampled_from(NAMES), min_size=1, max_size=3, unique=True))
+    schema: dict[str, t.Any] = {"type": "object"} if draw(st.booleans()) else {}
+    schema["properties"] = {name: draw(properties) for name in names}
+    schema["required"] = [name for name in names if draw(st.booleans())]
+    if draw(st.booleans()):
+        schema["additionalProperties"] = False
+    return schema
+
+
+@st.composite
+def overlapping_schemas(draw: st.DrawFn, depth: int = 0) -> dict[str, t.Any]:
+    leaf = st.sampled_from(OVERLAP_LEAVES).map(copy.deepcopy)
+    if depth >= MAX_SCHEMA_DEPTH:
+        return draw(leaf)
+    nested = overlapping_schemas(depth + 1)
+    objects = object_schemas(nested)
+    kind = draw(st.sampled_from(KINDS))
+    if kind == "leaf":
+        return draw(leaf)
+    if kind == "object":
+        return draw(objects)
+    if kind == "array":
+        return {"type": "array", "items": draw(nested)}
+    branch = st.one_of(objects, objects, objects, nested)
+    return {"anyOf": draw(st.lists(branch, min_size=1, max_size=3))}
+
+
+def strict_arguments(strict: dict[str, t.Any]) -> st.SearchStrategy[t.Any]:
+    """Arguments that satisfy a strict declaration made from ``tool_schemas``."""
+    definitions = strict["$defs"]
+
+    def value_of(schema: dict[str, t.Any]) -> st.SearchStrategy[t.Any]:
+        if isinstance(schema.get("$ref"), str):
+            return value_of(definitions[schema["$ref"].removeprefix("#/$defs/")])
+        if isinstance(schema.get("anyOf"), list):
+            return st.one_of(*(value_of(branch) for branch in schema["anyOf"]))
+        if "const" in schema:
+            return st.just(schema["const"])
+        if isinstance(schema.get("enum"), list):
+            return st.sampled_from(schema["enum"])
+        types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        options = []
+        for type_ in types:
+            if type_ == "object":
+                options.append(
+                    st.fixed_dictionaries(
+                        {
+                            name: value_of(property_schema)
+                            for name, property_schema in schema["properties"].items()
+                        }
+                    )
+                )
+            elif type_ == "array":
+                options.append(st.lists(value_of(schema["items"]), max_size=2))
+            else:
+                options.append(st.sampled_from(SCALARS[type_]))
+        return st.one_of(*options)
+
+    return value_of(strict)
+
+
+tool_schemas = object_schemas(overlapping_schemas()).map(
+    lambda root: {**root, "type": "object", "$defs": copy.deepcopy(OVERLAP_DEFINITIONS)}
+)
+strict_calls = tool_schemas.flatmap(
+    lambda source: strict_arguments(to_strict_json_schema(source).schema).map(
+        lambda arguments: (source, arguments)
+    )
+)
+
+
+def only_omits_nulls(sent: t.Any, restored: t.Any) -> bool:
+    """Whether ``restored`` is ``sent`` with only null-valued entries left out."""
+    if isinstance(sent, list):
+        return (
+            isinstance(restored, list)
+            and len(restored) == len(sent)
+            and all(map(only_omits_nulls, sent, restored))
+        )
+    if not isinstance(sent, dict):
+        return type(sent) is type(restored) and sent == restored
+    return (
+        isinstance(restored, dict)
+        and restored.keys() <= sent.keys()
+        and all(
+            only_omits_nulls(value, restored[key]) if key in restored else value is None
+            for key, value in sent.items()
+        )
+    )
+
+
+def tool_accepts(source: dict[str, t.Any], arguments: t.Any) -> bool:
+    """Whether the SDK accepts ``arguments`` for the tool before execution."""
+    try:
+        _validate_json_schema(source, source)(arguments)
+    except ValueError:
+        return False
+    return True
+
+
+@settings(max_examples=500, deadline=None)
+@given(strict_calls)
+def test_a_strict_output_restores_to_arguments_the_tool_accepts(
+    call: tuple[dict[str, t.Any], t.Any],
+) -> None:
+    source, sent = call
+    result = to_strict_json_schema(source)
+    assert result.unsupported == []
+    assume(Draft202012Validator(result.schema).is_valid(sent))
+
+    restored = omit_null_tool_arguments(sent, result.source)
+
+    assert only_omits_nulls(sent, restored)
+    assert tool_accepts(source, restored)
+    if tool_accepts(source, sent):
+        assert restored == sent

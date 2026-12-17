@@ -4213,6 +4213,874 @@
           }
         ]
       }
+    },
+    {
+      "id": "null-omission-follows-overlapping-closed-branch",
+      "description": "Two closed branches share a property. A placeholder for the property only one of them declares is omitted, because only that branch can accept the result.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["target"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "target": {
+              "id": "x",
+              "note": null
+            }
+          },
+          "output": {
+            "target": {
+              "id": "x"
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "target": {
+              "id": "x",
+              "note": "n"
+            }
+          },
+          "output": {
+            "target": {
+              "id": "x",
+              "note": "n"
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "target": {
+              "id": null,
+              "note": null
+            }
+          },
+          "output": {
+            "target": {}
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": ["string", "null"]
+                    },
+                    "note": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["id", "note"]
+                }
+              ]
+            }
+          },
+          "required": ["target"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.target.anyOf[1].properties.id",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.target.anyOf[1].properties.note",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-keeps-required-null-beside-placeholder",
+      "description": "A required field that accepts null keeps it while the placeholder beside it is omitted. A branch of another type never applies to an object.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "enum": ["open", null]
+                    },
+                    "tag": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "items": [
+              {
+                "state": null,
+                "tag": null
+              }
+            ]
+          },
+          "output": {
+            "items": [
+              {
+                "state": null
+              }
+            ]
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "items": [
+              {
+                "state": "open",
+                "tag": null
+              },
+              3,
+              {
+                "state": null,
+                "tag": "t"
+              }
+            ]
+          },
+          "output": {
+            "items": [
+              {
+                "state": "open"
+              },
+              3,
+              {
+                "state": null,
+                "tag": "t"
+              }
+            ]
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "enum": ["open", null]
+                      },
+                      "tag": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["state", "tag"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          },
+          "required": ["items"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.items.items.anyOf[0].properties.tag",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-follows-nested-union-branches",
+      "description": "A branch is followed when the nulls it rejects are omitted at every depth, through a union nested inside it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "flag": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["meta"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": ["rows"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "rows": [
+              {
+                "count": null,
+                "meta": {
+                  "label": null
+                }
+              },
+              {
+                "flag": null
+              },
+              {
+                "count": 2,
+                "meta": "m"
+              }
+            ]
+          },
+          "output": {
+            "rows": [
+              {
+                "meta": {}
+              },
+              {},
+              {
+                "count": 2,
+                "meta": "m"
+              }
+            ]
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "flag": {
+                        "type": ["boolean", "null"]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["flag"]
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": ["integer", "null"]
+                          },
+                          "meta": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "required": ["label"]
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["count", "meta"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": ["rows"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.rows.items.anyOf[0].properties.flag",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.rows.items.anyOf[1].anyOf[0].properties.meta.anyOf[0].properties.label",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.rows.items.anyOf[1].anyOf[0].properties.count",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-prefers-first-branch-that-accepts",
+      "description": "When several branches accept the value once their own placeholders are omitted, the first one in schema order decides which nulls are placeholders.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "patch": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": ["string", "null"]
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["patch"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "patch": {
+              "title": null,
+              "body": null
+            }
+          },
+          "output": {
+            "patch": {
+              "body": null
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "patch": {
+              "title": "t",
+              "body": null
+            }
+          },
+          "output": {
+            "patch": {
+              "title": "t",
+              "body": null
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "patch": {
+              "title": null,
+              "body": "b"
+            }
+          },
+          "output": {
+            "patch": {
+              "title": null,
+              "body": "b"
+            }
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "patch": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": ["string", "null"]
+                    },
+                    "body": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["title", "body"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": ["string", "null"]
+                    },
+                    "body": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["title", "body"]
+                }
+              ]
+            }
+          },
+          "required": ["patch"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.patch.anyOf[0].properties.title",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.patch.anyOf[0].properties.body",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.patch.anyOf[1].properties.title",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.patch.anyOf[1].properties.body",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-honors-openapi-nullable-in-branch",
+      "description": "OpenAPI nullable decides branch acceptance the same way it decides null acceptance, so a null the first branch accepts is kept.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": ["a"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": ["v"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "v": {
+              "a": null
+            }
+          },
+          "output": {
+            "v": {
+              "a": null
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "a": 1
+            }
+          },
+          "output": {
+            "v": {
+              "a": 1
+            }
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "v": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "a": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["a"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "a": {
+                      "type": ["integer", "null"]
+                    }
+                  },
+                  "required": ["a"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": ["v"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.v.anyOf[0].properties.a",
+          "reason": "nullable-converted"
+        },
+        {
+          "path": "properties.v.anyOf[1].properties.a",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-follows-branch-under-escaped-property-name",
+      "description": "A branch is found under a property whose name needs JSON Pointer and percent escaping, so its placeholders are omitted like any other.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rate%/~": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["rate%/~"]
+      },
+      "arguments": [
+        {
+          "input": {
+            "rate%/~": {
+              "id": "x",
+              "note": null
+            }
+          },
+          "output": {
+            "rate%/~": {
+              "id": "x"
+            }
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "rate%/~": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": ["string", "null"]
+                    },
+                    "note": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["id", "note"]
+                }
+              ]
+            }
+          },
+          "required": ["rate%/~"],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.rate%/~.anyOf[1].properties.id",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.rate%/~.anyOf[1].properties.note",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-follows-recursive-definition",
+      "description": "A union branch that references a recursive definition is followed at every level of the value.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "tree": {
+            "$ref": "#/$defs/Tree"
+          }
+        },
+        "required": ["tree"],
+        "$defs": {
+          "Tree": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value"],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "kids": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Tree"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "arguments": [
+        {
+          "input": {
+            "tree": {
+              "value": "a",
+              "note": null,
+              "kids": [
+                {
+                  "value": "b",
+                  "note": null,
+                  "kids": null
+                },
+                "leaf"
+              ]
+            }
+          },
+          "output": {
+            "tree": {
+              "value": "a",
+              "kids": [
+                {
+                  "value": "b"
+                },
+                "leaf"
+              ]
+            }
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tree": {
+              "$ref": "#/$defs/Tree"
+            }
+          },
+          "required": ["tree"],
+          "$defs": {
+            "Tree": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "note", "kids"],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": ["string", "null"]
+                },
+                "kids": {
+                  "type": ["array", "null"],
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Tree"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "$defs.Tree.properties.note",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "$defs.Tree.properties.kids",
+          "reason": "optional-property-nullable"
+        }
+      ]
     }
   ]
 }

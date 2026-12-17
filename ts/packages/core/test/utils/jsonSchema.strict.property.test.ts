@@ -12,6 +12,12 @@
  *   and nothing more unless a `oneOf` was converted to `anyOf`
  * - the rewrite is idempotent
  *
+ * And for whole arguments a model may send for a strict declaration, over tool
+ * schemas whose union branches overlap: the arguments left after
+ * `omitNullToolArguments` are accepted by the tool's schema as the SDK
+ * validates it before execution, only nulls were omitted, and arguments the
+ * tool already accepts come back unchanged.
+ *
  * The Python counterpart is `python/tests/test_strict_schema_properties.py`;
  * keep the generators and invariants aligned.
  *
@@ -23,8 +29,11 @@
 import Ajv2020 from 'ajv/dist/2020';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { createJsonSchemaValidator } from '@composio/json-schema-to-zod/validation';
+import type { JsonSchema } from '@composio/json-schema-to-zod';
 
 import { omitNullToolArguments, toStrictJsonSchema } from '../../src/utils/jsonSchema';
+import { strictCalls } from '../fixtures/json-schema-conversion/strict-arbitraries';
 
 type SchemaRecord = Record<string, unknown>;
 
@@ -183,6 +192,30 @@ function leastFixedPoint(definitions: Record<string, SchemaRecord>): Record<stri
   return accepted;
 }
 
+/** Whether `restored` is `sent` with nothing changed but null-valued entries left out. */
+function onlyOmitsNulls(sent: unknown, restored: unknown): boolean {
+  if (Array.isArray(sent)) {
+    return (
+      Array.isArray(restored) &&
+      restored.length === sent.length &&
+      sent.every((item, index) => onlyOmitsNulls(item, restored[index]))
+    );
+  }
+
+  if (typeof sent !== 'object' || sent === null) return Object.is(sent, restored);
+
+  if (typeof restored !== 'object' || restored === null || Array.isArray(restored)) return false;
+
+  const kept = new Map(Object.entries(restored));
+
+  return (
+    [...kept.keys()].every(key => Object.hasOwn(sent, key)) &&
+    Object.entries(sent).every(([key, value]) =>
+      kept.has(key) ? onlyOmitsNulls(value, kept.get(key)) : value === null
+    )
+  );
+}
+
 describe('strict-mode null semantics', () => {
   it('cyclic references resolve to the least fixed point', { timeout: TIMEOUT_MS }, () => {
     fc.assert(
@@ -248,6 +281,27 @@ describe('strict-mode null semantics', () => {
 
         expect(again.schema).toEqual(result.schema);
         expect(again.changes).toEqual([]);
+      }),
+      { numRuns: RUNS }
+    );
+  });
+
+  it('a strict output restores to arguments the tool accepts', { timeout: TIMEOUT_MS }, () => {
+    fc.assert(
+      fc.property(strictCalls, ({ source, arguments: sent }) => {
+        const result = toStrictJsonSchema(source);
+
+        expect(result.unsupported).toEqual([]);
+        expect(validatorFor(result.schema)(sent)).toBe(true);
+
+        // SAFETY: `toolSchemas` builds JSON Schema objects.
+        const tool = createJsonSchemaValidator(source as JsonSchema);
+        const restored = omitNullToolArguments(sent, result.source);
+
+        expect(onlyOmitsNulls(sent, restored)).toBe(true);
+        expect(tool(restored).valid).toBe(true);
+
+        if (tool(sent).valid) expect(restored).toEqual(sent);
       }),
       { numRuns: RUNS }
     );

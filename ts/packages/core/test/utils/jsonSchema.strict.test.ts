@@ -479,6 +479,108 @@ describe('omitNullToolArguments', () => {
     });
     expect(input).toEqual(snapshot);
   });
+
+  const closed = (properties: Record<string, unknown>, required: string[] = []) => ({
+    type: 'object',
+    properties,
+    required,
+    additionalProperties: false,
+  });
+
+  it('returns arguments that are not an object unchanged', () => {
+    const parsed: unknown = JSON.parse('null');
+
+    // SAFETY: a model can send any JSON, whatever the declared parameter type.
+    expect(omitNullToolArguments(parsed as Record<string, unknown>, schema)).toBeNull();
+  });
+
+  it('omits placeholders from arguments that are an array', () => {
+    const parsed: unknown = JSON.parse('[{"id":"x","note":null}]');
+    const source = {
+      type: 'array',
+      items: closed({ id: { type: 'string' }, note: { type: 'string' } }),
+    };
+
+    // SAFETY: a model can send any JSON, whatever the declared parameter type.
+    expect(omitNullToolArguments(parsed as Record<string, unknown>, source)).toEqual([{ id: 'x' }]);
+  });
+
+  it('omits a placeholder that only one of two overlapping branches declares', () => {
+    const source = {
+      type: 'object',
+      required: ['target'],
+      properties: {
+        target: {
+          anyOf: [
+            closed({ id: { type: 'string' } }, ['id']),
+            closed({ id: { type: 'string' }, note: { type: 'string' } }),
+          ],
+        },
+      },
+    };
+
+    expect(omitNullToolArguments({ target: { id: 'x', note: null } }, source)).toEqual({
+      target: { id: 'x' },
+    });
+  });
+
+  it('keeps a null a required field accepts and omits the placeholder beside it', () => {
+    const source = {
+      type: 'object',
+      required: ['items'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            anyOf: [
+              closed({ state: { enum: ['open', null] }, tag: { type: 'string' } }, ['state']),
+              { type: 'integer' },
+            ],
+          },
+        },
+      },
+    };
+
+    expect(omitNullToolArguments({ items: [{ state: null, tag: null }, 3] }, source)).toEqual({
+      items: [{ state: null }, 3],
+    });
+  });
+
+  it('keeps every null when no branch accepts the restored value', () => {
+    const source = {
+      properties: {
+        target: { anyOf: [closed({ id: { type: 'string' } }, ['id']), { type: 'integer' }] },
+      },
+    };
+
+    expect(omitNullToolArguments({ target: { id: null, note: null } }, source)).toEqual({
+      target: { id: null, note: null },
+    });
+  });
+
+  it('terminates when a union reaches itself through a reference', () => {
+    const source = {
+      properties: { node: { $ref: '#/$defs/Loop' } },
+      $defs: {
+        Loop: { anyOf: [{ $ref: '#/$defs/Loop' }, closed({ label: { type: 'string' } })] },
+      },
+    };
+
+    expect(omitNullToolArguments({ node: { label: null } }, source)).toEqual({
+      node: { label: null },
+    });
+  });
+
+  it('keeps a null it cannot decide within the branch budget', () => {
+    const branch = { properties: { value: { type: 'string' } } };
+
+    const unionOf = (rejecting: number) => ({
+      anyOf: [...Array.from({ length: rejecting }, () => false), branch],
+    });
+
+    expect(omitNullToolArguments({ value: null }, unionOf(10))).toEqual({});
+    expect(omitNullToolArguments({ value: null }, unionOf(2000))).toEqual({ value: null });
+  });
 });
 
 describe('null acceptance', () => {
