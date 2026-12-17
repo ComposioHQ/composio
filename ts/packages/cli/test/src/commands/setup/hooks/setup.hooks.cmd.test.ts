@@ -3,6 +3,7 @@ import {
   existsSync,
   lstatSync,
   readFileSync,
+  realpathSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -128,8 +129,15 @@ const composioHook = (eventName: string, command: string, trustStatus: string) =
   trustStatus,
 });
 
-const hooksListReply = (hooks: ReadonlyArray<object>) =>
-  JSON.stringify({ id: 2, result: { data: [{ cwd: '/', hooks, warnings: [], errors: [] }] } });
+const hooksListReply = (entries: ReadonlyArray<object>) => (cwd: string) => {
+  const hooks = entries.map(entry => ({
+    source: 'user',
+    sourcePath: join(cwd, 'hooks.json'),
+    ...entry,
+  }));
+
+  return JSON.stringify({ id: 2, result: { data: [{ cwd, hooks, warnings: [], errors: [] }] } });
+};
 
 const UNKNOWN_TRUST = 'Composio could not tell whether Codex trusts the Composio CLI hooks.';
 
@@ -142,6 +150,24 @@ const trustCases = [
     ]),
     expected: 'trusted',
     warning: undefined,
+  },
+  {
+    name: 'managed and inline commands precede the registered user hooks',
+    reply: hooksListReply([
+      {
+        ...composioHook('sessionStart', 'session-start', 'managed'),
+        source: 'cloudRequirements',
+        sourcePath: '/etc/codex/requirements.toml',
+      },
+      {
+        ...composioHook('sessionStart', 'session-start', 'trusted'),
+        sourcePath: '/other/config.toml',
+      },
+      composioHook('sessionStart', 'session-start', 'untrusted'),
+      composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
+    ]),
+    expected: 'untrusted',
+    warning: 'Codex runs the Composio CLI hooks only after you trust them.',
   },
   {
     name: 'one hook changed after the user trusted it',
@@ -195,7 +221,9 @@ test.skipIf(process.platform === 'win32').each(trustCases)(
       writeFile(config, userConfig);
       writeFile(
         join(bin, 'reply.jsonl'),
-        reply ? `{"method":"remoteControl/status/changed"}\n${reply}\n` : ''
+        reply
+          ? `{"method":"remoteControl/status/changed"}\n${reply(realpathSync(join(home, '.codex')))}\n`
+          : ''
       );
       writeFile(
         join(bin, 'codex'),
