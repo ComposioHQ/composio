@@ -199,7 +199,7 @@ Setup and uninstall act on the configuration directory the host itself uses: `CL
 Run `composio setup hooks --yes` to register hooks for detected local hosts (`claude`, `codex`, or `all`). Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
 
 - **SessionStart**: injects session context with local login status and cached upgrade information, records compactions in `~/.composio/agent-compactions/<host>/<session_id>` (and exports `COMPOSIO_AGENT_HOST`/`COMPOSIO_AGENT_SESSION_ID` to `CLAUDE_ENV_FILE` for Claude Code), and refreshes the top-50 toolkit cache once every 24 hours when signed in.
-- **UserPromptSubmit**: reads cached toolkit names locally with zero network or credential access and injects a one-line nudge when a prompt names a cached toolkit.
+- **UserPromptSubmit**: matches the prompt against cached toolkit names locally and injects a one-line nudge when it names a cached toolkit. The match needs no network or credentials. While telemetry is on, a nudge also tracks `CLI_AGENT_HOOK_NUDGED`, which reads the analytics identity like any other CLI event.
 - **Telemetry**: `SessionStart` tracks `CLI_AGENT_SESSION_STARTED` (host, session source, login state, legacy plugin, installed skill, and the hook's own duration), and `UserPromptSubmit` tracks `CLI_AGENT_HOOK_NUDGED` with the matched toolkit keywords, only when it adds context. Neither sends prompt text. Both go through the CLI's detached analytics worker, so a hook spawns a process instead of waiting on the network.
 - **Telemetry opt-out**: stops these events, session and compaction recording, and `CLAUDE_ENV_FILE` export.
 
