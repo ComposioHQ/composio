@@ -77,4 +77,4 @@ bun run typecheck:scripts
 pnpm lint
 ```
 
-`typecheck:scripts` checks `scripts/`, `ts/scripts/`, `test/` and the tooling listed above as one project, except the CLI's scripts, which `pnpm --filter @composio/cli run typecheck` checks with the CLI's path aliases. The release scripts import `docs/lib`, so install the docs dependencies first.
+`typecheck:scripts` checks `scripts/`, `ts/scripts/`, `test/` and the tooling listed above as one project, except the CLI's scripts, which `pnpm --filter @composio/cli run typecheck` checks with the CLI's path aliases, and `ts/packages/core/scripts/strict-fuzz-records.ts`, which imports the core package's source and so needs that package's path aliases and built dependencies. The release scripts import `docs/lib`, so install the docs dependencies first.

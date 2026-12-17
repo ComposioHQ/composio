@@ -13,6 +13,17 @@ import pytest
 
 from composio.core.models.triggers import Triggers
 
+try:
+    from hypothesis import settings
+except ImportError:  # Some provider environments run a few tests without it.
+    pass
+else:
+    # Under CI hypothesis loads its derandomized "ci" profile, so every run replays
+    # the same examples. The nightly schema fuzz selects this profile to explore.
+    settings.register_profile(
+        "explore", derandomize=False, print_blob=True, database=None
+    )
+
 
 def get_py_fixtures_dir() -> Path:
     """Get the Python fixtures directory path."""

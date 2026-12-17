@@ -37,6 +37,7 @@ jobs:
       docs_python_snippets: ${{ steps.scope.outputs.docs_python_snippets }}
       docs_links: ${{ steps.scope.outputs.docs_links }}
       sdk_release_check: ${{ steps.scope.outputs.sdk_release_check }}
+      schema_fuzz: ${{ steps.scope.outputs.schema_fuzz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,13 +57,13 @@ jobs:
         run: |
           scopes=$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
             ts-test ts-typecheck ts-build ts-examples cli-check py-test py-check)
-          # The docs, release tooling and Windows archive suites check a proposed change,
-          # so they run on pull requests only. A push leaves their outputs unset, which
-          # skips them.
+          # The docs, release tooling, Windows archive and strict schema fuzz suites check
+          # a proposed change, so they run on pull requests only. A push leaves their
+          # outputs unset, which skips them.
           if [[ "$EVENT_NAME" == pull_request ]]; then
             scopes+=$'\n'$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
               docs-tests docs-typescript-check docs-python-snippets docs-links \
-              sdk-release-check cli-windows)
+              sdk-release-check cli-windows schema-fuzz)
           fi
           # A release PR checks its docs against the packages it will publish, in the
           # `SDK candidate docs` check, so the two docs suites that install the published
@@ -141,6 +142,11 @@ jobs:
     if: needs.scope.outputs.sdk_release_check == 'true'
     uses: ./.github/workflows/sdk.release.check.yml
 
+  schema-fuzz:
+    needs: scope
+    if: needs.scope.outputs.schema_fuzz == 'true'
+    uses: ./.github/workflows/sdk.schema-fuzz.yml
+
   # Advisory: it builds and installs real Windows archives on native runners, so like the
   # end-to-end suites it reports on the pull request without being one of the gate's needs.
   cli-windows:
@@ -162,6 +168,7 @@ jobs:
       - py-check
       - docs-check
       - sdk-release-check
+      - schema-fuzz
     runs-on: ubuntu-latest
     permissions: {}
     steps:
