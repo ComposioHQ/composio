@@ -290,7 +290,8 @@ export class ComposioClientSingleton extends Context.Service<
   // (`InvocationLive` provides its own), because that one calls
   // `globalThis.fetch` directly and counts nothing; this one is built over
   // the counting `fetch`.
-  static readonly Default = Layer.unwrap(
+  /** Sends requests with the `ComposioUserContext` the caller provides. */
+  static readonly OverUserContext = Layer.unwrap(
     Effect.sync(() => {
       const metrics = makeClientMetricsCollector();
 
@@ -302,7 +303,11 @@ export class ComposioClientSingleton extends Context.Service<
         )
       );
     })
-  ).pipe(Layer.provide(ComposioUserContextLive));
+  );
+
+  static readonly Default = ComposioClientSingleton.OverUserContext.pipe(
+    Layer.provide(ComposioUserContextLive)
+  );
 }
 /**
  * Repositories

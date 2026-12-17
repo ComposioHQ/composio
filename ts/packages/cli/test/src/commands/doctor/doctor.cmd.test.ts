@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
@@ -106,6 +106,26 @@ test('a fresh home fails on login, skill, and hooks', () =>
     });
     // Codex has no configuration directory, so only Claude Code is checked.
     expect(run.byId.has('hooks.codex.registered')).toBe(false);
+    expect(existsSync(join(home, '.composio'))).toBe(false);
+  }));
+
+test('a login file it cannot read is named and left as it is, like the CLI config', () =>
+  temporaryDirectoryTask(home => {
+    const userData = join(home, '.composio/user_data.json');
+
+    mkdirSync(join(home, '.claude'));
+    writeFile(userData, '{"api_key":"uak_doctor_test",}');
+    writeFile(join(home, '.composio/config.json'), '{broken');
+    const before = snapshot(join(home, '.composio'));
+    const run = doctor(home);
+
+    expect(run.byId.get('auth')).toEqual({
+      id: 'auth',
+      status: 'fail',
+      detail: `Could not read ${userData}.`,
+      fix: 'composio login',
+    });
+    expect(snapshot(join(home, '.composio'))).toEqual(before);
   }));
 
 test('a home without hosts says so', () =>
@@ -207,78 +227,95 @@ test('a skill linked for one of two hosts warns with the command for the other',
     });
   }));
 
-test('--online checks the key with Composio and the skill against its manifest', async () => {
-  let base = '';
-  const server = createServer((request, response) => {
-    if (request.url === '/manifest.json') {
+const STORED_LOGIN = JSON.stringify({ api_key: LOGGED_IN.COMPOSIO_USER_API_KEY });
+
+test.each([
+  {
+    source: 'COMPOSIO_USER_API_KEY',
+    env: LOGGED_IN,
+    userData: undefined,
+    rejected: {
+      detail: 'Composio rejected the API key in COMPOSIO_USER_API_KEY.',
+      fix: 'Replace the key in COMPOSIO_USER_API_KEY',
+    },
+  },
+  {
+    source: 'the stored login',
+    env: {},
+    userData: STORED_LOGIN,
+    rejected: { detail: 'Composio rejected the stored API key.', fix: 'composio login' },
+  },
+])(
+  '--online checks the key from $source with Composio and the skill against its manifest',
+  async ({ env, userData, rejected }) => {
+    let base = '';
+    const server = createServer((request, response) => {
+      if (request.url === '/manifest.json') {
+        response.setHeader('content-type', 'application/json');
+        response.end(
+          JSON.stringify({
+            schemaVersion: 1,
+            generatedAt: '2026-01-01T00:00:00Z',
+            commit: 'abc1234',
+            defaultVariant: 'next',
+            variants: {
+              // An override manifest serves its bundles from its own origin.
+              next: { version: '2.0.0', weight: 1, url: `${base}/next.zip`, sha256: SHA },
+            },
+          })
+        );
+        return;
+      }
+
+      response.statusCode = 401;
       response.setHeader('content-type', 'application/json');
       response.end(
         JSON.stringify({
-          schemaVersion: 1,
-          generatedAt: '2026-01-01T00:00:00Z',
-          commit: 'abc1234',
-          defaultVariant: 'next',
-          variants: {
-            // An override manifest serves its bundles from its own origin.
-            next: { version: '2.0.0', weight: 1, url: `${base}/next.zip`, sha256: SHA },
+          error: {
+            message: 'Invalid API key',
+            code: 401,
+            slug: 'UserApiKey_Unauthorized',
+            status: 401,
           },
         })
       );
-      return;
-    }
-
-    response.statusCode = 401;
-    response.setHeader('content-type', 'application/json');
-    response.end(
-      JSON.stringify({
-        error: {
-          message: 'Invalid API key',
-          code: 401,
-          slug: 'UserApiKey_Unauthorized',
-          status: 401,
-        },
-      })
-    );
-  });
-
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-
-  const address = server.address();
-
-  base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
-
-  try {
-    await temporaryDirectoryTask(async home => {
-      installSkill(home, []);
-
-      // The server answers from this process, so the CLI must not block it.
-      const run = parse(
-        await runHookAsync(home, ['doctor', '--online'], {
-          ...LOGGED_IN,
-          COMPOSIO_BASE_URL: base,
-          COMPOSIO_SKILL_MANIFEST_URL: `${base}/manifest.json`,
-        })
-      );
-
-      expect(run.status).toBe(1);
-      expect(run.byId.get('auth')).toEqual({
-        id: 'auth',
-        status: 'fail',
-        detail: 'Composio rejected the stored API key.',
-        fix: 'composio login',
-      });
-      // `default` has no weight in this manifest, so a refresh would move to `next`.
-      expect(run.byId.get('skill.assignment')).toEqual({
-        id: 'skill.assignment',
-        status: 'warn',
-        detail: 'The manifest now assigns next 2.0.0; default 1.0.0 is installed.',
-        fix: 'composio setup skill claude',
-      });
     });
-  } finally {
-    await new Promise(resolve => server.close(resolve));
+
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+
+    const address = server.address();
+
+    base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+
+    try {
+      await temporaryDirectoryTask(async home => {
+        installSkill(home, []);
+        if (userData !== undefined) writeFile(join(home, '.composio/user_data.json'), userData);
+
+        // The server answers from this process, so the CLI must not block it.
+        const run = parse(
+          await runHookAsync(home, ['doctor', '--online'], {
+            ...env,
+            COMPOSIO_BASE_URL: base,
+            COMPOSIO_SKILL_MANIFEST_URL: `${base}/manifest.json`,
+          })
+        );
+
+        expect(run.status).toBe(1);
+        expect(run.byId.get('auth')).toEqual({ id: 'auth', status: 'fail', ...rejected });
+        // `default` has no weight in this manifest, so a refresh would move to `next`.
+        expect(run.byId.get('skill.assignment')).toEqual({
+          id: 'skill.assignment',
+          status: 'warn',
+          detail: 'The manifest now assigns next 2.0.0; default 1.0.0 is installed.',
+          fix: 'composio setup skill claude',
+        });
+      });
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
   }
-});
+);
 
 test('--online warns when Composio cannot be reached', () =>
   temporaryDirectoryTask(home => {

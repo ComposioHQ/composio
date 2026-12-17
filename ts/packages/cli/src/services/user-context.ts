@@ -1,6 +1,6 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Effect, Context, Layer, Option, PlatformError, Predicate, Schema } from 'effect';
+import { Data, Effect, Context, Layer, Option, PlatformError, Predicate, Schema } from 'effect';
 import {
   type UserDataWithDefaults,
   UserData,
@@ -8,7 +8,7 @@ import {
   userDataToJSON,
 } from 'src/models/user-data';
 import { JsonRecordSchema } from 'src/effects/json';
-import { setupCacheDir } from 'src/effects/setup-cache-dir';
+import { resolveCacheDir, setupCacheDir } from 'src/effects/setup-cache-dir';
 import * as constants from 'src/constants';
 import { APP_CONFIG } from 'src/config';
 import {
@@ -20,7 +20,11 @@ import {
 import { KeyringService, KeyringLiveWithBackend } from '@composio/cli-keyring/effect';
 import type { KeyringServiceShape } from '@composio/cli-keyring/effect';
 import { KeyringError, type MacOSBackend } from '@composio/cli-keyring';
-import { ComposioCliUserConfig, ComposioCliUserConfigLive } from 'src/services/cli-user-config';
+import {
+  CliUserConfigForParsing,
+  ComposioCliUserConfig,
+  ComposioCliUserConfigLive,
+} from 'src/services/cli-user-config';
 import { atomicWritePrivateFileString, ensurePrivateFileMode } from 'src/utils/atomic-write';
 import { redactSensitiveLogValue } from 'src/utils/redact-sensitive';
 
@@ -203,8 +207,18 @@ export interface LoginOptions {
   readonly issuer?: 'resolved' | 'environment';
 }
 
-export const rawComposioUserContextLive = Layer.effect(
-  ComposioUserContext,
+/** `user_data.json` exists but cannot be read. Only a context that repairs nothing fails with it. */
+export class UserDataReadError extends Data.TaggedError('services/UserDataReadError')<{
+  readonly file: string;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * The user context. `initialize` creates a missing `user_data.json`, resets one that cannot be
+ * read, and moves the API key between the file and the keyring as `security` asks. Without it,
+ * the context only reads, and fails with `UserDataReadError` on a file it cannot read.
+ */
+const makeUserContext = (initialize: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -226,7 +240,7 @@ export const rawComposioUserContextLive = Layer.effect(
     // the keychain modes while the keyring could not take it.
     let keepApiKeyInFile = useLegacyStorage;
 
-    const cacheDir = yield* setupCacheDir;
+    const cacheDir = yield* initialize ? setupCacheDir : resolveCacheDir;
     const jsonUserConfigPath = path.join(cacheDir, constants.USER_CONFIG_FILE_NAME);
 
     // The stored login's key (user_data.json or the keyring). `userData.apiKey` is the key
@@ -328,7 +342,7 @@ export const rawComposioUserContextLive = Layer.effect(
 
     const load = Effect.gen(function* () {
       yield* Effect.logDebug('Loading user data from', jsonUserConfigPath);
-      yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
+      if (initialize) yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
       const userDataJson = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
       const parsedUserData = (yield* userDataFromJSON(userDataJson)) satisfies UserData;
 
@@ -357,6 +371,10 @@ export const rawComposioUserContextLive = Layer.effect(
       yield* load.pipe(
         Effect.catch(error =>
           Effect.gen(function* () {
+            if (!initialize) {
+              return yield* new UserDataReadError({ file: jsonUserConfigPath, cause: error });
+            }
+
             yield* Effect.logDebug(
               'Failed to load user data file (empty or corrupted), resetting to defaults:',
               error
@@ -365,7 +383,7 @@ export const rawComposioUserContextLive = Layer.effect(
           })
         )
       );
-    } else {
+    } else if (initialize) {
       yield* Effect.logDebug('User data file does not exist, creating a new one');
       yield* writeJson(userData);
     }
@@ -379,11 +397,11 @@ export const rawComposioUserContextLive = Layer.effect(
         storedApiKey = fromKeyring;
         userData = { ...userData, apiKey: fromKeyring };
 
-        if (Option.isSome(plaintextOnDisk)) {
+        if (initialize && Option.isSome(plaintextOnDisk)) {
           yield* Effect.logDebug('Clearing stale plaintext api_key from user_data.json');
           yield* writeJson(userData);
         }
-      } else if (Option.isSome(plaintextOnDisk)) {
+      } else if (initialize && Option.isSome(plaintextOnDisk)) {
         yield* Effect.logDebug('Migrating legacy api_key from user_data.json to the OS keyring');
         const migrated = yield* writeKeyring(kDeps, plaintextOnDisk.value);
 
@@ -421,8 +439,9 @@ export const rawComposioUserContextLive = Layer.effect(
       login,
       logout,
     });
-  })
-);
+  });
+
+export const rawComposioUserContextLive = Layer.effect(ComposioUserContext, makeUserContext(true));
 
 /**
  * Map the config's `security` field onto the cli-keyring package's
@@ -446,14 +465,27 @@ const resolveMacOSBackend = (
  * subprocess path (default); `"keychain"` opts into the experimental
  * FFI path (requires Developer ID-signed binary to avoid dialogs).
  */
-export const ComposioUserContextLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const cliConfig = yield* ComposioCliUserConfig;
-    const backend = resolveMacOSBackend(cliConfig.data.security);
+const userContextLayer = (initialize: boolean) => {
+  const config = initialize ? ComposioCliUserConfigLive : CliUserConfigForParsing;
 
-    return Layer.provide(
-      rawComposioUserContextLive,
-      Layer.mergeAll(KeyringLiveWithBackend(backend), ComposioCliUserConfigLive)
-    );
-  }).pipe(Effect.provide(ComposioCliUserConfigLive))
-);
+  return Layer.unwrap(
+    Effect.gen(function* () {
+      const cliConfig = yield* ComposioCliUserConfig;
+      const backend = resolveMacOSBackend(cliConfig.data.security);
+
+      return Layer.provide(
+        Layer.effect(ComposioUserContext, makeUserContext(initialize)),
+        Layer.mergeAll(KeyringLiveWithBackend(backend), config)
+      );
+    }).pipe(Effect.provide(config))
+  );
+};
+
+export const ComposioUserContextLive = userContextLayer(true);
+
+/**
+ * The user context of a command that only inspects the stored login: it creates, repairs, and
+ * migrates nothing, `config.json` included, and fails with `UserDataReadError` when
+ * `user_data.json` cannot be read.
+ */
+export const ComposioUserContextForInspection = userContextLayer(false);

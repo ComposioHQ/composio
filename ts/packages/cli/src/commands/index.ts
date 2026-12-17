@@ -91,11 +91,14 @@ const ROOT_COMMANDS = [
   tagged(whoamiCmd),
   // Read-only: `cli.version` reports the cached upgrade and the `hooks.*` checks report the
   // plugin, so the notices would repeat them; telemetry would create the install ID it reports.
+  // Initializing state would create or reset `user_data.json` and `config.json` before the
+  // `auth` check reads them.
   tagged(
     doctorCmd.pipe(
       withCommandMeta({
         lifecycleTelemetry: false,
         hooks: { updateNotice: false, backgroundUpdateCheck: false, pluginHint: false },
+        initializeState: false,
       })
     )
   ),

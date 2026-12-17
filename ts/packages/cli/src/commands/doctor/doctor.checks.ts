@@ -1,4 +1,4 @@
-import { Duration, Effect, FileSystem, Option, Path } from 'effect';
+import { Duration, Effect, FileSystem, Layer, Option, Path } from 'effect';
 import { readInstallId } from 'src/analytics/dispatch';
 import { TELEMETRY_CONFIG } from 'src/config/telemetry';
 import * as constants from 'src/constants';
@@ -7,18 +7,19 @@ import {
   selectManifestSkill,
   SKILL_RELEASE_TAG_FILENAME,
 } from 'src/effects/install-skill';
-import { isRejectedUserApiKey } from 'src/effects/rejected-user-api-key';
+import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
 import { getVersion } from 'src/effects/version';
 import { activeLegacyPlugins, legacyPluginRemoval } from 'src/services/agent-hook-legacy-plugin';
 import { hookExecutable, inspectHookRegistration } from 'src/services/agent-hook-registration';
 import { HOOK_HOST_PROFILES, type HookHost } from 'src/services/agent-host';
 import { detectCodexHookTrust } from 'src/services/codex-hook-trust';
 import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
+import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { MANAGED_SKILL_NAME, readInstalledSkillMetadata } from 'src/services/skill-manifest';
 import { readCachedStableUpgrade } from 'src/services/update-check';
-import { ComposioUserContext } from 'src/services/user-context';
+import { ComposioUserContext, ComposioUserContextForInspection } from 'src/services/user-context';
 
 export type DoctorStatus = 'ok' | 'warn' | 'fail' | 'skip';
 
@@ -54,10 +55,26 @@ export const cliVersionCheck = Effect.gen(function* () {
   });
 });
 
+// Reads the login without repairing `user_data.json` or `config.json`, so the doctor can name a
+// file it cannot read instead of replacing it.
+const inspectedLogin = Layer.provideMerge(
+  ComposioClientSingleton.OverUserContext,
+  ComposioUserContextForInspection
+);
+
 /** Whether a login is stored and, with `online`, whether Composio still accepts its key. */
 export const authCheck = (online: boolean) =>
   Effect.gen(function* () {
     const ctx = yield* ComposioUserContext;
+    // COMPOSIO_USER_API_KEY overrides any stored login, so logging in again cannot replace it.
+    const rejected = (yield* keyFromEnv)
+      ? check(
+          'auth',
+          'fail',
+          'Composio rejected the API key in COMPOSIO_USER_API_KEY.',
+          'Replace the key in COMPOSIO_USER_API_KEY'
+        )
+      : check('auth', 'fail', 'Composio rejected the stored API key.', 'composio login');
 
     if (Option.isNone(ctx.data.apiKey)) {
       return check('auth', 'fail', 'Not logged in.', 'composio login');
@@ -92,7 +109,7 @@ export const authCheck = (online: boolean) =>
       Effect.catch(error =>
         Effect.succeed(
           isRejectedUserApiKey(error)
-            ? check('auth', 'fail', 'Composio rejected the stored API key.', 'composio login')
+            ? rejected
             : check(
                 'auth',
                 'warn',
@@ -102,7 +119,12 @@ export const authCheck = (online: boolean) =>
         )
       )
     );
-  });
+  }).pipe(
+    Effect.provide(inspectedLogin),
+    Effect.catchTag('services/UserDataReadError', ({ file }) =>
+      Effect.succeed(check('auth', 'fail', `Could not read ${file}.`, 'composio login'))
+    )
+  );
 
 /** Whether `~/.agents/skills/composio-cli` holds an install from a CLI release tag. */
 const releaseTagSkillInstalled = Effect.gen(function* () {
