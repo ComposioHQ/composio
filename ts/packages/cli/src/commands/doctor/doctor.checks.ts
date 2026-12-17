@@ -67,35 +67,41 @@ export const authCheck = (online: boolean) =>
       return check('auth', 'ok', 'An API key is stored. Run with --online to check it.');
     }
 
+    const accepted = check('auth', 'ok', 'Composio accepted the stored API key.');
+
     // Unlike `composio whoami`, this never links the analytics identity.
-    const session = yield* getSessionInfoByUserApiKey({
+    return yield* getSessionInfoByUserApiKey({
       userApiKey: ctx.data.apiKey.value,
       orgId: Option.getOrUndefined(ctx.data.orgId),
-    }).pipe(Effect.timeoutOption(SESSION_CHECK_TIMEOUT), Effect.result);
-
-    if (session._tag === 'Success') {
-      return Option.isSome(session.success)
-        ? check('auth', 'ok', 'Composio accepted the stored API key.')
-        : check(
-            'auth',
-            'warn',
-            'Composio did not answer the session check in time.',
-            'composio doctor --online'
-          );
-    }
-
-    if (session.failure._tag === 'services/HttpDecodingError') {
-      return check('auth', 'ok', 'Composio accepted the stored API key.');
-    }
-
-    return isRejectedUserApiKey(session.failure)
-      ? check('auth', 'fail', 'Composio rejected the stored API key.', 'composio login')
-      : check(
-          'auth',
-          'warn',
-          'Could not reach Composio to check the stored API key.',
-          'Check your network connection, then run `composio doctor --online`'
-        );
+    }).pipe(
+      Effect.timeoutOption(SESSION_CHECK_TIMEOUT),
+      Effect.map(
+        Option.match({
+          onSome: () => accepted,
+          onNone: () =>
+            check(
+              'auth',
+              'warn',
+              'Composio did not answer the session check in time.',
+              'composio doctor --online'
+            ),
+        })
+      ),
+      // A session the CLI cannot fully read still proves the key works, as in `composio whoami`.
+      Effect.catchTag('services/HttpDecodingError', () => Effect.succeed(accepted)),
+      Effect.catch(error =>
+        Effect.succeed(
+          isRejectedUserApiKey(error)
+            ? check('auth', 'fail', 'Composio rejected the stored API key.', 'composio login')
+            : check(
+                'auth',
+                'warn',
+                'Could not reach Composio to check the stored API key.',
+                'Check your network connection, then run `composio doctor --online`'
+              )
+        )
+      )
+    );
   });
 
 /** Whether `~/.agents/skills/composio-cli` holds an install from a CLI release tag. */

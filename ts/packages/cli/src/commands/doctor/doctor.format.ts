@@ -20,9 +20,11 @@ export const formatPlainCheck = (check: DoctorCheck) =>
 /** The closing line, counting failures and warnings. */
 export const formatSummary = (checks: ReadonlyArray<DoctorCheck>) => {
   const count = (status: DoctorStatus) => checks.filter(check => check.status === status).length;
+
+  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
   const failed = count('fail');
   const warned = count('warn');
-  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
   if (failed === 0 && warned === 0) return 'Everything Composio needs is in place.';
 

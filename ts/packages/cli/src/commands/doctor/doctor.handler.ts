@@ -27,9 +27,10 @@ export const runDoctor = ({
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const hosts = Option.isSome(host)
-      ? [host.value]
-      : yield* Effect.filter(HOOK_HOSTS, hasHostConfigDirectory);
+    const hosts = yield* Option.match(host, {
+      onSome: host => Effect.succeed([host]),
+      onNone: () => Effect.filter(HOOK_HOSTS, hasHostConfigDirectory),
+    });
     const noHost: ReadonlyArray<DoctorCheck> =
       hosts.length === 0
         ? [

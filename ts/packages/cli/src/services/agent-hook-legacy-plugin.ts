@@ -13,6 +13,8 @@ const LEGACY_PLUGIN_IDS: Readonly<Record<HookHost, ReadonlyArray<string>>> = {
   codex: [COMPOSIO_AGENT_PLUGIN_ID],
 };
 
+const NO_PLUGINS: ReadonlyArray<string> = [];
+
 export const readPluginConfigIfPresent = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -96,7 +98,7 @@ const codexActivePlugins = Effect.gen(function* () {
     plugin => plugin !== undefined && plugin.enabled !== false
   )
     ? LEGACY_PLUGIN_IDS.codex
-    : ([] as ReadonlyArray<string>);
+    : NO_PLUGINS;
 });
 
 const legacyActivePlugins: Record<HookHost, typeof codexActivePlugins> = {

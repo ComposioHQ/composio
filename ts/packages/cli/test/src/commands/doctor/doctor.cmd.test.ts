@@ -15,6 +15,7 @@ const LOGGED_IN = { COMPOSIO_USER_API_KEY: 'uak_doctor_test' };
 const SHA = 'a'.repeat(64);
 
 const parse = <Run extends { stdout: string }>(run: Run) => {
+  // SAFETY: the doctor prints `{ok, checks}` on stdout, and each test asserts the fields it reads.
   const report = JSON.parse(run.stdout) as { ok: boolean; checks: Check[] };
 
   return { ...run, report, byId: new Map(report.checks.map(check => [check.id, check])) };
@@ -57,7 +58,6 @@ test('a healthy Claude Code setup passes and changes nothing', () =>
     expect(runHook(home, ['setup', 'hooks', '--target', 'claude', '--yes']).status).toBe(0);
     installSkill(home, ['claude']);
     const before = snapshot(home);
-
     const run = doctor(home, [], LOGGED_IN);
 
     expect(run.status).toBe(0);
@@ -242,7 +242,9 @@ test('--online checks the key with Composio and the skill against its manifest',
   });
 
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+
   const address = server.address();
+
   base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
 
   try {

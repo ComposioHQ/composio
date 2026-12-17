@@ -42,6 +42,7 @@ export const runHookAsync = (home: string, args: string[], env: Record<string, s
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 20_000,
     });
+
     let stdout = '';
     let stderr = '';
 
