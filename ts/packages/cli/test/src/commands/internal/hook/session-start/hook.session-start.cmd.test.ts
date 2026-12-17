@@ -118,6 +118,7 @@ test.each([
         "[plugins.'composio@composio']\nenabled = true\n"
       );
     }
+
     const run = runHook(
       home,
       ['internal', 'hook', 'session-start', '--host', 'codex'],
