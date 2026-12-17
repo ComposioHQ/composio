@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import itertools
 import json
 import logging
 import pathlib
@@ -1923,28 +1924,81 @@ class TestChunkedEventResilience:
 
         assert subscription._chunks == {}
 
-    def test_valid_chunks_reassemble_after_bad_frame_for_same_id(self, subscription):
-        """A bad frame clears partial state so the same id can be reused."""
+    @pytest.mark.parametrize("bad_index", ["bad", -1, 1_001])
+    def test_bad_frame_keeps_the_chunks_already_received(self, subscription, bad_index):
+        """A bad frame is skipped without losing the rest of its event."""
         with patch.object(subscription, "_handle_event") as mock_handle:
-            subscription._handle_chunked_events(
-                json.dumps(
-                    {"id": "evt-1", "index": 0, "chunk": "stale", "final": False}
-                )
-            )
-            subscription._handle_chunked_events(
-                json.dumps(
-                    {"id": "evt-1", "index": "bad", "chunk": "x", "final": False}
-                )
-            )
-            subscription._handle_chunked_events(
-                json.dumps({"id": "evt-1", "index": 0, "chunk": "hel", "final": False})
-            )
-            subscription._handle_chunked_events(
-                json.dumps({"id": "evt-1", "index": 1, "chunk": "lo", "final": True})
-            )
+            self._receive(subscription, 0, "hel")
+            self._receive(subscription, bad_index, "x", final=True)
+            self._receive(subscription, 1, "lo", final=True)
 
         mock_handle.assert_called_once_with(event="hello")
         assert subscription._chunks == {}
+
+    @staticmethod
+    def _receive(subscription, index, chunk, final=False, id="evt-1"):
+        subscription._handle_chunked_events(
+            json.dumps({"id": id, "index": index, "chunk": chunk, "final": final})
+        )
+
+    @pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+    def test_chunks_reassemble_in_any_arrival_order(self, subscription, order):
+        """The payload is delivered once, when its last missing chunk arrives."""
+        chunks = ["he", "ll", "o"]
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            for index in order:
+                mock_handle.assert_not_called()
+                self._receive(subscription, index, chunks[index], final=index == 2)
+
+        mock_handle.assert_called_once_with(event="hello")
+        assert subscription._chunks == {}
+
+    def test_missing_chunk_is_never_delivered_truncated(self, subscription):
+        """A duplicate does not stand in for the chunk that is still missing."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            self._receive(subscription, 0, "stale")
+            self._receive(subscription, 0, "hel")
+            self._receive(subscription, 2, "!", final=True)
+            mock_handle.assert_not_called()
+
+            self._receive(subscription, 1, "lo")
+
+        mock_handle.assert_called_once_with(event="hello!")
+
+    def test_character_split_between_chunks_is_restored(self, subscription):
+        """The platform splits by UTF-16 unit, which can cut an emoji in half."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            self._receive(subscription, 0, "hi \ud83d")
+            self._receive(subscription, 1, "\ude00", final=True)
+
+        mock_handle.assert_called_once_with(event="hi \U0001f600")
+
+    def test_incomplete_event_expires(self, subscription):
+        """Chunks of an event that never completed do not outlive the TTL."""
+        with (
+            patch.object(subscription, "_handle_event") as mock_handle,
+            patch.object(triggers_module.time, "monotonic") as clock,
+        ):
+            clock.return_value = 0.0
+            self._receive(subscription, 0, "hel")
+            clock.return_value = 59.0
+            self._receive(subscription, 0, "hel")
+            clock.return_value = 60.0
+            self._receive(subscription, 1, "lo", final=True)
+
+        mock_handle.assert_not_called()
+
+    def test_incomplete_events_are_capped_by_least_recent_use(self, subscription):
+        """Lost chunks cannot grow a long-running listener without bound."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            for index in range(100):
+                self._receive(subscription, 0, "a", id=str(index))
+            self._receive(subscription, 0, "a", id="0")
+            self._receive(subscription, 0, "a", id="new")
+            self._receive(subscription, 1, "0", final=True, id="0")
+            self._receive(subscription, 1, "1", final=True, id="1")
+
+        mock_handle.assert_called_once_with(event="a0")
 
 
 class TestTriggerSubscriptionStop:

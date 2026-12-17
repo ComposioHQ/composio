@@ -19,6 +19,7 @@ from composio.core.models._async_resources import (
     AsyncToolkits,
     AsyncTriggers,
 )
+from composio.core.models._async_resources.subscription import AsyncTriggerSubscription
 from composio.core.models.base import allow_tracking
 
 
@@ -218,6 +219,38 @@ def test_realtime_handler_runs_on_loop_and_can_stop_its_subscription(monkeypatch
         await triggers.aclose()
         pusher.disconnect.assert_called_once()
         assert not subscription.is_alive()
+
+    asyncio.run(exercise())
+
+
+def test_async_listener_waits_for_every_chunk():
+    async def exercise():
+        client = Mock()
+        client._logger.logger = logging.getLogger("test-async-trigger")
+        subscription = AsyncTriggerSubscription(client, None)
+        received = asyncio.Queue()
+
+        @subscription.handle()
+        async def observe(event):
+            received.put_nowait(event["id"])
+
+        payload = json.dumps(
+            {
+                "id": "e",
+                "type": "composio.connected_account.expired",
+                "metadata": {},
+                "data": {},
+            }
+        )
+        for index, chunk in ((1, payload[20:]), (0, payload[:20])):
+            assert received.empty()
+            subscription._handle_chunked_events(
+                json.dumps(
+                    {"id": "c", "index": index, "chunk": chunk, "final": index == 1}
+                )
+            )
+        assert await asyncio.wait_for(received.get(), timeout=1) == "e"
+        await subscription.stop()
 
     asyncio.run(exercise())
 
