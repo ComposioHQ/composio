@@ -8,7 +8,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="composio_openai_agents",
-    version="0.36.2",
+    version="0.37.0",
     author="Composio",
     author_email="tech@composio.dev",
     description="Use Composio to get array of strongly typed tools for OpenAI Agents",
@@ -22,6 +22,6 @@ setup(
     ],
     python_requires=">=3.11,<3.16",
     packages=find_packages(),
-    install_requires=["openai-agents>=0.18.3,<1", "composio>=0.36.2,<1"],
+    install_requires=["openai-agents>=0.18.3,<1", "composio>=0.37.0,<1"],
     include_package_data=True,
 )
