@@ -116,7 +116,6 @@ By default, both files are stored in `~/.composio`, but you can specify a custom
 | COMPOSIO_PERF_DEBUG                      | -                                   | Set to `1` to write performance diagnostics                                                            | 0                                                                        |
 | COMPOSIO_TOOL_DEBUG                      | -                                   | Set to `1` to write tool diagnostics                                                                   | 0                                                                        |
 | COMPOSIO_CLI_TELEMETRY_DISABLED          | -                                   | Set to `1` to disable CLI telemetry (`COMPOSIO_DISABLE_TELEMETRY` and `TELEMETRY_DISABLED` also work)  | 0                                                                        |
-| DEBUG_OVERRIDE_VERSION                   | -                                   | The version to use when upgrading the Composio CLI (for debugging)                                     | None                                                                     |
 | FORCE_USE_CACHE                          | -                                   | Whether to force the use of previously cached HTTP responses                                           | None                                                                     |
 | NO_COLOR                                 | -                                   | If set, disables color output in the CLI (https://no-color.org/)                                       | None                                                                     |
 
@@ -135,11 +134,10 @@ The CLI, its installer, and the Composio agent plugins use these variables to co
 
 Additionally, `composio upgrade` supports the following environment variables:
 
-| Environment Variable         | Description                                                                                            | Default                |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------- |
-| COMPOSIO_GITHUB_API_BASE_URL | The base URL for the GitHub API                                                                        | https://api.github.com |
-| COMPOSIO_GITHUB_TAG          | The tag to use when fetching the Composio CLI binary from Github                                       | latest                 |
-| COMPOSIO_GITHUB_ACCESS_TOKEN | The access token for the GitHub API. Useful during development to avoid getting rate-limited by Github | None                   |
+| Environment Variable         | Description                                                                                            | Default |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| COMPOSIO_GITHUB_TAG          | The tag to use when fetching the Composio CLI binary from Github                                       | latest  |
+| COMPOSIO_GITHUB_ACCESS_TOKEN | The access token for the GitHub API. Useful during development to avoid getting rate-limited by Github | None    |
 
 Every variable above is declared in `src/config/`, one catalog per purpose; that directory is the place to look up or add a setting.
 
