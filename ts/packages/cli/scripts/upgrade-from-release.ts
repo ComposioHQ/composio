@@ -260,6 +260,17 @@ const upgradeFromRelease = (options: {
 
     yield* Console.error(`Candidate upgraded from ${expectedArchive}.`);
 
+    requests.clear();
+    const untrusted = yield* exec(binary, ['upgrade', toVersion], {
+      ...candidateEnv,
+      NODE_EXTRA_CA_CERTS: undefined,
+      NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    });
+
+    if (untrusted.exitCode === 0 || requests.size > 0) {
+      return yield* fail('the candidate reached GitHub without checking the certificate');
+    }
+
     const version = (yield* exec(binary, ['--version'], candidateEnv)).stdout.trim();
 
     if (version !== toVersion) {

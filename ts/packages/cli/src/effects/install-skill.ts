@@ -33,6 +33,7 @@ import {
   type GitHubRelease,
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
+import { verifyCertificates } from 'src/effects/verify-certificates';
 import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 
@@ -638,7 +639,7 @@ const installSkillBundle = ({
     const ui = yield* TerminalUI;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const httpClient = yield* HttpClient.HttpClient;
+    const httpClient = verifyCertificates(yield* HttpClient.HttpClient);
     const githubConfig = yield* GITHUB_CONFIG;
     const home = os.homedir;
     const manifestSource = yield* resolveSkillManifestSource;

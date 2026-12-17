@@ -72,7 +72,7 @@ const writeLegacyPlaceholders = (installDirectory: string) => {
 };
 
 const stubRepairFetch = () => {
-  const fetchMock = vi.fn((url: string) =>
+  const fetchMock = vi.fn((url: string, _init?: BunFetchRequestInit) =>
     Promise.resolve(
       url.includes('/releases/tags/')
         ? new Response(
@@ -385,6 +385,10 @@ describe('run-companion-modules', () => {
         expect(replacedCompanion.ino).not.toBe(originalCompanion.ino);
         expect(fs.readFileSync(releaseTagPath, 'utf8')).toBe(`${TEST_RELEASE_TAG}\n`);
         expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls.map(([, init]) => init?.tls)).toEqual([
+          { rejectUnauthorized: true },
+          { rejectUnauthorized: true },
+        ]);
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
