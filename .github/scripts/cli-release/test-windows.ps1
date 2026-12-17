@@ -1,6 +1,7 @@
 # Checks a Windows CLI archive on a real Windows machine: the documented installer
 # one-liner, the native binary, companion modules, self-upgrade, and repair.
-# A local server stands in for GitHub and serves install.ps1 plus the archive under test.
+# Local servers stand in for GitHub and serve install.ps1 plus the archive under test: over HTTP
+# for the installer, which accepts another API address, and over HTTPS behind a proxy for the CLI.
 param(
     [Parameter(Mandatory)][string]$ArchivePath,
     [Parameter(Mandatory)][string]$ExpectedVersion,
@@ -14,8 +15,9 @@ $testRoot = Join-Path ([IO.Path]::GetTempPath()) "composio windows $([Guid]::New
 $envNames = @(
     'BUN_BE_BUN', 'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
     'COMPOSIO_INSTALL_SHELL', 'COMPOSIO_INSTALL_VERSION', 'COMPOSIO_USER_API_KEY', 'COMPOSIO_WINDOWS_SMOKE_ARCHIVE',
-    'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_PORT', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
-    'USERPROFILE'
+    'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_CERT', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_KEY',
+    'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_PROXY', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
+    'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'USERPROFILE'
 )
 $savedEnv = @{}
 foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
@@ -37,6 +39,20 @@ function Invoke-Cli([string[]]$Arguments) {
     return ($output -join "`n").Trim()
 }
 
+# Writes a throwaway key and self-signed certificate for a local server that answers as GitHub.
+function New-GitHubCertificate([string]$CertPath, [string]$KeyPath) {
+    $key = [Security.Cryptography.RSA]::Create(2048)
+    $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+        'CN=composio-release-check', $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $names = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+    foreach ($name in 'github.com', 'api.github.com', 'raw.githubusercontent.com') { $names.AddDnsName($name) }
+    $request.CertificateExtensions.Add($names.Build())
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+    $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(2))
+    Set-Content -LiteralPath $CertPath -Value $certificate.ExportCertificatePem()
+    Set-Content -LiteralPath $KeyPath -Value $key.ExportPkcs8PrivateKeyPem()
+}
+
 function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
@@ -48,20 +64,23 @@ Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Wi
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
     # The compiled CLI doubles as a Bun runtime (BUN_BE_BUN), so it can serve its own release.
-    # The first path segment of the API base URL selects a scenario:
+    # For the installer, the first path segment of the API base URL selects a scenario:
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
-    #   /skill    adds the CLI skill bundle to the release
+    #   /missing  lists no archive for this architecture
+    # The CLI reads releases from GitHub's own addresses, which the proxy leads to `github`.
     $source = Join-Path $testRoot 'source'
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $source
     $serverFile = Join-Path $testRoot 'release-server.mjs'
-    $portFile = Join-Path $testRoot 'port.txt'
+    $portsFile = Join-Path $testRoot 'ports.json'
     @'
 const archive = Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE);
 const archiveName = process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME;
 const otherArchiveName = archiveName === 'composio-windows-x64.zip' ? 'composio-windows-aarch64.zip' : 'composio-windows-x64.zip';
 const hash = new Bun.CryptoHasher('sha256').update(await archive.arrayBuffer()).digest('hex');
 const tag = process.env.COMPOSIO_WINDOWS_SMOKE_TAG;
+const skill = Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_SKILL);
+const skillHash = new Bun.CryptoHasher('sha256').update(await skill.arrayBuffer()).digest('hex');
 const text = body => new Response(body, {headers: {'content-type': 'text/plain; charset=utf-8'}});
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
@@ -69,7 +88,6 @@ const server = Bun.serve({
     const {origin, pathname} = new URL(request.url);
     if (pathname === '/install.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_INSTALLER).text());
     if (pathname === '/cli.zip') return new Response(archive);
-    if (pathname === '/skill.zip') return new Response(Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_SKILL));
     if (pathname === '/checksums.txt') return text(`${hash}  ${archiveName}\n`);
     if (pathname === '/corrupt-checksums.txt') return text(`${'0'.repeat(64)}  ${archiveName}\n`);
     const release = (tagName, checksums = 'checksums.txt', binaryAssetName = archiveName) => ({
@@ -80,23 +98,46 @@ const server = Bun.serve({
       ]});
     if (pathname.startsWith('/missing/')) return Response.json(release(tag, 'checksums.txt', otherArchiveName));
     if (pathname.startsWith('/corrupt/')) return Response.json(release(tag, 'corrupt-checksums.txt'));
-    if (pathname.startsWith('/skill/')) {
-      const withSkill = release(tag);
-      withSkill.assets.push({name: 'composio-skill.zip', browser_download_url: `${origin}/skill.zip`});
-      return Response.json(withSkill);
-    }
     if (pathname.includes('/releases/tags/')) return Response.json(release(tag));
     if (pathname.startsWith('/stable/')) return Response.json([release('@composio/cli@9.9.9-beta.1'), release('@composio/cli@9.9.8', 'checksums.txt', otherArchiveName), release('@composio/cli@1.2.3')]);
     if (pathname.endsWith('/releases')) return Response.json([release(tag)]);
     return new Response('not found', {status: 404});
   }
 });
-await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
+const releasePath = `/ComposioHQ/composio/releases/download/${encodeURIComponent(tag)}`;
+const assets = {
+  [archiveName]: archive,
+  'composio-skill.zip': skill,
+  'checksums.txt': `${hash}  ${archiveName}\n${skillHash}  composio-skill.zip\n`
+};
+const github = Bun.serve({
+  hostname: '127.0.0.1', port: 0,
+  tls: {cert: Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_CERT), key: Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_KEY)},
+  fetch(request) {
+    const {pathname} = new URL(request.url);
+    const name = Object.keys(assets).find(name => pathname === `${releasePath}/${name}`);
+    if (name) return new Response(assets[name]);
+    if (pathname === `/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tag)}`) {
+      return Response.json({
+        tag_name: tag, draft: false, prerelease: tag.includes('-beta.'),
+        assets: Object.keys(assets).map(name => ({name, browser_download_url: `https://github.com${releasePath}/${name}`}))
+      });
+    }
+    return new Response('not found', {status: 404});
+  }
+});
+const {startGitHubProxy} = await import(Bun.pathToFileURL(process.env.COMPOSIO_WINDOWS_SMOKE_PROXY).href);
+const proxy = await startGitHubProxy(github.port);
+await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({installer: server.url.origin, proxy: proxy.url}));
 '@ | Set-Content -LiteralPath $serverFile
     $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE = $ArchivePath
     $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME = $archiveName
     $env:COMPOSIO_WINDOWS_SMOKE_INSTALLER = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../install.ps1").Path
-    $env:COMPOSIO_WINDOWS_SMOKE_PORT = $portFile
+    $env:COMPOSIO_WINDOWS_SMOKE_PORTS = $portsFile
+    $env:COMPOSIO_WINDOWS_SMOKE_PROXY = Join-Path $PSScriptRoot 'github-proxy.ts'
+    $env:COMPOSIO_WINDOWS_SMOKE_CERT = Join-Path $testRoot 'github-cert.pem'
+    $env:COMPOSIO_WINDOWS_SMOKE_KEY = Join-Path $testRoot 'github-key.pem'
+    New-GitHubCertificate -CertPath $env:COMPOSIO_WINDOWS_SMOKE_CERT -KeyPath $env:COMPOSIO_WINDOWS_SMOKE_KEY
     $skillSource = Join-Path $testRoot 'skill/composio-cli'
     New-Item -ItemType Directory -Path $skillSource -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $skillSource 'SKILL.md') -Value '# fixture skill'
@@ -106,12 +147,13 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     $env:BUN_BE_BUN = '1'
     $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     Remove-Item Env:BUN_BE_BUN
-    for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portFile); $attempt++) {
+    for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portsFile); $attempt++) {
         if ($server.HasExited) { throw "Release fixture server failed: $(Get-Content -LiteralPath (Join-Path $testRoot 'server.err') -Raw)" }
         Start-Sleep -Milliseconds 100
     }
-    Assert (Test-Path -LiteralPath $portFile) 'Release fixture server did not start.'
-    $baseUrl = "http://127.0.0.1:$(Get-Content -LiteralPath $portFile)"
+    Assert (Test-Path -LiteralPath $portsFile) 'Release fixture server did not start.'
+    $fixture = Get-Content -LiteralPath $portsFile -Raw | ConvertFrom-Json
+    $baseUrl = $fixture.installer
 
     $installDir = Join-Path $testRoot 'installed CLI'
     $binary = Join-Path $installDir 'composio.exe'
@@ -122,6 +164,11 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     $env:COMPOSIO_INSTALL_DIR = $installDir
     $env:COMPOSIO_INSTALL_VERSION = $ExpectedVersion
     $env:COMPOSIO_INSTALL_SHELL = 'none'
+
+    # The CLI reads releases from GitHub's own addresses, which the proxy answers for. Any other
+    # host is refused. The installer takes its release source from COMPOSIO_GITHUB_API_BASE_URL.
+    $env:HTTPS_PROXY = $fixture.proxy
+    $env:NODE_EXTRA_CA_CERTS = $env:COMPOSIO_WINDOWS_SMOKE_CERT
 
     # Install a pinned version from Windows PowerShell 5.1, into a path with spaces.
     Invoke-Installer | Out-Host
@@ -195,6 +242,9 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'Reinstallation did not restore the executable.'
     $env:COMPOSIO_INSTALL_DIR = $installDir
 
+    # From here the CLI itself downloads releases, through the proxy.
+    Remove-Item Env:COMPOSIO_GITHUB_API_BASE_URL
+
     # `composio upgrade` resolves the Windows asset, verifies it, and replaces the executable
     # that is currently running, keeping the previous one as composio.exe.old.
     foreach ($upgrade in 1..2) {
@@ -227,7 +277,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     [IO.File]::WriteAllText($tagPath, $markerTag)
     $lockedBackup = [IO.File]::Open("$binary.old", 'Open', 'Read', 'Read')
     try {
-        foreach ($action in @({ & $binary upgrade $ExpectedVersion }, { Invoke-Installer })) {
+        foreach ($action in @({ & $binary upgrade $ExpectedVersion }, { $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl; Invoke-Installer })) {
             & $action 2>&1 | Out-Host
             Assert ($LASTEXITCODE -ne 0) 'Expected a locked backup to block replacement.'
             Assert ([IO.File]::ReadAllText($companionPath) -eq $markerCompanion) 'A blocked upgrade modified the support files.'
@@ -235,6 +285,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
             Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A blocked upgrade modified the executable.'
         }
     } finally {
+        Remove-Item Env:COMPOSIO_GITHUB_API_BASE_URL -ErrorAction SilentlyContinue
         $lockedBackup.Dispose()
         [IO.File]::WriteAllText($companionPath, $originalCompanion)
         [IO.File]::WriteAllText($tagPath, $originalTag)
@@ -250,7 +301,6 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     # elevated rights. Installing twice must replace the link without emptying its target.
     $env:USERPROFILE = Join-Path $testRoot 'home'
     New-Item -ItemType Directory -Path $env:USERPROFILE | Out-Null
-    $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/skill"
     $linkedSkill = Join-Path $env:USERPROFILE '.claude/skills/composio-cli'
     foreach ($attempt in 1..2) {
         Invoke-Cli @('setup', 'skill', 'claude') | Out-Host
