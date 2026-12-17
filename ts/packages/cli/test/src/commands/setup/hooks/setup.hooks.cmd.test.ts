@@ -176,7 +176,12 @@ const trustCases = [
   },
   { name: 'Codex exits without answering', reply: '', expected: 'unknown', warning: UNKNOWN_TRUST },
   // Without the 5 second limit, setup would wait for this `codex` and spawnSync would kill it.
-  { name: 'Codex never answers', reply: null, expected: 'unknown', warning: UNKNOWN_TRUST },
+  {
+    name: 'Codex ignores SIGTERM and never answers',
+    reply: null,
+    expected: 'unknown',
+    warning: UNKNOWN_TRUST,
+  },
 ] as const;
 
 test.skipIf(process.platform === 'win32').each(trustCases)(
@@ -199,7 +204,7 @@ test.skipIf(process.platform === 'win32').each(trustCases)(
 read -r initialize; read -r initialized; read -r list
 case "$list" in *'"hooks/list"'*) ;; *) exit 3 ;; esac
 printf '%s\\n' '{"id":1,"result":{}}'
-${reply === null ? 'exec sleep 60' : `cat "${bin}/reply.jsonl"`}
+${reply === null ? "trap '' TERM; exec sleep 25" : `cat "${bin}/reply.jsonl"`}
 `
       );
       chmodSync(join(bin, 'codex'), 0o755);

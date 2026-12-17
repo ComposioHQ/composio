@@ -76,6 +76,8 @@ const listCodexHooks = (cwd: string) =>
           endOnDone: false,
         },
         stderr: 'ignore',
+        // Scope cleanup otherwise waits indefinitely for a server that ignores SIGTERM.
+        forceKillAfter: Duration.millis(250),
       });
       const server = yield* command;
 
