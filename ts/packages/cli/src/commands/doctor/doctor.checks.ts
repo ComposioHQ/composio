@@ -9,9 +9,13 @@ import {
 } from 'src/effects/install-skill';
 import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
 import { getVersion } from 'src/effects/version';
-import { activeLegacyPlugins, legacyPluginRemoval } from 'src/services/agent-hook-legacy-plugin';
+import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { hookExecutable, inspectHookRegistration } from 'src/services/agent-hook-registration';
-import { HOOK_HOST_PROFILES, type HookHost } from 'src/services/agent-host';
+import {
+  COMPOSIO_AGENT_PLUGIN_ID,
+  HOOK_HOST_PROFILES,
+  type HookHost,
+} from 'src/services/agent-host';
 import { detectCodexHookTrust } from 'src/services/codex-hook-trust';
 import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
@@ -340,19 +344,31 @@ const codexTrustCheck = (registration: Registration) =>
     }
   });
 
-const legacyCheck = (host: HookHost) =>
-  Effect.gen(function* () {
-    const id = `hooks.${host}.legacy`;
-    const plugins = yield* activeLegacyPlugins(host);
+/** Whether the CLI hooks are in the host's configuration, as far as the doctor could read it. */
+type CliHooks =
+  { readonly _tag: 'Registered' | 'Missing' } | { readonly _tag: 'Unread'; readonly file: string };
 
-    if (plugins.length === 0) return check(id, 'ok', 'No Composio plugin hooks are enabled.');
+/** Who serves the hooks. The enabled plugin and the CLI hooks are both valid owners. */
+const ownerCheck = (host: HookHost, cliHooks: CliHooks) =>
+  Effect.map(isLegacyPluginActive(host), pluginServes => {
+    const id = `hooks.${host}.owner`;
 
-    return check(
-      id,
-      'warn',
-      `${plugins.join(' and ')} ${plugins.length === 1 ? 'is' : 'are'} enabled for ${label(host)}, so ${plugins.length === 1 ? 'its' : 'their'} hooks run and the CLI hooks stay silent.`,
-      plugins.map(plugin => legacyPluginRemoval(host, plugin)).join(' && ')
-    );
+    if (pluginServes) {
+      return check(
+        id,
+        'ok',
+        `Hooks served by the ${COMPOSIO_AGENT_PLUGIN_ID} plugin. The CLI hooks stand by while it is enabled.`
+      );
+    }
+
+    switch (cliHooks._tag) {
+      case 'Registered':
+        return check(id, 'ok', 'Hooks served by the Composio CLI.');
+      case 'Missing':
+        return check(id, 'skip', 'No Composio hooks are registered.');
+      case 'Unread':
+        return check(id, 'skip', `Could not read ${cliHooks.file}.`);
+    }
   });
 
 /** Every hook check for `host`, in report order. */
@@ -360,7 +376,7 @@ export const hookChecks = (host: HookHost) =>
   inspectHookRegistration(host).pipe(
     Effect.matchEffect({
       onFailure: error =>
-        Effect.map(legacyCheck(host), legacy => {
+        Effect.map(ownerCheck(host, { _tag: 'Unread', file: error.file }), owner => {
           const unread = (name: string) =>
             check(`hooks.${host}.${name}`, 'skip', `Could not read ${error.file}.`);
 
@@ -373,7 +389,7 @@ export const hookChecks = (host: HookHost) =>
             ),
             unread('binary'),
             ...(host === 'codex' ? [unread('trust')] : []),
-            legacy,
+            owner,
           ];
         }),
       onSuccess: registration =>
@@ -381,7 +397,11 @@ export const hookChecks = (host: HookHost) =>
           Effect.succeed(registeredCheck(host, registration)),
           binaryCheck(host, registration),
           ...(host === 'codex' ? [codexTrustCheck(registration)] : []),
-          legacyCheck(host),
+          ownerCheck(host, {
+            _tag: registration.events.some(({ executables }) => executables.length > 0)
+              ? 'Registered'
+              : 'Missing',
+          }),
         ]),
     })
   );

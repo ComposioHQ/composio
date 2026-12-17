@@ -218,7 +218,7 @@ Codex runs the hooks only after you trust both definitions in `/hooks`, and stop
 - `skill.assignment` (`--online`): whether the skill manifest would give this install the same variant, version, and digest now.
 - `hooks.<host>.registered`, `hooks.<host>.binary`: both Composio hooks in the host's configuration, the file and problem when it cannot be read, and an executable that no longer exists or is not the running CLI.
 - `hooks.codex.trust`: Codex's trust state for the hooks, as `composio setup hooks` reports it.
-- `hooks.<host>.legacy`: an enabled `composio@composio` or `composio@composio-claude` plugin whose own hooks keep the CLI hooks silent.
+- `hooks.<host>.owner`: who serves the hooks. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stand by. Otherwise the CLI hooks serve once they are registered. Both are valid, so this check never warns or fails.
 - `telemetry`: whether CLI events are sent, every reason they are not, and whether an install ID exists.
 
 Without `--host`, it checks each host whose configuration directory exists. It reports no lifecycle telemetry, so it never creates the install ID it reports.

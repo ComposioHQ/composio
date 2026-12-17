@@ -4,17 +4,6 @@ import { Effect, Option, Schema } from 'effect';
 import { COMPOSIO_AGENT_PLUGIN_ID, type HookHost } from './agent-host';
 import { hostConfigDirectory } from './agent-host-env';
 
-/**
- * Plugins whose own hooks do what the CLI hooks do. `composio@composio-claude` also fires its
- * own `SessionStart` in Claude Code.
- */
-const LEGACY_PLUGIN_IDS: Readonly<Record<HookHost, ReadonlyArray<string>>> = {
-  claude: [COMPOSIO_AGENT_PLUGIN_ID, 'composio@composio-claude'],
-  codex: [COMPOSIO_AGENT_PLUGIN_ID],
-};
-
-const NO_PLUGINS: ReadonlyArray<string> = [];
-
 export const readPluginConfigIfPresent = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -28,7 +17,9 @@ export const readPluginConfigIfPresent = (file: string) =>
 const decodeClaudePluginSettings = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
-      enabledPlugins: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+      enabledPlugins: Schema.optionalKey(
+        Schema.Struct({ [COMPOSIO_AGENT_PLUGIN_ID]: Schema.optionalKey(Schema.Boolean) })
+      ),
     })
   )
 );
@@ -64,31 +55,32 @@ export const decodeCodexPluginEntry = (configToml: string) =>
     Option.map(config => config.plugins?.[COMPOSIO_AGENT_PLUGIN_ID])
   );
 
-const claudeActivePlugins = Effect.gen(function* () {
+const claudePluginActive = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* hostConfigDirectory('claude');
   const settings = yield* readPluginConfigIfPresent(path.join(configDir, 'settings.json'));
-  const enabledPlugins = Option.getOrUndefined(
-    Option.flatMap(settings, decodeClaudePluginSettings)
-  )?.enabledPlugins;
-  const enabled = LEGACY_PLUGIN_IDS.claude.filter(id => enabledPlugins?.[id] === true);
+  const enabled = Option.flatMap(settings, decodeClaudePluginSettings);
 
-  if (enabled.length === 0) return [];
+  if (
+    !Option.exists(enabled, config => config.enabledPlugins?.[COMPOSIO_AGENT_PLUGIN_ID] === true)
+  ) {
+    return false;
+  }
 
   const installed = yield* readPluginConfigIfPresent(
     path.join(configDir, 'plugins', 'installed_plugins.json')
   );
 
-  if (Option.isNone(installed)) return [];
+  if (Option.isNone(installed)) return false;
 
   const registry = decodeClaudeInstalledPlugins(installed.value);
 
-  if (Option.isNone(registry)) return enabled;
+  if (Option.isNone(registry)) return true;
 
-  return enabled.filter(id => (registry.value.plugins[id]?.length ?? 0) > 0);
+  return (registry.value.plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) > 0;
 });
 
-const codexActivePlugins = Effect.gen(function* () {
+const codexPluginActive = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* hostConfigDirectory('codex');
   const config = yield* readPluginConfigIfPresent(path.join(configDir, 'config.toml'));
@@ -96,24 +88,14 @@ const codexActivePlugins = Effect.gen(function* () {
   return Option.exists(
     Option.flatMap(config, decodeCodexPluginEntry),
     plugin => plugin !== undefined && plugin.enabled !== false
-  )
-    ? LEGACY_PLUGIN_IDS.codex
-    : NO_PLUGINS;
+  );
 });
 
-const legacyActivePlugins: Record<HookHost, typeof codexActivePlugins> = {
-  claude: claudeActivePlugins,
-  codex: codexActivePlugins,
+const legacyPluginActive: Record<HookHost, typeof claudePluginActive> = {
+  claude: claudePluginActive,
+  codex: codexPluginActive,
 };
-
-/** The user-level Composio plugins enabled for `host` whose own hooks replace the CLI hooks. */
-export const activeLegacyPlugins = (host: HookHost) =>
-  legacyActivePlugins[host].pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
-
-/** The command that removes the user-level plugin `id` from `host`. */
-export const legacyPluginRemoval = (host: HookHost, id: string) =>
-  host === 'claude' ? `claude plugin uninstall ${id} --scope user` : `codex plugin remove ${id}`;
 
 /** Defer to user-level legacy plugins while their hooks are enabled. */
 export const isLegacyPluginActive = (host: HookHost) =>
-  Effect.map(activeLegacyPlugins(host), plugins => plugins.length > 0);
+  legacyPluginActive[host].pipe(Effect.orElseSucceed(() => false));

@@ -71,12 +71,13 @@ test('a healthy Claude Code setup passes and changes nothing', () =>
       ['skill.assignment', 'skip'],
       ['hooks.claude.registered', 'ok'],
       ['hooks.claude.binary', 'ok'],
-      ['hooks.claude.legacy', 'ok'],
+      ['hooks.claude.owner', 'ok'],
       ['telemetry', 'ok'],
     ]);
     expect(run.byId.get('skill.installed')?.detail).toBe(
       'composio-cli 1.0.0 (default), linked for Claude Code.'
     );
+    expect(run.byId.get('hooks.claude.owner')?.detail).toBe('Hooks served by the Composio CLI.');
     expect(run.byId.get('telemetry')?.detail).toContain(
       'Turned off by COMPOSIO_CLI_TELEMETRY_DISABLED.'
     );
@@ -136,17 +137,17 @@ test('a home without hosts says so', () =>
     expect(run.report.checks.some(({ id }) => id.startsWith('hooks.'))).toBe(false);
   }));
 
-test('a hook file that cannot be read is named, and the legacy plugin is still reported', () =>
+test('a hook file that cannot be read is named, and the plugin that serves the hooks is reported', () =>
   temporaryDirectoryTask(home => {
     const settings = join(home, '.claude/settings.json');
 
     writeFile(
       settings,
-      JSON.stringify({ hooks: 'oops', enabledPlugins: { 'composio@composio-claude': true } })
+      JSON.stringify({ hooks: 'oops', enabledPlugins: { 'composio@composio': true } })
     );
     writeFile(
       join(home, '.claude/plugins/installed_plugins.json'),
-      JSON.stringify({ plugins: { 'composio@composio-claude': [{}] } })
+      JSON.stringify({ plugins: { 'composio@composio': [{}] } })
     );
     installSkill(home, ['claude']);
 
@@ -160,9 +161,37 @@ test('a hook file that cannot be read is named, and the legacy plugin is still r
       fix: `Repair ${settings}, then run \`composio setup hooks --target claude --yes\``,
     });
     expect(run.byId.get('hooks.claude.binary')?.status).toBe('skip');
-    expect(run.byId.get('hooks.claude.legacy')).toMatchObject({
-      status: 'warn',
-      fix: 'claude plugin uninstall composio@composio-claude --scope user',
+    expect(run.byId.get('hooks.claude.owner')).toEqual({
+      id: 'hooks.claude.owner',
+      status: 'ok',
+      detail:
+        'Hooks served by the composio@composio plugin. The CLI hooks stand by while it is enabled.',
+    });
+  }));
+
+test('the CLI hooks serve next to the composio@composio-claude MCP plugin', () =>
+  temporaryDirectoryTask(home => {
+    expect(runHook(home, ['setup', 'hooks', '--target', 'claude', '--yes']).status).toBe(0);
+    const settings = join(home, '.claude/settings.json');
+
+    writeFile(
+      settings,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(settings, 'utf8')),
+        enabledPlugins: { 'composio@composio-claude': true },
+      })
+    );
+    writeFile(
+      join(home, '.claude/plugins/installed_plugins.json'),
+      JSON.stringify({ plugins: { 'composio@composio-claude': [{}] } })
+    );
+
+    const run = doctor(home, ['--host', 'claude'], LOGGED_IN);
+
+    expect(run.byId.get('hooks.claude.owner')).toEqual({
+      id: 'hooks.claude.owner',
+      status: 'ok',
+      detail: 'Hooks served by the Composio CLI.',
     });
   }));
 
