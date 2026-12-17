@@ -12,68 +12,53 @@
  *   <sha256hex>  composio-linux-aarch64.zip
  *
  * Output: `dist/binaries/checksums.txt`
+ *
+ * The release job runs this in a checkout whose workspace packages are not built,
+ * so it imports nothing from the CLI runtime.
  */
 
-import process from 'node:process';
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, References } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { teardown } from './_teardown';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { Console, Effect, FileSystem, Path } from 'effect';
+import { Command } from 'effect/cli';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { sha256Hex } from '../../../../scripts/lib/files';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { scriptLogging } from './_logging';
 
 const BINARIES_DIR = './dist/binaries';
 
-export function generateChecksums() {
-  return Effect.gen(function* () {
-    const entries = yield* Effect.tryPromise(() => readdir(BINARIES_DIR));
-    const archives = entries.filter(entry => /(?:\.zip|\.tar\.xz)$/u.test(entry)).sort();
+export const generateChecksums = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs.readDirectory(BINARIES_DIR);
+  const archives = entries.filter(entry => /(?:\.zip|\.tar\.xz)$/u.test(entry)).sort();
 
-    if (archives.length === 0) {
-      yield* Console.error('No archives found in dist/binaries/. Run build:binary:package first.');
-      process.exitCode = 1;
-      return;
-    }
+  if (archives.length === 0) {
+    yield* Console.error('No archives found in dist/binaries/. Run build:binary:package first.');
+    return yield* exitWithFailure;
+  }
 
-    yield* Console.log(`Generating checksums for ${archives.length} archives...`);
+  yield* Console.log(`Generating checksums for ${archives.length} archives...`);
 
-    const lines: string[] = [];
+  const lines: string[] = [];
 
-    for (const archive of archives) {
-      const filePath = path.join(BINARIES_DIR, archive);
-      const data = yield* Effect.tryPromise(() => readFile(filePath));
-      const hashBuffer = yield* Effect.tryPromise(() => crypto.subtle.digest('SHA-256', data));
-      const hash = Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join('');
+  for (const archive of archives) {
+    const hash = yield* sha256Hex(yield* fs.readFile(path.join(BINARIES_DIR, archive)));
 
-      lines.push(`${hash}  ${archive}`);
-      yield* Console.log(`  ${hash}  ${archive}`);
-    }
+    lines.push(`${hash}  ${archive}`);
+    yield* Console.log(`  ${hash}  ${archive}`);
+  }
 
-    const checksumsPath = path.join(BINARIES_DIR, 'checksums.txt');
+  const checksumsPath = path.join(BINARIES_DIR, 'checksums.txt');
 
-    yield* Effect.tryPromise(() => writeFile(checksumsPath, lines.join('\n') + '\n'));
+  yield* fs.writeFileString(checksumsPath, lines.join('\n') + '\n');
 
-    yield* Console.log(`\nWritten: ${checksumsPath}`);
-  });
-}
+  yield* Console.log(`\nWritten: ${checksumsPath}`);
+});
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
+const command = Command.make('generate-checksums', {}, () =>
+  generateChecksums.pipe(Effect.provide(scriptLogging()))
+).pipe(
+  Command.withDescription('Write dist/binaries/checksums.txt for the release archives there.')
+);
 
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  generateChecksums().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunServices.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

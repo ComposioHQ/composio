@@ -1,19 +1,23 @@
 name: CI
 
-# One always-reporting check on every pull request, which next's ruleset requires.
-# Path-scoped suites run as reusable workflows; a suite outside the PR's scope is
-# skipped, which the gate counts as a pass.
-# A required check that a path filter skips never reports, so the suites themselves
-# cannot be required directly. End-to-end suites stay outside this gate on purpose.
+# The one entry point of the path-scoped suites, on pull requests and on pushes to next.
+# The scope job asks .github/scripts/ci/affected.sh which scopes of .github/ci-scopes.json
+# the change touches, and each suite runs as a reusable workflow when its scope is touched.
+# `CI gate` always reports, so next's ruleset can require it: a required check that a path
+# filter skips never reports, so the suites themselves cannot be required directly. A
+# suite outside the change's scope is skipped, which the gate counts as a pass.
+# End-to-end suites stay outside this workflow on purpose. See .github/CI.md.
 on:
   pull_request:
+  push:
+    branches: [next, main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scope:
@@ -24,11 +28,14 @@ jobs:
       ts_typecheck: ${{ steps.scope.outputs.ts_typecheck }}
       ts_build: ${{ steps.scope.outputs.ts_build }}
       ts_examples: ${{ steps.scope.outputs.ts_examples }}
+      cli_check: ${{ steps.scope.outputs.cli_check }}
+      cli_windows: ${{ steps.scope.outputs.cli_windows }}
       py_test: ${{ steps.scope.outputs.py_test }}
       py_check: ${{ steps.scope.outputs.py_check }}
       docs_tests: ${{ steps.scope.outputs.docs_tests }}
       docs_typescript_check: ${{ steps.scope.outputs.docs_typescript_check }}
       docs_python_snippets: ${{ steps.scope.outputs.docs_python_snippets }}
+      docs_links: ${{ steps.scope.outputs.docs_links }}
       sdk_release_check: ${{ steps.scope.outputs.sdk_release_check }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,15 +46,24 @@ jobs:
         # fails the step.
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          # A push has no pull request, so it compares against the commit it replaced.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           REPOSITORY: ${{ github.repository }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_REF: ${{ github.head_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           scopes=$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
-            ts-test ts-typecheck ts-build ts-examples py-test py-check \
-            docs-tests docs-typescript-check docs-python-snippets sdk-release-check)
+            ts-test ts-typecheck ts-build ts-examples cli-check py-test py-check)
+          # The docs, release tooling and Windows archive suites check a proposed change,
+          # so they run on pull requests only. A push leaves their outputs unset, which
+          # skips them.
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            scopes+=$'\n'$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
+              docs-tests docs-typescript-check docs-python-snippets docs-links \
+              sdk-release-check cli-windows)
+          fi
           # A release PR checks its docs against the packages it will publish, in the
           # `SDK candidate docs` check, so the two docs suites that install the published
           # packages are out of its scope. Anyone can name a branch sdk-release/batch-*,
@@ -78,6 +94,11 @@ jobs:
     if: needs.scope.outputs.ts_examples == 'true'
     uses: ./.github/workflows/ts.examples.yml
 
+  cli-check:
+    needs: scope
+    if: needs.scope.outputs.cli_check == 'true'
+    uses: ./.github/workflows/cli.check.yml
+
   py-test:
     needs: scope
     if: needs.scope.outputs.py_test == 'true'
@@ -93,25 +114,39 @@ jobs:
     secrets:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
 
-  docs-tests:
+  # One job of docs.check.yml per docs scope; the workflow runs when any of them is touched.
+  docs-check:
     needs: scope
-    if: needs.scope.outputs.docs_tests == 'true'
-    uses: ./.github/workflows/docs-tests.yml
+    if: >-
+      needs.scope.outputs.docs_tests == 'true' ||
+      needs.scope.outputs.docs_typescript_check == 'true' ||
+      needs.scope.outputs.docs_python_snippets == 'true'
+    uses: ./.github/workflows/docs.check.yml
+    with:
+      tests: ${{ needs.scope.outputs.docs_tests == 'true' }}
+      typescript: ${{ needs.scope.outputs.docs_typescript_check == 'true' }}
+      python_snippets: ${{ needs.scope.outputs.docs_python_snippets == 'true' }}
 
-  docs-typescript-check:
+  # Advisory, as it was before it moved here: the link check reports on the pull request
+  # without being one of the gate's needs.
+  docs-links:
     needs: scope
-    if: needs.scope.outputs.docs_typescript_check == 'true'
-    uses: ./.github/workflows/docs-typescript-check.yml
-
-  docs-python-snippets:
-    needs: scope
-    if: needs.scope.outputs.docs_python_snippets == 'true'
-    uses: ./.github/workflows/docs-python-snippets.yml
+    if: needs.scope.outputs.docs_links == 'true'
+    uses: ./.github/workflows/docs.check.yml
+    with:
+      links: true
 
   sdk-release-check:
     needs: scope
     if: needs.scope.outputs.sdk_release_check == 'true'
     uses: ./.github/workflows/sdk.release.check.yml
+
+  # Advisory: it builds and installs real Windows archives on native runners, so like the
+  # end-to-end suites it reports on the pull request without being one of the gate's needs.
+  cli-windows:
+    needs: scope
+    if: needs.scope.outputs.cli_windows == 'true'
+    uses: ./.github/workflows/cli.windows.yml
 
   gate:
     name: CI gate
@@ -122,11 +157,10 @@ jobs:
       - ts-typecheck
       - ts-build
       - ts-examples
+      - cli-check
       - py-test
       - py-check
-      - docs-tests
-      - docs-typescript-check
-      - docs-python-snippets
+      - docs-check
       - sdk-release-check
     runs-on: ubuntu-latest
     permissions: {}

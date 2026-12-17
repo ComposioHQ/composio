@@ -1,30 +1,31 @@
 #!/usr/bin/env bun
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Console, Data, Effect, Runtime } from 'effect';
+import { Console, Data, Effect, FileSystem, Runtime } from 'effect';
 import { Command, Flag } from 'effect/cli';
+import { spawn as spawnCommand } from '../../scripts/lib/command';
+import { attempt } from '../../scripts/lib/errors';
+import { hostPath as path } from '../../scripts/lib/platform';
+import { runCommand } from '../../scripts/lib/runtime';
 
-const root = path.resolve(import.meta.dir, '../..');
+const root = path.resolve(import.meta.dirname, '../..');
 const references = [
   '.agents/skills/effect-v4/references/cli-surface.md',
   '.agents/skills/cli-command/references/command-example.md',
 ];
+
+const LINKED_EXAMPLE = /^```(?:ts|typescript) no-check repo-file=(\S+)\n([\s\S]*?)^```/gm;
+const isRepoPath = (file: string) => !path.isAbsolute(file) && !file.split('/').includes('..');
 
 /** Linked excerpts must still occur in the source that the compiler and behavior tests exercise. */
 export const checkLinkedExamples = (
   markdown: string,
   readSource: (file: string) => string
 ): number => {
-  const blocks = [
-    ...markdown.matchAll(/^```(?:ts|typescript) no-check repo-file=(\S+)\n([\s\S]*?)^```/gm),
-  ];
+  const blocks = [...markdown.matchAll(LINKED_EXAMPLE)];
 
   if (blocks.length === 0) throw new Error('Expected at least one repo-linked TypeScript example');
 
   for (const [, file, code] of blocks) {
-    if (!file || path.isAbsolute(file) || file.split('/').includes('..')) {
+    if (!file || !isRepoPath(file)) {
       throw new Error(`Invalid example source path: ${file}`);
     }
 
@@ -107,22 +108,40 @@ export class CommandFailedError extends Data.TaggedError('CommandFailedError')<{
   }
 }
 
-const checkRepoExcerpts = (): number => {
+// Reads each reference and the sources it links up front, so the pure check can look them up.
+const checkRepoExcerpts = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
   let count = 0;
 
   for (const file of references) {
-    count += checkLinkedExamples(readFileSync(path.join(root, file), 'utf8'), source =>
-      readFileSync(path.join(root, source), 'utf8')
+    const markdown = yield* fs.readFileString(path.join(root, file));
+    const sources = new Map<string, string>();
+
+    for (const [, source] of markdown.matchAll(LINKED_EXAMPLE)) {
+      if (source && isRepoPath(source) && !sources.has(source))
+        sources.set(source, yield* fs.readFileString(path.join(root, source)));
+    }
+
+    count += yield* attempt(() =>
+      checkLinkedExamples(markdown, source => sources.get(source) ?? '')
     );
   }
 
   return count;
-};
+});
 
-const spawnInRoot = (command: ShellCommand): number | null => {
-  console.log(`Checking: ${command.join(' ')}`);
-  return Bun.spawnSync([...command], { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode;
-};
+const runCommandsInRoot = (commands: readonly ShellCommand[]) =>
+  Effect.gen(function* () {
+    for (const [command = '', ...args] of commands) {
+      yield* Console.log(`Checking: ${[command, ...args].join(' ')}`);
+      const { exitCode } = yield* spawnCommand(command, args, { cwd: root, output: 'inherit' });
+
+      if (exitCode !== 0) return exitCode || 1;
+    }
+
+    return 0;
+  });
 
 const excerptsOnlyFlag = Flag.Boolean('excerpts-only').pipe(
   Flag.withDescription(
@@ -137,18 +156,15 @@ export interface CheckCliSkillsDeps {
 }
 
 export const makeCheckCliSkillsCommand = (deps: CheckCliSkillsDeps = {}) => {
-  const checkExcerpts = deps.checkExcerpts ?? checkRepoExcerpts;
-  const spawn = deps.spawn ?? spawnInRoot;
+  const { checkExcerpts, spawn } = deps;
 
   return Command.make('check-cli-skills', { excerptsOnly: excerptsOnlyFlag }, ({ excerptsOnly }) =>
     Effect.gen(function* () {
-      const count = yield* Effect.try({
-        try: () => checkExcerpts(),
-        catch: error => (error instanceof Error ? error : new Error(String(error))),
-      });
+      const count = checkExcerpts ? yield* attempt(checkExcerpts) : yield* checkRepoExcerpts;
 
       yield* Console.log(`${count} CLI skill excerpts match repo source`);
-      const exitCode = runCommands(cliSkillCommands({ excerptsOnly }), spawn);
+      const commands = cliSkillCommands({ excerptsOnly });
+      const exitCode = spawn ? runCommands(commands, spawn) : yield* runCommandsInRoot(commands);
 
       if (exitCode !== 0) {
         return yield* Effect.fail(new CommandFailedError({ exitCode }));
@@ -170,8 +186,5 @@ export const makeCheckCliSkillsCommand = (deps: CheckCliSkillsDeps = {}) => {
 export const checkCliSkillsCommand = makeCheckCliSkillsCommand();
 
 if (import.meta.main) {
-  Command.run(checkCliSkillsCommand, { version: '0.0.0' }).pipe(
-    Effect.provide(BunServices.layer),
-    BunRuntime.runMain
-  );
+  runCommand(checkCliSkillsCommand, { annotate: false, print: 'log' });
 }

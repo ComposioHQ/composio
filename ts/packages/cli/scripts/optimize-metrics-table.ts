@@ -4,8 +4,12 @@
  * Generate a Markdown table comparing API metrics before and after an optimization PR.
  *
  * Usage:
- *   pnpm run metrics
+ *   pnpm run table:metrics
  */
+
+import { Console } from 'effect';
+import { Command } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 interface Metric {
   requests: number;
@@ -86,5 +90,12 @@ function generateMarkdownTable(rows: MetricRow[]): string {
   return lines.join('\n');
 }
 
-const table = generateMarkdownTable(data);
-console.log(table);
+const command = Command.make('optimize-metrics-table', {}, () =>
+  Console.log(generateMarkdownTable(data))
+).pipe(
+  Command.withDescription(
+    'Print a Markdown table comparing API metrics before and after an optimization.'
+  )
+);
+
+if (import.meta.main) runCommand(command);

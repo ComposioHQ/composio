@@ -137,6 +137,7 @@ const actingUserLayer = (fixture: Fixture, warnings: Array<string>) => {
           testUserId: has('global') ? Option.some('global-user') : Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => true,
         logout: Effect.void,
         login: () => Effect.void,

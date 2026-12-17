@@ -203,6 +203,34 @@ describe('EveProvider', () => {
     ).resolves.toBe(true);
   });
 
+  it.each([
+    {
+      name: 'a batch with only unprotected tools',
+      slug: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+      input: { tools: [{ tool_slug: 'GMAIL_FETCH_EMAILS', arguments: {} }] },
+    },
+    { name: 'a remote workbench call', slug: 'COMPOSIO_REMOTE_WORKBENCH', input: { code: 'x' } },
+    {
+      name: 'a batch whose tools is not an array',
+      slug: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+      input: { tools: 'LOCAL_IMESSAGE_SEND' },
+    },
+  ])('does not require approval for $name', async ({ slug, input }) => {
+    const provider = new EveProvider({
+      needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
+    });
+    const approval = provider.wrapTools(
+      [tool(slug)],
+      vi.fn(async () => ok())
+    )[slug].approval;
+
+    if (typeof approval !== 'function') {
+      throw new TypeError('Expected the approval policy to be a function');
+    }
+
+    await expect(approval(approvalContext(slug, input))).resolves.toBe(false);
+  });
+
   describe('steered turns', () => {
     const caller = { principalType: 'user', principalId: 'caller' };
     const steeredAuth = {

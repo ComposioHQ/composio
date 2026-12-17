@@ -1,6 +1,6 @@
 # OpenAI × Composio
 
-Runnable references for using Composio tools with OpenAI Chat Completions. The
+Runnable references for using Composio tools with the OpenAI Responses API. The
 canonical examples use the unauthenticated `HACKERNEWS` toolkit, so no connected
 account is required.
 

@@ -7,24 +7,6 @@ on:
         required: false
       COMPOSIO_BASE_URL_STAGING:
         required: false
-  push:
-    branches: [master, next, main]
-    paths:
-      - 'test/fixtures/json-schema/**'
-      - 'python/**/*.py'
-      - 'python/**/*.json'
-      - '.github/workflows/py.test.yml'
-      - '.github/actions/setup-python-uv/action.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'toolchain-versions.json'
-      - 'python/pyproject.toml'
-      - 'python/config/coverage-json-schema.toml'
-      - 'python/config/ruff.toml'
-      - 'uv.lock'
-      - 'python/requirements*.txt'
-      # The MIME tables and cases both SDKs test against.
-      - 'test/fixtures/mime/**'
 
 concurrency:
   group: py-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

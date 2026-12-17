@@ -1,5 +1,5 @@
 import { Command } from 'effect/cli';
-import { Effect, Option } from 'effect';
+import { Effect, Option, pipe } from 'effect';
 import { notLoggedIn } from 'src/commands/errors';
 import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
 import { linkApolloIdentityForAnalytics } from 'src/analytics/dispatch';
@@ -10,6 +10,9 @@ import { readStoredAgentIdentity } from 'src/services/agents';
 import { getOrgEnhancedControlsStatus } from 'src/services/tool-permissions';
 import { handleClientApiError } from 'src/effects/handle-http-error';
 import { CLIENT_API_ERROR_TAGS } from 'src/services/composio-errors';
+
+/** Where the current org comes from, as `current_org_source` reports it. */
+type OrgSource = 'env' | 'stored';
 
 /**
  * CLI command to display your account information.
@@ -78,12 +81,18 @@ export const whoamiCmd = Command.make('whoami', {}).pipe(
               });
               const accountType =
                 isStoredAgentKey || email?.endsWith('@agent.composio.ai') ? 'agent' : 'human';
+              // Where the org comes from: `COMPOSIO_ORG_ID` wins over the stored org.
+              const orgSource = pipe(
+                Option.map(ctx.orgOverride, (): OrgSource => 'env'),
+                Option.orElse(() => Option.map(ctx.data.orgId, (): OrgSource => 'stored')),
+                Option.getOrNull
+              );
 
               yield* ui.note(
                 [
                   `Type: ${accountType}`,
                   `Email: ${email ?? 'unknown'}`,
-                  `Current Org: ${orgName ?? 'unknown'}`,
+                  `Current Org: ${orgName ?? 'unknown'}${orgSource === 'env' ? ' (from COMPOSIO_ORG_ID)' : ''}`,
                   `Enhanced Controls: ${enhancedControls?.remoteEnabled ? 'on' : 'off'}`,
                 ].join('\n'),
                 'Global User Context'
@@ -99,6 +108,7 @@ export const whoamiCmd = Command.make('whoami', {}).pipe(
                   account_type: accountType,
                   email: email ?? null,
                   current_org_name: orgName ?? null,
+                  current_org_source: orgSource,
                   enhanced_controls_enabled: enhancedControls?.remoteEnabled ?? null,
                 })
               );

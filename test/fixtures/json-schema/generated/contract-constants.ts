@@ -1,4 +1,4 @@
-// Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.mjs. Do not edit.
+// Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.ts. Do not edit.
 
 export const CONTRACT_VERSION = 1;
 export const DEFAULT_DIALECT = 'draft-07' as const;

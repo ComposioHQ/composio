@@ -149,43 +149,73 @@ test('workflows call affected.sh only with scopes the manifest defines, and use 
   expect(Object.keys(repoManifest.scopes).filter(scope => !used.has(scope))).toEqual([]);
 });
 
-test("a scope matches its workflow's push.paths when the workflow has them", () => {
-  for (const [scope, { workflow, paths }] of Object.entries(repoManifest.scopes)) {
-    // SAFETY: the workflow files are GitHub Actions YAML; only `on.push.paths` is read, and a
-    // missing key yields undefined through optional chaining.
-    const parsed = Bun.YAML.parse(readFileSync(join(workflowDir, workflow), 'utf8')) as {
-      on?: { push?: { paths?: string[] } };
-    };
-    const pushPaths = parsed.on?.push?.paths;
+type Workflow = {
+  on: Record<string, unknown>;
+  jobs: Record<
+    string,
+    { if?: string; uses?: string; needs?: string[]; with?: Record<string, string | boolean> }
+  >;
+};
 
-    if (pushPaths === undefined) continue;
+// SAFETY: GitHub Actions YAML; only triggers and each job's `if`, `uses`, `needs` and `with` are read.
+const workflow = (name: string) =>
+  Bun.YAML.parse(readFileSync(join(workflowDir, name), 'utf8')) as Workflow;
 
-    expect({ scope, paths: [...new Set(paths)].sort() }).toEqual({
-      scope,
-      paths: [...new Set(pushPaths)].sort(),
-    });
-  }
+const ci = workflow('ci.yml');
+const suites = Object.entries(ci.jobs).flatMap(([job, { uses }]) =>
+  uses === undefined ? [] : [{ job, file: uses.replace('./.github/workflows/', '') }]
+);
+
+test('every scope names a workflow that exists', () => {
+  expect(
+    Object.values(repoManifest.scopes)
+      .map(scope => scope.workflow)
+      .filter(name => !workflowFiles.includes(name))
+  ).toEqual([]);
 });
 
-test('the docs suites carry no job condition the CI gate could not see', () => {
-  for (const workflow of ['docs-tests.yml', 'docs-typescript-check.yml']) {
-    // SAFETY: GitHub Actions YAML; only each job's optional `if` is read.
-    const parsed = Bun.YAML.parse(readFileSync(join(workflowDir, workflow), 'utf8')) as {
-      jobs: Record<string, { if?: string }>;
-    };
-
-    expect(Object.values(parsed.jobs).map(job => job.if)).toEqual(
-      Object.keys(parsed.jobs).map(() => undefined)
-    );
-  }
+test('a suite the CI gate calls has no trigger of its own, so its paths live only in the manifest', () => {
+  expect(suites.map(({ file }) => ({ file, triggers: Object.keys(workflow(file).on) }))).toEqual(
+    suites.map(({ file }) => ({ file, triggers: ['workflow_call'] }))
+  );
 });
 
-test('the CI gate skips the published-package docs suites only for release app PRs', () => {
+test('the CI gate needs every suite except the advisory link and Windows archive checks', () => {
+  const advisory = ['docs-links', 'cli-windows'];
+
+  expect([...(ci.jobs.gate.needs ?? [])].sort()).toEqual(
+    ['scope', ...suites.map(({ job }) => job).filter(job => !advisory.includes(job))].sort()
+  );
+});
+
+test('each docs check runs on the scope the CI gate passes it, and on nothing else', () => {
+  const jobs = workflow('docs.check.yml').jobs;
+
+  expect(
+    Object.fromEntries(Object.entries(jobs).map(([job, { if: condition }]) => [job, condition]))
+  ).toEqual({
+    test: 'inputs.tests',
+    'typescript-check': 'inputs.typescript',
+    'python-snippets': 'inputs.python_snippets',
+    links: 'inputs.links',
+  });
+  expect(ci.jobs['docs-check'].with).toEqual({
+    tests: "${{ needs.scope.outputs.docs_tests == 'true' }}",
+    typescript: "${{ needs.scope.outputs.docs_typescript_check == 'true' }}",
+    python_snippets: "${{ needs.scope.outputs.docs_python_snippets == 'true' }}",
+  });
+  expect(ci.jobs['docs-links']).toMatchObject({
+    if: "needs.scope.outputs.docs_links == 'true'",
+    with: { links: true },
+  });
+});
+
+test('the CI gate skips the published-package docs suites only for release app PRs, and the pull request suites on a push', () => {
   // SAFETY: GitHub Actions YAML; only the scope job's steps are read.
-  const ci = Bun.YAML.parse(readFileSync(join(workflowDir, 'ci.yml'), 'utf8')) as {
+  const gate = Bun.YAML.parse(readFileSync(join(workflowDir, 'ci.yml'), 'utf8')) as {
     jobs: { scope: { steps: { id?: string; run?: string }[] } };
   };
-  const run = ci.jobs.scope.steps.find(step => step.id === 'scope')?.run ?? '';
+  const run = gate.jobs.scope.steps.find(step => step.id === 'scope')?.run ?? '';
   const root = mkdtempSync(join(tmpdir(), 'ci-gate-scope-'));
 
   git(root, 'init', '--quiet');
@@ -201,7 +231,12 @@ test('the CI gate skips the published-package docs suites only for release app P
 
   commitChange(root, 'docs/content/docs/quickstart.mdx');
 
-  const docsScopes = (pr: { headRepository: string; headRef: string; author: string }) => {
+  const scopeOutputs = (pr: {
+    event?: string;
+    headRepository: string;
+    headRef: string;
+    author: string;
+  }) => {
     const output = join(root, 'github-output');
 
     writeFileSync(output, '');
@@ -210,6 +245,7 @@ test('the CI gate skips the published-package docs suites only for release app P
       cwd: root,
       env: {
         PATH: process.env.PATH,
+        EVENT_NAME: pr.event ?? 'pull_request',
         BASE_SHA: base,
         REPOSITORY: 'ComposioHQ/composio',
         HEAD_REPOSITORY: pr.headRepository,
@@ -221,25 +257,41 @@ test('the CI gate skips the published-package docs suites only for release app P
 
     expect(result.exitCode).toBe(0);
 
-    return readFileSync(output, 'utf8')
-      .trim()
-      .split('\n')
-      .filter(line => line.startsWith('docs_'));
+    return readFileSync(output, 'utf8').trim().split('\n');
   };
+
+  const docsScopes = (pr: Parameters<typeof scopeOutputs>[0]) =>
+    scopeOutputs(pr).filter(line => line.startsWith('docs_'));
 
   const releasePr = {
     headRepository: 'ComposioHQ/composio',
     headRef: 'sdk-release/batch-48101236985',
     author: 'sdkrelease[bot]',
   };
-  const allDocs = ['docs_tests=true', 'docs_typescript_check=true', 'docs_python_snippets=true'];
+  const allDocs = [
+    'docs_tests=true',
+    'docs_typescript_check=true',
+    'docs_python_snippets=true',
+    'docs_links=true',
+  ];
 
   expect(docsScopes(releasePr)).toEqual([
     'docs_tests=false',
     'docs_typescript_check=false',
     'docs_python_snippets=true',
+    'docs_links=true',
   ]);
   expect(docsScopes({ ...releasePr, headRepository: 'someone/composio' })).toEqual(allDocs);
   expect(docsScopes({ ...releasePr, author: 'someone' })).toEqual(allDocs);
   expect(docsScopes({ ...releasePr, headRef: 'feat/sdk-release/batch-1' })).toEqual(allDocs);
+  // A push reports the suites that run after a merge and leaves the pull request ones unset.
+  expect(scopeOutputs({ event: 'push', headRepository: '', headRef: '', author: '' })).toEqual([
+    'ts_test=false',
+    'ts_typecheck=false',
+    'ts_build=false',
+    'ts_examples=false',
+    'cli_check=false',
+    'py_test=false',
+    'py_check=false',
+  ]);
 });

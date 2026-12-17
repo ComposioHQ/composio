@@ -2,20 +2,6 @@ name: Build Typescript SDK
 
 on:
   workflow_call:
-  push:
-    branches: [next, main]
-    paths:
-      - 'ts/**'
-      - '.oxlintrc.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.build.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'turbo.jsonc'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsdown.config.base.ts'
 
 concurrency:
   group: ts-build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

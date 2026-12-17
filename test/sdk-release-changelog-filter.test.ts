@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { run } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
 import { resolvePath, runRelease, temporaryDirectories, writeText } from './sdk-release-harness';
 
 const changelogs = temporaryDirectories('sdk-changelog-filter-');

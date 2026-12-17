@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Effect } from 'effect';
+import type { HttpServerRequest } from 'effect/http';
+import { requestUrl, sendJson, startMockServer, type MockServerOptions } from './_mock-server';
 
 /**
  * Mock of the Composio API routes `composio whoami` reads with a user API key.
@@ -60,84 +62,42 @@ export interface MockWhoamiServer {
   readonly close: () => Promise<void>;
 }
 
-const sendJson = (res: ServerResponse, statusCode: number, body: unknown): void => {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(body));
-};
+const userApiKeyOf = (request: HttpServerRequest.HttpServerRequest): string | undefined =>
+  request.headers['x-user-api-key'];
 
-const userApiKeyOf = (req: IncomingMessage): string | undefined => {
-  const header = req.headers['x-user-api-key'];
-
-  return Array.isArray(header) ? header[0] : header;
-};
-
-export async function startMockWhoamiServer(options?: {
-  host?: string;
-  port?: number;
-}): Promise<MockWhoamiServer> {
-  const host = options?.host ?? '0.0.0.0';
-  const port = options?.port ?? 0;
+export async function startMockWhoamiServer(
+  options?: MockServerOptions
+): Promise<MockWhoamiServer> {
   const requests: string[] = [];
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
-    const method = req.method ?? 'GET';
-    const userApiKey = userApiKeyOf(req);
 
-    requests.push(`${method} ${url.pathname} ${userApiKey ?? '(no user API key)'}`);
+  const handle = (request: HttpServerRequest.HttpServerRequest) =>
+    Effect.sync(() => {
+      const url = requestUrl(request);
+      const method = request.method;
+      const userApiKey = userApiKeyOf(request);
 
-    if (method === 'POST' && url.pathname === '/api/v3/cli/analytics') {
-      sendJson(res, 204, {});
-      return;
-    }
+      requests.push(`${method} ${url.pathname} ${userApiKey ?? '(no user API key)'}`);
 
-    if (userApiKey !== ACCEPTED_USER_API_KEY) {
-      sendJson(res, 401, REJECTED_USER_API_KEY_BODY);
-      return;
-    }
+      if (method === 'POST' && url.pathname === '/api/v3/cli/analytics') {
+        return sendJson(204, {});
+      }
 
-    if (method === 'GET' && url.pathname === '/api/v3.1/auth/session/info') {
-      sendJson(res, 200, SESSION_INFO);
-      return;
-    }
+      if (userApiKey !== ACCEPTED_USER_API_KEY) {
+        return sendJson(401, REJECTED_USER_API_KEY_BODY);
+      }
 
-    if (method === 'GET' && url.pathname === '/api/v3.1/org/consumer/config') {
-      sendJson(res, 200, { enhanced_controls: false });
-      return;
-    }
+      if (method === 'GET' && url.pathname === '/api/v3.1/auth/session/info') {
+        return sendJson(200, SESSION_INFO);
+      }
 
-    sendJson(res, 404, { error: `Unhandled mock route: ${method} ${url.pathname}` });
-  });
+      if (method === 'GET' && url.pathname === '/api/v3.1/org/consumer/config') {
+        return sendJson(200, { enhanced_controls: false });
+      }
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen({ host, port }, () => {
-      server.off('error', reject);
-      resolve();
-    });
-  });
-
-  const address = server.address();
-
-  if (address === null || typeof address === 'string') {
-    throw new Error('Failed to bind mock whoami server to a TCP port');
-  }
-
-  const close = () =>
-    new Promise<void>((resolve, reject) => {
-      server.close(error => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve();
-      });
+      return sendJson(404, { error: `Unhandled mock route: ${method} ${url.pathname}` });
     });
 
-  return {
-    hostBaseUrl: `http://127.0.0.1:${address.port}`,
-    dockerBaseUrl: `http://host.docker.internal:${address.port}`,
-    requests,
-    close,
-  };
+  const server = await startMockServer('mock whoami server', handle, options);
+
+  return { ...server, requests };
 }

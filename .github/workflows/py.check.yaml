@@ -4,20 +4,6 @@ on:
     secrets:
       COMPOSIO_API_KEY:
         required: false
-  push:
-    branches:
-      - next
-      - main
-    paths:
-      - 'python/**/*.py'
-      - 'python/config/ruff.toml'
-      - 'python/pyproject.toml'
-      - 'python/ty.toml'
-      - 'uv.lock'
-      - '.github/actions/setup-python-uv/action.yml'
-      - '.github/workflows/py.check.yaml'
-      - 'mise.toml'
-      - 'mise.lock'
 
 concurrency:
   group: py-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

@@ -8,7 +8,7 @@ import { composio } from './composio';
 
 const agent = new Agent(components.agent, {
   name: 'Assistant',
-  languageModel: openai('gpt-5'),
+  languageModel: openai('gpt-6.2-sol'),
   instructions:
     'You help the user get things done in their apps. If an app is not connected yet, ' +
     'share the connect link and ask the user to come back once they have finished.',

@@ -1,10 +1,8 @@
-import path from 'node:path';
-import process from 'node:process';
-import { parseArgs } from 'node:util';
-import { Config, ConfigProvider, Effect, Logger, Layer, References } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { buildCompanionModules, compileExecutable, teardown } from './_shared';
+import { Effect, Path } from 'effect';
+import { Command, Flag } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { scriptLogging } from './_logging';
+import { buildCompanionModules, compileExecutable } from './_shared';
 
 /**
  * Build the CLI executable for the host, with its companion modules next to it.
@@ -14,12 +12,11 @@ import { buildCompanionModules, compileExecutable, teardown } from './_shared';
  * Writes `<dir>/composio` and the companion modules into `<dir>` (default `./dist`).
  * The e2e Docker images build through this script, so they test the release flags.
  */
-const parseOutdir = (): string =>
-  parseArgs({ options: { outdir: { type: 'string', default: './dist' } } }).values.outdir;
+export const buildBinary = (outdir: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
 
-export function buildBinary(outdir = parseOutdir()) {
-  return Effect.gen(function* () {
-    yield* Effect.logDebug(`Building binary in ${process.cwd()} into ${outdir}`);
+    yield* Effect.logDebug(`Building binary in ${path.resolve()} into ${outdir}`);
 
     yield* compileExecutable(path.join(outdir, 'composio'));
 
@@ -32,23 +29,20 @@ export function buildBinary(outdir = parseOutdir()) {
 
     yield* Effect.logDebug('', 'Companion modules built successfully');
   });
-}
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
+const command = Command.make(
+  'build-binary',
+  {
+    outdir: Flag.String('outdir').pipe(
+      Flag.withDescription('Where to write the executable and its companion modules.'),
+      Flag.withDefault('./dist')
+    ),
+  },
+  ({ outdir }) => buildBinary(outdir).pipe(Effect.provide(scriptLogging()))
+).pipe(
+  Command.withDescription(
+    'Build the CLI executable for the host, with its companion modules next to it.'
+  )
+);
 
-  return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
-
-if (require.main === module) {
-  buildBinary().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunServices.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

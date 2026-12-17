@@ -2,7 +2,9 @@ import { Effect, FileSystem, Option, Schema, Stream } from 'effect';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import { GitHub, PositiveInt, REPOSITORY_PATH, Sha, paginate } from './github';
 import { Language } from './lanes';
-import { ensure, fail, run, sha256Hex, withoutReleaseTokens } from './runtime';
+import { run } from '../lib/command';
+import { sha256Hex } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 
 const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/));
 const IsoDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T/));

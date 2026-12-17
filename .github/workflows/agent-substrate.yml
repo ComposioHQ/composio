@@ -108,16 +108,24 @@ jobs:
             bun test test/cli-skills.test.ts && bun ts/scripts/check-cli-skills.ts --excerpts-only
           fi
 
-      - name: Typecheck agent tooling
-        run: bun run typecheck:agent-workflow
+      - name: Install the docs dependencies release scripts import
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck repository scripts
+        run: bun run typecheck:scripts
+
+      - name: Check repository scripts declare effect/cli commands
+        run: bun test ./test/scripts-pattern.test.ts
+
+      - name: Check script HTTP requests refuse redirects and time out their bodies
+        run: bun test ./test/script-http.test.ts
 
       - name: Verify resumable task and evidence contracts
         run: bun run test:agent-workflow
 
       - name: Verify issue triage security boundary
-        run: |
-          pnpm typecheck:issue-triage
-          pnpm test:issue-triage
+        run: pnpm test:issue-triage
 
       - name: Verify API client dependency reconciliation
         run: bun test test/composio-client-update.test.ts

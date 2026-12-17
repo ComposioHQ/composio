@@ -508,8 +508,8 @@ test('--built-package is rejected as an unknown option', () => {
   );
 
   expect(result.exitCode).not.toBe(0);
-  expect(result.stderr.toString()).toContain('Unknown option');
-  expect(result.stderr.toString()).toContain('Usage: bun scripts/docs-reference-check/main.ts');
+  expect(result.stderr.toString()).toContain('Unrecognized flag: --built-package');
+  expect(result.stdout.toString()).toContain('USAGE\n  docs-reference-check');
 });
 
 test(

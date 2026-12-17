@@ -1943,6 +1943,40 @@ def _mock_local_tools_response(response):
     response.experimental.custom_toolkits = [server_toolkit]
 
 
+class TestSessionConfigCreate:
+    def test_create_forwards_session_config_id_with_inline_filters(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        ToolRouter(client=client, provider=MagicMock()).create(
+            user_id="user_123",
+            toolkits=["github"],
+            experimental={"session_config_id": "sc_1"},
+        )
+
+        body = json.loads(requests[0].content)
+        assert body["experimental"]["session_config_id"] == "sc_1"
+        assert body["toolkits"] == {"enable": ["github"]}
+
+    @pytest.mark.parametrize(
+        "local",
+        [
+            pytest.param({"local_tools": []}, id="empty-tools"),
+            pytest.param({"local_tools": [_local_grep_tool()]}, id="tools"),
+            pytest.param({"local_toolkits": [_local_role_toolkit()]}, id="toolkits"),
+        ],
+    )
+    def test_create_rejects_local_definitions_with_session_config_id(
+        self, tool_router, mock_client, local
+    ):
+        with pytest.raises(InvalidParams, match="session_config_id"):
+            tool_router.create(
+                user_id="user_123",
+                experimental={"session_config_id": "sc_1", **local},
+            )
+        mock_client.tool_router.session.create.assert_not_called()
+
+
 class TestLocalToolsOptions:
     """`local_tools`/`local_toolkits` and their deprecated `custom_*` aliases."""
 
@@ -3126,7 +3160,7 @@ class TestSessionHooks:
             tool_router.create(
                 user_id="user_123",
                 hooks=self._HOOKS,
-                experimental=t.cast(t.Any, {"session_config_id": "sc_1"}),
+                experimental={"session_config_id": "sc_1"},
             )
 
         mock_client.tool_router.session.create.assert_not_called()
@@ -3930,6 +3964,17 @@ class TestSessionUpdateContract:
     def test_session_tracks_config_version(self, session):
         assert session.config_version == 7
 
+    def test_session_config_id_none_is_sent_as_null(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+
+        session.update(experimental={"session_config_id": None})
+
+        body = json.loads(requests[-1].content)
+        assert body["experimental"] == {"session_config_id": None}
+
     @pytest.mark.parametrize(
         ("proxy_execute", "expected"),
         [
@@ -4009,6 +4054,28 @@ class TestSessionUpdateContract:
 
         kwargs = mock_client.tool_router.session.patch.call_args.kwargs
         assert kwargs["manage_connections"] == {"callback_url": None}
+
+    @pytest.mark.parametrize("slugs", [["github", "gmail"], []])
+    def test_update_sends_toolkit_lists_as_allowlists(self, slugs):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+        session.update(toolkits=slugs)
+
+        assert requests[-1].method == "PATCH"
+        assert json.loads(requests[-1].content) == {"toolkits": {"enable": slugs}}
+
+    def test_update_distinguishes_omitted_and_cleared_toolkits(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+        session.update(proxy_execute=False)
+        assert "toolkits" not in json.loads(requests[-1].content)
+
+        session.update(toolkits=None)
+        assert json.loads(requests[-1].content) == {"toolkits": None}
 
     def test_update_preserves_empty_toolkit_allowlist(self, session, mock_client):
         session.update(toolkits={"enable": []})

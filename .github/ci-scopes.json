@@ -1,19 +1,20 @@
 {
-  "$comment": "Inputs of each path-scoped CI check. .github/scripts/ci/affected.sh reads it; test/ci-scopes.test.ts keeps it in step with the workflows.",
+  "$comment": "Inputs of each path-scoped CI check, and the only place they are listed. .github/scripts/ci/affected.sh reads it; test/ci-scopes.test.ts keeps it in step with the workflows. .github/CI.md explains the gate.",
   "scopes": {
     "sdk-reference-drift": {
       "workflow": "docs-sdk-reference-drift.yml",
       "paths": [
         "ts/packages/core/src/**",
         "ts/packages/core/pack/generated/**",
-        "ts/packages/core/scripts/generate-docs.ts",
+        "ts/packages/core/scripts/**",
         "ts/packages/core/package.json",
         "ts/packages/core/tsconfig.json",
         "ts/packages/json-schema-to-zod/**",
         "scripts/docs-reference-check/**",
+        "scripts/lib/**",
         "test/docs-reference-check.test.ts",
         "test/fixtures/docs-reference-check/**",
-        "tsconfig.docs-reference-check.json",
+        "tsconfig.scripts.json",
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
@@ -105,6 +106,7 @@
         "test/fixtures/json-schema/**",
         ".changeset/**",
         "ts/**",
+        "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.test.yml",
         "mise.toml",
@@ -125,6 +127,7 @@
       "workflow": "ts.typecheck.yml",
       "paths": [
         "ts/**",
+        "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.typecheck.yml",
         "mise.toml",
@@ -138,6 +141,8 @@
       "workflow": "ts.build.yml",
       "paths": [
         "ts/**",
+        "scripts/lib/**",
+        "harness/**",
         ".oxlintrc.json",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.build.yml",
@@ -165,6 +170,50 @@
         "pnpm-workspace.yaml",
         "pnpm-lock.yaml",
         "turbo.jsonc"
+      ]
+    },
+    "cli-check": {
+      "workflow": "cli.check.yml",
+      "comment": "The CLI tests build every workspace package the CLI depends on and read the install scripts and their fixtures. cli.test-installation.yml runs the same install script tests before a release.",
+      "paths": [
+        "ts/**",
+        "scripts/lib/**",
+        "install.sh",
+        "install.ps1",
+        "install/**",
+        "test/install-sh-*.test.sh",
+        "test/managed-block-fixtures/**",
+        ".github/scripts/cli-release/resolve-windows-install-targets.sh",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/cli.check.yml",
+        ".github/workflows/cli.test-installation.yml",
+        "mise.toml",
+        "mise.lock",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "turbo.jsonc"
+      ]
+    },
+    "cli-windows": {
+      "workflow": "cli.windows.yml",
+      "paths": [
+        "ts/packages/cli/**",
+        "ts/packages/cli-keyring/**",
+        "ts/packages/core/**",
+        "ts/packages/ts-builders/**",
+        "ts/packages/json-schema-to-effect-schema/**",
+        "scripts/lib/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/scripts/cli-release/**",
+        ".github/workflows/cli.windows.yml",
+        ".github/workflows/build-cli-binaries.yml",
+        "install.ps1",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "mise.toml",
+        "mise.lock"
       ]
     },
     "py-test": {
@@ -201,28 +250,28 @@
       ]
     },
     "docs-tests": {
-      "workflow": "docs-tests.yml",
+      "workflow": "docs.check.yml",
       "paths": [
         "docs/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/docs-update-data.yml",
-        ".github/workflows/docs-tests.yml",
+        ".github/workflows/docs.check.yml",
         "mise.toml",
         "mise.lock"
       ]
     },
     "docs-typescript-check": {
-      "workflow": "docs-typescript-check.yml",
+      "workflow": "docs.check.yml",
       "paths": [
         "docs/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
-        ".github/workflows/docs-typescript-check.yml",
+        ".github/workflows/docs.check.yml",
         "mise.toml",
         "mise.lock"
       ]
     },
     "docs-python-snippets": {
-      "workflow": "docs-python-snippets.yml",
+      "workflow": "docs.check.yml",
       "comment": "docs/** includes rendered/component-backed sources, package manifests/lockfiles, parser, checker, fixtures, and Python-free static tests. python/** includes SDK/provider source, setup.py, and dependency-group metadata.",
       "paths": [
         "docs/**",
@@ -231,7 +280,20 @@
         "uv.lock",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/actions/setup-python-uv/action.yml",
-        ".github/workflows/docs-python-snippets.yml",
+        ".github/workflows/docs.check.yml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
+    "docs-links": {
+      "workflow": "docs.check.yml",
+      "comment": "ts/** holds the SDK Markdown whose file targets and heading anchors the docs link to. docs-check-links.yml runs the same link checker nightly, with external URLs.",
+      "paths": [
+        "docs/**",
+        "ts/**",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/workflows/docs.check.yml",
+        ".github/workflows/docs-check-links.yml",
         "mise.toml",
         "mise.lock"
       ]
@@ -247,7 +309,7 @@
         "scripts/sdk-release/**",
         "scripts/lib/**",
         "test/sdk-release-*",
-        "tsconfig.sdk-release.json",
+        "tsconfig.scripts.json",
         "docs/scripts/generate-sdk-release-notes.ts",
         ".github/workflows/sdk.release*.yml",
         ".github/workflows/docs-sdk-reference-drift.yml",

@@ -49,6 +49,17 @@ class AsyncExecuteToolFn(t.Protocol):
     ) -> ToolExecutionResponse: ...
 
 
+async def _aexecute_tool_unbound(
+    self: "BaseProvider[t.Any, t.Any]", *_: t.Any, **__: t.Any
+) -> "ToolExecutionResponse":
+    """Stand in for ``aexecute_tool`` until AsyncComposio binds the provider."""
+    raise RuntimeError(
+        f"This {type(self).__name__} is not connected to an AsyncComposio client. "
+        "AsyncComposio binds its own copy of the provider you pass in, so call "
+        "this method on `composio.provider` instead."
+    )
+
+
 class AsyncToolCallSession(t.Protocol):
     async def execute(
         self,
@@ -114,7 +125,13 @@ class BaseProvider(t.Generic[TTool, TToolCollection]):
         bound.__dict__.pop("execute_tool", None)
         return bound
 
-    aexecute_tool: AsyncExecuteToolFn
+    aexecute_tool: AsyncExecuteToolFn = t.cast(
+        AsyncExecuteToolFn, _aexecute_tool_unbound
+    )
+    """
+    The function to execute a tool for the provider's async helper methods.
+    AsyncComposio injects this into its own copy of the provider.
+    """
 
     async def aexecute_tool_for_target(
         self,

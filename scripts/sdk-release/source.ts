@@ -13,7 +13,8 @@ import {
   withCoreRequirement,
   withVersion,
 } from './python-metadata';
-import { ensure, fail, fromPromise } from './runtime';
+import { fromPromise } from '../lib/errors';
+import { ensure, fail } from './runtime';
 
 /** One release request: who asked, the frozen source, and the planned versions. */
 export const ReleaseBatch = Schema.Struct({

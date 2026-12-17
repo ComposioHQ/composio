@@ -15,7 +15,8 @@ import {
   temporaryDirectories,
   writeText,
 } from './sdk-release-harness';
-import { run, withoutReleaseTokens } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
+import { withoutReleaseTokens } from '../scripts/sdk-release/runtime';
 
 const directories = temporaryDirectories('sdk-consumer-');
 afterEach(directories.cleanup);

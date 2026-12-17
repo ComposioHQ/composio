@@ -40,6 +40,9 @@ import {
   PendingLoginSession,
   type PendingLogin,
 } from 'src/services/pending-login-session';
+import { printWarning } from 'src/effects/print-warning';
+import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
+import { reportFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { InvalidOrganizationError, LoginSessionRequestError } from './login.errors';
@@ -55,6 +58,9 @@ import {
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
+  REVOKED_ENV_KEY_MESSAGE,
+  REVOKED_LOGIN_MESSAGE,
+  orgOverriddenByEnvMessage,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
@@ -314,6 +320,17 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
     );
   });
 
+/**
+ * Whether the backend rejects `userApiKey` itself, which it reports as a 401 with
+ * `UserApiKey_Unauthorized`. Any other outcome, a timeout or a proxy's 401 included, proves
+ * nothing either way.
+ */
+const isRevokedUserApiKey = (userApiKey: string) =>
+  getSessionInfoByUserApiKey({ userApiKey }).pipe(
+    Effect.timeout('5 seconds'),
+    Effect.match({ onSuccess: () => false, onFailure: isRejectedUserApiKey })
+  );
+
 // --- flows ------------------------------------------------------------------------------------
 
 /**
@@ -437,9 +454,14 @@ export const handleDirectLogin = (
 
 /**
  * `login` with no direct-login flag: the browser login, unless the user is already logged in
- * with an org. A headless run reuses a stored READY agent identity instead, but never signs
- * one up for a human in a pipe; `--no-browser` and `--no-wait` opt out of that reuse, since
- * both promise output (the printed URL, the session JSON) that it would replace.
+ * with an org and the backend still accepts that login's key. A headless run reuses a stored
+ * READY agent identity instead, but never signs one up for a human in a pipe; `--no-browser` and
+ * `--no-wait` opt out of that reuse, since both promise output (the printed URL, the session
+ * JSON) that it would replace. Replacing a revoked key opts out too: the agent may hold it.
+ *
+ * The revoked key stays stored until the new login overwrites it, so the new login, and a
+ * `--poll` that completes it, keep the backend that issued it. Its key is not checked while an
+ * env var sends it to another backend, which the invocation has already warned about.
  */
 export const handleBrowserLogin = (
   params: Pick<LoginParams, 'noBrowser' | 'noWait' | 'yes' | 'noSkillInstall'>
@@ -447,18 +469,30 @@ export const handleBrowserLogin = (
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
+    const { apiKey, orgId } = ctx.data;
+    const revoked =
+      Option.isSome(apiKey) &&
+      Option.isSome(orgId) &&
+      Option.isNone(ctx.backendMismatch) &&
+      (yield* isRevokedUserApiKey(apiKey.value));
 
-    if (ctx.isLoggedIn()) {
-      if (Option.isSome(ctx.data.orgId)) {
+    if (revoked && (yield* keyFromEnv)) {
+      return yield* reportFailure(ui, REVOKED_ENV_KEY_MESSAGE);
+    }
+
+    if (Option.isSome(apiKey)) {
+      if (Option.isSome(orgId) && !revoked) {
         yield* ui.log.warn(ALREADY_LOGGED_IN_MESSAGE);
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
       }
 
-      yield* ui.log.step(REAUTHENTICATING_MESSAGE);
+      yield* revoked
+        ? printWarning(ui, REVOKED_LOGIN_MESSAGE)
+        : ui.log.step(REAUTHENTICATING_MESSAGE);
     }
 
-    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);
+    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait || revoked);
 
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),
@@ -530,6 +564,27 @@ const selectLoginFlow = (params: LoginParams) => {
   );
 };
 
+/**
+ * Warns when `COMPOSIO_ORG_ID` names another org than the stored one: the login stored an org
+ * that commands do not act in while the variable is set.
+ */
+const warnOrgOverriddenByEnv = (ui: TerminalUI) =>
+  Effect.gen(function* () {
+    const ctx = yield* ComposioUserContext;
+    const conflict = Option.flatMap(ctx.orgOverride, ({ orgId, storedOrgId }) =>
+      pipe(
+        storedOrgId,
+        Option.filter(stored => stored !== orgId),
+        Option.map(stored => ({ orgId, storedOrgId: stored }))
+      )
+    );
+
+    yield* Option.match(conflict, {
+      onNone: () => Effect.void,
+      onSome: params => printWarning(ui, orgOverriddenByEnvMessage(params)),
+    });
+  });
+
 /** `composio login`: validates the flag combination, then runs the flow it selects. */
 export const runLogin = (params: LoginParams) =>
   Effect.gen(function* () {
@@ -547,4 +602,5 @@ export const runLogin = (params: LoginParams) =>
       Direct: ({ userApiKey }) => handleDirectLogin({ ...params, userApiKey }),
       Browser: () => handleBrowserLogin(params),
     });
+    yield* warnOrgOverriddenByEnv(ui);
   });

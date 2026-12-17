@@ -1,6 +1,8 @@
 import { Effect, FileSystem, Path, Schema } from 'effect';
 import { Toml } from 'effect/encoding';
-import { ensure, fail, readFile, spawn, withoutReleaseTokens, writeFile } from './runtime';
+import { spawn } from '../lib/command';
+import { readFile, writeFile } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 
 const PyProject = Schema.Struct({
   project: Schema.Struct({ name: Schema.String, version: Schema.String }),

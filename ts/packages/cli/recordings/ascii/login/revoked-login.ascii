@@ -1,0 +1,224 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Log in again after the backend revokes the saved login
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Log in again after the backend revokes the saved login
+> composio login --no-browser --no-skill-install --yes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Log in again after the backend revokes the saved login
+> composio login --no-browser --no-skill-install --yes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Log in again after the backend revokes the saved login
+> composio login --no-browser --no-skill-install --yes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Log in again after the backend revokes the saved login
+> composio login --no-browser --no-skill-install --yes
+┌  composio login
+│
+▲  Your saved login is no longer valid. Logging in again...
+│
+●  Please login using the following URL:
+│
+◇  Login URL ──────────────────────────────────────────────────────────╮
+│                                                                      │
+│  http://localhost:55896?cliKey=00000000-0000-4000-8000-000000050001  │
+│                                                                      │
+├──────────────────────────────────────────────────────────────────────╯
+│
+●  Confirmation code: E2E001
+│
+◒  Waiting for login...
+◇  Login successful
+│
+◆  Logged in as dev@acme-e2e.test in "Acme E2E"
+│
+●  Execute a tool directly:
+│  > composio execute "<slug>" -d '{}'
+│
+●  Switch your current org:
+│  > composio orgs switch
+│
+└  You're all set!
+
+>
+
+────────────────────────────────────────────────────────────────────────────────

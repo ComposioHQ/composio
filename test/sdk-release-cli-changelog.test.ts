@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Effect, FileSystem, Path } from 'effect';
-import { run } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
 import { runRelease } from './sdk-release-harness';
 import {
   bullet,

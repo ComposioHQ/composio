@@ -208,9 +208,6 @@ export const transformToolRouterSandboxParams = (
   };
 };
 
-/** @deprecated Renamed — use `transformToolRouterSandboxParams` instead. `workbench` is a backwards-compatible alias for `sandbox`. */
-export const transformToolRouterWorkbenchParams = transformToolRouterSandboxParams;
-
 /**
  * PATCH-safe variant of transformToolRouterManageConnectionsParams.
  * Does NOT apply defaults — only includes fields explicitly present in the input.
@@ -240,7 +237,7 @@ export type SessionPatchMultiAccountBody = WithNull<
 /** `experimental` as sent by `session.update()`; `null` removes a stored leaf. */
 export type SessionPatchExperimentalBody = WithNull<
   NonNullable<SessionPatchParams['experimental']>,
-  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback'
+  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback' | 'session_config_id'
 >;
 
 type GeneratedSessionHook = NonNullable<SessionCreateParams['hooks']>[number];
@@ -417,9 +414,6 @@ export const transformToolRouterUpdateSandboxParams = (
 
   return result as NonNullable<SessionPatchParams['workbench']>;
 };
-
-/** @deprecated Renamed — use `transformToolRouterUpdateSandboxParams` instead. `workbench` is a backwards-compatible alias for `sandbox`. */
-export const transformToolRouterUpdateWorkbenchParams = transformToolRouterUpdateSandboxParams;
 
 export const transformToolRouterMultiAccountParams = (
   params?: ParsedCreateSessionConfig['multiAccount']

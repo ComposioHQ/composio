@@ -1,4 +1,5 @@
-import { Config, Effect, FileSystem, Option, Path, Schedule, Schema, Stdio } from 'effect';
+import { Config, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { getPackages } from '@manypkg/get-packages';
 import { isReleaseAppCommit } from './approval';
 import {
@@ -35,18 +36,10 @@ import {
   pythonDistributionNames,
   type PythonReleasePackage,
 } from './python-metadata';
-import {
-  appendFile,
-  ensure,
-  fail,
-  formatJson,
-  fromPromise,
-  inDirectory,
-  readJson,
-  runMain,
-  sha256Hex,
-  type ReleaseServices,
-} from './runtime';
+import { requireSubcommand, runCommand, type ScriptServices } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { appendFile, formatJson, readJson, sha256Hex } from '../lib/files';
+import { ensure, fail, inDirectory } from './runtime';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, channelOf, releaseTag } from './source';
 
 export const PackedManifest = Schema.StructWithRest(
@@ -138,12 +131,12 @@ const LANE_BUILDS: Record<
     readonly verifyTrain: (
       cwd: string,
       selected: ReadonlyArray<SdkRelease>
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
     readonly build: (
       cwd: string,
       directory: string,
       plan: SdkReleasePlan
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
   }
 > = {
   typescript: {
@@ -503,18 +496,30 @@ const approveMode = Effect.gen(function* () {
  * `candidates.ts <language>` builds a release-PR candidate, `candidates.ts report <language>`
  * records its identity, and `candidates.ts approve` pins the approved candidates in a tag run.
  */
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('approve')]),
-  Schema.Tuple([Language]),
-  Schema.Tuple([Schema.Literal('report'), Language]),
-]);
+// `candidates.ts typescript` and `candidates.ts python` build that language's candidate.
+const command = Command.make('candidates', {}, () => requireSubcommand('candidates')).pipe(
+  Command.withDescription('Build, report and approve SDK release candidates.'),
+  Command.withSubcommands([
+    ...Language.literals.map(language =>
+      Command.make(language, {}, () => buildMode(language)).pipe(
+        Command.withDescription(`Build the ${language} candidate.`)
+      )
+    ),
+    Command.make(
+      'report',
+      { language: Argument.Literals('language', Language.literals) },
+      ({ language }) => reportMode(language)
+    ).pipe(
+      Command.withDescription(
+        "Confirm the uploaded artifact is this run's candidate and record its identity."
+      )
+    ),
+    Command.make('approve', {}, () => approveMode).pipe(
+      Command.withDescription(
+        'Pin the approved candidate of every selected language as a job output.'
+      )
+    ),
+  ])
+);
 
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
-
-  if (args[0] === 'approve') return yield* approveMode;
-
-  return yield* args.length === 1 ? buildMode(args[0]) : reportMode(args[1]);
-});
-
-if (import.meta.main) runMain(main);
+if (import.meta.main) runCommand(command, { annotate: false });

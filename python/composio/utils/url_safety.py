@@ -54,6 +54,7 @@ _CONNECT_ERRORS = (
 _ALSO_BLOCKED_NETWORKS = (
     ipaddress.ip_network("224.0.0.0/4"),  # IPv4 multicast
     ipaddress.ip_network("192.88.99.0/24"),  # 6to4 relay anycast (RFC 7526)
+    ipaddress.ip_network("168.63.129.16/32"),  # Azure WireServer / host agent
     ipaddress.ip_network("ff00::/8"),  # IPv6 multicast
     ipaddress.ip_network("fec0::/10"),  # IPv6 site-local (deprecated)
 )

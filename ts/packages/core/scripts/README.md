@@ -11,14 +11,14 @@ pnpm generate:docs
 ## How it works
 
 1. TypeDoc extracts JSDoc from `src/models/*.ts` → JSON AST
-2. `generate-docs.ts` transforms AST → MDX files
-3. Output written to `docs/content/reference/sdk-reference/typescript/`
+2. `sdk-reference.ts` transforms the AST into MDX pages
+3. `generate-docs.ts`, a Bun script on the repository pattern (`scripts/README.md`), runs TypeDoc and writes the pages to `docs/content/reference/sdk-reference/typescript/`
 
 ## Configuration
 
 - **Entry points**: Auto-discovered from `src/models/*.ts`
-- **Excluded classes**: `INTERNAL_CLASSES` set in script
-- **User-instantiated classes**: `USER_INSTANTIATED_CLASSES` (shows constructor)
+- **Excluded classes**: `INTERNAL_CLASSES` in `sdk-reference.ts`
+- **User-instantiated classes**: `USER_INSTANTIATED_CLASSES` in `sdk-reference.ts` (shows constructor)
 
 ## Usage blocks
 

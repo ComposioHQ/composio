@@ -3,7 +3,7 @@ import { expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, FileSystem, Path } from 'effect';
 
 import { configFile, copyConfig, resolveGitPath } from '../scripts/check-typescript-readability';
-import { run, spawn } from '../scripts/sdk-release/runtime';
+import { run, spawn } from '../scripts/lib/command';
 
 const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const fs = yield* FileSystem.FileSystem;

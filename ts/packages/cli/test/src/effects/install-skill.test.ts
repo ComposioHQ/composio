@@ -914,7 +914,7 @@ describe('install-skill', () => {
 
           expect(installed).toBe(installs);
           expect(
-            yield* fs.exists(path.join(home, '.codex', 'skills', 'composio', 'SKILL.md'))
+            yield* fs.exists(path.join(home, '.codex', 'skills', 'composio-cli', 'SKILL.md'))
           ).toBe(installs);
           const expectedRequests = [DEFAULT_SKILL_MANIFEST_URL, releaseManifestUrl];
 
@@ -925,7 +925,7 @@ describe('install-skill', () => {
     );
 
     it.effect(
-      'installs from COMPOSIO_SKILL_MANIFEST_URL, writes metadata, and cleans legacy composio-cli symlink',
+      'installs from COMPOSIO_SKILL_MANIFEST_URL, writes metadata, and upgrades legacy composio-cli in place',
       () =>
         Effect.gen(function* () {
           const home = yield* Effect.acquireRelease(
@@ -940,7 +940,7 @@ describe('install-skill', () => {
           const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
           const manifestUrl = 'https://skills.example.test/manifest.json';
           const zipUrl = 'https://skills.example.test/composio-skill-web-first-abc1234.zip';
-          // Seed a legacy CLI-managed composio-cli symlink to verify migration cleanup.
+          // Seed a legacy CLI-managed composio-cli symlink to verify in-place upgrade.
           const legacyCanonical = path.join(home, '.agents', 'skills', 'composio-cli');
           const legacyLink = path.join(home, '.claude', 'skills', 'composio-cli');
 
@@ -1001,7 +1001,7 @@ describe('install-skill', () => {
             );
 
           expect(yield* install()).toBe(true);
-          const installedDir = path.join(home, '.agents', 'skills', 'composio');
+          const installedDir = path.join(home, '.agents', 'skills', 'composio-cli');
           const metaRaw = yield* fs.readFileString(
             path.join(installedDir, '.composio-skill-meta.json')
           );
@@ -1012,10 +1012,9 @@ describe('install-skill', () => {
             sha256: hash,
           });
           expect(
-            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio', 'SKILL.md'))
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
           ).toBe(true);
-          expect(yield* fs.exists(legacyLink)).toBe(false);
-          expect(yield* fs.exists(legacyCanonical)).toBe(false);
+          expect(yield* fs.exists(path.join(installedDir, SKILL_RELEASE_TAG_FILENAME))).toBe(false);
 
           expect(yield* install(true)).toBe(false);
           expect(requests.map(request => request.url)).toEqual([manifestUrl, zipUrl, manifestUrl]);
@@ -1046,7 +1045,7 @@ describe('install-skill', () => {
           expect(failedUpdate._tag).toBe('Failure');
           expect(yield* fs.readFileString(metadataPath)).toBe(staleMetadata);
           expect(
-            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio', 'SKILL.md'))
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
           ).toBe(true);
 
           expect(yield* install(true)).toBe(true);
@@ -1056,8 +1055,8 @@ describe('install-skill', () => {
             variant: 'web-first',
           });
 
-          // Subsequent fallback (manifest 404 or explicit releaseTag) keeps the active `composio`
-          // skill instead of installing a competing `composio-cli` copy alongside it.
+          // Subsequent fallback (manifest 404 or explicit releaseTag) preserves the active
+          // manifest-managed composio-cli skill instead of clobbering it.
           const { httpClient: missingManifestClient } = cannedGitHub({});
 
           yield* installSkill({ target: 'claude', silent: true }).pipe(
@@ -1075,9 +1074,9 @@ describe('install-skill', () => {
               )
             )
           );
-          expect(yield* fs.exists(legacyLink)).toBe(false);
+          expect(yield* fs.exists(legacyLink)).toBe(true);
           expect(
-            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio', 'SKILL.md'))
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
           ).toBe(true);
         }).pipe(Effect.provide(TestPlatform), Effect.scoped)
     );
@@ -1095,7 +1094,7 @@ describe('install-skill', () => {
           const legacy = path.join(home, '.agents', 'skills', 'composio-cli');
           const codexSkills = path.join(home, '.codex', 'skills');
           const legacyLink = path.join(codexSkills, 'composio-cli');
-          const claudeSkill = path.join(home, '.claude', 'skills', 'composio');
+          const claudeSkill = path.join(home, '.claude', 'skills', 'composio-cli');
           const userSkill = path.join(claudeSkill, 'SKILL.md');
 
           yield* fs.makeDirectory(legacy, { recursive: true });
@@ -1138,8 +1137,8 @@ describe('install-skill', () => {
           );
 
           expect(requests.map(request => request.url)).toEqual([manifestUrl, zipUrl]);
-          expect(yield* fs.exists(legacyLink)).toBe(false);
-          expect(yield* fs.exists(path.join(codexSkills, 'composio', 'SKILL.md'))).toBe(true);
+          expect(yield* fs.exists(path.join(codexSkills, 'composio-cli', 'SKILL.md'))).toBe(true);
+          expect(yield* fs.exists(path.join(legacy, '.composio-skill-meta.json'))).toBe(true);
           expect(yield* fs.readFileString(userSkill)).toBe('# User owned');
         }).pipe(Effect.provide(TestPlatform))
     );
@@ -1193,14 +1192,16 @@ describe('install-skill', () => {
             true
           );
 
-          expect(yield* fs.exists(path.join(home, '.claude', 'skills', 'composio'))).toBe(false);
-          expect(yield* fs.exists(path.join(codexHome, 'skills', 'composio', 'SKILL.md'))).toBe(
+          expect(yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli'))).toBe(
+            false
+          );
+          expect(yield* fs.exists(path.join(codexHome, 'skills', 'composio-cli', 'SKILL.md'))).toBe(
             true
           );
         }).pipe(Effect.provide(TestPlatform))
     );
 
-    it.effect('refuses to overwrite an unmanaged user-owned composio skill directory', () =>
+    it.effect('refuses to overwrite an unmanaged user-owned composio-cli skill directory', () =>
       Effect.gen(function* () {
         const home = yield* Effect.acquireRelease(
           Effect.sync(() => tempy.temporaryDirectory()),
@@ -1214,7 +1215,7 @@ describe('install-skill', () => {
         const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
         const manifestUrl = 'https://skills.example.test/manifest.json';
         const zipUrl = 'https://skills.example.test/composio-skill-control-abc1234.zip';
-        const userSkillDir = path.join(home, '.claude', 'skills', 'composio');
+        const userSkillDir = path.join(home, '.claude', 'skills', 'composio-cli');
 
         yield* fs.makeDirectory(userSkillDir, { recursive: true });
         yield* fs.writeFileString(path.join(userSkillDir, 'SKILL.md'), '# User owned\n');
@@ -1255,6 +1256,72 @@ describe('install-skill', () => {
           '# User owned\n'
         );
       }).pipe(Effect.provide(TestPlatform), Effect.scoped)
+    );
+
+    it.effect(
+      'links a second host to the existing manifest skill when the manifest is unavailable',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const home = yield* fs.makeTempDirectoryScoped();
+          const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+          const manifestUrl = 'https://skills.example.test/manifest.json';
+          const zipUrl = 'https://skills.example.test/composio-skill-web-first-abc1234.zip';
+          const { httpClient: onlineClient } = cannedGitHub({
+            [manifestUrl]: {
+              status: 200,
+              body: JSON.stringify({
+                schemaVersion: 1,
+                generatedAt: '2026-12-09T00:00:00.000Z',
+                commit: 'abc1234567890abcdef1234567890abcdef12345',
+                defaultVariant: 'web-first',
+                variants: {
+                  'web-first': {
+                    version: '0.1.0+abc1234',
+                    weight: 100,
+                    url: zipUrl,
+                    sha256: hash,
+                  },
+                },
+              }),
+            },
+            [zipUrl]: { status: 200, body: TEST_SKILL_ZIP },
+          });
+
+          const runWith = (client: HttpClient.HttpClient, target: 'claude' | 'codex') =>
+            installSkill({ target, silent: true }).pipe(
+              Effect.provide(
+                Layer.mergeAll(
+                  Layer.succeed(HttpClient.HttpClient, client),
+                  TerminalUITest,
+                  Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+                  ConfigProvider.layer(
+                    ConfigProvider.fromEnv({ env: { COMPOSIO_SKILL_MANIFEST_URL: manifestUrl } })
+                  )
+                )
+              )
+            );
+
+          expect(yield* runWith(onlineClient, 'codex')).toBe(true);
+          const metaPath = path.join(
+            home,
+            '.agents',
+            'skills',
+            'composio-cli',
+            '.composio-skill-meta.json'
+          );
+          const originalMeta = yield* fs.readFileString(metaPath);
+          // Manifest is now unavailable; installing for Claude links the existing manifest skill
+          // instead of falling back to the CLI release zip and overwriting Codex's skill.
+          const { httpClient: offlineClient } = cannedGitHub({});
+
+          expect(yield* runWith(offlineClient, 'claude')).toBe(true);
+          expect(
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
+          ).toBe(true);
+          expect(yield* fs.readFileString(metaPath)).toBe(originalMeta);
+        }).pipe(Effect.provide(TestPlatform))
     );
   });
 });

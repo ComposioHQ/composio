@@ -26,7 +26,7 @@ jobs:
       - name: Install the docs dependencies release preparation imports
         working-directory: docs
         run: bun install --frozen-lockfile --ignore-scripts
-      - run: pnpm run typecheck:sdk-release
+      - run: pnpm run typecheck:scripts
       - run: pnpm exec oxlint scripts/sdk-release test/sdk-release-*.ts
       - run: pnpm run test:sdk-release
 

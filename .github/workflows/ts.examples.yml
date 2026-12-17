@@ -2,21 +2,6 @@ name: Examples TypeScript SDK
 
 on:
   workflow_call:
-  push:
-    branches: [master, next, main]
-    paths:
-      - 'ts/examples/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/providers/**'
-      - '.oxlintrc.json'
-      - 'package.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.examples.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'turbo.jsonc'
 
 concurrency:
   group: ts-examples-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -56,6 +41,9 @@ jobs:
 
       - name: Test approval examples and MCP elicitation
         run: pnpm --filter approvals-example test
+
+      - name: Test TanStack AI approve-and-resume example
+        run: pnpm --filter tanstack-ai-example test
 
       # Prove the Cloudflare Workers entry bundles without secrets or deploying.
       - name: Cloudflare Workers dry-run build

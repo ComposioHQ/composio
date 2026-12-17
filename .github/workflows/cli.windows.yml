@@ -1,23 +1,9 @@
 name: CLI Windows
 
+# Builds the Windows archives and tests them on native runners. ci.yml calls it on pull
+# requests, for both architectures, when the `cli-windows` scope in .github/ci-scopes.json
+# is touched; build-cli-binaries.yml calls it per architecture for a release.
 on:
-  pull_request:
-    paths:
-      - 'ts/packages/cli/**'
-      - 'ts/packages/cli-keyring/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/ts-builders/**'
-      - 'ts/packages/json-schema-to-effect-schema/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/scripts/cli-release/**'
-      - '.github/workflows/cli.windows.yml'
-      - '.github/workflows/build-cli-binaries.yml'
-      - 'install.ps1'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'mise.toml'
-      - 'mise.lock'
   workflow_call:
     inputs:
       architecture:

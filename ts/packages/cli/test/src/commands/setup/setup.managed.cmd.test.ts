@@ -15,7 +15,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     const legacy = "[plugins.'composio@composio']\nenabled = true\n";
 
     writeFile(join(codex, 'config.toml'), legacy);
-    const canonical = join(home, '.agents/skills/composio');
+    const canonical = join(home, '.agents/skills/composio-cli');
 
     writeFile(join(canonical, 'SKILL.md'), '# Composio\n');
     writeFile(
@@ -27,7 +27,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
         installedAt: '2026-12-10T00:00:00.000Z',
       })
     );
-    const link = join(codex, 'skills/composio');
+    const link = join(codex, 'skills/composio-cli');
 
     writeFile(join(codex, 'skills/personal/SKILL.md'), '# Personal\n');
     symlinkSync(canonical, link, process.platform === 'win32' ? 'junction' : 'dir');
@@ -95,19 +95,26 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     ]);
   }));
 
-test('uninstall removes damaged and legacy skill links and keeps the shared skills', () =>
+test('uninstall removes damaged composio-cli link and keeps unrelated composio skill', () =>
   temporaryDirectoryTask(home => {
     const skills = join(home, '.agents/skills');
 
-    writeFile(join(skills, 'composio/.composio-skill-meta.json'), '{"damaged":');
-    writeFile(join(skills, 'composio-cli/.composio-release-tag'), '@composio/cli@0.6.5\n');
+    writeFile(join(skills, 'composio/SKILL.md'), '# Developer router\n');
+    writeFile(join(skills, 'composio-cli/.composio-skill-meta.json'), '{"damaged":');
     mkdirSync(join(home, '.codex/skills'), { recursive: true });
-    const links = ['composio', 'composio-cli'].map(name => {
-      const link = join(home, '.codex/skills', name);
+    const routerLink = join(home, '.codex/skills', 'composio');
+    const cliLink = join(home, '.codex/skills', 'composio-cli');
 
-      symlinkSync(join(skills, name), link, process.platform === 'win32' ? 'junction' : 'dir');
-      return link;
-    });
+    symlinkSync(
+      join(skills, 'composio'),
+      routerLink,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    symlinkSync(
+      join(skills, 'composio-cli'),
+      cliLink,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
     const removed = runHook(home, [
       'setup',
       '--managed',
@@ -119,9 +126,10 @@ test('uninstall removes damaged and legacy skill links and keeps the shared skil
 
     expect(removed.status).toBe(0);
     expect(JSON.parse(removed.stdout)).toMatchObject([{ changed: true }]);
-    expect(links.filter(link => existsSync(link))).toEqual([]);
-    expect(existsSync(join(skills, 'composio-cli/.composio-release-tag'))).toBe(true);
-    expect(existsSync(join(skills, 'composio/.composio-skill-meta.json'))).toBe(true);
+    expect(existsSync(cliLink)).toBe(false);
+    expect(existsSync(routerLink)).toBe(true);
+    expect(existsSync(join(skills, 'composio-cli/.composio-skill-meta.json'))).toBe(true);
+    expect(existsSync(join(skills, 'composio/SKILL.md'))).toBe(true);
   }));
 
 test('requires confirmation and stops before registering hooks if the skill is unavailable', () =>
