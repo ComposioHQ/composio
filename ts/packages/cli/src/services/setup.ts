@@ -312,8 +312,9 @@ export const hostCommand = (
 ) =>
   Effect.gen(function* () {
     const os = yield* NodeOs;
-    const resolved =
-      os.platform === 'win32' ? yield* resolveWindowsExecutable(name) : Option.none();
+    const resolved = yield* os.platform === 'win32'
+      ? resolveWindowsExecutable(name)
+      : Effect.succeed(Option.none());
 
     return Option.match(resolved, {
       // Not found, or not Windows: spawning by name reports a missing executable as usual.

@@ -19,12 +19,13 @@ const CODEX_EVENT_NAMES: Readonly<Record<AgentHookEvent, string>> = {
   UserPromptSubmit: 'userPromptSubmit',
 };
 
-const TRUST_BY_CODEX_STATUS: Readonly<Record<string, CodexHookTrust>> = {
-  trusted: 'trusted',
-  managed: 'trusted',
-  untrusted: 'untrusted',
-  modified: 'modified',
-};
+/** Codex's trust status for a hook, by the state it means here. Any other status is unknown. */
+const TRUST_BY_CODEX_STATUS = new Map<string, CodexHookTrust>([
+  ['trusted', 'trusted'],
+  ['managed', 'trusted'],
+  ['untrusted', 'untrusted'],
+  ['modified', 'modified'],
+]);
 
 /** Both hooks together are in the first state either of them is in. */
 const TRUST_PRECEDENCE: ReadonlyArray<CodexHookTrust> = [
@@ -101,7 +102,9 @@ const composioHookTrust = (
         owns(hook.command)
     );
 
-    return hook === undefined ? 'unknown' : (TRUST_BY_CODEX_STATUS[hook.trustStatus] ?? 'unknown');
+    return hook === undefined
+      ? 'unknown'
+      : (TRUST_BY_CODEX_STATUS.get(hook.trustStatus) ?? 'unknown');
   });
 
   return TRUST_PRECEDENCE.find(state => states.includes(state)) ?? 'unknown';

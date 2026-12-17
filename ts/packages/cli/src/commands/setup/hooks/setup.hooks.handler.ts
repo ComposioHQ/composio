@@ -77,11 +77,17 @@ const configureHost = (host: HookHost, uninstall: boolean) =>
 
     yield* changed ? ui.log.success(message) : ui.log.info(message);
 
-    const readiness = uninstall
-      ? { legacy_plugin_active: yield* isLegacyPluginActive(host) }
-      : yield* reportHookReadiness(host);
+    if (uninstall) {
+      return {
+        target: host,
+        file,
+        changed,
+        registered,
+        legacy_plugin_active: yield* isLegacyPluginActive(host),
+      };
+    }
 
-    return { target: host, file, changed, registered, ...readiness };
+    return { target: host, file, changed, registered, ...(yield* reportHookReadiness(host)) };
   });
 
 export const runSetupHooks = ({
