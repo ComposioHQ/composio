@@ -243,13 +243,8 @@ verify_checksum() {
     checksum_name=$3
     checksum_expected=$(awk -v name="$checksum_name" '$2 == name || $2 == "*" name { print $1; exit }' "$checksum_manifest")
 
-    if [ -z "$checksum_expected" ]; then
-        if [ "$official_release_source" = 1 ]; then
-            error "checksums.txt has no entry for $checksum_name. Official releases always publish complete checksums, so this release cannot be verified. Refusing to install."
-        fi
-        warn "No checksum entry found for $checksum_name; continuing without verification"
-        return 0
-    fi
+    [ -n "$checksum_expected" ] ||
+        error "checksums.txt has no entry for $checksum_name, so this release cannot be verified. Refusing to install."
     printf '%s\n' "$checksum_expected" | grep -Eq '^[0-9a-fA-F]{64}$' ||
         error "Malformed checksum for $checksum_name"
 
@@ -258,8 +253,7 @@ verify_checksum() {
     elif command -v shasum >/dev/null 2>&1; then
         checksum_actual=$(shasum -a 256 "$checksum_archive" | awk '{ print $1 }')
     else
-        warn 'Checksum verification skipped: no SHA-256 utility (sha256sum or shasum) is available on this system'
-        return 0
+        error 'No SHA-256 utility (sha256sum or shasum) is available, so the download cannot be verified. Install one and retry.'
     fi
 
     [ "$checksum_expected" = "$checksum_actual" ] ||
@@ -664,10 +658,9 @@ main() {
     github_api_repo=$github_api_base/repos/$COMPOSIO_GITHUB_OWNER/$COMPOSIO_GITHUB_REPO
     archive_name=composio-$target.zip
 
-    # Official ComposioHQ releases always publish a complete checksums.txt, so
-    # a missing manifest or entry is a hard error there. Any overridden source
-    # (mirror, test host, custom API base) keeps the lenient warn-and-continue
-    # behavior, since its manifests are outside our control.
+    # Only the official source publishes the latest stable tag in the metadata
+    # branch. An overridden source (mirror, test host, custom API base) resolves
+    # it from its releases API.
     official_release_source=0
     if [ "$COMPOSIO_GITHUB_URL" = https://github.com ] &&
         [ "$COMPOSIO_GITHUB_OWNER" = ComposioHQ ] &&
@@ -714,13 +707,9 @@ main() {
     curl_download "$archive_url" "$tmpdir/$archive_name" 0 ||
         error "Failed to download from \"$archive_url\""
 
-    if curl_download "$checksums_url" "$tmpdir/checksums.txt" 1; then
-        verify_checksum "$tmpdir/$archive_name" "$tmpdir/checksums.txt" "$archive_name"
-    elif [ "$official_release_source" = 1 ]; then
-        error "Failed to download checksums.txt from \"$checksums_url\". Official releases always publish checksums, so this release cannot be verified. Refusing to install."
-    else
-        warn 'No checksums.txt in this release; continuing without verification'
-    fi
+    curl_download "$checksums_url" "$tmpdir/checksums.txt" 1 ||
+        error "Failed to download checksums.txt from \"$checksums_url\", so this release cannot be verified. Refusing to install."
+    verify_checksum "$tmpdir/$archive_name" "$tmpdir/checksums.txt" "$archive_name"
 
     info 'Extracting bundle...'
     unzip -oqd "$tmpdir" "$tmpdir/$archive_name" || error 'Failed to extract archive'

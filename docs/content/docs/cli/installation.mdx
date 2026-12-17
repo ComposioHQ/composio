@@ -76,6 +76,8 @@ curl -fsSL https://composio.dev/install | sh -s -- @composio/cli@0.3.1
 | `--agent` | Log in as a Composio agent after installation. | Off |
 | `--no-plugins` | Skip agent plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`. | Off |
 
+The installer checks every download against the release's `checksums.txt`, and stops if the file is missing, has no entry for your platform, or doesn't match. This also applies when a `COMPOSIO_GITHUB_*` variable points to another source. The check needs `sha256sum` or `shasum`.
+
 ## Shell setup overrides
 
 By default the installer infers your login shell from `$SHELL` and configures it. Set `COMPOSIO_INSTALL_SHELL` to force a specific shell instead:
