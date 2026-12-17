@@ -114,18 +114,16 @@ const downloadIfAvailable = (httpClient: HttpClient.HttpClient, url: string) =>
  * there, so the caller falls back to the release API.
  */
 const downloadOfficialSkill = ({
-  githubConfig,
   httpClient,
   tag,
 }: {
-  githubConfig: GitHubRepoConfig;
   httpClient: HttpClient.HttpClient;
   tag: string;
 }) =>
   Effect.gen(function* () {
     const [skill, checksums] = yield* Effect.all(
       [SKILL_ASSET_NAME, CHECKSUMS_ASSET_NAME].map(assetName =>
-        downloadIfAvailable(httpClient, releaseAssetDownloadUrl({ assetName, githubConfig, tag }))
+        downloadIfAvailable(httpClient, releaseAssetDownloadUrl({ assetName, tag }))
       ),
       { concurrency: 'unbounded' }
     );
@@ -300,7 +298,6 @@ export const resolveSkillReleaseTag = ({
       if (Option.isSome(advertisedTag)) {
         const url = releaseAssetDownloadUrl({
           assetName: SKILL_ASSET_NAME,
-          githubConfig,
           tag: advertisedTag.value,
         });
         const available = yield* httpClient.head(url).pipe(
@@ -742,9 +739,13 @@ const installSkillBundle = ({
             installedReleaseTag: yield* resolveRunningCliReleaseTag(process.execPath, APP_VERSION),
             releaseTag,
           });
-          const directDownload = isOfficialReleaseSource(githubConfig)
-            ? yield* downloadOfficialSkill({ githubConfig, httpClient, tag })
-            : Option.none<Uint8Array>();
+
+          let directDownload = Option.none<Uint8Array>();
+
+          if (isOfficialReleaseSource(githubConfig)) {
+            directDownload = yield* downloadOfficialSkill({ httpClient, tag });
+          }
+
           const zipData = yield* Option.match(directDownload, {
             onSome: Effect.succeed,
             onNone: () => downloadSkillFromReleaseApi({ githubConfig, httpClient, tag }),

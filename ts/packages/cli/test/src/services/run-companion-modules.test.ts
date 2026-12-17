@@ -90,7 +90,7 @@ const stubRepairFetch = () => {
   );
 
   stubGlobal('fetch', fetchMock);
-  stubEnv('GITHUB_TAG', TEST_RELEASE_TAG);
+  stubEnv('COMPOSIO_GITHUB_TAG', TEST_RELEASE_TAG);
   return fetchMock;
 };
 
@@ -530,91 +530,39 @@ describe('run-companion-modules', () => {
       }
     );
 
-    it.effect(
-      '[Given] unprefixed GITHUB_* env under the CLI-wide prefixed provider [Then] repair honors the unprefixed contract',
-      () => {
-        const installDirectory = fs.mkdtempSync(
-          path.join(os.tmpdir(), 'composio-run-repair-test-')
+    it.effect('[Given] COMPOSIO_GITHUB_* [Then] repair fetches that tag from that API', () => {
+      const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-repair-test-'));
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ tag_name: 123, assets: 'invalid' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+      stubGlobal('fetch', fetchMock);
+      stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
+      stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://proxy.test');
+
+      return Effect.gen(function* () {
+        yield* repairMissingInstalledRunCompanionModules({
+          callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+          execPath: path.join(installDirectory, 'composio'),
+          appVersion: '0.0.0-test',
+        }).pipe(Effect.flip);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [[requestUrl]] = fetchMock.mock.calls;
+
+        expect(String(requestUrl)).toBe(
+          'https://proxy.test/repos/ComposioHQ/composio/releases/tags/%40composio%2Fcli%408.8.8-test'
         );
-        const fetchMock = vi.fn().mockResolvedValue(
-          new Response(JSON.stringify({ tag_name: 123, assets: 'invalid' }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          })
-        );
-
-        stubGlobal('fetch', fetchMock);
-        stubEnv('GITHUB_TAG', '@composio/cli@9.9.9-test');
-        stubEnv('GITHUB_API_BASE_URL', 'https://github-proxy.test');
-        stubEnv('GITHUB_OWNER', 'fork-owner');
-        stubEnv('GITHUB_REPO', 'fork-repo');
-
-        return Effect.gen(function* () {
-          yield* repairMissingInstalledRunCompanionModules({
-            callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
-            execPath: path.join(installDirectory, 'composio'),
-            appVersion: '0.0.0-test',
-          }).pipe(Effect.flip);
-
-          expect(fetchMock).toHaveBeenCalledTimes(1);
-          const [[requestUrl]] = fetchMock.mock.calls;
-
-          expect(String(requestUrl)).toBe(
-            'https://github-proxy.test/repos/fork-owner/fork-repo/releases/tags/%40composio%2Fcli%409.9.9-test'
-          );
-        }).pipe(
-          // Simulate the cli-main runtime, whose provider rewrites config keys
-          // to their COMPOSIO_-prefixed spelling.
-          Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv()),
-          Effect.ensuring(
-            Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
-          )
-        );
-      }
-    );
-
-    it.effect(
-      '[Given] only COMPOSIO_-prefixed GITHUB_* env [Then] repair falls back to the prefixed spelling',
-      () => {
-        const installDirectory = fs.mkdtempSync(
-          path.join(os.tmpdir(), 'composio-run-repair-test-')
-        );
-        const fetchMock = vi.fn().mockResolvedValue(
-          new Response(JSON.stringify({ tag_name: 123, assets: 'invalid' }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          })
-        );
-
-        stubGlobal('fetch', fetchMock);
-        stubEnv('GITHUB_TAG', undefined);
-        stubEnv('GITHUB_API_BASE_URL', undefined);
-        stubEnv('GITHUB_OWNER', undefined);
-        stubEnv('GITHUB_REPO', undefined);
-        stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
-        stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://prefixed-proxy.test');
-
-        return Effect.gen(function* () {
-          yield* repairMissingInstalledRunCompanionModules({
-            callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
-            execPath: path.join(installDirectory, 'composio'),
-            appVersion: '0.0.0-test',
-          }).pipe(Effect.flip);
-
-          expect(fetchMock).toHaveBeenCalledTimes(1);
-          const [[requestUrl]] = fetchMock.mock.calls;
-
-          expect(String(requestUrl)).toBe(
-            'https://prefixed-proxy.test/repos/ComposioHQ/composio/releases/tags/%40composio%2Fcli%408.8.8-test'
-          );
-        }).pipe(
-          Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv()),
-          Effect.ensuring(
-            Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
-          )
-        );
-      }
-    );
+      }).pipe(
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv()),
+        Effect.ensuring(
+          Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
+        )
+      );
+    });
   });
 });
 
