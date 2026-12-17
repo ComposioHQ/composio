@@ -1988,6 +1988,42 @@ class TestChunkedEventResilience:
 
         mock_handle.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("seconds_after_handler", "expected"), [(29.0, ["A", "B"]), (30.0, ["A"])]
+    )
+    def test_handler_time_does_not_count_towards_the_ttl(
+        self, subscription, seconds_after_handler, expected
+    ):
+        """Pysher reads nothing during a handler, so a waiting event cannot age."""
+        received = []
+        first, second = (
+            json.dumps(
+                {
+                    "id": event_id,
+                    "type": "composio.connected_account.expired",
+                    "metadata": {},
+                    "data": {},
+                }
+            )
+            for event_id in ("A", "B")
+        )
+
+        with patch.object(triggers_module.time, "monotonic") as clock:
+            clock.return_value = 0.0
+
+            @subscription.handle()
+            def slow_handler(event):
+                received.append(event["id"])
+                clock.return_value += 120.0
+
+            self._receive(subscription, 0, second[:20], id="b")
+            clock.return_value += 30.0
+            self._receive(subscription, 0, first, final=True, id="a")
+            clock.return_value += seconds_after_handler
+            self._receive(subscription, 1, second[20:], final=True, id="b")
+
+        assert received == expected
+
     def test_incomplete_events_are_capped_by_least_recent_use(self, subscription):
         """Lost chunks cannot grow a long-running listener without bound."""
         with patch.object(subscription, "_handle_event") as mock_handle:

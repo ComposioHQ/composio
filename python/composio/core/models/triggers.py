@@ -894,6 +894,7 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
             f"Received trigger event with trigger ID: {data['metadata']['id']} "
             f"and trigger name: {data['metadata']['trigger_slug']}"
         )
+        started_at = time.monotonic()
         awaitables: t.List = []
         with ThreadPoolExecutor() as executor:
             for callback, filters in self._callbacks:
@@ -906,6 +907,12 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
                     )
                 )
         _ = [future.result() for future in awaitables]
+
+        # This ran on the thread that reads frames, so chunks that arrived in the
+        # meantime are still unread. Do not count that time towards their TTL.
+        blocked_for = time.monotonic() - started_at
+        for pending in self._chunks.values():
+            pending.started_at += blocked_for
 
     def _fail_subscription(self, error: Exception) -> None:
         """Record an establish-time subscription failure and notify the callback.
