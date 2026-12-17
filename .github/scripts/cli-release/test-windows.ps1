@@ -15,8 +15,8 @@ $testRoot = Join-Path ([IO.Path]::GetTempPath()) "composio windows $([Guid]::New
 $envNames = @(
     'BUN_BE_BUN', 'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
     'COMPOSIO_INSTALL_SHELL', 'COMPOSIO_INSTALL_VERSION', 'COMPOSIO_USER_API_KEY', 'COMPOSIO_WINDOWS_SMOKE_ARCHIVE',
-    'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_CERT', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_KEY',
-    'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_PROXY', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
+    'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_CERT', 'COMPOSIO_WINDOWS_SMOKE_GITHUB', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_KEY',
+    'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
     'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'USERPROFILE'
 )
 $savedEnv = @{}
@@ -68,7 +68,7 @@ try {
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
     #   /missing  lists no archive for this architecture
-    # The CLI reads releases from GitHub's own addresses, which the proxy leads to `github`.
+    # The CLI reads releases from GitHub's own addresses, which the proxy leads to `startGitHub`.
     $source = Join-Path $testRoot 'source'
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $source
     $serverFile = Join-Path $testRoot 'release-server.mjs'
@@ -79,8 +79,6 @@ const archiveName = process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME;
 const otherArchiveName = archiveName === 'composio-windows-x64.zip' ? 'composio-windows-aarch64.zip' : 'composio-windows-x64.zip';
 const hash = new Bun.CryptoHasher('sha256').update(await archive.arrayBuffer()).digest('hex');
 const tag = process.env.COMPOSIO_WINDOWS_SMOKE_TAG;
-const skill = Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_SKILL);
-const skillHash = new Bun.CryptoHasher('sha256').update(await skill.arrayBuffer()).digest('hex');
 const text = body => new Response(body, {headers: {'content-type': 'text/plain; charset=utf-8'}});
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
@@ -104,37 +102,20 @@ const server = Bun.serve({
     return new Response('not found', {status: 404});
   }
 });
-const releasePath = `/ComposioHQ/composio/releases/download/${encodeURIComponent(tag)}`;
-const assets = {
-  [archiveName]: archive,
-  'composio-skill.zip': skill,
-  'checksums.txt': `${hash}  ${archiveName}\n${skillHash}  composio-skill.zip\n`
-};
-const github = Bun.serve({
-  hostname: '127.0.0.1', port: 0,
-  tls: {cert: Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_CERT), key: Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_KEY)},
-  fetch(request) {
-    const {pathname} = new URL(request.url);
-    const name = Object.keys(assets).find(name => pathname === `${releasePath}/${name}`);
-    if (name) return new Response(assets[name]);
-    if (pathname === `/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tag)}`) {
-      return Response.json({
-        tag_name: tag, draft: false, prerelease: tag.includes('-beta.'),
-        assets: Object.keys(assets).map(name => ({name, browser_download_url: `https://github.com${releasePath}/${name}`}))
-      });
-    }
-    return new Response('not found', {status: 404});
-  }
+const {startGitHub} = await import(Bun.pathToFileURL(process.env.COMPOSIO_WINDOWS_SMOKE_GITHUB).href);
+const github = await startGitHub({
+  tag,
+  assets: new Map([[archiveName, await archive.bytes()], ['composio-skill.zip', await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_SKILL).bytes()]]),
+  cert: await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_CERT).text(),
+  key: await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_KEY).text()
 });
-const {startGitHubProxy} = await import(Bun.pathToFileURL(process.env.COMPOSIO_WINDOWS_SMOKE_PROXY).href);
-const proxy = await startGitHubProxy(github.port);
-await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({installer: server.url.origin, proxy: proxy.url}));
+await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({installer: server.url.origin, proxy: github.proxyUrl}));
 '@ | Set-Content -LiteralPath $serverFile
     $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE = $ArchivePath
     $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME = $archiveName
     $env:COMPOSIO_WINDOWS_SMOKE_INSTALLER = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../install.ps1").Path
     $env:COMPOSIO_WINDOWS_SMOKE_PORTS = $portsFile
-    $env:COMPOSIO_WINDOWS_SMOKE_PROXY = Join-Path $PSScriptRoot 'github-proxy.ts'
+    $env:COMPOSIO_WINDOWS_SMOKE_GITHUB = Join-Path $PSScriptRoot 'github-stand-in.ts'
     $env:COMPOSIO_WINDOWS_SMOKE_CERT = Join-Path $testRoot 'github-cert.pem'
     $env:COMPOSIO_WINDOWS_SMOKE_KEY = Join-Path $testRoot 'github-key.pem'
     New-GitHubCertificate -CertPath $env:COMPOSIO_WINDOWS_SMOKE_CERT -KeyPath $env:COMPOSIO_WINDOWS_SMOKE_KEY

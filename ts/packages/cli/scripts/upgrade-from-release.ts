@@ -17,27 +17,18 @@
  * clients validate an upgrade archive before they replace themselves.
  */
 
-import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
-import { Config, Console, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect';
+import { Config, Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect';
 import { CliError, Command, Flag } from 'effect/cli';
 import { Digest } from 'effect/crypto';
-import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { HttpClient } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
-import { GITHUB_REPO } from '../src/constants';
-import {
-  releaseAssetDownloadUrl,
-  releasesApiUrl,
-  type GitHubRelease,
-} from '../src/effects/resolve-cli-release';
+import type { GitHubRelease } from '../src/effects/resolve-cli-release';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
 import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
 import { runCommand } from '../../../../scripts/lib/runtime';
-import {
-  GITHUB_HOSTS,
-  startGitHubProxy,
-} from '../../../../.github/scripts/cli-release/github-proxy';
+import { GITHUB_HOSTS, startGitHub } from '../../../../.github/scripts/cli-release/github-stand-in';
 
 class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
   'scripts/UpgradeCheckError',
@@ -105,70 +96,6 @@ const download = (url: string) =>
     return new Uint8Array(yield* response.arrayBuffer);
   }).pipe(Effect.mapError(cause => new UpgradeCheckError({ message: `${url}: ${cause.message}` })));
 
-/**
- * A stand-in for the GitHub release API that serves only the candidate release,
- * at the address of the `HttpServer` it runs on.
- */
-const serveCandidate = (options: {
-  readonly tag: string;
-  readonly archives: ReadonlyMap<string, Uint8Array>;
-  readonly checksums: string;
-}) =>
-  Effect.gen(function* () {
-    const { tag, archives, checksums } = options;
-    const releasesPath = new URL(releasesApiUrl({ apiBaseUrl: GITHUB_REPO.API_BASE_URL })).pathname;
-    const assets = new Map<string, Uint8Array>([
-      ...archives,
-      ['checksums.txt', new TextEncoder().encode(checksums)],
-    ]);
-    const assetNames = new Map(
-      Array.from(assets.keys(), name => [
-        new URL(releaseAssetDownloadUrl({ assetName: name, tag })).pathname,
-        name,
-      ])
-    );
-    const downloads = new Set<string>();
-    const release = {
-      tag_name: tag,
-      name: tag,
-      prerelease: tag.includes('-'),
-      draft: false,
-      assets: Array.from(assets, ([name, bytes]) => ({
-        name,
-        browser_download_url: releaseAssetDownloadUrl({ assetName: name, tag }),
-        size: bytes.byteLength,
-      })),
-    };
-    const notFound = HttpServerResponse.text('Not Found', { status: 404 });
-
-    yield* HttpServer.serveEffect()(
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const { pathname } = new URL(request.url, GITHUB_REPO.API_BASE_URL);
-
-        if (pathname === releasesPath) return HttpServerResponse.jsonUnsafe([release]);
-
-        if (pathname.startsWith(`${releasesPath}/tags/`)) {
-          const requested = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
-
-          return requested === tag ? HttpServerResponse.jsonUnsafe(release) : notFound;
-        }
-
-        const assetName = assetNames.get(pathname);
-        const asset = assetName === undefined ? undefined : assets.get(assetName);
-
-        if (assetName !== undefined && asset !== undefined) {
-          downloads.add(assetName);
-          return HttpServerResponse.uint8Array(asset);
-        }
-
-        yield* Console.error(`stand-in GitHub: no route for ${request.method} ${pathname}`);
-        return notFound;
-      })
-    );
-    return downloads;
-  });
-
 /** A throwaway key and certificate for a local server that answers as GitHub's hosts. */
 const createCertificate = (directory: string) =>
   Effect.gen(function* () {
@@ -191,25 +118,18 @@ const createCertificate = (directory: string) =>
   });
 
 /** Serves the candidate as GitHub and returns the environment that sends a binary there. */
-const standInForGitHub = (options: Parameters<typeof serveCandidate>[0] & { workDir: string }) =>
+const serveCandidate = (tag: string, archives: ReadonlyMap<string, Uint8Array>, workDir: string) =>
   Effect.gen(function* () {
-    const { certPath, cert, key } = yield* createCertificate(options.workDir);
-    const https = yield* Layer.build(
-      BunHttpServer.layer({ hostname: '127.0.0.1', port: 0, tls: { cert, key } })
+    const { certPath, cert, key } = yield* createCertificate(workDir);
+    const github = yield* Effect.acquireRelease(
+      Effect.promise(() => startGitHub({ tag, assets: archives, cert, key })),
+      ({ close }) => Effect.promise(close)
     );
 
-    return yield* Effect.gen(function* () {
-      const server = yield* HttpServer.HttpServer;
-      const downloads = yield* serveCandidate(options);
-      const proxy = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          startGitHubProxy(Number(new URL(HttpServer.formatAddress(server.address)).port))
-        ),
-        ({ close }) => Effect.sync(close)
-      );
-
-      return { downloads, env: { HTTPS_PROXY: proxy.url, NODE_EXTRA_CA_CERTS: certPath } };
-    }).pipe(Effect.provide(https));
+    return {
+      downloads: github.downloads,
+      env: { HTTPS_PROXY: github.proxyUrl, NODE_EXTRA_CA_CERTS: certPath },
+    };
   });
 
 /** Downloads `release`'s `artifact` archive, verifies it against its `checksums.txt`, and unpacks it into `installDir`. */
@@ -268,16 +188,8 @@ const upgradeFromRelease = (options: {
       archives.set(tarName, yield* fs.readFile(path.resolve(tarXz)));
     }
 
-    const checksums = yield* Effect.forEach(Array.from(archives), ([name, bytes]) =>
-      Effect.map(sha256(bytes), hash => `${hash}  ${name}\n`)
-    );
     const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
-    const github = yield* standInForGitHub({
-      tag: options.to,
-      archives,
-      checksums: checksums.join(''),
-      workDir,
-    });
+    const github = yield* serveCandidate(options.to, archives, workDir);
     const { downloads } = github;
     const installDir = path.join(workDir, 'install');
     const homeDir = path.join(workDir, 'home');
