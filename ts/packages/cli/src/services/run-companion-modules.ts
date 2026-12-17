@@ -8,8 +8,8 @@ import { Data, Effect, Option, PlatformError, Schema } from 'effect';
 import semver from 'semver';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { APP_VERSION, IS_RELEASE_BUILD } from 'src/constants';
-import { GitHubRelease } from 'src/effects/resolve-cli-release';
-import { GITHUB_REPAIR_CONFIG } from 'src/config';
+import { GitHubRelease, releasesApiUrl } from 'src/effects/resolve-cli-release';
+import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
 import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
@@ -530,7 +530,7 @@ const toRepairError = (error: unknown) =>
     cause: error,
   });
 
-// GITHUB_TAG pins the release used for self-repair (set by the binary build workflow).
+// COMPOSIO_GITHUB_TAG pins the release used for self-repair.
 const resolveRepairReleaseTag = ({
   pinnedTag,
   execPath,
@@ -586,7 +586,7 @@ export const repairMissingInstalledRunCompanionModules = ({
       return { repaired: false as const };
     }
 
-    const githubConfig = yield* Effect.orDie(GITHUB_REPAIR_CONFIG);
+    const githubConfig = yield* Effect.orDie(GITHUB_CONFIG);
     const releaseTag = yield* resolveRepairReleaseTag({
       pinnedTag: githubConfig.tag,
       execPath,
@@ -596,7 +596,7 @@ export const repairMissingInstalledRunCompanionModules = ({
     const release = yield* Effect.tryPromise({
       try: () =>
         fetchGitHubJson(GitHubRelease, {
-          url: `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodedTag}`,
+          url: `${releasesApiUrl(githubConfig)}/tags/${encodedTag}`,
           accessToken: githubConfig.accessToken,
           fetchErrorMessage: `Failed to fetch release metadata for ${releaseTag} while repairing run companion modules`,
         }),
@@ -605,7 +605,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           message: [
             `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
             error instanceof Error ? error.message : String(error),
-            `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+            `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
           ].join('\n'),
           cause: error,
         }),
@@ -722,7 +722,7 @@ export const repairMissingInstalledRunCompanionModules = ({
                   message: [
                     `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
                     error.message,
-                    `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+                    `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
                   ].join('\n'),
                   cause: error.cause,
                 })

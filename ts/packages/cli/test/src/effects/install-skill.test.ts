@@ -52,8 +52,6 @@ const makeInstallEffect = (
           ConfigProvider.fromEnv({
             env: {
               COMPOSIO_GITHUB_API_BASE_URL: apiBaseUrl,
-              COMPOSIO_GITHUB_OWNER: 'test-owner',
-              COMPOSIO_GITHUB_REPO: 'test-repo',
             },
           })
         )
@@ -390,11 +388,7 @@ describe('install-skill', () => {
           ])
         );
       });
-      const tag = yield* makeResolveEffect([
-        ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-      ]);
+      const tag = yield* makeResolveEffect([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
 
       expect(tag).toBe('@composio/cli@0.2.33');
     })
@@ -407,14 +401,7 @@ describe('install-skill', () => {
         res.end(JSON.stringify({ tag_name: '@composio/cli@0.3.0' }));
       });
       const error = yield* Effect.flip(
-        makeResolveEffect(
-          [
-            ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-            ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-            ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-          ],
-          { channel: 'stable' }
-        )
+        makeResolveEffect([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], { channel: 'stable' })
       );
 
       expect(error).toBeInstanceOf(CliReleaseResolutionError);
@@ -521,14 +508,9 @@ describe('install-skill', () => {
           ])
         );
       });
-      const tag = yield* makeResolveEffect(
-        [
-          ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-          ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-          ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-        ],
-        { channel: 'stable' }
-      );
+      const tag = yield* makeResolveEffect([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
+        channel: 'stable',
+      });
 
       expect(tag).toBe('@composio/cli@0.2.19');
     })
@@ -577,14 +559,9 @@ describe('install-skill', () => {
           ])
         );
       });
-      const tag = yield* makeResolveEffect(
-        [
-          ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-          ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-          ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-        ],
-        { channel: 'beta' }
-      );
+      const tag = yield* makeResolveEffect([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
+        channel: 'beta',
+      });
 
       expect(tag).toBe('@composio/cli@0.2.20-beta.3');
     })

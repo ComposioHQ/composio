@@ -23,13 +23,9 @@ import { Digest } from 'effect/crypto';
 import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
-import type { GitHubRelease } from '../src/effects/resolve-cli-release';
+import { releasesApiUrl, type GitHubRelease } from '../src/effects/resolve-cli-release';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
-import {
-  fetchReleaseByTag,
-  findLatestStableCliRelease,
-  ReleaseSourceConfig,
-} from './_github-releases';
+import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
 import { runCommand } from '../../../../scripts/lib/runtime';
 
@@ -59,7 +55,11 @@ const sha256 = (bytes: Uint8Array) =>
   });
 
 /** Runs a command to completion and collects what it printed. */
-const exec = (command: string, args: ReadonlyArray<string>, env?: Record<string, string>) =>
+const exec = (
+  command: string,
+  args: ReadonlyArray<string>,
+  env?: Readonly<Record<string, string | undefined>>
+) =>
   Effect.scoped(
     Effect.gen(function* () {
       const child = yield* ChildProcess.make(
@@ -203,7 +203,6 @@ const upgradeFromRelease = (options: {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const source = yield* ReleaseSourceConfig;
     const archivePath = path.resolve(options.archive);
     const artifact = path.basename(archivePath, '.zip');
     const toVersion = options.to.slice(CLI_RELEASE_TAG_PREFIX.length);
@@ -220,7 +219,7 @@ const upgradeFromRelease = (options: {
       Effect.map(sha256(bytes), hash => `${hash}  ${name}\n`)
     );
     const { base: apiBaseUrl, downloads } = yield* serveCandidate({
-      releasesPath: `/repos/${source.owner}/${source.repo}/releases`,
+      releasesPath: releasesApiUrl({ apiBaseUrl: '' }),
       tag: options.to,
       archives,
       checksums: checksums.join(''),
@@ -236,15 +235,12 @@ const upgradeFromRelease = (options: {
       TMPDIR: optionalString('TMPDIR'),
     });
     const env = {
-      PATH: passThrough.PATH ?? '',
-      ...(passThrough.TMPDIR === undefined ? {} : { TMPDIR: passThrough.TMPDIR }),
+      ...passThrough,
       HOME: homeDir,
       USERPROFILE: homeDir,
       COMPOSIO_CACHE_DIR: path.join(homeDir, '.composio'),
       COMPOSIO_DISABLE_TELEMETRY: 'true',
       COMPOSIO_GITHUB_API_BASE_URL: apiBaseUrl,
-      COMPOSIO_GITHUB_OWNER: source.owner,
-      COMPOSIO_GITHUB_REPO: source.repo,
     };
     const fromRelease = yield* Option.match(options.from, {
       onNone: () =>

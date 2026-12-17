@@ -899,11 +899,7 @@ describe('stable release metadata', () => {
     (JSON.parse(readFileSync(config.stateFile, 'utf-8')) as UpdateCheckState).latestVersion;
 
   it('points the official source at the metadata branch and release download path', () => {
-    const official = stableReleaseMetadataFor({
-      apiBaseUrl: 'https://api.github.com',
-      owner: 'ComposioHQ',
-      repo: 'composio',
-    });
+    const official = stableReleaseMetadataFor({ apiBaseUrl: 'https://api.github.com' });
 
     expect(official?.latestTagUrl).toBe(
       'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
@@ -913,14 +909,10 @@ describe('stable release metadata', () => {
     );
   });
 
-  test.each([
-    [
-      'a mirror API',
-      { apiBaseUrl: 'https://github.example/api/v3', owner: 'ComposioHQ', repo: 'composio' },
-    ],
-    ['a fork', { apiBaseUrl: 'https://api.github.com', owner: 'someone', repo: 'composio' }],
-  ] as const)('leaves %s on the releases API', (_label, github) => {
-    expect(stableReleaseMetadataFor(github)).toBeUndefined();
+  it('leaves a custom API on the releases API', () => {
+    expect(
+      stableReleaseMetadataFor({ apiBaseUrl: 'https://github.example/api/v3' })
+    ).toBeUndefined();
   });
 
   it.effect('reads the latest stable version from the metadata without the releases API', () =>

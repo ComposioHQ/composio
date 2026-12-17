@@ -92,7 +92,7 @@ const fetchOfficialReleaseFromDownloadPath = (
   platformArch: PlatformArch
 ): Effect.Effect<Option.Option<GitHubRelease>> =>
   isOfficialReleaseSource(githubConfig)
-    ? fetchReleaseFromDownloadPath({ githubConfig, httpClient, tag }).pipe(
+    ? fetchReleaseFromDownloadPath({ httpClient, tag }).pipe(
         Effect.map(Option.filter(release => hasPlatformBinaryAsset(release, platformArch)))
       )
     : Effect.succeedNone;

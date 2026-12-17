@@ -68,10 +68,7 @@ export const HOST_CONFIG = {
 
   // The agent asking for a tool permission: an explicit name beats the prefix signals
   CALLER_AGENT_SIGNALS: Config.all({
-    explicit: Config.all({
-      callerAgent: optionalString('COMPOSIO_CALLER_AGENT'),
-      legacyAgent: optionalString('COMPOSIO_AGENT'),
-    }).pipe(Config.map(({ callerAgent, legacyAgent }) => callerAgent ?? legacyAgent)),
+    explicit: optionalString('COMPOSIO_CALLER_AGENT'),
     prefixes: agentPrefixSignals,
   }).pipe(Config.map(({ explicit, prefixes }) => ({ explicit, ...prefixes }))),
 };
