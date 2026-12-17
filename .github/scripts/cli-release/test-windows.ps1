@@ -224,7 +224,9 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_INSTALL_DIR = $installDir
 
     # From here the CLI itself downloads releases, through the proxy.
-    Remove-Item Env:COMPOSIO_GITHUB_API_BASE_URL
+    # Nothing listens on this override: a release build has to ignore it.
+    $unusedApi = 'http://127.0.0.1:1'
+    $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
 
     # `composio upgrade` resolves the Windows asset, verifies it, and replaces the executable
     # that is currently running, keeping the previous one as composio.exe.old.
@@ -266,7 +268,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
             Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A blocked upgrade modified the executable.'
         }
     } finally {
-        Remove-Item Env:COMPOSIO_GITHUB_API_BASE_URL -ErrorAction SilentlyContinue
+        $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
         $lockedBackup.Dispose()
         [IO.File]::WriteAllText($companionPath, $originalCompanion)
         [IO.File]::WriteAllText($tagPath, $originalTag)

@@ -24,6 +24,7 @@ import { HttpClient } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
 import type { GitHubRelease } from '../src/effects/resolve-cli-release';
+import { DEFAULT_SKILL_MANIFEST_URL } from '../src/services/skill-manifest';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
 import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
@@ -128,6 +129,7 @@ const serveCandidate = (tag: string, archives: ReadonlyMap<string, Uint8Array>, 
 
     return {
       downloads: github.downloads,
+      requests: github.requests,
       env: { HTTPS_PROXY: github.proxyUrl, NODE_EXTRA_CA_CERTS: certPath },
     };
   });
@@ -190,7 +192,7 @@ const upgradeFromRelease = (options: {
 
     const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
     const github = yield* serveCandidate(options.to, archives, workDir);
-    const { downloads } = github;
+    const { downloads, requests } = github;
     const installDir = path.join(workDir, 'install');
     const homeDir = path.join(workDir, 'home');
 
@@ -233,33 +235,53 @@ const upgradeFromRelease = (options: {
 
     if (upgrade.exitCode !== 0) return yield* fail(`composio upgrade exited ${upgrade.exitCode}`);
 
-    if (tarXz) {
-      // Reinstall with the candidate itself to prove it selects and extracts
-      // the pilot asset. The prior release may only understand ZIP.
-      downloads.clear();
-      const reinstall = yield* exec(binary, ['upgrade', toVersion], env);
+    // The candidate is a release build, so none of these may reach it.
+    const manifestOverride = new URL('https://github.com/skill-manifest-override.json');
+    const candidateEnv = {
+      ...env,
+      COMPOSIO_SKILL_MANIFEST_URL: manifestOverride.href,
+      COMPOSIO_GITHUB_API_BASE_URL: 'http://127.0.0.1:1',
+      DEBUG_OVERRIDE_UPGRADE_TARGET: path.join(workDir, 'missing'),
+      DEBUG_OVERRIDE_VERSION: '0.0.0',
+    };
 
-      if (reinstall.exitCode !== 0 || !downloads.has(tarName) || downloads.has(zipName)) {
-        return yield* fail(
-          `Expected the candidate to upgrade from ${tarName}: ${reinstall.stderr}`
-        );
-      }
+    // Reinstall with the candidate itself to prove it selects and extracts the
+    // right asset. The prior release may only understand ZIP.
+    downloads.clear();
+    const reinstall = yield* exec(binary, ['upgrade', toVersion], candidateEnv);
+    const expectedArchive = tarXz ? tarName : zipName;
+    const usedZipInstead = tarXz !== undefined && downloads.has(zipName);
 
-      yield* Console.error(`Candidate upgraded from ${tarName}.`);
+    if (reinstall.exitCode !== 0 || !downloads.has(expectedArchive) || usedZipInstead) {
+      return yield* fail(
+        `Expected the candidate to upgrade from ${expectedArchive}: ${reinstall.stderr}`
+      );
     }
 
-    const version = (yield* exec(binary, ['--version'], env)).stdout.trim();
+    yield* Console.error(`Candidate upgraded from ${expectedArchive}.`);
+
+    const version = (yield* exec(binary, ['--version'], candidateEnv)).stdout.trim();
 
     if (version !== toVersion) {
       return yield* fail(`upgraded binary reports ${version}, expected ${toVersion}`);
     }
 
-    const run = yield* exec(binary, ['run', '40 + 2'], env);
+    const run = yield* exec(binary, ['run', '40 + 2'], candidateEnv);
 
     if (run.exitCode !== 0 || !run.stdout.includes('42')) {
       return yield* fail(
         `composio run failed after the upgrade (exit ${run.exitCode}): ${run.stderr}`
       );
+    }
+
+    // The stand-in has no skill to install, so only the manifest's address matters here.
+    yield* exec(binary, ['setup', 'skill', 'claude'], candidateEnv);
+
+    if (
+      !requests.has(new URL(DEFAULT_SKILL_MANIFEST_URL).pathname) ||
+      requests.has(manifestOverride.pathname)
+    ) {
+      return yield* fail('the candidate did not read the official skill manifest');
     }
 
     yield* Console.error(

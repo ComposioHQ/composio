@@ -62,7 +62,7 @@ const startProxy = (httpsPort: number) => {
 
 /**
  * Serves the release `tag` with `assets` and a matching `checksums.txt` at GitHub's addresses.
- * `downloads` collects the names of the assets that were requested.
+ * `downloads` collects the names of the assets that were requested, and `requests` every path.
  */
 export const startGitHub = async (options: {
   readonly tag: string;
@@ -93,12 +93,15 @@ export const startGitHub = async (options: {
     })),
   };
   const downloads = new Set<string>();
+  const requests = new Set<string>();
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     tls: { cert, key },
     fetch(request) {
       const { pathname } = new URL(request.url);
+
+      requests.add(pathname);
 
       if (pathname === releasesPath) return Response.json([release]);
 
@@ -123,6 +126,7 @@ export const startGitHub = async (options: {
   return {
     proxyUrl: proxy.url,
     downloads,
+    requests,
     close: () => {
       proxy.close();
       return server.stop(true);
