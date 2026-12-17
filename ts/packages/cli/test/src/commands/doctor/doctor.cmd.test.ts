@@ -319,6 +319,7 @@ test.each([
     try {
       await temporaryDirectoryTask(async home => {
         installSkill(home, []);
+
         if (userData !== undefined) writeFile(join(home, '.composio/user_data.json'), userData);
 
         // The server answers from this process, so the CLI must not block it.

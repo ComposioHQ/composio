@@ -344,64 +344,59 @@ const codexTrustCheck = (registration: Registration) =>
     }
   });
 
-/** Whether the CLI hooks are in the host's configuration, as far as the doctor could read it. */
-type CliHooks =
-  { readonly _tag: 'Registered' | 'Missing' } | { readonly _tag: 'Unread'; readonly file: string };
-
-/** Who serves the hooks. The enabled plugin and the CLI hooks are both valid owners. */
-const ownerCheck = (host: HookHost, cliHooks: CliHooks) =>
-  Effect.map(isLegacyPluginActive(host), pluginServes => {
-    const id = `hooks.${host}.owner`;
-
-    if (pluginServes) {
-      return check(
-        id,
-        'ok',
-        `Hooks served by the ${COMPOSIO_AGENT_PLUGIN_ID} plugin. The CLI hooks stand by while it is enabled.`
-      );
-    }
-
-    switch (cliHooks._tag) {
-      case 'Registered':
-        return check(id, 'ok', 'Hooks served by the Composio CLI.');
-      case 'Missing':
-        return check(id, 'skip', 'No Composio hooks are registered.');
-      case 'Unread':
-        return check(id, 'skip', `Could not read ${cliHooks.file}.`);
-    }
-  });
+/**
+ * Who serves the hooks. The enabled plugin and the CLI hooks are both valid owners, and
+ * `withoutPlugin` is the answer when the plugin is not enabled.
+ */
+const ownerCheck = (
+  host: HookHost,
+  withoutPlugin: { readonly status: DoctorStatus; readonly detail: string }
+) =>
+  Effect.map(isLegacyPluginActive(host), pluginServes =>
+    pluginServes
+      ? check(
+          `hooks.${host}.owner`,
+          'ok',
+          `Hooks served by the ${COMPOSIO_AGENT_PLUGIN_ID} plugin. The CLI hooks stand by while it is enabled.`
+        )
+      : check(`hooks.${host}.owner`, withoutPlugin.status, withoutPlugin.detail)
+  );
 
 /** Every hook check for `host`, in report order. */
 export const hookChecks = (host: HookHost) =>
   inspectHookRegistration(host).pipe(
     Effect.matchEffect({
       onFailure: error =>
-        Effect.map(ownerCheck(host, { _tag: 'Unread', file: error.file }), owner => {
-          const unread = (name: string) =>
-            check(`hooks.${host}.${name}`, 'skip', `Could not read ${error.file}.`);
+        Effect.map(
+          ownerCheck(host, { status: 'skip', detail: `Could not read ${error.file}.` }),
+          owner => {
+            const unread = (name: string) =>
+              check(`hooks.${host}.${name}`, 'skip', `Could not read ${error.file}.`);
 
-          return [
-            check(
-              `hooks.${host}.registered`,
-              'fail',
-              `${error.file}: ${error.reason}.`,
-              `Repair ${error.file}, then run \`${setupHooks(host)}\``
-            ),
-            unread('binary'),
-            ...(host === 'codex' ? [unread('trust')] : []),
-            owner,
-          ];
-        }),
+            return [
+              check(
+                `hooks.${host}.registered`,
+                'fail',
+                `${error.file}: ${error.reason}.`,
+                `Repair ${error.file}, then run \`${setupHooks(host)}\``
+              ),
+              unread('binary'),
+              ...(host === 'codex' ? [unread('trust')] : []),
+              owner,
+            ];
+          }
+        ),
       onSuccess: registration =>
         Effect.all([
           Effect.succeed(registeredCheck(host, registration)),
           binaryCheck(host, registration),
           ...(host === 'codex' ? [codexTrustCheck(registration)] : []),
-          ownerCheck(host, {
-            _tag: registration.events.some(({ executables }) => executables.length > 0)
-              ? 'Registered'
-              : 'Missing',
-          }),
+          ownerCheck(
+            host,
+            registration.events.some(({ executables }) => executables.length > 0)
+              ? { status: 'ok', detail: 'Hooks served by the Composio CLI.' }
+              : { status: 'skip', detail: 'No Composio hooks are registered.' }
+          ),
         ]),
     })
   );

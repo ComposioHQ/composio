@@ -1,6 +1,15 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Data, Effect, Context, Layer, Option, PlatformError, Predicate, Schema } from 'effect';
+import {
+  Data,
+  Effect,
+  Context,
+  Layer,
+  Option,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from 'effect';
 import {
   type UserDataWithDefaults,
   UserData,
@@ -342,7 +351,9 @@ const makeUserContext = (initialize: boolean) =>
 
     const load = Effect.gen(function* () {
       yield* Effect.logDebug('Loading user data from', jsonUserConfigPath);
+
       if (initialize) yield* ensurePrivateFileMode({ fs, target: jsonUserConfigPath });
+
       const userDataJson = yield* fs.readFileString(jsonUserConfigPath, 'utf8');
       const parsedUserData = (yield* userDataFromJSON(userDataJson)) satisfies UserData;
 
