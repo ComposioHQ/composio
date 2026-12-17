@@ -8,7 +8,9 @@ import time
 import traceback
 import typing as t
 import uuid
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 
 import pydantic
 import requests
@@ -461,6 +463,21 @@ class _ChunkedTriggerEventData(te.TypedDict):
     final: bool
 
 
+# Keep these limits equal to the TypeScript SDK's ``Pusher.ts``.
+_CHUNK_TTL_SECONDS = 60.0
+_MAX_PENDING_EVENTS = 100
+_MAX_CHUNK_INDEX = 1_000
+
+
+@dataclass
+class _PendingEvent:
+    """An event whose chunks have not all arrived."""
+
+    started_at: float
+    chunks: t.Dict[int, str] = field(default_factory=dict)
+    received_final: bool = False
+
+
 class TriggerEventFilters(te.TypedDict):
     """Trigger event filterset."""
 
@@ -632,7 +649,7 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
 class _SubscriptionFrames(WithLogger):
     """Decode, assemble and filter realtime frames for both delivery modes."""
 
-    _chunks: t.Dict[str, t.Dict[int, str]]
+    _chunks: OrderedDict[str, _PendingEvent]
 
     def _handle_event(self, event: str) -> None:
         raise NotImplementedError
@@ -707,43 +724,58 @@ class _SubscriptionFrames(WithLogger):
 
     def _handle_chunked_events(self, event: str) -> None:
         """Handle chunked events without letting malformed frames escape Pysher."""
-        chunk_id: t.Optional[str] = None
         try:
             raw_data = json.loads(event)
             if not isinstance(raw_data, dict):
                 raise TypeError("chunked payload must be an object")
 
-            raw_id = raw_data.get("id")
-            chunk_id = raw_id if isinstance(raw_id, str) else None
             index = raw_data.get("index")
             chunk = raw_data.get("chunk")
             final = raw_data.get("final")
             if (
-                chunk_id is None
+                not isinstance(raw_data.get("id"), str)
                 or not isinstance(index, int)
                 or isinstance(index, bool)
+                or not 0 <= index <= _MAX_CHUNK_INDEX
                 or not isinstance(chunk, str)
                 or not isinstance(final, bool)
             ):
                 raise TypeError("chunked payload has invalid fields")
 
-            data = t.cast(_ChunkedTriggerEventData, raw_data)
-            if data["id"] not in self._chunks:
-                self._chunks[data["id"]] = {}
-
-            self._chunks[data["id"]][data["index"]] = data["chunk"]
-            if data["final"]:
-                _chunks = self._chunks.pop(data["id"])
-                self._handle_event(
-                    event="".join([_chunks[idx] for idx in sorted(_chunks)])
-                )
+            payload = self._add_chunk(t.cast(_ChunkedTriggerEventData, raw_data))
+            if payload is not None:
+                self._handle_event(event=payload)
         except Exception as e:
-            if chunk_id is not None:
-                self._chunks.pop(chunk_id, None)
             self.logger.warning(
                 f"Error parsing chunked trigger payload: {e}; "
                 f"frame: {_truncate_frame(event)}"
             )
+
+    def _add_chunk(self, data: _ChunkedTriggerEventData) -> t.Optional[str]:
+        """Store a chunk and return the payload once every chunk has arrived."""
+        now = time.monotonic()
+        for event_id, event in list(self._chunks.items()):
+            if now - event.started_at >= _CHUNK_TTL_SECONDS:
+                del self._chunks[event_id]
+
+        pending = self._chunks.setdefault(data["id"], _PendingEvent(started_at=now))
+        self._chunks.move_to_end(data["id"])
+        if len(self._chunks) > _MAX_PENDING_EVENTS:
+            self._chunks.popitem(last=False)
+
+        chunks = pending.chunks
+        chunks[data["index"]] = data["chunk"]
+        pending.received_final = pending.received_final or data["final"]
+        if not pending.received_final or len(chunks) != max(chunks) + 1:
+            return None
+
+        del self._chunks[data["id"]]
+        payload = "".join(chunks[index] for index in range(len(chunks)))
+        # The platform splits by UTF-16 code unit, so a character can be cut in
+        # half. Python keeps the halves apart unless they are decoded together.
+        return payload.encode("utf-16-le", "surrogatepass").decode(
+            "utf-16-le", "surrogatepass"
+        )
 
     def _filters_match(
         self,
@@ -810,7 +842,7 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
         super().__init__(client=client)
         self.client = client
         self._alive = False
-        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
+        self._chunks = OrderedDict()
         self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
         self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
         self._connection_error: t.Optional[Exception] = None
