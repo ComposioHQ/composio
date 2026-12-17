@@ -121,10 +121,12 @@ View tool definitions, inputs, scopes, and versions.
 
 Create, view, configure, and delete sessions. This permission does not allow tool execution.
 
-The Session config read routes below are experimental and require Session configs to be enabled for your project.
+The policy and session config routes below are experimental. The session config routes are deprecated. Use the [policy](/docs/sessions/saved-session-policies) routes instead.
 
 | Access | Method   | Route                                                              |
 | ------ | -------- | ------------------------------------------------------------------ |
+| Read   | `GET`    | `/policies`                                                        |
+| Read   | `GET`    | `/policies/{policy_id}`                                            |
 | Read   | `GET`    | `/session_configs`                                                 |
 | Read   | `GET`    | `/session_configs/{session_config_id}`                             |
 | Read   | `GET`    | `/tool_router/session/{session_id}`                                |
@@ -132,6 +134,8 @@ The Session config read routes below are experimental and require Session config
 | Read   | `GET`    | `/tool_router/session/{session_id}/tools`                          |
 | Read   | `GET`    | `/tool_router/session/{session_id}/mounts/{mount_id}/items`        |
 | Read   | `GET`    | `/tool_router/session/{session_id}/config_history`                 |
+| Write  | `POST`   | `/policies`                                                        |
+| Write  | `PATCH`  | `/policies/{policy_id}`                                            |
 | Write  | `POST`   | `/tool_router/session`                                             |
 | Write  | `POST`   | `/tool_router/session/{session_id}/link`                           |
 | Write  | `PATCH`  | `/tool_router/session/{session_id}`                                |

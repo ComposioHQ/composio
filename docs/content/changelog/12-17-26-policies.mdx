@@ -1,0 +1,41 @@
+---
+title: "Policies replace session configs"
+description: "Create a policy with the API, the SDK, or the dashboard, and attach sessions to it with experimental.policy. Session config write endpoints are removed and read endpoints are deprecated."
+date: "2026-12-17"
+---
+
+A policy is a reusable set of tool access rules for a group of sessions. A tool is available to a session only if both the session and its policy allow it, and an update to a policy applies to every attached session on its next tool call. Policies are experimental.
+
+### What's new
+
+- Create and update policies with `POST /api/v3.1/policies` and `PATCH /api/v3.1/policies/{policy_id}`, with `composio.policies` in the SDKs, or in the dashboard. Policy IDs start with `pol_`.
+- Attach a session to a policy by passing the policy ID in `experimental.policy` when you create or update the session. Set it to `null` to detach the session.
+- A session returns the ID of its policy in `experimental.policy`.
+
+```python
+policy = composio.policies.create(
+    name="Allowed toolkits",
+    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+)
+
+session = composio.sessions.create(
+    user_id="user_123",
+    experimental={"policy": policy.id},
+)
+```
+
+See [Policies](/docs/sessions/saved-session-policies) for the full guide.
+
+### Deprecations
+
+<Callout>
+Session configs are now legacy. Your existing session configs, with IDs that start with `sc_`, keep working as before. No removal date is set for the deprecated endpoints.
+</Callout>
+
+- `POST /api/v3.1/session_configs` and `PATCH /api/v3.1/session_configs/{session_config_id}` are removed. They were experimental. Create and update a policy instead.
+- `GET /api/v3.1/session_configs` and `GET /api/v3.1/session_configs/{session_config_id}` still work, but they are deprecated.
+- `composio.sessionConfigs` in the TypeScript SDK is deprecated.
+- `experimental.session_config_id` (`sessionConfigId` in TypeScript) still applies a session config to a session. A session created from a session config keeps its own copy of the `toolkits`, `tools`, and `tags`, so later updates to the session config don't change it.
+- You can't create new session configs.
+
+See [Legacy session configs](/docs/sessions/saved-session-policies#legacy-session-configs).

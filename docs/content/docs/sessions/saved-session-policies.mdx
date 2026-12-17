@@ -1,17 +1,17 @@
 ---
-title: Saved session policies
-description: Centrally manage tool access for a group of sessions with a reusable session config
-keywords: [session config, sessionConfigId, session_config_id, tool access policy, attach session, detach session, legacy config, dashboard]
+title: Policies
+description: Centrally manage tool access for a group of sessions with a reusable policy
+keywords: [policy, policies, pol_, experimental.policy, tool access policy, attach session, detach session, session config, session_config_id, sessionConfigId, legacy session config, dashboard]
 experimental: true
 ---
 
-Session configs let you centrally manage tool access for a group of sessions. A session config is a reusable tool access policy. You can attach it to multiple sessions, and it determines which tools those sessions can use.
+Policies let you centrally manage tool access for a group of sessions. A policy is a reusable set of tool access rules. You can attach it to multiple sessions, and it determines which tools those sessions can use.
 
-A tool is available to a session only if both the session and its session config allow it. A session can restrict the access that its session config grants, but it can't extend it.
+A tool is available to a session only if both the session and its policy allow it. A session can restrict the access that its policy grants, but it can't extend it.
 
 For example, suppose you want to limit your users to a pre-defined list of toolkits and further let each user turn off the toolkits that they don't want.
 
-Create a session config with the list of toolkits:
+Create a policy with the list of toolkits:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -24,12 +24,12 @@ from composio import AsyncComposio
 
 async def main():
     async with AsyncComposio() as composio:
-        session_config = await composio.session_configs.create(
+        policy = await composio.policies.create(
             name="Allowed toolkits",
             config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
         )
 
-        print(session_config.id)  # sc_123
+        print(policy.id)  # pol_123
 
 
 asyncio.run(main())
@@ -41,12 +41,12 @@ from composio import Composio
 
 composio = Composio()
 
-session_config = composio.session_configs.create(
+policy = composio.policies.create(
     name="Allowed toolkits",
     config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
 )
 
-print(session_config.id)  # sc_123
+print(policy.id)  # pol_123
 ```
 </Tab>
 </Tabs>
@@ -57,19 +57,19 @@ print(session_config.id)  # sc_123
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-const sessionConfig = await composio.sessionConfigs.create({
+const policy = await composio.policies.create({
   name: "Allowed toolkits",
   config: {
     toolkits: { enable: ["gmail", "slack", "notion", "github"] },
   },
 });
 
-console.log(sessionConfig.id); // sc_123
+console.log(policy.id); // pol_123
 ```
 </Tab>
 <Tab value="API">
 ```bash
-curl -X POST https://backend.composio.dev/api/v3.1/session_configs \
+curl -X POST https://backend.composio.dev/api/v3.1/policies \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -82,7 +82,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/session_configs \
 </Tab>
 </Tabs>
 
-Create each user's session with the ID of the session config. If the user turned off a toolkit, disable it in the session:
+Create each user's session with the ID of the policy. If the user turned off a toolkit, disable it in the session:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -98,7 +98,7 @@ async def main():
         session = await composio.sessions.create(
             user_id="user_123",
             toolkits={"disable": ["notion"]},
-            experimental={"session_config_id": "sc_123"},
+            experimental={"policy": "pol_123"},
         )
 
 
@@ -114,7 +114,7 @@ composio = Composio()
 session = composio.sessions.create(
     user_id="user_123",
     toolkits={"disable": ["notion"]},
-    experimental={"session_config_id": "sc_123"},
+    experimental={"policy": "pol_123"},
 )
 ```
 </Tab>
@@ -128,7 +128,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.create("user_123", {
   toolkits: { disable: ["notion"] },
-  experimental: { sessionConfigId: "sc_123" },
+  experimental: { policy: "pol_123" },
 });
 ```
 </Tab>
@@ -140,7 +140,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
   -d '{
     "user_id": "user_123",
     "toolkits": { "disable": ["notion"] },
-    "experimental": { "session_config_id": "sc_123" }
+    "experimental": { "policy": "pol_123" }
   }'
 ```
 </Tab>
@@ -148,7 +148,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
 
 This user's agent can use `gmail`, `slack`, and `github`.
 
-To make another toolkit available to your users, add it to the session config:
+To make another toolkit available to your users, add it to the policy:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -161,8 +161,8 @@ from composio import AsyncComposio
 
 async def main():
     async with AsyncComposio() as composio:
-        await composio.session_configs.update(
-            "sc_123",
+        await composio.policies.update(
+            "pol_123",
             config={
                 "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
             },
@@ -178,8 +178,8 @@ from composio import Composio
 
 composio = Composio()
 
-composio.session_configs.update(
-    "sc_123",
+composio.policies.update(
+    "pol_123",
     config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
 )
 ```
@@ -192,7 +192,7 @@ composio.session_configs.update(
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-await composio.sessionConfigs.update("sc_123", {
+await composio.policies.update("pol_123", {
   config: {
     toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
   },
@@ -201,7 +201,7 @@ await composio.sessionConfigs.update("sc_123", {
 </Tab>
 <Tab value="API">
 ```bash
-curl -X PATCH https://backend.composio.dev/api/v3.1/session_configs/sc_123 \
+curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -215,11 +215,11 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/session_configs/sc_123 \
 
 `linear` is now available to this user's agent on its next tool call, and `notion` stays off. The same applies to every other attached session, unless the session itself blocks the toolkit. You don't need to update each user's session, or work out each user's toolkits yourself when the list changes.
 
-## Creating and updating the session config
+## Creating and updating a policy
 
-You can create and update session configs in the dashboard under [Sessions → Configs](https://dashboard.composio.dev/~/project/sessions/configs?utm_source=docs&utm_medium=content&utm_campaign=saved-session-policies), with the SDK, or with the API.
+You can create and update policies in the [dashboard](https://dashboard.composio.dev/~/project/sessions/configs?utm_source=docs&utm_medium=content&utm_campaign=saved-session-policies), with the SDK, or with the API.
 
-### Create a session config
+### Create a policy
 
 Pass a `name` and a `config`. `config` takes the same `toolkits`, `tools`, and `tags` parameters as a session:
 
@@ -234,7 +234,7 @@ from composio import AsyncComposio
 
 async def main():
     async with AsyncComposio() as composio:
-        session_config = await composio.session_configs.create(
+        policy = await composio.policies.create(
             name="Allowed toolkits",
             description="Toolkits that users can choose from",
             config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
@@ -250,7 +250,7 @@ from composio import Composio
 
 composio = Composio()
 
-session_config = composio.session_configs.create(
+policy = composio.policies.create(
     name="Allowed toolkits",
     description="Toolkits that users can choose from",
     config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
@@ -265,7 +265,7 @@ session_config = composio.session_configs.create(
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-const sessionConfig = await composio.sessionConfigs.create({
+const policy = await composio.policies.create({
   name: "Allowed toolkits",
   description: "Toolkits that users can choose from",
   config: {
@@ -276,7 +276,7 @@ const sessionConfig = await composio.sessionConfigs.create({
 </Tab>
 <Tab value="API">
 ```bash
-curl -X POST https://backend.composio.dev/api/v3.1/session_configs \
+curl -X POST https://backend.composio.dev/api/v3.1/policies \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -292,19 +292,19 @@ curl -X POST https://backend.composio.dev/api/v3.1/session_configs \
 
 | Field | Description |
 |---|---|
-| `name` | The name of the session config. Names are unique within a project. |
-| `description` | Optional. A description of what the session config is for. |
+| `name` | The name of the policy. Names are unique within a project. |
+| `description` | Optional. A description of what the policy is for. |
 | `config.toolkits` | The toolkits that attached sessions can use. Pass `enable` to allow only the listed toolkits, or `disable` to allow every toolkit except the listed ones. See [Enabling toolkits](/docs/sessions/tool-access#enabling-toolkits). |
 | `config.tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. Listing a toolkit's tools also overrides `config.tags` for that toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
 | `config.tags` | The types of tools that attached sessions can use. For example, pass `destructiveHint` in `disable` to block tools that delete data. See [Filtering tools by tags](/docs/sessions/tool-access#filtering-tools-by-tags). |
 
-`toolkits`, `tools`, and `tags` are optional, and they work the same way as on a session. If you omit all three, the session config allows every tool.
+`toolkits`, `tools`, and `tags` are optional, and they work the same way as on a session. If you omit all three, the policy allows every tool.
 
-The call returns the session config. Use its `id` to attach sessions:
+The call returns the policy. Its `id` starts with `pol_`. Use the `id` to attach sessions:
 
 ```json
 {
-  "id": "sc_123",
+  "id": "pol_123",
   "name": "Allowed toolkits",
   "description": "Toolkits that users can choose from",
   "archived": false,
@@ -316,9 +316,9 @@ The call returns the session config. Use its `id` to attach sessions:
 }
 ```
 
-If a session config with the same name already exists in the project, the call fails with a `409` error.
+If a policy or a [legacy session config](#legacy-session-configs) with the same name already exists in the project, the call fails with a `409` error.
 
-### Update a session config
+### Update a policy
 
 Pass only the fields that you want to change:
 
@@ -333,8 +333,8 @@ from composio import AsyncComposio
 
 async def main():
     async with AsyncComposio() as composio:
-        await composio.session_configs.update(
-            "sc_123",
+        await composio.policies.update(
+            "pol_123",
             config={
                 "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
             },
@@ -350,8 +350,8 @@ from composio import Composio
 
 composio = Composio()
 
-composio.session_configs.update(
-    "sc_123",
+composio.policies.update(
+    "pol_123",
     config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
 )
 ```
@@ -364,7 +364,7 @@ composio.session_configs.update(
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-await composio.sessionConfigs.update("sc_123", {
+await composio.policies.update("pol_123", {
   config: {
     toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
   },
@@ -373,7 +373,7 @@ await composio.sessionConfigs.update("sc_123", {
 </Tab>
 <Tab value="API">
 ```bash
-curl -X PATCH https://backend.composio.dev/api/v3.1/session_configs/sc_123 \
+curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -395,17 +395,17 @@ For example, to add one toolkit, pass the complete list of toolkits, as shown ab
 
 The update applies to every attached session on its next tool call.
 
-### Archive a session config
+### Archive a policy
 
-Archive a session config in the dashboard to stop new sessions from being attached to it. Sessions that are already attached stay attached, and the session config still applies to them.
+Archive a policy in the dashboard to stop new sessions from being attached to it. Sessions that are already attached stay attached, and the policy still applies to them.
 
-## Attaching sessions to a session config
+## Attaching sessions to a policy
 
-A session can be attached to one session config at a time. You can attach a session when you create it, or attach, switch, or detach an existing session by updating it.
+A session can be attached to one policy at a time. You can attach a session when you create it, or attach, switch, or detach an existing session by updating it.
 
 ### Attach a session when you create it
 
-Pass the session config ID when you create the session:
+Pass the policy ID in `experimental.policy` when you create the session:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -421,7 +421,7 @@ async def main():
         session = await composio.sessions.create(
             user_id="user_123",
             toolkits={"disable": ["notion"]},
-            experimental={"session_config_id": "sc_123"},
+            experimental={"policy": "pol_123"},
         )
 
 
@@ -437,7 +437,7 @@ composio = Composio()
 session = composio.sessions.create(
     user_id="user_123",
     toolkits={"disable": ["notion"]},
-    experimental={"session_config_id": "sc_123"},
+    experimental={"policy": "pol_123"},
 )
 ```
 </Tab>
@@ -451,7 +451,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.create("user_123", {
   toolkits: { disable: ["notion"] },
-  experimental: { sessionConfigId: "sc_123" },
+  experimental: { policy: "pol_123" },
 });
 ```
 </Tab>
@@ -463,17 +463,17 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
   -d '{
     "user_id": "user_123",
     "toolkits": { "disable": ["notion"] },
-    "experimental": { "session_config_id": "sc_123" }
+    "experimental": { "policy": "pol_123" }
   }'
 ```
 </Tab>
 </Tabs>
 
-The session's own `toolkits`, `tools`, and `tags` are optional. If you omit them, the session can use every tool that the session config allows.
+The session's own `toolkits`, `tools`, and `tags` are optional. If you omit them, the session can use every tool that the policy allows.
 
 ### Attach an existing session
 
-Update the session with the session config ID:
+Update the session with the policy ID:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -488,7 +488,7 @@ async def main():
     async with AsyncComposio() as composio:
         session = await composio.sessions.use("session_id")
 
-        await session.update(experimental={"session_config_id": "sc_123"})
+        await session.update(experimental={"policy": "pol_123"})
 
 
 asyncio.run(main())
@@ -501,7 +501,7 @@ from composio import Composio
 composio = Composio()
 session = composio.sessions.use("session_id")
 
-session.update(experimental={"session_config_id": "sc_123"})
+session.update(experimental={"policy": "pol_123"})
 ```
 </Tab>
 </Tabs>
@@ -514,7 +514,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.use("session_id");
 
-await session.update({ experimental: { sessionConfigId: "sc_123" } });
+await session.update({ experimental: { policy: "pol_123" } });
 ```
 </Tab>
 <Tab value="API">
@@ -522,18 +522,18 @@ await session.update({ experimental: { sessionConfigId: "sc_123" } });
 curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "experimental": { "session_config_id": "sc_123" } }'
+  -d '{ "experimental": { "policy": "pol_123" } }'
 ```
 </Tab>
 </Tabs>
 
-The session keeps its own `toolkits`, `tools`, and `tags`. From its next tool call, a tool is available only if the session config also allows it.
+The session keeps its own `toolkits`, `tools`, and `tags`. From its next tool call, a tool is available only if the policy also allows it.
 
-To switch a session to a different session config, pass the ID of that session config in the same way.
+To switch a session to a different policy, pass the ID of that policy in the same way.
 
 ### Detach a session
 
-Set the session config ID to `null` (`None` in Python):
+Set `experimental.policy` to `null` (`None` in Python):
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -548,7 +548,7 @@ async def main():
     async with AsyncComposio() as composio:
         session = await composio.sessions.use("session_id")
 
-        await session.update(experimental={"session_config_id": None})
+        await session.update(experimental={"policy": None})
 
 
 asyncio.run(main())
@@ -561,7 +561,7 @@ from composio import Composio
 composio = Composio()
 session = composio.sessions.use("session_id")
 
-session.update(experimental={"session_config_id": None})
+session.update(experimental={"policy": None})
 ```
 </Tab>
 </Tabs>
@@ -574,7 +574,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.use("session_id");
 
-await session.update({ experimental: { sessionConfigId: null } });
+await session.update({ experimental: { policy: null } });
 ```
 </Tab>
 <Tab value="API">
@@ -582,16 +582,16 @@ await session.update({ experimental: { sessionConfigId: null } });
 curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "experimental": { "session_config_id": null } }'
+  -d '{ "experimental": { "policy": null } }'
 ```
 </Tab>
 </Tabs>
 
 After you detach a session, only its own `toolkits`, `tools`, and `tags` determine which tools it can use.
 
-### Check which session config a session uses
+### Check which policy a session uses
 
-Retrieve the session. If it is attached to a session config, `experimental.source_session_config` contains the ID of that session config:
+Retrieve the session. If it is attached to a policy, `experimental.policy` contains the ID of that policy:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -606,7 +606,7 @@ async def main():
     async with AsyncComposio() as composio:
         session = await composio.sessions.use("session_id")
 
-        print(session.experimental.source_session_config)  # {"id": "sc_123"}
+        print(session.experimental.policy)  # pol_123
 
 
 asyncio.run(main())
@@ -619,7 +619,7 @@ from composio import Composio
 composio = Composio()
 session = composio.sessions.use("session_id")
 
-print(session.experimental.source_session_config)  # {"id": "sc_123"}
+print(session.experimental.policy)  # pol_123
 ```
 </Tab>
 </Tabs>
@@ -632,7 +632,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.use("session_id");
 
-console.log(session.experimental.sourceSessionConfig); // { id: "sc_123" }
+console.log(session.experimental.policy); // pol_123
 ```
 </Tab>
 <Tab value="API">
@@ -648,19 +648,23 @@ The response includes:
 ```json
 {
   "experimental": {
-    "source_session_config": { "id": "sc_123" }
+    "policy": "pol_123"
   }
 }
 ```
 
-A session that isn't attached to a session config doesn't return this field.
+A session that isn't attached to a policy doesn't return this field.
 
-## Legacy configs
+<span id="legacy-configs" className="block scroll-m-28" />
 
-Session configs now act as tool access policies for the sessions that they are attached to.
+## Legacy session configs
 
-Prior to this change, a session config only set a session's `toolkits`, `tools`, and `tags` when the session was created. Later updates to the session config didn't change the session.
+Policies replace session configs. A session config has an ID that starts with `sc_`, and the dashboard marks it **Legacy**.
 
-Now, a tool is available to a session only if both the session and its session config allow it. An update to a session config applies to every session attached to it.
+Your existing session configs keep working as before:
 
-Session configs that were created before this change are marked **Legacy** and continue to work as before.
+- A session created from a session config gets a copy of its `toolkits`, `tools`, and `tags`. Later updates to the session config don't change the session.
+- You pass the session config ID in `experimental.session_config_id` (`sessionConfigId` in TypeScript), and the session returns it in `experimental.source_session_config`.
+- `GET /api/v3.1/session_configs` and `GET /api/v3.1/session_configs/{session_config_id}` still work, but they are deprecated.
+
+You can't create new session configs. To move to a policy, create one with the same `toolkits`, `tools`, and `tags`, and use it for new sessions.
