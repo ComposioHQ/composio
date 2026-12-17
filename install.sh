@@ -241,7 +241,7 @@ verify_checksum() {
     checksum_archive=$1
     checksum_manifest=$2
     checksum_name=$3
-    checksum_expected=$(awk -v name="$checksum_name" '$2 == name || $2 == "*" name { print $1; exit }' "$checksum_manifest")
+    checksum_expected=$(awk -v name="$checksum_name" '{ sub(/\r$/, "") } $2 == name || $2 == "*" name { print $1; exit }' "$checksum_manifest")
 
     [ -n "$checksum_expected" ] ||
         error "checksums.txt has no entry for $checksum_name, so this release cannot be verified. Refusing to install."

@@ -320,6 +320,7 @@ JSON
   case ${TEST_CHECKSUM_MODE:-valid} in
   missing) exit 22 ;;
   valid) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'a' >"$output" ;;
+  crlf) printf '%s  %s\r\n' "$(printf '%064d' 0 | tr '0' 'a')" "$TEST_ARCHIVE_NAME" >"$output" ;;
   mismatch) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'b' >"$output" ;;
   malformed) printf 'not-a-hash  %s\n' "$TEST_ARCHIVE_NAME" >"$output" ;;
   absent-entry) printf '%064d  %s\n' 0 'some-other-asset.zip' | tr '0' 'a' >"$output" ;;
@@ -622,6 +623,11 @@ EOF
   reset_case
   CASE_CHECKSUM_MODE=valid
   run_installer "$case_root/checksum-home" "$case_root/checksum-install" "$case_root/checksum-bin" "$stable_tag" >/dev/null 2>&1
+
+  reset_case
+  CASE_CHECKSUM_MODE=crlf
+  run_installer "$case_root/crlf-home" "$case_root/crlf-install" "$case_root/crlf-bin" "$stable_tag" >/dev/null 2>&1 ||
+    fail "$interpreter_name checksums.txt with CRLF line endings must install"
 
   for checksum_mode in mismatch malformed; do
     reset_case
