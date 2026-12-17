@@ -12,7 +12,7 @@ import { GitHubRelease, releasesApiUrl } from 'src/effects/resolve-cli-release';
 import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, publishedSha256, sha256Hex } from 'src/utils/checksums';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
@@ -633,6 +633,24 @@ export const repairMissingInstalledRunCompanionModules = ({
       );
     }
 
+    const checksums = yield* Effect.tryPromise({
+      try: () =>
+        fetchChecksums({
+          release,
+          accessToken: githubConfig.accessToken,
+        }),
+      catch: toRepairError,
+    });
+    const expectedHash = publishedSha256(asset, checksums);
+
+    if (!expectedHash) {
+      return yield* Effect.fail(
+        new RunCompanionRepairError({
+          message: `No valid SHA-256 checksum for ${asset.name} in ${release.tag_name}; cannot restore run companion modules. Try again, or reinstall the CLI.`,
+        })
+      );
+    }
+
     const archiveData = yield* Effect.tryPromise({
       try: async () => {
         const archiveResponse = await fetch(asset.browser_download_url, {
@@ -652,27 +670,11 @@ export const repairMissingInstalledRunCompanionModules = ({
       },
       catch: toRepairError,
     });
-    const checksums = yield* Effect.tryPromise({
-      try: () =>
-        fetchChecksums({
-          release,
-          accessToken: githubConfig.accessToken,
-        }),
+
+    yield* Effect.tryPromise({
+      try: () => verifyChecksum({ data: archiveData, expectedHash, fileName: asset.name }),
       catch: toRepairError,
     });
-    const expectedChecksum = checksums?.get(asset.name);
-
-    if (expectedChecksum) {
-      yield* Effect.tryPromise({
-        try: () =>
-          verifyChecksum({
-            data: archiveData,
-            expectedHash: expectedChecksum,
-            fileName: asset.name,
-          }),
-        catch: toRepairError,
-      });
-    }
 
     return yield* Effect.scoped(
       Effect.gen(function* () {
