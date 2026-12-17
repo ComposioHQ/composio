@@ -1,7 +1,7 @@
 import { Clock, Effect, Option } from 'effect';
 import { getAgentHookNudgedEvent, getAgentSessionStartedEvent } from 'src/analytics/events';
 import { trackCliEventEffect } from 'src/analytics/dispatch';
-import { telemetryDisabled } from 'src/config';
+import { HOST_CONFIG, telemetryDisabled } from 'src/config';
 import type { HookHost } from './agent-host';
 import { recordAgentCompaction } from './agent-hook-compaction';
 import type { AgentHookInput } from './agent-hook-input';
@@ -76,57 +76,77 @@ const sessionContext = (params: {
     );
   });
 
+/**
+ * What `composio internal hook` prints. `hook` learns whether the enabled `composio@composio`
+ * plugin's own hooks answer, which they do when the host ran this hook from the CLI's
+ * registration. A plugin hook that runs the CLI prints what the CLI prints, or its own output when
+ * the CLI prints nothing, so the CLI answers it with `{}` when it has nothing to add. A failure
+ * prints nothing, which leaves the answer to that plugin hook.
+ */
+const answerFor = <E, R>(
+  host: HookHost,
+  hook: (pluginAnswers: boolean) => Effect.Effect<Option.Option<string>, E, R>
+) =>
+  Effect.gen(function* () {
+    const caller = yield* Effect.orDie(HOST_CONFIG.HOOK_CALLER);
+    const output = yield* hook(caller === 'registration' && (yield* isLegacyPluginActive(host)));
+
+    return caller === 'plugin' ? Option.some(Option.getOrElse(output, () => '{}')) : output;
+  });
+
 export const runSessionStartHook = (params: {
   readonly host: HookHost;
   readonly input: AgentHookInput;
   readonly now: Date;
   readonly cliVersion: string;
 }) =>
-  Effect.gen(function* () {
-    if (params.input.foreign) return Option.none<string>();
+  answerFor(params.host, legacyPluginActive =>
+    Effect.gen(function* () {
+      if (params.input.foreign) return Option.none<string>();
 
-    const startedAt = yield* Clock.currentTimeMillis;
-    const legacyPluginActive = yield* isLegacyPluginActive(params.host);
-    const loggedIn = (yield* ComposioUserContext).isLoggedIn();
-    const output = legacyPluginActive
-      ? Option.none<string>()
-      : Option.some(yield* sessionContext({ ...params, loggedIn }));
+      const startedAt = yield* Clock.currentTimeMillis;
+      const loggedIn = (yield* ComposioUserContext).isLoggedIn();
+      const output = legacyPluginActive
+        ? Option.none<string>()
+        : Option.some(yield* sessionContext({ ...params, loggedIn }));
 
-    yield* trackCliEventEffect(
-      getAgentSessionStartedEvent({
-        host: params.host,
-        hostSessionId: params.input.sessionId,
-        source: params.input.source,
-        loggedIn,
-        legacyPluginActive,
-        durationMs: (yield* Clock.currentTimeMillis) - startedAt,
-      })
-    );
+      yield* trackCliEventEffect(
+        getAgentSessionStartedEvent({
+          host: params.host,
+          hostSessionId: params.input.sessionId,
+          source: params.input.source,
+          loggedIn,
+          legacyPluginActive,
+          durationMs: (yield* Clock.currentTimeMillis) - startedAt,
+        })
+      );
 
-    return output;
-  }).pipe(Effect.catchCause(() => Effect.succeed(Option.none<string>())));
+      return output;
+    })
+  );
 
 export const runUserPromptSubmitHook = (params: {
   readonly host: HookHost;
   readonly input: AgentHookInput;
 }) =>
-  Effect.gen(function* () {
-    const prompt = params.input.prompt || params.input.raw;
+  answerFor(params.host, legacyPluginActive =>
+    Effect.gen(function* () {
+      const prompt = params.input.prompt || params.input.raw;
 
-    if (!prompt || params.input.foreign || (yield* isLegacyPluginActive(params.host)))
-      return Option.none<string>();
+      if (!prompt || params.input.foreign || legacyPluginActive) return Option.none<string>();
 
-    const mentions = countToolkitMentions(prompt, yield* readToolkitKeywords);
+      const mentions = countToolkitMentions(prompt, yield* readToolkitKeywords);
 
-    if (mentions === 0) return Option.none<string>();
+      if (mentions === 0) return Option.none<string>();
 
-    yield* trackCliEventEffect(
-      getAgentHookNudgedEvent({
-        host: params.host,
-        hostSessionId: params.input.sessionId,
-        toolkitCount: mentions,
-      })
-    );
+      yield* trackCliEventEffect(
+        getAgentHookNudgedEvent({
+          host: params.host,
+          hostSessionId: params.input.sessionId,
+          toolkitCount: mentions,
+        })
+      );
 
-    return Option.some(agentHookOutput('UserPromptSubmit', userPromptSubmitContext(params.host)));
-  }).pipe(Effect.catchCause(() => Effect.succeed(Option.none<string>())));
+      return Option.some(agentHookOutput('UserPromptSubmit', userPromptSubmitContext(params.host)));
+    })
+  );
