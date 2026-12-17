@@ -6,6 +6,8 @@ import { type CommandIdentity, commandPathOf } from 'src/invocation/command-iden
 import { APP_VERSION } from 'src/constants';
 import { inferSkillReleaseChannel } from 'src/effects/install-skill';
 import type { AgentHost } from 'src/services/agent-host';
+import { deriveAgentSessionId } from 'src/services/agent-session';
+import type { InstalledSkillMetadata } from 'src/services/skill-manifest';
 import type { CliInvocationContext } from 'src/services/runtime-cli-context';
 import { ChildProcessExited, ChildProcessSignaled } from 'src/effects/child-process-exited';
 import { SetupCommandError } from 'src/services/setup-command-error';
@@ -54,6 +56,8 @@ export const CLI_ANALYTICS_EVENTS = {
   CLI_TOOL_INVOCATION_VALIDATION_FAILED: 'CLI_TOOL_INVOCATION_VALIDATION_FAILED',
   CLI_TOOL_INVOCATION_TOOL_NOT_FOUND: 'CLI_TOOL_INVOCATION_TOOL_NOT_FOUND',
   CLI_TOOL_INVOCATION_FAILED: 'CLI_TOOL_INVOCATION_FAILED',
+  CLI_AGENT_SESSION_STARTED: 'CLI_AGENT_SESSION_STARTED',
+  CLI_AGENT_HOOK_NUDGED: 'CLI_AGENT_HOOK_NUDGED',
 } as const;
 
 type CliAnalyticsEventName = (typeof CLI_ANALYTICS_EVENTS)[keyof typeof CLI_ANALYTICS_EVENTS];
@@ -111,6 +115,8 @@ export const CLI_EVENT_JOURNEY_STAGES = {
   CLI_TOOL_INVOCATION_VALIDATION_FAILED: 'execute',
   CLI_TOOL_INVOCATION_TOOL_NOT_FOUND: 'execute',
   CLI_TOOL_INVOCATION_FAILED: 'execute',
+  CLI_AGENT_SESSION_STARTED: 'other',
+  CLI_AGENT_HOOK_NUDGED: 'other',
 } as const satisfies Record<CliAnalyticsEventName, CliJourneyStage>;
 
 let cliAnalyticsVersion = APP_VERSION;
@@ -522,6 +528,75 @@ export const getManagedSetupStageEvent = (params: {
     changed: params.changed,
     skill_version: params.skill.version,
     skill_variant: params.skill.variant,
+  });
+
+/** The `source` values the hosts send with `SessionStart`. Anything else reports as `other`. */
+const AGENT_SESSION_SOURCES: ReadonlyArray<string> = [
+  'startup',
+  'resume',
+  'clear',
+  'compact',
+  'fork',
+];
+
+/**
+ * The agent session a hook runs for, derived from the session ID in the host's hook payload the
+ * way later commands derive it from the variables `SessionStart` exports, so the events join.
+ */
+const hookAgentSession = (host: AgentHost, hostSessionId: string | undefined) =>
+  hostSessionId === undefined
+    ? {}
+    : {
+        agent_session_host: host,
+        agent_session_id: deriveAgentSessionId({ host, hostSessionId }),
+      };
+
+export const getAgentSessionStartedEvent = (params: {
+  readonly host: AgentHost;
+  readonly hostSessionId: string | undefined;
+  readonly source: string | undefined;
+  readonly loggedIn: boolean;
+  readonly legacyPluginActive: boolean;
+  readonly durationMs: number;
+  readonly skill: Option.Option<InstalledSkillMetadata>;
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_SESSION_STARTED, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'internal hook session-start',
+    agent_host: params.host,
+    session_source:
+      params.source !== undefined && AGENT_SESSION_SOURCES.includes(params.source)
+        ? params.source
+        : 'other',
+    logged_in: params.loggedIn,
+    legacy_plugin_active: params.legacyPluginActive,
+    duration_ms: params.durationMs,
+    ...hookAgentSession(params.host, params.hostSessionId),
+    ...Option.match(params.skill, {
+      onNone: () => ({}),
+      onSome: skill => ({
+        skill_version: skill.version,
+        skill_variant: skill.variant,
+        skill_sha256: skill.sha256,
+      }),
+    }),
+  });
+
+/** Sent only when the hook added context. Carries the matched toolkit keywords, never the prompt. */
+export const getAgentHookNudgedEvent = (params: {
+  readonly host: AgentHost;
+  readonly hostSessionId: string | undefined;
+  readonly toolkits: ReadonlyArray<string>;
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_HOOK_NUDGED, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'internal hook user-prompt-submit',
+    agent_host: params.host,
+    hook_event: 'UserPromptSubmit',
+    toolkits: params.toolkits,
+    ...hookAgentSession(params.host, params.hostSessionId),
   });
 
 export const getSetupHostDetectedEvent = (params: {

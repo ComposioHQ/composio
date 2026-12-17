@@ -32,15 +32,14 @@ const toolkitKeywords = (
   ),
 ];
 
-export const matchToolkitKeyword = (
+/** The cached toolkit keywords the prompt names as whole words. */
+export const matchToolkitKeywords = (
   prompt: string,
   keywords: ReadonlyArray<string>
-): Option.Option<string> => {
+): ReadonlyArray<string> => {
   const padded = ` ${normalizeHookText(prompt)} `;
 
-  return Option.fromUndefinedOr(
-    keywords.find(keyword => keyword.length > 0 && padded.includes(` ${keyword} `))
-  );
+  return keywords.filter(keyword => keyword.length > 0 && padded.includes(` ${keyword} `));
 };
 
 const toolkitCacheFile = Effect.gen(function* () {
