@@ -18,7 +18,7 @@ import {
 import { SetupCommandError } from 'src/services/setup-command-error';
 import { TerminalUI } from 'src/services/terminal-ui';
 import type { SetupTarget } from 'src/services/setup';
-import { resolveHookSetupHosts, showHookInstallInstructions } from './hooks/setup.hooks.handler';
+import { reportHookReadiness, resolveHookSetupHosts } from './hooks/setup.hooks.handler';
 
 const installManaged = (target: HookHost) =>
   Effect.gen(function* () {
@@ -51,13 +51,13 @@ const installManaged = (target: HookHost) =>
       getManagedSetupStageEvent({ target, stage: 'hooks', changed: hooks.changed, skill })
     );
 
-    const legacy = yield* isLegacyPluginActive(target);
     const configDir = yield* hostConfigDirectory(target);
 
     yield* ui.log.success(
       `The Composio skill and CLI hooks are configured for ${label} in ${configDir}.`
     );
-    yield* showHookInstallInstructions(ui, target, legacy);
+    const readiness = yield* reportHookReadiness(target);
+
     return {
       target,
       config_dir: configDir,
@@ -66,7 +66,7 @@ const installManaged = (target: HookHost) =>
       skill_ready: true,
       skill_version: skill.version,
       skill_variant: skill.variant,
-      legacy_plugin_active: legacy,
+      ...readiness,
     };
   });
 

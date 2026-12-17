@@ -8,10 +8,13 @@ import {
   unlinkSync,
   utimesSync,
 } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test } from 'bun:test';
+import { delimiter, join } from 'node:path';
+import { expect, setDefaultTimeout, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
 import { runHook, writeFile } from 'test/__utils__/agent-hooks';
+
+// Each test spawns the CLI from source; under the parallel suite a spawn can take seconds.
+setDefaultTimeout(60_000);
 
 test('setup preserves other settings, registers both hosts, and is idempotent', () =>
   temporaryDirectoryTask(home => {
@@ -38,10 +41,23 @@ test('setup preserves other settings, registers both hosts, and is idempotent', 
     const installed = setup();
 
     expect(installed.status).toBe(0);
-    expect(installed.stderr).toContain('trust');
-    expect(JSON.parse(installed.stdout)).toMatchObject([
-      { target: 'claude', changed: true, registered: true, legacy_plugin_active: false },
-      { target: 'codex', changed: true, registered: true, legacy_plugin_active: true },
+    // No `codex` on PATH, so the trust state stays unknown; Claude Code has no hook trust.
+    expect(JSON.parse(installed.stdout)).toEqual([
+      {
+        target: 'claude',
+        file: settings,
+        changed: true,
+        registered: true,
+        legacy_plugin_active: false,
+      },
+      {
+        target: 'codex',
+        file: codex,
+        changed: true,
+        registered: true,
+        legacy_plugin_active: true,
+        codex_trust: 'unknown',
+      },
     ]);
     expect(readFileSync(codex, 'utf8')).toContain(
       'composio internal hook user-prompt-submit --host codex'
@@ -102,3 +118,88 @@ test('rejects malformed settings without overwriting them', () =>
     expect(runHook(home, ['setup', 'hooks', '--target', 'claude', '--yes']).status).toBe(1);
     expect(readFileSync(settings, 'utf8')).toBe('{broken');
   }));
+
+const composioHook = (eventName: string, command: string, trustStatus: string) => ({
+  eventName,
+  handlerType: 'command',
+  command: `composio internal hook ${command} --host codex`,
+  trustStatus,
+});
+
+const hooksListReply = (hooks: ReadonlyArray<object>) =>
+  JSON.stringify({ id: 2, result: { data: [{ cwd: '/', hooks, warnings: [], errors: [] }] } });
+
+const trustCases = [
+  {
+    name: 'both hooks trusted',
+    reply: hooksListReply([
+      composioHook('sessionStart', 'session-start', 'trusted'),
+      composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
+    ]),
+    expected: 'trusted',
+  },
+  {
+    name: 'one hook changed after the user trusted it',
+    reply: hooksListReply([
+      composioHook('sessionStart', 'session-start', 'trusted'),
+      composioHook('userPromptSubmit', 'user-prompt-submit', 'modified'),
+    ]),
+    expected: 'modified',
+  },
+  {
+    name: 'one hook never trusted',
+    reply: hooksListReply([
+      composioHook('sessionStart', 'session-start', 'modified'),
+      composioHook('userPromptSubmit', 'user-prompt-submit', 'untrusted'),
+    ]),
+    expected: 'untrusted',
+  },
+  {
+    name: 'Codex does not list the Composio hooks',
+    reply: hooksListReply([
+      {
+        eventName: 'sessionStart',
+        handlerType: 'command',
+        command: 'other',
+        trustStatus: 'trusted',
+      },
+    ]),
+    expected: 'unknown',
+  },
+  { name: 'Codex exits without answering', reply: '', expected: 'unknown' },
+] as const;
+
+test.skipIf(process.platform === 'win32').each(trustCases)(
+  'reports Codex hook trust from codex app-server when $name',
+  ({ reply, expected }) =>
+    temporaryDirectoryTask(home => {
+      const bin = join(home, 'bin');
+      const config = join(home, '.codex/config.toml');
+      const userConfig = 'model = "gpt-5"\n';
+
+      writeFile(config, userConfig);
+      writeFile(
+        join(bin, 'reply.jsonl'),
+        reply ? `{"method":"remoteControl/status/changed"}\n${reply}\n` : ''
+      );
+      writeFile(
+        join(bin, 'codex'),
+        `#!/bin/sh
+[ "$*" = app-server ] || exit 2
+read -r initialize; read -r initialized; read -r list
+case "$list" in *'"hooks/list"'*) ;; *) exit 3 ;; esac
+printf '%s\\n' '{"id":1,"result":{}}'
+cat "${bin}/reply.jsonl"
+`
+      );
+      chmodSync(join(bin, 'codex'), 0o755);
+
+      const result = runHook(home, ['setup', 'hooks', '--target', 'codex', '--yes'], '', {
+        PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
+      });
+
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject([{ target: 'codex', codex_trust: expected }]);
+      expect(readFileSync(config, 'utf8')).toBe(userConfig);
+    })
+);

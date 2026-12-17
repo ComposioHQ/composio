@@ -303,18 +303,21 @@ const commandText = (executable: string, args: ReadonlyArray<string>) =>
 /**
  * The command that runs an agent host's CLI. On Windows the executable is located first:
  * an npm-installed host is a `.cmd` shim, which has to run through a shell. Its arguments
- * are fixed by `ADAPTERS` and contain nothing a shell would interpret.
+ * are fixed by the caller and contain nothing a shell would interpret.
  */
-const hostCommand = (adapter: SetupTargetAdapter, args: ReadonlyArray<string>) =>
+export const hostCommand = (
+  name: string,
+  args: ReadonlyArray<string>,
+  options: Command.CommandOptions = { stdin: Stream.empty }
+) =>
   Effect.gen(function* () {
     const os = yield* NodeOs;
     const resolved =
-      os.platform === 'win32' ? yield* resolveWindowsExecutable(adapter.executable) : Option.none();
-    const options = { stdin: Stream.empty };
+      os.platform === 'win32' ? yield* resolveWindowsExecutable(name) : Option.none();
 
     return Option.match(resolved, {
       // Not found, or not Windows: spawning by name reports a missing executable as usual.
-      onNone: () => Command.make(adapter.executable, args, options),
+      onNone: () => Command.make(name, args, options),
       onSome: executable =>
         executable.needsShell
           ? // A shell takes one command line, not an argument list.
@@ -334,7 +337,7 @@ const capture = (
   Effect.gen(function* () {
     const runner = yield* CommandRunner;
 
-    return yield* runner.capture(yield* hostCommand(adapter, args)).pipe(
+    return yield* runner.capture(yield* hostCommand(adapter.executable, args)).pipe(
       Effect.timeoutOrElse({
         duration: SETUP_COMMAND_TIMEOUT,
         orElse: () =>
@@ -708,7 +711,7 @@ const runRequired = (
 ) =>
   Effect.gen(function* () {
     const runner = yield* CommandRunner;
-    const result = yield* runner.capture(yield* hostCommand(adapter, args)).pipe(
+    const result = yield* runner.capture(yield* hostCommand(adapter.executable, args)).pipe(
       Effect.timeoutOrElse({
         duration: SETUP_COMMAND_TIMEOUT,
         orElse: () =>

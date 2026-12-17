@@ -109,6 +109,17 @@ const writeConfig = (file: string, source: ConfigSource, contents: string) =>
   );
 
 const hookArgs = (host: HookHost, command: string) => ` internal hook ${command} --host ${host}`;
+
+export type AgentHookEvent = (typeof EVENTS)[number]['key'];
+
+/** The events Composio registers on `host`, each with a test for the command it registers. */
+export const composioHookCommands = (path: Path.Path, host: HookHost) =>
+  EVENTS.map(({ key, command }) => {
+    const owns = ownsHook(path, hookArgs(host, command));
+
+    return { event: key, owns: (value: string) => owns({ type: 'command', command: value }) };
+  });
+
 const shellExecutable = (executable: string) =>
   executable === 'composio' ? executable : `"${executable}"`;
 
