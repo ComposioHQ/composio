@@ -51,23 +51,29 @@ test.each([false, true])(
     })
 );
 
-test('session start stays silent under the legacy Claude plugin', () =>
-  temporaryDirectoryTask(home => {
-    writeFile(join(home, '.claude/settings.json'), '{"enabledPlugins":{"composio@composio":true}}');
-    writeFile(
-      join(home, '.claude/plugins/installed_plugins.json'),
-      '{"plugins":{"composio@composio":[{}]}}'
-    );
-    const run = runHook(
-      home,
-      ['internal', 'hook', 'session-start', '--host', 'claude'],
-      '{"session_id":"chat-1","source":"startup"}'
-    );
+test.each(['composio@composio', 'composio@composio-claude'])(
+  'session start stays silent under the legacy Claude plugin %s',
+  plugin =>
+    temporaryDirectoryTask(home => {
+      writeFile(
+        join(home, '.claude/settings.json'),
+        JSON.stringify({ enabledPlugins: { [plugin]: true } })
+      );
+      writeFile(
+        join(home, '.claude/plugins/installed_plugins.json'),
+        JSON.stringify({ plugins: { [plugin]: [{}] } })
+      );
+      const run = runHook(
+        home,
+        ['internal', 'hook', 'session-start', '--host', 'claude'],
+        '{"session_id":"chat-1","source":"startup"}'
+      );
 
-    expect(run.status).toBe(0);
-    expect(run.stdout).toBe('');
-    expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
-  }));
+      expect(run.status).toBe(0);
+      expect(run.stdout).toBe('');
+      expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
+    })
+);
 
 test('session startup removes stale records for both hosts', () =>
   temporaryDirectoryTask(home => {
