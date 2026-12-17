@@ -41,6 +41,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
     const installed = run('--target', 'auto');
 
     expect(installed.status).toBe(0);
+    expect(installed.stderr).toContain('trust the two Composio CLI hooks');
     expect(JSON.parse(installed.stdout)).toEqual([
       {
         target: 'codex',

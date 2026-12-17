@@ -1,4 +1,5 @@
 import { Effect, Match } from 'effect';
+import { printWarning } from 'src/effects/print-warning';
 import { HOOK_HOST_PROFILES, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
 import { hasHostConfigDirectory } from 'src/services/agent-host-env';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
@@ -39,7 +40,7 @@ const TRUST_STEP = 'choose "Review hooks", or open `/hooks`, and trust the two C
 const CODEX_TRUST_WARNINGS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, string>> = {
   untrusted: `Codex runs the Composio CLI hooks only after you trust them. When Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
   modified: `The Composio CLI hooks changed since you trusted them, so Codex stopped running them. When Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
-  unknown: `Composio could not ask Codex whether it trusts the Composio CLI hooks. If Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
+  unknown: `Composio could not tell whether Codex trusts the Composio CLI hooks. If Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
 };
 
 /**
@@ -52,16 +53,16 @@ export const reportHookReadiness = (host: HookHost) =>
     const legacy = yield* isLegacyPluginActive(host);
 
     if (host === 'claude') {
-      if (legacy) yield* ui.log.warn(legacyPluginWarning(host, false));
+      if (legacy) yield* printWarning(ui, legacyPluginWarning(host, false));
 
       return { legacy_plugin_active: legacy };
     }
 
     const trust = yield* detectCodexHookTrust;
 
-    if (trust !== 'trusted') yield* ui.log.warn(CODEX_TRUST_WARNINGS[trust]);
+    if (trust !== 'trusted') yield* printWarning(ui, CODEX_TRUST_WARNINGS[trust]);
 
-    if (legacy) yield* ui.log.warn(legacyPluginWarning(host, trust !== 'trusted'));
+    if (legacy) yield* printWarning(ui, legacyPluginWarning(host, trust !== 'trusted'));
 
     return { legacy_plugin_active: legacy, codex_trust: trust };
   });

@@ -129,6 +129,8 @@ const composioHook = (eventName: string, command: string, trustStatus: string) =
 const hooksListReply = (hooks: ReadonlyArray<object>) =>
   JSON.stringify({ id: 2, result: { data: [{ cwd: '/', hooks, warnings: [], errors: [] }] } });
 
+const UNKNOWN_TRUST = 'Composio could not tell whether Codex trusts the Composio CLI hooks.';
+
 const trustCases = [
   {
     name: 'both hooks trusted',
@@ -137,6 +139,7 @@ const trustCases = [
       composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
     ]),
     expected: 'trusted',
+    warning: undefined,
   },
   {
     name: 'one hook changed after the user trusted it',
@@ -145,6 +148,7 @@ const trustCases = [
       composioHook('userPromptSubmit', 'user-prompt-submit', 'modified'),
     ]),
     expected: 'modified',
+    warning: 'The Composio CLI hooks changed since you trusted them',
   },
   {
     name: 'one hook never trusted',
@@ -153,6 +157,7 @@ const trustCases = [
       composioHook('userPromptSubmit', 'user-prompt-submit', 'untrusted'),
     ]),
     expected: 'untrusted',
+    warning: 'Codex runs the Composio CLI hooks only after you trust them.',
   },
   {
     name: 'Codex does not list the Composio hooks',
@@ -165,13 +170,16 @@ const trustCases = [
       },
     ]),
     expected: 'unknown',
+    warning: UNKNOWN_TRUST,
   },
-  { name: 'Codex exits without answering', reply: '', expected: 'unknown' },
+  { name: 'Codex exits without answering', reply: '', expected: 'unknown', warning: UNKNOWN_TRUST },
+  // Without the 5 second limit, setup would wait for this `codex` and spawnSync would kill it.
+  { name: 'Codex never answers', reply: null, expected: 'unknown', warning: UNKNOWN_TRUST },
 ] as const;
 
 test.skipIf(process.platform === 'win32').each(trustCases)(
   'reports Codex hook trust from codex app-server when $name',
-  ({ reply, expected }) =>
+  ({ reply, expected, warning }) =>
     temporaryDirectoryTask(home => {
       const bin = join(home, 'bin');
       const config = join(home, '.codex/config.toml');
@@ -189,7 +197,7 @@ test.skipIf(process.platform === 'win32').each(trustCases)(
 read -r initialize; read -r initialized; read -r list
 case "$list" in *'"hooks/list"'*) ;; *) exit 3 ;; esac
 printf '%s\\n' '{"id":1,"result":{}}'
-cat "${bin}/reply.jsonl"
+${reply === null ? 'exec sleep 60' : `cat "${bin}/reply.jsonl"`}
 `
       );
       chmodSync(join(bin, 'codex'), 0o755);
@@ -200,6 +208,10 @@ cat "${bin}/reply.jsonl"
 
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject([{ target: 'codex', codex_trust: expected }]);
+      // stderr is a pipe here, as for an agent running setup, so the warning is a plain line.
+      expect(result.stderr.split('\n').filter(line => line.startsWith('Warning: '))).toEqual(
+        warning === undefined ? [] : [expect.stringContaining(warning)]
+      );
       expect(readFileSync(config, 'utf8')).toBe(userConfig);
     })
 );
