@@ -1,6 +1,11 @@
 import { Effect, Match } from 'effect';
 import { printWarning } from 'src/effects/print-warning';
-import { HOOK_HOST_PROFILES, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
+import {
+  COMPOSIO_AGENT_PLUGIN_ID,
+  HOOK_HOST_PROFILES,
+  HOOK_HOSTS,
+  type HookHost,
+} from 'src/services/agent-host';
 import { hasHostConfigDirectory } from 'src/services/agent-host-env';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { updateHookRegistration } from 'src/services/agent-hook-registration';
@@ -27,13 +32,8 @@ const registrationMessage = (label: string, file: string, uninstall: boolean, ch
     Match.orElse(() => `The Composio hooks for ${label} are already registered.`)
   );
 
-const LEGACY_PLUGIN_REMOVAL: Readonly<Record<HookHost, string>> = {
-  claude: 'claude plugin uninstall composio@composio --scope user',
-  codex: 'codex plugin remove composio@composio',
-};
-
-const legacyPluginWarning = (host: HookHost, afterTrust: boolean) =>
-  `The Composio plugin is still enabled for ${HOOK_HOST_PROFILES[host].label}, so its own hooks keep running and the CLI hooks stay silent. ${afterTrust ? 'After you trust the CLI hooks, run' : 'Run'} \`${LEGACY_PLUGIN_REMOVAL[host]}\` to hand over to the CLI hooks.`;
+const pluginServesHooks = (host: HookHost) =>
+  `The ${COMPOSIO_AGENT_PLUGIN_ID} plugin is enabled for ${HOOK_HOST_PROFILES[host].label}, so its own hooks serve and the CLI hooks stand by.`;
 
 const TRUST_STEP = 'choose "Review hooks", or open `/hooks`, and trust the two Composio CLI hooks.';
 
@@ -44,25 +44,21 @@ const CODEX_TRUST_WARNINGS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, 
 };
 
 /**
- * Warns about what still keeps a host from running the registered hooks, and returns the fields
- * that report it in the command's JSON output.
+ * Says whether the plugin's hooks serve instead of the CLI hooks, warns about what keeps Codex
+ * from running the CLI hooks, and returns the fields that report both in the command's JSON output.
  */
 export const reportHookReadiness = (host: HookHost) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const legacy = yield* isLegacyPluginActive(host);
 
-    if (host === 'claude') {
-      if (legacy) yield* printWarning(ui, legacyPluginWarning(host, false));
+    if (legacy) yield* ui.log.info(pluginServesHooks(host));
 
-      return { legacy_plugin_active: legacy };
-    }
+    if (host === 'claude') return { legacy_plugin_active: legacy };
 
     const trust = yield* detectCodexHookTrust;
 
     if (trust !== 'trusted') yield* printWarning(ui, CODEX_TRUST_WARNINGS[trust]);
-
-    if (legacy) yield* printWarning(ui, legacyPluginWarning(host, trust !== 'trusted'));
 
     return { legacy_plugin_active: legacy, codex_trust: trust };
   });

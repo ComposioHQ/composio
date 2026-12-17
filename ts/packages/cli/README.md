@@ -208,7 +208,7 @@ Run `composio setup hooks --yes` to register hooks for detected local hosts (`cl
 
 Hosts call `composio internal hook <session-start|user-prompt-submit> --host <claude|codex>`. Later CLI versions keep accepting every event and host name that a release has written.
 
-Codex runs the hooks only after you trust both definitions in `/hooks`, and stops running one whose definition changed since. Setup asks Codex (`codex app-server`, method `hooks/list`) whether it trusts them and reports the answer as `codex_trust` in its JSON output: `trusted`, `untrusted`, `modified`, or `unknown` when Codex is missing or gives no answer within 5 seconds. It warns only when the hooks are not trusted, and never trusts them for you. While the user-level `composio@composio` plugin is enabled, the CLI hooks stay silent. To switch, run `claude plugin uninstall composio@composio --scope user` in Claude Code, or trust both CLI hooks and then run `codex plugin remove composio@composio` in Codex.
+Codex runs the hooks only after you trust both definitions in `/hooks`, and stops running one whose definition changed since. Setup asks Codex (`codex app-server`, method `hooks/list`) whether it trusts them and reports the answer as `codex_trust` in its JSON output: `trusted`, `untrusted`, `modified`, or `unknown` when Codex is missing or gives no answer within 5 seconds. It warns only when the hooks are not trusted, and never trusts them for you. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stay silent. Setup reports this as `legacy_plugin_active` and leaves the plugin in place.
 
 ### Agent compaction state
 

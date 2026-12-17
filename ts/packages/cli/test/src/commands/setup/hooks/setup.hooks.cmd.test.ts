@@ -59,6 +59,8 @@ test('setup preserves other settings, registers both hosts, and is idempotent', 
         codex_trust: 'unknown',
       },
     ]);
+    // The plugin keeps everything else it provides, so setup never asks to remove it.
+    expect(installed.stderr).not.toMatch(/plugin (uninstall|remove)/);
     expect(readFileSync(codex, 'utf8')).toContain(
       'composio internal hook user-prompt-submit --host codex'
     );

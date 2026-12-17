@@ -103,7 +103,7 @@ const removeManaged = (target: HookHost) =>
 
     if (legacy) {
       yield* ui.log.info(
-        `The Composio plugin is still installed for ${label} and runs its own hooks and skill. To remove it, run \`composio setup --uninstall --target ${target}\`.`
+        `The Composio plugin is still enabled for ${label}, so its own hooks and skill keep serving.`
       );
     }
 
