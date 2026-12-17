@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mock, vi, test } from 'bun:test';
 import { stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
@@ -42,6 +43,8 @@ const TEST_BINARY_ASSET_NAMES = [
   'composio-windows-x64.zip',
   'composio-windows-aarch64.zip',
 ];
+const TEST_ARCHIVE = new Uint8Array([1]);
+const TEST_ARCHIVE_SHA256 = createHash('sha256').update(TEST_ARCHIVE).digest('hex');
 // A release archive ships the live companions plus the legacy placeholders.
 const TEST_ARCHIVE_RELATIVE_PATHS = [
   ...RUN_COMPANION_MODULE_FILENAMES,
@@ -71,22 +74,40 @@ const writeLegacyPlaceholders = (installDirectory: string) => {
   });
 };
 
-const stubRepairFetch = () => {
+/** Serves the release, with `checksums` as its checksums.txt or as the status that file fails with. */
+const stubRepairFetch = ({
+  digest = `sha256:${TEST_ARCHIVE_SHA256}`,
+  checksums,
+}: {
+  readonly digest?: string | null;
+  readonly checksums?: string | number;
+} = {}) => {
+  const assets = TEST_BINARY_ASSET_NAMES.map(name => ({
+    name,
+    digest,
+    browser_download_url: `https://download.test/${name}`,
+  }));
+
+  if (checksums !== undefined) {
+    const name = 'checksums.txt';
+
+    assets.push({ name, digest: null, browser_download_url: `https://download.test/${name}` });
+  }
+
+  const respond = (url: string) => {
+    if (url.includes('/releases/tags/')) {
+      return Response.json({ tag_name: TEST_RELEASE_TAG, assets });
+    }
+
+    if (!url.endsWith('/checksums.txt')) return new Response(TEST_ARCHIVE);
+
+    return typeof checksums === 'number'
+      ? new Response(null, { status: checksums })
+      : new Response(checksums);
+  };
+
   const fetchMock = vi.fn((url: string, _init?: BunFetchRequestInit) =>
-    Promise.resolve(
-      url.includes('/releases/tags/')
-        ? new Response(
-            JSON.stringify({
-              tag_name: TEST_RELEASE_TAG,
-              assets: TEST_BINARY_ASSET_NAMES.map(name => ({
-                name,
-                browser_download_url: `https://download.test/${name}`,
-              })),
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          )
-        : new Response(new Uint8Array([1]), { status: 200 })
-    )
+    Promise.resolve(respond(url))
   );
 
   stubGlobal('fetch', fetchMock);
@@ -354,6 +375,70 @@ describe('run-companion-modules', () => {
         );
       }
     );
+
+    it.effect.each([
+      { scenario: 'no checksums.txt and no digest', release: { digest: null } },
+      {
+        scenario: 'a checksums.txt that cannot be downloaded and no digest',
+        release: { digest: null, checksums: 503 },
+      },
+      {
+        scenario: 'a checksums.txt without the archive',
+        release: { checksums: `${TEST_ARCHIVE_SHA256}  unrelated.zip\n` },
+      },
+      {
+        scenario: 'a malformed checksum',
+        release: {
+          checksums: TEST_BINARY_ASSET_NAMES.map(name => `not-a-sha256  ${name}\n`).join(''),
+        },
+      },
+    ])('[Given] $scenario [Then] repair does not download the archive', ({ release }) => {
+      const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-unverified-'));
+      const fetchMock = stubRepairFetch(release);
+
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          repairMissingInstalledRunCompanionModules({
+            callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+            execPath: path.join(installDirectory, 'composio'),
+            appVersion: '0.0.0-test',
+          })
+        );
+
+        expect(error.message).toContain('No valid SHA-256 checksum for composio-');
+        expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('.zip'))).toEqual([]);
+        expect(fs.readdirSync(installDirectory)).toEqual([]);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
+        )
+      );
+    });
+
+    it.effect('[Given] an archive that does not match [Then] repair does not unpack it', () => {
+      const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-mismatch-'));
+
+      stubRepairFetch({ digest: `sha256:${'b'.repeat(64)}` });
+      mockArchiveContents();
+
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          repairMissingInstalledRunCompanionModules({
+            callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+            execPath: path.join(installDirectory, 'composio'),
+            appVersion: '0.0.0-test',
+          })
+        );
+
+        expect(error.message).toContain('Checksum mismatch');
+        expect(extractZipMock).not.toHaveBeenCalled();
+        expect(fs.readdirSync(installDirectory)).toEqual([]);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
+        )
+      );
+    });
 
     it.effect('[Given] a complete archive [Then] repair atomically replaces companions', () => {
       const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-repair-test-'));

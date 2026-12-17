@@ -18,7 +18,7 @@ import {
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
 import { verifyCertificates } from 'src/effects/verify-certificates';
-import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
@@ -834,11 +834,7 @@ const upgrade = (
           });
         }
 
-        // The manifest identifies the assets approved for this release. GitHub
-        // supplies asset digests for older releases that shipped without it.
-        const expectedHash = manifest
-          ? readSha256(manifest.get(asset.name))
-          : /^sha256:([a-f0-9]{64})$/iu.exec(asset.digest ?? '')?.[1]?.toLowerCase();
+        const expectedHash = publishedSha256(asset, manifest);
 
         if (!expectedHash) {
           return yield* new UpgradeBinaryError({

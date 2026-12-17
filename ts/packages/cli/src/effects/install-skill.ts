@@ -34,7 +34,7 @@ import {
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
 import { verifyCertificates } from 'src/effects/verify-certificates';
-import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 
 const SKILL_NAME = 'composio-cli';
@@ -146,7 +146,7 @@ const downloadOfficialSkill = ({
 
 /**
  * Finds the skill through the release API, for mirrors and custom sources, and for official
- * releases whose download path lacked it. Verifies the GitHub asset digest when present.
+ * releases whose download path lacked it. Verifies the skill against its GitHub asset digest.
  */
 const downloadSkillFromReleaseApi = ({
   githubConfig,
@@ -175,6 +175,17 @@ const downloadSkillFromReleaseApi = ({
       return yield* Effect.fail(
         new SkillInstallError({
           message: `Skill asset ${SKILL_ASSET_NAME} not found in release ${tag}`,
+          phase: 'release',
+        })
+      );
+    }
+
+    const expectedHash = publishedSha256(skillAsset, undefined);
+
+    if (!expectedHash) {
+      return yield* Effect.fail(
+        new SkillInstallError({
+          message: `No valid SHA-256 checksum for ${SKILL_ASSET_NAME} in release ${tag}`,
           phase: 'release',
         })
       );
@@ -212,12 +223,8 @@ const downloadSkillFromReleaseApi = ({
           })
       )
     );
-    const expectedHash = readSha256(/^sha256:(.*)$/u.exec(skillAsset.digest ?? '')?.[1]);
 
-    if (expectedHash) {
-      yield* verifySkillChecksum({ data: zipData, expectedHash, tag });
-    }
-
+    yield* verifySkillChecksum({ data: zipData, expectedHash, tag });
     return zipData;
   });
 

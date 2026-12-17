@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { stubValue } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { vi } from 'bun:test';
@@ -129,6 +130,9 @@ const makeOfficialInstallEffect = (
     Effect.scoped
   );
 
+const githubDigest = (data: Uint8Array) =>
+  `sha256:${createHash('sha256').update(data).digest('hex')}`;
+
 const startSkillReleaseServer = (skillZip: Uint8Array) =>
   startTestHttpServer((req, res) => {
     if (req.url === '/skill.zip') {
@@ -144,6 +148,7 @@ const startSkillReleaseServer = (skillZip: Uint8Array) =>
           {
             name: 'composio-skill.zip',
             browser_download_url: `http://${req.headers.host}/skill.zip`,
+            digest: githubDigest(skillZip),
           },
         ],
       })
@@ -338,6 +343,7 @@ describe('install-skill', () => {
               {
                 name: 'composio-skill.zip',
                 browser_download_url: `http://${req.headers.host}/skill.zip`,
+                digest: githubDigest(TEST_SKILL_ZIP),
               },
             ],
           })
@@ -733,6 +739,22 @@ describe('install-skill', () => {
       expect(error).toBeInstanceOf(SkillInstallError);
       expect(error.message).toContain('Checksum mismatch for composio-skill.zip');
     })
+  );
+
+  it.effect.each([undefined, 'sha256:not-a-hash'])(
+    'does not download a release API skill whose GitHub digest is %s',
+    digest =>
+      Effect.gen(function* () {
+        const { httpClient, requests } = cannedGitHub(releaseApiRoute(digest));
+        const fs = yield* FileSystem.FileSystem;
+        const home = tempy.temporaryDirectory();
+        const error = yield* Effect.flip(makeOfficialInstallEffect(home, httpClient));
+
+        expect(error).toBeInstanceOf(SkillInstallError);
+        expect(error.message).toContain('No valid SHA-256 checksum for composio-skill.zip');
+        expect(requests.map(request => request.url)).not.toContain(FALLBACK_SKILL_URL);
+        expect(yield* fs.readDirectory(home)).toEqual([]);
+      }).pipe(Effect.provide(TestPlatform))
   );
 
   describe('latest release for the official source', () => {
