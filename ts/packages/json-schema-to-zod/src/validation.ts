@@ -32,10 +32,9 @@ export const createJsonSchemaValidator = (schema: JsonSchema, draft?: JsonSchema
   return createPreparedValidator(prepareJsonSchemaObjectPolicy(effective), draft);
 };
 
-/** Validate a branch while retaining the complete document's reference scope. */
-export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) => {
-  if (pointer === '#' || pointer === '') return createJsonSchemaValidator(root);
+const SCOPED_DEFINITION = '__composio_scoped_validation';
 
+const localSchemaAt = (root: JsonSchema, pointer: string): void => {
   const path = pointer.startsWith('#/') ? decodeJsonPointer(pointer.slice(1)) : undefined;
 
   if (path === undefined) throw new Error('Expected a local JSON Schema pointer.');
@@ -53,22 +52,58 @@ export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) =
     (typeof node !== 'object' || node === null || Array.isArray(node))
   )
     throw new Error(`Unresolved JSON Schema pointer ${JSON.stringify(pointer)}.`);
+};
 
-  // A private reference follows pointer relocation performed while lowering
-  // nullable schemas. The caller's document and definition names stay intact.
+/**
+ * Validate several branches of one document, each within the complete
+ * document's reference scope. The document is prepared once, so asking for
+ * many branches costs little more than asking for one. The returned function
+ * gives the validator of a pointer that was listed in `pointers`.
+ */
+export const createJsonSchemaValidatorsAt = (root: JsonSchema, pointers: readonly string[]) => {
+  const isRoot = (pointer: string) => pointer === '#' || pointer === '';
+
+  const scoped = [...new Set(pointers)].filter(pointer => !isRoot(pointer));
+
+  for (const pointer of scoped) localSchemaAt(root, pointer);
+
+  // SAFETY: a boolean document has no branch, so `localSchemaAt` threw above
+  // unless `scoped` is empty, and then the spread below copies nothing.
   const object = root as Exclude<JsonSchema, boolean>;
   const definitions = object.$defs ?? {};
 
-  let name = '__composio_scoped_validation';
+  let prefix = SCOPED_DEFINITION;
 
-  while (Object.hasOwn(definitions, name)) name += '_';
+  while (Object.keys(definitions).some(name => name.startsWith(prefix))) prefix += '_';
 
-  const prepared = prepareJsonSchemaObjectPolicy({
-    ...object,
-    $defs: { ...definitions, [name]: { $ref: pointer } },
-  });
+  // A private reference follows pointer relocation performed while lowering
+  // nullable schemas. The caller's document and definition names stay intact.
+  const names = new Map(scoped.map((pointer, position) => [pointer, `${prefix}${position}`]));
+  const prepared =
+    scoped.length === 0
+      ? undefined
+      : prepareJsonSchemaObjectPolicy({
+          ...object,
+          $defs: {
+            ...definitions,
+            ...Object.fromEntries([...names].map(([pointer, name]) => [name, { $ref: pointer }])),
+          },
+        });
 
-  return createPreparedValidator(
-    guardSchemaAt(prepared.$defs[name], { root: prepared, path: ['$defs', name] })
-  );
+  return (pointer: string) => {
+    if (isRoot(pointer)) return createJsonSchemaValidator(root);
+
+    const name = names.get(pointer);
+
+    if (name === undefined || prepared === undefined)
+      throw new Error(`No validator was prepared for ${JSON.stringify(pointer)}.`);
+
+    return createPreparedValidator(
+      guardSchemaAt(prepared.$defs[name], { root: prepared, path: ['$defs', name] })
+    );
+  };
 };
+
+/** Validate a branch while retaining the complete document's reference scope. */
+export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) =>
+  createJsonSchemaValidatorsAt(root, [pointer])(pointer);

@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod/v4';
 import { JsonSchemaRefResolutionError, JsonSchemaToZodError } from '../errors';
 import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
-import { createJsonSchemaValidatorAt } from '@composio/json-schema-to-zod/validation';
+import { createJsonSchemaValidatorsAt } from '@composio/json-schema-to-zod/validation';
 import {
   createJsonSchemaReferenceResolver,
   decodeJsonPointer,
@@ -1412,64 +1412,101 @@ export function omitNullToolArguments(
   args: Record<string, unknown>,
   schema: unknown
 ): Record<string, unknown> {
-  const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
+  // An untyped caller can pass arguments that are not an object. Only an
+  // object or an array can hold placeholders.
+  if (!isPlainObject(args) && !Array.isArray(args)) return args;
 
-  return omitNulls(args, root, 0, createNullCheck(root), createBranchSelector(root)) as Record<
+  const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
+  const acceptsNull = createNullCheck(root);
+
+  // SAFETY: `omitNulls` returns the kind of container it was given.
+  return omitNulls(args, root, 0, acceptsNull, createBranchSelector(root, acceptsNull)) as Record<
     string,
     unknown
   >;
 }
 
-/** Selects applicable union branches before removing strict null placeholders. */
-function createBranchSelector(root: Record<string, unknown>) {
+/**
+ * Selects the `properties` or `items` that apply to a value, following the
+ * union branches it belongs to, before its strict null placeholders are
+ * removed.
+ *
+ * A branch that accepts the value as it is keeps every null. Otherwise the
+ * value is a strict output whose placeholders hide the branch it was written
+ * for, and which nulls are placeholders differs per branch. So each branch is
+ * tried alone: the nulls that branch rejects are omitted, and the first branch
+ * that accepts its own result is the one the value follows.
+ */
+function createBranchSelector(
+  root: Record<string, unknown>,
+  acceptsNull: (schema: unknown) => boolean
+) {
   const resolver = createJsonSchemaReferenceResolver(root);
   const pointers = new WeakMap<object, string>();
+  const schemas: string[] = [];
   const validators = new WeakMap<object, (value: unknown) => { valid: boolean }>();
   const shapes = new WeakMap<object, unknown>();
+  // Whether a branch accepts a value once the nulls it rejects are omitted.
+  const attempts = new WeakMap<object, WeakMap<object, boolean>>();
 
   const index = (node: unknown, position: SchemaPosition, pointer: string, depth: number): void => {
     if (!node || typeof node !== 'object' || depth > MAX_NODE_DEPTH || pointers.has(node)) return;
 
     pointers.set(node, pointer);
 
+    if (position === 'schema' && isPlainObject(node)) schemas.push(pointer);
+
     for (const [key, child] of Object.entries(node)) {
       const childPosition = schemaChildPosition(position, key, child);
 
+      // A reference resolves its pointer as a URI fragment, so a `%` in a
+      // property name has to be percent-encoded to survive.
       if (childPosition !== 'value')
-        index(child, childPosition, `${pointer}/${escapeJsonPointerToken(key)}`, depth + 1);
+        index(
+          child,
+          childPosition,
+          `${pointer}/${encodeURIComponent(escapeJsonPointerToken(key))}`,
+          depth + 1
+        );
     }
   };
 
   index(root, 'schema', '#', 0);
 
-  return (schema: unknown, value: unknown): Record<string, unknown> | undefined => {
+  // A branch validates within the whole document. A branch can be any schema
+  // of the document, because overlapping branches that all accept a value hand
+  // on their property schemas as the branches of the next union. So the
+  // document is prepared once for every schema, and only when a union is met.
+  let validatorAt: ReturnType<typeof createJsonSchemaValidatorsAt> | undefined;
+
+  const validatorOf = (branch: object, pointer: string) => {
+    let validate = validators.get(branch);
+
+    if (!validate) {
+      validatorAt ??= createJsonSchemaValidatorsAt(
+        // SAFETY: the validator diagnoses a document that is not a JSON Schema,
+        // and `accepts` then keeps the null it could not decide.
+        root as JsonSchema,
+        schemas
+      );
+      validate = validatorAt(pointer);
+      validators.set(branch, validate);
+    }
+
+    return validate;
+  };
+
+  const select = (
+    schema: unknown,
+    value: ArgumentContainer,
+    valueDepth: number
+  ): Record<string, unknown> | undefined => {
     const wanted = Array.isArray(value) ? 'items' : 'properties';
 
     let remaining = MAX_NULL_CHECK_NODES;
-    let bounded = true;
-
-    const stripped = (item: unknown, depth: number): unknown => {
-      if (depth >= MAX_NODE_DEPTH || --remaining < 0) {
-        bounded = false;
-        return item;
-      }
-
-      if (Array.isArray(item)) return item.map(child => stripped(child, depth + 1));
-
-      if (isPlainObject(item))
-        return Object.fromEntries(
-          Object.entries(item)
-            .filter(([, child]) => child !== null)
-            .map(([key, child]) => [key, stripped(child, depth + 1)])
-        );
-
-      return item;
-    };
-
-    const withoutNulls = stripped(value, 0);
 
     const accepts = (branch: unknown, candidate: unknown): boolean => {
-      if (!bounded || --remaining < 0) return false;
+      if (--remaining < 0) return false;
 
       if (typeof branch === 'boolean') return branch;
 
@@ -1480,19 +1517,34 @@ function createBranchSelector(root: Record<string, unknown>) {
       if (!pointer) return false;
 
       try {
-        let validate = validators.get(branch);
-
-        if (!validate) {
-          validate = createJsonSchemaValidatorAt(root as JsonSchema, pointer);
-          validators.set(branch, validate);
-        }
-
-        return validate(candidate).valid;
+        return validatorOf(branch, pointer)(candidate).valid;
       } catch {
         // Invalid source graphs are diagnosed at construction. This standalone
         // argument utility conservatively preserves an unproven null.
         return false;
       }
+    };
+
+    const acceptsWithoutPlaceholders = (branch: unknown): boolean => {
+      if (!isPlainObject(branch)) return false;
+
+      let byValue = attempts.get(branch);
+
+      if (!byValue) attempts.set(branch, (byValue = new WeakMap()));
+
+      const known = byValue.get(value);
+
+      if (known !== undefined) return known;
+
+      // A reference cycle can lead back to this branch for the same value. It
+      // proves nothing by itself, so the branch counts as rejecting meanwhile.
+      byValue.set(value, false);
+
+      const accepted = accepts(branch, omitNulls(value, branch, valueDepth, acceptsNull, select));
+
+      byValue.set(value, accepted);
+
+      return accepted;
     };
 
     const combine = (
@@ -1563,11 +1615,17 @@ function createBranchSelector(root: Record<string, unknown>) {
 
         let selected = branches.filter(branch => accepts(branch, value));
 
-        if (!selected.length) selected = branches.filter(branch => accepts(branch, withoutNulls));
+        if (!selected.length) {
+          const followed = branches.find(acceptsWithoutPlaceholders);
+
+          // No branch applies, so the source rejects the value whatever is
+          // omitted. Every branch then keeps the nulls it could accept.
+          selected = followed === undefined ? branches : [followed];
+        }
 
         conjuncts.push(
           combine(
-            (selected.length ? selected : branches).map(branch => find(branch, depth + 1, next)),
+            selected.map(branch => find(branch, depth + 1, next)),
             'anyOf'
           )
         );
@@ -1580,28 +1638,36 @@ function createBranchSelector(root: Record<string, unknown>) {
 
     return Object.keys(selected).length ? selected : undefined;
   };
+
+  return select;
 }
 
+/** A tool argument that holds other arguments. */
+type ArgumentContainer = Record<string, unknown> | unknown[];
+
 function omitNulls(
-  value: unknown,
+  value: ArgumentContainer,
   schema: unknown,
   depth: number,
   acceptsNull: (schema: unknown) => boolean,
   selectBranch: ReturnType<typeof createBranchSelector>
-): unknown {
+): ArgumentContainer {
   if (depth > MAX_NODE_DEPTH) {
     throw new RangeError(`Tool arguments exceed maximum nesting depth of ${MAX_NODE_DEPTH}`);
   }
 
-  const node = selectBranch(schema, value);
+  const node = selectBranch(schema, value, depth);
+
+  const omitWithin = (child: unknown, childSchema: unknown) =>
+    Array.isArray(child) || isPlainObject(child)
+      ? omitNulls(child, childSchema, depth + 1, acceptsNull, selectBranch)
+      : child;
 
   if (Array.isArray(value)) {
     const items = node && isPlainObject(node.items) ? node.items : undefined;
 
-    return value.map(item => omitNulls(item, items, depth + 1, acceptsNull, selectBranch));
+    return value.map(item => omitWithin(item, items));
   }
-
-  if (!isPlainObject(value)) return value;
 
   const properties = node && isPlainObject(node.properties) ? node.properties : {};
   const clone: Record<string, unknown> = {};
@@ -1619,7 +1685,7 @@ function omitNulls(
       continue;
     }
 
-    setOwn(clone, key, omitNulls(child, propertySchema, depth + 1, acceptsNull, selectBranch));
+    setOwn(clone, key, omitWithin(child, propertySchema));
   }
 
   return clone;

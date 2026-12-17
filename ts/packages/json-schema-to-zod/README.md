@@ -88,8 +88,8 @@ Edit the JSON Schema source and convert it again. Annotation-only `.describe()` 
 Ordinary unguarded native models retain native editing behavior; structural edits invalidate their retained source declaration.
 
 The `/schema-policy` entry exposes normalization and reference preflight without loading Zod.
-The `/validation` entry exposes `createJsonSchemaValidator()`, `createJsonSchemaValidatorAt()`, and `assertJsonSchemaDefaults()` without loading Zod.
-Scoped validators use local JSON pointers while retaining the complete document's reference context.
+The `/validation` entry exposes `createJsonSchemaValidator()`, `createJsonSchemaValidatorAt()`, `createJsonSchemaValidatorsAt()`, and `assertJsonSchemaDefaults()` without loading Zod.
+Scoped validators use local JSON pointers while retaining the complete document's reference context. `createJsonSchemaValidatorsAt()` prepares the document once for every pointer it is given.
 
 ### Overriding a parser
 

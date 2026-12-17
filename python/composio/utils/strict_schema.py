@@ -30,7 +30,9 @@ de-duplicated at the end.
 from __future__ import annotations
 
 import typing as t
+from urllib.parse import quote
 
+from composio.exceptions import JSONSchemaRefResolutionError
 from composio.utils.json_schema import MAX_REF_CHAIN_DEPTH, _try_resolve_pointer
 from composio.utils.schema_contract_constants import (
     MAX_NODE_DEPTH,
@@ -42,6 +44,8 @@ from composio.utils.schema_positions import (
     SCHEMA_ARRAY_KEYWORDS,
     SCHEMA_MAP_KEYWORDS,
     SCHEMA_VALUE_KEYWORDS,
+    SchemaPosition,
+    child_schema_position,
 )
 
 MAX_CHANGES = 50
@@ -649,146 +653,206 @@ def omit_null_tool_arguments(
     mutated.
     """
     root: dict[str, t.Any] = schema if isinstance(schema, dict) else {}
-    return t.cast(
-        dict[str, t.Any], _omit_nulls(arguments, root, root, 0, _NullCheck(root))
-    )
+    return t.cast(dict[str, t.Any], _NullOmission(root).omit(arguments, root, 0))
 
 
-def _select_branch_for(
-    schema: t.Any, value: t.Any, root: dict[str, t.Any]
-) -> dict[str, t.Any] | None:
-    """Combine applicable branch shapes without discarding a legitimate null."""
-    from jsonschema import validators
-    from referencing.exceptions import Unresolvable
+class _NullOmission:
+    """Removes strict null placeholders from arguments for one tool schema.
 
-    from composio.utils.schema_converter import _exact_validator_class
-    from composio.utils.schema_references import SchemaReferenceResolver
+    A union branch that accepts a value as it is keeps every null. Otherwise
+    the value is a strict output whose placeholders hide the branch it was
+    written for, and which nulls are placeholders differs per branch. So each
+    branch is tried alone: the nulls it rejects are omitted, and the first
+    branch that accepts its own result is the one the value follows.
 
-    wanted = "items" if isinstance(value, list) else "properties"
-    remaining = MAX_NULL_CHECK_NODES
-    bounded = True
+    A branch accepts a value the way the SDK validates arguments before
+    execution: at its location in the document prepared under the SDK
+    contract, where OpenAPI ``nullable`` admits null and objects that name
+    their properties are closed.
+    """
 
-    def stripped(item: t.Any, depth: int = 0) -> t.Any:
-        nonlocal remaining, bounded
-        remaining -= 1
-        if depth >= MAX_NODE_DEPTH or remaining < 0:
-            bounded = False
-            return item
-        if isinstance(item, dict):
-            return {
-                key: stripped(child, depth + 1)
-                for key, child in item.items()
-                if child is not None
-            }
-        if isinstance(item, list):
-            return [stripped(child, depth + 1) for child in item]
-        return item
+    def __init__(self, root: dict[str, t.Any]) -> None:
+        self.root = root
+        self.null_check = _NullCheck(root)
+        # id(node) -> JSON pointer to the first location of a node of ``root``.
+        self.pointers: dict[int, str] = {}
+        # A branch validates within the whole document. A branch can be any
+        # schema of the document, because overlapping branches that all accept
+        # a value hand on their property schemas as the branches of the next
+        # union. So the document is prepared once for every schema, and only
+        # when a union is met.
+        self.schemas: list[str] = []
+        self.validator_at: t.Callable[[str], t.Callable[[t.Any], bool]] | None = None
+        self.validators: dict[int, t.Callable[[t.Any], bool]] = {}
+        # (id(branch), id(value)) -> whether the branch accepts the value once
+        # the nulls it rejects are omitted. Holding both keeps their ids from
+        # being reused while the answer is remembered.
+        self.attempts: dict[tuple[int, int], tuple[t.Any, t.Any, bool]] = {}
+        self._index(root, "schema", "#", 0)
 
-    without_nulls = stripped(value)
-    validator = _exact_validator_class(
-        validators.validator_for(root, default=validators.Draft7Validator)
-    )(root, registry=SchemaReferenceResolver(root).registry)
+    def _index(
+        self, node: t.Any, position: SchemaPosition, pointer: str, depth: int
+    ) -> None:
+        if (
+            not isinstance(node, (dict, list))
+            or depth > MAX_NODE_DEPTH
+            or id(node) in self.pointers
+        ):
+            return
+        self.pointers[id(node)] = pointer
+        if position == "schema" and isinstance(node, dict):
+            self.schemas.append(pointer)
+        children = enumerate(node) if isinstance(node, list) else node.items()
+        for key, child in children:
+            child_position: SchemaPosition = (
+                "schema"
+                if position == "schema-array"
+                else child_schema_position(position, str(key), child)
+            )
+            if child_position != "value":
+                token = quote(
+                    str(key).replace("~", "~0").replace("/", "~1"),
+                    safe="!$&'()*+,;=:@",
+                )
+                self._index(child, child_position, f"{pointer}/{token}", depth + 1)
 
-    def accepts(branch: t.Any, candidate: t.Any) -> bool:
-        nonlocal remaining
-        remaining -= 1
-        if not bounded or remaining < 0:
+    def accepts(self, branch: t.Any, candidate: t.Any) -> bool:
+        """Whether ``branch`` accepts ``candidate`` where ``root`` declares it."""
+        from referencing.exceptions import Unresolvable
+
+        from composio.utils.schema_converter import _json_schema_validators_at
+
+        if isinstance(branch, bool):
+            return branch
+        pointer = self.pointers.get(id(branch)) if isinstance(branch, dict) else None
+        if pointer is None:
             return False
         try:
-            return (
-                next(validator.evolve(schema=branch).iter_errors(candidate), None)
-                is None
-            )
-        except (ValueError, TypeError, RecursionError, Unresolvable):
+            validate = self.validators.get(id(branch))
+            if validate is None:
+                if self.validator_at is None:
+                    self.validator_at = _json_schema_validators_at(
+                        self.root, self.schemas
+                    )
+                validate = self.validator_at(pointer)
+                self.validators[id(branch)] = validate
+            return validate(candidate)
+        except (
+            ValueError,
+            TypeError,
+            RecursionError,
+            Unresolvable,
+            JSONSchemaRefResolutionError,
+        ):
+            # Invalid source graphs are diagnosed at construction. Restoring
+            # arguments conservatively keeps a null it cannot prove a placeholder.
             return False
 
-    def combine(nodes: list[dict[str, t.Any]], keyword: str) -> dict[str, t.Any]:
-        if wanted == "items":
-            clauses = [
-                node[wanted]
-                for node in nodes
-                if isinstance(node.get(wanted), (dict, bool))
-            ]
-            return (
-                {wanted: clauses[0] if len(clauses) == 1 else {keyword: clauses}}
-                if clauses
-                else {}
-            )
-        names = dict.fromkeys(
-            name for node in nodes for name in node.get("properties", {})
-        )
-        result = {}
-        for name in names:
-            clauses = [node.get("properties", {}).get(name, True) for node in nodes]
-            result[name] = clauses[0] if len(clauses) == 1 else {keyword: clauses}
-        return {wanted: result} if names else {}
+    def select(
+        self, schema: t.Any, value: dict[str, t.Any] | list[t.Any], value_depth: int
+    ) -> dict[str, t.Any] | None:
+        """The ``properties`` or ``items`` that apply to ``value`` under ``schema``."""
+        root = self.root
+        wanted = "items" if isinstance(value, list) else "properties"
+        remaining = MAX_NULL_CHECK_NODES
 
-    def find(node: t.Any, depth: int, active: frozenset[int]) -> dict[str, t.Any]:
-        nonlocal remaining
-        remaining -= 1
-        resolved = _resolve_local_refs(node, root)
-        if (
-            not isinstance(resolved, dict)
-            or depth >= MAX_NODE_DEPTH
-            or remaining < 0
-            or id(resolved) in active
-        ):
-            return {}
-        active = active | {id(resolved)}
-        conjuncts = [{wanted: resolved[wanted]}] if wanted in resolved else []
-        all_of = resolved.get("allOf")
-        if isinstance(all_of, list):
-            conjuncts.extend(find(branch, depth + 1, active) for branch in all_of)
-        for keyword in ("anyOf", "oneOf"):
-            branches = resolved.get(keyword)
-            if not isinstance(branches, list):
-                continue
-            selected = [branch for branch in branches if accepts(branch, value)]
-            if not selected:
-                selected = [
-                    branch for branch in branches if accepts(branch, without_nulls)
+        def accepts(branch: t.Any, candidate: t.Any) -> bool:
+            nonlocal remaining
+            remaining -= 1
+            return remaining >= 0 and self.accepts(branch, candidate)
+
+        def accepts_without_placeholders(branch: t.Any) -> bool:
+            key = (id(branch), id(value))
+            known = self.attempts.get(key)
+            if known is not None:
+                return known[2]
+            # A reference cycle can lead back to this branch for the same
+            # value. It proves nothing by itself, so the branch counts as
+            # rejecting meanwhile.
+            self.attempts[key] = (branch, value, False)
+            accepted = accepts(branch, self.omit(value, branch, value_depth))
+            self.attempts[key] = (branch, value, accepted)
+            return accepted
+
+        def combine(nodes: list[dict[str, t.Any]], keyword: str) -> dict[str, t.Any]:
+            if wanted == "items":
+                clauses = [
+                    node[wanted]
+                    for node in nodes
+                    if isinstance(node.get(wanted), (dict, bool))
                 ]
-            # If no branch can be selected, preserve all null possibilities.
-            # The source validator will reject invalid arguments separately.
-            conjuncts.append(
-                combine(
-                    [
-                        find(branch, depth + 1, active)
-                        for branch in selected or branches
-                    ],
-                    "anyOf",
+                return (
+                    {wanted: clauses[0] if len(clauses) == 1 else {keyword: clauses}}
+                    if clauses
+                    else {}
                 )
+            names = dict.fromkeys(
+                name for node in nodes for name in node.get("properties", {})
             )
-        return combine(conjuncts, "allOf")
+            result = {}
+            for name in names:
+                clauses = [node.get("properties", {}).get(name, True) for node in nodes]
+                result[name] = clauses[0] if len(clauses) == 1 else {keyword: clauses}
+            return {wanted: result} if names else {}
 
-    return find(schema, 0, frozenset()) or None
+        def find(node: t.Any, depth: int, active: frozenset[int]) -> dict[str, t.Any]:
+            nonlocal remaining
+            remaining -= 1
+            resolved = _resolve_local_refs(node, root)
+            if (
+                not isinstance(resolved, dict)
+                or depth >= MAX_NODE_DEPTH
+                or remaining < 0
+                or id(resolved) in active
+            ):
+                return {}
+            active = active | {id(resolved)}
+            conjuncts = [{wanted: resolved[wanted]}] if wanted in resolved else []
+            all_of = resolved.get("allOf")
+            if isinstance(all_of, list):
+                conjuncts.extend(find(branch, depth + 1, active) for branch in all_of)
+            for keyword in ("anyOf", "oneOf"):
+                branches = resolved.get(keyword)
+                if not isinstance(branches, list):
+                    continue
+                selected = [branch for branch in branches if accepts(branch, value)]
+                if not selected:
+                    followed = next(
+                        filter(accepts_without_placeholders, branches), None
+                    )
+                    # No branch applies, so the source rejects the value
+                    # whatever is omitted. Every branch then keeps the nulls
+                    # it could accept.
+                    selected = branches if followed is None else [followed]
+                conjuncts.append(
+                    combine(
+                        [find(branch, depth + 1, active) for branch in selected],
+                        "anyOf",
+                    )
+                )
+            return combine(conjuncts, "allOf")
 
+        return find(schema, 0, frozenset()) or None
 
-def _omit_nulls(
-    value: t.Any,
-    schema: t.Any,
-    root: dict[str, t.Any],
-    depth: int,
-    null_check: _NullCheck,
-) -> t.Any:
-    if depth > MAX_NODE_DEPTH:
-        raise ValueError(
-            f"Tool arguments exceed maximum nesting depth of {MAX_NODE_DEPTH}"
-        )
-    node = _select_branch_for(schema, value, root) or {}
-    if isinstance(value, list):
-        items = node.get("items") if isinstance(node.get("items"), dict) else None
-        return [_omit_nulls(item, items, root, depth + 1, null_check) for item in value]
-    if not isinstance(value, dict):
-        return value
-    declared = node.get("properties")
-    properties: dict[str, t.Any] = declared if isinstance(declared, dict) else {}
-    clone: dict[str, t.Any] = {}
-    for key, child in value.items():
-        property_schema = properties.get(key)
-        if child is None:
-            if property_schema is None or null_check.accepts(property_schema):
-                clone[key] = child
-            continue
-        clone[key] = _omit_nulls(child, property_schema, root, depth + 1, null_check)
-    return clone
+    def omit(self, value: t.Any, schema: t.Any, depth: int) -> t.Any:
+        if not isinstance(value, (dict, list)):
+            return value
+        if depth > MAX_NODE_DEPTH:
+            raise ValueError(
+                f"Tool arguments exceed maximum nesting depth of {MAX_NODE_DEPTH}"
+            )
+        node = self.select(schema, value, depth) or {}
+        if isinstance(value, list):
+            items = node.get("items") if isinstance(node.get("items"), dict) else None
+            return [self.omit(item, items, depth + 1) for item in value]
+        declared = node.get("properties")
+        properties: dict[str, t.Any] = declared if isinstance(declared, dict) else {}
+        clone: dict[str, t.Any] = {}
+        for key, child in value.items():
+            property_schema = properties.get(key)
+            if child is None:
+                if property_schema is None or self.null_check.accepts(property_schema):
+                    clone[key] = child
+                continue
+            clone[key] = self.omit(child, property_schema, depth + 1)
+        return clone

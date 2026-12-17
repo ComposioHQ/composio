@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createJsonSchemaValidator, createJsonSchemaValidatorAt } from '../src/validation';
+import {
+  createJsonSchemaValidator,
+  createJsonSchemaValidatorAt,
+  createJsonSchemaValidatorsAt,
+} from '../src/validation';
 import { prepareJsonSchemaObjectPolicy } from '../src/schema-policy';
 
 describe('scoped source validation', () => {
@@ -16,6 +20,45 @@ describe('scoped source validation', () => {
     expect(validate(2).valid).toBe(true);
     expect(validate(1).valid).toBe(false);
     expect(validate('two').valid).toBe(false);
+  });
+  it('validates several branches of one document', () => {
+    const document = {
+      type: 'object' as const,
+      properties: {
+        count: { $ref: '#/$defs/choice' },
+        label: { type: 'string' as const, nullable: true },
+      },
+      $defs: {
+        choice: { type: 'integer' as const, minimum: 2 },
+        __composio_scoped_validation0: { type: 'boolean' as const },
+      },
+    };
+    const validatorAt = createJsonSchemaValidatorsAt(document, [
+      '#/properties/count',
+      '#/properties/label',
+      '#/properties/count',
+      '#/$defs/__composio_scoped_validation0',
+      '#',
+    ]);
+
+    expect(validatorAt('#/properties/count')(2).valid).toBe(true);
+    expect(validatorAt('#/properties/count')(1).valid).toBe(false);
+    expect(validatorAt('#/properties/label')(null).valid).toBe(true);
+    expect(validatorAt('#/properties/label')(3).valid).toBe(false);
+    expect(validatorAt('#/$defs/__composio_scoped_validation0')(true).valid).toBe(true);
+    expect(validatorAt('#/$defs/__composio_scoped_validation0')(2).valid).toBe(false);
+    expect(validatorAt('#')({ count: 2, label: null }).valid).toBe(true);
+    expect(validatorAt('#')({ count: 1 }).valid).toBe(false);
+  });
+  it('refuses a pointer it was not asked to prepare', () => {
+    const validatorAt = createJsonSchemaValidatorsAt(root, ['#/$defs/choice']);
+
+    expect(() => validatorAt('#/properties/branch~1name~0')).toThrow(
+      'No validator was prepared for "#/properties/branch~1name~0"'
+    );
+    expect(() => createJsonSchemaValidatorsAt(root, [])('#/$defs/choice')).toThrow(
+      'No validator was prepared for "#/$defs/choice"'
+    );
   });
   it.each(['#', ''])('accepts the root pointer %s', pointer => {
     expect(createJsonSchemaValidatorAt(true, pointer)(null).valid).toBe(true);
