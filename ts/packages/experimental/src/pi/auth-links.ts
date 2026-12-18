@@ -11,9 +11,12 @@ export const applyAuthLinkHandlers = async (
   context: Omit<PiAuthLinkContext, 'url' | keyof PiHookControls>
 ): Promise<{ value: unknown; authLinks: string[] }> => {
   const links = extractComposioConnectLinks(value);
+
   const run = async (index: number, currentValue: unknown): Promise<unknown> => {
     const url = links[index];
+
     if (!url) return currentValue;
+
     return run(
       index + 1,
       await runHook(

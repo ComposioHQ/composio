@@ -1,6 +1,6 @@
 ---
 name: cli-release
-description: Release and recover first-party Composio CLI binaries through Build CLI Binaries, including automatic beta builds, promote-stable dispatches, beta-tag selection, asset and installation verification, and failed release recovery. Use when a contributor asks to build a CLI beta, publish or promote a stable CLI version, choose a release candidate, monitor a CLI release, or diagnose a failed CLI release. Do not use for TypeScript SDK Changesets releases or CLI source implementation.
+description: Release and recover first-party Composio CLI binaries through Build CLI Binaries, including automatic beta builds, promote-stable dispatches, beta-tag selection, asset and installation verification, and failed release recovery. Use when a contributor asks to build a CLI beta, publish or promote a stable CLI version, choose a release candidate, monitor a CLI release, or diagnose a failed CLI release. Do not use for TypeScript or Python SDK releases (sdk-release) or CLI source implementation.
 ---
 
 # CLI Release
@@ -11,7 +11,7 @@ Read `references/release-workflow.md` before selecting a candidate or dispatchin
 
 ## Release Contract
 
-- Never add a Changeset for `@composio/cli`; the package is ignored by Changesets and such files wedge `ts.release.yml`.
+- CLI release notes are changesets that target only `@composio/cli`, in files named `.changeset/cli-*.md`. `pnpm validate:changesets` rejects a CLI changeset with another target or another name. Never edit `ts/packages/cli/CHANGELOG.md` by hand.
 - Treat a merge to `next` that touches CLI paths as a beta build. Promote a tested beta with the `promote-stable` workflow action for the normal stable-release path.
 - Never bump the private CLI `package.json` to select a binary version. For an
   intentional minor or major, build an explicitly versioned beta and promote

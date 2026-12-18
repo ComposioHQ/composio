@@ -3,7 +3,6 @@ import {
   reference,
   examples,
   toolkits,
-  knowledgeBase,
   changelog,
 } from 'fumadocs-mdx:collections/server';
 import type { DocCollectionEntry } from 'fumadocs-mdx/runtime/server';
@@ -20,6 +19,7 @@ import { openapiSource, openapiPlugin } from 'fumadocs-openapi/server';
 import { getGuardrails } from './llm-guardrails';
 import { isHiddenApiTagUrl } from './filter-api-version';
 import { FILE_BUILDS } from './file-builds';
+import { replaceOutsideCode } from './markdown-code-guard';
 import { replaceRepoBrowserMarkdown } from './repo-browser-markdown';
 import { transformDeprecatedApiSidebarNode } from './deprecated-api-sidebar';
 import { API_BASE_URLS, detectApiVersion, type ApiVersion } from './api-version';
@@ -30,7 +30,9 @@ import { PACKAGE_MANAGERS } from './package-install';
 import { z } from 'zod';
 import { promptFor, SETUP_PROMPT } from './agent-prompts';
 import { AGENTS } from './agent-setup-clients';
-import { HOME_OG_DESCRIPTION } from './toolkit-count';
+import { HOME_OG_DESCRIPTION, resolveToolkitCount } from './toolkit-count';
+import { componentsToMarkdown } from './example-document';
+import { providerListMarkdown } from './providers';
 
 /**
  * True if a reference URL belongs to an intentionally-hidden API tag
@@ -177,12 +179,6 @@ export const examplesSource = loader({
 export const toolkitsSource = loader({
   baseUrl: '/toolkits',
   source: toolkits.toFumadocsSource(),
-  plugins: [lucideIconsPlugin()],
-});
-
-export const knowledgeBaseSource = loader({
-  baseUrl: '/kb',
-  source: knowledgeBase.toFumadocsSource(),
   plugins: [lucideIconsPlugin()],
 });
 
@@ -353,7 +349,7 @@ function endpointsTableToMarkdown(payload: string, version: ApiVersion, url?: st
  * there since the changelog tree is not versioned.
  */
 export function mdxToCleanMarkdown(content: string, url?: string): string {
-  let result = content;
+  let result = resolveToolkitCount(content);
   const version = url ? detectApiVersion(url) : '3.1';
 
   // Remove frontmatter
@@ -374,6 +370,7 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
         url
       )
   );
+  result = componentsToMarkdown(result);
 
   result = replaceHomeNavigationMarkdown(result);
 
@@ -412,39 +409,16 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
     (_, content) => `> ${content.trim()}`
   );
 
-  // Remove Cards wrapper before processing individual Card tags
+  // Cards were converted with the parsed document above; drop their wrapper.
   result = result.replace(/<\/?Cards\b[^>]*>/g, '');
 
-  // Convert Card - handle multiline and various attribute orders
   result = result.replace(
-    /<Card\b[\s\S]*?title="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?description="([^"]*)"[\s\S]*?\/>/g,
-    '- [$1]($2): $3'
-  );
-  result = result.replace(
-    /<Card\b[\s\S]*?title="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Card>/g,
-    '- [$1]($2): $3'
-  );
-  result = result.replace(
-    /<Card\b[\s\S]*?href="([^"]*)"[\s\S]*?title="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Card>/g,
-    '- [$2]($1): $3'
-  );
-  result = result.replace(
-    /<ProviderCard[\s\S]*?name="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?languages=\{\[([^\]]*)\]\}[\s\S]*?\/>/g,
-    (_, name, href, langs) => `- [${name}](${href}) (${langs.replace(/"/g, '')})`
+    /<ProviderList\s+group="(ai-sdks|agent-frameworks|custom)"\s*\/>/g,
+    (_, group: 'ai-sdks' | 'agent-frameworks' | 'custom') => providerListMarkdown(group),
   );
 
   result = result.replace(/^[ \t]+(- \[)/gm, '$1');
 
-  result = result.replace(/<TabsList>[\s\S]*?<\/TabsList>/g, '');
-  result = result.replace(/<TabsTrigger[^>]*>[^<]*<\/TabsTrigger>/g, '');
-  result = result.replace(
-    /<TabsContent[\s\S]*?value="([^"]*)"[\s\S]*?>([\s\S]*?)<\/TabsContent>/g,
-    '\n**$1:**\n$2'
-  );
-  result = result.replace(
-    /<Tab[\s\S]*?value="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Tab>/g,
-    '\n**$1:**\n$2'
-  );
 
   result = result.replace(/<StepTitle>([\s\S]*?)<\/StepTitle>/g, (_, title) => {
     const cleanTitle = title
@@ -560,13 +534,15 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
 
   result = replaceRepoBrowserMarkdown(result);
 
-  result = result.replace(
-    /<\/?(ProviderGrid|Tabs|Frame|div|QuickstartFlow|IntegrationTabs|Accordions|ToolTypeFlow|ToolkitsLanding|TemplateGrid|Glossary|ConnectFlow|ConnectClientOption)[^>]*>/g,
-    ''
+  result = replaceOutsideCode(result, segment =>
+    segment
+      .replace(
+        /<\/?(Tabs|Frame|div|QuickstartFlow|IntegrationTabs|Accordions|ToolTypeFlow|ToolkitsLanding|TemplateGrid|Glossary|ConnectFlow|ConnectClientOption)[^>]*>/g,
+        ''
+      )
+      .replace(/<[A-Z][a-zA-Z]*[\s\S]*?\/>/g, '')
+      .replace(/<\/?[A-Z][a-zA-Z]*[^>]*>/g, '')
   );
-
-  result = result.replace(/<[A-Z][a-zA-Z]*[\s\S]*?\/>/g, '');
-  result = result.replace(/<\/?[A-Z][a-zA-Z]*[^>]*>/g, '');
 
   const lines = result.split('\n');
   const normalizedLines: string[] = [];
@@ -654,10 +630,11 @@ export interface LLMPage {
 
 export async function getLLMText(
   page: LLMPage,
-  options?: { includeFooter?: boolean; includeGuardrails?: boolean }
+  options?: { includeFooter?: boolean; includeGuardrails?: boolean; includeIndexPointer?: boolean }
 ) {
   const includeFooter = options?.includeFooter ?? true;
   const includeGuardrails = options?.includeGuardrails ?? true;
+  const includeIndexPointer = options?.includeIndexPointer ?? true;
   if (typeof page.data.getText !== 'function') {
     return `# ${page.data.title} (${page.url})
 
@@ -729,8 +706,16 @@ ${page.data.description || ''}`;
 
   const guardrails = includeGuardrails && !isLegacy ? getGuardrails(page.data.llmGuardrails) : '';
 
+  // Agents fetching a single .md page often get truncated output, so the
+  // index pointer at the bottom never reaches them. Point them at llms.txt on
+  // the first line instead. llms-full.txt already contains every page and
+  // opts out.
+  const indexPointer = includeIndexPointer
+    ? '> Documentation index: https://docs.composio.dev/llms.txt. Fetch it to find every page.\n'
+    : '';
+
   return `# ${page.data.title} (${page.url})
-${topNote}
+${indexPointer}${topNote}
 ${cleanContent}${footer}${guardrails}`;
 }
 

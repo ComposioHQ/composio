@@ -1,17 +1,14 @@
-/**
- * Re-export of the shared cross-SDK JSON Schema conversion corpus.
- *
- * The corpus and its loader are owned by `@composio/core`
- * (`ts/packages/core/test/fixtures/json-schema-conversion/`) and mirrored
- * byte-identically for Python in `python/tests/fixtures/json-schema-conversion/`.
- * Consumers re-export rather than re-implement so the decoding rules and
- * cross-language invariants have exactly one definition.
- */
+/** Re-export the canonical cross-SDK JSON Schema corpus loader. */
 export {
   acceptedFor,
   assertCorpusInvariants,
   loadObjectCases,
   loadStrictCases,
+  loadProjectionCases,
+  loadRejectionCases,
+  loadDefaultModeCases,
+  type DefaultModeCase,
+  type SemanticCase,
   type CorpusCase,
   type CorpusInstance,
   type CorpusLanguage,

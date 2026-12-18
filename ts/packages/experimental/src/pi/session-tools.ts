@@ -29,7 +29,6 @@ import type {
   PiSearchContext,
   PiSearchHookContext,
   PiSessionToolCapabilities,
-  PiSessionToolName,
   PiSessionToolOptions,
   PiToolCollection,
   PiToolDetails,
@@ -49,7 +48,7 @@ export const createPiSessionTools = (
 
   const buildBaseContext = (
     toolCallId: string,
-    sourceTool: (typeof DEFAULT_SESSION_TOOL_NAMES)[PiSessionToolName] | string,
+    sourceTool: string,
     originalRequest: unknown
   ): PiBaseToolContext => ({
     toolCallId,
@@ -81,10 +80,10 @@ export const createPiSessionTools = (
       context: connectionContext,
     };
     const authLinks: string[] = [];
-
     const value = await runHook(capabilities.hooks?.manageConnections, hookContext, async () => {
       const requestedToolkits = normalizeToolkits(hookContext.request.toolkits) ?? [];
       const shouldReinitiateAll = hookContext.request.reinitiateAll;
+
       connectionContext.requestedToolkits = requestedToolkits;
       connectionContext.reinitiateAll = shouldReinitiateAll;
 
@@ -137,6 +136,7 @@ export const createPiSessionTools = (
           toolkit,
           result: authorization,
         });
+
         authLinks.push(...handledAuthorization.authLinks);
         results[toolkit] = {
           toolkit,
@@ -155,7 +155,7 @@ export const createPiSessionTools = (
 
   const executeWithPolicy = async (
     toolCallId: string,
-    sourceTool: (typeof DEFAULT_SESSION_TOOL_NAMES)[PiSessionToolName] | string,
+    sourceTool: string,
     originalRequest: unknown,
     toolSlug: string,
     args: Record<string, unknown>,
@@ -185,11 +185,11 @@ export const createPiSessionTools = (
           managedToolkits,
           manageOptions?.reinitiateAll
         );
+
         authLinks.push(...managed.authLinks);
         return managed.value;
       },
     };
-
     const value = await runHook(capabilities.hooks?.execute, hookContext, async () => {
       const finalToolSlug = hookContext.request.toolSlug;
       const finalArgs = hookContext.request.args;
@@ -201,6 +201,7 @@ export const createPiSessionTools = (
         args: finalArgs,
         account: finalAccount,
       };
+
       hookContext.context = finalContext;
 
       const execute = hookContext.request.execute ?? capabilities.execute;
@@ -221,6 +222,7 @@ export const createPiSessionTools = (
         ...finalContext,
         result,
       });
+
       authLinks.push(...handledResult.authLinks);
       return handledResult.value;
     });
@@ -265,6 +267,7 @@ export const createPiSessionTools = (
         const authLinks: string[] = [];
         const value = await runHook(capabilities.hooks?.search, hookContext, async () => {
           const toolkits = normalizeToolkits(hookContext.request.toolkits);
+
           hookContext.context.query = hookContext.request.query;
           hookContext.context.requestedToolkits = toolkits;
           const result = await capabilities.search(
@@ -278,6 +281,7 @@ export const createPiSessionTools = (
             ...hookContext.context,
             result,
           });
+
           authLinks.push(...handledResult.authLinks);
           return handledResult.value;
         });
@@ -287,14 +291,15 @@ export const createPiSessionTools = (
           value,
           context: hookContext.context,
         });
+
         return toPiResult(transformed, formatter, { slug: names.search, authLinks });
       } catch (error) {
         if (!catchErrors) throw error;
+
         return toPiErrorResult(error, formatter, { slug: names.search });
       }
     },
   });
-
   const manageConnections = defineTool({
     name: names.manageConnections,
     label: 'Composio Manage Connections',
@@ -317,6 +322,7 @@ export const createPiSessionTools = (
     ...(executionMode ? { executionMode } : {}),
     execute: async (toolCallId, params) => {
       const toolkits = normalizeToolkits(params.toolkits) ?? [];
+
       try {
         const managed = await manageConnectionsForToolkits(
           toolCallId,
@@ -330,6 +336,7 @@ export const createPiSessionTools = (
           value: managed.value,
           context: managed.context,
         });
+
         return toPiResult(transformed, formatter, {
           slug: names.manageConnections,
           authLinks: managed.authLinks,
@@ -337,11 +344,11 @@ export const createPiSessionTools = (
         });
       } catch (error) {
         if (!catchErrors) throw error;
+
         return toPiErrorResult(error, formatter, { slug: names.manageConnections });
       }
     },
   });
-
   const executeTool = defineTool({
     name: names.execute,
     label: 'Composio Execute Tool',
@@ -375,6 +382,7 @@ export const createPiSessionTools = (
     execute: async (toolCallId, params) => {
       const toolSlug = params.toolSlug.trim();
       const args = params.arguments ?? {};
+
       try {
         const executed = await executeWithPolicy(
           toolCallId,
@@ -392,6 +400,7 @@ export const createPiSessionTools = (
           value: executed.value,
           context: executed.context,
         });
+
         return toPiResult(transformed, formatter, {
           slug: executed.context.toolSlug || names.execute,
           authLinks: executed.authLinks,
@@ -399,6 +408,7 @@ export const createPiSessionTools = (
         });
       } catch (error) {
         if (!catchErrors) throw error;
+
         return toPiErrorResult(error, formatter, { slug: toolSlug || names.execute });
       }
     },
@@ -478,6 +488,7 @@ export const createPiSessionTools = (
             'COMPOSIO_REMOTE_WORKBENCH',
             hookContext.request
           );
+
           authLinks.push(...executed.authLinks);
           details.denied = executed.denied;
           hookContext.context = executed.context;
@@ -488,6 +499,7 @@ export const createPiSessionTools = (
           value,
           context: hookContext.context,
         });
+
         return toPiResult(transformed, formatter, {
           slug: hookContext.context.toolSlug,
           authLinks,
@@ -495,11 +507,11 @@ export const createPiSessionTools = (
         });
       } catch (error) {
         if (!catchErrors) throw error;
+
         return toPiErrorResult(error, formatter, { slug: 'COMPOSIO_REMOTE_WORKBENCH' });
       }
     },
   });
-
   const remoteBash = defineTool({
     name: names.remoteBash,
     label: 'Composio Remote Bash',
@@ -550,6 +562,7 @@ export const createPiSessionTools = (
             'COMPOSIO_REMOTE_BASH_TOOL',
             hookContext.request
           );
+
           authLinks.push(...executed.authLinks);
           details.denied = executed.denied;
           hookContext.context = executed.context;
@@ -560,6 +573,7 @@ export const createPiSessionTools = (
           value,
           context: hookContext.context,
         });
+
         return toPiResult(transformed, formatter, {
           slug: hookContext.context.toolSlug,
           authLinks,
@@ -567,6 +581,7 @@ export const createPiSessionTools = (
         });
       } catch (error) {
         if (!catchErrors) throw error;
+
         return toPiErrorResult(error, formatter, { slug: 'COMPOSIO_REMOTE_BASH_TOOL' });
       }
     },

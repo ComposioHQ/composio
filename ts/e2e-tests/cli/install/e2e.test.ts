@@ -37,6 +37,7 @@ function assertSuccess(result: ExecResult): void {
       `Install container exited ${result.exitCode}\n\nstdout:\n${result.stdout}\n\nstderr:\n${result.stderr}`
     );
   }
+
   expect(result.exitCode).toBe(0);
 }
 
@@ -66,9 +67,11 @@ async function run(script: string): Promise<ExecResult> {
   if (!image) {
     throw new Error('Install image is not ready');
   }
+
   // The test scripts are POSIX sh, which fish cannot interpret: drive fish legs
   // from bash and let the assertions invoke fish login shells explicitly.
   const scriptShell = config.shell === 'fish' ? 'bash' : config.shell;
+
   return runInstallContainer({
     ...image,
     shell: config.shell,
@@ -79,6 +82,7 @@ async function run(script: string): Promise<ExecResult> {
 
 beforeAll(async () => {
   const docker = await checkDocker({ repoRoot });
+
   if (docker.exitCode !== 0) {
     throw new Error(`Docker is required for install e2e tests: ${docker.stderr || docker.stdout}`);
   }
@@ -89,6 +93,7 @@ beforeAll(async () => {
       releaseDir: config.releaseDir!,
     });
   }
+
   image = await ensureInstallImage(config.shell, {
     repoRoot,
     platform: releaseServer?.platform,
@@ -125,6 +130,7 @@ test "$(bash -lc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -149,6 +155,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.bash_profile")" = 1
 test "$(grep -Fc '# Composio CLI' "$HOME/.bashrc")" = 1
 grep -Fx 'export PROFILE_TRAP=1' "$HOME/.bash_profile"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -165,6 +172,7 @@ test "$(bash -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'composio --version')" = 98.0.0
 test "$(grep -Fc '# Composio CLI' "$HOME/.bashrc")" = 1
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -189,6 +197,7 @@ assert_no_marker_block "$HOME/.bashrc"
 assert_no_marker_block "$HOME/.profile"
 printf '%s\n' "$output" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -213,6 +222,7 @@ assert_no_marker_block "$HOME/.bashrc"
 assert_no_marker_block "$HOME/.profile"
 printf '%s\n' "$output" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -239,6 +249,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.zshrc")" = 1
 test "$(zsh -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(zsh -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -256,6 +267,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.zshrc")" = 1
 test "$(zsh -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(zsh -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -276,6 +288,7 @@ test -L "$HOME/.local/bin/composio"
 printf '%s\n' "$combined" | grep -i 'warning'
 printf '%s\n' "$combined" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -300,6 +313,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.config/fish/config.fish")" = 1
 test "$(fish -l -c 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(fish -l -c 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -321,6 +335,50 @@ fi
 printf '%s\n' "$output" | grep -F 'Checksum mismatch'
 test ! -e "$HOME/.local/bin/composio"
 `);
+
+        assertSuccess(result);
+      },
+      timeout
+    );
+
+    it(
+      'fails when the release has no archive for this platform, before creating the entry point',
+      async () => {
+        const result = await run(`
+set -eu
+if output=$(curl -fsSL "$INSTALL_BASE_URL/install" | COMPOSIO_GITHUB_URL="$INSTALL_BASE_URL/missing-asset" sh -s -- "$E2E_RELEASE_TAG" 2>&1); then
+  echo 'install unexpectedly succeeded without an archive' >&2
+  exit 1
+fi
+printf '%s\n' "$output" | grep -Fi 'download'
+test ! -e "$HOME/.local/bin/composio"
+test ! -e "$HOME/.composio/composio"
+`);
+
+        assertSuccess(result);
+      },
+      timeout
+    );
+
+    it(
+      'fails on a download cut off partway, before creating the entry point',
+      async () => {
+        const result = await run(`
+set -eu
+if output=$(curl -fsSL "$INSTALL_BASE_URL/install" | COMPOSIO_GITHUB_URL="$INSTALL_BASE_URL/truncated" sh -s -- "$E2E_RELEASE_TAG" 2>&1); then
+  echo 'install unexpectedly succeeded from a truncated archive' >&2
+  exit 1
+fi
+# The download itself must fail; reaching checksum verification would mean the partial file was accepted as complete.
+if printf '%s\n' "$output" | grep -Fq 'Checksum'; then
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
+printf '%s\n' "$output" | grep -Fi 'download'
+test ! -e "$HOME/.local/bin/composio"
+test ! -e "$HOME/.composio/composio"
+`);
+
         assertSuccess(result);
       },
       timeout
@@ -339,6 +397,7 @@ test ! -e "$HOME/.local/bin/composio"
         printf '%s\n' "$output" | grep -F 'Failed to extract archive'
         test ! -e "$HOME/.local/bin/composio"
         `);
+
         assertSuccess(result);
       },
       timeout
@@ -356,6 +415,7 @@ if (config.mode === 'prod' && config.version === 'latest') {
         // route until they ship.
         const loginShell = (script: string) =>
           config.shell === 'fish' ? `fish -l -c '${script}'` : `${config.shell} -ilc '${script}'`;
+
         const result = await run(`
 set -eu
 test ! -d "$HOME/.local/bin"
@@ -365,6 +425,7 @@ test -L "$HOME/.local/bin/composio"
 test "$(${loginShell('command -v composio')})" = "$HOME/.local/bin/composio"
 ${loginShell('composio --version')}
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -375,59 +436,22 @@ ${loginShell('composio --version')}
 if (config.mode === 'prod' && config.version !== 'latest') {
   describe(`production ${config.version} compatibility installation`, () => {
     it(
-      'configures the login shell inline when the pinned CLI lacks install --shell',
+      'installs cleanly and prints recovery guidance when the pinned CLI lacks install --shell',
       async () => {
         const result = await run(`
 set -eu
-curl -fsSL "$INSTALL_BASE_URL/install" | SHELL=/bin/${config.shell} sh -s -- "$E2E_VERSION"
+combined=$(curl -fsSL "$INSTALL_BASE_URL/install" | SHELL=/bin/${config.shell} sh -s -- "$E2E_VERSION" 2>&1)
 if "$HOME/.composio/composio" install --help | grep -q -- '--shell'; then
   echo 'expected the pinned CLI to predate install --shell' >&2
   exit 1
 fi
-test "$(grep -Fc '# Composio CLI' "$HOME/.${config.shell}rc")" = 1
-curl -fsSL "$INSTALL_BASE_URL/install" | COMPOSIO_INSTALL_SHELL=${config.shell} sh -s -- "$E2E_VERSION"
-test "$(grep -Fc '# Composio CLI' "$HOME/.${config.shell}rc")" = 1
-test "$(${config.shell} -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
-${config.shell} -ilc 'composio --version'
-`);
-        assertSuccess(result);
-      },
-      timeout
-    );
-
-    it(
-      'persists the resolved absolute bin directory through inline setup',
-      async () => {
-        // A relative COMPOSIO_BIN_DIR must never be persisted raw: the login
-        // shell check runs from / so only an absolute PATH entry can resolve.
-        const result = await run(`
-set -eu
-curl -fsSL "$INSTALL_BASE_URL/install" | SHELL=/bin/${config.shell} COMPOSIO_BIN_DIR=.composio-bin sh -s -- "$E2E_VERSION"
-test -x "$HOME/.composio/composio"
-test -x "$HOME/.composio-bin/composio"
-test "$(grep -Fc '# Composio CLI' "$HOME/.${config.shell}rc")" = 1
-test "$(cd / && ${config.shell} -ilc 'command -v composio')" = "$HOME/.composio-bin/composio"
-(cd / && ${config.shell} -ilc 'composio --version')
-`);
-        assertSuccess(result);
-      },
-      timeout
-    );
-
-    it(
-      'keeps the pinned install successful when inline setup cannot write the startup file',
-      async () => {
-        // Contract: binary installed, exit 0, warning, trusted absolute
-        // recovery command on the verified installed executable.
-        const result = await run(`
-set -eu
-mkdir "$HOME/.${config.shell}rc"
-combined=$(curl -fsSL "$INSTALL_BASE_URL/install" | SHELL=/bin/${config.shell} sh -s -- "$E2E_VERSION" 2>&1)
 test -x "$HOME/.composio/composio"
 test -L "$HOME/.local/bin/composio"
+"$HOME/.composio/composio" --version
 printf '%s\n' "$combined" | grep -i 'warning'
 printf '%s\n' "$combined" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout

@@ -1,0 +1,23 @@
+{
+  "name": "@e2e-tests/convex-basic",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "vitest run",
+    "test:e2e:convex": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@composio/convex": "workspace:*",
+    "@composio/core": "workspace:*",
+    "ai": "catalog:",
+    "convex": "^1.51.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

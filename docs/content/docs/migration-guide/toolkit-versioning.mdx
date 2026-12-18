@@ -4,6 +4,7 @@ description: Migrate to the new toolkit versioning system
 written: "October 2025"
 ---
 
+
 Starting with Python SDK v0.9.0 and TypeScript SDK v0.2.0, manual tool execution requires explicit version specification. This is a breaking change from earlier versions where toolkit versioning was optional.
 
 ## Breaking change
@@ -12,24 +13,39 @@ Manual tool execution now requires explicit version specification. The `tools.ex
 
 ### Before (will fail)
 
+{/* code-example: no-api reason="ToolVersionRequiredError is raised client-side by the SDK version check" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Raises ToolVersionRequiredError
+result = await composio.tools.execute(
+    "GITHUB_CREATE_AN_ISSUE",
+    arguments={"owner": "composio", "repo": "composio", "title": "Bug report"},
+    user_id="user-123",
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Raises ToolVersionRequiredError
 result = composio.tools.execute(
-    "GITHUB_CREATE_ISSUE",
-    {"user_id": "user-123", "arguments": {...}}
+    "GITHUB_CREATE_AN_ISSUE",
+    arguments={"owner": "composio", "repo": "composio", "title": "Bug report"},
+    user_id="user-123",
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
 // @noErrors
 // Throws ComposioToolVersionRequiredError
-const result = await composio.tools.execute({
-    toolSlug: "GITHUB_CREATE_ISSUE",
+const result = await composio.tools.execute("GITHUB_CREATE_AN_ISSUE", {
     userId: "user-123",
-    arguments: {...}
+    arguments: { owner: "composio", repo: "composio", title: "Bug report" }
 });
 ```
   </Tab>
@@ -41,8 +57,35 @@ Choose one of three migration strategies:
 
 #### Option 1: Configure version at SDK level
 
+{/* code-example: no-api reason="toolkit_versions is an SDK constructor option; the REST API takes version per request" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+# Pin specific versions for each toolkit
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="YOUR_API_KEY",
+        toolkit_versions={
+            "github": "20251027_00",
+            "slack": "20251027_00",
+            "gmail": "20251027_00"
+        }
+    ) as composio:
+        # Use the client within this context.
+        pass
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -56,6 +99,8 @@ composio = Composio(
     }
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -77,8 +122,26 @@ const composio = new Composio({
 
 #### Option 2: Pass version with each execution
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+# Specify version directly in execute call
+result = await composio.tools.execute(
+    "GITHUB_LIST_STARGAZERS",
+    arguments={
+        "owner": "ComposioHQ",
+        "repo": "composio"
+    },
+    user_id="user-k7334",
+    version="20251027_00"  # Override version for this execution
+)
+print(result)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Specify version directly in execute call
 result = composio.tools.execute(
@@ -92,6 +155,8 @@ result = composio.tools.execute(
 )
 print(result)
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -106,6 +171,18 @@ const result = await composio.tools.execute("GITHUB_LIST_STARGAZERS", {
     version: "20251027_00"  // Override version for this execution
 });
 console.log(result);
+```
+  </Tab>
+  <Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/tools/execute/GITHUB_LIST_STARGAZERS \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user_id": "user-k7334",
+    "arguments": {"owner": "ComposioHQ", "repo": "composio"},
+    "version": "20251027_00"
+  }'
 ```
   </Tab>
 </Tabs>
@@ -127,26 +204,39 @@ export COMPOSIO_TOOLKIT_VERSION_GITHUB="20251027_00"
 
 During migration, you can temporarily skip version checks (not recommended for production):
 
+{/* code-example: no-api reason="dangerously_skip_version_check only bypasses the SDK's client-side version check" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-result = composio.tools.execute(
-    "GITHUB_CREATE_ISSUE",
-    {
-        "user_id": "user-123",
-        "arguments": {...}
-    },
-    dangerously_skip_version_check=True
+# Add inside the earlier async with block, before the client closes.
+result = await composio.tools.execute(
+    "GITHUB_CREATE_AN_ISSUE",
+    arguments={"owner": "composio", "repo": "composio", "title": "Bug report"},
+    user_id="user-123",
+    dangerously_skip_version_check=True,
 )
 ```
+</Tab>
+<Tab value="Sync">
+```python
+result = composio.tools.execute(
+    "GITHUB_CREATE_AN_ISSUE",
+    arguments={"owner": "composio", "repo": "composio", "title": "Bug report"},
+    user_id="user-123",
+    dangerously_skip_version_check=True,
+)
+```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
 // @noErrors
-const result = await composio.tools.execute({
-    toolSlug: "GITHUB_CREATE_ISSUE",
+const result = await composio.tools.execute("GITHUB_CREATE_AN_ISSUE", {
     userId: "user-123",
-    arguments: {...},
+    arguments: { owner: "composio", repo: "composio", title: "Bug report" },
     dangerouslySkipVersionCheck: true
 });
 ```

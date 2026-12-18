@@ -1,3 +1,8 @@
+import {
+  prepareJsonSchemaObjectPolicy,
+  schemaChildPosition,
+  type SchemaPosition,
+} from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Claude Agents Provider
  * To be used with the Claude Agent SDK (@anthropic-ai/claude-agent-sdk)
@@ -14,14 +19,77 @@ import {
   ExecuteToolFn,
   McpUrlResponse,
   McpServerGetResponse,
-  dereferenceJsonSchema,
   normalizeToolArguments,
-  jsonSchemaToZodSchema,
+  JsonSchemaToZodError,
 } from '@composio/core';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
+import { z, type ZodType } from 'zod/v4';
 import {
   tool as sdkTool,
   type Options as ClaudeAgentOptions,
 } from '@anthropic-ai/claude-agent-sdk';
+
+// MCP's schema document permits only object schemas in property slots.
+// These equivalent object forms preserve boolean assertions on the wire.
+const mcpSchemaDocument = (value: unknown, position: SchemaPosition = 'schema'): unknown => {
+  if (position === 'schema' && typeof value === 'boolean') return value ? {} : { not: {} };
+
+  if (typeof value !== 'object' || value === null) return value;
+
+  if (Array.isArray(value))
+    return value.map(entry =>
+      mcpSchemaDocument(entry, position === 'schema-array' ? 'schema' : 'value')
+    );
+
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      key === 'additionalProperties' && typeof entry === 'boolean'
+        ? entry
+        : mcpSchemaDocument(entry, schemaChildPosition(position, key, entry)),
+    ])
+  );
+};
+
+/**
+ * Builds the Zod 4 schema the SDK registers. The SDK renders it as the tool's
+ * JSON Schema with `z.toJSONSchema`, and the converter forwards `format`,
+ * `contentEncoding`, `contentMediaType`, and `type: "integer"` into the
+ * schema's metadata, so those keywords reach the model.
+ */
+const toInputSchema = (schema: Record<string, unknown>): { model: ZodType; validator: ZodType } => {
+  try {
+    const document = mcpSchemaDocument(schema) as Record<string, unknown>;
+    // Older bundled Zod exporters read registry metadata rather than the
+    // source hook. Attach the final declaration after structural conversion.
+    const validator = jsonSchemaToZod(document as JsonSchema);
+    // MCP requires an object model even when the source combines object
+    // assertions through an intersection. Keep that native object boundary
+    // and validate the complete document before the handler receives it.
+    const model = z
+      .object({})
+      .catchall(z.unknown())
+      .superRefine((value, context) => {
+        const result = validator.safeParse(value);
+
+        if (!result.success) {
+          for (const issue of result.error.issues)
+            context.addIssue({ code: 'custom', message: issue.message, path: issue.path });
+        }
+      })
+      // The catchall preserves arguments at runtime. Its emitted empty schema
+      // must not mark every key evaluated when the source omits this keyword.
+      .meta({ additionalProperties: undefined, ...document });
+
+    return { model, validator };
+  } catch (error) {
+    const detail = error instanceof Error ? `: ${error.message}` : '';
+
+    throw new JsonSchemaToZodError(`Failed to convert JSON Schema to Zod Schema${detail}`, {
+      cause: error,
+    });
+  }
+};
 
 /**
  * Type for a single Claude Agent SDK MCP tool definition
@@ -111,24 +179,22 @@ export class ClaudeAgentSDKProvider extends BaseAgenticProvider<
     //
     // A tool with no input parameters stays closed: the fallback spells out
     // `additionalProperties: false`, because a bare `properties: {}` is now an open object.
-    const inputZodSchema = jsonSchemaToZodSchema(
-      dereferenceJsonSchema(
+    const { model: inputZodSchema, validator } = toInputSchema(
+      prepareJsonSchemaObjectPolicy(
         composioTool.inputParameters ?? {
           type: 'object',
           properties: {},
           additionalProperties: false,
-        },
-        { onUnresolved: 'sentinel' }
+        }
       )
     );
-
     // The SDK runtime accepts a complete schema, but `tool()` only exposes the raw-shape type, and
     // that generic signature also makes the handler argument instantiate excessively deep (TS2589).
     // Narrow it to a concrete, monomorphic signature once, instead of scattering casts at the call.
     const defineTool = sdkTool as unknown as (
       name: string,
       description: string,
-      inputSchema: ReturnType<typeof jsonSchemaToZodSchema>,
+      inputSchema: ZodType,
       handler: (
         args: Record<string, unknown>
       ) => Promise<{ content: Array<{ type: 'text'; text: string }> }>
@@ -143,8 +209,12 @@ export class ClaudeAgentSDKProvider extends BaseAgenticProvider<
           // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
           const result = await executeTool(
             composioTool.slug,
-            normalizeToolArguments(args, composioTool.slug)
+            (await validator.parseAsync(normalizeToolArguments(args, composioTool.slug))) as Record<
+              string,
+              unknown
+            >
           );
+
           return {
             content: [
               {

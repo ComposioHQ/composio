@@ -1,8 +1,9 @@
 ---
 title: Google
-description: Build an agent with Gemini or Google ADK and enable it to use 1000+ tools with Composio.
+description: Build an agent with Gemini or Google ADK and enable it to use %TOOLKIT_COUNT% apps with Composio.
 keywords: [gemini, google generative ai, google genai, google adk, agent development kit]
 ---
+
 
 The Google provider formats Composio tools for [Gemini](https://ai.google.dev/) and the [Google Agent Development Kit (ADK)](https://google.github.io/adk-docs/). Pick the tab that matches your setup.
 
@@ -13,11 +14,19 @@ The Google provider formats Composio tools for [Gemini](https://ai.google.dev/) 
 
 <IntegrationContent value="gemini">
 
-In Python, the Gemini provider (`composio_gemini`) wraps Composio tools as typed callables, and the `google-genai` SDK's Automatic Function Calling executes tool calls inside the chat loop for you. In TypeScript, the Google provider transforms Composio tools into Gemini function declarations, and you run the loop: execute each call with `composio.provider.executeToolCall(session, functionCall)`, feed the result back, and repeat until the model replies with text.
+The Gemini provider (`composio_gemini` in Python, `@composio/google` in TypeScript) turns Composio tools into Gemini function declarations, and you run the loop: execute the calls in each response, send the results back, and repeat until the model replies with text. In Python, `handle_response` executes every call in a response. In TypeScript, `composio.provider.executeToolCall(session, functionCall)` executes one call.
 
 Object arguments that declare no properties preserve arbitrary nested keys in both providers. The TypeScript provider also adds `type: "object"` to schema nodes that declare `properties` without a type, which is the shape Gemini expects for object schemas.
 
-If you use the Python `composio_google` provider with a manual Gemini loop, pass the Session to `composio.provider.execute_tool_call(session=session, function_call=function_call)` or `composio.provider.handle_response(session=session, response=response)`. Both helpers execute through that Session. Calls with `user_id` use direct execution for tools fetched with `tools.get()`. The `composio_gemini` callables in the example below already carry the Session.
+<Callout type="warn">
+The Python `composio_google` provider, built on the Vertex AI SDK's `vertexai.generative_models`, is deprecated and will be removed in an SDK release on or after December 8, 2026. Use `composio_gemini`: `google-genai` also runs on Vertex AI with `genai.Client(vertexai=True, project=..., location=...)`. The [migration guide](https://github.com/ComposioHQ/composio/issues/5642) shows the change.
+</Callout>
+
+In Python, pass `handle_response` the same `tools` you gave Gemini, plus `session=session` for tools fetched with `session.tools()`, or `user_id="alice"` for tools fetched with `composio.tools.get(user_id="alice", ...)`. With `AsyncComposio`, await `composio.provider.ahandle_response` instead. Each call uses that fetch's schema validation (including schema modifiers) and execution modifiers. Session calls also preserve session routing, so local custom tools in a `COMPOSIO_MULTI_EXECUTE_TOOL` batch run in process.
+
+<Callout type="warn">
+Before 0.36.0, `composio_gemini` returned Python callables that Automatic Function Calling ran for you. It now returns native Gemini tools, which Automatic Function Calling doesn't run. If you're upgrading, add the loop below. Without it, the model requests tools but none of them run.
+</Callout>
 
 <Steps>
 <Step>
@@ -49,15 +58,64 @@ GOOGLE_API_KEY=xxxxxxxxx
 <Step>
 **Create session and run**
 
+{/* code-example: no-api reason="Gemini function-calling loop with the Composio Google provider" */}
 <Tabs groupId="language" items={["Python", "TypeScript"]} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from typing import cast
+from composio import AsyncComposio
+from composio_gemini import GeminiProvider
+from google import genai
+from google.genai import types
+
+
+async def main():
+    async with AsyncComposio(provider=GeminiProvider()) as composio:
+        # AsyncComposio uses its own copy of the provider, so read it back from the client
+        provider = cast(GeminiProvider, composio.provider)
+        client = genai.Client().aio
+
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        config = types.GenerateContentConfig(tools=tools)
+        chat = client.chats.create(model="gemini-4-neon", config=config)
+
+        response = await chat.send_message(
+            "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
+        )
+
+        # Agentic loop: execute tool calls until the model responds with text
+        for _ in range(10):
+            parts, executed = await provider.ahandle_response(
+                response, session=session, tools=tools
+            )
+            if not executed:
+                break
+            response = await chat.send_message(parts)
+        else:
+            if response.function_calls:
+                raise RuntimeError("Tool call limit reached")
+
+        print(response.text)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_gemini import GeminiProvider
 from google import genai
 from google.genai import types
 
-composio = Composio(provider=GeminiProvider())
+provider = GeminiProvider()
+composio = Composio(provider=provider)
 client = genai.Client()
 
 # Create a session for your user
@@ -65,14 +123,28 @@ session = composio.create(user_id="user_123")
 tools = session.tools()
 
 config = types.GenerateContentConfig(tools=tools)
-chat = client.chats.create(model="gemini-3-pro-preview", config=config)
+chat = client.chats.create(model="gemini-4-neon", config=config)
 
-# Automatic Function Calling executes tool calls inside the chat loop
 response = chat.send_message(
     "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
 )
+
+# Agentic loop: execute tool calls until the model responds with text
+for _ in range(10):
+    parts, executed = provider.handle_response(
+        response, session=session, tools=tools
+    )
+    if not executed:
+        break
+    response = chat.send_message(parts)
+else:
+    if response.function_calls:
+        raise RuntimeError("Tool call limit reached")
+
 print(response.text)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 {/* TODO: remove the `@errors: 2345` twoslash marker below once docs/package.json resolves @composio/google >= 0.12.0 (session-aware executeToolCall). The pin needs a manual range bump — ^0.11.1 does not admit this minor release. */}
@@ -92,7 +164,7 @@ const session = await composio.create("user_123");
 const tools = await session.tools();
 
 const chat = ai.chats.create({
-    model: 'gemini-3-pro-preview',
+    model: 'gemini-4-neon',
     config: {
         tools: [{ functionDeclarations: tools }],
     },
@@ -129,20 +201,27 @@ console.log(response.text);
 </Steps>
 
 <Callout type="info">
-Pass the session to `executeToolCall` when the model received tools from `session.tools()`. The helper preserves the provider's argument normalization and executes the call through that session, so session meta-tools such as `COMPOSIO_SEARCH_TOOLS` keep working. For tools fetched via [`tools.get`](/docs/tools-direct/executing-tools), pass the user ID instead. Passing a session requires `@composio/core` ≥ 0.17.0 with `@composio/google` ≥ 0.12.0; on earlier versions, execute session tools with [`session.execute()`](/docs/how-composio-works#executing-session-tools). The Python Gemini tab needs neither: Automatic Function Calling runs provider-wrapped callables, which carry the session.
+Pass the session to `executeToolCall` when the model received tools from `session.tools()`. The helper preserves the provider's argument normalization and executes the call through that session, so session meta-tools such as `COMPOSIO_SEARCH_TOOLS` keep working. For tools fetched via [`tools.get`](/docs/tools-direct/executing-tools), pass the user ID instead. Passing a session requires `@composio/core` ≥ 0.17.0 with `@composio/google` ≥ 0.12.0; on earlier versions, execute session tools with [`session.execute()`](/docs/sessions/executing-tools#executing-session-tools). In Python, `handle_response` does the same when you pass `session=session`.
 </Callout>
 
 </IntegrationContent>
 
 <IntegrationContent value="adk">
 
-The Google ADK provider transforms Composio tools into ADK's `FunctionTool` format. Unlike Gemini function calling, ADK runs the tool loop for you: hand the tools to an `Agent`, and the `Runner` executes calls and continues until the agent produces a final response. ADK integration is Python-only.
+The Google ADK provider (`composio_google_adk` in Python, `@composio/google-adk` in TypeScript) transforms Composio tools into ADK's `FunctionTool` format. Unlike Gemini function calling, ADK runs the tool loop for you: hand the tools to an agent, and the runner executes calls and continues until the agent produces a final response.
 
 <Steps>
 <Step>
 **Install**
 
+<Tabs groupId="language" items={["Python", "TypeScript"]} persist>
+<Tab value="Python">
 <PackageInstall ecosystem="python" packages="composio composio_google_adk google-adk" />
+</Tab>
+<Tab value="TypeScript">
+<PackageInstall packages="@composio/core @composio/google-adk @google/adk" />
+</Tab>
+</Tabs>
 </Step>
 
 <Step>
@@ -161,6 +240,61 @@ GOOGLE_API_KEY=xxxxxxxxx
 <Step>
 **Create session and run**
 
+{/* code-example: no-api reason="Google ADK agent loop with the Composio Google ADK provider" */}
+<Tabs groupId="language" items={["Python", "TypeScript"]} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_google_adk import GoogleAdkProvider
+from google.adk.agents import Agent
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.genai import types
+
+
+async def main():
+    async with AsyncComposio(provider=GoogleAdkProvider()) as composio:
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = Agent(
+            name="email_agent",
+            model="gemini-4-neon",
+            instruction="You are an AI agent that sends emails using Gmail.",
+            tools=tools,
+        )
+
+        session_service = InMemorySessionService()
+        adk_session = await session_service.create_session(
+            app_name="email_agent",
+            user_id="user_123",
+            session_id="session_1",
+        )
+        runner = Runner(
+            agent=agent,
+            app_name="email_agent",
+            session_service=session_service,
+        )
+
+        content = types.Content(
+            role="user",
+            parts=[types.Part(text="Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'")],
+        )
+
+        events = runner.run_async(user_id="user_123", session_id="session_1", new_message=content)
+        async for event in events:
+            if event.is_final_response() and event.content and event.content.parts:
+                print(event.content.parts[0].text)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_google_adk import GoogleAdkProvider
@@ -177,7 +311,7 @@ tools = session.tools()
 
 agent = Agent(
     name="email_agent",
-    model="gemini-3-pro-preview",
+    model="gemini-4-neon",
     instruction="You are an AI agent that sends emails using Gmail.",
     tools=tools,
 )
@@ -204,8 +338,68 @@ for event in events:
     if event.is_final_response() and event.content and event.content.parts:
         print(event.content.parts[0].text)
 ```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+{/* TODO: remove the `@errors: 2307` twoslash marker below once docs/package.json pins a published @composio/google-adk. */}
+```typescript
+// @errors: 2307
+import { Composio } from '@composio/core';
+import { GoogleAdkProvider } from '@composio/google-adk';
+import { InMemoryRunner, LlmAgent, isFinalResponse } from '@google/adk';
+
+const composio = new Composio({
+    provider: new GoogleAdkProvider(),
+});
+
+// Create a session for your user
+const session = await composio.create("user_123");
+const tools = await session.tools();
+
+const agent = new LlmAgent({
+    name: 'email_agent',
+    model: 'gemini-4-neon',
+    instruction: 'You are an AI agent that sends emails using Gmail.',
+    tools,
+});
+
+const runner = new InMemoryRunner({ agent, appName: 'email_agent' });
+const adkSession = await runner.sessionService.createSession({
+    appName: 'email_agent',
+    userId: 'user_123',
+});
+
+const events = runner.runAsync({
+    userId: 'user_123',
+    sessionId: adkSession.id,
+    newMessage: {
+        role: 'user',
+        parts: [{ text: "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'" }],
+    },
+});
+for await (const event of events) {
+    if (isFinalResponse(event) && event.content?.parts?.[0]?.text) {
+        console.log(event.content.parts[0].text);
+    }
+}
+```
+</Tab>
+</Tabs>
 </Step>
 </Steps>
+
+### Argument validation
+
+The Python Google ADK provider validates tool arguments against the tool's JSON schema before execution. It preserves every key the schema allows, including keys allowed by `additionalProperties` or `patternProperties`. If the model omits an optional argument, the schema's declared default applies; arguments without defaults stay absent. Invalid `patternProperties` or schema-valued `additionalProperties` raise an error when the tool is wrapped.
+
+<Callout type="warn">
+Invalid arguments return an error result to the agent: `{"successful": false, "error": "...", "data": null}`. Values must match their declared types: `"5"` is rejected for an integer argument. For schemas with named properties, unknown top-level keys are rejected unless the schema allows them.
+</Callout>
+
+Python ADK builds tool declarations from named parameters, so a wholly free-form argument object isn't advertised as open and the model may omit its keys. Free-form objects nested under a declared argument work with ADK.
+
+The TypeScript provider sends the tool's JSON Schema to Gemini with its `$defs` and `$ref` pointers kept, so free-form argument objects stay open and optional arguments stay optional. Objects with named properties are closed unless the schema allows other keys. It validates the model's arguments against the schema before the tool runs; invalid arguments fail the call without reaching Composio.
 
 </IntegrationContent>
 
@@ -213,4 +407,4 @@ for event in events:
 
 ## Next
 
-<Card icon={<BookOpen />} title="What is a session?" href="/docs/how-composio-works" description="How sessions scope users, tools, and auth, and how to reuse them across requests." />
+<Card icon={<BookOpen />} title="What is a session?" href="/docs/sessions" description="How sessions scope users, tools, and auth, and how to reuse them across requests." />

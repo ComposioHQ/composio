@@ -22,9 +22,13 @@
   "scripts": {
     "docker:build": "bun run scripts/docker-build.ts",
     "docker:clean": "bun run scripts/docker-clean.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test/image-lifecycle.test.ts"
   },
   "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
     "typescript": "catalog:"
   }
 }

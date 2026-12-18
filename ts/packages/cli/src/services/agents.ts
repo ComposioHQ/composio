@@ -92,6 +92,14 @@ export class AgentRequestError extends Data.TaggedError('services/AgentRequestEr
   readonly cause?: unknown;
 }> {}
 
+const AgentGatewayStatus = Schema.Literals([502, 503, 504]);
+const isAgentGatewayStatus = Schema.is(AgentGatewayStatus);
+
+export const isAgentGatewayError = (
+  error: unknown
+): error is AgentRequestError & { readonly status: typeof AgentGatewayStatus.Type } =>
+  error instanceof AgentRequestError && isAgentGatewayStatus(error.status);
+
 export class AgentResponseDecodeError extends Data.TaggedError(
   'services/AgentResponseDecodeError'
 )<{
@@ -121,14 +129,19 @@ const decodeAgentResponse =
 
 export const normalizeAgentStatus = (status: string | null | undefined): AgentStatus => {
   const normalized = status?.trim().toUpperCase();
+
   if (normalized === 'READY') return 'READY';
+
   if (normalized === 'PENDING') return 'PENDING';
+
   return 'UNKNOWN';
 };
 
 export const getAgentKey = (identity: AgentIdentity): string | undefined => {
   if (typeof identity.composio_agent_key === 'string') return identity.composio_agent_key;
+
   if (typeof identity.agent_key === 'string') return identity.agent_key;
+
   return undefined;
 };
 
@@ -155,7 +168,7 @@ export const normalizeAgentIdentity = (
     fallbackAgentKey
   );
 
-type SafeAgentSummary = {
+export type SafeAgentSummary = {
   readonly account_type: 'agent';
   readonly status: AgentStatus;
   readonly slug: string | null;
@@ -179,17 +192,34 @@ export const safeAgentSummary = (identity: AgentIdentity): SafeAgentSummary => (
   claimed_at: identity.claimed_at ?? null,
 });
 
+/** The title both agent summary notes print. */
+export const AGENT_SUMMARY_NOTE_TITLE = 'Composio Agent';
+
+/**
+ * The note lines every agent summary shares, in print order. Callers append their
+ * command-specific last line (whoami: claimed by; signup: where the agent key lives).
+ */
+export const agentSummaryLines = (summary: SafeAgentSummary): readonly string[] => [
+  `Type: agent`,
+  `Status: ${summary.status}`,
+  `Email: ${summary.email ?? 'unknown'}`,
+  `Slug: ${summary.slug ?? 'unknown'}`,
+  `Current Org ID: ${summary.org_id ?? 'pending'}`,
+  `Project ID: ${summary.project_id ?? 'pending'}`,
+];
+
 export const agentConfigPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const cacheDir = yield* setupCacheDir;
+
   return path.join(cacheDir, AGENT_CONFIG_FILE_NAME);
 });
 
 export const readStoredAgentIdentity = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const configPath = yield* agentConfigPath;
-
   const exists = yield* fs.exists(configPath);
+
   if (!exists) return Option.none<AgentIdentity>();
 
   return yield* ensurePrivateFileMode({ fs, target: configPath }).pipe(
@@ -206,6 +236,7 @@ export const writeStoredAgentIdentity = (identity: AgentIdentity) =>
     const fs = yield* FileSystem.FileSystem;
     const configPath = yield* agentConfigPath;
     const normalized = normalizeDecodedAgentIdentity(identity);
+
     yield* atomicWritePrivateFileString({
       fs,
       target: configPath,
@@ -217,10 +248,15 @@ export const writeStoredAgentIdentity = (identity: AgentIdentity) =>
 export const removeStoredAgentIdentity = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const configPath = yield* agentConfigPath;
+
   yield* fs.remove(configPath).pipe(Effect.ignore);
 });
 
-const fetchAgentJson = (pathname: string, init: RequestInit = {}) =>
+type AgentRequestInit = Omit<RequestInit, 'headers'> & {
+  readonly headers?: Record<string, string>;
+};
+
+const fetchAgentJson = (pathname: string, init: AgentRequestInit = {}) =>
   Effect.gen(function* () {
     const baseURL = yield* agentsBaseURL;
     const response = yield* Effect.tryPromise({
@@ -232,7 +268,7 @@ const fetchAgentJson = (pathname: string, init: RequestInit = {}) =>
             ...cliRequestHeaders(),
             Accept: 'application/json',
             ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-            ...(init.headers ?? {}),
+            ...init.headers,
           },
         }),
       catch: cause =>
@@ -242,6 +278,16 @@ const fetchAgentJson = (pathname: string, init: RequestInit = {}) =>
           cause,
         }),
     });
+    const requestFailure = `agents.composio.dev request failed with HTTP ${response.status}`;
+
+    if (isAgentGatewayStatus(response.status)) {
+      yield* Effect.ignore(Effect.tryPromise(() => response.body?.cancel() ?? Promise.resolve()));
+      return yield* new AgentRequestError({
+        message: requestFailure,
+        pathname,
+        status: response.status,
+      });
+    }
 
     const text = yield* Effect.tryPromise({
       try: () => response.text(),
@@ -270,7 +316,8 @@ const fetchAgentJson = (pathname: string, init: RequestInit = {}) =>
       const message =
         Predicate.isObject(payload) && typeof payload.message === 'string'
           ? payload.message
-          : `agents.composio.dev request failed with HTTP ${response.status}`;
+          : requestFailure;
+
       return yield* new AgentRequestError({
         message,
         pathname,
@@ -289,6 +336,7 @@ export const signupAgent = (params: { wait?: boolean } = {}) =>
       body: JSON.stringify({}),
     });
     const identity = yield* decodeAgentResponse('/api/signup', AgentIdentity)(payload);
+
     return yield* writeStoredAgentIdentity(identity);
   });
 
@@ -299,6 +347,7 @@ export const fetchAgentWhoami = (agentKey: string) =>
       headers: { Authorization: `Bearer ${agentKey}` },
     });
     const identity = yield* decodeAgentResponse('/api/whoami', AgentIdentity)(payload);
+
     return normalizeDecodedAgentIdentity(identity, agentKey);
   });
 
@@ -309,6 +358,7 @@ export const fetchAgentInbox = (params: { agentKey: string; limit?: number }) =>
       method: 'GET',
       headers: { Authorization: `Bearer ${params.agentKey}` },
     });
+
     return yield* decodeAgentResponse(pathname, AgentMailResponse)(payload);
   });
 
@@ -320,6 +370,7 @@ export const claimAgent = (params: { agentKey: string; email: string }) =>
       headers: { Authorization: `Bearer ${params.agentKey}` },
       body: JSON.stringify({ email: params.email }),
     });
+
     return yield* decodeAgentResponse(pathname, AgentClaimResponse)(payload);
   });
 
@@ -328,16 +379,17 @@ const humanLoginError = () =>
     message: 'This CLI is currently signed in to Composio as a regular user, not an agent.',
     nextSteps: [
       'To switch to an existing agent: run `composio logout`, then `composio agent login <composio_agent_key>`.',
-      'To create a new agent: run `composio logout`, then `composio signup`.',
     ],
   });
 
 export const ensureAgentSignupAllowed = Effect.gen(function* () {
   const ctx = yield* ComposioUserContext;
   const apiKey = ctx.data.apiKey;
+
   if (Option.isNone(apiKey)) return;
 
   const stored = yield* readStoredAgentIdentity;
+
   if (Option.isSome(stored) && isAgentIdentityForApiKey(stored.value, apiKey.value)) return;
 
   return yield* humanLoginError();
@@ -346,9 +398,11 @@ export const ensureAgentSignupAllowed = Effect.gen(function* () {
 export const getCurrentLoggedInAgent = Effect.gen(function* () {
   const ctx = yield* ComposioUserContext;
   const currentApiKey = ctx.data.apiKey;
+
   if (Option.isNone(currentApiKey)) return Option.none<AgentIdentity>();
 
   const stored = yield* readStoredAgentIdentity;
+
   if (Option.isNone(stored)) return Option.none<AgentIdentity>();
 
   return isAgentIdentityForApiKey(stored.value, currentApiKey.value)
@@ -364,6 +418,7 @@ export const resolveStoredAgentKey = Effect.gen(function* () {
   if (Option.isSome(currentApiKey)) {
     if (Option.isSome(stored) && isAgentIdentityForApiKey(stored.value, currentApiKey.value)) {
       const agentKey = getAgentKey(stored.value);
+
       if (agentKey) return agentKey;
     }
 
@@ -374,19 +429,20 @@ export const resolveStoredAgentKey = Effect.gen(function* () {
     return yield* new AgentAuthError({
       message: 'No Composio agent identity is saved on this machine.',
       nextSteps: [
-        'To create a new agent: run `composio signup` or `composio agent signup`.',
+        'For CLI access, ask a human to run `composio login`.',
         'To restore an existing agent: run `composio agent login <composio_agent_key>`.',
       ],
     });
   }
 
   const agentKey = getAgentKey(stored.value);
+
   if (!agentKey) {
     return yield* new AgentAuthError({
       message: 'The saved Composio agent identity is missing its composio_agent_key.',
       nextSteps: [
         'If you saved the key, run `composio agent login <composio_agent_key>`.',
-        'Otherwise create a new agent with `composio signup`.',
+        'For CLI access, ask a human to run `composio login`.',
       ],
     });
   }
@@ -403,12 +459,15 @@ const isAgentKeyRejection = (error: AgentRequestError | AgentResponseDecodeError
  */
 export const getStoredReadyAgent = Effect.gen(function* () {
   const stored = yield* readStoredAgentIdentity;
+
   if (Option.isNone(stored)) return Option.none<AgentIdentity>();
 
   const agentKey = getAgentKey(stored.value);
+
   if (!agentKey) return Option.none<AgentIdentity>();
 
   const remote = yield* fetchAgentWhoami(agentKey).pipe(Effect.result);
+
   // An auth rejection means the API examined and refused this key — the stored
   // identity is revoked, not unreachable. Only transport-shaped failures may
   // fall back to the on-disk identity.
@@ -419,7 +478,6 @@ export const getStoredReadyAgent = Effect.gen(function* () {
   const identity = Result.isSuccess(remote)
     ? yield* writeStoredAgentIdentity(remote.success)
     : stored.value;
-
   const ready =
     normalizeAgentStatus(identity.status) === 'READY' &&
     Boolean(identity.composio?.user_api_key) &&
@@ -432,13 +490,19 @@ export const getOrSignupReadyAgent = (params: { force?: boolean } = {}) =>
   Effect.gen(function* () {
     if (!params.force) {
       const stored = yield* readStoredAgentIdentity;
+
       if (Option.isSome(stored)) {
         const agentKey = getAgentKey(stored.value);
+
         if (agentKey) {
-          const remote = yield* fetchAgentWhoami(agentKey).pipe(Effect.option);
-          if (Option.isSome(remote)) {
-            const saved = yield* writeStoredAgentIdentity(remote.value);
+          const remote = yield* fetchAgentWhoami(agentKey).pipe(Effect.result);
+
+          if (Result.isSuccess(remote)) {
+            const saved = yield* writeStoredAgentIdentity(remote.success);
+
             if (normalizeAgentStatus(saved.status) === 'READY') return saved;
+          } else if (isAgentGatewayError(remote.failure)) {
+            return yield* remote.failure;
           }
         }
       }
@@ -460,7 +524,8 @@ export const loginWithAgentIdentity = (identity: AgentIdentity) =>
       });
     }
 
-    yield* ctx.login(userApiKey, orgId);
+    // agents.composio.dev issued this key, not whichever backend an earlier login recorded.
+    yield* ctx.login(userApiKey, orgId, undefined, { issuer: 'environment' });
     // Best-effort analytics stitch after the credential persists; must never break login.
     yield* getSessionInfoByUserApiKey({ userApiKey, orgId }).pipe(
       Effect.flatMap(info => linkApolloIdentityForAnalytics(info.org_member.id, userApiKey)),

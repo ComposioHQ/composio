@@ -6,7 +6,7 @@ This is the KEY BENEFIT of the two-parameter generic approach over @overload:
 custom providers get proper type inference without requiring any changes
 to the Composio SDK.
 
-Run: mypy tests/test_type_inference_custom_provider.py
+Run: ty check tests/test_type_inference_custom_provider.py
 
 Requirements:
     - composio (core SDK)

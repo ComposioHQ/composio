@@ -7,6 +7,7 @@ describe('ssrfSafeFetch (workerd)', () => {
 
   it('fails closed without attempting a fetch', async () => {
     const fetchMock = vi.fn();
+
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(ssrfSafeFetch('https://example.com/file.pdf')).rejects.toBeInstanceOf(
@@ -21,6 +22,7 @@ describe('ssrfSafeFetch (workerd)', () => {
     // with, and its fetch does not originate inside the caller's network.
     const response = new Response('ok');
     const fetchMock = vi.fn().mockResolvedValue(response);
+
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(

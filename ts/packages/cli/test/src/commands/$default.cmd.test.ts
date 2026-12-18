@@ -1,19 +1,15 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { cli, pkg, TestLive, MockConsole } from 'test/__utils__';
-import { afterEach, vi } from 'vitest';
 
 describe('CLI: composio', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   // v4 migration note: v3's `Command.run` returned a `ValidationError.CommandMismatch` for the
   // caller to render by hand. `effect/cli`'s `Command.runWith` renders parse/validation
-  // errors itself (see `src/cli-main.ts` module docs) before re-failing with `CliError.ShowHelp`,
-  // so these tests now assert on the printed `MockConsole` output instead of inspecting the error
+  // errors itself (see `src/invocation/invocation.ts` module docs) before re-failing with
+  // `CliError.ShowHelp`, so these tests now assert on the printed `MockConsole` output instead of inspecting the error
   // value directly.
   layer(TestLive())(it => {
     it.effect('[Given] unknown argument [Then] print error message', () =>
@@ -51,6 +47,7 @@ describe('CLI: composio', () => {
         yield* cli([]);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output).toContain('USAGE');
         expect(output).toContain('composio');
         expect(output).not.toContain('composio connections list');
@@ -62,9 +59,11 @@ describe('CLI: composio', () => {
     it.effect('[Given] --help flag [Then] prints help message', () =>
       Effect.gen(function* () {
         const args = ['--help'];
+
         yield* cli(args);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
         const output = lines.join('\n');
+
         expect(output.trim().length).toBeGreaterThan(0);
         expect(output).toContain('Documentation:');
         expect(output).not.toContain('connections list');
@@ -83,6 +82,7 @@ describe('CLI: composio', () => {
           }).pipe(Effect.provide(TestLive()));
 
         const expected = yield* linesFor(['version']);
+
         expect(expected.join('\n')).toContain(pkg.version);
         expect(yield* linesFor(['--version'])).toEqual(expected);
         expect(yield* linesFor(['-v'])).toEqual(expected);
@@ -110,8 +110,8 @@ describe('CLI: composio', () => {
   layer(TestLive())(it => {
     it.effect('[Given] debug who-is-my-master [Then] it prints the detected master as json', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CODEX_THREAD_ID', 'thread_123');
-        vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'sdk-ts');
+        stubEnv('CODEX_THREAD_ID', 'thread_123');
+        stubEnv('CLAUDE_CODE_ENTRYPOINT', 'sdk-ts');
 
         yield* cli(['debug', 'who-is-my-master']);
         const output = (yield* MockConsole.getLines()).join('\n');

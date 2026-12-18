@@ -2,23 +2,18 @@ import {
   ToolkitRetrieveResponse as RawToolkitRetrieveResponse,
   ToolkitListResponse as RawToolkitListResponse,
   ToolkitRetrieveCategoriesResponse as RawToolkitRetrieveCategoriesResponse,
-  type Toolkits as ClientToolkits,
+  type ToolkitRetrieveChangelogResponse as RawToolkitRetrieveChangelogResponse,
+  type ToolkitRetrieveMultiResponse as RawToolkitRetrieveMultiResponse,
+  type ToolkitRecommendScopesParams as RawToolkitRecommendScopesParams,
+  type ToolkitRecommendScopesResponse as RawToolkitRecommendScopesResponse,
+  type ToolkitRetrieveScopesGrantContextParams as RawToolkitRetrieveScopesGrantContextParams,
+  type ToolkitRetrieveScopesGrantContextResponse as RawToolkitRetrieveScopesGrantContextResponse,
 } from '@composio/client/resources/toolkits';
-
-// The `/toolkits/multi` and `/toolkits/changelog` response types are only
-// reachable through the resource class namespace on the published subpath.
-type RawToolkitRetrieveChangelogResponse = ClientToolkits.ToolkitRetrieveChangelogResponse;
-type RawToolkitRetrieveMultiResponse = ClientToolkits.ToolkitRetrieveMultiResponse;
-type RawToolkitRecommendScopesParams = ClientToolkits.ToolkitRecommendScopesParams;
-type RawToolkitRecommendScopesResponse = ClientToolkits.ToolkitRecommendScopesResponse;
-type RawToolkitRetrieveScopesGrantContextParams =
-  ClientToolkits.ToolkitRetrieveScopesGrantContextParams;
-type RawToolkitRetrieveScopesGrantContextResponse =
-  ClientToolkits.ToolkitRetrieveScopesGrantContextResponse;
 import {
   ToolKitListResponse,
   ToolKitListResponseSchema,
   ToolkitAuthField,
+  ToolkitAuthConfigDetailsSchema,
   ToolkitRetrieveResponse,
   ToolkitRetrieveResponseSchema,
   ToolkitRetrieveCategoriesResponse,
@@ -34,9 +29,11 @@ import {
 } from '../../types/toolkit.types';
 import { transform } from '../transform';
 
-type RawToolkitAuthConfigDetailFields = NonNullable<
+type RawToolkitAuthConfigDetail = NonNullable<
   RawToolkitRetrieveResponse['auth_config_details']
->[number]['fields'];
+>[number] & { is_connection_revoke_supported?: boolean };
+
+type RawToolkitAuthConfigDetailFields = RawToolkitAuthConfigDetail['fields'];
 
 /**
  * A single auth form field as the API ships it, across all four groups. The
@@ -158,31 +155,52 @@ export const transformToolkitRetrieveResponse = (
           name: category.name,
         })),
         availableVersions: response.meta.available_versions,
-        // appUrl: response.meta.app_url, @TODO Update the client type to include this
+        ...(response.meta.app_url != null && { appUrl: response.meta.app_url }),
       },
       isLocalToolkit: response.is_local_toolkit,
       composioManagedAuthSchemes: response.composio_managed_auth_schemes,
-      authConfigDetails: response.auth_config_details?.map(authConfig => ({
-        name: authConfig.name,
-        mode: authConfig.mode,
-        ...(authConfig.auth_hint_url !== undefined && {
-          authHintUrl: authConfig.auth_hint_url,
-        }),
-        ...(authConfig.required_scopes !== undefined && {
-          requiredScopes: authConfig.required_scopes,
-        }),
-        fields: {
-          authConfigCreation: transformToolkitAuthFieldGroup(
-            authConfig.fields?.auth_config_creation
-          ),
-          connectedAccountInitiation: transformToolkitAuthFieldGroup(
-            authConfig.fields?.connected_account_initiation
-          ),
-        },
-        proxy: {
-          baseUrl: authConfig.proxy?.base_url,
-        },
+      composioManagedAuth: response.composio_managed_auth?.map(app => ({
+        managedAppId: app.managed_app_id,
+        isDefault: app.is_default,
+        mode: app.mode,
+        scopes: app.scopes,
+        ...(app.user_scopes != null && { userScopes: app.user_scopes }),
       })),
+      authConfigDetails: response.auth_config_details?.map(
+        (authConfig: RawToolkitAuthConfigDetail) => {
+          const revokeSupport =
+            ToolkitAuthConfigDetailsSchema.shape.isConnectionRevokeSupported.safeParse(
+              authConfig.is_connection_revoke_supported
+            );
+
+          return {
+            name: authConfig.name,
+            mode: authConfig.mode,
+            ...(authConfig.auth_hint_url !== undefined && {
+              authHintUrl: authConfig.auth_hint_url,
+            }),
+            ...(authConfig.all_scopes !== undefined && { allScopes: authConfig.all_scopes }),
+            ...(authConfig.required_scopes !== undefined && {
+              requiredScopes: authConfig.required_scopes,
+            }),
+            ...(revokeSupport.success &&
+              revokeSupport.data !== undefined && {
+                isConnectionRevokeSupported: revokeSupport.data,
+              }),
+            fields: {
+              authConfigCreation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.auth_config_creation
+              ),
+              connectedAccountInitiation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.connected_account_initiation
+              ),
+            },
+            proxy: {
+              baseUrl: authConfig.proxy?.base_url,
+            },
+          };
+        }
+      ),
       baseUrl: response.base_url,
       getCurrentUserEndpoint: response.get_current_user_endpoint,
       getCurrentUserEndpointMethod: response.get_current_user_endpoint_method,

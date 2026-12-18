@@ -1,7 +1,8 @@
+import * as BunPath from '@effect/platform-bun/BunPath';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import { DateTime, Effect, Layer, Option, Schema } from 'effect';
+import { Formatter, DateTime, Effect, Layer, Option, Schema } from 'effect';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { writeFileAtomic } from 'src/effects/write-file-atomic';
 import { JSONTransformSchema } from 'src/models/utils/json-transform-schema';
@@ -47,11 +48,12 @@ const KnownToolkitSlugsJSON = JSONTransformSchema(KnownToolkitSlugs);
 const provideFileSystem = <A, E>(
   effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | NodeOs>
 ): Effect.Effect<A, E> =>
-  effect.pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, Path.layer, NodeOs.Default)));
+  effect.pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)));
 
 const knownToolkitSlugsPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const cacheDir = yield* setupCacheDir;
+
   return path.join(cacheDir, KNOWN_TOOLKIT_SLUGS_FILE);
 });
 
@@ -64,12 +66,13 @@ export const readKnownToolkitSlugs: Effect.Effect<Option.Option<KnownToolkitSlug
     const fs = yield* FileSystem.FileSystem;
     const filePath = yield* knownToolkitSlugsPath;
     const content = yield* fs.readFileString(filePath);
+
     return yield* Schema.decodeEffect(KnownToolkitSlugsJSON)(content);
   }
 ).pipe(
   Effect.asSome,
   Effect.catch(error =>
-    Effect.logDebug(`No usable ${KNOWN_TOOLKIT_SLUGS_FILE}: ${error}`).pipe(
+    Effect.logDebug(`No usable ${KNOWN_TOOLKIT_SLUGS_FILE}: ${Formatter.format(error)}`).pipe(
       Effect.as(Option.none<KnownToolkitSlugs>())
     )
   ),
@@ -90,7 +93,6 @@ export const writeKnownToolkitSlugs = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const filePath = yield* knownToolkitSlugsPath;
-
     const content = yield* Schema.encodeEffect(KnownToolkitSlugsJSON)({
       slugs: [...new Set(slugs.map(slug => slug.toLowerCase()))].sort(),
       refreshedAt,
@@ -99,6 +101,8 @@ export const writeKnownToolkitSlugs = (
     yield* writeFileAtomic(filePath, content);
     yield* Effect.logDebug(`Recorded ${slugs.length} toolkit slugs in ${filePath}`);
   }).pipe(
-    Effect.catch(error => Effect.logDebug(`Failed to record known toolkit slugs: ${error}`)),
+    Effect.catch(error =>
+      Effect.logDebug(`Failed to record known toolkit slugs: ${Formatter.format(error)}`)
+    ),
     provideFileSystem
   );

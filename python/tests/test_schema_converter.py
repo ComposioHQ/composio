@@ -1,15 +1,16 @@
 """Tests for the schema_converter boolean-schema pre-filter."""
 
 import pytest
-from jsonschema import Draft7Validator
-from jsonschema.exceptions import SchemaError
-from pydantic import TypeAdapter, ValidationError
-
+from composio.exceptions import InvalidSchemaError
 from composio.utils.schema_converter import (
     _filter_boolean_schemas,
     json_schema_to_pydantic_type,
 )
 from composio.utils.shared import json_schema_to_model
+from jsonschema import Draft7Validator
+from jsonschema.exceptions import SchemaError
+from pydantic import TypeAdapter, ValidationError
+
 from tests.fixtures.json_schema_conversion_corpus import load_object_cases
 
 
@@ -22,7 +23,7 @@ def test_false_becomes_none():
 
 
 def test_non_schema_value_passes_through():
-    assert _filter_boolean_schemas("passthrough") == "passthrough"
+    assert _filter_boolean_schemas("passthrough") == "passthrough"  # ty: ignore[invalid-argument-type]
 
 
 def test_list_drops_false_and_keeps_rest():
@@ -73,7 +74,7 @@ def test_schema_converter_allof_with_false_member_rejects():
 
     pytype = json_schema_to_pydantic_type(schema_with_false)
     adapter = TypeAdapter(pytype)
-    assert adapter.json_schema() == {"not": {}}
+    assert adapter.json_schema()["allOf"][0] is False
     with pytest.raises(ValidationError):
         adapter.validate_python({"a": "hello"})
 
@@ -174,10 +175,10 @@ def test_schema_converter_unsatisfiable_property_works_in_shared_model():
     }
     model = json_schema_to_model(schema)
 
-    assert model(required_value="yes").required_value == "yes"
+    assert model(required_value="yes").required_value == "yes"  # ty: ignore[missing-attribute, pydantic-discarded-extra-argument]
     for impossible_value in (None, "some string", 123):
         with pytest.raises(ValidationError):
-            model(required_value="yes", impossible=impossible_value)
+            model(required_value="yes", impossible=impossible_value)  # ty: ignore[pydantic-discarded-extra-argument]
 
 
 @pytest.mark.schema
@@ -196,7 +197,7 @@ def test_schema_converter_required_unsatisfiable_property_has_no_valid_value():
         model()
     for impossible_value in (None, "some string", 123):
         with pytest.raises(ValidationError):
-            model(impossible=impossible_value)
+            model(impossible=impossible_value)  # ty: ignore[pydantic-discarded-extra-argument]
 
 
 @pytest.mark.parametrize(
@@ -261,24 +262,24 @@ def test_dynamic_default_materialization_preserves_plain_python_values():
                     "^value_": {"$ref": "https://example.com/schema.json"}
                 },
             },
-            ValueError,
-            "must be a local JSON Pointer",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {
                 "type": "object",
                 "patternProperties": {"^value_": {"$ref": "#/$defs/missing"}},
             },
-            ValueError,
-            "Unresolvable dynamic-key schema reference",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {
                 "type": "object",
                 "patternProperties": {"^value_": {"$ref": "#anchor"}},
             },
-            ValueError,
-            "must be a local JSON Pointer",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {
@@ -301,24 +302,24 @@ def test_dynamic_default_materialization_preserves_plain_python_values():
                 "type": "object",
                 "additionalProperties": {"$ref": "https://example.com/schema.json"},
             },
-            ValueError,
-            "must be a local JSON Pointer",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {
                 "type": "object",
                 "additionalProperties": {"$ref": "#/$defs/missing"},
             },
-            ValueError,
-            "Unresolvable dynamic-key schema reference",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {
                 "type": "object",
                 "additionalProperties": {"$ref": "#anchor"},
             },
-            ValueError,
-            "must be a local JSON Pointer",
+            InvalidSchemaError,
+            "Unresolved JSON Schema reference",
         ),
         (
             {

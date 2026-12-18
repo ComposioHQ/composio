@@ -1,7 +1,7 @@
 import {
   SessionCreateParams,
   SessionPatchParams,
-} from '@composio/client/resources/tool-router/session/session.mjs';
+} from '@composio/client/resources/tool-router/session';
 import {
   ToolRouterConfigTags,
   ToolRouterConfigTools,
@@ -9,9 +9,6 @@ import {
   ToolRouterToolsParam,
   ToolRouterConfigManageConnectionsSchema,
   ToolRouterCreateSessionConfigSchema,
-  ToolRouterToolkitsParamSchema,
-  ToolRouterToolkitsDisabledConfigSchema,
-  ToolRouterToolkitsEnabledConfigSchema,
   ToolRouterUpdateSessionConfigSchema,
   ToolRouterUpdateManageConnectionsConfig,
   ToolRouterUpdateManageConnectionsSchema,
@@ -19,7 +16,9 @@ import {
   ToolRouterSandboxConfig,
   ToolRouterInstant,
   ToolRouterProxyExecute,
+  ToolRouterHook,
 } from '../types/toolRouter.types';
+import type { LocalTool, LocalToolkit } from '../types/customTool.types';
 import { ValidationError } from '../errors';
 import { z } from 'zod';
 import type { TypeOf } from 'zod/v3';
@@ -39,7 +38,7 @@ const requireApprovalParam = <T extends string>(
   requireApproval !== undefined ? { require_approval: requireApproval } : {};
 
 export const transformToolRouterToolsParams = (
-  params?: Record<string, ToolRouterToolsParam | ToolRouterConfigTools> | undefined
+  params?: Record<string, ToolRouterToolsParam | ToolRouterConfigTools>
 ): Record<string, SessionToolsEntry> | undefined => {
   if (!params) {
     return undefined;
@@ -52,8 +51,10 @@ export const transformToolRouterToolsParams = (
           acc[key] = { enable: params[key] };
         } else if (typeof params[key] === 'object') {
           const parsedResult = ToolRouterConfigToolsSchema.safeParse(params[key]);
+
           if (parsedResult.success) {
             const data = parsedResult.data;
+
             if (Array.isArray(data)) {
               acc[key] = { enable: data };
             } else if ('enable' in data) {
@@ -62,6 +63,7 @@ export const transformToolRouterToolsParams = (
               acc[key] = { disable: data.disable, ...requireApprovalParam(data.requireApproval) };
             } else if ('tags' in data) {
               const tags = transformToolRouterTagsParams(data.tags);
+
               if (tags) {
                 acc[key] = { tags, ...requireApprovalParam(data.requireApproval) };
               }
@@ -74,20 +76,25 @@ export const transformToolRouterToolsParams = (
         } else {
           acc[key] = { enable: params[key] };
         }
+
         return acc;
       },
       {} as Record<string, SessionToolsEntry>
     );
+
     return result;
   }
 };
 
 export const transformToolRouterTagsParams = (
   params?: ToolRouterConfigTags
-): SessionCreateParams.Tags['tags'] | undefined => {
+):
+  | Extract<NonNullable<SessionCreateParams['tools']>[string], { tags: unknown }>['tags']
+  | undefined => {
   if (!params) {
     return undefined;
   }
+
   if (Array.isArray(params)) {
     return { enable: params };
   } else if (typeof params === 'object') {
@@ -100,8 +107,8 @@ export const transformToolRouterTagsParams = (
 };
 
 export const transformToolRouterManageConnectionsParams = (
-  params?: boolean | z.infer<typeof ToolRouterConfigManageConnectionsSchema>
-): SessionCreateParams.ManageConnections => {
+  params?: z.infer<typeof ToolRouterConfigManageConnectionsSchema>
+): NonNullable<SessionCreateParams['manage_connections']> => {
   if (params === undefined) {
     // Default case when params is undefined
     return {
@@ -117,6 +124,7 @@ export const transformToolRouterManageConnectionsParams = (
 
   // Parse the params using the zod schema for type safety
   const parsedResult = ToolRouterConfigManageConnectionsSchema.safeParse(params);
+
   if (!parsedResult.success) {
     throw new ValidationError('Failed to parse manage connections config', {
       cause: parsedResult.error,
@@ -124,6 +132,7 @@ export const transformToolRouterManageConnectionsParams = (
   }
 
   const config = parsedResult.data;
+
   return {
     enable: config.enable ?? true,
     callback_url: config.callbackUrl,
@@ -133,18 +142,60 @@ export const transformToolRouterManageConnectionsParams = (
 
 export const resolveToolRouterSandboxConfig = (
   config: Pick<ParsedCreateSessionConfig, 'sandbox' | 'workbench'>
-): ParsedCreateSessionConfig['sandbox'] | ParsedCreateSessionConfig['workbench'] => {
+): ParsedCreateSessionConfig['sandbox'] => {
   if (config.sandbox !== undefined && config.workbench !== undefined) {
     throw new ValidationError(
       'Pass either sandbox or workbench, not both. workbench is a backwards-compatible alias for sandbox.'
     );
   }
+
   return config.sandbox ?? config.workbench;
 };
 
+/** Local tools options, accepted under their current names and the deprecated `custom*` aliases. */
+export type LocalToolsOptions = {
+  localTools?: LocalTool[];
+  localToolkits?: LocalToolkit[];
+  /** @deprecated Use `localTools` instead. */
+  customTools?: LocalTool[];
+  /** @deprecated Use `localToolkits` instead. */
+  customToolkits?: LocalToolkit[];
+};
+
+/**
+ * Resolves local tools and toolkits from `localTools` / `localToolkits` or
+ * their deprecated `customTools` / `customToolkits` aliases. `source` picks
+ * the option path named in the error: `experimental.*` on create, bare on use.
+ */
+export const resolveLocalToolsOptions = (
+  options: LocalToolsOptions | undefined,
+  source: 'create' | 'use'
+): { tools?: LocalTool[]; toolkits?: LocalToolkit[] } => {
+  if (options?.localTools !== undefined && options.customTools !== undefined) {
+    throw new ValidationError(
+      source === 'create'
+        ? 'Pass either experimental.localTools or experimental.customTools, not both. experimental.customTools is a deprecated alias for experimental.localTools.'
+        : 'Pass either localTools or customTools, not both. customTools is a deprecated alias for localTools.'
+    );
+  }
+
+  if (options?.localToolkits !== undefined && options.customToolkits !== undefined) {
+    throw new ValidationError(
+      source === 'create'
+        ? 'Pass either experimental.localToolkits or experimental.customToolkits, not both. experimental.customToolkits is a deprecated alias for experimental.localToolkits.'
+        : 'Pass either localToolkits or customToolkits, not both. customToolkits is a deprecated alias for localToolkits.'
+    );
+  }
+
+  return {
+    tools: options?.localTools ?? options?.customTools,
+    toolkits: options?.localToolkits ?? options?.customToolkits,
+  };
+};
+
 export const transformToolRouterSandboxParams = (
-  params?: ParsedCreateSessionConfig['sandbox'] | ParsedCreateSessionConfig['workbench']
-): SessionCreateParams.Workbench | undefined => {
+  params?: ParsedCreateSessionConfig['sandbox']
+): NonNullable<SessionCreateParams['workbench']> | undefined => {
   if (!params) {
     return undefined;
   }
@@ -157,51 +208,87 @@ export const transformToolRouterSandboxParams = (
   };
 };
 
-/** @deprecated Renamed — use `transformToolRouterSandboxParams` instead. `workbench` is a backwards-compatible alias for `sandbox`. */
-export const transformToolRouterWorkbenchParams = transformToolRouterSandboxParams;
-
 /**
  * PATCH-safe variant of transformToolRouterManageConnectionsParams.
  * Does NOT apply defaults — only includes fields explicitly present in the input.
  */
-/** Widens the listed keys of a generated request type so `null` can travel on the wire. */
+/**
+ * Widens the listed keys of a generated request type so `null` can travel on
+ * the wire. The spec does not mark these nullable until ComposioHQ/platform#13157
+ * lands.
+ */
 type WithNull<T, K extends keyof T> = Omit<T, K> & { [P in K]?: NonNullable<T[P]> | null };
 
 /**
  * `manage_connections` as sent by `session.update()`. Only the supplied
- * subfields travel; `callback_url: null` removes the stored callback, which
- * the generated client types as string-only.
+ * subfields travel; `callback_url: null` removes the stored callback.
  */
 export type SessionPatchManageConnectionsBody = WithNull<
-  SessionPatchParams.ManageConnections,
+  NonNullable<SessionPatchParams['manage_connections']>,
   'callback_url'
 >;
 
 /** `multi_account` as sent by `session.update()`; `null` removes the stored maximum. */
 export type SessionPatchMultiAccountBody = WithNull<
-  SessionPatchParams.MultiAccount,
+  NonNullable<SessionPatchParams['multi_account']>,
   'max_accounts_per_toolkit'
 >;
 
 /** `experimental` as sent by `session.update()`; `null` removes a stored leaf. */
 export type SessionPatchExperimentalBody = WithNull<
-  SessionPatchParams.Experimental,
-  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback'
+  NonNullable<SessionPatchParams['experimental']>,
+  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback' | 'session_config_id'
 >;
+
+type GeneratedSessionHook = NonNullable<SessionCreateParams['hooks']>[number];
+
+type SessionWebhookHandlerBody = {
+  type: 'webhook';
+  fallback_action: 'block' | 'continue';
+  timeout_ms?: number;
+};
+
+/**
+ * `hooks` as sent on create and update. Wider than the generated type by the
+ * `webhook` handler, which `@composio/client` does not declare until it picks
+ * up ComposioHQ/platform#15328.
+ */
+type SessionHooksBody = Array<
+  Omit<GeneratedSessionHook, 'handler'> & {
+    handler: GeneratedSessionHook['handler'] | SessionWebhookHandlerBody;
+  }
+>;
+
+export const transformToolRouterHooksParams = (hooks: ToolRouterHook[]): SessionHooksBody =>
+  hooks.map(({ appliesTo, handler, ...hook }) => ({
+    ...hook,
+    applies_to: appliesTo,
+    handler:
+      handler.type === 'webhook'
+        ? {
+            type: handler.type,
+            fallback_action: handler.fallbackAction,
+            ...(handler.timeoutMs !== undefined && { timeout_ms: handler.timeoutMs }),
+          }
+        : handler,
+  }));
+
+export type SessionCreateBody = Omit<SessionCreateParams, 'hooks'> & { hooks?: SessionHooksBody };
 
 /**
  * Request body of `session.update()`. Extends the generated `SessionPatchParams`
  * with the nullable policy blocks (`null` removes the stored override) and the
- * `expected_config_version` root precondition, none of which the generated
- * client types yet.
+ * `expected_config_version` root precondition, which the spec does not declare
+ * until ComposioHQ/platform#13157 lands.
  */
 export type SessionPatchBody = Omit<
   WithNull<
     SessionPatchParams,
     'toolkits' | 'tools' | 'tags' | 'auth_configs' | 'preload' | 'search' | 'execute'
   >,
-  'manage_connections' | 'multi_account' | 'experimental'
+  'manage_connections' | 'multi_account' | 'experimental' | 'hooks'
 > & {
+  hooks?: SessionHooksBody | null;
   manage_connections?: SessionPatchManageConnectionsBody | null;
   multi_account?: SessionPatchMultiAccountBody | null;
   experimental?: SessionPatchExperimentalBody | null;
@@ -218,6 +305,7 @@ export const transformToolRouterInstantParams = (
   config: ToolRouterInstant
 ): NonNullable<SessionCreateParams['instant']> => {
   if (config === false) return false;
+
   return {
     ...(config.toolkits !== undefined && { toolkits: config.toolkits }),
     ...(config.tools !== undefined && { tools: config.tools }),
@@ -238,6 +326,7 @@ export const transformToolRouterUpdateManageConnectionsParams = (
   }
 
   const parsedResult = ToolRouterUpdateManageConnectionsSchema.safeParse(params);
+
   if (!parsedResult.success) {
     throw new ValidationError('Failed to parse manage connections config', {
       cause: parsedResult.error,
@@ -246,18 +335,23 @@ export const transformToolRouterUpdateManageConnectionsParams = (
 
   const config = parsedResult.data;
   const result: SessionPatchManageConnectionsBody = {};
+
   if (config.enable !== undefined) {
     result.enable = config.enable;
   }
+
   if (config.callbackUrl !== undefined) {
     result.callback_url = config.callbackUrl;
   }
+
   if (config.waitForConnections !== undefined) {
     result.enable_wait_for_connections = config.waitForConnections;
   }
+
   if (config.enableConnectionRemoval !== undefined) {
     result.enable_connection_removal = config.enableConnectionRemoval;
   }
+
   return result;
 };
 
@@ -265,24 +359,31 @@ const transformToolRouterUpdateExperimentalParams = (
   config: ToolRouterUpdateExperimentalConfig
 ): SessionPatchExperimentalBody => {
   const result: SessionPatchExperimentalBody = {};
+
   if (config.permissions !== undefined) {
     result.permissions = config.permissions;
   }
+
   if (config.linkUrlOverwrite !== undefined) {
     result.link_url_overwrite = config.linkUrlOverwrite;
   }
+
   if (config.fastMode !== undefined) {
     result.fast_mode = config.fastMode;
   }
+
   if (config.submitFeedback !== undefined) {
     result.submit_feedback = config.submitFeedback;
   }
+
   if (config.sessionConfigId !== undefined) {
     result.session_config_id = config.sessionConfigId;
   }
+
   if (config.noElicitationSupportFallback !== undefined) {
     result.no_elicitation_support_fallback = config.noElicitationSupportFallback;
   }
+
   return result;
 };
 
@@ -292,29 +393,31 @@ const transformToolRouterUpdateExperimentalParams = (
  */
 export const transformToolRouterUpdateSandboxParams = (
   params: Partial<ToolRouterSandboxConfig>
-): SessionPatchParams.Workbench => {
+): NonNullable<SessionPatchParams['workbench']> => {
   const result: Record<string, unknown> = {};
+
   if (params.enable !== undefined) {
     result.enable = params.enable;
   }
+
   if (params.enableProxyExecution !== undefined) {
     result.enable_proxy_execution = params.enableProxyExecution;
   }
+
   if (params.autoOffloadThreshold !== undefined) {
     result.auto_offload_threshold = params.autoOffloadThreshold;
   }
+
   if (params.sandboxSize !== undefined) {
     result.sandbox_size = params.sandboxSize;
   }
-  return result as SessionPatchParams.Workbench;
-};
 
-/** @deprecated Renamed — use `transformToolRouterUpdateSandboxParams` instead. `workbench` is a backwards-compatible alias for `sandbox`. */
-export const transformToolRouterUpdateWorkbenchParams = transformToolRouterUpdateSandboxParams;
+  return result as NonNullable<SessionPatchParams['workbench']>;
+};
 
 export const transformToolRouterMultiAccountParams = (
   params?: ParsedCreateSessionConfig['multiAccount']
-): SessionCreateParams.MultiAccount | undefined => {
+): NonNullable<SessionCreateParams['multi_account']> | undefined => {
   if (!params) {
     return undefined;
   }
@@ -352,9 +455,11 @@ export const transformToolRouterToolkitsParams = (
   if ('enable' in params) {
     return { enable: params.enable, ...requireApprovalParam(params.requireApproval) };
   }
+
   if ('disable' in params) {
     return { disable: params.disable, ...requireApprovalParam(params.requireApproval) };
   }
+
   return { require_approval: params.requireApproval };
 };
 
@@ -374,57 +479,78 @@ export const transformToolRouterUpdateParams = (
     params.toolkits =
       config.toolkits === null ? null : transformToolRouterToolkitsParams(config.toolkits);
   }
+
   if (config.instant !== undefined) {
     params.instant = transformToolRouterInstantParams(config.instant);
   }
+
   if (config.tools !== undefined) {
     params.tools = config.tools === null ? null : transformToolRouterToolsParams(config.tools);
   }
+
   if (config.tags !== undefined) {
     params.tags = config.tags === null ? null : transformToolRouterTagsParams(config.tags);
   }
+
   if (config.authConfigs !== undefined) {
     params.auth_configs = config.authConfigs;
   }
+
   if (config.connectedAccounts !== undefined) {
     params.connected_accounts = config.connectedAccounts;
   }
+
   if (config.manageConnections !== undefined) {
     params.manage_connections =
       config.manageConnections === null
         ? null
         : transformToolRouterUpdateManageConnectionsParams(config.manageConnections);
   }
+
   const sandboxConfig = config.sandbox !== undefined ? config.sandbox : config.workbench;
+
   if (sandboxConfig !== undefined) {
     params.workbench =
       sandboxConfig === null ? null : transformToolRouterUpdateSandboxParams(sandboxConfig);
   }
+
   if (config.multiAccount !== undefined) {
     if (config.multiAccount === null) {
       params.multi_account = null;
     } else {
       const ma: SessionPatchMultiAccountBody = {};
+
       if (config.multiAccount.enable !== undefined) ma.enable = config.multiAccount.enable;
+
       if (config.multiAccount.maxAccountsPerToolkit !== undefined)
         ma.max_accounts_per_toolkit = config.multiAccount.maxAccountsPerToolkit;
+
       if (config.multiAccount.requireExplicitSelection !== undefined)
         ma.require_explicit_selection = config.multiAccount.requireExplicitSelection;
+
       params.multi_account = ma;
     }
   }
+
   if (config.proxyExecute !== undefined) {
     params.proxy_execute =
       config.proxyExecute === null
         ? null
         : transformToolRouterProxyExecuteParams(config.proxyExecute);
   }
+
+  if (config.hooks !== undefined) {
+    params.hooks = config.hooks === null ? null : transformToolRouterHooksParams(config.hooks);
+  }
+
   if (config.preload !== undefined) {
     params.preload = config.preload;
   }
+
   if (config.search !== undefined) {
     params.search = config.search;
   }
+
   if (config.execute !== undefined) {
     params.execute =
       config.execute === null
@@ -433,6 +559,7 @@ export const transformToolRouterUpdateParams = (
           ? {}
           : { enable_multi_execute: config.execute.enableMultiExecute };
   }
+
   if (config.experimental !== undefined) {
     params.experimental =
       config.experimental === null

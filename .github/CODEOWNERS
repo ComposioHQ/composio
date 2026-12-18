@@ -1,6 +1,3 @@
-docs/ @shawnesquivel @Sushmithamallesh @olearycrew
-ts/packages/cli/ @CryogenicPlanet
+docs/ @Sushmithamallesh @olearycrew
 ts/ @jkomyno
 python/ @jkomyno
-/install.sh @CryogenicPlanet
-/install/ @CryogenicPlanet

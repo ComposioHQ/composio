@@ -1,6 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
-import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import * as BunPath from '@effect/platform-bun/BunPath';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Cause, Data, Effect } from 'effect';
 
 import { captureErrors } from 'src/effect-errors/capture-errors';
@@ -22,17 +20,8 @@ class HttpError extends Data.TaggedError('HttpError')<{
 
 const stripAnsi = (value: string): string => value.replace(/\x1b\[[0-9;]*m/g, '');
 
-const render = (captured: Effect.Success<ReturnType<typeof capture>>): string =>
-  stripAnsi(
-    prettyPrintFromCapturedErrors(captured, {
-      enabled: true,
-      stripCwd: true,
-      hideStackTrace: true,
-    })
-  );
-
-const capture = <E>(cause: Cause.Cause<E>) =>
-  captureErrors(cause).pipe(Effect.provide([BunFileSystem.layer, BunPath.layer]));
+const render = <E>(cause: Cause.Cause<E>): string =>
+  stripAnsi(prettyPrintFromCapturedErrors(captureErrors(cause)));
 
 describe('captureErrorsFrom (structural Cause traversal)', () => {
   it('returns no errors for an empty cause', () => {
@@ -72,7 +61,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.fail(new DbError({ message: 'first' })),
       Cause.die(new Error('second'))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.errorType)).toStrictEqual(['DbError', 'Error']);
@@ -83,7 +71,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.fail(new DbError({ message: 'left' })),
       Cause.fail(new HttpError({ message: 'right' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['left', 'right']);
@@ -97,7 +84,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       ),
       Cause.fail(new DbError({ message: 'c' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['a', 'b', 'c']);
@@ -108,7 +94,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
       Cause.interrupt(),
       Cause.fail(new DbError({ message: 'still there' }))
     );
-
     const errors = captureErrorsFrom(cause);
 
     expect(errors.map(error => error.message)).toStrictEqual(['still there']);
@@ -129,7 +114,6 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const [error] = captureErrorsFrom(cause);
 
       expect(error?.spans.map(span => span.name)).toEqual(['characterization-span']);
@@ -138,28 +122,18 @@ describe('captureErrorsFrom (structural Cause traversal)', () => {
 });
 
 describe('captureErrors + prettyPrintFromCapturedErrors (rendering)', () => {
-  it.effect(
-    'reports interrupt-only causes as interrupted and renders the interruption message',
-    () =>
-      Effect.gen(function* () {
-        const captured = yield* capture(Cause.interrupt());
+  it('reports interrupt-only causes as interrupted and renders the interruption message', () => {
+    expect(captureErrors(Cause.interrupt())).toStrictEqual({ interrupted: true, errors: [] });
+    expect(render(Cause.interrupt())).toBe('✅ All fibers interrupted without errors.');
+  });
 
-        expect(captured).toStrictEqual({ interrupted: true, errors: [] });
-        expect(render(captured)).toBe('✅ All fibers interrupted without errors.');
-      })
-  );
+  it('renders a single failure without the multi-error header', () => {
+    const output = render(Cause.fail(new DbError({ message: 'no db' })));
 
-  it.effect('renders a single failure without the multi-error header', () =>
-    Effect.gen(function* () {
-      const captured = yield* capture(Cause.fail(new DbError({ message: 'no db' })));
-      const output = render(captured);
-
-      expect(captured.interrupted).toBe(false);
-      expect(output).toContain('💥  DbError  • no db');
-      expect(output).not.toContain('errors occurred');
-      expect(output).not.toContain('#1 -');
-    })
-  );
+    expect(output).toContain('💥  DbError  • no db');
+    expect(output).not.toContain('errors occurred');
+    expect(output).not.toContain('#1 -');
+  });
 
   // Same v4 mechanism as above, exercised end to end: the span recovered from the
   // `Cause.StackTrace` reason annotation now renders as a (duration-less) span
@@ -171,8 +145,7 @@ describe('captureErrors + prettyPrintFromCapturedErrors (rendering)', () => {
         Effect.sandbox,
         Effect.flip
       );
-
-      const output = render(yield* capture(cause));
+      const output = render(cause);
 
       expect(output).toContain('💥  HttpError  • request failed');
       expect(output).toContain('◯');
@@ -181,19 +154,17 @@ describe('captureErrors + prettyPrintFromCapturedErrors (rendering)', () => {
     })
   );
 
-  it.effect('renders multiple failures with a count header and per-error indexes in order', () =>
-    Effect.gen(function* () {
-      const cause = Cause.combine(
+  it('renders multiple failures with a count header and per-error indexes in order', () => {
+    const output = render(
+      Cause.combine(
         Cause.fail(new DbError({ message: 'left' })),
         Cause.fail(new HttpError({ message: 'right' }))
-      );
+      )
+    );
 
-      const output = render(yield* capture(cause));
-
-      expect(output).toContain('2 errors occurred');
-      expect(output).toContain('💥  #1 - DbError  • left');
-      expect(output).toContain('💥  #2 - HttpError  • right');
-      expect(output.indexOf('DbError')).toBeLessThan(output.indexOf('HttpError'));
-    })
-  );
+    expect(output).toContain('2 errors occurred');
+    expect(output).toContain('💥  #1 - DbError  • left');
+    expect(output).toContain('💥  #2 - HttpError  • right');
+    expect(output.indexOf('DbError')).toBeLessThan(output.indexOf('HttpError'));
+  });
 });

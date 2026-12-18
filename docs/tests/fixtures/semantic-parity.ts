@@ -22,6 +22,7 @@ export const parityPages = [
       ['package-choice', 'Use @composio/slim for a smaller install with the same API.'],
       ['legacy-package-warning', 'it calls deprecated APIs and does not work with sessions'],
       ['current-python-package', 'The current Python package is `composio`. The package `composio-core` is the legacy v1 SDK'],
+      ['async-python-session-example', 'session = await composio.sessions.create(user_id=user_id)\ntools = await session.tools()'],
       ['python-session-example', 'session = composio.sessions.create(user_id=user_id)'],
       ['typescript-session-example', 'const session = await composio.create(userId);'],
     ],
@@ -31,7 +32,6 @@ export const parityPages = [
     facts: [
       ['typescript-provider-install', 'npm install @composio/core @composio/anthropic @anthropic-ai/sdk'],
       ['python-provider-install', 'pip install composio composio_anthropic anthropic'],
-      ['provider-loop-example', 'results = composio.provider.handle_tool_calls(response=response, session=session)'],
       ['provider-version-condition', 'requires `composio` newer than 0.19.0 (Python) or `@composio/core` ≥ 0.17.0 with `@composio/anthropic` ≥ 0.11.0 (TypeScript)'],
     ],
   },

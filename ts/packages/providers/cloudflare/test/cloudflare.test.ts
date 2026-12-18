@@ -82,7 +82,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -92,7 +92,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       // This would normally throw an error due to the type casting in the function,
       // but we're testing the behavior, not the types
       const wrapped = provider.wrapTool(toolWithoutParams) as MockedCloudflareToolInput;
@@ -112,7 +111,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         description: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutDescription) as MockedCloudflareToolInput;
 
       expect(wrapped).toEqual({
@@ -120,7 +118,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: toolWithoutDescription.slug,
           description: undefined,
-          parameters: toolWithoutDescription.inputParameters,
+          parameters: { ...toolWithoutDescription.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -146,7 +144,6 @@ describe('CloudflareProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       // Verify the result has the expected properties
@@ -160,7 +157,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
 
@@ -169,13 +166,14 @@ describe('CloudflareProvider', () => {
         function: {
           name: anotherTool.slug,
           description: anotherTool.description,
-          parameters: anotherTool.inputParameters,
+          parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         },
       });
     });
 
     it('should return an empty object for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual({});
     });
   });
@@ -187,7 +185,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -215,7 +212,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: JSON.stringify({ input: 'test-value' }),
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -243,14 +239,12 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -280,7 +274,10 @@ describe('CloudflareProvider', () => {
       expect(wrapped).toHaveProperty('function');
       expect(wrapped.function).toHaveProperty('name', mockTool.slug);
       expect(wrapped.function).toHaveProperty('description', mockTool.description);
-      expect(wrapped.function).toHaveProperty('parameters', mockTool.inputParameters);
+      expect(wrapped.function).toHaveProperty('parameters', {
+        ...mockTool.inputParameters,
+        additionalProperties: false,
+      });
 
       // The structure should match what Cloudflare AI expects
       expect(wrapped.type).toBe('function');
@@ -320,7 +317,6 @@ describe('CloudflareProvider', () => {
           resultType: 'completed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         arguments: JSON.stringify({ query: 'send an email' }),
@@ -348,7 +344,6 @@ describe('CloudflareProvider', () => {
           resultType: 'failed',
         }),
       };
-
       const result = await provider.executeToolCall(session, {
         name: 'COMPOSIO_SEARCH_TOOLS',
         arguments: {},

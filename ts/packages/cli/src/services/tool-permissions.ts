@@ -32,8 +32,7 @@ export const ENHANCED_LINK_URL_OVERWRITE = 'https://connect.composio.dev/enhance
 const CACHE_FILE_NAME = 'tool-permissions-cache.json';
 const PERMISSION_SNAPSHOT_CACHE_TTL_MS = 5 * 60 * 1000;
 
-// Each path is passed once for the request and once for the error payload, so
-// they live in constants to keep those uses in sync.
+// The path a `ToolPermissionsRequestError` names for each consumer request.
 const ORG_CONSUMER_CONFIG_PATH = '/api/v3.1/org/consumer/config';
 const CONSUMER_PERMISSIONS_RESOLVE_PATH = '/api/v3.1/consumer/permissions/resolve';
 const ALLOW_FOR_DURATION_LABEL = '1 hr';
@@ -105,7 +104,6 @@ const PermissionResolveResponseSchema = Schema.Struct({
 });
 const ConsumerConfigResponseSchema = Schema.Struct({
   enhanced_controls: Schema.optional(Schema.Boolean),
-  enhancedControls: Schema.optional(Schema.Boolean),
 });
 
 export type PermissionDefaultMode = typeof PermissionDefaultModeSchema.Type;
@@ -211,6 +209,7 @@ const readCacheFile = (
   fs.readFileString(cachePath(path, cacheDirectory)).pipe(
     Effect.map((raw): CacheFile => {
       const parsed = decodeCacheFileTolerant(raw);
+
       return {
         entries: parsed.entries,
         allowEntries: pruneAllowEntries(parsed.allowEntries),
@@ -227,6 +226,7 @@ const writeCacheFile = (
 ) =>
   Effect.gen(function* () {
     const targetPath = cachePath(path, cacheDirectory);
+
     yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
 
     // Atomic write: on failure the temp file is dropped (best effort) and the
@@ -295,43 +295,31 @@ const isFreshForAccounts = (
   connectedAccountIds: ReadonlyArray<string>
 ): entry is ConsumerPermissionSnapshot => {
   if (!entry) return false;
+
   if (Date.now() - entry.fetchedAt > PERMISSION_SNAPSHOT_CACHE_TTL_MS) return false;
+
   const cachedIds = new Set(entry.connectedAccountIds);
+
   return connectedAccountIds.every(id => cachedIds.has(id));
 };
 
 const readEnhancedControlsFlag = (payload: ConsumerConfigResponse): boolean =>
-  payload.enhanced_controls === true || payload.enhancedControls === true;
+  payload.enhanced_controls === true;
 
-// These two consumer endpoints are absent from the v3.1 spec, so they go
-// through the client's generic escape hatch rather than a typed resource. The
-// client still supplies credentials, retries, and redirect handling. Every
-// failure, of the request or of the decode, is a `ToolPermissionsRequestError`:
-// the callers fail closed on that tag.
-const requestJson = <S extends Schema.ConstraintDecoder<unknown>>(
-  responseSchema: S,
-  {
-    client,
-    path,
-    method = 'GET',
-    body,
-    message,
-  }: {
-    readonly client: ComposioClientShape;
-    readonly path: string;
-    readonly method?: 'GET' | 'POST';
-    readonly body?: unknown;
-    readonly message: string;
-  }
-): Effect.Effect<S['Type'], ToolPermissionsRequestError> =>
-  // Both endpoints are reads, including the POST that resolves permissions.
-  (method === 'GET'
-    ? client.get(path, idempotent)
-    : client.post(path, { body, ...idempotent })
-  ).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(responseSchema)),
-    Effect.mapError(cause => new ToolPermissionsRequestError({ path, message, cause }))
-  );
+// The responses are decoded with the CLI's schemas, not the client's: an
+// unknown permission mode decodes to its safe equivalent instead of failing
+// the whole policy. Every failure, of the request or of the decode, is a
+// `ToolPermissionsRequestError`: the callers fail closed on that tag.
+const decodeResponse =
+  <S extends Schema.ConstraintDecoder<unknown>>(
+    responseSchema: S,
+    { path, message }: { readonly path: string; readonly message: string }
+  ) =>
+  <E>(request: Effect.Effect<unknown, E>): Effect.Effect<S['Type'], ToolPermissionsRequestError> =>
+    request.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(responseSchema)),
+      Effect.mapError(cause => new ToolPermissionsRequestError({ path, message, cause }))
+    );
 
 /**
  * The client for the caller's org and project, with a failure the permission
@@ -345,6 +333,7 @@ const permissionsClient = (params: {
 }): Effect.Effect<ComposioClientShape, ToolPermissionsRequestError, ComposioClientSingleton> =>
   Effect.gen(function* () {
     const clientSingleton = yield* ComposioClientSingleton;
+
     return yield* clientSingleton
       .getFor({
         userApiKey: params.apiKey,
@@ -364,11 +353,29 @@ const permissionsClient = (params: {
   });
 
 const fetchConsumerConfig = (client: ComposioClientShape) =>
-  requestJson(ConsumerConfigResponseSchema, {
-    client,
-    path: ORG_CONSUMER_CONFIG_PATH,
-    message: 'Failed to fetch the org consumer config.',
-  });
+  client._internal.org.consumer.retrieveConfig(idempotent).pipe(
+    decodeResponse(ConsumerConfigResponseSchema, {
+      path: ORG_CONSUMER_CONFIG_PATH,
+      message: 'Failed to fetch the org consumer config.',
+    })
+  );
+
+// A read, though it is a POST, so it is retried like one.
+/** The mode a consumer call gets when no override covers its tool or account. */
+const CONSUMER_DEFAULT_PERMISSION = 'ask_every_call' satisfies PermissionDefaultMode;
+
+const resolveConsumerPermissions = (client: ComposioClientShape, connectedAccountIds: string[]) =>
+  client._internal.consumer.permissions
+    .resolve(
+      { connected_account_ids: connectedAccountIds, default: CONSUMER_DEFAULT_PERMISSION },
+      idempotent
+    )
+    .pipe(
+      decodeResponse(PermissionResolveResponseSchema, {
+        path: CONSUMER_PERMISSIONS_RESOLVE_PATH,
+        message: 'Failed to resolve consumer permissions.',
+      })
+    );
 
 export const refreshConsumerPermissionSnapshot = (params: {
   readonly orgId: string;
@@ -382,6 +389,7 @@ export const refreshConsumerPermissionSnapshot = (params: {
     const cacheDirectory = yield* setupCacheDir;
     const userContext = yield* ComposioUserContext;
     const apiKey = Option.getOrUndefined(userContext.data.apiKey);
+
     if (!apiKey) return undefined;
 
     const connectedAccountIds = uniq(params.connectedAccountIds ?? []);
@@ -394,25 +402,18 @@ export const refreshConsumerPermissionSnapshot = (params: {
     const config = yield* fetchConsumerConfig(client);
     const platformSupportsEnhancedControls = isEnhancedControlsPlatformSupported();
     const remoteEnhancedControlsEnabled = readEnhancedControlsFlag(config);
+
     if (remoteEnhancedControlsEnabled && !platformSupportsEnhancedControls) {
       yield* Effect.logDebug(
         'Enhanced controls are not supported on darwin-x64; disabling locally.'
       );
     }
+
     const enhancedControlsEnabled =
       remoteEnhancedControlsEnabled && platformSupportsEnhancedControls;
     const resolved =
       enhancedControlsEnabled && connectedAccountIds.length > 0
-        ? yield* requestJson(PermissionResolveResponseSchema, {
-            client,
-            path: CONSUMER_PERMISSIONS_RESOLVE_PATH,
-            method: 'POST',
-            body: {
-              connected_account_ids: connectedAccountIds,
-              default: 'ask_every_call',
-            },
-            message: 'Failed to resolve consumer permissions.',
-          }).pipe(
+        ? yield* resolveConsumerPermissions(client, connectedAccountIds).pipe(
             Effect.map(response => ({
               permissions: response.experimental?.permissions,
               resolveFailed: false,
@@ -426,14 +427,23 @@ export const refreshConsumerPermissionSnapshot = (params: {
                 error
               ).pipe(
                 Effect.as({
-                  permissions: { default: 'ask_every_call' } as ToolRouterPermissionsConfig,
+                  permissions: {
+                    default: CONSUMER_DEFAULT_PERMISSION,
+                  } as ToolRouterPermissionsConfig,
                   resolveFailed: true,
                 })
               )
             )
           )
-        : { permissions: undefined, resolveFailed: false };
-
+        : {
+            // With no connected account there are no account overrides to resolve, but the
+            // org's policy still applies: a call on no account or on the instant account
+            // gets the same default the resolve would return.
+            permissions: enhancedControlsEnabled
+              ? ({ default: CONSUMER_DEFAULT_PERMISSION } as ToolRouterPermissionsConfig)
+              : undefined,
+            resolveFailed: false,
+          };
     const snapshot: ConsumerPermissionSnapshot = {
       orgId: params.orgId,
       projectId: params.projectId,
@@ -443,6 +453,7 @@ export const refreshConsumerPermissionSnapshot = (params: {
       connectedAccountIds,
       fetchedAt: Date.now(),
     };
+
     // A fail-closed snapshot is not persisted, so a healthy fetch replaces it
     // on the next command instead of pinning ask_every_call for the TTL.
     if (!resolved.resolveFailed) {
@@ -459,6 +470,7 @@ export const refreshConsumerPermissionSnapshot = (params: {
         )
       );
     }
+
     return snapshot;
   }).pipe(
     Effect.catchTag('services/ToolPermissionsRequestError', error =>
@@ -493,6 +505,7 @@ export const getConsumerPermissionSnapshot = (params: {
     }
 
     const refreshed = yield* refreshConsumerPermissionSnapshot({ ...params, connectedAccountIds });
+
     return refreshed ?? cached;
   });
 
@@ -508,6 +521,7 @@ export const getOrgEnhancedControlsStatus = (params: {
   Effect.gen(function* () {
     const userContext = yield* ComposioUserContext;
     const apiKey = Option.getOrUndefined(userContext.data.apiKey);
+
     if (!apiKey) return undefined;
 
     const client = yield* permissionsClient({
@@ -519,6 +533,7 @@ export const getOrgEnhancedControlsStatus = (params: {
     const config = yield* fetchConsumerConfig(client);
     const remoteEnabled = readEnhancedControlsFlag(config);
     const platformSupported = isEnhancedControlsPlatformSupported();
+
     return {
       enabled: remoteEnabled && platformSupported,
       remoteEnabled,
@@ -538,6 +553,7 @@ export const getConnectedAccountPermissionGroup = (params: {
   readonly connectedAccountId?: string;
 }): PermissionOverrideState | PermissionDefaultMode | undefined => {
   if (!params.snapshot?.enhancedControlsEnabled || !params.snapshot.permissions) return undefined;
+
   return (
     params.snapshot.permissions.overrides?.[accountPermissionField(params.connectedAccountId)] ??
     params.snapshot.permissions.default ??
@@ -552,6 +568,7 @@ const resolvePermissionState = (
   const override =
     permissions?.overrides?.[permissionField(params.toolSlug, params.connectedAccountId)] ??
     permissions?.overrides?.[accountPermissionField(params.connectedAccountId)];
+
   return override ?? permissions?.default ?? 'allow_all';
 };
 
@@ -562,7 +579,9 @@ export const resolveGateState = (
   params: GateParams
 ): PermissionOverrideState | PermissionDefaultMode | 'skip' => {
   if (params.snapshot === undefined) return 'skip';
+
   if (!params.snapshot.enhancedControlsEnabled || !params.snapshot.permissions) return 'skip';
+
   return resolvePermissionState({ ...params, snapshot: params.snapshot });
 };
 
@@ -571,11 +590,14 @@ const allowCacheKey = (params: GateParams) =>
 
 const isAllowCachedInMemory = (cacheKey: string, now = Date.now()): boolean => {
   const expiresAt = allowDecisionMemoryCache.get(cacheKey);
+
   if (expiresAt === undefined) return false;
+
   if (expiresAt <= now) {
     allowDecisionMemoryCache.delete(cacheKey);
     return false;
   }
+
   return true;
 };
 
@@ -592,6 +614,7 @@ const isAllowCached = (
     return readCacheFile(fs, path, cacheDirectory).pipe(
       Effect.map(cache => {
         const expiresAt = cache.allowEntries?.[cacheKey]?.expiresAt;
+
         if (expiresAt === undefined || expiresAt <= now) return false;
 
         allowDecisionMemoryCache.set(cacheKey, expiresAt);
@@ -609,6 +632,7 @@ const cacheAllowDecision = (
 ) =>
   Effect.suspend(() => {
     const expiresAt = now + ALLOW_FOR_DURATION_MS;
+
     allowDecisionMemoryCache.set(cacheKey, expiresAt);
 
     return updateCacheFile(fs, path, cacheDirectory, current => ({
@@ -927,6 +951,7 @@ const DECISION_BY_APPROVAL_PATH: ReadonlyMap<string, PermissionDecision> = new M
 
 const completionHtml = (decision: PermissionDecision) => {
   const { title, body } = COMPLETION_COPY[decision];
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -978,10 +1003,12 @@ const requestPermissionInBrowser = (params: {
 }): Promise<PermissionDecision> =>
   new Promise((resolve, reject) => {
     const token = crypto.randomUUID();
+
     let settled = false;
 
     const settle = (decision: PermissionDecision) => {
       if (settled) return;
+
       settled = true;
       server.close();
       resolve(decision);
@@ -989,6 +1016,7 @@ const requestPermissionInBrowser = (params: {
 
     const server = http.createServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+
       if (url.searchParams.get('token') !== token) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Forbidden');
         return;
@@ -1005,6 +1033,7 @@ const requestPermissionInBrowser = (params: {
       }
 
       const decision = DECISION_BY_APPROVAL_PATH.get(url.pathname);
+
       if (!decision) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
         return;
@@ -1018,12 +1047,12 @@ const requestPermissionInBrowser = (params: {
         .end(completionHtml(decision));
       settle(decision);
     });
-
     const timeout = setTimeout(() => settle('deny'), 30_000);
 
     server.on('close', () => clearTimeout(timeout));
     server.on('error', error => {
       if (settled) return;
+
       settled = true;
       clearTimeout(timeout);
       reject(error);
@@ -1031,6 +1060,7 @@ const requestPermissionInBrowser = (params: {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       const port = typeof address === 'object' && address ? address.port : undefined;
+
       if (!port) {
         server.close();
         reject(new Error('Unable to allocate permission callback port.'));
@@ -1062,11 +1092,13 @@ const requestPermissionDecision = async (params: {
 export const gateToolExecution = (params: GateParams) =>
   Effect.gen(function* () {
     const state = resolveGateState(params);
+
     if (state === 'skip') return;
 
     if (state === 'allow_all' || state === 'always_allow') {
       return { approvalStatus: 'always_approved' } satisfies PermissionGateResult;
     }
+
     if (state === 'always_deny') {
       return yield* new ToolPermissionDeniedError({
         toolSlug: params.toolSlug,
@@ -1082,6 +1114,7 @@ export const gateToolExecution = (params: GateParams) =>
     // Read failures are absorbed inside readCacheFile (empty cache), so an
     // unreadable allow cache behaves exactly like "no cached allow decision".
     const hasCachedAllow = yield* isAllowCached(fs, path, cacheDirectory, cacheKey);
+
     if (hasCachedAllow) {
       return { approvalStatus: 'cached_approved' } satisfies PermissionGateResult;
     }
@@ -1117,7 +1150,9 @@ export const gateToolExecution = (params: GateParams) =>
         message: `Tool execution denied by user: ${params.toolSlug}`,
       });
     }
+
     const cachesAllowOnce = state === 'ask_once' || state === 'ask_once_per_session';
+
     if (decision === 'allow_session' || (cachesAllowOnce && decision === 'allow_once')) {
       yield* cacheAllowDecision(fs, path, cacheDirectory, cacheKey).pipe(
         Effect.catch(cause =>

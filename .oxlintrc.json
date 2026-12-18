@@ -4,7 +4,10 @@
   // everything except no-restricted-syntax, which runs through the
   // oxlint-plugin-eslint JS plugin as eslint-js/no-restricted-syntax.
   "plugins": ["typescript", "unicorn", "oxc"],
-  "jsPlugins": [{ "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }],
+  "jsPlugins": [
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
+    { "name": "composio-effect", "specifier": "./tools/oxlint/effect/index.ts" }
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -19,10 +22,12 @@
     // The docs site has its own Bun dependency tree and nested oxlint config.
     "docs/**",
     "ts/vendor/**",
+    "tools/oxlint/vendor/**",
     "ts/packages/core/generated/**",
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
     "ts/packages/**/.generated/**",
+    "**/_generated/**",
     "node_modules/**",
     "ts/examples/**/dist-worker/**",
     "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
@@ -50,6 +55,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
@@ -65,7 +73,7 @@
     "typescript/no-require-imports": "warn",
     "typescript/no-unsafe-function-type": "off",
     "no-prototype-builtins": "off",
-    "max-lines-per-function": ["error", 250],
+    "max-lines-per-function": ["error", { "max": 250, "skipBlankLines": true }],
     "typescript/ban-ts-comment": "warn",
     "no-constant-condition": "off",
     "no-ex-assign": "off",
@@ -78,6 +86,9 @@
     "prefer-const": "warn",
     "no-console": "warn",
     "typescript/no-explicit-any": "error",
+    // SDK modifiers can return a value or a Promise. Promise.all preserves
+    // ordering and resolves either form.
+    "typescript/await-thenable": ["error", { "allowMixedPromiseArrays": true }],
     "no-unused-vars": [
       "warn",
       {
@@ -88,6 +99,26 @@
     ]
   },
   "overrides": [
+    {
+      // Build and maintenance scripts use stdout and stderr for their output.
+      "files": ["ts/packages/**/scripts/**/*.{ts,tsx,mts,cts}", "tsdown.config.base.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      // Bun's promise matchers are typed as returning void. Awaiting them
+      // preserves sequencing when the matcher has to wait for a pending promise.
+      "files": [
+        "test/{sdk-release-*,composio-client-update,issue-triage*,provider-compatibility}.test.ts",
+        "ts/e2e-tests/_utils/test/image-lifecycle.test.ts",
+        "ts/examples/approvals/test/approval.test.ts",
+        "ts/examples/session-management/test/session-config-verification.test.ts"
+      ],
+      "rules": {
+        "typescript/await-thenable": "off"
+      }
+    },
     {
       // These files still enforce the repository-wide no-any rule, but are
       // exempt from source-only policies that do not fit test helpers, large
@@ -114,6 +145,24 @@
         "typescript/ban-ts-comment": "off",
         "typescript/no-empty-object-type": "off",
         "typescript/no-namespace": "off"
+      }
+    },
+    {
+      "files": ["ts/packages/cli/src/**/*.{ts,tsx}"],
+      "excludeFiles": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**",
+        "**/fixtures/**",
+        "**/generated/**",
+        "**/.generated/**"
+      ],
+      "rules": {
+        "composio-effect/require-cause-when-narrowing": "error",
+        "composio-effect/no-ordie-in-service-construction": "error"
       }
     },
     {
@@ -268,11 +317,11 @@
           },
           {
             "selector": "MemberExpression[object.name='Effect'][property.name=/^run/]",
-            "message": "Run Effects through @effect/vitest (it.effect, it.live) instead of Effect.run* in tests."
+            "message": "Run Effects through @voila.dev/effect-bun-test (it.effect, it.live) instead of Effect.run* in tests."
           },
           {
             "selector": "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-            "message": "Tests must be deterministic: pin time with vi.setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
+            "message": "Tests must be deterministic: pin time with setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
           }
         ]
       }
@@ -458,9 +507,9 @@
       }
     },
     {
-      // The JSON Schema semantics of the Zod converter are written once over
-      // an opaque schema type. Only the backends, the public type aliases, and
-      // the two entry modules speak Zod.
+      // The JSON Schema semantics of the Zod converter live in its parsers,
+      // which build schemas through the backend. Only the backend and the
+      // entry module speak Zod.
       "files": [
         "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
         "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
@@ -480,13 +529,13 @@
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
               {
                 "name": "zod",
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ],
             "patterns": [
               {
                 "group": ["zod/*"],
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ]
           }
@@ -511,6 +560,172 @@
       "files": ["ts/packages/experimental/src/pi/session-tools.ts"],
       "rules": {
         "max-lines-per-function": "off"
+      }
+    },
+    {
+      // Repository scripts and the SDK and CLI tooling are Effect programs on Bun; see
+      // scripts/README.md.
+      "files": [
+        "scripts/**/*.ts",
+        "ts/scripts/**/*.ts",
+        "ts/packages/*/scripts/**/*.ts",
+        "ts/e2e-tests/_utils/scripts/**/*.ts",
+        "ts/e2e-tests/cli/agent-journeys/{eval,mutate,record}.ts",
+        "ts/e2e-tests/cli/fake-backend/src/main.ts",
+        "test/fixtures/json-schema/*.ts",
+        "test/fixtures/mime/*.ts",
+        "harness/*.ts"
+      ],
+      "rules": {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              {
+                "regex": "^(fs|path|os|child_process|url|crypto|util|stream|module|buffer|process)(/.*)?$",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              { "regex": "^zod(/.*)?$", "message": "Use Schema from effect instead of zod." }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "process",
+            "message": "Read environment variables through Config and arguments through Stdio, or add a helper to scripts/lib/platform.ts."
+          },
+          {
+            "name": "Bun",
+            "message": "Use Effect platform services, or add a helper to scripts/lib/platform.ts."
+          }
+        ],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // These CLI release scripts also keep their error handling in Effect. This override comes
+      // after the scripts one, which would otherwise replace its restricted syntax.
+      "files": [
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared kit wraps the few process and Bun APIs Effect lacks.
+      "files": ["scripts/lib/**"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      // Scripts that run on Bun with Effect platform services only.
+      "files": ["scripts/lib/**/*.ts", "scripts/issue-triage/**/*.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared runner is the one place that reads the process arguments.
+      "files": ["scripts/lib/runtime.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          }
+        ]
       }
     },
     {

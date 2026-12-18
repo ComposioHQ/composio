@@ -287,6 +287,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
       expect(ajv.compile(schema)(value), 'Draft 7 oracle must accept the fixture').toBe(true);
       expect(parsed.safeParse(value).success).toBe(true);
     }
+
     for (const value of [
       [2, 'ready'],
       ['ready', 2, true],
@@ -324,6 +325,16 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
     const value = 2 ** -1022;
 
     expect(ajv.compile(schema)(value), 'Draft 7 oracle must reject the fixture').toBe(false);
+    expect(builder.convert(schema).safeParse(value).success).toBe(false);
+  });
+
+  it('does not treat a subnormal as an integer multiple', () => {
+    const schema: JsonSchema = { type: 'number', multipleOf: 5 };
+    const value = -5e-324;
+
+    // Ajv divides in floating point and `-5e-324 / 5` underflows to `-0`, so the
+    // oracle accepts; the property suite skips this case for that reason.
+    expect(ajv.compile(schema)(value), 'the oracle underflows on this fixture').toBe(true);
     expect(builder.convert(schema).safeParse(value).success).toBe(false);
   });
 
@@ -369,7 +380,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
     const schema: JsonSchema = {
       type: 'object',
       properties: { handle: { $ref: '#/$defs/handle' } },
-      $defs: { handle: { type: 'string', pattern } },
+      $defs: { handle: { type: 'string', pattern, maxLength: 1000 } },
     };
     const parsed = builder.convert(schema);
 
@@ -431,6 +442,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
 
   it('compares decimal multiples by their JSON number spelling', () => {
     const schema: JsonSchema = { type: 'number', multipleOf: 0.1 };
+
     expect(builder.convert(schema).safeParse(0.3).success).toBe(true);
   });
 });

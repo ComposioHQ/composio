@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
+import { z as zodV3 } from 'zod/v3';
 import { ToolRouter } from '../../src/models/ToolRouter';
 import ComposioClient, {
+  APIError,
   BadRequestError,
   ConflictError,
   NotFoundError,
   PermissionDeniedError,
 } from '@composio/client';
-import { telemetry } from '../../src/telemetry/Telemetry';
 import { MockProvider } from '../utils/mocks/provider.mock';
 import { Tools } from '../../src/models/Tools';
 import { ConnectedAccountStatuses } from '../../src/types/connectedAccounts.types';
@@ -22,11 +23,14 @@ import { createCustomTool } from '../../src/models/CustomTool';
 import { DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX } from '../../src/models/ToolRouterSession';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 import { ComposioSessionConfigConflictError } from '../../src/errors/ToolRouterErrors';
+import { ComposioToolExecutionError } from '../../src/errors/ToolErrors';
 
 // Mock dependencies
+const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
+
 vi.mock('../../src/telemetry/Telemetry', () => ({
   telemetry: {
-    instrument: vi.fn(),
+    instrument,
   },
 }));
 
@@ -49,10 +53,10 @@ const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
   apiKey: 'test-api-key',
   post: vi.fn(),
-  delete: vi.fn(),
   toolRouter: {
     session: {
       create: vi.fn(),
+      delete: vi.fn(),
       retrieve: vi.fn(),
       attach: vi.fn(),
       patch: vi.fn(),
@@ -191,7 +195,7 @@ describe('ToolRouter', () => {
   describe('constructor', () => {
     it('should create an instance successfully', () => {
       expect(toolRouter).toBeInstanceOf(ToolRouter);
-      expect(telemetry.instrument).toHaveBeenCalledWith(toolRouter, 'ToolRouter');
+      expect(instrument).toHaveBeenCalledWith(toolRouter, 'ToolRouter');
     });
 
     it('should store the config reference', () => {
@@ -232,11 +236,97 @@ describe('ToolRouter', () => {
       await toolRouter.create(userId);
 
       const bodies = mockClient.toolRouter.session.create.mock.calls.map(call => call[0]);
+
       expect(bodies[0]).toMatchObject({ proxy_execute: { enable: true } });
       expect(bodies[1]).toMatchObject({ proxy_execute: { enable: false } });
       expect(bodies[2]).toMatchObject({ proxy_execute: { enable: true } });
       expect(bodies[3]).toMatchObject({ proxy_execute: { enable: false } });
       expect(bodies[4]).not.toHaveProperty('proxy_execute');
+    });
+
+    it('sends hooks in snake_case, and omits them otherwise', async () => {
+      mockClient.toolRouter.session.create.mockResolvedValue(mockSessionCreateResponse);
+
+      await toolRouter.create(userId, {
+        hooks: [
+          {
+            type: 'after_execute',
+            id: 'block_injection',
+            appliesTo: 'all',
+            handler: { type: 'prompt_injection_check', action: 'block' },
+          },
+        ],
+      });
+      await toolRouter.create(userId);
+
+      const bodies = mockClient.toolRouter.session.create.mock.calls.map(call => call[0]);
+
+      expect(bodies[0]).toMatchObject({
+        hooks: [
+          {
+            type: 'after_execute',
+            id: 'block_injection',
+            applies_to: 'all',
+            handler: { type: 'prompt_injection_check', action: 'block' },
+          },
+        ],
+      });
+      expect(bodies[1]).not.toHaveProperty('hooks');
+    });
+
+    it('rejects a webhook handler with a misspelled field before calling the API', async () => {
+      await expect(
+        toolRouter.create(userId, {
+          hooks: [
+            {
+              type: 'before_execute',
+              id: 'check_outgoing_email',
+              appliesTo: 'all',
+              // @ts-expect-error the field is fallbackAction
+              handler: { type: 'webhook', fallback_action: 'block' },
+            },
+          ],
+        })
+      ).rejects.toThrow();
+      expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a prompt injection check on a before_execute hook, as the API does', async () => {
+      await expect(
+        toolRouter.create(userId, {
+          hooks: [
+            {
+              type: 'before_execute',
+              id: 'block_injection',
+              appliesTo: 'all',
+              // @ts-expect-error a before_execute hook takes no prompt_injection_check handler
+              handler: { type: 'prompt_injection_check', action: 'block' },
+            },
+          ],
+        })
+      ).rejects.toThrow();
+      expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects hooks together with a saved session config', async () => {
+      await expect(
+        toolRouter.create(
+          userId,
+          // @ts-expect-error hooks cannot be combined with sessionConfigId
+          {
+            hooks: [
+              {
+                type: 'after_execute',
+                id: 'block_injection',
+                appliesTo: 'all',
+                handler: { type: 'prompt_injection_check', action: 'block' },
+              },
+            ],
+            experimental: { sessionConfigId: 'sc_1' },
+          }
+        )
+      ).rejects.toThrow();
+      expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
     });
 
     it('rejects a proxyExecute block without enable', async () => {
@@ -499,6 +589,7 @@ describe('ToolRouter', () => {
         });
 
         const payload = mockClient.toolRouter.session.create.mock.calls[0][0];
+
         expect(payload.preload).toEqual({ tools: ['GITHUB_CREATE_ISSUE'] });
         expect(payload.experimental?.custom_tools?.[0]).not.toHaveProperty('preload');
       });
@@ -1421,6 +1512,7 @@ describe('ToolRouter', () => {
         });
 
         const payload = mockClient.toolRouter.session.create.mock.calls[0]?.[0];
+
         expect(payload?.workbench).toEqual({
           enable: true,
           enable_proxy_execution: false,
@@ -1437,6 +1529,7 @@ describe('ToolRouter', () => {
         });
 
         const payload = mockClient.toolRouter.session.create.mock.calls[0]?.[0];
+
         expect(payload?.workbench?.sandbox_size).toBe('large');
       });
 
@@ -1664,6 +1757,7 @@ describe('ToolRouter', () => {
         await toolRouter.create(userId, {});
 
         const callArgs = mockClient.toolRouter.session.create.mock.calls[0][0];
+
         expect(callArgs.multi_account).toBeUndefined();
       });
 
@@ -1909,6 +2003,7 @@ describe('ToolRouter', () => {
         await toolRouter.create(userId, { toolkits: ['gmail'] });
 
         const [[bare], [withToolkits]] = mockClient.toolRouter.session.create.mock.calls;
+
         expect(bare.experimental).toBeUndefined();
         expect(withToolkits.experimental).toBeUndefined();
         expect(JSON.stringify(bare)).toBe(
@@ -1979,54 +2074,62 @@ describe('ToolRouter', () => {
       // through `unknown`.
       const createUnchecked = (config: Record<string, unknown>) =>
         toolRouter.create(userId, config as unknown as ToolRouterCreateSessionConfig);
-      const customTool = { slug: 'MY_TOOL' };
-      const customToolkit = { slug: 'MY_TOOLKIT', tools: [] };
 
-      it.each([
-        ['toolkits', { toolkits: ['github'] }],
-        ['toolkits', { toolkits: { disable: ['x'] } }],
-        ['tools', { tools: { github: ['GITHUB_GET_REPO'] } }],
-        ['tags', { tags: ['readOnlyHint'] }],
-        ['experimental.customTools', { experimental: { customTools: [customTool] } }],
-        ['experimental.customToolkits', { experimental: { customToolkits: [customToolkit] } }],
-        ['toolkits', { toolkits: [] }],
-        ['experimental.customTools', { experimental: { customTools: [] } }],
-      ])(
-        'rejects sessionConfigId combined with %s (%j) without calling the API',
-        async (field, inline) => {
-          const inlineExperimental = (inline as { experimental?: object }).experimental;
-          const error = await createUnchecked({
-            ...inline,
-            experimental: { ...inlineExperimental, sessionConfigId: 'sc_1' },
-          }).catch(e => e);
+      it('sends toolkits, tools and tags next to sessionConfigId', async () => {
+        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
 
-          expect(error).toBeInstanceOf(ValidationError);
-          expect(error.message).toContain(
-            `experimental.sessionConfigId cannot be combined with ${field}`
+        await toolRouter.create(userId, {
+          toolkits: { disable: ['gmail'] },
+          tools: { github: { disable: ['GITHUB_DELETE_REPO'] } },
+          tags: ['readOnlyHint'],
+          experimental: { sessionConfigId: 'sc_1' },
+        });
+
+        expect(createPayload()).toMatchObject({
+          toolkits: { disable: ['gmail'] },
+          tools: { github: { disable: ['GITHUB_DELETE_REPO'] } },
+          tags: { enable: ['readOnlyHint'] },
+          experimental: { session_config_id: 'sc_1' },
+        });
+      });
+
+      it.each(['localTools', 'localToolkits', 'customTools', 'customToolkits'])(
+        'rejects %s with a sessionConfigId before creating a session',
+        async field => {
+          await expect(
+            createUnchecked({
+              experimental: { sessionConfigId: 'sc_1', [field]: [{ slug: 'LOCAL' }] },
+            })
+          ).rejects.toThrow(
+            `experimental.sessionConfigId cannot be combined with experimental.${field}`
           );
           expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
         }
       );
 
-      it('names every conflicting field in one error', async () => {
-        const error = await createUnchecked({
-          toolkits: ['github'],
-          tags: ['readOnlyHint'],
-          experimental: { sessionConfigId: 'sc_1', customTools: [customTool] },
-        }).catch(e => e);
-
-        expect(error).toBeInstanceOf(ValidationError);
-        expect(error.message).toContain(
-          'experimental.sessionConfigId cannot be combined with toolkits, tags, experimental.customTools'
+      it('passes an API rejection of a mixed create through unchanged', async () => {
+        const apiError = new BadRequestError(
+          400,
+          undefined,
+          'Cannot combine session_config_id with inline access fields',
+          {}
         );
-        expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
+
+        mockClient.toolRouter.session.create.mockRejectedValueOnce(apiError);
+
+        const error = await toolRouter
+          .create(userId, { toolkits: ['github'], experimental: { sessionConfigId: 'sc_1' } })
+          .catch(e => e);
+
+        expect(error).toBe(apiError);
+        expect(mockClient.toolRouter.session.create).toHaveBeenCalledTimes(1);
       });
 
-      it('treats an explicit undefined inline field as absent', async () => {
+      it('treats an explicit undefined hooks as absent', async () => {
         mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
 
         await toolRouter.create(userId, {
-          toolkits: undefined,
+          hooks: undefined,
           experimental: { sessionConfigId: 'sc_1' },
         });
 
@@ -2038,7 +2141,7 @@ describe('ToolRouter', () => {
           multiAccount: { maxAccountsPerToolkit: 1 },
         }).catch(e => e);
 
-        expect(error).toBeInstanceOf(z.ZodError);
+        expect(error).toBeInstanceOf(zodV3.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
       });
@@ -2061,6 +2164,7 @@ describe('ToolRouter', () => {
     describe('error handling', () => {
       it('should throw error if API call fails', async () => {
         const apiError = new Error('API error: Invalid session configuration');
+
         mockClient.toolRouter.session.create.mockRejectedValueOnce(apiError);
 
         await expect(toolRouter.create(userId)).rejects.toThrow(
@@ -2208,7 +2312,6 @@ describe('ToolRouter', () => {
         .mockResolvedValueOnce(slackLinkResponse);
 
       const session = await toolRouter.create(userId);
-
       const gmailConnection = await session.authorize('gmail');
       const slackConnection = await session.authorize('slack');
 
@@ -2219,6 +2322,7 @@ describe('ToolRouter', () => {
 
     it('should handle authorization errors', async () => {
       const authError = new Error('Authorization failed: Invalid toolkit');
+
       mockClient.toolRouter.session.link.mockRejectedValueOnce(authError);
 
       const session = await toolRouter.create(userId);
@@ -2238,6 +2342,7 @@ describe('ToolRouter', () => {
 
     it('should handle network errors during authorization', async () => {
       const networkError = new Error('Network error');
+
       mockClient.toolRouter.session.link.mockRejectedValueOnce(networkError);
 
       const session = await toolRouter.create(userId);
@@ -2264,6 +2369,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.link.mockResolvedValueOnce(mockLinkResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.authorize(toolkit, {
         experimental: {
           accountType: 'SHARED',
@@ -2294,9 +2400,11 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.link.mockResolvedValueOnce(mockLinkResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.authorize(toolkit);
 
       const body = mockClient.toolRouter.session.link.mock.calls[0][1];
+
       expect('experimental' in body).toBe(false);
     });
 
@@ -2401,7 +2509,6 @@ describe('ToolRouter', () => {
         redirectUrl: 'https://composio.dev/auth/redirect',
         waitForConnection,
       } as unknown as ConnectionRequest);
-
       const result = await session.ensureConnected('github', { timeout: 5000 });
 
       expect(authorizeSpy).toHaveBeenCalledWith('github', {}, undefined);
@@ -2425,7 +2532,6 @@ describe('ToolRouter', () => {
         redirectUrl: null,
         waitForConnection,
       } as unknown as ConnectionRequest);
-
       const result = await session.ensureConnected('slack');
 
       expect(authorizeSpy).toHaveBeenCalledWith('slack', {}, undefined);
@@ -2601,8 +2707,8 @@ describe('ToolRouter', () => {
 
       const session = await toolRouter.create(userId);
       const result = await session.toolkits();
-
       const gmailToolkit = result.items[0];
+
       expect(gmailToolkit.slug).toBe('gmail');
       expect(gmailToolkit.name).toBe('Gmail');
       expect(gmailToolkit.logo).toBe('https://example.com/gmail-logo.png');
@@ -2624,8 +2730,8 @@ describe('ToolRouter', () => {
 
       const session = await toolRouter.create(userId);
       const result = await session.toolkits();
-
       const slackToolkit = result.items[1];
+
       expect(slackToolkit.slug).toBe('slack');
       expect(slackToolkit.connection?.isActive).toBe(false);
       expect(slackToolkit.connection?.connectedAccount?.status).toBe('INITIATED');
@@ -2636,8 +2742,8 @@ describe('ToolRouter', () => {
 
       const session = await toolRouter.create(userId);
       const result = await session.toolkits();
-
       const githubToolkit = result.items[2];
+
       expect(githubToolkit.slug).toBe('github');
       expect(githubToolkit.connection?.isActive).toBe(false);
       expect(githubToolkit.connection?.authConfig).toBeNull();
@@ -2665,8 +2771,8 @@ describe('ToolRouter', () => {
 
       const session = await toolRouter.create(userId);
       const result = await session.toolkits();
-
       const codeinterpreterToolkit = result.items[0];
+
       expect(codeinterpreterToolkit.slug).toBe('codeinterpreter');
       expect(codeinterpreterToolkit.name).toBe('Code Interpreter');
       expect(codeinterpreterToolkit.isNoAuth).toBe(true);
@@ -2696,7 +2802,6 @@ describe('ToolRouter', () => {
         next_cursor: 'cursor_page2',
         total_pages: 2,
       };
-
       const secondPageResponse = {
         items: mockToolkitsResponse.items.slice(2),
         next_cursor: undefined,
@@ -2708,9 +2813,9 @@ describe('ToolRouter', () => {
         .mockResolvedValueOnce(secondPageResponse);
 
       const session = await toolRouter.create(userId);
-
       // Fetch first page
       const page1 = await session.toolkits({ limit: 2 });
+
       expect(page1.items).toHaveLength(2);
       expect(page1.cursor).toBe('cursor_page2');
 
@@ -2719,12 +2824,14 @@ describe('ToolRouter', () => {
         limit: 2,
         cursor: page1.cursor,
       });
+
       expect(page2.items).toHaveLength(1);
       expect(page2.cursor).toBeUndefined();
     });
 
     it('should handle API errors', async () => {
       const apiError = new Error('Failed to fetch toolkits');
+
       mockClient.toolRouter.session.toolkits.mockRejectedValueOnce(apiError);
 
       const session = await toolRouter.create(userId);
@@ -2747,9 +2854,9 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.toolkits.mockResolvedValueOnce(malformedResponse);
 
       const session = await toolRouter.create(userId);
-
       // The code handles malformed data gracefully with undefined values
       const result = await session.toolkits();
+
       expect(result.items).toHaveLength(1);
       expect(result.items[0].slug).toBe('gmail');
       expect(result.items[0].name).toBeUndefined();
@@ -2772,7 +2879,6 @@ describe('ToolRouter', () => {
   describe('search function', () => {
     const userId = 'user_123';
     const sessionId = 'session_123';
-
     const mockSearchResponse = {
       success: true,
       error: null,
@@ -2844,6 +2950,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.search.mockResolvedValueOnce(mockSearchResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.search({ query: 'send emails', toolkits: ['gmail', 'slack'] });
 
       expect(mockClient.toolRouter.session.search).toHaveBeenCalledWith(
@@ -2864,6 +2971,7 @@ describe('ToolRouter', () => {
         inputParams: z.object({ pattern: z.string() }),
         execute: vi.fn(async () => ({ matches: [] })),
       });
+
       mockClient.toolRouter.session.create.mockResolvedValueOnce({
         ...mockSessionCreateResponse,
         experimental: {
@@ -2881,6 +2989,7 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.search({ query: 'search local text' });
 
       expect(mockClient.toolRouter.session.search).toHaveBeenCalledWith(
@@ -2936,7 +3045,6 @@ describe('ToolRouter', () => {
   describe('execute function', () => {
     const userId = 'user_123';
     const sessionId = 'session_123';
-
     const mockExecuteResponse = {
       result_type: 'completed',
       data: { tool_slug: 'GMAIL_SEND_EMAIL', id: 'msg_123' },
@@ -2983,13 +3091,50 @@ describe('ToolRouter', () => {
       expect(result.instantCharge).toEqual({ amount: '0.01', currency: 'USD' });
     });
 
-    it('should propagate execute API errors', async () => {
+    it('wraps execute API errors with the tool context', async () => {
       mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
-      mockClient.toolRouter.session.execute.mockRejectedValueOnce(new Error('Execute failed'));
+      const cause = new Error('Execute failed');
+
+      mockClient.toolRouter.session.execute.mockRejectedValueOnce(cause);
 
       const session = await toolRouter.create(userId);
+      const error = await session.execute('GMAIL_SEND_EMAIL').catch(e => e);
 
-      await expect(session.execute('GMAIL_SEND_EMAIL')).rejects.toThrow('Execute failed');
+      expect(error).toBeInstanceOf(ComposioToolExecutionError);
+      expect(error.message).toBe('Error executing the tool GMAIL_SEND_EMAIL: Execute failed');
+      expect(error.cause).toBe(cause);
+    });
+
+    it('surfaces the server details of a rejected execute', async () => {
+      mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
+      mockClient.toolRouter.session.execute.mockRejectedValueOnce(
+        new APIError(
+          410,
+          {
+            error: {
+              message: 'Toolkit version 20250101_00 is retired',
+              code: 1410,
+              slug: 'TOOLKIT_VERSION_RETIRED',
+              status: 410,
+              suggested_fix: 'Pin 20250909_00',
+            },
+          },
+          undefined,
+          new Headers({ 'x-request-id': 'req_router_410' })
+        )
+      );
+
+      const session = await toolRouter.create(userId);
+      const error = await session.execute('GMAIL_SEND_EMAIL').catch(e => e);
+
+      expect(error).toBeInstanceOf(ComposioToolExecutionError);
+      expect(error.message).toBe(
+        'Error executing the tool GMAIL_SEND_EMAIL: Toolkit version 20250101_00 is retired'
+      );
+      expect(error.statusCode).toBe(410);
+      expect(error.apiErrorCode).toBe(1410);
+      expect(error.requestId).toBe('req_router_410');
+      expect(error.possibleFixes).toEqual(['Pin 20250909_00']);
     });
 
     it('should default arguments to empty object when omitted', async () => {
@@ -2997,6 +3142,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.execute.mockResolvedValueOnce(mockExecuteResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.execute('HACKERNEWS_GET_USER');
 
       expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -3014,6 +3160,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.execute.mockResolvedValueOnce(mockExecuteResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.execute('GMAIL_SEND_EMAIL', { to: 'user@example.com' }, { account: 'work' });
 
       expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -3034,6 +3181,7 @@ describe('ToolRouter', () => {
         inputParams: z.object({ pattern: z.string() }),
         execute: vi.fn(async () => ({ matches: [] })),
       });
+
       mockClient.toolRouter.session.create.mockResolvedValueOnce({
         ...mockSessionCreateResponse,
         experimental: {
@@ -3051,6 +3199,7 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.execute('GMAIL_SEND_EMAIL', { to: 'user@example.com' });
 
       expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -3070,7 +3219,6 @@ describe('ToolRouter', () => {
   describe('executeMeta function', () => {
     const userId = 'user_123';
     const sessionId = 'session_123';
-
     const mockExecuteMetaResponse = {
       result_type: 'completed',
       data: { results: [] },
@@ -3109,6 +3257,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.executeMeta.mockResolvedValueOnce(mockExecuteMetaResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.executeMeta('COMPOSIO_MANAGE_CONNECTIONS');
 
       expect(mockClient.toolRouter.session.executeMeta).toHaveBeenCalledWith(
@@ -3118,13 +3267,18 @@ describe('ToolRouter', () => {
       );
     });
 
-    it('should propagate executeMeta API errors', async () => {
+    it('wraps executeMeta API errors with the tool context', async () => {
       mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
-      mockClient.toolRouter.session.executeMeta.mockRejectedValueOnce(new Error('Execute failed'));
+      const cause = new Error('Execute failed');
+
+      mockClient.toolRouter.session.executeMeta.mockRejectedValueOnce(cause);
 
       const session = await toolRouter.create(userId);
+      const error = await session.executeMeta('COMPOSIO_SEARCH_TOOLS').catch(e => e);
 
-      await expect(session.executeMeta('COMPOSIO_SEARCH_TOOLS')).rejects.toThrow('Execute failed');
+      expect(error).toBeInstanceOf(ComposioToolExecutionError);
+      expect(error.message).toBe('Error executing the tool COMPOSIO_SEARCH_TOOLS: Execute failed');
+      expect(error.cause).toBe(cause);
     });
 
     it('should pass inline custom tools to executeMeta when custom tools are bound', async () => {
@@ -3134,6 +3288,7 @@ describe('ToolRouter', () => {
         inputParams: z.object({ pattern: z.string() }),
         execute: vi.fn(async () => ({ matches: [] })),
       });
+
       mockClient.toolRouter.session.create.mockResolvedValueOnce({
         ...mockSessionCreateResponse,
         experimental: {
@@ -3151,6 +3306,7 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.executeMeta('COMPOSIO_SEARCH_TOOLS', { queries: [{ use_case: 'grep' }] });
 
       expect(mockClient.toolRouter.session.executeMeta).toHaveBeenCalledWith(
@@ -3208,6 +3364,7 @@ describe('ToolRouter', () => {
       });
 
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         sessionId,
         undefined,
@@ -3232,12 +3389,13 @@ describe('ToolRouter', () => {
         })),
         beforeExecute: vi.fn(),
       };
+
       mockToolsWithValidSessionTool();
 
       const session = await toolRouter.create(userId);
       const tools = await session.tools(modifiers);
-
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         sessionId,
         undefined,
@@ -3279,8 +3437,8 @@ describe('ToolRouter', () => {
         preload: { tools: ['GMAIL_FETCH_EMAILS'] },
       });
       const tools = await session.tools();
-
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.wrapToolsForToolRouter).toHaveBeenCalledWith(
         sessionId,
         [
@@ -3332,6 +3490,7 @@ describe('ToolRouter', () => {
         description?: string;
         toolkit?: { slug: string; name: string };
       }>;
+
       expect(wrappedTools.map(tool => tool.slug)).toEqual(['COMPOSIO_SEARCH_TOOLS', 'SERVER_GREP']);
       expect(wrappedTools[1].description).toContain(DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX);
       expect(wrappedTools[1].toolkit).toEqual({ slug: 'custom', name: 'Custom' });
@@ -3342,6 +3501,7 @@ describe('ToolRouter', () => {
         input: Record<string, unknown>
       ) => Promise<unknown>;
       const result = await routingExecute('SERVER_GREP', { pattern: 'needle' });
+
       expect(result).toEqual({
         data: { matches: ['needle'] },
         error: null,
@@ -3363,6 +3523,7 @@ describe('ToolRouter', () => {
         error: null,
         successful: true,
       });
+
       vi.mocked(Tools).mockImplementation(function () {
         return {
           getRawToolRouterSessionTools: vi
@@ -3391,11 +3552,13 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.tools();
       const routingExecute = mockProvider.wrapTools.mock.calls[0][1] as (
         toolSlug: string,
         input: Record<string, unknown>
       ) => Promise<unknown>;
+
       await routingExecute('GMAIL_SEND_EMAIL', { to: 'user@example.com' });
 
       expect(executeSessionTool).toHaveBeenCalledWith(
@@ -3424,6 +3587,7 @@ describe('ToolRouter', () => {
         successful: true,
       });
       const multiExecuteTool = { slug: 'COMPOSIO_MULTI_EXECUTE_TOOL' };
+
       vi.mocked(Tools).mockImplementation(function () {
         return {
           getRawToolRouterSessionTools: vi
@@ -3449,12 +3613,14 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.tools();
       const routingExecute = mockProvider.wrapTools.mock.calls[0][1] as (
         toolSlug: string,
         input: Record<string, unknown>
       ) => Promise<unknown>;
       const input = { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'a@b.com' } }] };
+
       await routingExecute('COMPOSIO_MULTI_EXECUTE_TOOL', input);
 
       expect(executeSessionTool).toHaveBeenCalledWith(
@@ -3498,9 +3664,11 @@ describe('ToolRouter', () => {
       const session = await toolRouter.create(userId, {
         experimental: { customTools: [grepTool] },
       });
+
       await session.tools();
 
       const wrappedTools = mockProvider.wrapTools.mock.calls[0][0] as Array<{ slug: string }>;
+
       expect(wrappedTools.map(tool => tool.slug)).toEqual(['COMPOSIO_SEARCH_TOOLS']);
     });
 
@@ -3533,9 +3701,11 @@ describe('ToolRouter', () => {
         preload: { tools: 'all' },
         experimental: { customTools: [grepTool] },
       });
+
       await session.tools();
 
       const wrappedTools = mockProvider.wrapTools.mock.calls[0][0] as Array<{ slug: string }>;
+
       expect(wrappedTools.map(tool => tool.slug)).toEqual(['COMPOSIO_SEARCH_TOOLS', 'LOCAL_GREP']);
     });
 
@@ -3562,6 +3732,7 @@ describe('ToolRouter', () => {
 
       const modifier1 = { modifySchema: vi.fn(({ schema }) => schema) };
       const modifier2 = { modifySchema: vi.fn(({ schema }) => schema) };
+
       mockToolsWithValidSessionTool();
       mockToolsWithValidSessionTool();
 
@@ -3575,6 +3746,7 @@ describe('ToolRouter', () => {
       expect(Tools).toHaveBeenCalledTimes(2);
 
       const firstToolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(firstToolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         sessionId,
         undefined,
@@ -3588,6 +3760,7 @@ describe('ToolRouter', () => {
       );
 
       const secondToolsInstance = vi.mocked(Tools).mock.results[1].value;
+
       expect(secondToolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         sessionId,
         undefined,
@@ -3611,6 +3784,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.create.mockResolvedValueOnce(customResponse);
 
       const newSession = await toolRouter.create(userId);
+
       await newSession.tools();
 
       expect(Tools).toHaveBeenCalledWith(mockClient, {
@@ -3618,6 +3792,7 @@ describe('ToolRouter', () => {
         apiKey: 'test-api-key',
       });
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         'custom_session_123',
         undefined,
@@ -3640,6 +3815,7 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.create.mockResolvedValueOnce(emptyToolsResponse);
 
       const session = await toolRouter.create(userId);
+
       await session.tools();
 
       expect(Tools).toHaveBeenCalledWith(mockClient, {
@@ -3647,6 +3823,7 @@ describe('ToolRouter', () => {
         apiKey: 'test-api-key',
       });
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         'empty_session_123',
         undefined,
@@ -3681,14 +3858,17 @@ describe('ToolRouter', () => {
 
       // Use authorize function
       const connection = await session.authorize('gmail');
+
       expect(connection.id).toBe('conn_456');
 
       // Use toolkits function
       const toolkits = await session.toolkits();
+
       expect(toolkits.items).toHaveLength(3);
 
       // Use tools function
       const tools = await session.tools();
+
       expect(tools).toBe('mocked-wrapped-tools');
 
       // Verify all API calls were made
@@ -3702,7 +3882,6 @@ describe('ToolRouter', () => {
         ...mockSessionCreateResponse,
         session_id: 'session_1',
       };
-
       const session2Response = {
         ...mockSessionCreateResponse,
         session_id: 'session_2',
@@ -3750,10 +3929,8 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.toolkits.mockResolvedValue(mockToolkitsResponse);
 
       const session = await toolRouter.create(userId);
-
       // Make multiple rapid calls
       const promises = [session.toolkits(), session.toolkits(), session.toolkits()];
-
       const results = await Promise.all(promises);
 
       expect(results).toHaveLength(3);
@@ -3767,15 +3944,15 @@ describe('ToolRouter', () => {
 
   describe('delete method', () => {
     it('should delete a session by ID and return a camelCase response', async () => {
-      mockClient.delete.mockResolvedValueOnce({
+      mockClient.toolRouter.session.delete.mockResolvedValueOnce({
         session_id: 'trs_delete_123',
         deleted: true,
       });
 
       const result = await toolRouter.delete('trs_delete_123');
 
-      expect(mockClient.delete).toHaveBeenCalledWith(
-        '/api/v3.1/tool_router/session/trs_delete_123',
+      expect(mockClient.toolRouter.session.delete).toHaveBeenCalledWith(
+        'trs_delete_123',
         undefined
       );
       expect(result).toEqual({
@@ -3786,15 +3963,16 @@ describe('ToolRouter', () => {
 
     it('should forward request options when deleting by ID', async () => {
       const requestOptions = { signal: new AbortController().signal };
-      mockClient.delete.mockResolvedValueOnce({
+
+      mockClient.toolRouter.session.delete.mockResolvedValueOnce({
         session_id: 'trs_delete_123',
         deleted: true,
       });
 
       await toolRouter.delete('trs_delete_123', requestOptions);
 
-      expect(mockClient.delete).toHaveBeenCalledWith(
-        '/api/v3.1/tool_router/session/trs_delete_123',
+      expect(mockClient.toolRouter.session.delete).toHaveBeenCalledWith(
+        'trs_delete_123',
         requestOptions
       );
     });
@@ -3875,6 +4053,54 @@ describe('ToolRouter', () => {
       ]);
     });
 
+    it('should attach local tools passed as localTools with the same wire payload', async () => {
+      const grepTool = createCustomTool('GREP', {
+        name: 'Grep',
+        description: 'Search local text',
+        inputParams: z.object({ pattern: z.string() }),
+        execute: vi.fn(async () => ({ matches: [] })),
+      });
+      const attachResponse = {
+        ...mockSessionRetrieveResponse,
+        experimental: {
+          custom_tools: [{ slug: 'LOCAL_GREP', original_slug: 'GREP', extends_toolkit: null }],
+        },
+      };
+
+      mockClient.toolRouter.session.attach
+        .mockResolvedValueOnce(attachResponse)
+        .mockResolvedValueOnce(attachResponse);
+
+      const session = await toolRouter.use(sessionId, { localTools: [grepTool] });
+
+      await toolRouter.use(sessionId, { customTools: [grepTool] });
+
+      const [[, localBody], [, customBody]] = mockClient.toolRouter.session.attach.mock.calls;
+
+      expect(localBody).toEqual({
+        experimental: { custom_tools: [expect.objectContaining({ slug: 'GREP' })] },
+      });
+      expect(customBody).toEqual(localBody);
+      expect(mockClient.toolRouter.session.retrieve).not.toHaveBeenCalled();
+      expect(session.localTools()).toEqual([expect.objectContaining({ slug: 'LOCAL_GREP' })]);
+      expect(session.customTools()).toEqual(session.localTools());
+    });
+
+    it.each([
+      ['localTools or customTools', { localTools: [], customTools: [] }],
+      ['localToolkits or customToolkits', { localToolkits: [], customToolkits: [] }],
+    ])(
+      'should reject passing both %s to use() without calling the API',
+      async (fields, options) => {
+        const error = await toolRouter.use(sessionId, options).catch(e => e);
+
+        expect(error).toBeInstanceOf(ValidationError);
+        expect(error.message).toContain(`Pass either ${fields}, not both`);
+        expect(mockClient.toolRouter.session.attach).not.toHaveBeenCalled();
+        expect(mockClient.toolRouter.session.retrieve).not.toHaveBeenCalled();
+      }
+    );
+
     it('should return a session with correct session ID', async () => {
       const customResponse = {
         ...mockSessionRetrieveResponse,
@@ -3897,13 +4123,13 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.retrieve.mockResolvedValueOnce(mockSessionRetrieveResponse);
 
       const session = await toolRouter.use(sessionId);
-
       const tools = await session.tools();
 
       expect(tools).toBe('mocked-wrapped-tools');
       expect(Tools).toHaveBeenCalled();
 
       const toolsInstance = vi.mocked(Tools).mock.results[0].value;
+
       expect(toolsInstance.getRawToolRouterSessionTools).toHaveBeenCalledWith(
         sessionId,
         undefined,
@@ -3921,7 +4147,6 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.link.mockResolvedValueOnce(mockLinkResponse);
 
       const session = await toolRouter.use(sessionId);
-
       const connectionRequest = await session.authorize('github');
 
       expect(mockClient.toolRouter.session.link).toHaveBeenCalledWith(
@@ -3940,7 +4165,6 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.toolkits.mockResolvedValueOnce(mockToolkitsResponse);
 
       const session = await toolRouter.use(sessionId);
-
       const toolkitsResult = await session.toolkits();
 
       expect(mockClient.toolRouter.session.toolkits).toHaveBeenCalledWith(
@@ -3959,7 +4183,7 @@ describe('ToolRouter', () => {
 
     it('should return a session with working delete function', async () => {
       mockClient.toolRouter.session.retrieve.mockResolvedValueOnce(mockSessionRetrieveResponse);
-      mockClient.delete.mockResolvedValueOnce({
+      mockClient.toolRouter.session.delete.mockResolvedValueOnce({
         session_id: sessionId,
         deleted: true,
       });
@@ -3967,10 +4191,7 @@ describe('ToolRouter', () => {
       const session = await toolRouter.use(sessionId);
       const result = await session.delete();
 
-      expect(mockClient.delete).toHaveBeenCalledWith(
-        '/api/v3.1/tool_router/session/session_123',
-        undefined
-      );
+      expect(mockClient.toolRouter.session.delete).toHaveBeenCalledWith(sessionId, undefined);
       expect(result).toEqual({
         sessionId,
         deleted: true,
@@ -3985,6 +4206,7 @@ describe('ToolRouter', () => {
         inputParams: z.object({ pattern: z.string() }),
         execute: vi.fn(async () => ({ matches: [] })),
       });
+
       mockClient.toolRouter.session.attach.mockResolvedValueOnce({
         ...mockSessionRetrieveResponse,
         tool_router_tools: ['COMPOSIO_SEARCH_TOOLS'],
@@ -4001,6 +4223,7 @@ describe('ToolRouter', () => {
       mockProvider.wrapTools.mockReturnValue('mocked-custom-tools');
 
       const session = await toolRouter.use(sessionId, { customTools: [grepTool] });
+
       await session.tools();
 
       expect(mockClient.toolRouter.session.attach).toHaveBeenCalledWith(
@@ -4015,6 +4238,7 @@ describe('ToolRouter', () => {
       expect(mockClient.post).not.toHaveBeenCalled();
       expect(mockClient.toolRouter.session.retrieve).not.toHaveBeenCalled();
       const wrappedTools = mockProvider.wrapTools.mock.calls[0][0] as Array<{ slug: string }>;
+
       expect(wrappedTools.map(tool => tool.slug)).toEqual(['COMPOSIO_SEARCH_TOOLS', 'LOCAL_GREP']);
     });
 
@@ -4025,6 +4249,7 @@ describe('ToolRouter', () => {
         inputParams: z.object({ pattern: z.string() }),
         execute: vi.fn(async () => ({ matches: [] })),
       });
+
       mockClient.toolRouter.session.attach.mockResolvedValueOnce({
         ...mockSessionRetrieveResponse,
         tool_router_tools: ['COMPOSIO_SEARCH_TOOLS'],
@@ -4063,10 +4288,12 @@ describe('ToolRouter', () => {
       });
 
       const session = await toolRouter.use(sessionId, { customTools: [grepTool] });
+
       await session.tools();
       await session.search({ query: 'search local text' });
 
       const wrappedTools = mockProvider.wrapTools.mock.calls[0][0] as Array<{ slug: string }>;
+
       expect(wrappedTools.map(tool => tool.slug)).toEqual(['COMPOSIO_SEARCH_TOOLS', 'LOCAL_GREP']);
       expect(mockClient.toolRouter.session.search).toHaveBeenCalledWith(
         sessionId,
@@ -4084,7 +4311,6 @@ describe('ToolRouter', () => {
         ...mockSessionRetrieveResponse,
         session_id: 'session_1',
       };
-
       const session2Response = {
         ...mockSessionRetrieveResponse,
         session_id: 'session_2',
@@ -4126,6 +4352,7 @@ describe('ToolRouter', () => {
 
     it('should throw error if session retrieve fails', async () => {
       const error = new Error('Session not found');
+
       mockClient.toolRouter.session.retrieve.mockRejectedValueOnce(error);
 
       await expect(toolRouter.use(sessionId)).rejects.toThrow('Session not found');
@@ -4153,10 +4380,12 @@ describe('ToolRouter', () => {
 
       // Create a new session
       const createdSession = await toolRouter.create('user_123');
+
       expect(createdSession.sessionId).toBe('session_123');
 
       // Use an existing session
       const retrievedSession = await toolRouter.use('session_123');
+
       expect(retrievedSession.sessionId).toBe('session_123');
 
       // Both should have been called once
@@ -4187,7 +4416,6 @@ describe('ToolRouter', () => {
 
     it('should resolve to the updated session config', async () => {
       const session = await toolRouter.use(sessionId);
-
       const config = await session.update({ toolkits: ['gmail'], tags: ['readOnlyHint'] });
 
       expect(mockClient.toolRouter.session.patch).toHaveBeenCalledWith(
@@ -4201,6 +4429,7 @@ describe('ToolRouter', () => {
 
     it('should refresh config, preload, sandbox, configVersion and warnings in place', async () => {
       const session = await toolRouter.use(sessionId);
+
       expect(session.config).toEqual(mockSessionRetrieveResponse.config);
       expect(session.configVersion).toBe(7);
 
@@ -4315,7 +4544,6 @@ describe('ToolRouter', () => {
         total_items: 0,
       });
       const signal = new AbortController().signal;
-
       const session = await toolRouter.use(sessionId);
       const result = await session.listConfigHistory(undefined, { signal });
 
@@ -4358,6 +4586,7 @@ describe('ToolRouter', () => {
           Record<string, unknown>,
           Record<string, unknown> | undefined,
         ];
+
         return { body: call[1], options: call[2] };
       };
 
@@ -4370,11 +4599,13 @@ describe('ToolRouter', () => {
 
       it('sends no precondition by default, without retries', async () => {
         const session = await toolRouter.use(sessionId);
+
         expect(session.configVersion).toBe(7);
 
         await session.update({ toolkits: ['gmail'] });
 
         const { body, options } = patchCall();
+
         expect(body).not.toHaveProperty('expected_config_version');
         expect(body).not.toHaveProperty('expectedConfigVersion');
         expect(body.toolkits).toEqual({ enable: ['gmail'] });
@@ -4421,6 +4652,14 @@ describe('ToolRouter', () => {
         await session.update({ manageConnections: { callbackUrl: null } });
 
         expect(patchCall().body.manage_connections).toEqual({ callback_url: null });
+      });
+
+      it('sends a null connection manager setting without overwriting sibling settings', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ manageConnections: { enable: null } });
+
+        expect(patchCall().body.manage_connections).toEqual({ enable: null });
       });
 
       it('sends proxyExecute as given, expands the boolean shorthand, and null removes the block', async () => {
@@ -4494,6 +4733,7 @@ describe('ToolRouter', () => {
       it('surfaces a 409 as a typed conflict error and leaves local state untouched', async () => {
         const session = await toolRouter.use(sessionId);
         const preloadBefore = session.preload;
+
         mockClient.toolRouter.session.patch.mockRejectedValueOnce(conflict());
 
         const failure = await session
@@ -4518,6 +4758,7 @@ describe('ToolRouter', () => {
         async (_label, optOut) => {
           const session = await toolRouter.use(sessionId);
           const configBefore = session.config;
+
           mockClient.toolRouter.session.patch.mockRejectedValueOnce(conflict());
 
           const failure = await session.update({ toolkits: ['gmail'], ...optOut }).catch(e => e);
@@ -4534,6 +4775,7 @@ describe('ToolRouter', () => {
       it('lets the first of two handles at version N win and the stale one conflict until re-read', async () => {
         const first = await toolRouter.use(sessionId);
         const second = await toolRouter.use(sessionId);
+
         expect(first.configVersion).toBe(7);
         expect(second.configVersion).toBe(7);
 
@@ -4554,6 +4796,7 @@ describe('ToolRouter', () => {
           config_version: 8,
         });
         const reread = await toolRouter.use(sessionId);
+
         expect(reread.configVersion).toBe(8);
         mockClient.toolRouter.session.patch.mockResolvedValueOnce(patchResponse(9));
         await reread.update({ toolkits: ['slack'], expectedConfigVersion: reread.configVersion });
@@ -4579,33 +4822,61 @@ describe('ToolRouter', () => {
 
     // Plain JavaScript callers bypass the compile-time union.
     type UpdateInput = Parameters<Session<unknown, unknown, MockProvider>['update']>[0];
+
     const unchecked = (config: Record<string, unknown>) => config as unknown as UpdateInput;
 
     beforeEach(() => {
       mockClient.toolRouter.session.patch.mockResolvedValue(patchResponse(8));
     });
 
-    describe('mixed-input rejection', () => {
+    describe('sessionConfigId with other fields', () => {
       it.each([
-        ['toolkits', { toolkits: ['gmail'] }],
-        ['toolkits', { toolkits: null }],
-        ['tools', { tools: { gmail: ['GMAIL_SEND_EMAIL'] } }],
-        ['tools', { tools: null }],
-        ['tags', { tags: ['readOnlyHint'] }],
-        ['tags', { tags: null }],
-      ])('rejects sessionConfigId combined with %s (%j) without a PATCH', async (field, inline) => {
+        [{ toolkits: ['gmail'] }, { toolkits: { enable: ['gmail'] } }],
+        [{ toolkits: null }, { toolkits: null }],
+        [
+          { tools: { gmail: ['GMAIL_SEND_EMAIL'] } },
+          { tools: { gmail: { enable: ['GMAIL_SEND_EMAIL'] } } },
+        ],
+        [{ tags: null }, { tags: null }],
+      ])('sends %j next to sessionConfigId', async (inline, expected) => {
         const session = await toolRouter.use(sessionId);
 
-        const error = await session
-          .update(unchecked({ ...inline, experimental: { sessionConfigId: 'sc_1' } }))
-          .catch(e => e);
+        await session.update({ ...inline, experimental: { sessionConfigId: 'sc_1' } });
 
-        expect(error).toBeInstanceOf(ValidationError);
-        expect(error.message).toContain(
-          `experimental.sessionConfigId cannot be combined with ${field}`
-        );
-        expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
+        expect(patchBody()).toEqual({ ...expected, experimental: { session_config_id: 'sc_1' } });
       });
+
+      it('sends sessionConfigId: null as session_config_id: null', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ experimental: { sessionConfigId: null } });
+
+        expect(patchBody()).toEqual({ experimental: { session_config_id: null } });
+      });
+
+      it('sends hooks next to sessionConfigId: null', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ hooks: null, experimental: { sessionConfigId: null } });
+
+        expect(patchBody()).toEqual({ hooks: null, experimental: { session_config_id: null } });
+      });
+
+      it.each([[[]], [null]])(
+        'rejects hooks (%j) combined with a sessionConfigId without a PATCH',
+        async hooks => {
+          const session = await toolRouter.use(sessionId);
+          const error = await session
+            .update(unchecked({ hooks, experimental: { sessionConfigId: 'sc_1' } }))
+            .catch(e => e);
+
+          expect(error).toBeInstanceOf(ValidationError);
+          expect(error.message).toContain(
+            'experimental.sessionConfigId cannot be combined with hooks'
+          );
+          expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
+        }
+      );
 
       it('sends sessionConfigId next to per-session fields', async () => {
         const session = await toolRouter.use(sessionId);
@@ -4631,12 +4902,12 @@ describe('ToolRouter', () => {
         expect(patchBody().experimental).toEqual({ session_config_id: 'sc_1', fast_mode: true });
       });
 
-      it('treats an explicit undefined toolkits as absent', async () => {
+      it('treats an explicit undefined hooks as absent', async () => {
         const session = await toolRouter.use(sessionId);
 
-        await session.update({ toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+        await session.update({ hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
 
-        expect(patchBody()).not.toHaveProperty('toolkits');
+        expect(patchBody()).not.toHaveProperty('hooks');
         expect(patchBody().experimental).toEqual({ session_config_id: 'sc_1' });
       });
 
@@ -4649,10 +4920,9 @@ describe('ToolRouter', () => {
 
       it('keeps throwing ZodError for unrelated invalid input', async () => {
         const session = await toolRouter.use(sessionId);
-
         const error = await session.update({ expectedConfigVersion: 0 }).catch(e => e);
 
-        expect(error).toBeInstanceOf(z.ZodError);
+        expect(error).toBeInstanceOf(zodV3.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
       });
@@ -4701,6 +4971,7 @@ describe('ToolRouter', () => {
           inputParams: z.object({}),
           execute: async () => ({ ok: true }),
         });
+
         mockClient.toolRouter.session.attach.mockResolvedValueOnce(
           withSource(mockSessionRetrieveResponse, 'sc_1')
         );
@@ -4802,7 +5073,6 @@ describe('ToolRouter', () => {
         mockClient.toolRouter.session.patch.mockRejectedValueOnce(error);
         const session = await toolRouter.use(sessionId);
         const configBefore = session.config;
-
         const failure = await session
           .update({ experimental: { sessionConfigId: 'sc_2' }, ...precondition })
           .catch(e => e);
@@ -4819,6 +5089,7 @@ describe('ToolRouter', () => {
         } else {
           expect(failure).toBe(error);
         }
+
         expect(mockClient.toolRouter.session.patch).toHaveBeenCalledTimes(1);
         expect(session.config).toBe(configBefore);
         expect(session.configVersion).toBe(7);
@@ -4832,6 +5103,7 @@ describe('ToolRouter', () => {
         'surfaces a %s from create unchanged and never retries without the config',
         async (_status, makeError) => {
           const error = makeError();
+
           mockClient.toolRouter.session.create.mockRejectedValueOnce(error);
 
           await expect(

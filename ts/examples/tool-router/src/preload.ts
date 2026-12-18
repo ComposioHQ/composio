@@ -13,13 +13,15 @@ import assert from 'node:assert/strict';
 import { Composio, experimental_createTool, experimental_createToolkit } from '@composio/core';
 import { OpenAIAgentsProvider } from '@composio/openai-agents';
 import { Agent, run } from '@openai/agents';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 function requireEnv(name: 'COMPOSIO_API_KEY' | 'OPENAI_API_KEY'): string {
   const value = process.env[name];
+
   if (!value) {
     throw new Error(`Set ${name} before running this example.`);
   }
+
   return value;
 }
 
@@ -52,9 +54,11 @@ const lookupInternalUser = experimental_createTool('LOOKUP_INTERNAL_USER', {
   }),
   execute: async ({ user_id }) => {
     const user = internalUsers[user_id];
+
     if (!user) {
       throw new Error(`User "${user_id}" not found`);
     }
+
     return user;
   },
 });
@@ -124,8 +128,8 @@ const session = await composio.create('preload-example-user', {
   },
   manageConnections: false,
   experimental: {
-    customTools: [lookupInternalUser, searchInternalUsers],
-    customToolkits: [internalAdmin],
+    localTools: [lookupInternalUser, searchInternalUsers],
+    localToolkits: [internalAdmin],
   },
 });
 
@@ -138,6 +142,7 @@ assert(!toolNames.includes('LOCAL_SEARCH_INTERNAL_USERS'));
 assert(!toolNames.includes('LOCAL_INTERNAL_ADMIN_GET_ACCOUNT_AUDIT_LOG'));
 
 console.log('Direct tools exposed to the agent:');
+
 for (const tool of tools) {
   console.log(`- ${tool.name}`);
 }

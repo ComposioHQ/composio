@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   generateIndexSource,
   type GenerateTypeScriptIndexMapSourceParams,
@@ -31,10 +31,9 @@ describe('generateTypeScriptToolkitSources', () => {
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).not.includes(params.banner);
+        expect(source).not.toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Map of Composio toolkits to actions.
@@ -68,16 +67,14 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).not.includes(params.banner);
+        expect(source).not.toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Map of Composio toolkits to actions.
@@ -116,7 +113,6 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: {
@@ -125,10 +121,9 @@ describe('generateTypeScriptToolkitSources', () => {
           },
           triggerTypes: [...TRIGGER_TYPES_GITHUB, ...TRIGGER_TYPES_GMAIL],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).not.includes(params.banner);
+        expect(source).not.toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Map of Composio toolkits to actions.
@@ -179,10 +174,9 @@ describe('generateTypeScriptToolkitSources', () => {
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).includes(params.banner);
+        expect(source).toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Some banner that will appear in a comment
@@ -220,16 +214,14 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: { withTypes: false, tools: [] },
           triggerTypes: [],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).includes(params.banner);
+        expect(source).toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Some banner that will appear in a comment
@@ -274,7 +266,6 @@ describe('generateTypeScriptToolkitSources', () => {
             slug: 'slack',
           },
         ]);
-
         const index = createToolkitIndex({
           toolkits,
           typeableTools: {
@@ -283,10 +274,9 @@ describe('generateTypeScriptToolkitSources', () => {
           },
           triggerTypes: [...TRIGGER_TYPES_GMAIL],
         });
-
         const source = generateIndexSource(params)(index);
 
-        expect(source).includes(params.banner);
+        expect(source).toContain(params.banner);
         expect(source).toMatchInlineSnapshot(`
           "/**
            * Some banner that will appear in a comment

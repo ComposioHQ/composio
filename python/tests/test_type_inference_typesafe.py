@@ -7,17 +7,13 @@ the TypeSafe provider with Composio, and that a decision narrows on its `kind`.
 **This file is NOT executed at runtime.** It is analyzed statically by type
 checkers to verify that type inference works correctly.
 
-Run: mypy tests/test_type_inference_typesafe.py
+Run: ty check tests/test_type_inference_typesafe.py
 
 Requirements:
     - composio (core SDK)
     - composio-typesafe
     - typesafe-sdk
 """
-
-# An unused ignore is an error here, so each `type: ignore` below asserts that mypy
-# rejects the line.
-# mypy: warn-unused-ignores
 
 from typing import TYPE_CHECKING
 
@@ -87,8 +83,8 @@ def test_typesafe_decision_narrows_on_kind() -> None:
             # The fields a call shares with a partial come from one base.
             assert_type(decision["tool"], str)
             assert_type(decision["dropped"], List[List[str]])
-            decision["missing"]  # type: ignore[typeddict-item]
+            decision["missing"]  # ty: ignore[invalid-typed-dict-key]
         else:
             assert_type(decision, TypesafeAbstainDecision)
             assert_type(decision["candidates"][0]["probability"], float)
-            decision["missing"]  # type: ignore[typeddict-item]
+            decision["missing"]  # ty: ignore[invalid-typed-dict-key]

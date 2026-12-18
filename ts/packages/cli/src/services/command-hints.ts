@@ -4,6 +4,7 @@ type HintParams = Readonly<Record<string, string | undefined>>;
 
 const getParam = (params: HintParams | undefined, key: string, fallback: string) => {
   const value = params?.[key];
+
   return value?.trim() ? value : fallback;
 };
 
@@ -22,7 +23,6 @@ export type CommandHintId =
   | 'dev.playgroundExecute.getSchema'
   | 'dev.logs.tools'
   | 'dev.logs.triggers'
-  | 'dev.orgs.switch'
   | 'dev.projects.list'
   | 'dev.toolkits.list'
   | 'dev.connectedAccounts.link'
@@ -38,6 +38,7 @@ export const COMMAND_HINTS: Record<CommandHintId, CommandHintNode> = {
     example: params => {
       const toolkits = params?.toolkits?.trim();
       const search = `composio search "${getParam(params, 'query', '<query>')}"`;
+
       return toolkits ? `${search} --toolkits ${toolkits}` : search;
     },
     links: ['root.execute', 'root.link', 'root.tools.list'],
@@ -94,10 +95,6 @@ export const COMMAND_HINTS: Record<CommandHintId, CommandHintNode> = {
   },
   'dev.logs.triggers': {
     example: params => `composio dev logs triggers "${getParam(params, 'logId', '<log_id>')}"`,
-  },
-  'dev.orgs.switch': {
-    example: () => 'composio dev orgs switch',
-    links: ['dev.init', 'dev.projects.list'],
   },
   'dev.projects.list': {
     example: () => 'composio dev projects list',

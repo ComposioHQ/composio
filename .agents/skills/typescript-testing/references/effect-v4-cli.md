@@ -1,9 +1,8 @@
 # Effect v4 CLI testing
 
-The CLI test suite (`ts/packages/cli/test/`) runs on `effect@4.0.3` and
-`@effect/vitest@4.0.3` (pinned exactly, matching `ts/packages/cli/package.json` and the
-workspace catalog in `pnpm-workspace.yaml`). `@effect/cli` and `@effect/platform` no longer exist
-as dependencies — their functionality moved into `effect`/`effect/*`. Read
+The CLI test suite (`ts/packages/cli/test/`) runs on Bun with `effect@^4.1.0` and
+`@voila.dev/effect-bun-test`. Plain tests can import directly from `bun:test`.
+Read
 `ts/packages/cli/test/__utils__/services/test-layer.ts` before writing a new test suite; it is the
 canonical example of every pattern below. For source-side v4 conventions (service definitions,
 typed errors, the `effect/cli` command surface) rather than test-specific ones, use the
@@ -12,22 +11,27 @@ repo-local `effect-v4` skill.
 ## Runner APIs
 
 - `it.effect` is the default tester. It runs inside `Effect.scoped` automatically, so a v3-style
-  `it.scoped` is unnecessary — v4's `@effect/vitest` no longer exports `it.scoped`.
+  `it.scoped` is unnecessary — the Bun adapter supplies a scope for each Effect test.
+- Pass `Effect.fnUntraced(function* () { ... })` directly to `it.effect` or `it.live` for a
+  generator-based test callback.
 - `it.live` runs against the real (non-`TestClock`) environment. Reach for it only when the code
   under test sleeps outside Effect's clock; a retry, timeout, or `Effect.sleep` inside the code
   under test is driven on `it.effect` by forking the effect, looping `Effect.yieldNow` and `TestClock.adjust`
   until `fiber.pollUnsafe()` is set, and `Fiber.join` (see "Time in tests" in the `effect-v4` skill's core-patterns reference).
+  The exception is a test that answers the API client itself with a retryable response. It answers
+  with `retry-after-ms: 0` and runs on the live clock, as that section describes.
 - Reusable service layers go through `layer(...)`, not manual `Effect.provide` scattered per test:
 
 ```ts no-check
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, pkg, TestLive, MockConsole } from 'test/__utils__';
 
 describe('CLI: composio', () => {
   layer(TestLive())(it => {
-    it.effect("[Given] no arguments [Then] prints composio's version from package.json", () =>
-      Effect.gen(function* () {
+    it.effect(
+      "[Given] no arguments [Then] prints composio's version from package.json",
+      Effect.fnUntraced(function* () {
         yield* cli(['version']);
         const lines = yield* MockConsole.getLines();
         expect(lines.join('\n')).toContain(pkg.version);
@@ -35,11 +39,14 @@ describe('CLI: composio', () => {
     );
   });
 
-  const testConfigProvider = ConfigProvider.fromEnvRecord({ DEBUG_OVERRIDE_VERSION: '1.2.3-test' });
+  const testConfigProvider = ConfigProvider.fromEnv({
+    env: { DEBUG_OVERRIDE_VERSION: '1.2.3-test' },
+  });
 
   layer(TestLive({ baseConfigProvider: testConfigProvider }))('with config override', it => {
-    it.effect('[Given] `DEBUG_OVERRIDE_VERSION` env var [Then] prints overridden version', () =>
-      Effect.gen(function* () {
+    it.effect(
+      '[Given] `DEBUG_OVERRIDE_VERSION` env var [Then] prints overridden version',
+      Effect.fnUntraced(function* () {
         yield* cli(['version']);
         const lines = yield* MockConsole.getLines();
         expect(lines.join('\n')).toContain('1.2.3-test');
@@ -77,10 +84,7 @@ constructor) and wrap it with `Layer.succeed(Service, Service.of({...}))`.
 ## The `@effect/platform-bun` subpath rule
 
 Never import the `@effect/platform-bun` package barrel (`import { BunContext } from
-'@effect/platform-bun'`) from `src/` or `test/`. The barrel re-exports `BunRedis`, which requires
-the native `bun` package at module-load time and crashes the Node-hosted Vitest runner immediately
-on import, before any test in the file can run — even if the file never touches Redis. Always
-import the specific subpath instead:
+'@effect/platform-bun'`) from `src/` or `test/`. Use specific subpaths to load the services the test needs:
 
 ```ts
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
@@ -123,3 +127,9 @@ Port tests by contract, not file count:
 - shared service layers, config providers, filesystem/process adapters, interruption, time, and
   cleanup;
 - direct binary smoke tests and Docker CLI E2E after unit and package checks pass.
+
+## Authoring-skill examples
+
+`bun run validate:cli-skills` compiles the skill snippets, checks linked excerpts against current source, and runs the documented teaching command through `cliExit()` over `TestLive`. Its request assertions use the native `@composio/client/effect` implementation over the recording HTTP transport from `test/__utils__/services/stub-composio-client.ts`. The same command also runs the existing registration and invocation contracts; Effect diagnostics run in `ts.typecheck.yml` via `pnpm --filter @composio/cli run lint:effect`.
+
+This is recipe and contract verification. It does not measure agent performance on an unseen authoring task. The separate trial protocol lives in the `cli-command` command-example reference.

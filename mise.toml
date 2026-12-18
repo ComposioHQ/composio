@@ -1,4 +1,4 @@
-# Single source of truth for Node, Bun, Python, uv, and pnpm versions.
+# Single source of truth for Node, Bun, Python, uv, ty, and pnpm versions.
 #
 # Local dev:  `mise install` (after `brew install mise` / `winget install jdx.mise` / `curl https://mise.run | sh`)
 # CI:         exact versions are read from `mise.lock` by the composite actions
@@ -15,36 +15,42 @@ bun = "http:bun"
 
 [tools]
 "npm:pnpm" = "11.8.0"
-node = "24.17.0"
-python = "3.12"
-uv = "0.8.19"
+node = "24.22.3"
+python = "3.12.13"
+uv = "0.13.5"
+ty = "1.0.0"
 
 # These immutable npm platform packages contain Bun's stable release binaries;
 # mise extracts the matching one directly, with no npm lifecycle involved.
 #
 # `version` is the full value reported by `bun --revision`, while the tarballs
-# use Bun's package version. When bumping Bun, change the URLs and `version`
-# together, then run `mise install`. `pnpm run test:toolchain` verifies the
-# declared revision against the installed binary.
+# use Bun's package version. When bumping Bun, change every platform URL and
+# checksum together with `version`, then run `mise install` and `mise lock`.
+# `pnpm run test:toolchain` verifies the declared revision against the
+# installed binary.
 [tools.bun]
-version = "1.4.3+c6da4a4d3"
+version = "1.4.5+a7733435c"
 bin_path = "package/bin"
 
 [tools.bun.platforms.macos-arm64]
-url = "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.3.tgz"
-checksum = "sha512:bb6c0033d473ab21786da3b9a0556170551558ed4208c2c6eb20b9fda3d60981993df2f950b31b787b7ed3fdc8d21df268fc759be3ca48034effad633ed0d971"
+url = "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.5.tgz"
+checksum = "sha512:e0c2055c799cb47d84840c4b5e6dbfab136dbf5edd16d2c9ca5bda382b2b82ae8a4aa1d3b3a796e584ab26345b27161425a47dd357ec37c25f64e6be0ac5a959"
 
 [tools.bun.platforms.macos-x64]
-url = "https://registry.npmjs.org/@oven/bun-darwin-x64/-/bun-darwin-x64-1.4.3.tgz"
-checksum = "sha512:c1119e72258ec8ac86fc17d31eae02032aa839fbb38f950990a03c1652444d6db286d0e1f816b71203e7b15725172cc8c3b1341c9c69b289e88f5ee0dc73cafd"
+url = "https://registry.npmjs.org/@oven/bun-darwin-x64/-/bun-darwin-x64-1.4.5.tgz"
+checksum = "sha512:aa42cf3061d933d348e827874d6c157b3ce6968e9c0b84daef25008d82165d2dfaeaa41c3a5729ef9b76b99ca2b9544130f4b487da84d2d09cbc21c6685aa326"
 
 [tools.bun.platforms.linux-arm64]
-url = "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.3.tgz"
-checksum = "sha512:ca5a200c5c430fe69128ed1325abb00f309633ead42ef73ce6044d650f429d8eab9b6054e060b65d40e2db46e1ebb088b81e16b7fd0f2f5c69b09da1aa994cc3"
+url = "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.5.tgz"
+checksum = "sha512:e015e6b122a78ceae5196a99578c7fa166bb015a11f81ea509775d3333805c1226dede747ac960f706faea09ad5b501a984435975083be69abbb2b0486a39632"
 
 [tools.bun.platforms.linux-x64]
-url = "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.4.3.tgz"
-checksum = "sha512:440ae09e98de5e3686ce3a7987b46cf3d714609bad3bc232a91de2b44f0e05a07312df0a366da3a7f628cf1047ab8785a2fc2b40baf2792c1301c9a24fecdca0"
+url = "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.4.5.tgz"
+checksum = "sha512:2165fd0442e8187014b4ca2791e49a35a6705f3464fa80f0e8c93e1c115777728760804d06c20646ea4c64f7203680db2692eeea00098c8a0854f66db75689d6"
+
+[tools.bun.platforms.windows-x64]
+url = "https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-1.4.5.tgz"
+checksum = "sha512:14dbe9972eb9d6f704fc61e0356cfa999be19a4c01baef07c39e2837303e090a20f875bee78dab5d0999a8d1d1905c5acc3f4bdf18be893b6f3b77a78008097f"
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
@@ -52,3 +58,7 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 [settings]
 lockfile = true
 locked = true
+# Every platform contributors and CI install on. Declaring the set here keeps
+# `mise lock` from falling back to each contributor's global setting, and lets
+# the ts.audit freshness check run the same command as a local refresh.
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]

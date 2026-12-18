@@ -1,10 +1,12 @@
 ---
-title: Data retention
+title: Data retention and handling
 description: The standard retention policy for every plan. What Composio stores from tool calls, how long logs and files are retained, and where your data flows.
 keywords: [data retention, retention policy, log retention, privacy, zero data retention, sub-processors, data flow, file ttl]
 ---
 
 Composio stores logs for tool executions so you can observe and debug your agents. This retention policy applies on every plan.
+
+In a [BYOC deployment](/docs/deployment/byoc), logs and backups stay in your own cloud account, and your team and Composio agree on their retention before production.
 
 ## Customer data vs. your end users' data
 
@@ -22,11 +24,25 @@ Composio creates logs for tool executions and trigger events. These logs contain
 
 Tool execution logs and trigger event logs are retained for up to **one year**, after which they are automatically deleted.
 
+When an organization is deleted, Composio deletes its execution logs, including request and response payloads, within **30 days**.
+
+## Model training
+
+Composio does not use request arguments, response data, or trigger payloads to train or improve AI or machine learning models, on any plan.
+
+Composio may use execution metadata to improve the platform, train models, or produce aggregate analytics, but only after de-identifying it. Execution metadata is the toolkit and action, status, error codes, timing, and counts. De-identification removes organization, project, user, and connected-account identifiers and IP addresses. Composio may keep de-identified metadata indefinitely, and it never contains payloads or error message text. See the [Terms of Service](https://composio.dev/terms), [Privacy Policy](https://composio.dev/privacy), and [Data Processing Addendum](https://composio.dev/legal/dpa).
+
+## Your account data
+
+Composio keeps account data about your organization and its members until you ask for it to be deleted. Members who stop using Composio are deactivated and receive no marketing emails or product updates. To permanently delete account data, email [support@composio.dev](mailto:support@composio.dev). Composio completes deletion within 30 days and keeps only a hashed email address to suppress future emails, plus records the law requires, such as billing records.
+
 ## How long files are available
 
 When a tool uses or returns a file (an attachment, image, document, export, and so on), Composio stages it in temporary object storage and shares it through a presigned URL. The URL is valid for **1 hour by default**. You can configure this URL TTL per project in **Project Settings**, up to 24 hours.
 
 Presigned URL expiry and file deletion are separate. When the URL expires, the link stops resolving, but that does not delete the underlying object. Files staged for tool execution are automatically deleted from temporary object storage after **24 hours**.
+
+If a project uses [bring your own S3 bucket (BYOB)](/docs/security/byob), Composio stages its files in your bucket instead. Your bucket's lifecycle rules decide how long they stay, and each link lasts up to 59 minutes. Workbench files stay in Composio's temporary object storage.
 
 Workbench storage has two separate lifecycles:
 
@@ -39,7 +55,7 @@ To stop storing request and response payloads for a project, turn on [Zero Data 
 
 ![Zero Data Retention turned on in Project Settings, General](/images/zdr-project-setting.png)
 
-ZDR covers tool calls and [Proxy Execute](/docs/extending-sessions/proxy-execute) requests. See [what ZDR does not cover](/docs/security/zero-data-retention#what-zdr-does-not-cover).
+ZDR covers tool calls, [Proxy Execute](/docs/extending-sessions/proxy-execute) requests, and trigger events. It also covers files when the project stores them in your own S3 bucket. See [what ZDR covers](/docs/security/zero-data-retention#what-zdr-covers) and [what it does not cover](/docs/security/zero-data-retention#what-zdr-does-not-cover).
 
 ## Where your data goes
 
@@ -47,7 +63,7 @@ Whether or not ZDR is on, data can pass through the following locations during e
 
 - The **destination provider** that receives the tool call.
 - **Composio's execution infrastructure** while the call runs.
-- **Temporary object storage** for files used or returned by tool calls. See [How long files are available](#how-long-files-are-available).
+- **Temporary object storage** for files used or returned by tool calls, or [your own S3 bucket](/docs/security/byob) if the project uses one. See [How long files are available](#how-long-files-are-available).
 - Your configured **trigger destinations**, which receive trigger events in real time.
 - An isolated third-party **code sandbox**, if you use Workbench or remote code execution. Ordinary Python or shell execution does not inherently send code or sandbox files to an LLM provider. Model-provider processing occurs only in the cases described below.
 

@@ -1,0 +1,595 @@
+{
+  "baselineRevision": "1dedd9f94b7a17825c2c8793691affe02d99179a",
+  "issues": [
+    {
+      "number": 3145,
+      "url": "https://github.com/ComposioHQ/composio/issues/3145",
+      "state": "closed"
+    },
+    {
+      "number": 3307,
+      "url": "https://github.com/ComposioHQ/composio/issues/3307",
+      "state": "closed"
+    },
+    {
+      "number": 4064,
+      "url": "https://github.com/ComposioHQ/composio/issues/4064",
+      "state": "closed"
+    },
+    {
+      "number": 4668,
+      "url": "https://github.com/ComposioHQ/composio/issues/4668",
+      "state": "open"
+    },
+    {
+      "number": 5577,
+      "url": "https://github.com/ComposioHQ/composio/issues/5577",
+      "state": "open"
+    },
+    {
+      "number": 5598,
+      "url": "https://github.com/ComposioHQ/composio/issues/5598",
+      "state": "open"
+    },
+    {
+      "number": 5610,
+      "url": "https://github.com/ComposioHQ/composio/issues/5610",
+      "state": "open"
+    }
+  ],
+  "relatedPullRequests": [
+    {
+      "number": 1156,
+      "title": "feat: switch vercel from zod to jsonSchema",
+      "state": "merged",
+      "mergeSha": "94f1584c3064433fdee115d2d64f2f10cf778d0f",
+      "url": "https://github.com/ComposioHQ/composio/pull/1156"
+    },
+    {
+      "number": 1715,
+      "title": "fix: prevent marking nested object as required in json schema",
+      "state": "merged",
+      "mergeSha": "7276d1e9fd814fe9f5dae18c64d83e573fc31788",
+      "url": "https://github.com/ComposioHQ/composio/pull/1715"
+    },
+    {
+      "number": 1761,
+      "title": "Fix: JSON Schema to Zod Parsing errors in default/arrays",
+      "state": "merged",
+      "mergeSha": "77e96e43dc5cb8fd81afe7348fc7a4d53e6f3444",
+      "url": "https://github.com/ComposioHQ/composio/pull/1761"
+    },
+    {
+      "number": 1897,
+      "title": "Fix: nested additional properties in json schema to zod convertion",
+      "state": "merged",
+      "mergeSha": "0d9a3dcfbf72b181a65d2bc8896c1fd8aaf983af",
+      "url": "https://github.com/ComposioHQ/composio/pull/1897"
+    },
+    {
+      "number": 2007,
+      "title": "Fix invalid parsing of required fields in pydantic parser",
+      "state": "merged",
+      "mergeSha": "f8dd51c3bef24f0e846f015eb385ca83d79143f8",
+      "url": "https://github.com/ComposioHQ/composio/pull/2007"
+    },
+    {
+      "number": 2066,
+      "title": "feat(json-schema-to-zod): support zod 3 and 4",
+      "state": "merged",
+      "mergeSha": "e4c6c497bc9e1027158e2ce566ae6d272fa22f18",
+      "url": "https://github.com/ComposioHQ/composio/pull/2066"
+    },
+    {
+      "number": 2068,
+      "title": "Fix array parsing in JSON Schema to zod conversion",
+      "state": "merged",
+      "mergeSha": "4ddf75403fea6f4cb37dcaaf7c117a2caee48530",
+      "url": "https://github.com/ComposioHQ/composio/pull/2068"
+    },
+    {
+      "number": 2163,
+      "title": "fix(json-schema-to-zod): issue #2109",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/2163"
+    },
+    {
+      "number": 2205,
+      "title": "feat: bump zod-to-json-schema to 3.25.0, which supports \"zod/3\"",
+      "state": "merged",
+      "mergeSha": "209b4523c536722d8d6cf58f74c0da3f6eaec691",
+      "url": "https://github.com/ComposioHQ/composio/pull/2205"
+    },
+    {
+      "number": 2245,
+      "title": "chore: don't override `zod-to-json-schema`, add tool-router openai-agents example",
+      "state": "merged",
+      "mergeSha": "dbd83b2819a1c08adb3ccd59584c43d9923df1da",
+      "url": "https://github.com/ComposioHQ/composio/pull/2245"
+    },
+    {
+      "number": 2397,
+      "title": "fix(cli): use latest tool version, fix `generateTypeFromJsonSchema`",
+      "state": "merged",
+      "mergeSha": "74b6ad9600ae6d70c5b99f9660df682a26de0c13",
+      "url": "https://github.com/ComposioHQ/composio/pull/2397"
+    },
+    {
+      "number": 2451,
+      "title": "fix(py): handle anonymous nested objects in json_schema_to_model",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/2451"
+    },
+    {
+      "number": 2506,
+      "title": "fix(py): coerce stringified default values to match JSON schema",
+      "state": "merged",
+      "mergeSha": "5fd744dcf365a4393a78e5d8853d0c5cbd2a5e3f",
+      "url": "https://github.com/ComposioHQ/composio/pull/2506"
+    },
+    {
+      "number": 2533,
+      "title": "Bump ts json-schema-to-zod package with latest changes",
+      "state": "merged",
+      "mergeSha": "eec8fd9db8d2dff07b211f016fe1a1b37806f9e5",
+      "url": "https://github.com/ComposioHQ/composio/pull/2533"
+    },
+    {
+      "number": 2647,
+      "title": "fix: Serialize pydantic models in LangChain/LangGraph provider kwargs",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/2647"
+    },
+    {
+      "number": 2650,
+      "title": "fix(crewai): make tool schemas compatible with OpenAI strict mode",
+      "state": "closed",
+      "mergeSha": "74903c2478f49c1ee1ed638db001971a084b4a8c",
+      "url": "https://github.com/ComposioHQ/composio/pull/2650"
+    },
+    {
+      "number": 2705,
+      "title": "fix(python): handle missing JSON schema titles in json_schema_to_model",
+      "state": "closed",
+      "mergeSha": "487bec94887533a4bb55ea8e395b589bc24c4bbd",
+      "url": "https://github.com/ComposioHQ/composio/pull/2705"
+    },
+    {
+      "number": 2861,
+      "title": "fix: handle missing 'type' key in nested object schemas",
+      "state": "merged",
+      "mergeSha": "a613e4c83fb8529053dcfbaf59c4ad160b681a76",
+      "url": "https://github.com/ComposioHQ/composio/pull/2861"
+    },
+    {
+      "number": 2948,
+      "title": "docs: add full JSON schemas for tool input and response to toolkit pages",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/2948"
+    },
+    {
+      "number": 3025,
+      "title": "fix: deduplicate required arrays in tool schemas to comply with JSON Schema 2020-12",
+      "state": "closed",
+      "mergeSha": "657fd413a44155c35e5bdf0f495d0253366ffce3",
+      "url": "https://github.com/ComposioHQ/composio/pull/3025"
+    },
+    {
+      "number": 3070,
+      "title": "fix(mastra): omit outputSchema to avoid invalid output validation",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/3070"
+    },
+    {
+      "number": 3105,
+      "title": "fix: handle additionalProperties in json_schema_to_pydantic_type",
+      "state": "closed",
+      "mergeSha": "eb602f100000b8cf35d9ad6b164f10e230bcbc72",
+      "url": "https://github.com/ComposioHQ/composio/pull/3105"
+    },
+    {
+      "number": 3178,
+      "title": "fix(py): handle anyOf/oneOf schemas in FileHelper recursive file processing",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/3178"
+    },
+    {
+      "number": 3255,
+      "title": "fix(shared): set alias to original name and check required against original in json_schema_to_pydantic_field",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/3255"
+    },
+    {
+      "number": 3313,
+      "title": "fix: preserve nullability for null-only anyOf/oneOf schemas (#3171)",
+      "state": "closed",
+      "mergeSha": "151ad7e52565e14c3bf435d0b313ca03e00c38ba",
+      "url": "https://github.com/ComposioHQ/composio/pull/3313"
+    },
+    {
+      "number": 3315,
+      "title": "fix(mastra): resolve $ref in tool schemas before applyCompatLayer [PLEN-2244]",
+      "state": "merged",
+      "mergeSha": "f5c5b84bd3e5601e4ca10a57affbd37830d46ae5",
+      "url": "https://github.com/ComposioHQ/composio/pull/3315"
+    },
+    {
+      "number": 3326,
+      "title": "fix(anthropic+python): deduplicate required array for JSON Schema 2020-12 and fix title-less model crash",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/3326"
+    },
+    {
+      "number": 3397,
+      "title": "fix(core): normalize empty output_parameters so MCP tools can execute [PLEN-2450]",
+      "state": "merged",
+      "mergeSha": "1ba66ca045438a366245b5ede6e627dcb120c83c",
+      "url": "https://github.com/ComposioHQ/composio/pull/3397"
+    },
+    {
+      "number": 3400,
+      "title": "fix(mastra): tolerate dangling $ref in tool schemas [PLEN-2451]",
+      "state": "merged",
+      "mergeSha": "b69cef123f2dd30791905004a940778d809e7fd9",
+      "url": "https://github.com/ComposioHQ/composio/pull/3400"
+    },
+    {
+      "number": 3516,
+      "title": "fix: resolve $ref/$defs indirection in file download/upload walkers",
+      "state": "closed",
+      "mergeSha": "7a4b3c91839b12311c10b27a54166d8246d3df06",
+      "url": "https://github.com/ComposioHQ/composio/pull/3516"
+    },
+    {
+      "number": 3545,
+      "title": "fix(python): resolve file schema refs",
+      "state": "closed",
+      "mergeSha": "0fb9d480412a1a34b12f8006db67b177c57ab784",
+      "url": "https://github.com/ComposioHQ/composio/pull/3545"
+    },
+    {
+      "number": 3566,
+      "title": "fix(core): resolve $ref/$defs so file flags behind a reference aren't dropped",
+      "state": "merged",
+      "mergeSha": "6a4cb542aed5f54da7da025157d938f8d25bdef4",
+      "url": "https://github.com/ComposioHQ/composio/pull/3566"
+    },
+    {
+      "number": 3572,
+      "title": "fix(python): resolve file schema refs during download handling",
+      "state": "closed",
+      "mergeSha": "36546d7913ed2041b5335b0d80ccfd7cb8747d26",
+      "url": "https://github.com/ComposioHQ/composio/pull/3572"
+    },
+    {
+      "number": 3584,
+      "title": "fix(core): resolve $ref in file download/upload walker for indirect schemas",
+      "state": "closed",
+      "mergeSha": "486c2568887fa87071578b1816e8af1c27e81e9b",
+      "url": "https://github.com/ComposioHQ/composio/pull/3584"
+    },
+    {
+      "number": 3585,
+      "title": "fix(mastra): relax output schema so API nulls and extra keys pass validation",
+      "state": "merged",
+      "mergeSha": "aaabf5e2a6998e700777fa38f7317698e658488c",
+      "url": "https://github.com/ComposioHQ/composio/pull/3585"
+    },
+    {
+      "number": 3653,
+      "title": "fix(py): resolve $ref/$defs so file flags behind a reference aren't dropped",
+      "state": "merged",
+      "mergeSha": "aeeb471c634101abc65c33d2249f9d3c7937bf66",
+      "url": "https://github.com/ComposioHQ/composio/pull/3653"
+    },
+    {
+      "number": 3754,
+      "title": "fix(py): handle list-valued JSON Schema type in tool signatures",
+      "state": "closed",
+      "mergeSha": "73badba85d1187156b5bc0e49eb25f272921f993",
+      "url": "https://github.com/ComposioHQ/composio/pull/3754"
+    },
+    {
+      "number": 3788,
+      "title": "feat(examples): executable, CI-linked Mastra example (Tool Router + Workers)",
+      "state": "merged",
+      "mergeSha": "76881491d0d91877e8aa0eaab34c37e9b4156751",
+      "url": "https://github.com/ComposioHQ/composio/pull/3788"
+    },
+    {
+      "number": 3819,
+      "title": "fix(openai-agents): preserve array item schemas",
+      "state": "merged",
+      "mergeSha": "cb84856a166864b70facc5848584f09c81da9831",
+      "url": "https://github.com/ComposioHQ/composio/pull/3819"
+    },
+    {
+      "number": 3822,
+      "title": "fix(py): handle list-valued JSON Schema type in openapi signatures",
+      "state": "merged",
+      "mergeSha": "3b28dc756ecd6f0bd6780a3b8f8f33d61ea38cb1",
+      "url": "https://github.com/ComposioHQ/composio/pull/3822"
+    },
+    {
+      "number": 3876,
+      "title": "test: add unit tests for the schema_converter boolean-schema filter",
+      "state": "merged",
+      "mergeSha": "d94aa32a41548885781c0a415aaa2d1d171379fe",
+      "url": "https://github.com/ComposioHQ/composio/pull/3876"
+    },
+    {
+      "number": 3921,
+      "title": "fix(schema_converter): allOf containing a false member must reject every value",
+      "state": "merged",
+      "mergeSha": "8cb290be35769b9f3746e161772cd79e2e210fe1",
+      "url": "https://github.com/ComposioHQ/composio/pull/3921"
+    },
+    {
+      "number": 3968,
+      "title": "refactor(core): forbid explicit any and type JSON Schema recursively",
+      "state": "merged",
+      "mergeSha": "15037863582000857d297c9fef502aa29577bd85",
+      "url": "https://github.com/ComposioHQ/composio/pull/3968"
+    },
+    {
+      "number": 4037,
+      "title": "fix(py): stop pydantic from stripping object fields with no declared properties",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4037"
+    },
+    {
+      "number": 4047,
+      "title": "fix(core): add type:object to nested schema nodes for strict OpenAPI consumers",
+      "state": "closed",
+      "mergeSha": "79fc712a74b1229716cb5c854f073590458179bc",
+      "url": "https://github.com/ComposioHQ/composio/pull/4047"
+    },
+    {
+      "number": 4065,
+      "title": "fix: keep content of free-form object schemas in the zod and effect converters",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4065"
+    },
+    {
+      "number": 4077,
+      "title": "fix(claude-agent-sdk): preserve root schema constraints",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4077"
+    },
+    {
+      "number": 4081,
+      "title": "fix(json-schema): support object arguments with dynamic keys",
+      "state": "merged",
+      "mergeSha": "862c071750b38335a57eb0ffc10a9c605e1410b1",
+      "url": "https://github.com/ComposioHQ/composio/pull/4081"
+    },
+    {
+      "number": 4093,
+      "title": "fix(providers): correct CrewAI tool argument handling",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4093"
+    },
+    {
+      "number": 4094,
+      "title": "fix(py): preserve provider tool arguments",
+      "state": "merged",
+      "mergeSha": "fc036563b0518b35bdd2f09b716ab30b603fd902",
+      "url": "https://github.com/ComposioHQ/composio/pull/4094"
+    },
+    {
+      "number": 4115,
+      "title": "docs: update documentation for new changelog entries",
+      "state": "closed",
+      "mergeSha": "b4ea00fa4b1c74e2518e953b08763a9b96379c0c",
+      "url": "https://github.com/ComposioHQ/composio/pull/4115"
+    },
+    {
+      "number": 4209,
+      "title": "fix(openai): recursive strict-mode schema normalization for structured outputs (+ Python parity)",
+      "state": "merged",
+      "mergeSha": "e57661755b16a4556752139580d55edf0303c234",
+      "url": "https://github.com/ComposioHQ/composio/pull/4209"
+    },
+    {
+      "number": 4297,
+      "title": "fix(python): dereference $ref/$defs in Google provider",
+      "state": "merged",
+      "mergeSha": "85d49235072d6b88c44ece050fa41b80ededa27b",
+      "url": "https://github.com/ComposioHQ/composio/pull/4297"
+    },
+    {
+      "number": 4301,
+      "title": "fix(schema-converter): collapse draft-06+ type arrays to their primary type",
+      "state": "closed",
+      "mergeSha": "ee8b8750b81eadfcabbde1af28d5e1ce7ae9d560",
+      "url": "https://github.com/ComposioHQ/composio/pull/4301"
+    },
+    {
+      "number": 4302,
+      "title": "fix(files): skip boolean sub-schemas in enhance_schema_descriptions",
+      "state": "closed",
+      "mergeSha": "48f55380bea34318780efa8a6f1ad49d0e07dfbf",
+      "url": "https://github.com/ComposioHQ/composio/pull/4302"
+    },
+    {
+      "number": 4303,
+      "title": "fix(schema-converter): preserve top-level enum and validation constraints",
+      "state": "closed",
+      "mergeSha": "a69f8a64eaa54ef52b87508442b1ba6105504900",
+      "url": "https://github.com/ComposioHQ/composio/pull/4303"
+    },
+    {
+      "number": 4304,
+      "title": "fix(schema-converter): warn and fall back permissively on combiner conversion failure",
+      "state": "closed",
+      "mergeSha": "c645184c6fe53a2e0ca26bbcda4a4e606e805efa",
+      "url": "https://github.com/ComposioHQ/composio/pull/4304"
+    },
+    {
+      "number": 4306,
+      "title": "fix(schema-converter): convert tuple-form array items instead of degrading to str",
+      "state": "closed",
+      "mergeSha": "5e6d48b584b076b93d3e0c7db30a7996333eff47",
+      "url": "https://github.com/ComposioHQ/composio/pull/4306"
+    },
+    {
+      "number": 4307,
+      "title": "fix(schema-converter): type empty schemas as Any and pure null as NoneType",
+      "state": "closed",
+      "mergeSha": "898f24db174a984e41b03b67a888d59733b11415",
+      "url": "https://github.com/ComposioHQ/composio/pull/4307"
+    },
+    {
+      "number": 4316,
+      "title": "fix(sdk): preserve primitive JSON Schema semantics",
+      "state": "merged",
+      "mergeSha": "ab289d62245da106e8d1c519115989becb779d27",
+      "url": "https://github.com/ComposioHQ/composio/pull/4316"
+    },
+    {
+      "number": 4317,
+      "title": "fix(sdk): preserve composed JSON Schema semantics",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4317"
+    },
+    {
+      "number": 4405,
+      "title": "fix(json-schema-to-zod): guard schema `pattern` compilation",
+      "state": "merged",
+      "mergeSha": "b4b9fc4a322cd020aa57716a6fb3edd4f74321e3",
+      "url": "https://github.com/ComposioHQ/composio/pull/4405"
+    },
+    {
+      "number": 4513,
+      "title": "feat(typesafe): add TypeSafe Jev provider for TypeScript and Python",
+      "state": "merged",
+      "mergeSha": "aefc3ec897d405434bf73dc69a067b48b7cedc11",
+      "url": "https://github.com/ComposioHQ/composio/pull/4513"
+    },
+    {
+      "number": 4593,
+      "title": "feat(json-schema-to-effect-schema): simplify and deduplicate anyOf/oneOf combiner branches",
+      "state": "closed",
+      "mergeSha": "5ab5e2c7d303fb6245fe97489eda683ee095b9bd",
+      "url": "https://github.com/ComposioHQ/composio/pull/4593"
+    },
+    {
+      "number": 4669,
+      "title": "fix(json-schema-to-zod): accept an offset in format time strings",
+      "state": "open",
+      "mergeSha": "42c4a5f591c56ada3a873cc560ac34dabe6e6463",
+      "url": "https://github.com/ComposioHQ/composio/pull/4669"
+    },
+    {
+      "number": 4686,
+      "title": "fix(json-schema-to-zod): keep guarded tool schemas as objects",
+      "state": "merged",
+      "mergeSha": "a1e7a6f71a2ec4433aa82a419f48642673a3d552",
+      "url": "https://github.com/ComposioHQ/composio/pull/4686"
+    },
+    {
+      "number": 4700,
+      "title": "fix(json-schema-to-zod): validate `time` format as RFC 3339 full-time",
+      "state": "open",
+      "mergeSha": "3d0f4f65e64d8daaca288660cc7e52ccd882e914",
+      "url": "https://github.com/ComposioHQ/composio/pull/4700"
+    },
+    {
+      "number": 4748,
+      "title": "fix(json-schema-to-zod): stop validating format binary as base64",
+      "state": "closed",
+      "mergeSha": null,
+      "url": "https://github.com/ComposioHQ/composio/pull/4748"
+    },
+    {
+      "number": 4765,
+      "title": "fix(sdk): run schema regex patterns on a linear-time engine",
+      "state": "merged",
+      "mergeSha": "d9f6291f43a1fd2635cfef4d87f638e29f94bf0b",
+      "url": "https://github.com/ComposioHQ/composio/pull/4765"
+    },
+    {
+      "number": 4843,
+      "title": "chore(py): support Python 3.11-3.15",
+      "state": "merged",
+      "mergeSha": "01f741e4608ecb691802b431c3d1c93ea5c11903",
+      "url": "https://github.com/ComposioHQ/composio/pull/4843"
+    },
+    {
+      "number": 4907,
+      "title": "Fix Pydantic field aliases in Python tool execution",
+      "state": "merged",
+      "mergeSha": "6aea85fda5756a28b49605c60a7e0785cc6157fd",
+      "url": "https://github.com/ComposioHQ/composio/pull/4907"
+    },
+    {
+      "number": 4910,
+      "title": "fix(json-schema-to-zod): check only base64 `contentEncoding` as base64",
+      "state": "merged",
+      "mergeSha": "04fdb414a1addc43757674ed654538bd9f5fe155",
+      "url": "https://github.com/ComposioHQ/composio/pull/4910"
+    },
+    {
+      "number": 4919,
+      "title": "feat(json-schema-to-zod): add a zod v4 builder at `/v4`",
+      "state": "merged",
+      "mergeSha": "f119f0571ca27fce8b014a1b287e3b71458755c1",
+      "url": "https://github.com/ComposioHQ/composio/pull/4919"
+    },
+    {
+      "number": 4940,
+      "title": "feat: show the model each tool's own JSON Schema in the Vercel, LlamaIndex, and Claude Agent SDK providers",
+      "state": "merged",
+      "mergeSha": "adf6b02ebe82268c41fc250fd3c7eec2b981b54f",
+      "url": "https://github.com/ComposioHQ/composio/pull/4940"
+    },
+    {
+      "number": 4985,
+      "title": "test(json-schema-to-zod): skip subnormal `multipleOf` cases the Ajv oracle underflows on",
+      "state": "merged",
+      "mergeSha": "c151daa2f0aa711389952f0c0877dbb1a57f1e5b",
+      "url": "https://github.com/ComposioHQ/composio/pull/4985"
+    },
+    {
+      "number": 4986,
+      "title": "fix(python): preserve nested array item schemas for Google ADK",
+      "state": "merged",
+      "mergeSha": "1d10cba30298e2f8146472217e449bc921835872",
+      "url": "https://github.com/ComposioHQ/composio/pull/4986"
+    },
+    {
+      "number": 4996,
+      "title": "fix(py): preserve free-form tool arguments in AutoGen, Google ADK and OpenAI Agents",
+      "state": "merged",
+      "mergeSha": "b608abaca74ea896a7f8afd460fd220fd4cf16a0",
+      "url": "https://github.com/ComposioHQ/composio/pull/4996"
+    },
+    {
+      "number": 4997,
+      "title": "fix(core): fold OpenAPI `nullable` into the type in strict tool schemas",
+      "state": "merged",
+      "mergeSha": "9d26fb88ccc1c6bdb5c4635ed5d6cfebbae5dc3b",
+      "url": "https://github.com/ComposioHQ/composio/pull/4997"
+    },
+    {
+      "number": 5051,
+      "title": "fix(python): handle list-valued type when coercing schema defaults",
+      "state": "merged",
+      "mergeSha": "44a4df81843bd4875e103107628b6f3f873436fe",
+      "url": "https://github.com/ComposioHQ/composio/pull/5051"
+    }
+  ]
+}

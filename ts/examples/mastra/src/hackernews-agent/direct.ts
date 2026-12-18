@@ -2,7 +2,6 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { Composio } from '@composio/core';
 import { MastraProvider } from '@composio/mastra';
 import { Agent } from '@mastra/core/agent';
-import { stepCountIs } from 'ai';
 
 interface DirectHackerNewsAgentEnvironment {
   COMPOSIO_API_KEY?: string;
@@ -14,6 +13,7 @@ function requireKey(
   name: keyof DirectHackerNewsAgentEnvironment
 ): string {
   const value = env[name];
+
   if (!value) {
     throw new Error(`${name} is required to run the HackerNews agent.`);
   }
@@ -47,14 +47,13 @@ export async function runDirectHackerNewsAgent(
     id: 'hackernews-agent',
     name: 'HackerNews Agent',
     instructions: 'You are a helpful assistant that looks up HackerNews users.',
-    model: openai('gpt-5-mini'),
+    model: openai('gpt-6.1-terra'),
     tools,
   });
-
   const { text } = await agent.generate(
     [{ role: 'user', content: 'Tell me about the HackerNews user `pg`.' }],
     {
-      stopWhen: stepCountIs(10),
+      maxSteps: 10,
     }
   );
 

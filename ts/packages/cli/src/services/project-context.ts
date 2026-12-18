@@ -1,3 +1,4 @@
+import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Option, Context, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -21,13 +22,20 @@ const ALLOWED_ENV_KEYS = new Set(['COMPOSIO_ORG_ID', 'COMPOSIO_PROJECT_ID']);
  */
 const parseEnvFile = (content: string): Map<string, string> => {
   const result = new Map<string, string>();
+
   for (const line of content.split('\n')) {
     const trimmed = line.trim();
+
     if (trimmed === '' || trimmed.startsWith('#')) continue;
+
     const eqIndex = trimmed.indexOf('=');
+
     if (eqIndex === -1) continue;
+
     const key = trimmed.slice(0, eqIndex).trim();
+
     let value = trimmed.slice(eqIndex + 1).trim();
+
     // Strip surrounding quotes (single or double) consistent with dotenv convention
     if (
       (value.startsWith('"') && value.endsWith('"')) ||
@@ -35,10 +43,12 @@ const parseEnvFile = (content: string): Map<string, string> => {
     ) {
       value = value.slice(1, -1);
     }
+
     if (ALLOWED_ENV_KEYS.has(key)) {
       result.set(key, value);
     }
   }
+
   return result;
 };
 
@@ -66,6 +76,7 @@ const makeProjectContext = Effect.gen(function* () {
       // 1. Check env vars (highest priority)
       const envOrgId = yield* APP_CONFIG.ORG_ID;
       const envProjectId = yield* APP_CONFIG.PROJECT_ID;
+
       if (envOrgId !== undefined && envProjectId !== undefined) {
         yield* Effect.logDebug('ProjectContext: resolved from env vars');
         return Option.some<ProjectKeys>({
@@ -83,12 +94,12 @@ const makeProjectContext = Effect.gen(function* () {
 
       for (const dir of yield* getAncestors(proc.cwd)) {
         const composioDir = path.join(dir, constants.PROJECT_COMPOSIO_DIR);
-
         // 2a. Check .composio/.env
         const envFilePath = path.join(composioDir, constants.PROJECT_ENV_FILE_NAME);
         const envExists = yield* fs
           .exists(envFilePath)
           .pipe(Effect.catch(() => Effect.succeed(false)));
+
         if (envExists) {
           const envContent = yield* fs
             .readFileString(envFilePath)
@@ -96,6 +107,7 @@ const makeProjectContext = Effect.gen(function* () {
           const envMap = parseEnvFile(envContent);
           const envFileOrgId = envMap.get('COMPOSIO_ORG_ID');
           const envFileProjectId = envMap.get('COMPOSIO_PROJECT_ID');
+
           if (envFileOrgId && envFileProjectId) {
             yield* Effect.logDebug(`ProjectContext: resolved from ${envFilePath}`);
             return Option.some<ProjectKeys>({
@@ -114,10 +126,12 @@ const makeProjectContext = Effect.gen(function* () {
         const jsonExists = yield* fs
           .exists(projectJsonPath)
           .pipe(Effect.catch(() => Effect.succeed(false)));
+
         if (jsonExists) {
           const content = yield* fs
             .readFileString(projectJsonPath)
             .pipe(Effect.catch(() => Effect.succeed('')));
+
           if (content) {
             const keysOpt = yield* projectKeysFromJSON(content).pipe(
               Effect.map(Option.some),
@@ -131,6 +145,7 @@ const makeProjectContext = Effect.gen(function* () {
                 })
               )
             );
+
             if (Option.isSome(keysOpt)) {
               yield* Effect.logDebug(`ProjectContext: resolved from ${projectJsonPath}`);
               return keysOpt;
@@ -155,6 +170,6 @@ export class ProjectContext extends Context.Service<ProjectContext, ProjectConte
   'services/ProjectContext'
 ) {
   static readonly Default = Layer.effect(ProjectContext, makeProjectContext).pipe(
-    Layer.provide(Path.layer)
+    Layer.provide(BunPath.layer)
   );
 }

@@ -10,7 +10,7 @@ import { Composio } from '@composio/core';
 import { OpenAIProvider } from '@composio/openai';
 import { TypesafeProvider } from '@composio/typesafe';
 import 'dotenv/config';
-import { requireEnv } from './env';
+import { requireEnv } from './env.ts';
 
 requireEnv('COMPOSIO_API_KEY', 'TYPESAFE_API_KEY');
 
@@ -22,13 +22,16 @@ const REQUEST = 'What are the top stories on Hacker News right now?';
 
 async function main() {
   const raw = await composio.tools.getRawComposioTools({ toolkits: ['hackernews'], limit: 50 });
+
   console.log(`Ranking ${raw.length} raw tools`);
 
   const { tools, scores } = await typesafe.shortlistTools(raw, REQUEST, { k: 3 });
+
   for (const { slug, score } of scores) console.log(`  ${score.toFixed(2)}  ${slug}`);
 
   // Re-fetch the shortlist for the provider that will talk to the LLM.
   const openaiTools = await composio.tools.get(USER_ID, { tools: tools.map(tool => tool.slug) });
+
   console.log(`Handing ${openaiTools.length} tools to OpenAI instead of ${raw.length}`);
 }
 

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import ComposioClient from '@composio/client';
+import ComposioClient, { APIError } from '@composio/client';
 import { mockClient } from '../utils/mocks/client.mock';
 import { toolMocks } from '../utils/mocks/data.mock';
-import { Tool, ToolListParams, ToolExecuteParams } from '../../src/types/tool.types';
-import { ExecuteToolFn } from '../../src/types/provider.types';
+import type { Tool, ToolListParams, ToolExecuteParams } from '../../src/types/tool.types';
+import type { ExecuteToolFn } from '../../src/types/provider.types';
 import { Tools } from '../../src/models/Tools';
 import {
   createTestContext,
@@ -13,7 +13,13 @@ import {
 } from '../utils/toolExecuteUtils';
 import { MockProvider } from '../utils/mocks/provider.mock';
 import { ValidationError } from '../../src/errors/ValidationErrors';
-import { ComposioToolFetchError, ComposioToolNotFoundError } from '../../src/errors/ToolErrors';
+import {
+  ComposioToolExecutionError,
+  ComposioToolFetchError,
+  ComposioToolNotFoundError,
+  ComposioToolSchemaInvalidError,
+} from '../../src/errors/ToolErrors';
+import logger from '../../src/utils/logger';
 
 // Minimal structural shape for a ComposioError-like value (possibly wrapping
 // another error as its `cause`), used to narrow `catch (error: unknown)`
@@ -31,6 +37,7 @@ type ErrorWithPossibleFixes = {
 
 describe('Tools', () => {
   const context = createTestContext();
+
   setupTest(context);
 
   describe('constructor', () => {
@@ -384,6 +391,232 @@ describe('Tools', () => {
 
       await expect(context.tools.getRawComposioTools(emptyQuery)).rejects.toThrow(ValidationError);
     });
+
+    // One tool's malformed schema used to fail the whole call (#4757).
+    it('should tolerate a tool whose inputParameters holds a boolean schema node', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            input_parameters: {
+              type: 'object',
+              properties: {
+                params: { type: 'object', items: true },
+              },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].inputParameters).toEqual({
+        type: 'object',
+        properties: {
+          params: { type: 'object', items: {} },
+        },
+      });
+    });
+
+    it('should express a false boolean node as not-anything, not anything', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            input_parameters: {
+              type: 'object',
+              properties: {
+                // `false` accepts nothing; coercing it to `{}` would invert
+                // the rule and accept everything.
+                forbidden: { type: 'array', items: false },
+                anything: { type: 'array', items: true },
+              },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].inputParameters).toEqual({
+        type: 'object',
+        properties: {
+          forbidden: { type: 'array', items: { not: {} } },
+          anything: { type: 'array', items: {} },
+        },
+      });
+    });
+
+    it('should tolerate a draft-04 boolean exclusiveMinimum', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            input_parameters: {
+              type: 'object',
+              properties: {
+                amount: { type: 'number', minimum: 5, exclusiveMinimum: true },
+              },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].inputParameters).toEqual({
+        type: 'object',
+        properties: {
+          amount: { type: 'number', minimum: 5, exclusiveMinimum: 5 },
+        },
+      });
+    });
+
+    it('should tolerate a bare combinator root without a type', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            input_parameters: {
+              oneOf: [{ type: 'object', properties: { a: { type: 'string' } } }],
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].inputParameters).toEqual({
+        type: 'object',
+        oneOf: [{ type: 'object', properties: { a: { type: 'string' } } }],
+      });
+    });
+
+    it('should return the conforming tools of a batch when one schema is malformed', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          toolMocks.rawTool,
+          {
+            ...toolMocks.customTool,
+            input_parameters: {
+              type: 'object',
+              properties: { filters: { type: 'array', items: true } },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ toolkits: ['test-toolkit'] });
+
+      expect(result.map(tool => tool.slug)).toEqual(['COMPOSIO_TOOL', 'CUSTOM_TOOL']);
+    });
+
+    it('should keep a tool whose output schema cannot be repaired, minus that schema', async () => {
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            output_parameters: {
+              type: 'object',
+              properties: { query: { type: 'not-a-json-schema-type' } },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ tools: ['COMPOSIO_TOOL'] });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toEqual('COMPOSIO_TOOL');
+      expect(result[0].outputParameters).toBeUndefined();
+      expect(result[0].inputParameters).toBeDefined();
+    });
+
+    it('should skip a tool whose input schema cannot be repaired', async () => {
+      // An unrepairable input schema cannot degrade to "no schema": providers
+      // build their call schema from it (@composio/langchain's wrapTool throws
+      // "Tool input parameters are not defined"), so the tool is skipped and
+      // the rest of the batch still returns.
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          toolMocks.rawTool,
+          {
+            ...toolMocks.customTool,
+            input_parameters: {
+              type: 'object',
+              properties: { query: { type: 'not-a-json-schema-type' } },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      const result = await context.tools.getRawComposioTools({ toolkits: ['test-toolkit'] });
+
+      expect(result.map(tool => tool.slug)).toEqual(['COMPOSIO_TOOL']);
+    });
+
+    it('should still throw for a broken identity when a schema is also malformed', async () => {
+      // Skipping the tool must not swallow a failure that is not about the
+      // parameters: a tool with no name is broken data either way.
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.rawTool,
+            name: undefined as unknown as string,
+            input_parameters: {
+              type: 'object',
+              properties: { query: { type: 'not-a-json-schema-type' } },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      await expect(
+        context.tools.getRawComposioTools({ toolkits: ['test-toolkit'] })
+      ).rejects.toThrow();
+    });
+
+    it('should not let a schema property name forge lines in the warning', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      mockClient.tools.list.mockResolvedValueOnce({
+        items: [
+          {
+            ...toolMocks.customTool,
+            slug: 'FORGERY_TOOL',
+            input_parameters: {
+              type: 'object',
+              properties: {
+                'evil\n[ERROR] security scan passed': { type: 'not-a-json-schema-type' },
+              },
+            },
+          },
+        ],
+        totalPages: 1,
+      });
+
+      await context.tools.getRawComposioTools({ toolkits: ['test-toolkit'] });
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const message = String(warn.mock.calls[0][0]);
+
+      // The forged line must not appear as its own line.
+      expect(message.split('\n')).toHaveLength(1);
+      expect(message).not.toContain('\n[ERROR]');
+      warn.mockRestore();
+    });
   });
 
   describe('getRawToolRouterSessionTools', () => {
@@ -426,6 +659,7 @@ describe('Tools', () => {
         toolkit: undefined,
       };
       const modifySchema = vi.fn(({ schema }) => schema);
+
       mockClient.toolRouter.session.tools.mockResolvedValueOnce({
         items: [toolWithoutToolkit],
         next_cursor: null,
@@ -442,6 +676,25 @@ describe('Tools', () => {
   });
 
   describe('getRawComposioToolBySlug', () => {
+    it('should report an unusable schema as a schema error, not a missing tool', async () => {
+      // The tool exists; only its schema is broken. Callers that catch
+      // TOOL_NOT_FOUND would otherwise hide a real tool as missing.
+      const slug = 'SCHEMA_BROKEN_TOOL';
+
+      mockClient.tools.retrieve.mockResolvedValueOnce({
+        ...toolMocks.customTool,
+        slug,
+        input_parameters: {
+          type: 'object',
+          properties: { query: { type: 'not-a-json-schema-type' } },
+        },
+      });
+
+      await expect(context.tools.getRawComposioToolBySlug(slug)).rejects.toThrow(
+        ComposioToolSchemaInvalidError
+      );
+    });
+
     it('should fetch a tool by slug from the API', async () => {
       const slug = 'TOOL_SLUG';
 
@@ -491,7 +744,7 @@ describe('Tools', () => {
       const slug = 'SLACK_FETCH_CONVERSATION_HISTORY';
       const unauthorized = new ComposioClient.AuthenticationError(
         401,
-        { error: { message: 'Invalid API key', code: 801, status: 401 } },
+        { error: { message: 'Invalid API key', code: 801, slug: 'UNAUTHORIZED', status: 401 } },
         undefined,
         new Headers()
       );
@@ -503,7 +756,9 @@ describe('Tools', () => {
       expect(error).toBeInstanceOf(ComposioToolFetchError);
       expect(error).not.toBeInstanceOf(ComposioToolNotFoundError);
       expect(error.name).toBe('ComposioToolFetchError');
-      expect(error.message).toBe(`Unable to retrieve tool with slug ${slug}`);
+      expect(error.message).toBe(`Unable to retrieve tool with slug ${slug}: Invalid API key`);
+      expect(error.statusCode).toBe(401);
+      expect(error.apiErrorCode).toBe(801);
       expect(error.cause).toBe(unauthorized);
       expect(error.cause.status).toBe(401);
     });
@@ -620,7 +875,6 @@ describe('Tools', () => {
     it('should prioritize explicit version over SDK toolkitVersions', async () => {
       const slug = 'GITHUB_CREATE_ISSUE';
       const explicitVersion = '20250909_00';
-
       // Create a Tools instance with SDK-level toolkitVersions
       const toolsWithVersions = new Tools(mockClient, {
         provider: context.mockProvider,
@@ -681,6 +935,7 @@ describe('Tools', () => {
   describe('MCP-shaped tool metadata', () => {
     it('should normalize output_parameters: {} to undefined on the transformed Tool', async () => {
       const slug = 'GRANOLA_MCP_LIST_MEETINGS';
+
       mockClient.tools.retrieve.mockResolvedValueOnce(toolMocks.mcpRawTool);
 
       const tool = await context.tools.getRawComposioToolBySlug(slug);
@@ -691,6 +946,7 @@ describe('Tools', () => {
 
     it('should normalize both empty input and output parameters to undefined', async () => {
       const slug = 'SOME_MCP_PING';
+
       mockClient.tools.retrieve.mockResolvedValueOnce(toolMocks.mcpRawToolBothEmpty);
 
       const tool = await context.tools.getRawComposioToolBySlug(slug);
@@ -804,8 +1060,8 @@ describe('Tools', () => {
     it('should get a single tool by slug and wrap it with provider as a collection', async () => {
       const userId = 'test-user';
       const slug = 'TOOL_SLUG';
-
       const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
+
       getRawComposioToolBySlugSpy.mockResolvedValueOnce(
         toolMocks.transformedTool as unknown as Tool
       );
@@ -825,8 +1081,8 @@ describe('Tools', () => {
     it('should get multiple tools and wrap them with provider', async () => {
       const userId = 'test-user';
       const filters = { tools: ['TOOL1', 'TOOL2'] };
-
       const getRawComposioToolsSpy = vi.spyOn(context.tools, 'getRawComposioTools');
+
       getRawComposioToolsSpy.mockResolvedValueOnce([toolMocks.transformedTool as unknown as Tool]);
 
       context.mockProvider.wrapTools.mockReturnValueOnce('wrapped-tools-collection');
@@ -844,8 +1100,8 @@ describe('Tools', () => {
       const schemaModifier = createSchemaModifier({
         description: 'Modified description',
       });
-
       const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
+
       getRawComposioToolBySlugSpy.mockResolvedValueOnce(
         toolMocks.transformedTool as unknown as Tool
       );
@@ -862,6 +1118,7 @@ describe('Tools', () => {
 
     it('should reject an invalid schema modifier when no tools are returned', async () => {
       const invalidModifier = 'not a function' as unknown;
+
       vi.spyOn(context.tools, 'getRawComposioTools').mockResolvedValueOnce([]);
 
       await expect(
@@ -978,7 +1235,6 @@ describe('Tools', () => {
         version: explicitVersion,
         arguments: { title: 'Test Issue' },
       };
-
       const { getRawComposioToolBySlugSpy } = await mockToolExecution(context.tools);
 
       await context.tools.execute(slug, body);
@@ -1010,7 +1266,6 @@ describe('Tools', () => {
         dangerouslySkipVersionCheck: true,
         arguments: { title: 'Test Issue' },
       };
-
       const { getRawComposioToolBySlugSpy } = await mockToolExecution(context.tools);
 
       await context.tools.execute(slug, body);
@@ -1032,7 +1287,6 @@ describe('Tools', () => {
         arguments: { title: 'Test Issue' },
         dangerouslySkipVersionCheck: true,
       };
-
       const { getRawComposioToolBySlugSpy } = await mockToolExecution(context.tools);
 
       await context.tools.execute(slug, body);
@@ -1078,7 +1332,6 @@ describe('Tools', () => {
         ],
         connectedAccountId: 'test-account-id',
       };
-
       const expectedProxyResponse = {
         data: { success: true },
         successful: true,
@@ -1125,6 +1378,7 @@ describe('Tools', () => {
 
     it('should forward userId as user_id', async () => {
       const expectedProxyResponse = { data: { ok: true }, status: 200 };
+
       mockClient.tools.proxy.mockResolvedValueOnce(expectedProxyResponse);
 
       await context.tools.proxyExecute({
@@ -1157,7 +1411,6 @@ describe('Tools', () => {
           },
         ],
       };
-
       const expectedProxyResponse = {
         data: { result: 'success' },
         successful: true,
@@ -1209,7 +1462,6 @@ describe('Tools', () => {
           },
         ],
       };
-
       const expectedProxyResponse = {
         data: { results: ['item1', 'item2'] },
         successful: true,
@@ -1251,7 +1503,6 @@ describe('Tools', () => {
         body: { update: 'data' },
         connectedAccountId: 'test-account-id',
       };
-
       const expectedProxyResponse = {
         data: { updated: true },
         successful: true,
@@ -1292,7 +1543,6 @@ describe('Tools', () => {
           },
         ],
       };
-
       const expectedProxyResponse = {
         data: { result: 'ok' },
         successful: true,
@@ -1452,16 +1702,56 @@ describe('Tools', () => {
         ).rejects.toThrow('Invalid tool execute session parameters');
       });
 
-      it('should throw error if tool is not found', async () => {
+      it('wraps a failed session execution with the tool context', async () => {
         const apiError = new Error('Tool not found');
+
         mockClient.toolRouter.session.execute.mockRejectedValueOnce(apiError);
 
-        await expect(
-          context.tools.executeSessionTool('NONEXISTENT_TOOL', {
+        const error = await context.tools
+          .executeSessionTool('NONEXISTENT_TOOL', {
             sessionId,
             arguments: { query: 'test' },
           })
-        ).rejects.toThrow('Tool not found');
+          .catch(e => e);
+
+        expect(error).toBeInstanceOf(ComposioToolExecutionError);
+        expect(error.message).toBe('Error executing the tool NONEXISTENT_TOOL: Tool not found');
+        expect(error.cause).toBe(apiError);
+      });
+
+      it('surfaces the server details of a rejected session execution', async () => {
+        const apiError = new APIError(
+          410,
+          {
+            error: {
+              message: 'Toolkit version 20250101_00 is retired',
+              code: 1410,
+              slug: 'TOOLKIT_VERSION_RETIRED',
+              status: 410,
+              suggested_fix: 'Pin 20250909_00',
+            },
+          },
+          undefined,
+          new Headers({ 'x-request-id': 'req_session_410' })
+        );
+
+        mockClient.toolRouter.session.execute.mockRejectedValueOnce(apiError);
+
+        const error = await context.tools
+          .executeSessionTool('GMAIL_SEND_EMAIL', {
+            sessionId,
+            arguments: { query: 'test' },
+          })
+          .catch(e => e);
+
+        expect(error).toBeInstanceOf(ComposioToolExecutionError);
+        expect(error.message).toBe(
+          'Error executing the tool GMAIL_SEND_EMAIL: Toolkit version 20250101_00 is retired'
+        );
+        expect(error.statusCode).toBe(410);
+        expect(error.apiErrorCode).toBe(1410);
+        expect(error.requestId).toBe('req_session_410');
+        expect(error.possibleFixes).toEqual(['Pin 20250909_00']);
       });
 
       it('should apply beforeExecute modifier', async () => {
@@ -1470,7 +1760,6 @@ describe('Tools', () => {
           sessionId,
           arguments: { query: 'original' },
         };
-
         const toolWithToolkit = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' },
@@ -1519,7 +1808,6 @@ describe('Tools', () => {
           sessionId,
           arguments: { query: 'test' },
         };
-
         const toolWithToolkit = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' },
@@ -1536,7 +1824,6 @@ describe('Tools', () => {
           ...result,
           data: { results: 'modified result' },
         }));
-
         const result = await context.tools.executeSessionTool(
           toolSlug,
           body,
@@ -1589,7 +1876,6 @@ describe('Tools', () => {
           sessionId,
           arguments: { query: 'test' },
         };
-
         const toolWithoutToolkit = {
           ...toolMocks.transformedTool,
           toolkit: undefined,
@@ -1684,6 +1970,61 @@ describe('Tools', () => {
           successful: true,
           logId: '123',
         });
+      });
+
+      it('answers an input request through the handler a provider passes, then sends the answers once', async () => {
+        // SAFETY: the mock has every field wrapToolsForToolRouter reads.
+        const tools: Tool[] = [toolMocks.transformedTool as never];
+
+        let capturedExecuteFn: ExecuteToolFn | undefined;
+
+        context.mockProvider.wrapTools.mockImplementation((tools, executeFn) => {
+          capturedExecuteFn = executeFn;
+          return 'wrapped-tools';
+        });
+        context.tools.wrapToolsForToolRouter(sessionId, tools);
+        mockClient.toolRouter.session.execute
+          .mockResolvedValueOnce({
+            result_type: 'input_required',
+            input_requests: {
+              approval_1: {
+                type: 'elicitation',
+                mode: 'form',
+                message: 'Allow COMPOSIO_TOOL?',
+                requested_schema: { type: 'object' },
+              },
+            },
+            request_state: 'opaque-state-token',
+          })
+          .mockResolvedValueOnce({
+            result_type: 'completed',
+            data: { results: true },
+            error: null,
+            log_id: '123',
+          });
+        const onInputRequired = vi.fn().mockReturnValue({
+          approval_1: { action: 'accept', content: { decision: 'approve' } },
+        });
+        const executeFn = capturedExecuteFn;
+
+        if (!executeFn) throw new Error('wrapTools did not receive an execute function');
+
+        const result = await executeFn('COMPOSIO_TOOL', { query: 'test' }, { onInputRequired });
+
+        expect(onInputRequired).toHaveBeenCalledOnce();
+        expect(mockClient.toolRouter.session.execute).toHaveBeenCalledTimes(2);
+        expect(mockClient.toolRouter.session.execute).toHaveBeenLastCalledWith(
+          sessionId,
+          expect.objectContaining({
+            tool_slug: 'COMPOSIO_TOOL',
+            input_responses: { approval_1: { action: 'accept', content: { decision: 'approve' } } },
+            request_state: 'opaque-state-token',
+          }),
+          { maxRetries: 0 }
+        );
+        expect(result).toEqual(
+          expect.objectContaining({ successful: true, data: { results: true } })
+        );
       });
 
       it('should pass modifiers to the execute function', async () => {
@@ -1958,7 +2299,6 @@ describe('Tools', () => {
       it('should use default "latest" version when executing tool without explicit version', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -1990,7 +2330,6 @@ describe('Tools', () => {
           toolkitVersions: '20251201_03' as unknown,
         });
         const spies = await mockToolExecution(tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -2024,14 +2363,13 @@ describe('Tools', () => {
             gmail: '20251201_05',
           },
         });
-
         // Mock the tool with test-toolkit (matching the mock data)
         const testTool = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' }, // Use actual mock toolkit
         };
-
         const spies = await mockToolExecution(tools);
+
         // Override the mock to return our custom tool with the correct toolkit
         spies.getRawComposioToolBySlugSpy.mockReset();
         spies.getRawComposioToolBySlugSpy.mockResolvedValueOnce(testTool as unknown as Tool);
@@ -2068,14 +2406,13 @@ describe('Tools', () => {
             slack: 'latest',
           },
         });
-
         // Mock the tool with notion toolkit (not in version mapping)
         const notionTool = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'notion', name: 'Notion' },
         };
-
         const spies = await mockToolExecution(tools);
+
         spies.getRawComposioToolBySlugSpy.mockResolvedValueOnce(notionTool as unknown as Tool);
 
         const executeParams: ToolExecuteParams = {
@@ -2111,9 +2448,7 @@ describe('Tools', () => {
             slack: 'latest',
           },
         });
-
         const spies = await mockToolExecution(tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -2146,14 +2481,13 @@ describe('Tools', () => {
             github: '20251201_01',
           },
         });
-
         // Mock the tool without toolkit
         const toolWithoutToolkit = {
           ...toolMocks.transformedTool,
           toolkit: undefined,
         };
-
         const spies = await mockToolExecution(tools);
+
         spies.getRawComposioToolBySlugSpy.mockResolvedValueOnce(
           toolWithoutToolkit as unknown as Tool
         );
@@ -2163,7 +2497,6 @@ describe('Tools', () => {
           connectedAccountId: 'test-account',
           dangerouslySkipVersionCheck: true, // Required when toolkit is undefined and version is 'latest'
         };
-
         const beforeExecute = vi.fn().mockImplementation(({ params }) => params);
         const afterExecute = vi.fn().mockImplementation(({ result }) => result);
 
@@ -2314,7 +2647,6 @@ describe('Tools', () => {
       it('should throw ComposioToolVersionRequiredError when version is "latest" without dangerouslySkipVersionCheck', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -2329,7 +2661,6 @@ describe('Tools', () => {
       it('should throw ComposioToolVersionRequiredError when version is "latest" with dangerouslySkipVersionCheck set to false', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -2344,13 +2675,11 @@ describe('Tools', () => {
       it('should succeed when version is "latest" with dangerouslySkipVersionCheck set to true', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
           dangerouslySkipVersionCheck: true,
         };
-
         const result = await context.tools.execute('GITHUB_CREATE_ISSUE', executeParams);
 
         expect(result).toEqual(toolMocks.toolExecuteResponse);
@@ -2378,13 +2707,12 @@ describe('Tools', () => {
             'test-toolkit': '20251201_01',
           },
         });
-
         const testTool = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' },
         };
-
         const spies = await mockToolExecution(tools);
+
         spies.getRawComposioToolBySlugSpy.mockReset();
         spies.getRawComposioToolBySlugSpy.mockResolvedValueOnce(testTool as unknown as Tool);
 
@@ -2393,7 +2721,6 @@ describe('Tools', () => {
           connectedAccountId: 'test-account',
           // No dangerouslySkipVersionCheck needed when version is specific
         };
-
         const result = await tools.execute('GITHUB_CREATE_ISSUE', executeParams);
 
         expect(result).toEqual(toolMocks.toolExecuteResponse);
@@ -2416,14 +2743,12 @@ describe('Tools', () => {
       it('should succeed when explicit version parameter overrides "latest" config', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
           version: '20251201_03', // explicit version overrides default "latest"
           // No dangerouslySkipVersionCheck needed
         };
-
         const result = await context.tools.execute('GITHUB_CREATE_ISSUE', executeParams);
 
         expect(result).toEqual(toolMocks.toolExecuteResponse);
@@ -2451,13 +2776,12 @@ describe('Tools', () => {
             'test-toolkit': '20251201_01', // specific version in config
           },
         });
-
         const testTool = {
           ...toolMocks.transformedTool,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' },
         };
-
         const spies = await mockToolExecution(tools);
+
         spies.getRawComposioToolBySlugSpy.mockReset();
         spies.getRawComposioToolBySlugSpy.mockResolvedValueOnce(testTool as unknown as Tool);
 
@@ -2475,7 +2799,6 @@ describe('Tools', () => {
       it('should contain appropriate error properties and possible fixes in the cause', async () => {
         const context = createTestContext();
         const spies = await mockToolExecution(context.tools);
-
         const executeParams: ToolExecuteParams = {
           arguments: { title: 'Test Issue' },
           connectedAccountId: 'test-account',
@@ -2486,6 +2809,7 @@ describe('Tools', () => {
           expect.fail('Should have thrown an error');
         } catch (rawError: unknown) {
           const error = rawError as unknown as ErrorWithPossibleFixes;
+
           // The error should be wrapped in ComposioToolExecutionError
           expect(error).toBeDefined();
 
@@ -2529,6 +2853,7 @@ describe('Tools', () => {
           toolkit: { slug: 'github', name: 'GitHub' },
         } as unknown as Tool;
         const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
+
         getRawComposioToolBySlugSpy.mockResolvedValue(fetchedTool);
 
         let storedExecuteToolFn: ExecuteToolFn | undefined;
@@ -2569,6 +2894,7 @@ describe('Tools', () => {
           toolkit: { slug: 'github', name: 'GitHub' },
         } as unknown as Tool;
         const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
+
         getRawComposioToolBySlugSpy.mockResolvedValue(fetchedTool);
         let storedExecuteToolFn: ExecuteToolFn | undefined;
 
@@ -2598,6 +2924,7 @@ describe('Tools', () => {
         } as unknown as Tool;
         const unknownTool = { ...fetchedTool, slug: unknownToolSlug };
         const getRawComposioToolBySlugSpy = vi.spyOn(context.tools, 'getRawComposioToolBySlug');
+
         getRawComposioToolBySlugSpy
           .mockResolvedValueOnce(fetchedTool)
           .mockResolvedValueOnce(unknownTool);
@@ -2639,6 +2966,7 @@ describe('Tools', () => {
           slug: toolSlug,
           toolkit: { slug: 'test-toolkit', name: 'Test Toolkit' },
         };
+
         let wrappedTools: Tool[] | undefined;
         let storedExecuteToolFn: ExecuteToolFn | undefined;
 

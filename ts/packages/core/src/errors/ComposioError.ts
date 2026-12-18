@@ -8,10 +8,12 @@
  * @module errors/ComposioError
  * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error}
  */
+import { describeThrown } from '../utils/userCallback';
 import pc from 'picocolors';
 import { ZodError } from 'zod/v3';
-import { BadRequestError } from '@composio/client';
+import { APIError } from '@composio/client';
 import logger from '../utils/logger';
+import { sanitizeApiErrorText } from './apiErrorDetails';
 
 /**
  * Options for error handling
@@ -31,8 +33,12 @@ export interface ErrorHandleOptions {
 export type ComposioErrorOptions = {
   /** Error code for categorizing errors */
   code?: string;
-  /** HTTP status code associated with the error */
+  /** HTTP status code associated with the error. Defaults to the status of an `APIError` cause. */
   statusCode?: number;
+  /** Request id the API assigned. Defaults to the request id of an `APIError` cause. */
+  requestId?: string;
+  /** Numeric `error.code` of a Composio API error response. Defaults to the code of an `APIError` cause. */
+  apiErrorCode?: number;
   /** The underlying cause of the error */
   cause?: unknown;
   /** Additional metadata associated with the error */
@@ -52,6 +58,7 @@ interface ErrorFormatData {
   message: string;
   code?: string;
   statusCode?: number;
+  apiErrorCode?: number;
   cause?: string;
   meta?: Record<string, unknown>;
   possibleFixes?: string[];
@@ -67,6 +74,14 @@ export class ComposioError extends Error {
   public code?: string;
   public possibleFixes?: string[];
   public errorId?: string;
+  /** HTTP status of the response behind the error, when there was one. */
+  declare public readonly statusCode?: number;
+  /** Request id the Composio API assigned to the request behind the error, when it sent one. */
+  declare public readonly requestId?: string;
+  /** Numeric `error.code` the Composio API sent, when the response carried one. */
+  declare public readonly apiErrorCode?: number;
+  /** Additional metadata associated with the error. */
+  declare public readonly meta?: Record<string, unknown>;
 
   /**
    * Creates a new ComposioError
@@ -81,10 +96,11 @@ export class ComposioError extends Error {
       Error.captureStackTrace(this, this.constructor);
     }
 
-    // Process the status code - either from options or from the cause if it's a BadRequestError
-    const statusCode =
-      options.statusCode ||
-      (options.cause instanceof BadRequestError ? options.cause.status : undefined);
+    // Transport metadata: explicit options win, otherwise read it from an API error cause
+    const apiCause = options.cause instanceof APIError ? options.cause : undefined;
+    const statusCode = options.statusCode ?? apiCause?.status;
+    const requestId = options.requestId ?? apiCause?.requestId;
+    const apiErrorCode = options.apiErrorCode ?? apiCause?.details?.code;
 
     this.code = `TS-SDK::${options.code}`;
     // format the possible fixes
@@ -93,12 +109,15 @@ export class ComposioError extends Error {
     // Only define properties that have values to avoid showing undefined in error display
     // Node.js by default shows all the properties of the error object, so we are doing it conditionally
     this.definePropertyIfExists('statusCode', statusCode);
+    this.definePropertyIfExists('requestId', requestId);
+    this.definePropertyIfExists('apiErrorCode', apiErrorCode);
     this.definePropertyIfExists('cause', options.cause);
 
     const combinedStack =
       options.cause instanceof Error
         ? ComposioError.combineStackTraces(options.cause.stack, this.stack)
         : (options.stack ?? this.stack);
+
     this.definePropertyIfExists('stack', combinedStack);
 
     if (options.meta && Object.keys(options.meta).length > 0) {
@@ -136,6 +155,7 @@ export class ComposioError extends Error {
     currentStack?: string
   ): string | undefined {
     if (!originalStack) return currentStack;
+
     if (!currentStack) return originalStack;
 
     const currentHeader = currentStack.split('\n')[0];
@@ -155,20 +175,18 @@ export class ComposioError extends Error {
       name: this.name,
       message: this.message,
     };
+    const { cause, code, stack, statusCode, apiErrorCode, meta, possibleFixes } = this;
 
-    const { cause, code, stack, statusCode, meta, possibleFixes } = this as unknown as {
-      cause: unknown;
-      code: string | undefined;
-      stack: string | undefined;
-      statusCode: number | undefined;
-      meta: Record<string, unknown> | undefined;
-      possibleFixes: string[] | undefined;
-    };
-
-    // Format cause properly if it exists
+    // Format cause properly if it exists. An API cause is server-controlled text.
     if (cause !== undefined) {
       const rawCause = cause;
-      data.cause = rawCause instanceof Error ? rawCause.message : String(rawCause);
+
+      data.cause =
+        rawCause instanceof APIError
+          ? sanitizeApiErrorText(rawCause.message)
+          : rawCause instanceof Error
+            ? rawCause.message
+            : sanitizeApiErrorText(describeThrown(rawCause));
     }
 
     // Add code if exists
@@ -179,6 +197,11 @@ export class ComposioError extends Error {
     // Add status code if exists
     if (statusCode !== undefined) {
       data.statusCode = statusCode;
+    }
+
+    // Add the API's numeric error code if exists
+    if (apiErrorCode !== undefined) {
+      data.apiErrorCode = apiErrorCode;
     }
 
     // Add meta if exists
@@ -195,6 +218,7 @@ export class ComposioError extends Error {
     if (includeStack && stack) {
       if (stack.includes('Caused by:')) {
         const [currentStack, causeStack] = stack.split('Caused by:');
+
         data.stack = [
           ...currentStack.split('\n').slice(1),
           'Caused by:',
@@ -226,6 +250,10 @@ export class ComposioError extends Error {
       output += pc.yellow(`Status: ${data.statusCode}`) + '\n';
     }
 
+    if (data.apiErrorCode !== undefined) {
+      output += pc.yellow(`API Error Code: ${data.apiErrorCode}`) + '\n';
+    }
+
     if (data.cause) {
       output += pc.gray('Reason:') + '\n';
       output += '  ' + pc.white(data.cause) + '\n';
@@ -239,6 +267,7 @@ export class ComposioError extends Error {
     if (data.possibleFixes?.length) {
       output += '\n' + pc.cyan(pc.bold('Try the following:')) + '\n';
       const fixes = data.possibleFixes?.map((fix, index) => ` ${index + 1}. ` + pc.white(fix));
+
       output += fixes?.join('\n') + '\n';
     }
 
@@ -265,6 +294,7 @@ export class ComposioError extends Error {
     includeStack = false
   ): ComposioError {
     const error = new ComposioError(message, options);
+
     error.prettyPrint(includeStack);
     return error;
   }
@@ -352,12 +382,14 @@ export class ComposioError extends Error {
       logger.error('\n' + pc.gray('Validation Errors:'));
       error.errors.forEach(err => {
         const path = err.path.join('.');
+
         logger.error(pc.gray('  • ') + pc.yellow(path ? `${path}: ` : '') + pc.white(err.message));
       });
 
       if (error.stack) {
         logger.error('\n' + pc.gray('Stack Trace:'));
         const stackLines = error.stack.split('\n').slice(1);
+
         logger.error(pc.gray(stackLines.join('\n')));
       }
     }
@@ -379,6 +411,7 @@ export class ComposioError extends Error {
     if (includeStack && error.stack) {
       logger.error('\n' + pc.gray('Stack Trace:'));
       const stackLines = error.stack.split('\n').slice(1);
+
       logger.error(pc.gray(stackLines.join('\n')));
     }
 
@@ -400,7 +433,7 @@ export class ComposioError extends Error {
 
     if (error !== null && error !== undefined) {
       logger.error(pc.gray('Error details:'));
-      logger.error('  ' + pc.white(String(error)));
+      logger.error('  ' + pc.white(describeThrown(error)));
     }
 
     logger.error(''); // Add a trailing empty line

@@ -1,7 +1,9 @@
+import assert from 'node:assert/strict';
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
 import * as tempy from 'tempy';
-import { describe, expect, layer, assert } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { beforeEach } from 'bun:test';
 import { ConfigProvider, Effect, Layer, Result } from 'effect';
 import { liveEnvConfigProvider } from 'test/__utils__';
 import * as FileSystem from 'effect/FileSystem';
@@ -20,14 +22,15 @@ const testLayer = Layer.provideMerge(
 const writeFile = (fs: FileSystem.FileSystem, filePath: string, content: string) =>
   Effect.gen(function* () {
     const dir = path.dirname(filePath);
+
     yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.catch(() => Effect.void));
     yield* fs.writeFileString(filePath, content);
   });
 
 describe('ProjectEnvironmentDetector', () => {
-  // `unstubEnvs` in the Vitest config restores the inherited value after each test.
+  // The Bun test preload restores the inherited value after each test.
   beforeEach(() => {
-    vi.stubEnv('npm_config_user_agent', undefined);
+    stubEnv('npm_config_user_agent', undefined);
   });
 
   describe('detectProjectEnvironment', () => {
@@ -250,6 +253,7 @@ describe('ProjectEnvironmentDetector', () => {
           const detector = yield* ProjectEnvironmentDetector;
           const tempRoot = tempy.temporaryDirectory();
           const emptyDir = path.join(tempRoot, 'a', 'b', 'c');
+
           yield* fs.makeDirectory(emptyDir, { recursive: true });
 
           const result = yield* detector.detectProjectEnvironment(emptyDir).pipe(Effect.result);
@@ -265,6 +269,7 @@ describe('ProjectEnvironmentDetector', () => {
           const detector = yield* ProjectEnvironmentDetector;
           const parentDir = tempy.temporaryDirectory();
           const childDir = path.join(parentDir, 'subdir');
+
           yield* fs.makeDirectory(childDir, { recursive: true });
 
           yield* writeFile(
@@ -302,6 +307,7 @@ describe('ProjectEnvironmentDetector', () => {
           );
 
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('yarn');
         })
       );
@@ -316,6 +322,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'yarn.lock'), '');
 
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('yarn');
         })
       );
@@ -324,8 +331,8 @@ describe('ProjectEnvironmentDetector', () => {
         Effect.gen(function* () {
           const detector = yield* ProjectEnvironmentDetector;
           const cwd = tempy.temporaryDirectory();
-
           const result = yield* detector.detectJsPackageManager(cwd);
+
           expect(result).toBe('npm');
         })
       );
@@ -337,9 +344,10 @@ describe('ProjectEnvironmentDetector', () => {
             const detector = yield* ProjectEnvironmentDetector;
             const cwd = tempy.temporaryDirectory();
 
-            vi.stubEnv('npm_config_user_agent', 'pnpm/9.15.0 npm/? node/v20.11.0');
+            stubEnv('npm_config_user_agent', 'pnpm/9.15.0 npm/? node/v20.11.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
+
             expect(result).toBe('pnpm');
           })
       );
@@ -351,9 +359,10 @@ describe('ProjectEnvironmentDetector', () => {
             const detector = yield* ProjectEnvironmentDetector;
             const cwd = tempy.temporaryDirectory();
 
-            vi.stubEnv('npm_config_user_agent', 'bun/1.1.0');
+            stubEnv('npm_config_user_agent', 'bun/1.1.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
+
             expect(result).toBe('bun');
           })
       );
@@ -373,6 +382,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'uv.lock'), 'version = 1');
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('uv');
         })
       );
@@ -390,6 +400,7 @@ describe('ProjectEnvironmentDetector', () => {
           );
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('uv');
         })
       );
@@ -403,6 +414,7 @@ describe('ProjectEnvironmentDetector', () => {
           yield* writeFile(fs, path.join(cwd, 'requirements.txt'), 'composio');
 
           const result = yield* detector.detectPythonPackageManager(cwd);
+
           expect(result).toBe('pip');
         })
       );

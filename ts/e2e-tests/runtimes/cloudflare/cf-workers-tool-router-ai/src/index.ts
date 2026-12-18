@@ -54,7 +54,6 @@ app.get('/test/mcp-client', async c => {
     baseURL: c.env.COMPOSIO_BASE_URL,
     provider: new VercelProvider(),
   });
-
   const session = await composio.create('default', {
     toolkits: ['hackernews'],
     manageConnections: true,
@@ -65,7 +64,6 @@ app.get('/test/mcp-client', async c => {
     },
     mcp: true,
   });
-
   const { mcp } = session;
 
   await createMCPClient({
@@ -98,7 +96,6 @@ app.get('/test/agent', async c => {
     baseURL: c.env.COMPOSIO_BASE_URL,
     provider: new VercelProvider(),
   });
-
   const session = await composio.create('default', {
     toolkits: ['hackernews'],
     manageConnections: true,
@@ -110,9 +107,7 @@ app.get('/test/agent', async c => {
     },
     mcp: true,
   });
-
   const { mcp, sessionId } = session;
-
   const mcpClient = await createMCPClient({
     transport: {
       type: 'http',
@@ -124,7 +119,6 @@ app.get('/test/agent', async c => {
   });
   // Intentionally do not close the HTTP MCP client here: in workerd, @ai-sdk/mcp
   // aborts the pending stream and Vitest reports it as an unhandled rejection.
-
   const tools = await mcpClient.tools({
     schemas: {
       HACKERNEWS_GET_USER: {
@@ -136,9 +130,8 @@ app.get('/test/agent', async c => {
     },
   });
   const openai = createOpenAI({ apiKey: c.env.OPENAI_API_KEY });
-
   const result = await generateText({
-    model: openai('gpt-5.1'),
+    model: openai('gpt-5.5'),
     prompt: `Look up the HackerNews user "pg" with HACKERNEWS_GET_USER, then return the exact karma value from that tool result.`,
     output: Output.object({
       schema: z.object({
@@ -148,6 +141,24 @@ app.get('/test/agent', async c => {
     stopWhen: stepCountIs(10),
     tools,
   });
+
+  if (result.finishReason !== 'stop') {
+    const responseBodySchema = z.object({ incomplete_details: z.unknown() });
+
+    console.error(
+      'Agent step diagnostics',
+      JSON.stringify(
+        result.steps.map(step => ({
+          finishReason: step.finishReason,
+          responseId: step.response.id,
+          incompleteDetails: responseBodySchema.safeParse(step.response.body).data
+            ?.incomplete_details,
+          usage: step.usage,
+          toolCalls: step.toolCalls.map(({ toolName, input }) => ({ toolName, input })),
+        }))
+      )
+    );
+  }
 
   const toolCalls = result.steps.flatMap(step =>
     step.toolCalls.map(toolCall => ({ toolName: toolCall.toolName }))

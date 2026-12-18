@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect } from 'effect';
 import { DEBUG_CONFIG } from 'src/config';
 
@@ -27,6 +27,7 @@ describe('DEBUG_CONFIG', () => {
         COMPOSIO_DEBUG_OVERRIDE_VERSION: 'x',
         UPGRADE_TARGET: 'x',
       });
+
       deepStrictEqual(actual.UPGRADE_TARGET, undefined);
       deepStrictEqual(actual.VERSION, undefined);
     })

@@ -1,4 +1,5 @@
-import { Cache, Effect, Option, Schema, Layer, Array as Arr } from 'effect';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { Formatter, Cache, Effect, Option, Schema, Layer, Array as Arr } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
@@ -44,6 +45,7 @@ const filterBySlugPrefixes =
   (toolkitSlugs: ReadonlyArray<string>) =>
   <T extends { readonly slug: string }>(data: ReadonlyArray<T>) => {
     const prefixes = toolkitSlugs.map(s => `${s.toUpperCase()}_`);
+
     return Effect.succeed(data.filter(t => prefixes.some(p => t.slug.toUpperCase().startsWith(p))));
   };
 
@@ -66,6 +68,7 @@ function createCachedEffect<T, E, R>(
   const readFromCache = (fs: FileSystem.FileSystem, cacheFilePath: string) =>
     Effect.gen(function* () {
       const consumeFromCache = yield* DEBUG_CONFIG.FORCE_USE_CACHE;
+
       if (!consumeFromCache) {
         return Option.none<T>();
       }
@@ -73,6 +76,7 @@ function createCachedEffect<T, E, R>(
       const cacheFileExists = yield* fs
         .exists(cacheFilePath)
         .pipe(Effect.catch(() => Effect.succeed(false)));
+
       if (!cacheFileExists) {
         return Option.none<T>();
       }
@@ -86,7 +90,7 @@ function createCachedEffect<T, E, R>(
       return Option.some(cacheFilter ? yield* cacheFilter(cached) : cached);
     }).pipe(
       Effect.catch(error =>
-        Effect.logWarning(`Ignoring cache ${cacheFilePath}: ${error}`).pipe(
+        Effect.logWarning(`Ignoring cache ${cacheFilePath}: ${Formatter.format(error)}`).pipe(
           Effect.as(Option.none<T>())
         )
       )
@@ -101,27 +105,27 @@ function createCachedEffect<T, E, R>(
     encoder(result).pipe(
       Effect.flatMap(content => writeFileAtomic(cacheFilePath, content)),
       Effect.catch(error =>
-        Effect.logWarning(`Failed to write to cache ${cacheFilePath}: ${error}`)
+        Effect.logWarning(`Failed to write to cache ${cacheFilePath}: ${Formatter.format(error)}`)
       )
     );
 
   const cacheEffect = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     // A cache directory we cannot resolve or create means no caching, not a
     // failed command.
     const cacheFilePath = yield* setupCacheDir.pipe(
       Effect.map(cacheDir => Option.some(path.join(cacheDir, cacheFileName))),
       Effect.catch(error =>
-        Effect.logWarning(`Cache unavailable for ${cacheFileName}: ${error}`).pipe(
-          Effect.as(Option.none<string>())
-        )
+        Effect.logWarning(
+          `Cache unavailable for ${cacheFileName}: ${Formatter.format(error)}`
+        ).pipe(Effect.as(Option.none<string>()))
       )
     );
 
     if (Option.isSome(cacheFilePath)) {
       const cached = yield* readFromCache(fs, cacheFilePath.value);
+
       if (Option.isSome(cached)) {
         return cached.value;
       }
@@ -146,7 +150,7 @@ function createCachedEffect<T, E, R>(
   // This ensures the returned effect has the same error type as the original computation
   // by providing all the required cache services
   return cacheEffect.pipe(
-    Effect.provide(Layer.mergeAll(BunFileSystem.layer, Path.layer, NodeOs.Default))
+    Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default))
   ) as Effect.Effect<T, E, R>;
 }
 
@@ -168,7 +172,6 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
   ComposioToolkitsRepository,
   Effect.gen(function* () {
     const underlyingRepository = yield* ComposioToolkitsRepository;
-
     // The full toolkit list is ~800 KB over two pages, and a single command can
     // ask for it several times (toolkit resolution, validation, telemetry). The
     // file cache only helps when `FORCE_USE_CACHE` is on, so memoize the whole
@@ -187,7 +190,6 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
         underlyingRepository.getToolkits()
       )
     );
-
     // Project toolkits are never written to `toolkits.json`: that file holds
     // the Composio-managed catalog, and its readers assume nothing else is in
     // it. They are still memoized, because every toolkit resolution that
@@ -210,6 +212,7 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
             : undefined
         ),
     });
+
     const cachedGetProjectToolkits = (scope?: ToolkitProjectScope) =>
       Cache.get(projectToolkitsByScope, {
         orgId: scope?.orgId,
@@ -229,7 +232,6 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
         const cacheFilter = (data: Toolkits) => {
           const slugSet = new Set(slugs.map(s => s.toUpperCase()));
           const filtered = data.filter(t => slugSet.has(t.slug.toUpperCase()));
-
           // Validate all requested slugs were found in the cache
           const foundSlugs = new Set(filtered.map(t => t.slug.toUpperCase()));
           const missingSlugs = slugs.filter(s => !foundSlugs.has(s.toUpperCase()));
@@ -245,6 +247,7 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
 
           return Effect.succeed(filtered);
         };
+
         return createCachedEffect(
           CACHE_FILES.toolkits,
           toolkitsFromJSON,
@@ -277,6 +280,7 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
           toolkitSlugs && toolkitSlugs.length > 0
             ? (data: TriggerTypes) => filterBySlugPrefixes(toolkitSlugs)(data)
             : undefined;
+
         return createCachedEffect(
           CACHE_FILES.triggerTypes,
           TriggerTypesFromJSON,
@@ -291,6 +295,7 @@ export const ComposioToolkitsRepositoryCached = Layer.effect(
           toolkitSlugs && toolkitSlugs.length > 0
             ? (data: Tools) => filterBySlugPrefixes(toolkitSlugs)(data)
             : undefined;
+
         return createCachedEffect(
           CACHE_FILES.tools,
           ToolsFromJSON,

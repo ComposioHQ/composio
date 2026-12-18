@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod } from '../../src/v4';
+import { jsonSchemaToZod } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 import { loadObjectCases } from '../fixtures/corpus';
 
@@ -18,6 +18,7 @@ describe('v4 JSON Schema of the shared corpus', () => {
         target: 'draft-7',
       }),
     }));
+
     expect(cases).toMatchSnapshot();
   });
 });

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Toolkits } from '../../src/models/Toolkits';
 import ComposioClient from '@composio/client';
-import { telemetry } from '../../src/telemetry/Telemetry';
 import { ComposioAuthConfigNotFoundError } from '../../src/errors/AuthConfigErrors';
 import {
   ComposioToolkitFetchError,
@@ -13,9 +12,11 @@ import { APIError } from '@composio/client';
 import type { ToolkitListParams } from '../../src/types/toolkit.types';
 
 // Mock dependencies
+const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
+
 vi.mock('../../src/telemetry/Telemetry', () => ({
   telemetry: {
-    instrument: vi.fn(),
+    instrument,
   },
 }));
 
@@ -42,11 +43,15 @@ const createMockClient = () => ({
   authConfigs: {
     list: vi.fn(),
     create: vi.fn(),
+    retrieve: vi.fn(),
   },
   connectedAccounts: {
     initiate: vi.fn(),
     create: vi.fn(),
     list: vi.fn(),
+  },
+  link: {
+    create: vi.fn(),
   },
 });
 
@@ -117,7 +122,7 @@ describe('Toolkits', () => {
   describe('constructor', () => {
     it('should create an instance successfully', () => {
       expect(toolkits).toBeInstanceOf(Toolkits);
-      expect(telemetry.instrument).toHaveBeenCalledWith(toolkits, 'Toolkits');
+      expect(instrument).toHaveBeenCalledWith(toolkits, 'Toolkits');
     });
   });
 
@@ -192,6 +197,7 @@ describe('Toolkits', () => {
         ...mockToolkitRetrieveResponse,
         get_current_user_endpoint_method: undefined,
       };
+
       mockClient.toolkits.retrieve.mockResolvedValue(responseWithoutMethod);
 
       const result = await toolkits.get('github');
@@ -233,11 +239,13 @@ describe('Toolkits', () => {
 
     it('should throw ValidationError for invalid list query', async () => {
       const promise = toolkits.get({ category: 123 } as unknown as ToolkitListParams);
+
       await expect(promise).rejects.toThrowError('Failed to fetch toolkits');
     });
 
     it('should throw ComposioToolkitNotFoundError when the API returns 404', async () => {
       const notFound = new ComposioClient.NotFoundError(404, undefined, undefined, new Headers());
+
       mockClient.toolkits.retrieve.mockRejectedValueOnce(notFound);
 
       const error = await toolkits.get('non-existent').catch(e => e);
@@ -253,6 +261,7 @@ describe('Toolkits', () => {
         undefined,
         new Headers()
       );
+
       mockClient.toolkits.retrieve.mockRejectedValueOnce(unauthorized);
 
       const error = await toolkits.get('github').catch(e => e);
@@ -265,6 +274,7 @@ describe('Toolkits', () => {
       mockClient.toolkits.retrieve.mockRejectedValueOnce(new Error('socket hang up'));
 
       const promise = toolkits.get('non-existent');
+
       await expect(promise).rejects.toThrowError("Couldn't fetch Toolkit with slug: non-existent");
     });
 
@@ -272,6 +282,7 @@ describe('Toolkits', () => {
       mockClient.toolkits.list.mockRejectedValue(new Error('Network error'));
 
       const promise = toolkits.get({});
+
       await expect(promise).rejects.toThrowError('Failed to fetch toolkits');
     });
   });
@@ -433,7 +444,7 @@ describe('Toolkits', () => {
       ],
     };
 
-    it('should create auth config and initiate connection when no auth config exists', async () => {
+    it('should create auth config and start a link connection when no auth config exists', async () => {
       // Mock toolkit retrieval
       mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
 
@@ -472,17 +483,11 @@ describe('Toolkits', () => {
         total_pages: 1,
       });
 
-      // Mock connection initiation
-      mockClient.connectedAccounts.create.mockResolvedValueOnce({
-        id: 'conn_123',
-        connectionData: {
-          type: 'OAUTH2',
-          val: {
-            status: 'INITIALIZING',
-            redirectUrl: 'https://auth.example.com/connect',
-            authScheme: 'OAUTH2',
-          },
-        },
+      mockClient.link.create.mockResolvedValueOnce({
+        link_token: 'lt_123',
+        redirect_url: 'https://auth.example.com/connect',
+        expires_at: '2026-12-05T00:10:00Z',
+        connected_account_id: 'conn_123',
       });
 
       const connectionRequest = await toolkits.authorize(userId, toolkitSlug);
@@ -509,24 +514,21 @@ describe('Toolkits', () => {
         },
         undefined
       );
-      expect(mockClient.connectedAccounts.create).toHaveBeenCalledWith(
+      expect(mockClient.link.create).toHaveBeenCalledWith(
         {
-          auth_config: {
-            id: 'auth_config_123',
-          },
-          connection: {
-            user_id: userId,
-          },
+          auth_config_id: 'auth_config_123',
+          user_id: userId,
         },
         undefined
       );
+      expect(mockClient.connectedAccounts.create).not.toHaveBeenCalled();
       expect(connectionRequest).toHaveProperty('id', 'conn_123');
       expect(connectionRequest).toHaveProperty('waitForConnection');
       expect(typeof connectionRequest.waitForConnection).toBe('function');
       expect(connectionRequest.redirectUrl).toBe('https://auth.example.com/connect');
     });
 
-    it('should use existing auth config to initiate connection', async () => {
+    it('should use existing auth config to start a link connection', async () => {
       // Mock toolkit retrieval
       mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
 
@@ -554,21 +556,27 @@ describe('Toolkits', () => {
 
       // Mock connected accounts list
       mockClient.connectedAccounts.list.mockResolvedValueOnce({
-        items: [],
+        items: [
+          {
+            id: 'existing_connection',
+            status: 'ACTIVE',
+            status_reason: null,
+            auth_config: { id: 'existing_auth_123', is_composio_managed: true, is_disabled: false },
+            toolkit: { slug: toolkitSlug },
+            is_disabled: false,
+            created_at: '2026-01-01',
+            updated_at: '2026-01-01',
+          },
+        ],
         next_cursor: null,
         total_pages: 1,
       });
 
-      // Mock connection initiation
-      mockClient.connectedAccounts.create.mockResolvedValueOnce({
-        id: 'conn_123',
-        connectionData: {
-          val: {
-            status: 'INITIALIZING',
-            redirectUrl: 'https://auth.example.com/connect',
-            authScheme: 'OAUTH2',
-          },
-        },
+      mockClient.link.create.mockResolvedValueOnce({
+        link_token: 'lt_123',
+        redirect_url: 'https://auth.example.com/connect',
+        expires_at: '2026-12-05T00:10:00Z',
+        connected_account_id: 'conn_123',
       });
 
       const connectionRequest = await toolkits.authorize(userId, toolkitSlug);
@@ -582,21 +590,61 @@ describe('Toolkits', () => {
         undefined
       );
       expect(mockClient.authConfigs.create).not.toHaveBeenCalled();
-      expect(mockClient.connectedAccounts.create).toHaveBeenCalledWith(
+      expect(mockClient.link.create).toHaveBeenCalledWith(
         {
-          auth_config: {
-            id: 'existing_auth_123',
-          },
-          connection: {
-            user_id: userId,
-          },
+          auth_config_id: 'existing_auth_123',
+          user_id: userId,
         },
         undefined
       );
+      expect(mockClient.connectedAccounts.create).not.toHaveBeenCalled();
       expect(connectionRequest).toHaveProperty('id', 'conn_123');
       expect(connectionRequest).toHaveProperty('waitForConnection');
       expect(typeof connectionRequest.waitForConnection).toBe('function');
       expect(connectionRequest.redirectUrl).toBe('https://auth.example.com/connect');
+    });
+
+    it('uses direct initiation for an explicitly selected S2S config', async () => {
+      mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
+      mockClient.authConfigs.retrieve.mockResolvedValueOnce({
+        id: 's2s',
+        name: 'S2S',
+        no_of_connections: 0,
+        status: 'ENABLED',
+        auth_scheme: 'S2S_OAUTH2',
+        is_composio_managed: false,
+        toolkit: { logo: 'https://example.com/logo.png', slug: toolkitSlug },
+      });
+      mockClient.connectedAccounts.list.mockResolvedValueOnce({ items: [], total_pages: 1 });
+      mockClient.connectedAccounts.create.mockResolvedValueOnce({
+        id: 'ca_s2s',
+        connectionData: { val: { status: 'ACTIVE' } },
+      });
+      const options = { signal: new AbortController().signal };
+      const request = await toolkits.authorize(userId, toolkitSlug, 's2s', options);
+
+      expect(mockClient.authConfigs.retrieve).toHaveBeenCalledWith('s2s', options);
+      expect(request.status).toBe('ACTIVE');
+      expect(request.redirectUrl).toBeNull();
+      expect(mockClient.link.create).not.toHaveBeenCalled();
+    });
+
+    it('preserves the API error from managed link creation', async () => {
+      mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
+      mockClient.authConfigs.retrieve.mockResolvedValueOnce({
+        id: 'managed',
+        name: 'Managed',
+        no_of_connections: 0,
+        status: 'ENABLED',
+        auth_scheme: 'OAUTH2',
+        is_composio_managed: true,
+        toolkit: { logo: 'https://example.com/logo.png', slug: toolkitSlug },
+      });
+      mockClient.connectedAccounts.list.mockResolvedValueOnce({ items: [], total_pages: 1 });
+      const error = new APIError(500, undefined, 'failure', new Headers());
+
+      mockClient.link.create.mockRejectedValueOnce(error);
+      await expect(toolkits.authorize(userId, toolkitSlug, 'managed')).rejects.toBe(error);
     });
 
     it('should throw ComposioAuthConfigNotFoundError when toolkit has no auth config details', async () => {
@@ -639,6 +687,7 @@ describe('Toolkits', () => {
         'Bad Request',
         new Headers()
       );
+
       mockClient.authConfigs.create.mockRejectedValueOnce(apiError);
 
       const promise = toolkits.authorize(userId, toolkitSlug);
@@ -700,6 +749,7 @@ describe('Toolkits', () => {
           requiredOnly: false,
         }
       );
+
       expect(result).toEqual([
         { name: 'client_id', required: true },
         { name: 'client_secret', required: true },
@@ -715,6 +765,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([
         { name: 'client_id', required: true },
         { name: 'client_secret', required: true },
@@ -754,6 +805,7 @@ describe('Toolkits', () => {
           },
         ],
       };
+
       (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
@@ -764,6 +816,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([{ name: 'api_key', required: true }]);
     });
 
@@ -810,6 +863,7 @@ describe('Toolkits', () => {
       const result = await toolkits.getConnectedAccountInitiationFields(toolkitSlug, 'OAUTH2', {
         requiredOnly: false,
       });
+
       expect(result).toEqual([
         { name: 'code', required: true },
         { name: 'state', required: false },
@@ -820,6 +874,7 @@ describe('Toolkits', () => {
       const result = await toolkits.getConnectedAccountInitiationFields(toolkitSlug, 'OAUTH2', {
         requiredOnly: true,
       });
+
       expect(result).toEqual([{ name: 'code', required: true }]);
     });
 
@@ -856,6 +911,7 @@ describe('Toolkits', () => {
           },
         ],
       };
+
       (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
@@ -866,6 +922,7 @@ describe('Toolkits', () => {
           requiredOnly: true,
         }
       );
+
       expect(result).toEqual([{ name: 'api_key_code', required: true }]);
     });
 

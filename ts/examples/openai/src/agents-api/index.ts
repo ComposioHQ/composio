@@ -14,7 +14,7 @@ const tools = await composio.tools.get('default', 'HACKERNEWS_GET_USER', {
     console.log(`🔄 Executing tool ${toolSlug} from toolkit ${toolkitSlug}...`);
     return params;
   },
-  afterExecute: async ({ toolSlug, toolkitSlug, result }) => {
+  afterExecute: async ({ toolSlug, result }) => {
     console.log(`✅ Tool ${toolSlug} executed`);
     return result;
   },
@@ -30,6 +30,7 @@ const agent = new Agent({
 console.log(`🔄 Running agent...`);
 const result = await run(agent, 'Tell me about the user `pg` in hackernews');
 console.log(`✅ Received response from agent`);
+
 if (result.finalOutput) {
   console.log(JSON.stringify(result.finalOutput, null, 2));
 }

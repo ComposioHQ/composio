@@ -30,15 +30,19 @@ Use the smallest relevant skill:
 
 - `repo-guidance`: repo layout, branch/PR workflow, changesets, generated files, or cross-repo maintenance.
 - `skill-maintenance`: adding or changing local skills, skill references, compatibility mirrors, or validation.
+- `verify-change`: resumable task records, verification profiles, revision-bound receipts, or carrying work between coding agents.
 - `bug-fixing`: fixing a defect and choosing regression tests.
 - `cross-sdk-parity`: aligning TypeScript and Python behavior, generated client bumps, or API contract drift.
 - `docs-decisions`: docs site work, changelogs, docs decisions, or docs automation.
+- `docs-page-rewrite`: restructuring docs pages, pacing sections, and placing diagrams/examples while preserving contracts.
 - `good-docs-writing`: drafting or revising docs prose in the house writing voice.
 - `good-docs-audit`: reviewing existing docs or prose against that voice and reporting violations.
 - `eve`: durable backend AI agents built with the eve framework.
 - `typescript-sdk`, `typescript-testing`, `typescript-providers`: TypeScript SDK/core/provider work.
 - `cli-command`, `cli-e2e`: CLI design/implementation or CLI end-to-end tests.
 - `cli-release`: first-party CLI beta builds, stable promotion, release verification, or recovery.
+- `sdk-release`: TypeScript and Python SDK releases on the stable, beta and canary channels, installing a channel, trusted publishing, or release recovery.
+- `cli-binary-size`: what the CLI executable and its downloads weigh, Bun build modes, archive formats, and runtime or compiler swaps.
 - `python-sdk`, `python-testing`, `python-providers`, `python-release`: Python SDK/provider/testing/release work.
 
 ## Repository Map
@@ -46,6 +50,7 @@ Use the smallest relevant skill:
 ```text
 ts/                         TypeScript SDK workspace
   packages/core/            @composio/core
+  packages/convex/          @composio/convex Convex component
   packages/providers/       TypeScript provider adapters
   packages/cli/             Effect-based CLI
   e2e-tests/                Docker runtime and CLI E2E tests
@@ -78,11 +83,15 @@ pnpm typecheck
 pnpm test
 pnpm test:e2e
 pnpm test:e2e:cli
-pnpm validate:agent-skills
-pnpm validate:skill-routing
+bun run validate:agent-skills
+bun run validate:skill-routing
+bun run typecheck:scripts
+bun run test:agent-workflow
 ```
 
-Both validators are dependency-free and deterministic. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
+Scripts in `scripts/` and `ts/scripts/` are Effect programs on Bun; follow [scripts/README.md](scripts/README.md) when you write or change one.
+
+Both validators are deterministic Bun TypeScript programs; the guidance validator reads package manifests with Effect Schema. `.github/workflows/agent-substrate.yml` runs them in CI on every push and pull request — the stale-guidance scan covers the whole repo, so any change can affect the result.
 
 Python commands run from `python/` unless otherwise noted:
 
@@ -98,11 +107,11 @@ make build
 
 ## Release And Package Notes
 
-- TypeScript package releases use Changesets. Add a changeset only when published TypeScript packages change.
-- `@composio/cli` is excluded from Changesets; use `cli-release` for CLI binaries and never target that package in a changeset while it remains ignored.
+- Stable Python and TypeScript SDK releases share Changesets. Public SDK behavior changes need a note for each affected package/language; Python uses the private `@composio/python-sdk` marker. Every merge that changes SDK code also publishes a `canary` to npm and PyPI. See `ts/docs/internal/release.md` for the channels and the shared request/approval/retry process, and use `sdk-release` to operate it.
+- User-visible CLI changes need a changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; the stable CLI release's changelog PR files it under the version and deletes it. Use `cli-release` for CLI binaries.
 - Documentation-only and agent-guidance-only changes do not need a changeset.
 - Python release metadata lives in `python/pyproject.toml`, `python/setup.py`, and `uv.lock`.
-- Bumping generated clients is manual. Verify the package version is published before changing pins.
+- Generated client bumps are automated: `.github/workflows/client.update.yml` opens a `chore/update-composio-client` PR when a new client is published (and hourly). Bump by hand only to recover a failed run, after verifying the version is published.
 
 ## Local Guidance Files
 

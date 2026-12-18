@@ -11,7 +11,12 @@ import { getKnowledgeDisplayDescription } from '@/lib/knowledge/display';
 
 type Source = typeof import('./source').examplesSource;
 
-export function createDocsPage(source: Source, contentDir: string = 'content/docs') {
+/**
+ * @param contentDir Content directory of `source`, relative to `docs/`, such as
+ * `content/examples`. It builds the "Edit this page on GitHub" link, so it has
+ * no default: a wrong directory produces a 404 link.
+ */
+export function createDocsPage(source: Source, contentDir: string) {
   return async function Page({ params }: { params: Promise<{ slug?: string[] }> }) {
     const { slug } = await params;
     const page = source.getPage(slug);

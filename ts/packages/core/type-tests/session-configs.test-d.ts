@@ -24,8 +24,11 @@ declare const composio: Composio;
 async function reads(): Promise<void> {
   const page: SessionConfigListResponse = await composio.sessionConfigs.list();
   const nextCursor: string | null = page.nextCursor;
+
   void nextCursor;
-  await composio.sessionConfigs.list({ search: 'Daily', archived: true, limit: 50, cursor: 'c1' });
+  await composio.sessionConfigs.list({ archived: true, limit: 50, cursor: 'c1' });
+  // Deprecated and ignored, but still accepted so existing callers compile.
+  await composio.sessionConfigs.list({ search: 'Daily' });
   // @ts-expect-error limit is a number
   await composio.sessionConfigs.list({ limit: '10' });
 
@@ -33,6 +36,7 @@ async function reads(): Promise<void> {
     signal: new AbortController().signal,
   });
   const description: string | null = sessionConfig.description;
+
   void description;
 }
 
@@ -43,12 +47,15 @@ function policyMatchesClient(
 ): void {
   const _fromClient: SessionConfigPolicy = clientPolicy;
   const _toClient: SessionConfigsRetrieveResponse['config'] = sdkPolicy;
+
   void _fromClient;
   void _toClient;
 }
 
 // Every client list item field has a camelCased SDK counterpart.
-function summaryMatchesClient(item: SessionConfigsListResponse.Item): SessionConfigSummary {
+function summaryMatchesClient(
+  item: SessionConfigsListResponse['items'][number]
+): SessionConfigSummary {
   return {
     id: item.id,
     name: item.name,
@@ -58,60 +65,37 @@ function summaryMatchesClient(item: SessionConfigsListResponse.Item): SessionCon
   };
 }
 
-// A saved Session config replaces the inline access fields on create. Each
-// forbidden field is rejected on every create entry point.
-declare const customTool: ReturnType<typeof experimental_createTool>;
-declare const customToolkit: ReturnType<typeof experimental_createToolkit>;
+declare const localTool: ReturnType<typeof experimental_createTool>;
+declare const localToolkit: ReturnType<typeof experimental_createToolkit>;
 
-async function createRejectsMixedInputs(): Promise<void> {
+async function createAcceptsMixedInputs(): Promise<void> {
   const experimental = { sessionConfigId: 'sc_1' };
 
-  // @ts-expect-error toolkits cannot be combined with sessionConfigId
   await composio.create('u', { toolkits: ['github'], experimental });
-  // @ts-expect-error tools cannot be combined with sessionConfigId
   await composio.create('u', { tools: { github: ['GITHUB_GET_REPO'] }, experimental });
-  // @ts-expect-error tags cannot be combined with sessionConfigId
   await composio.create('u', { tags: ['readOnlyHint'], experimental });
-  await composio.create('u', {
-    // @ts-expect-error customTools cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customTools: [customTool] },
+  await composio.sessions.create('u', {
+    // @ts-expect-error localTools cannot be combined with sessionConfigId
+    experimental: { ...experimental, localTools: [localTool] },
   });
-  await composio.create('u', {
-    // @ts-expect-error customToolkits cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customToolkits: [customToolkit] },
+  await composio.sessions.create('u', {
+    // @ts-expect-error localToolkits cannot be combined with sessionConfigId
+    experimental: { ...experimental, localToolkits: [localToolkit] },
   });
-
-  // @ts-expect-error toolkits cannot be combined with sessionConfigId
-  await composio.sessions.create('u', { toolkits: ['github'], experimental });
-  // @ts-expect-error tools cannot be combined with sessionConfigId
-  await composio.sessions.create('u', { tools: { github: ['GITHUB_GET_REPO'] }, experimental });
-  // @ts-expect-error tags cannot be combined with sessionConfigId
-  await composio.sessions.create('u', { tags: ['readOnlyHint'], experimental });
   await composio.sessions.create('u', {
     // @ts-expect-error customTools cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customTools: [customTool] },
+    experimental: { ...experimental, customTools: [localTool] },
   });
   await composio.sessions.create('u', {
     // @ts-expect-error customToolkits cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customToolkits: [customToolkit] },
+    experimental: { ...experimental, customToolkits: [localToolkit] },
   });
-
-  // @ts-expect-error toolkits cannot be combined with sessionConfigId
-  await composio.create('u', { mcp: true, toolkits: ['github'], experimental });
-  // @ts-expect-error tools cannot be combined with sessionConfigId
-  await composio.create('u', { mcp: true, tools: { github: ['GITHUB_GET_REPO'] }, experimental });
-  // @ts-expect-error tags cannot be combined with sessionConfigId
   await composio.create('u', { mcp: true, tags: ['readOnlyHint'], experimental });
-  await composio.create('u', {
-    mcp: true,
-    // @ts-expect-error customTools cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customTools: [customTool] },
-  });
-  await composio.create('u', {
-    mcp: true,
-    // @ts-expect-error customToolkits cannot be combined with sessionConfigId
-    experimental: { sessionConfigId: 'sc_1', customToolkits: [customToolkit] },
-  });
+
+  // @ts-expect-error hooks cannot be combined with sessionConfigId
+  await composio.create('u', { hooks: [], experimental });
+  // @ts-expect-error hooks cannot be combined with sessionConfigId
+  await composio.sessions.create('u', { hooks: [], experimental });
 }
 
 async function createFromSavedConfig(): Promise<void> {
@@ -122,11 +106,13 @@ async function createFromSavedConfig(): Promise<void> {
     experimental: { sessionConfigId: 'sc_1' },
   });
   const _url: string = mcpSession.mcp.url;
+
   void _url;
 
   const session = await composio.sessions.create('u', {
     experimental: { sessionConfigId: 'sc_1' },
   });
+
   // @ts-expect-error mcp is hidden from the type unless `{ mcp: true }` is passed
   void session.mcp;
 
@@ -151,7 +137,7 @@ async function createFromSavedConfig(): Promise<void> {
   });
 
   // An explicit `undefined` counts as absent.
-  await composio.create('u', { toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+  await composio.create('u', { hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
 }
 
 async function createInline(): Promise<void> {
@@ -159,39 +145,45 @@ async function createInline(): Promise<void> {
     toolkits: ['github'],
     tools: { github: ['GITHUB_GET_REPO'] },
     tags: ['readOnlyHint'],
-    experimental: { customTools: [customTool], customToolkits: [customToolkit] },
+    experimental: { localTools: [localTool], localToolkits: [localToolkit] },
+  });
+  // Deprecated aliases still compile.
+  await composio.create('u', {
+    experimental: { customTools: [localTool], customToolkits: [localToolkit] },
   });
   await composio.create('u', { mcp: true, toolkits: { disable: ['gmail'] } });
 }
 
-// On update, a saved Session config replaces toolkits, tools and tags.
-// `null` counts as provided.
-async function updateRejectsMixedInputs(): Promise<void> {
+// On update, inline access fields can be passed next to a saved Session
+// config, and `null` clears it. Hooks can't be combined with a config id.
+async function updateAcceptsMixedInputs(): Promise<void> {
   const session = await composio.use('session_123');
   const experimental = { sessionConfigId: 'sc_1' };
 
-  // @ts-expect-error toolkits cannot be combined with sessionConfigId
   await session.update({ toolkits: ['gmail'], experimental });
-  // @ts-expect-error toolkits: null cannot be combined with sessionConfigId
   await session.update({ toolkits: null, experimental });
-  // @ts-expect-error tools cannot be combined with sessionConfigId
   await session.update({ tools: { gmail: ['GMAIL_SEND_EMAIL'] }, experimental });
-  // @ts-expect-error tools: null cannot be combined with sessionConfigId
-  await session.update({ tools: null, experimental });
-  // @ts-expect-error tags cannot be combined with sessionConfigId
-  await session.update({ tags: ['readOnlyHint'], experimental });
-  // @ts-expect-error tags: null cannot be combined with sessionConfigId
   await session.update({ tags: null, experimental });
+
+  await session.update({ experimental: { sessionConfigId: null } });
+  await session.update({ toolkits: ['gmail'], experimental: { sessionConfigId: null } });
+  await session.update({ hooks: null, experimental: { sessionConfigId: null } });
+
+  // @ts-expect-error hooks cannot be combined with sessionConfigId
+  await session.update({ hooks: [], experimental });
+  // @ts-expect-error hooks: null cannot be combined with sessionConfigId
+  await session.update({ hooks: null, experimental });
 }
 
 async function updateWithSavedConfig(): Promise<void> {
   const session = await composio.use('session_123');
+
   await session.update({
     authConfigs: { github: 'ac_1' },
     preload: null,
     experimental: { sessionConfigId: 'sc_1', fastMode: true },
   });
-  await session.update({ toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+  await session.update({ hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
   await session.update({ toolkits: ['gmail'], experimental: { fastMode: true } });
   await session.update({ toolkits: null, experimental: null });
 }
@@ -199,8 +191,8 @@ async function updateWithSavedConfig(): Promise<void> {
 void reads;
 void policyMatchesClient;
 void summaryMatchesClient;
-void createRejectsMixedInputs;
+void createAcceptsMixedInputs;
 void createFromSavedConfig;
 void createInline;
-void updateRejectsMixedInputs;
+void updateAcceptsMixedInputs;
 void updateWithSavedConfig;

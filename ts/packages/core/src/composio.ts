@@ -8,6 +8,7 @@ import { Triggers } from './models/Triggers';
 import { AuthConfigs } from './models/AuthConfigs';
 import { ConnectedAccounts } from './models/ConnectedAccounts';
 import { Experimental } from './models/Experimental';
+import { CustomToolkits } from './models/CustomToolkits';
 import { MCP } from './models/MCP';
 import { Webhooks } from './models/Webhooks';
 import { Logs } from './models/Logs';
@@ -30,7 +31,6 @@ import { checkForLatestVersionFromNPM } from './utils/version';
 import { OpenAIProvider } from './provider/OpenAIProvider';
 import { version } from '../package.json';
 import type { ComposioRequestHeaders } from './types/composio.types';
-import type { ComposioRequestOptions } from './types/requestOptions.types';
 import { Files } from '#files';
 import { getClientIdentity } from './utils/session';
 import { ToolkitVersionParam } from './types/tool.types';
@@ -39,6 +39,7 @@ import { Sessions } from './models/Sessions';
 import { CONFIG_DEFAULTS } from './utils/config-defaults';
 import { expandHomeAndResolve, expandHomeAndResolveMany } from './utils/fileDirs';
 import { createToolkitDeprecationFetch } from './utils/toolkitDeprecation';
+
 export type ComposioConfig<
   TProvider extends BaseComposioProvider<unknown, unknown, unknown> = OpenAIProvider,
 > = {
@@ -290,7 +291,9 @@ export type ComposioConfig<
  */
 const toClientLogLevel = (level: LogLevel): ClientLogLevel => {
   if (level === 'silent') return 'off';
+
   if (level === 'info') return 'warn';
+
   return level;
 };
 
@@ -353,6 +356,16 @@ export class Composio<
   logs: Logs;
   /** Public transfer keys of the organization's customer-managed keyring */
   keyring: Keyring;
+  /**
+   * Register and manage project-owned custom toolkits, such as a remote MCP
+   * server (`create()` / `update()` / `sync()` / `delete()`).
+   *
+   * @example
+   * ```typescript
+   * await composio.customToolkits.sync('CUSTOM_MY_TOOLKIT');
+   * ```
+   */
+  customToolkits: CustomToolkits;
   /**
    * Experimental SDK methods whose shape may change in future releases.
    * Prefer domain-specific mounts (for example
@@ -449,19 +462,31 @@ export class Composio<
    *
    * @example
    * ```typescript
+   * import { Composio } from '@composio/core';
+   *
    * // Initialize with default configuration
    * const composio = new Composio();
+   * ```
+   *
+   * @example
+   * ```typescript
+   * import { Composio } from '@composio/core';
    *
    * // Initialize with custom API key and base URL
    * const composio = new Composio({
    *   apiKey: 'your-api-key',
    *   baseURL: 'https://api.composio.dev'
    * });
+   * ```
    *
-   * // Initialize with custom provider
+   * @example
+   * ```typescript
+   * import { Composio, OpenAIProvider } from '@composio/core';
+   *
+   * // Initialize with an explicit provider
    * const composio = new Composio({
    *   apiKey: 'your-api-key',
-   *   provider: new CustomProvider()
+   *   provider: new OpenAIProvider()
    * });
    * ```
    */
@@ -480,7 +505,6 @@ export class Composio<
         orgApiKey: config?.orgApiKey,
       }
     );
-
     // The SDK owns the credential: it resolves the keys (with their
     // environment fallbacks) and folds a credential default header into them,
     // so the API client receives one `auth` and never a credential header.
@@ -576,6 +600,7 @@ export class Composio<
     this.logs = new Logs(this.client);
     this.keyring = new Keyring(this.client);
     this.experimental = new Experimental(this.client);
+    this.customToolkits = this.experimental.customToolkits;
     this.sessions = new Sessions(this.client, this.config);
     this.toolRouter = this.sessions;
     this.sessionConfigs = new SessionConfigs(this.client);
@@ -604,6 +629,7 @@ export class Composio<
         host: this.config.host,
       });
     }
+
     // instrument the composio instance
     telemetry.instrument(this, 'Composio');
     // instrument the provider since we are not using the provider class directly
@@ -614,7 +640,7 @@ export class Composio<
 
     // Check for the latest version of the Composio SDK from NPM.
     if (!this.config.disableVersionCheck) {
-      checkForLatestVersionFromNPM(version);
+      void checkForLatestVersionFromNPM(version);
     }
   }
 
@@ -626,6 +652,7 @@ export class Composio<
     if (!this.client) {
       throw new Error('Composio client is not initialized. Please initialize it first.');
     }
+
     return this.client;
   }
 
@@ -666,6 +693,8 @@ export class Composio<
    *
    * @example
    * ```typescript
+   * import { Composio } from '@composio/core';
+   *
    * // Create a base Composio instance
    * const composio = new Composio({
    *   apiKey: 'your-api-key'
@@ -681,7 +710,7 @@ export class Composio<
    * });
    *
    * // Use the session for making API calls with the custom headers
-   * await composioWithCustomHeaders.tools.list();
+   * await composioWithCustomHeaders.tools.getRawComposioTools({ toolkits: ['github'] });
    * ```
    */
   createSession(options?: { headers?: ComposioRequestHeaders }): Composio<TProvider> {
@@ -705,14 +734,20 @@ export class Composio<
    * @returns {Promise<void>} A promise that resolves when all pending telemetry has been sent.
    *
    * @example
-   * ```typescript
+   * ```typescript nocheck="Cloudflare Worker handler; the checker has no Workers Env or ExecutionContext types"
+   * import { Composio } from '@composio/core';
+   *
    * // In a Cloudflare Worker, use ctx.waitUntil to ensure telemetry is flushed
    * export default {
    *   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
    *     const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY });
    *
    *     // Do your work...
-   *     const result = await composio.tools.execute(...);
+   *     const result = await composio.tools.execute('GITHUB_GET_REPOS', {
+   *       userId: 'user_123',
+   *       version: '20250909_00',
+   *       arguments: { owner: 'composio' },
+   *     });
    *
    *     // Ensure telemetry flushes before worker terminates
    *     ctx.waitUntil(composio.flush());

@@ -1,15 +1,5 @@
-import {
-  Data,
-  Effect,
-  Match,
-  Option,
-  Predicate,
-  Record as EffectRecord,
-  Scope,
-  Stream,
-  Context,
-  Layer,
-} from 'effect';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { Data, Effect, Match, Option, Schedule, Scope, Stream, Context, Layer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -17,25 +7,57 @@ import { APP_VERSION } from '../constants';
 import { DEBUG_CONFIG, GITHUB_CONFIG, type GitHubConfig } from 'src/config';
 import { detectPlatform, type PlatformArch } from 'src/effects/detect-platform';
 import { CompareSemverError, semverComparator } from 'src/effects/compare-semver';
-import { fetchLatestCliRelease, GitHubRelease } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { ExpectedFailure } from 'src/effects/expected-failure';
+import {
+  fetchCliReleaseByTag,
+  fetchLatestCliRelease,
+  fetchLatestStableTagFromMetadata,
+  fetchReleaseFromDownloadPath,
+  isOfficialReleaseSource,
+  type GitHubRelease,
+  type GitHubReleaseAsset,
+} from 'src/effects/resolve-cli-release';
+import { verifyCertificates } from 'src/effects/verify-certificates';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
-import { renderPrettyError } from './utils/pretty-error';
 import { TerminalUI } from './terminal-ui';
+import { NodeOs } from './node-os';
+import { recordLatestStableRelease } from './update-check';
 import {
-  collectExpectedRunCompanionAssetRelativePaths,
+  ArchiveCompanions,
+  RELEASE_MANIFEST_FILENAME,
   RUN_COMPANION_RELEASE_TAG_FILENAME,
+  resolveArchiveCompanions,
+  resolveRecordedRunningCliVersion,
   resolveRunningCliReleaseTag,
   writeInstalledReleaseTag,
+  type ReleaseManifest,
 } from './run-companion-modules';
 
 export class UpgradeBinaryError extends Data.TaggedError('services/UpgradeBinaryError')<{
   readonly cause?: unknown;
   readonly message?: string;
 }> {}
+
+export class UpgradeBelowMinimumError extends Data.TaggedError(
+  'services/UpgradeBelowMinimumError'
+)<{
+  readonly message: string;
+  readonly currentVersion: string;
+  readonly minimumUpgradeFrom: string;
+}> {
+  get [ExpectedFailure]() {
+    return true;
+  }
+}
+
+const reinstallCommand = (platform: NodeJS.Platform) =>
+  platform === 'win32'
+    ? 'irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex'
+    : 'curl -fsSL https://composio.dev/install | sh';
 
 /**
  * CLI binary name constant
@@ -58,57 +80,54 @@ interface UpgradeBinaryContext {
   readonly fs: FileSystem.FileSystem;
   readonly path: Path.Path;
   readonly githubConfig: GitHubConfig;
+  readonly platform: NodeJS.Platform;
 }
 
 /**
- * Fetch latest release from GitHub
+ * The release a tag names, with its assets, for the official source read from the release
+ * download path when its checksums.txt lists this platform's binary. None otherwise.
+ */
+const fetchOfficialReleaseFromDownloadPath = (
+  { githubConfig, httpClient }: UpgradeBinaryContext,
+  tag: string,
+  platformArch: PlatformArch
+): Effect.Effect<Option.Option<GitHubRelease>> =>
+  isOfficialReleaseSource(githubConfig)
+    ? fetchReleaseFromDownloadPath({ httpClient, tag }).pipe(
+        Effect.map(Option.filter(release => hasPlatformBinaryAsset(release, platformArch)))
+      )
+    : Effect.succeedNone;
+
+/**
+ * Fetch the release a tag names: from the official release download path, outside the REST
+ * API's rate limit, when it has this platform's binary, otherwise from the release API.
  */
 const fetchGitHubRelease = (
-  { githubConfig, httpClient }: UpgradeBinaryContext,
-  tag: string
+  ctx: UpgradeBinaryContext,
+  tag: string,
+  platformArch: PlatformArch
 ): Effect.Effect<GitHubRelease, UpgradeBinaryError, never> =>
   Effect.gen(function* () {
-    const encodedTag = encodeURIComponent(tag);
-    const url = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodedTag}`;
-    const fetchErrorMessage = `Failed to fetch tags/${tag} release from GitHub`;
-    yield* Effect.logDebug(`GET ${url}`);
+    const { githubConfig, httpClient } = ctx;
+    const direct = yield* fetchOfficialReleaseFromDownloadPath(ctx, tag, platformArch);
 
-    const response = yield* httpClient.get(url).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: fetchErrorMessage,
-          })
-      )
-    );
-
-    if (response.status < 200 || response.status >= 300) {
-      const pretty = yield* response.json.pipe(
-        Effect.map(json =>
-          Predicate.isObject(json) ? renderPrettyError(EffectRecord.toEntries(json)) : ''
+    return yield* Option.match(direct, {
+      onSome: Effect.succeed,
+      onNone: () =>
+        fetchCliReleaseByTag({ githubConfig, httpClient, tag }).pipe(
+          Effect.mapError(
+            error =>
+              new UpgradeBinaryError({
+                cause: error,
+                message: Match.value(error.reason).pipe(
+                  Match.when('rate-limit', () => error.message),
+                  Match.when('decode', () => 'Failed to parse GitHub release JSON response'),
+                  Match.orElse(() => `Failed to fetch tags/${tag} release from GitHub`)
+                ),
+              })
+          )
         ),
-        Effect.catch(() => Effect.succeed(''))
-      );
-
-      const cause = pretty ? `HTTP ${response.status}\n${pretty}` : `HTTP ${response.status}`;
-      return yield* Effect.fail(
-        new UpgradeBinaryError({
-          cause,
-          message: fetchErrorMessage,
-        })
-      );
-    }
-
-    return yield* HttpClientResponse.schemaBodyJson(GitHubRelease)(response).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to parse GitHub release JSON response',
-          })
-      )
-    );
+    });
   });
 
 const fetchLatestRelease = (
@@ -118,7 +137,7 @@ const fetchLatestRelease = (
     prerelease?: boolean;
     tag?: string;
   } = {}
-): Effect.Effect<GitHubRelease, UpgradeBinaryError, never> =>
+): Effect.Effect<GitHubRelease, UpgradeBinaryError, NodeOs> =>
   Effect.gen(function* () {
     const { githubConfig, httpClient } = ctx;
     const prerelease = options.prerelease ?? false;
@@ -129,7 +148,16 @@ const fetchLatestRelease = (
           yield* Effect.logDebug(
             `No tag specified, resolving latest package-scoped CLI ${prerelease ? 'beta' : 'stable'} release`
           );
-          const latest = yield* fetchLatestCliRelease({
+          // The metadata branch tracks stable releases of the official source only.
+          const metadataTag =
+            !prerelease && isOfficialReleaseSource(githubConfig)
+              ? yield* fetchLatestStableTagFromMetadata(httpClient)
+              : Option.none<string>();
+          const fromMetadata = yield* Option.match(metadataTag, {
+            onNone: () => Effect.succeedNone,
+            onSome: tag => fetchOfficialReleaseFromDownloadPath(ctx, tag, platformArch),
+          });
+          const fetchLatestFromApi = fetchLatestCliRelease({
             assetDescription: getBinaryAssetName(platformArch),
             channel: prerelease ? 'beta' : 'stable',
             githubConfig,
@@ -143,6 +171,7 @@ const fetchLatestRelease = (
                   message: Match.value(error.reason).pipe(
                     Match.when('request', () => 'Failed to fetch releases from GitHub'),
                     Match.when('http-status', () => 'Failed to fetch releases from GitHub'),
+                    Match.when('rate-limit', () => error.message),
                     Match.when('decode', () => 'Failed to parse GitHub releases JSON response'),
                     Match.when(
                       'not-found',
@@ -159,18 +188,29 @@ const fetchLatestRelease = (
                 })
             )
           );
+          const latest = yield* Option.match(fromMetadata, {
+            onSome: Effect.succeed,
+            onNone: () => fetchLatestFromApi,
+          });
 
           yield* Effect.logDebug(`Resolved latest CLI release tag: ${latest.tag_name}`);
+
+          // Only an unpinned stable lookup answers what the update-check cache stores.
+          if (!prerelease) {
+            yield* provideFsAndPath(ctx, recordLatestStableRelease(latest.tag_name));
+          }
+
           return latest;
         }),
         onSome: Effect.fn(function* (tag) {
           yield* Effect.logDebug(`Using tag: ${tag}`);
-          const release = yield* fetchGitHubRelease(ctx, tag);
+          const release = yield* fetchGitHubRelease(ctx, tag, platformArch);
 
           return release;
         }),
       })
     );
+
     return release;
   });
 
@@ -196,7 +236,9 @@ const isUpdateAvailable = (
   Effect.gen(function* () {
     // Current version is older than latest
     const isVersionOutdated = (comparison: number) => comparison < 0;
+
     const comparison = yield* semverComparator(currentReleaseIdentifier, release.tag_name);
+
     return isVersionOutdated(comparison);
   });
 
@@ -224,6 +266,7 @@ export const formatDownloadProgress = ({ receivedBytes, totalBytes }: DownloadPr
   }
 
   const percent = Math.min(100, Math.floor((receivedBytes / totalBytes) * 100));
+
   return `Downloading... ${percent}% (${formatMegabytes(receivedBytes)} / ${formatMegabytes(totalBytes)})`;
 };
 
@@ -237,6 +280,7 @@ const resolveDownloadTotalBytes = (
 
   const header = response.headers['content-length'];
   const parsed = header === undefined ? Number.NaN : Number.parseInt(header, 10);
+
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
 
@@ -245,25 +289,10 @@ const resolveDownloadTotalBytes = (
  */
 const downloadBinary = (
   { httpClient }: UpgradeBinaryContext,
-  release: GitHubRelease,
-  platformArch: PlatformArch,
-  onProgress: DownloadProgressReporter = () => Effect.void
-): Effect.Effect<{ name: string; data: Uint8Array }, UpgradeBinaryError, never> =>
+  asset: GitHubReleaseAsset,
+  onProgress: DownloadProgressReporter
+): Effect.Effect<Uint8Array, UpgradeBinaryError> =>
   Effect.gen(function* () {
-    yield* Effect.logDebug(`Looking up binary for ${platformArch.platform}-${platformArch.arch}`);
-
-    const binaryName = getBinaryAssetName(platformArch);
-
-    const asset = release.assets.find(asset => asset.name === binaryName);
-    if (!asset) {
-      return yield* Effect.fail(
-        new UpgradeBinaryError({
-          cause: `Binary not found: ${binaryName}`,
-          message: `No binary available for ${platformArch.platform}-${platformArch.arch}`,
-        })
-      );
-    }
-
     yield* Effect.logDebug(`Downloading ${asset.name}...`);
 
     const response = yield* Effect.gen(function* () {
@@ -276,6 +305,7 @@ const downloadBinary = (
             })
         )
       );
+
       if (resp.status < 200 || resp.status >= 300) {
         return yield* Effect.fail(
           new UpgradeBinaryError({
@@ -284,15 +314,15 @@ const downloadBinary = (
           })
         );
       }
+
       return resp;
     });
-
     // Streamed rather than buffered so the transfer can be reported as it runs:
     // these archives are hundreds of megabytes, and a silent multi-minute wait
     // is indistinguishable from a hung command.
     const totalBytes = resolveDownloadTotalBytes(asset, response);
-
     const parts: Array<Uint8Array> = [];
+
     let receivedBytes = 0;
     let lastReportedAt = 0;
 
@@ -302,9 +332,11 @@ const downloadBinary = (
         receivedBytes += chunk.length;
 
         const now = Date.now();
+
         if (now - lastReportedAt < DOWNLOAD_PROGRESS_INTERVAL_MILLIS) {
           return Effect.void;
         }
+
         lastReportedAt = now;
         return onProgress({ receivedBytes, totalBytes });
       }),
@@ -320,16 +352,15 @@ const downloadBinary = (
     yield* onProgress({ receivedBytes, totalBytes: totalBytes ?? receivedBytes });
 
     const data = new Uint8Array(receivedBytes);
+
     let offset = 0;
+
     for (const part of parts) {
       data.set(part, offset);
       offset += part.length;
     }
 
-    return {
-      name: binaryName,
-      data,
-    };
+    return data;
   });
 
 /**
@@ -342,6 +373,7 @@ const fetchChecksums = (
 ): Effect.Effect<Option.Option<Map<string, string>>, never, never> =>
   Effect.gen(function* () {
     const checksumsAsset = release.assets.find(a => a.name === 'checksums.txt');
+
     if (!checksumsAsset) {
       yield* Effect.logDebug('No checksums.txt found in release assets');
       return Option.none();
@@ -356,12 +388,7 @@ const fetchChecksums = (
       return Option.none();
     }
 
-    const text = yield* response.text.pipe(Effect.catch(() => Effect.succeed('')));
-    if (!text) {
-      return Option.none();
-    }
-
-    return Option.some(parseChecksumsText(text));
+    return yield* response.text.pipe(Effect.option, Effect.map(Option.map(parseChecksumsText)));
   });
 
 /**
@@ -393,54 +420,59 @@ const verifyChecksum = (
     yield* Effect.logDebug(`Checksum verified for ${fileName}`);
   });
 
-/**
- * Extract binary from zip archive using FileSystem
- */
+/** Extract and validate a release archive inside a private temporary directory. */
 const extractBinary = (
-  { fs, path }: UpgradeBinaryContext,
+  { fs, path, platform }: UpgradeBinaryContext,
   { name, data }: { name: string; data: Uint8Array },
   tempDir: string
 ): Effect.Effect<{ binaryPath: string; packageDir: string }, UpgradeBinaryError, never> =>
   Effect.gen(function* () {
-    const zipPath = path.join(tempDir, name);
+    const archivePath = path.join(tempDir, name);
+    const isTarXz = name.endsWith('.tar.xz');
     const extractDir = path.join(tempDir, 'extract');
-    const packageDir = path.join(extractDir, path.parse(name).name);
-    const binaryPath = path.join(packageDir, CLI_BINARY_NAME);
-
-    yield* Effect.logDebug(`Download zip to ${extractDir}`);
-
-    // Write zip file
-    yield* fs.writeFile(zipPath, data).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to write zip file',
-          })
-      )
+    const packageDir = path.join(extractDir, name.replace(/(?:\.zip|\.tar\.xz)$/u, ''));
+    const binaryPath = path.join(
+      packageDir,
+      platform === 'win32' ? `${CLI_BINARY_NAME}.exe` : CLI_BINARY_NAME
     );
 
-    // Create extract directory
-    yield* fs.makeDirectory(extractDir, { recursive: true }).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to create extract directory',
-          })
-      )
-    );
+    yield* Effect.logDebug(`Extracting ${name} into ${extractDir}`);
 
-    yield* Effect.tryPromise({
-      try: async () => {
-        await extractZipSafely(zipPath, extractDir);
-      },
-      catch: error =>
-        new UpgradeBinaryError({
-          cause: error,
-          message: 'Failed to extract zip archive',
-        }),
-    });
+    const archiveError = (message: string) => (cause: unknown) =>
+      new UpgradeBinaryError({ cause, message });
+
+    yield* fs
+      .makeDirectory(extractDir, { recursive: true })
+      .pipe(Effect.mapError(archiveError('Failed to create extract directory')));
+
+    if (isTarXz) {
+      const { readTarXzFiles } = yield* Effect.promise(() => import('./read-tar-xz-files'));
+      const files = yield* Effect.tryPromise({
+        try: () => readTarXzFiles(data, path.basename(packageDir)),
+        catch: archiveError('Failed to read tar.xz archive'),
+      });
+
+      yield* Effect.forEach(
+        files,
+        ([name, file]) =>
+          Effect.gen(function* () {
+            const output = path.join(extractDir, name);
+            const bytes = yield* Effect.tryPromise(() => file.arrayBuffer());
+
+            yield* fs.makeDirectory(path.dirname(output), { recursive: true });
+            yield* fs.writeFile(output, new Uint8Array(bytes));
+          }),
+        { discard: true }
+      ).pipe(Effect.mapError(archiveError('Failed to extract tar.xz archive')));
+    } else {
+      yield* fs
+        .writeFile(archivePath, data)
+        .pipe(Effect.mapError(archiveError('Failed to write zip file')));
+      yield* Effect.tryPromise({
+        try: () => extractZipSafely(archivePath, extractDir),
+        catch: archiveError('Failed to extract zip archive'),
+      });
+    }
 
     // Check if binary exists
     const exists = yield* fs.exists(binaryPath).pipe(Effect.catch(() => Effect.succeed(false)));
@@ -477,7 +509,6 @@ const extractBinary = (
 const getCurrentExecutablePath = Effect.fn(function* () {
   // E.g., ~/.composio/composio
   const currentPath = process.execPath;
-
   const runtimesPaths: Array<string | null> = [Bun.which('bun'), Bun.which('node')];
 
   if (runtimesPaths.includes(currentPath)) {
@@ -502,31 +533,115 @@ const mapAtomicReplaceError = (message: string) => (error: AtomicReplaceError) =
     message: `${message}: ${error.message}`,
   });
 
-const replaceBinary = (
+const ensureUpgradeAllowedFrom = (
+  { minimumUpgradeFrom }: ReleaseManifest,
+  currentVersion: Option.Option<string>,
+  platform: NodeJS.Platform
+): Effect.Effect<void, UpgradeBelowMinimumError | UpgradeBinaryError> =>
+  Effect.gen(function* () {
+    if (Option.isNone(currentVersion)) {
+      return yield* Effect.logDebug(
+        `Running version unknown; not checking the archive's minimum of ${minimumUpgradeFrom}`
+      );
+    }
+
+    const current = currentVersion.value;
+    const comparison = yield* semverComparator(current, minimumUpgradeFrom).pipe(
+      Effect.mapError(
+        cause =>
+          new UpgradeBinaryError({
+            cause,
+            message: `Cannot compare the running version ${current} with the release's minimum ${minimumUpgradeFrom}`,
+          })
+      )
+    );
+
+    if (comparison < 0) {
+      return yield* new UpgradeBelowMinimumError({
+        currentVersion: current,
+        minimumUpgradeFrom,
+        message: [
+          `This release can only be installed over Composio CLI ${minimumUpgradeFrom} or newer, and this CLI is ${current}.`,
+          'Reinstall the CLI to get it:',
+          `  ${reinstallCommand(platform)}`,
+        ].join('\n'),
+      });
+    }
+  });
+
+const syncInstalledReleaseManifest = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
+  archiveCompanions: ArchiveCompanions,
+  sourceDirectory: string,
+  targetDirectory: string
+) => {
+  const installedManifestPath = ctx.path.join(targetDirectory, RELEASE_MANIFEST_FILENAME);
+
+  if (ArchiveCompanions.$is('CompiledNames')(archiveCompanions)) {
+    return ctx.fs.remove(installedManifestPath, { force: true }).pipe(
+      Effect.mapError(
+        cause =>
+          new UpgradeBinaryError({
+            cause,
+            message: `Failed to remove the previous release manifest: ${installedManifestPath}`,
+          })
+      )
+    );
+  }
+
+  return provideFsAndPath(
+    ctx,
+    atomicReplaceFile({
+      sourcePath: ctx.path.join(sourceDirectory, RELEASE_MANIFEST_FILENAME),
+      targetPath: installedManifestPath,
+    })
+  ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release manifest')));
+};
+
+const replaceBinary = (
+  ctx: Pick<UpgradeBinaryContext, 'fs' | 'path' | 'platform'>,
   sourcePath: string,
   targetPath: string,
   options: {
     releaseTag?: string;
-  } = {}
-): Effect.Effect<void, UpgradeBinaryError, Scope.Scope> =>
+    currentVersion: Option.Option<string>;
+  }
+): Effect.Effect<void, UpgradeBinaryError | UpgradeBelowMinimumError, Scope.Scope> =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
+
     yield* Effect.logDebug(`Replacing binary: ${sourcePath} -> ${targetPath}`);
 
     const sourceDirectory = path.dirname(sourcePath);
     const targetDirectory = path.dirname(targetPath);
-    const companionRelativePaths = yield* provideFsAndPath(
+    const archiveCompanions = yield* provideFsAndPath(
       ctx,
-      collectExpectedRunCompanionAssetRelativePaths(sourceDirectory)
+      resolveArchiveCompanions(sourceDirectory)
+    ).pipe(
+      Effect.mapError(
+        error =>
+          new UpgradeBinaryError({
+            cause: error.cause,
+            message: `Downloaded binary package is invalid: ${error.message}. Reinstall the CLI: ${reinstallCommand(ctx.platform)}`,
+          })
+      )
     );
+
+    if (ArchiveCompanions.$is('Manifest')(archiveCompanions)) {
+      yield* ensureUpgradeAllowedFrom(
+        archiveCompanions.manifest,
+        options.currentVersion,
+        ctx.platform
+      );
+    }
+
     const companionReplacements: Array<{
       readonly relativePath: string;
       readonly sourcePath: string;
       readonly targetPath: string;
     }> = [];
 
-    for (const relativePath of companionRelativePaths) {
+    for (const relativePath of archiveCompanions.relativePaths) {
       const sourceCompanion = path.join(sourceDirectory, relativePath);
       const sourceExists = yield* fs
         .exists(sourceCompanion)
@@ -548,8 +663,25 @@ const replaceBinary = (
       });
     }
 
+    if (ctx.platform === 'win32') {
+      // Windows keeps the previous executable locked until its process has fully exited,
+      // which can be a moment after an upgrade that just ran returns.
+      yield* fs.remove(`${targetPath}.old`, { force: true }).pipe(
+        Effect.retry({ times: 10, schedule: Schedule.spaced('200 millis') }),
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message:
+                'Could not remove the previous executable backup. Close other Composio processes and retry.',
+            })
+        )
+      );
+    }
+
     const releaseTag = options.releaseTag;
     const stagedReleaseTagPath = path.join(sourceDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
     if (releaseTag) {
       yield* provideFsAndPath(ctx, writeInstalledReleaseTag(sourceDirectory, releaseTag)).pipe(
         Effect.mapError(
@@ -568,6 +700,7 @@ const replaceBinary = (
         sourcePath: sourceCompanion,
         targetPath: targetCompanion,
       } = replacement;
+
       yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
         Effect.mapError(
           cause =>
@@ -588,6 +721,8 @@ const replaceBinary = (
       );
     }
 
+    yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
+
     if (releaseTag) {
       yield* provideFsAndPath(
         ctx,
@@ -598,11 +733,18 @@ const replaceBinary = (
       ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata')));
     }
 
-    yield* provideFsAndPath(ctx, atomicReplaceFile({ sourcePath, targetPath, mode: 0o755 })).pipe(
-      Effect.mapError(mapAtomicReplaceError('Failed to replace binary'))
-    );
+    yield* provideFsAndPath(
+      ctx,
+      atomicReplaceFile({
+        sourcePath,
+        targetPath,
+        mode: 0o755,
+        backupPath: ctx.platform === 'win32' ? `${targetPath}.old` : undefined,
+      })
+    ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
+
     yield* fs
       .remove(legacyLocalToolsPath, { recursive: true, force: true })
       .pipe(
@@ -629,6 +771,11 @@ const upgrade = (
     const prerelease = options.prerelease ?? false;
     const explicitTag = options.tag;
     const currentReleaseIdentifier = yield* resolveCurrentReleaseIdentifier(ctx, currentPath);
+    const currentVersion = yield* provideFsAndPath(
+      ctx,
+      resolveRecordedRunningCliVersion(currentPath, APP_VERSION)
+    );
+
     yield* Effect.logDebug(`Current executable path: ${currentPath}`);
     yield* Effect.logDebug(`Current release identifier: ${currentReleaseIdentifier}`);
 
@@ -639,6 +786,7 @@ const upgrade = (
       yield* ui.log.info(`New local version available (current: ${currentReleaseIdentifier})`);
       yield* replaceBinary(ctx, upgradeTarget, currentPath, {
         releaseTag: explicitTag,
+        currentVersion,
       });
       yield* ui.outro('Upgrade completed');
       return undefined;
@@ -651,8 +799,10 @@ const upgrade = (
           prerelease,
           tag: explicitTag,
         });
+
         if (!explicitTag) {
           const updateAvailable = yield* isUpdateAvailable(release, currentReleaseIdentifier);
+
           if (!updateAvailable) {
             yield* spinner.stop('You are already running the latest version!');
             return false;
@@ -667,21 +817,37 @@ const upgrade = (
             : `New version available: ${release.tag_name} (current: ${currentReleaseIdentifier}). Downloading...`
         );
 
-        const { name, data } = yield* downloadBinary(ctx, release, platformArch, progress =>
+        const checksums = yield* fetchChecksums(ctx, release);
+        const manifest = Option.getOrUndefined(checksums);
+        const zipName = getBinaryAssetName(platformArch);
+        const tarName = zipName.replace(/\.zip$/u, '.tar.xz');
+        const tarAsset =
+          ctx.platform !== 'win32' && readSha256(manifest?.get(tarName))
+            ? release.assets.find(asset => asset.name === tarName)
+            : undefined;
+        const asset = tarAsset ?? release.assets.find(asset => asset.name === zipName);
+
+        if (!asset) {
+          return yield* new UpgradeBinaryError({
+            cause: `Binary not found: ${zipName}`,
+            message: `No binary available for ${platformArch.platform}-${platformArch.arch}`,
+          });
+        }
+
+        const expectedHash = publishedSha256(asset, manifest);
+
+        if (!expectedHash) {
+          return yield* new UpgradeBinaryError({
+            message: `No valid SHA-256 checksum for ${asset.name} in ${release.tag_name}. Retry the upgrade or choose another release.`,
+          });
+        }
+
+        const data = yield* downloadBinary(ctx, asset, progress =>
           spinner.message(formatDownloadProgress(progress))
         );
 
         yield* spinner.message('Verifying checksum...');
-
-        const checksums = yield* fetchChecksums(ctx, release);
-        if (Option.isSome(checksums)) {
-          const expectedHash = checksums.value.get(name);
-          if (expectedHash) {
-            yield* verifyChecksum(data, expectedHash, name);
-          } else {
-            yield* Effect.logDebug(`No checksum entry found for ${name} — skipping verification`);
-          }
-        }
+        yield* verifyChecksum(data, expectedHash, asset.name);
 
         yield* spinner.message('Extracting...');
 
@@ -697,10 +863,11 @@ const upgrade = (
                 })
             )
           );
+        const extractedBinary = yield* extractBinary(ctx, { name: asset.name, data }, tmpDir);
 
-        const extractedBinary = yield* extractBinary(ctx, { name, data }, tmpDir);
         yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
           releaseTag: release.tag_name,
+          currentVersion,
         });
 
         yield* spinner.stop('Upgrade completed!');
@@ -718,10 +885,11 @@ const upgrade = (
 // Service to manage CLI binary upgrades
 const makeUpgradeBinary = Effect.gen(function* () {
   const ctx: UpgradeBinaryContext = {
-    httpClient: yield* HttpClient.HttpClient,
+    httpClient: verifyCertificates(yield* HttpClient.HttpClient),
     fs: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
     githubConfig: yield* GITHUB_CONFIG,
+    platform: (yield* NodeOs).platform,
   };
 
   return {
@@ -735,6 +903,6 @@ export class UpgradeBinary extends Context.Service<UpgradeBinary, UpgradeBinaryS
   'services/UpgradeBinary'
 ) {
   static readonly Default = Layer.effect(UpgradeBinary, makeUpgradeBinary).pipe(
-    Layer.provide(Path.layer)
+    Layer.provide(BunPath.layer)
   );
 }

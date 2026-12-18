@@ -30,6 +30,7 @@ const rawToolkit = {
       mode: 'API_KEY',
       auth_hint_url: 'https://shopify.dev/api-keys',
       required_scopes: ['offline_access'],
+      is_connection_revoke_supported: false,
       fields: {
         auth_config_creation: {
           required: [
@@ -170,10 +171,111 @@ describe('transformToolkitRetrieveResponse', () => {
     expect(details?.requiredScopes).toEqual(['offline_access']);
   });
 
+  it.each([{ allScopes: null }, { allScopes: [] }, { allScopes: ['read', 'write'] }])(
+    'preserves the scope catalog $allScopes',
+    ({ allScopes }) => {
+      const toolkit = {
+        ...rawToolkit,
+        auth_config_details: rawToolkit.auth_config_details?.map(detail => ({
+          ...detail,
+          all_scopes: allScopes,
+        })),
+      };
+
+      expect(transformToolkitRetrieveResponse(toolkit).authConfigDetails?.[0].allScopes).toEqual(
+        allScopes
+      );
+    }
+  );
+
+  it('maps connection revocation support and preserves an omitted value', () => {
+    expect(
+      transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBe(false);
+    expect(
+      transformToolkitRetrieveResponse(rawToolkitWithoutOptionalKeys).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBeUndefined();
+  });
+
+  it('omits a malformed connection-revocation flag from the API', () => {
+    const malformedToolkit = {
+      ...rawToolkit,
+      auth_config_details: rawToolkit.auth_config_details?.map(detail => ({
+        ...detail,
+        is_connection_revoke_supported: 'true',
+      })),
+    } as unknown as RawRetrieveResponse;
+
+    expect(
+      transformToolkitRetrieveResponse(malformedToolkit).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBeUndefined();
+  });
+
   it('maps auth_hint_url to authHintUrl', () => {
     const details = transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0];
 
     expect(details?.authHintUrl).toBe('https://shopify.dev/api-keys');
+  });
+
+  it('maps every Composio-managed app with its id, default flag and scopes', () => {
+    const withManagedApps = {
+      ...rawToolkit,
+      composio_managed_auth: [
+        {
+          managed_app_id: 'ma_default0001',
+          is_default: true,
+          mode: 'OAUTH2',
+          scopes: { available: ['channels:read'] },
+          user_scopes: { available: ['search:read'] },
+        },
+        {
+          managed_app_id: 'ma_second00001',
+          is_default: false,
+          mode: 'OAUTH2',
+          scopes: { available: ['channels:read'] },
+        },
+      ],
+    } as RawRetrieveResponse;
+    const apps = transformToolkitRetrieveResponse(withManagedApps).composioManagedAuth;
+
+    expect(apps).toEqual([
+      {
+        managedAppId: 'ma_default0001',
+        isDefault: true,
+        mode: 'OAUTH2',
+        scopes: { available: ['channels:read'] },
+        userScopes: { available: ['search:read'] },
+      },
+      {
+        managedAppId: 'ma_second00001',
+        isDefault: false,
+        mode: 'OAUTH2',
+        scopes: { available: ['channels:read'] },
+      },
+    ]);
+    expect(apps?.[1]).not.toHaveProperty('userScopes');
+  });
+
+  it('maps meta.app_url to meta.appUrl', () => {
+    const withAppUrl = {
+      ...rawToolkit,
+      meta: { ...rawToolkit.meta, app_url: 'https://shopify.com' },
+    } as RawRetrieveResponse;
+
+    expect(transformToolkitRetrieveResponse(withAppUrl).meta.appUrl).toBe('https://shopify.com');
+  });
+
+  it('omits meta.appUrl when the API sends app_url as null or leaves it out', () => {
+    const withNullAppUrl = {
+      ...rawToolkit,
+      meta: { ...rawToolkit.meta, app_url: null },
+    } as RawRetrieveResponse;
+
+    expect(transformToolkitRetrieveResponse(withNullAppUrl).meta).not.toHaveProperty('appUrl');
+    expect(transformToolkitRetrieveResponse(rawToolkit).meta).not.toHaveProperty('appUrl');
   });
 
   /**
@@ -190,8 +292,10 @@ describe('transformToolkitRetrieveResponse', () => {
     expect(field).not.toHaveProperty('userVisible');
     const details = transformToolkitRetrieveResponse(rawToolkitWithoutOptionalKeys)
       .authConfigDetails?.[0];
+
     expect(details).not.toHaveProperty('authHintUrl');
     expect(details).not.toHaveProperty('requiredScopes');
+    expect(details).not.toHaveProperty('allScopes');
   });
 
   /**
@@ -224,7 +328,6 @@ describe('transformToolkitRetrieveResponse', () => {
         mode: 'API_KEY',
         fields: { connected_account_initiation: populatedInitiation },
       };
-
       const fields = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields;
 
@@ -245,7 +348,6 @@ describe('transformToolkitRetrieveResponse', () => {
         mode: 'API_KEY',
         fields: { auth_config_creation: populatedInitiation },
       };
-
       const fields = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields;
 
@@ -262,7 +364,6 @@ describe('transformToolkitRetrieveResponse', () => {
           connected_account_initiation: { optional: populatedInitiation.required },
         },
       };
-
       const group = transformToolkitRetrieveResponse(withDetail(detail)).authConfigDetails?.[0]
         .fields.connectedAccountInitiation;
 

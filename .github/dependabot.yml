@@ -27,7 +27,7 @@ updates:
       # MCP 2.x requires Mastra core >=1.75, beyond the Workers-compatible pin.
       - dependency-name: "@mastra/mcp"
         update-types: ["version-update:semver-major"]
-      # The Mastra example remains on AI SDK 6 and its OpenAI provider 3.x.
+      # Review AI SDK and OpenAI provider majors against the Mastra Workers example.
       - dependency-name: "@ai-sdk/openai"
         update-types: ["version-update:semver-major"]
       - dependency-name: "ai"

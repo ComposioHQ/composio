@@ -44,7 +44,7 @@ request.
 
 ## Isolation Tool
 
-**Docker** with Node.js versions: 22.22.3, 24.17.0, 25.9.0.
+**Docker** with Node.js versions: 22.23.5, 24.22.3, 26.13.1.
 
 ## Running
 

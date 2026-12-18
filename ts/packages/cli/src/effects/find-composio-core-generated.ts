@@ -1,4 +1,5 @@
 import { Data, Effect, FileSystem, Match, Path } from 'effect';
+import { ExpectedFailure } from 'src/effects/expected-failure';
 import { ChildProcess } from 'effect/process';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
@@ -10,7 +11,11 @@ export class ComposioCorePkgNotFound extends Data.TaggedError('error/ComposioCor
   readonly message: string;
   readonly cause: string;
   readonly fix?: string;
-}> {}
+}> {
+  get [ExpectedFailure]() {
+    return true;
+  }
+}
 
 const DEFAULT_PACKAGE_MANAGER: PackageManager = 'npm';
 
@@ -34,7 +39,6 @@ export function pyFindComposioCoreGenerated(cwd: string) {
         yield* Effect.logDebug({ pkgManager });
 
         const installCmd = `uv pip install`;
-
         const fix = `Install \`composio-core\` with \`${installCmd} composio-core\`, or specify an output directory using \`--output-dir\``;
 
         return yield* Effect.fail(
@@ -54,7 +58,6 @@ export function pyFindComposioCoreGenerated(cwd: string) {
       '-c',
       'import composio; print(composio.__file__)',
     ];
-
     const spawner = yield* ChildProcessSpawner;
     const stdout = yield* spawner
       .string(ChildProcess.make(cmd, args, { extendEnv: true }))
@@ -69,6 +72,7 @@ export function pyFindComposioCoreGenerated(cwd: string) {
     yield* Effect.logDebug({ stdout, cmd: [cmd, ...args].join(' ') });
 
     const composioCorePath = `${path.dirname(stdout)}/generated`;
+
     yield* Effect.logDebug({ composioCorePath });
 
     return composioCorePath;
@@ -96,7 +100,6 @@ export function jsFindComposioCoreGenerated(cwd: string) {
             Match.when('npm', () => 'npm install -S'),
             Match.exhaustive
           );
-
           const fix = `Install @composio/core with \`${installCmd} @composio/core\`, or specify an output directory using \`--output-dir\``;
 
           return yield* Effect.fail(
@@ -117,6 +120,7 @@ export function jsFindComposioCoreGenerated(cwd: string) {
       Effect.tapError(e => Effect.logError(e)),
       Effect.catch(() => Effect.succeed(DEFAULT_PACKAGE_MANAGER))
     );
+
     yield* Effect.logDebug({ pkgManager });
 
     /**
@@ -161,6 +165,7 @@ export function jsFindComposioCoreGenerated(cwd: string) {
         }
 
         const parentDir = path.dirname(searchDir);
+
         if (parentDir === searchDir) {
           return null;
         }

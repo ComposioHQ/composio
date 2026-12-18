@@ -5,11 +5,13 @@ from __future__ import annotations
 import typing as t
 
 import typing_extensions as te
-from pydantic import BaseModel, StrictStr
+from pydantic import BaseModel, Field, StrictStr
 from pydantic import ValidationError as PydanticValidationError
 
 from composio.client.types import Tool
 from composio.utils.json_schema import dereference_json_schema
+from composio.utils.schema_policy import prepare_json_schema_object_policy
+from composio.utils.schema_positions import json_schema_draft, keyword_is_active
 
 from .classify import classify_property, parse_property
 from .keys import (
@@ -38,6 +40,11 @@ class _RootComposition(BaseModel):
     allOf: t.Any = None
     anyOf: t.Any = None
     oneOf: t.Any = None
+    not_: t.Any = Field(default=None, alias="not")
+    if_: t.Any = Field(default=None, alias="if")
+    dependencies: t.Any = None
+    dependentRequired: t.Any = None
+    dependentSchemas: t.Any = None
 
 
 class _InputParameters(BaseModel):
@@ -51,8 +58,19 @@ def _parse_input_parameters(schema: t.Any, tool_slug: str) -> _InputParameters:
     except PydanticValidationError:
         return _InputParameters()
     # Root composition can add required arguments the flat-object compiler cannot see.
-    for keyword in ("allOf", "anyOf", "oneOf"):
-        if keyword in composition.model_fields_set:
+    for keyword, field in (
+        ("allOf", "allOf"),
+        ("anyOf", "anyOf"),
+        ("oneOf", "oneOf"),
+        ("not", "not_"),
+        ("if", "if_"),
+        ("dependencies", "dependencies"),
+        ("dependentRequired", "dependentRequired"),
+        ("dependentSchemas", "dependentSchemas"),
+    ):
+        if field in composition.model_fields_set and keyword_is_active(
+            keyword, json_schema_draft(schema)
+        ):
             raise TypesafeInvalidOptionsError(
                 f'Tool "{tool_slug}" uses unsupported root schema keyword "{keyword}". '
                 "Use a flat object schema with top-level properties and required."
@@ -216,8 +234,12 @@ def routing_description_of(tool: Tool) -> str:
 def compile_tool(tool: Tool) -> TypesafeToolQuestions:
     """Compiles one tool. Unsupported properties are open-ended; root composition raises."""
     dereferenced = dereference_json_schema(
-        getattr(tool, "input_parameters", None) or {"type": "object", "properties": {}},
-        on_unresolved="sentinel",
+        prepare_json_schema_object_policy(
+            getattr(tool, "input_parameters", None)
+            or {"type": "object", "properties": {}}
+        ),
+        on_unresolved="throw",
+        on_cycle="throw",
     )
     parsed = _parse_input_parameters(dereferenced, tool.slug)
     names = sorted(parsed.properties, key=by_code_unit)
