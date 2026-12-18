@@ -250,3 +250,42 @@ ${reply === null ? "trap '' TERM; exec sleep 25" : `cat "${bin}/reply.jsonl"`}
       expect(readFileSync(config, 'utf8')).toBe(userConfig);
     })
 );
+
+test.skipIf(process.platform === 'win32').each(['default', 'explicit'] as const)(
+  'matches trusted hooks in a linked %s Codex home',
+  mode =>
+    temporaryDirectoryTask(home => {
+      const target = join(home, 'target');
+      const link = join(home, '.codex');
+      const bin = join(home, 'bin');
+
+      writeFile(join(target, 'config.toml'), '');
+      symlinkSync(target, link, 'dir');
+
+      // Codex preserves ~/.codex but canonicalizes an explicit CODEX_HOME, even at the same path.
+      const source = mode === 'default' ? link : realpathSync(target);
+      const reply = hooksListReply([
+        composioHook('sessionStart', 'session-start', 'trusted'),
+        composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
+      ])(source);
+      writeFile(
+        join(bin, 'codex'),
+        `#!/bin/sh
+read -r initialize; read -r initialized; read -r list
+cat <<'JSON'
+${reply}
+JSON
+`
+      );
+      chmodSync(join(bin, 'codex'), 0o755);
+
+      const result = runHook(home, ['setup', 'hooks', '--target', 'codex', '--yes'], '', {
+        CODEX_HOME: mode === 'default' ? undefined : link,
+        PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
+      });
+
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject([{ codex_trust: 'trusted' }]);
+      expect(result.stderr).not.toContain('Warning:');
+    })
+);

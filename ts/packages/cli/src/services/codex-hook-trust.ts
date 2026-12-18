@@ -2,7 +2,7 @@ import { Duration, Effect, FileSystem, Option, Schema, Stream } from 'effect';
 import * as Path from 'effect/Path';
 import { APP_VERSION } from 'src/constants';
 import { HOOK_HOST_PROFILES } from './agent-host';
-import { hostConfigDirectory } from './agent-host-env';
+import { hostConfigDirectory, rawHostEnvironment } from './agent-host-env';
 import { composioHookCommands, type AgentHookEvent } from './agent-hook-registration';
 import { hostCommand } from './setup';
 
@@ -123,9 +123,13 @@ const composioHookTrust = (
 export const detectCodexHookTrust = Effect.gen(function* () {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
-  // Codex reports sourcePath relative to the canonical home even when CODEX_HOME is a link.
+  const { codexHome } = yield* rawHostEnvironment;
   const home = yield* hostConfigDirectory('codex');
-  const configDir = yield* fs.realPath(home).pipe(Effect.orElseSucceed(() => home));
+  // Codex preserves the default ~/.codex path and resolves links only for an explicit CODEX_HOME.
+  const configDir =
+    codexHome === undefined
+      ? home
+      : yield* fs.realPath(home).pipe(Effect.orElseSucceed(() => home));
   const hookFile = path.join(configDir, HOOK_HOST_PROFILES.codex.hookFile);
   const reply = yield* listCodexHooks(configDir).pipe(
     Effect.timeoutOption(TRUST_CHECK_TIMEOUT),
