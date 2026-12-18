@@ -114,14 +114,17 @@ const binaryCheck = (host: HookHost, executables: ReadonlyArray<string>) =>
     const id = `hooks.${host}.binary`;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const { execPath } = yield* NodeProcess;
+    const { execPath, platform } = yield* NodeProcess;
     const running = hookExecutable(path, execPath);
-    // A bare `composio` resolves on the host's PATH, which this process cannot see.
+    // A bare `composio` resolves on the host's PATH, which this process cannot see. Windows file
+    // modes carry no execute bits.
     const broken = yield* Effect.filter(executables, executable =>
       executable === 'composio'
         ? Effect.succeed(false)
         : fs.stat(executable).pipe(
-            Effect.map(info => info.type !== 'File' || (info.mode & 0o111) === 0),
+            Effect.map(
+              info => info.type !== 'File' || (platform !== 'win32' && (info.mode & 0o111) === 0)
+            ),
             Effect.orElseSucceed(() => true)
           )
     );
