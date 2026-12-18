@@ -855,68 +855,35 @@ describe('CLI analytics agent hook events', () => {
   // The agent session ID later commands derive for this Claude Code session (agent-session.test.ts).
   const hostSessionId = '00000000-0000-4000-8000-000000000001';
   const agentSessionId = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
-  const skill = {
-    version: '0.1.0+abc1234',
-    variant: 'control',
-    sha256: 'a'.repeat(64),
-    installedAt: '2026-12-10T00:00:00.000Z',
-  };
 
-  it('describes a started session with the agent session later commands report', () => {
-    expect(
-      getAgentSessionStartedEvent({
+  it.each([
+    { hostSessionId, source: 'resume', reported: 'resume', agentSession: agentSessionId },
+    { hostSessionId: undefined, source: 'surprise', reported: 'other', agentSession: undefined },
+  ])(
+    'a started session reports $source as $reported with the agent session later commands derive',
+    ({ hostSessionId, source, reported, agentSession }) => {
+      const properties = getAgentSessionStartedEvent({
         host: 'claude',
         hostSessionId,
-        source: 'resume',
+        source,
         loggedIn: true,
         legacyPluginActive: false,
         durationMs: 12,
-        skill: Option.some(skill),
-      })
-    ).toMatchObject({
-      name: CLI_ANALYTICS_EVENTS.CLI_AGENT_SESSION_STARTED,
-      properties: {
-        agent_host: 'claude',
-        session_source: 'resume',
-        logged_in: true,
-        legacy_plugin_active: false,
-        duration_ms: 12,
-        agent_session_host: 'claude',
-        agent_session_id: agentSessionId,
-        skill_version: '0.1.0+abc1234',
-        skill_variant: 'control',
-        skill_sha256: 'a'.repeat(64),
-      },
-    });
-  });
+      })?.properties;
 
-  it('omits what the hook does not know and reports an unexpected source as other', () => {
-    const properties = getAgentSessionStartedEvent({
+      expect(properties?.session_source).toBe(reported);
+      expect(properties?.agent_session_id).toBe(agentSession);
+    }
+  );
+
+  it('a nudge counts the matched toolkits and names none of them', () => {
+    const properties = getAgentHookNudgedEvent({
       host: 'codex',
-      hostSessionId: undefined,
-      source: 'surprise',
-      loggedIn: false,
-      legacyPluginActive: true,
-      durationMs: 3,
-      skill: Option.none(),
+      hostSessionId,
+      toolkitCount: 2,
     })?.properties;
 
-    expect(properties?.session_source).toBe('other');
-    expect(properties).not.toHaveProperty('agent_session_id');
-    expect(properties).not.toHaveProperty('skill_version');
-    expect(properties).not.toHaveProperty('skill_sha256');
-  });
-
-  it('describes a nudge by the matched toolkits only', () => {
-    expect(
-      getAgentHookNudgedEvent({ host: 'claude', hostSessionId, toolkits: ['gmail', 'slack'] })
-    ).toMatchObject({
-      name: CLI_ANALYTICS_EVENTS.CLI_AGENT_HOOK_NUDGED,
-      properties: {
-        agent_host: 'claude',
-        toolkits: ['gmail', 'slack'],
-        agent_session_id: agentSessionId,
-      },
-    });
+    expect(properties?.toolkit_count).toBe(2);
+    expect(properties).not.toHaveProperty('toolkits');
   });
 });

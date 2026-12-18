@@ -11,7 +11,6 @@ import {
   readToolkitKeywords,
   refreshToolkitCache,
 } from './agent-hook-toolkit-cache';
-import { readInstalledSkillMetadata } from './skill-manifest';
 import { readCachedStableUpgrade } from './update-check';
 import { ComposioUserContext } from './user-context';
 
@@ -101,7 +100,6 @@ export const runSessionStartHook = (params: {
         loggedIn,
         legacyPluginActive,
         durationMs: (yield* Clock.currentTimeMillis) - startedAt,
-        skill: yield* readInstalledSkillMetadata,
       })
     );
 
@@ -118,15 +116,15 @@ export const runUserPromptSubmitHook = (params: {
     if (!prompt || params.input.foreign || (yield* isLegacyPluginActive(params.host)))
       return Option.none<string>();
 
-    const toolkits = matchToolkitKeywords(prompt, yield* readToolkitKeywords);
+    const matched = matchToolkitKeywords(prompt, yield* readToolkitKeywords);
 
-    if (toolkits.length === 0) return Option.none<string>();
+    if (matched.length === 0) return Option.none<string>();
 
     yield* trackCliEventEffect(
       getAgentHookNudgedEvent({
         host: params.host,
         hostSessionId: params.input.sessionId,
-        toolkits,
+        toolkitCount: matched.length,
       })
     );
 

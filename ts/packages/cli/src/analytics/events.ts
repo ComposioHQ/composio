@@ -7,7 +7,6 @@ import { APP_VERSION } from 'src/constants';
 import { inferSkillReleaseChannel } from 'src/effects/install-skill';
 import type { AgentHost } from 'src/services/agent-host';
 import { deriveAgentSessionId } from 'src/services/agent-session';
-import type { InstalledSkillMetadata } from 'src/services/skill-manifest';
 import type { CliInvocationContext } from 'src/services/runtime-cli-context';
 import { ChildProcessExited, ChildProcessSignaled } from 'src/effects/child-process-exited';
 import { SetupCommandError } from 'src/services/setup-command-error';
@@ -558,7 +557,6 @@ export const getAgentSessionStartedEvent = (params: {
   readonly loggedIn: boolean;
   readonly legacyPluginActive: boolean;
   readonly durationMs: number;
-  readonly skill: Option.Option<InstalledSkillMetadata>;
 }): TrackEvent =>
   buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_SESSION_STARTED, {
     source: 'cli',
@@ -573,29 +571,20 @@ export const getAgentSessionStartedEvent = (params: {
     legacy_plugin_active: params.legacyPluginActive,
     duration_ms: params.durationMs,
     ...hookAgentSession(params.host, params.hostSessionId),
-    ...Option.match(params.skill, {
-      onNone: () => ({}),
-      onSome: skill => ({
-        skill_version: skill.version,
-        skill_variant: skill.variant,
-        skill_sha256: skill.sha256,
-      }),
-    }),
   });
 
-/** Sent only when the hook added context. Carries the matched toolkit keywords, never the prompt. */
+/** Sent only when the hook added context. Counts the matched toolkits and names none of them. */
 export const getAgentHookNudgedEvent = (params: {
   readonly host: AgentHost;
   readonly hostSessionId: string | undefined;
-  readonly toolkits: ReadonlyArray<string>;
+  readonly toolkitCount: number;
 }): TrackEvent =>
   buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_HOOK_NUDGED, {
     source: 'cli',
     cli_version: APP_VERSION,
     command_path: 'internal hook user-prompt-submit',
     agent_host: params.host,
-    hook_event: 'UserPromptSubmit',
-    toolkits: params.toolkits,
+    toolkit_count: params.toolkitCount,
     ...hookAgentSession(params.host, params.hostSessionId),
   });
 
