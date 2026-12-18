@@ -1,5 +1,26 @@
 # @composio/eve
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [c7d7150]
+- Updated dependencies [d3ff576]
+- Updated dependencies [88cd76e]
+- Updated dependencies [680bd95]
+- Updated dependencies [6fcde9e]
+  - @composio/core@0.36.0
+
+## 0.2.1
+
+### Patch Changes
+
+- 4937355: `requireApprovalForTools` now reads the tools inside a multi-execute call through `@composio/core`'s shared helper. Which calls need approval is unchanged.
+- Updated dependencies [f664bb0]
+- Updated dependencies [4937355]
+- Updated dependencies [2091be8]
+  - @composio/core@0.35.0
+
 ## 0.2.0
 
 ### Minor Changes

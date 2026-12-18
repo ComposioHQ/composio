@@ -5,12 +5,16 @@ import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Array as Arr, Console, Effect, Layer, Option } from 'effect';
 import * as tempy from 'tempy';
 import { runOrgsSwitch } from 'src/commands/orgs/switch/orgs.switch.handler';
-import { NO_ORG_SELECTED_OUTRO } from 'src/commands/orgs/switch/orgs.switch.format';
+import { OrgOverriddenByEnvError } from 'src/commands/orgs/switch/orgs.switch.errors';
+import {
+  NO_ORG_SELECTED_OUTRO,
+  orgOverriddenByEnvMessage,
+} from 'src/commands/orgs/switch/orgs.switch.format';
 import type { OrganizationSummary } from 'src/services/composio-account';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { NodeOs } from 'src/services/node-os';
 import { TerminalUI } from 'src/services/terminal-ui';
-import { ComposioUserContext } from 'src/services/user-context';
+import { ComposioUserContext, type OrgOverride } from 'src/services/user-context';
 import type { UserData } from 'src/models/user-data';
 import { MockConsole } from 'test/__utils__';
 import type { MockAccountRequest, MockRequestScope } from 'test/__utils__/layers/accounts';
@@ -42,6 +46,8 @@ interface OrgsSwitchFixture {
   readonly apiKey?: Option.Option<string>;
   readonly orgId?: Option.Option<string>;
   readonly testUserId?: Option.Option<string>;
+  /** `COMPOSIO_ORG_ID`, when set. */
+  readonly orgOverride?: Option.Option<OrgOverride>;
   readonly organizations?: ReadonlyArray<OrganizationSummary>;
   /** The org name the picker answers with; the first option when absent. */
   readonly pick?: string;
@@ -110,6 +116,7 @@ const orgsSwitchTest = (fixture: OrgsSwitchFixture = {}) => {
           testUserId: fixture.testUserId ?? Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: fixture.orgOverride ?? Option.none(),
         isLoggedIn: () => Option.isSome(apiKey),
         logout: Effect.void,
         login: () => Effect.die('orgs switch must update the org, not log in again'),
@@ -148,6 +155,27 @@ const orgListLimits = (requests: ReadonlyArray<MockAccountRequest>) =>
     .map(request => (request.params as { readonly limit?: number } | undefined)?.limit);
 
 describe('runOrgsSwitch', () => {
+  it.effect('[Given] COMPOSIO_ORG_ID [Then] fails before prompting, requesting, or storing', () => {
+    const { layer, outputs, orgUpdates, prompts, requests } = orgsSwitchTest({
+      orgId: Option.some('org_current'),
+      orgOverride: Option.some({ orgId: 'org_env', storedOrgId: Option.some('org_current') }),
+    });
+
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(runOrgsSwitch({ orgId: Option.none(), limit: 50 }));
+
+      expect(error).toBeInstanceOf(OrgOverriddenByEnvError);
+      expect(error).toMatchObject({
+        orgId: 'org_env',
+        message: orgOverriddenByEnvMessage('org_env'),
+      });
+      expect(prompts).toEqual([]);
+      expect(requests).toEqual([]);
+      expect(orgUpdates).toEqual([]);
+      expect(outputs).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect('[Given] --org-id [Then] stores it without listing or prompting', () => {
     const { layer, outputs, orgUpdates, prompts, requests } = orgsSwitchTest({
       testUserId: Option.some('test_user'),

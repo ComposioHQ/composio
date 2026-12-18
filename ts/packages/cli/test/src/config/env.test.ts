@@ -2,6 +2,7 @@ import { describe, it } from '@voila.dev/effect-bun-test';
 import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect } from 'effect';
 import {
+  developerOverride,
   flag,
   hasEnvironmentRoot,
   optionalFlag,
@@ -19,6 +20,16 @@ describe('config readers', () => {
       deepStrictEqual(yield* read(optionalString('X'), {}), undefined);
       deepStrictEqual(yield* read(optionalString('X'), { X: '   ' }), undefined);
       deepStrictEqual(yield* read(optionalString('X'), { X: ' value ' }), 'value');
+    })
+  );
+
+  it.effect('developerOverride is read outside release builds and unset in them', () =>
+    Effect.gen(function* () {
+      const env = { X: ' value ' };
+
+      deepStrictEqual(yield* read(developerOverride('X', false), env), 'value');
+      deepStrictEqual(yield* read(developerOverride('X', false), {}), undefined);
+      deepStrictEqual(yield* read(developerOverride('X', true), env), undefined);
     })
   );
 

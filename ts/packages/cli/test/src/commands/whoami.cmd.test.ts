@@ -80,6 +80,45 @@ describe('CLI: composio whoami', () => {
     );
   });
 
+  layer(
+    TestLive({
+      baseConfigProvider: ConfigProvider.fromEnv({
+        env: {
+          COMPOSIO_USER_API_KEY: 'api_key_from_test_config_provider',
+          COMPOSIO_ORG_ID: 'org_123',
+        },
+      }),
+      accountData: { sessionInfo: readableSession },
+    })
+  )('with COMPOSIO_ORG_ID', it => {
+    it.effect('[Then] names the variable as the source of the current org', () =>
+      Effect.gen(function* () {
+        yield* cli(['whoami']);
+
+        const output = (yield* MockConsole.getLines()).join('\n');
+
+        expect(output).toContain('Current Org: Acme Org (from COMPOSIO_ORG_ID)');
+        expect(output).toContain(`"current_org_source":"env"`);
+      })
+    );
+  });
+
+  layer(
+    TestLive({ fixture: 'global-test-user-id', accountData: { sessionInfo: readableSession } })
+  )('with a stored org', it => {
+    it.effect('[Then] reports the stored org as the source', () =>
+      Effect.gen(function* () {
+        yield* cli(['whoami']);
+
+        const output = (yield* MockConsole.getLines()).join('\n');
+
+        expect(output).toContain('Current Org: Acme Org');
+        expect(output).not.toContain('(from COMPOSIO_ORG_ID)');
+        expect(output).toContain(`"current_org_source":"stored"`);
+      })
+    );
+  });
+
   // A 401 that is not the backend's `UserApiKey_Unauthorized`: the CLI cannot tell which
   // credential it is about, so it names the login as the likely way out.
   const rejectedKey = new AuthenticationError({
@@ -194,6 +233,7 @@ describe('CLI: composio whoami', () => {
         expect(output).toContain(`"email":"person@example.com"`);
         expect(output).toContain(`"current_org_name":"Acme Org"`);
         expect(output).toContain('Current Org: Acme Org');
+        expect(output).toContain(`"current_org_source":null`);
         expect(output).not.toContain('Default Org');
         expect(output).not.toContain('Test User ID');
       })

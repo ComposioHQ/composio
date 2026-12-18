@@ -2451,22 +2451,29 @@
                             "seen_connect_announcement": {
                               "type": "boolean",
                               "description": "True once the user has dismissed the Composio For You announcement modal in the developer dashboard."
+                            },
+                            "onboarding_source": {
+                              "type": "string",
+                              "description": "What the user answered to \"How did you find Composio?\" during onboarding."
+                            },
+                            "onboarding_source_submitted_at": {
+                              "type": "string",
+                              "description": "When `onboarding_source` was saved, as an ISO 8601 timestamp."
+                            },
+                            "source": {
+                              "type": "string",
+                              "description": "Channel that provisioned the user, set when the user is created (e.g. `stripe_projects`)."
+                            },
+                            "restoredFromMarketplaceInstall": {
+                              "type": "boolean",
+                              "description": "True when the user row was recreated while resuming a marketplace OAuth install."
+                            },
+                            "restoredAuthSource": {
+                              "type": "string",
+                              "description": "Auth source of the session that recreated the user during a marketplace install resume."
                             }
                           },
-                          "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "number"
-                              }
-                            ]
-                          },
-                          "description": "User metadata (JSONB). Typed keys are shown; additional keys pass through unchanged."
+                          "description": "User metadata (JSONB). Only the typed keys are returned."
                         }
                       },
                       "required": [
@@ -14105,6 +14112,11 @@
                             "nullable": true,
                             "description": "ISO 8601 timestamp when the trigger instance was disabled, if applicable"
                           },
+                          "disabled_reason": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Human-readable reason the trigger instance was disabled, if applicable. For an auto-disabled polling trigger this is the provider error from the last failed poll; null when the trigger is not disabled."
+                          },
                           "disabledAt": {
                             "type": "string",
                             "nullable": true,
@@ -14161,6 +14173,7 @@
                           "state",
                           "updated_at",
                           "disabled_at",
+                          "disabled_reason",
                           "disabledAt",
                           "connectedAccountId",
                           "triggerName",
@@ -20937,6 +20950,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -20989,6 +21012,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -21174,6 +21207,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -21226,6 +21269,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -25282,6 +25335,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -25334,6 +25397,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -25605,6 +25678,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -25657,6 +25740,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -26205,6 +26298,16 @@
               }
             }
           },
+          "408": {
+            "description": "Request timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -26257,6 +26360,16 @@
           },
           "502": {
             "description": "Bad gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {

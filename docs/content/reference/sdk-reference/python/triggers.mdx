@@ -258,7 +258,7 @@ def verify_webhook(*, id: str, payload: str, secret: str, signature: str, timest
 **Raises**
 
 - `WebhookSignatureVerificationError` — If the signature verification fails
-- `WebhookPayloadError` — If the payload cannot be parsed or is invalid
+- `WebhookPayloadError` — If the payload cannot be parsed or is invalid, including a `composio.trigger.message` with missing or mistyped metadata
 
 **Example**
 
@@ -325,7 +325,7 @@ def parse(request: Any = ..., *, body: Union[str, bytes, Mapping[str, Any], None
 
 - `ValidationError` — If `verify_secret` is empty, or is set but signature headers are missing
 - `WebhookSignatureVerificationError` — If signature verification fails
-- `WebhookPayloadError` — If the payload cannot be parsed
+- `WebhookPayloadError` — If the payload cannot be parsed, or is a `composio.trigger.message` with missing or mistyped metadata
 
 **Example**
 
@@ -362,4 +362,4 @@ def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1430)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1507)

@@ -8,10 +8,11 @@ import { Data, Effect, Option, PlatformError, Schema } from 'effect';
 import semver from 'semver';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { APP_VERSION, IS_RELEASE_BUILD } from 'src/constants';
-import { GitHubRelease } from 'src/effects/resolve-cli-release';
-import { GITHUB_REPAIR_CONFIG } from 'src/config';
+import { GitHubRelease, releasesApiUrl } from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
+import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, publishedSha256, sha256Hex } from 'src/utils/checksums';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
@@ -465,13 +466,14 @@ const fetchGitHubJson = async <A, I>(
     fetchErrorMessage: string;
   }
 ): Promise<A> => {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'composio-cli-run-repair',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
+  const headers = new Headers({
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'composio-cli-run-repair',
   });
+
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
+  const response = await fetch(url, { ...VERIFY_CERTIFICATES, headers });
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
@@ -496,6 +498,7 @@ const fetchChecksums = async ({
   }
 
   const response = await fetch(checksumsAsset.browser_download_url, {
+    ...VERIFY_CERTIFICATES,
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
   });
 
@@ -530,7 +533,7 @@ const toRepairError = (error: unknown) =>
     cause: error,
   });
 
-// GITHUB_TAG pins the release used for self-repair (set by the binary build workflow).
+// COMPOSIO_GITHUB_TAG pins the release used for self-repair.
 const resolveRepairReleaseTag = ({
   pinnedTag,
   execPath,
@@ -586,7 +589,7 @@ export const repairMissingInstalledRunCompanionModules = ({
       return { repaired: false as const };
     }
 
-    const githubConfig = yield* Effect.orDie(GITHUB_REPAIR_CONFIG);
+    const githubConfig = yield* Effect.orDie(GITHUB_CONFIG);
     const releaseTag = yield* resolveRepairReleaseTag({
       pinnedTag: githubConfig.tag,
       execPath,
@@ -596,7 +599,7 @@ export const repairMissingInstalledRunCompanionModules = ({
     const release = yield* Effect.tryPromise({
       try: () =>
         fetchGitHubJson(GitHubRelease, {
-          url: `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodedTag}`,
+          url: `${releasesApiUrl(githubConfig)}/tags/${encodedTag}`,
           accessToken: githubConfig.accessToken,
           fetchErrorMessage: `Failed to fetch release metadata for ${releaseTag} while repairing run companion modules`,
         }),
@@ -605,7 +608,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           message: [
             `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
             error instanceof Error ? error.message : String(error),
-            `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+            `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
           ].join('\n'),
           cause: error,
         }),
@@ -630,9 +633,28 @@ export const repairMissingInstalledRunCompanionModules = ({
       );
     }
 
+    const checksums = yield* Effect.tryPromise({
+      try: () =>
+        fetchChecksums({
+          release,
+          accessToken: githubConfig.accessToken,
+        }),
+      catch: toRepairError,
+    });
+    const expectedHash = publishedSha256(asset, checksums);
+
+    if (!expectedHash) {
+      return yield* Effect.fail(
+        new RunCompanionRepairError({
+          message: `No valid SHA-256 checksum for ${asset.name} in ${release.tag_name}; cannot restore run companion modules. Try again, or reinstall the CLI.`,
+        })
+      );
+    }
+
     const archiveData = yield* Effect.tryPromise({
       try: async () => {
         const archiveResponse = await fetch(asset.browser_download_url, {
+          ...VERIFY_CERTIFICATES,
           headers: githubConfig.accessToken
             ? { Authorization: `Bearer ${githubConfig.accessToken}` }
             : undefined,
@@ -648,27 +670,11 @@ export const repairMissingInstalledRunCompanionModules = ({
       },
       catch: toRepairError,
     });
-    const checksums = yield* Effect.tryPromise({
-      try: () =>
-        fetchChecksums({
-          release,
-          accessToken: githubConfig.accessToken,
-        }),
+
+    yield* Effect.tryPromise({
+      try: () => verifyChecksum({ data: archiveData, expectedHash, fileName: asset.name }),
       catch: toRepairError,
     });
-    const expectedChecksum = checksums?.get(asset.name);
-
-    if (expectedChecksum) {
-      yield* Effect.tryPromise({
-        try: () =>
-          verifyChecksum({
-            data: archiveData,
-            expectedHash: expectedChecksum,
-            fileName: asset.name,
-          }),
-        catch: toRepairError,
-      });
-    }
 
     return yield* Effect.scoped(
       Effect.gen(function* () {
@@ -722,7 +728,7 @@ export const repairMissingInstalledRunCompanionModules = ({
                   message: [
                     `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
                     error.message,
-                    `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+                    `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
                   ].join('\n'),
                   cause: error.cause,
                 })

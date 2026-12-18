@@ -81,9 +81,9 @@ describe('permission UI', () => {
       expect(yield* detectAgent({ COMPOSIO_CALLER_AGENT: 'Claude' }, processTreeMustNotRun)).toBe(
         'claude'
       );
-      expect(yield* detectAgent({ COMPOSIO_AGENT: 'open-claw' }, processTreeMustNotRun)).toBe(
-        'openclaw'
-      );
+      expect(
+        yield* detectAgent({ COMPOSIO_CALLER_AGENT: 'open-claw' }, processTreeMustNotRun)
+      ).toBe('openclaw');
       expect(
         yield* detectAgent(
           { COMPOSIO_CALLER_AGENT: 'codex', CLAUDE_CODE: '1' },

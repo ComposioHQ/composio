@@ -1,4 +1,5 @@
 import { Config, LogLevel, Option, Schema } from 'effect';
+import { IS_RELEASE_BUILD } from 'src/constants';
 
 /**
  * Readers shared by the configuration catalogs in `src/config`.
@@ -18,6 +19,17 @@ export const optionalString = (name: string): Config.Config<string | undefined> 
       return trimmed ? trimmed : undefined;
     })
   );
+
+/**
+ * A string setting for working on the CLI itself. The executable of a release build always reads
+ * it as unset, so it takes effect only when the CLI runs from source or in a build without a
+ * release tag. The companion modules are bundled without the tag and must not read one.
+ */
+export const developerOverride = (
+  name: string,
+  isReleaseBuild = IS_RELEASE_BUILD
+): Config.Config<string | undefined> =>
+  isReleaseBuild ? Config.succeed(undefined) : optionalString(name);
 
 /** `self` with `fallback` in place of `undefined`. */
 export const withFallback = <A>(

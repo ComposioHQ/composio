@@ -3,7 +3,7 @@ title: "Sessions"
 description: "First-class API for creating and reusing Composio sessions.  `composio.sessions.create(...)` is the canonical session creation entrypoint. The top-level `composio.create(...)` method remains as a backwards-compatible alias for `composio.sessions.create(...)`."
 ---
 
-> SDK version `0.34.0`. Install with `npm install @composio/core@0.34.0`.
+> SDK version `0.36.0`. Install with `npm install @composio/core@0.36.0`.
 
 ## Usage
 
@@ -109,7 +109,7 @@ const session = await composio.sessions.create('user_123', {
   },
 });
 
-// Start from a saved Session config instead of inline access fields
+// Linked configs allow additional toolkit, tool and tag filters. Copied configs reject them.
 const configured = await composio.sessions.create('user_123', {
   authConfigs: { github: 'ac_123' },
   experimental: { sessionConfigId: 'sc_123' },

@@ -100,6 +100,32 @@ describe('CLI: composio orgs switch', () => {
     );
   });
 
+  layer(
+    TestLive({
+      fixture: FIXTURE_WITH_TEST_USER,
+      baseConfigProvider: ConfigProvider.fromEnvRecord({ COMPOSIO_ORG_ID: 'org_env' }),
+    })
+  )('[Given] COMPOSIO_ORG_ID', it => {
+    it.effect(
+      '[Then] fails with the variable named, prints no data, and keeps the stored org',
+      () =>
+        Effect.gen(function* () {
+          const error = yield* cli(['orgs', 'switch', '--org-id', 'org_selected']).pipe(
+            Effect.flip
+          );
+
+          expect(error).toMatchObject({
+            _tag: 'commands/OrgOverriddenByEnvError',
+            orgId: 'org_env',
+            message:
+              'COMPOSIO_ORG_ID is set to org_env, so commands act in that org whatever org is stored. Unset COMPOSIO_ORG_ID, then run `composio orgs switch` again.',
+          });
+          expect(yield* MockConsole.getLines({ stream: 'stdout' })).toEqual([]);
+          expect(yield* readStoredUserConfig).toMatchObject({ org_id: 'org_test' });
+        })
+    );
+  });
+
   const explicitRequests: MockAccountRequest[] = [];
 
   layer(

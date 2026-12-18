@@ -41,7 +41,7 @@ catalog:
   '@clack/prompts': '^1.9.0'
   '@cloudflare/vitest-pool-workers': 0.23.0
   '@cloudflare/workers-types': ^5.20261207.1
-  '@composio/client': 2.6.1
+  '@composio/client': 2.7.0
   '@copilotkit/aimock': 1.50.0
   '@effect/language-service': ^0.87.5
   '@effect/platform-bun': ^4.2.1
@@ -264,9 +264,10 @@ overrides:
   # GHSA-wq5f-xc86-pv6w (bundled librsvg) raised the patched floor to 0.35.5.
   # Drop when miniflare pins >=0.35.5.
   'sharp@<0.35.5': '>=0.35.5 <0.36'
-  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, and the bundled launch-editor
-  # advisories are patched in 7.3.7. Drop when vitest resolves >=7.3.7 itself.
-  'vite@<7.3.7': 7.3.7
+  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, the bundled launch-editor
+  # advisories, and GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, exploited dev-server
+  # RCE) are patched in 7.3.8. Drop when vitest resolves >=7.3.8 itself.
+  'vite@<7.3.8': 7.3.8
   'esbuild@>=0.27.3 <0.28.1': 0.28.1
   # temporary: GHSA-r825-w8mm-5pxw, GHSA-698v-4r3x-3vcv, and GHSA-587h-7wmj-h5pm
   # (launch-editor, via @changesets/cli) and GHSA-pqg4-j6r4-53mv (shell-quote,

@@ -26,7 +26,7 @@ export function transformIncomingTriggerPayload(response: TriggerData): Incoming
       uuid: response.metadata.id,
       triggerSlug: response.metadata.triggerName,
       toolkitSlug: response.appName,
-      userId: response.metadata.connection?.clientUniqueUserId,
+      userId: response.metadata.connection?.clientUniqueUserId ?? '',
       payload: response.payload,
       originalPayload: response.originalPayload,
       metadata: {
@@ -41,7 +41,9 @@ export function transformIncomingTriggerPayload(response: TriggerData): Incoming
           uuid: response.metadata.connection?.id,
           authConfigId: response.metadata.connection?.authConfigNanoId,
           authConfigUUID: response.metadata.connection?.integrationId,
-          userId: response.metadata.connection?.clientUniqueUserId,
+          userId: response.metadata.connection?.clientUniqueUserId ?? '',
+          // SAFETY: transform() checks the status against IncomingTriggerPayloadSchema's
+          // ACTIVE | INACTIVE enum and logs a warning for any other value.
           status: response.metadata.connection?.status as 'ACTIVE' | 'INACTIVE',
         },
       },

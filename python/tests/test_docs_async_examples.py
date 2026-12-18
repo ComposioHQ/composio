@@ -189,8 +189,13 @@ def test_local_tool_steps_share_definitions_and_execute_before_close(
                 "id": "evt_test",
                 "timestamp": "2026-12-04T00:00:00Z",
                 "metadata": {
+                    "log_id": "log_test",
                     "trigger_slug": "GITHUB_COMMIT_EVENT",
+                    "toolkit_slug": "github",
                     "trigger_id": "ti_test",
+                    "connected_account_id": "ca_test",
+                    "auth_config_id": "ac_test",
+                    "user_id": "user_1",
                 },
                 "data": {"author": "Alice", "message": "test"},
             },

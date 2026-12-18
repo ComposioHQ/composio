@@ -25,6 +25,7 @@ describe('HOST_CONFIG', () => {
         CLAUDE_CODE_SESSION_ID: 'claude_session_test',
         CODEX_SESSION_ID: 'codex_session_test',
         CLAUDE_ENV_FILE: ' /tmp/claude-env ',
+        COMPOSIO_HOOK_TRANSPORT: ' plugin ',
       });
 
       deepStrictEqual(actual, {
@@ -49,6 +50,7 @@ describe('HOST_CONFIG', () => {
           codexThreadId: 'thread_test',
         },
         CLAUDE_ENV_FILE: '/tmp/claude-env',
+        HOOK_CALLER: 'plugin',
         MASTER_SIGNALS: { codex: true, claude: true },
         CALLER_AGENT_SIGNALS: { explicit: 'Open-Claw', codex: true, claude: true, openclaw: false },
       });
@@ -72,6 +74,16 @@ describe('HOST_CONFIG', () => {
           codexSessionId: undefined,
           codexThreadId: undefined,
         }
+      );
+    })
+  );
+
+  it.effect('[Then] only `COMPOSIO_HOOK_TRANSPORT=plugin` marks a hook run by the plugin', () =>
+    Effect.gen(function* () {
+      deepStrictEqual(yield* read(HOST_CONFIG.HOOK_CALLER, {}), 'registration');
+      deepStrictEqual(
+        yield* read(HOST_CONFIG.HOOK_CALLER, { COMPOSIO_HOOK_TRANSPORT: 'cli' }),
+        'registration'
       );
     })
   );

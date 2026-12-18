@@ -264,24 +264,32 @@ const runCliAgainst = (
     readonly env?: Readonly<Record<string, string>>;
     /** The directory the CLI runs in; this package's by default. */
     readonly cwd?: string;
+    /** Whether the cache directory holds a stored login; it does by default. */
+    readonly storedLogin?: boolean;
   } = {}
 ) => {
   const configDirectory = tempy.temporaryDirectory();
 
   options.seed?.(configDirectory);
-  fs.writeFileSync(
-    path.join(configDirectory, 'user_data.json'),
-    JSON.stringify({
-      api_key: 'uak_test_api_key',
-      base_url: baseUrl,
-      web_url: baseUrl,
-      org_id: 'org_test',
-      test_user_id: null,
-    })
-  );
-  // A host key would replace the stored one.
+
+  if (options.storedLogin !== false) {
+    fs.writeFileSync(
+      path.join(configDirectory, 'user_data.json'),
+      JSON.stringify({
+        api_key: 'uak_test_api_key',
+        base_url: baseUrl,
+        web_url: baseUrl,
+        org_id: 'org_test',
+        test_user_id: null,
+      })
+    );
+  }
+
+  // A host key or org would replace the stored one.
   const {
     COMPOSIO_USER_API_KEY: _apiKey,
+    COMPOSIO_ORG_ID: _orgId,
+    COMPOSIO_PROJECT_ID: _projectId,
     COMPOSIO_ENVIRONMENT: _environment,
     ...host
   } = process.env;
@@ -411,6 +419,44 @@ describe('reported tool execution failures', () => {
       }),
     30_000
   );
+});
+
+// A container has no `composio login`: its environment carries the key and the org.
+describe('a login made only of environment variables', () => {
+  it('[Given] COMPOSIO_USER_API_KEY and COMPOSIO_ORG_ID without a stored login [Then] acts in that org and stores neither', async () => {
+    const resolvedOrgIds: Array<string | Array<string> | undefined> = [];
+
+    let configDirectory = '';
+
+    await withHttpServer(
+      (req, res) => {
+        if (req.url?.endsWith('/org/consumer/project/resolve')) {
+          resolvedOrgIds.push(req.headers['x-org-id']);
+        }
+
+        fakeComposio(req, res);
+      },
+      async baseUrl => {
+        const result = await runCliAgainst(
+          baseUrl,
+          ['execute', 'HACKERNEWS_GET_FRONTPAGE', '-d', '{}'],
+          {
+            storedLogin: false,
+            seed: directory => (configDirectory = directory),
+            env: { COMPOSIO_USER_API_KEY: 'uak_env', COMPOSIO_ORG_ID: 'org_env' },
+          }
+        );
+        const stored = fs.readFileSync(path.join(configDirectory, 'user_data.json'), 'utf8');
+
+        expect(result.stderr).toBe('');
+        expect(JSON.parse(result.stdout)).toMatchObject({ successful: true });
+        expect(result.status).toBe(0);
+        expect(resolvedOrgIds).toEqual(['org_env']);
+        expect(stored).not.toContain('uak_env');
+        expect(stored).not.toContain('org_env');
+      }
+    );
+  }, 30_000);
 });
 
 describe('failures a command reports itself', () => {

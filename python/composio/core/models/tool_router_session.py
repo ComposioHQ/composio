@@ -326,7 +326,8 @@ class ToolRouterUpdateExperimentalConfig(te.TypedDict, total=False):
     link_url_overwrite: t.Optional[str]
     fast_mode: t.Optional[bool]
     submit_feedback: t.Optional[t.Dict[str, bool]]
-    session_config_id: str
+    session_config_id: t.Optional[str]
+    """Apply a saved Session config (``sc_…``), or ``None`` to detach it."""
     no_elicitation_support_fallback: t.Literal["deny", "allow"]
     """What happens to a call that needs the user's approval when the
     session's MCP client can't ask the user: ``"deny"`` or ``"allow"``."""
@@ -1133,7 +1134,9 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     def update(
         self,
         *,
-        toolkits: t.Union[t.Optional[session_patch_params.Toolkits], "Omit"] = omit,
+        toolkits: t.Union[
+            t.List[str], session_patch_params.Toolkits, None, "Omit"
+        ] = omit,
         instant: t.Union[t.Literal[False], ToolRouterInstantConfig, "Omit"] = omit,
         tools: t.Union[
             t.Optional[t.Dict[str, session_patch_params.Tools]], "Omit"
@@ -1171,11 +1174,12 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     ) -> ToolRouterSessionConfig:
         """Partially update the session configuration.
 
-        Only the fields provided are changed; omitted fields are preserved.
-        For each policy block ``None`` removes the stored override (which can
-        increase access: ``toolkits=None`` restores the unrestricted default,
-        while ``toolkits={"enable": []}`` denies every app toolkit and is sent
-        as-is). Supplied ``tools``, ``auth_configs`` and ``connected_accounts``
+        Omitted fields stay unchanged. A toolkit list replaces the session's
+        allowlist. For example, ``toolkits=["github"]`` means
+        ``toolkits={"enable": ["github"]}``. An empty list sends
+        ``{"enable": []}``. Passing ``None`` removes a stored policy override,
+        so ``toolkits=None`` removes the toolkit filter and can increase access.
+        Supplied ``tools``, ``auth_configs`` and ``connected_accounts``
         maps replace the stored map entirely. Inside ``manage_connections``,
         ``callback_url=None`` removes only the stored callback URL.
         Experimental ``instant`` accepts ``False`` to disable billed
@@ -1188,8 +1192,15 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         off the sandbox ``proxy_execute()`` helper, and ``None`` removes the
         stored block.
         ``hooks`` replaces the whole list of hooks, and ``None`` removes every
-        hook. ``hooks`` cannot be combined with
-        ``experimental={'session_config_id': ...}`` (``hooks=None`` counts).
+        hook. Omit ``hooks`` (even ``hooks=None``) when applying a saved config.
+
+        Set ``experimental={"session_config_id": "sc_…"}`` to apply a saved
+        Session config. A linked config and the session's own filters both
+        restrict access. To narrow a linked config on update, pass a filter
+        such as ``toolkits=["github"]``. A copied config replaces the filters,
+        so omit ``toolkits``, ``tools`` and ``tags`` when applying it.
+        Set ``experimental={"session_config_id": None}`` to detach the config.
+        The session keeps its own filters. You can update hooks when detaching.
 
         By default the request carries no precondition: the last writer wins.
         Pass ``expected_config_version`` (for example this object's
@@ -1457,6 +1468,7 @@ def _toolkit_connections(result: SessionToolkitsResponse) -> ToolkitConnectionsD
 def _session_patch_request(
     session_id: str,
     *,
+    toolkits: t.Union[t.List[str], session_patch_params.Toolkits, None, "Omit"],
     sandbox: t.Any,
     workbench: t.Any,
     instant: t.Any,
@@ -1508,6 +1520,7 @@ def _session_patch_request(
     return {
         "session_id": session_id,
         **fields,
+        "toolkits": {"enable": toolkits} if isinstance(toolkits, list) else toolkits,
         "instant": instant,
         "hooks": hooks,
         "experimental": experimental,
