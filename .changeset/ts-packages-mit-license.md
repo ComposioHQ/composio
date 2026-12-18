@@ -15,6 +15,9 @@
 '@composio/cloudflare': patch
 '@composio/mastra': patch
 '@composio/typesafe': patch
+'@composio/eve': patch
+'@composio/google-adk': patch
+'@composio/tanstack-ai': patch
 ---
 
 Declare composio's own TypeScript packages as MIT to match the repository LICENSE. These packages carried the `npm init` default of ISC, which does not match the MIT license at the repo root. Genuine forks keep their upstream license: `@composio/ts-builders` stays Apache-2.0 (a fork of `@prisma/ts-builders`), and `@composio/json-schema-to-zod` / `@composio/json-schema-to-effect-schema` keep ISC.
