@@ -32,14 +32,18 @@ const toolkitKeywords = (
   ),
 ];
 
-/** The cached toolkit keywords the prompt names as whole words. */
-export const matchToolkitKeywords = (
-  prompt: string,
-  keywords: ReadonlyArray<string>
-): ReadonlyArray<string> => {
+/**
+ * How many cached toolkits the prompt names as whole words. A slug and a name that differ only in
+ * spaces (`googledrive`, `google drive`) count as one toolkit.
+ */
+export const countToolkitMentions = (prompt: string, keywords: ReadonlyArray<string>): number => {
   const padded = ` ${normalizeHookText(prompt)} `;
 
-  return keywords.filter(keyword => keyword.length > 0 && padded.includes(` ${keyword} `));
+  return new Set(
+    keywords.flatMap(keyword =>
+      keyword.length > 0 && padded.includes(` ${keyword} `) ? [keyword.replaceAll(' ', '')] : []
+    )
+  ).size;
 };
 
 const toolkitCacheFile = Effect.gen(function* () {

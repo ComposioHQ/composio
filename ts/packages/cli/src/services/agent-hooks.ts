@@ -7,7 +7,7 @@ import { recordAgentCompaction } from './agent-hook-compaction';
 import type { AgentHookInput } from './agent-hook-input';
 import { isLegacyPluginActive } from './agent-hook-legacy-plugin';
 import {
-  matchToolkitKeywords,
+  countToolkitMentions,
   readToolkitKeywords,
   refreshToolkitCache,
 } from './agent-hook-toolkit-cache';
@@ -116,15 +116,15 @@ export const runUserPromptSubmitHook = (params: {
     if (!prompt || params.input.foreign || (yield* isLegacyPluginActive(params.host)))
       return Option.none<string>();
 
-    const matched = matchToolkitKeywords(prompt, yield* readToolkitKeywords);
+    const mentions = countToolkitMentions(prompt, yield* readToolkitKeywords);
 
-    if (matched.length === 0) return Option.none<string>();
+    if (mentions === 0) return Option.none<string>();
 
     yield* trackCliEventEffect(
       getAgentHookNudgedEvent({
         host: params.host,
         hostSessionId: params.input.sessionId,
-        toolkitCount: matched.length,
+        toolkitCount: mentions,
       })
     );
 
