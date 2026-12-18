@@ -778,4 +778,133 @@ describe('null acceptance', () => {
 
     for (const name of names) expect(propertyOf(schema, name)).toEqual(wrapped(top));
   });
+
+  it('omits placeholder nulls when union sibling branches are $ref, const, enum, or nested unions of other types', () => {
+    const refUnion = {
+      type: 'object',
+      $defs: { S: { type: 'string' }, A: { anyOf: [{ type: 'string' }, { type: 'number' }] } },
+      properties: {
+        payload: {
+          anyOf: [
+            { type: 'object', properties: { x: { type: 'string' } } },
+            { $ref: '#/$defs/S' },
+            { $ref: '#/$defs/A' },
+            { const: 'none' },
+            { enum: ['a', 'b'] },
+            { allOf: [{ type: 'boolean' }] },
+          ],
+        },
+        arr: {
+          anyOf: [
+            { type: 'array', items: { type: 'object', properties: { y: { type: 'string' } } } },
+            { const: 'none' },
+            { type: ['string', 'null'] },
+          ],
+        },
+      },
+      required: ['payload', 'arr'],
+    };
+
+    expect(toStrictJsonSchema(refUnion).unsupported).toEqual([
+      {
+        path: 'properties.payload.anyOf[5]',
+        keyword: 'allOf',
+        detail: '"allOf" has no strict-mode equivalent',
+      },
+    ]);
+    expect(omitNullToolArguments({ payload: { x: null }, arr: [{ y: null }] }, refUnion)).toEqual({
+      payload: {},
+      arr: [{}],
+    });
+  });
+
+  it('does not poison structured-kind memo on cyclic $defs graphs', () => {
+    const source = {
+      type: 'object',
+      $defs: {
+        Y: { anyOf: [{ $ref: '#/$defs/Z' }] },
+        Z: {
+          anyOf: [{ $ref: '#/$defs/Y' }, { type: 'object', properties: { a: { type: 'string' } } }],
+        },
+      },
+      properties: {
+        first: { anyOf: [{ $ref: '#/$defs/Z' }] },
+        target: {
+          anyOf: [{ $ref: '#/$defs/Y' }, { type: 'object', properties: { b: { type: 'string' } } }],
+        },
+      },
+      required: ['first', 'target'],
+    };
+
+    expect(toStrictJsonSchema(source).unsupported).toContainEqual({
+      path: 'properties.target',
+      keyword: 'anyOf',
+      detail:
+        'multiple object or array branches in union cannot unambiguously restore strict null placeholders',
+    });
+  });
+
+  it('honors Draft 7 reference sibling rules in structured-kind and exclusion checks', () => {
+    const draft7 = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      definitions: { S: { type: 'string' }, Missing: {} },
+      properties: {
+        v: {
+          anyOf: [
+            { $ref: '#/definitions/S', type: 'object', properties: { a: { type: 'string' } } },
+            { type: 'object', properties: { b: { type: 'string' } } },
+          ],
+        },
+        open: {
+          anyOf: [
+            { $ref: '#/definitions/Missing', type: 'string' },
+            { type: 'object', properties: { b: { type: 'string' } } },
+          ],
+        },
+      },
+      required: ['v', 'open'],
+    };
+
+    expect(
+      toStrictJsonSchema(draft7).unsupported.map(({ path, keyword }) => ({ path, keyword }))
+    ).toEqual([{ path: 'properties.v.anyOf[0]', keyword: '$ref' }]);
+    expect(omitNullToolArguments({ v: { b: null }, open: { b: null } }, draft7)).toEqual({
+      v: {},
+      open: { b: null },
+    });
+  });
+
+  it('preserves nulls when every union branch excludes the runtime kind', () => {
+    const source = {
+      anyOf: [false, { type: ['string', 'null'] }],
+    };
+
+    expect(omitNullToolArguments({ value: null }, source)).toEqual({ value: null });
+    expect(
+      toStrictJsonSchema({
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        type: 'object',
+        properties: {
+          a: { anyOf: [{ $ref: '#/definitions/Missing' }, { type: 'string' }] },
+        },
+        required: ['a'],
+      }).unsupported
+    ).toHaveLength(1);
+    expect(
+      toStrictJsonSchema({
+        type: 'object',
+        properties: { x: undefined },
+      }).schema
+    ).toBeDefined();
+    expect(
+      toStrictJsonSchema({
+        type: 'object',
+        properties: {
+          a: { anyOf: [{ $ref: '#/$defs/Missing' }, { type: 'string' }] },
+        },
+        required: ['a'],
+      }).unsupported
+    ).toHaveLength(1);
+  });
 });
