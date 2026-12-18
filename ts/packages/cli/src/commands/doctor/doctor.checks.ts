@@ -1,13 +1,8 @@
-import { Duration, Effect, FileSystem, Layer, Option, Path } from 'effect';
+import { Effect, FileSystem, Option, Path } from 'effect';
 import { readInstallId } from 'src/analytics/dispatch';
 import { TELEMETRY_CONFIG } from 'src/config/telemetry';
 import * as constants from 'src/constants';
-import {
-  inspectManagedSkill,
-  selectManifestSkill,
-  SKILL_RELEASE_TAG_FILENAME,
-} from 'src/effects/install-skill';
-import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
+import { inspectManagedSkill, SKILL_RELEASE_TAG_FILENAME } from 'src/effects/install-skill';
 import { getVersion } from 'src/effects/version';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { hookExecutable, inspectHookRegistration } from 'src/services/agent-hook-registration';
@@ -17,8 +12,6 @@ import {
   type HookHost,
 } from 'src/services/agent-host';
 import { detectCodexHookTrust } from 'src/services/codex-hook-trust';
-import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
-import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { MANAGED_SKILL_NAME, readInstalledSkillMetadata } from 'src/services/skill-manifest';
@@ -36,8 +29,6 @@ export interface DoctorCheck {
 
 const check = (id: string, status: DoctorStatus, detail: string, fix?: string): DoctorCheck =>
   fix === undefined ? { id, status, detail } : { id, status, detail, fix };
-
-const SESSION_CHECK_TIMEOUT = Duration.seconds(10);
 
 const label = (host: HookHost) => HOOK_HOST_PROFILES[host].label;
 
@@ -59,76 +50,12 @@ export const cliVersionCheck = Effect.gen(function* () {
   });
 });
 
-// Reads the login without repairing `user_data.json` or `config.json`, so the doctor can name a
-// file it cannot read instead of replacing it.
-const inspectedLogin = Layer.provideMerge(
-  ComposioClientSingleton.OverUserContext,
-  ComposioUserContextForInspection
-);
-
-/** Whether a login is stored and, with `online`, whether Composio still accepts its key. */
-export const authCheck = (online: boolean) =>
-  Effect.gen(function* () {
-    const ctx = yield* ComposioUserContext;
-    // COMPOSIO_USER_API_KEY overrides any stored login, so logging in again cannot replace it.
-    const rejected = (yield* keyFromEnv)
-      ? check(
-          'auth',
-          'fail',
-          'Composio rejected the API key in COMPOSIO_USER_API_KEY.',
-          'Replace the key in COMPOSIO_USER_API_KEY'
-        )
-      : check('auth', 'fail', 'Composio rejected the stored API key.', 'composio login');
-
-    if (Option.isNone(ctx.data.apiKey)) {
-      return check('auth', 'fail', 'Not logged in.', 'composio login');
-    }
-
-    if (!online) {
-      return check('auth', 'ok', 'An API key is stored. Run with --online to check it.');
-    }
-
-    const accepted = check('auth', 'ok', 'Composio accepted the stored API key.');
-
-    // Unlike `composio whoami`, this never links the analytics identity.
-    return yield* getSessionInfoByUserApiKey({
-      userApiKey: ctx.data.apiKey.value,
-      orgId: Option.getOrUndefined(ctx.data.orgId),
-    }).pipe(
-      Effect.timeoutOption(SESSION_CHECK_TIMEOUT),
-      Effect.map(
-        Option.match({
-          onSome: () => accepted,
-          onNone: () =>
-            check(
-              'auth',
-              'warn',
-              'Composio did not answer the session check in time.',
-              'composio doctor --online'
-            ),
-        })
-      ),
-      // A session the CLI cannot fully read still proves the key works, as in `composio whoami`.
-      Effect.catchTag('services/HttpDecodingError', () => Effect.succeed(accepted)),
-      Effect.catch(error =>
-        Effect.succeed(
-          isRejectedUserApiKey(error)
-            ? rejected
-            : check(
-                'auth',
-                'warn',
-                'Could not reach Composio to check the stored API key.',
-                'Check your network connection, then run `composio doctor --online`'
-              )
-        )
-      )
-    );
-  }).pipe(
-    Effect.provide(inspectedLogin),
-    Effect.catchTag('services/UserDataReadError', ({ file }) =>
-      Effect.succeed(check('auth', 'fail', `Could not read ${file}.`, 'composio login'))
-    )
-  );
+/** Whether a login is stored, read without creating, repairing, or migrating any file. */
+export const authCheck = Effect.map(ComposioUserContext, ctx =>
+  ctx.isLoggedIn()
+    ? check('auth', 'ok', 'An API key is stored. `composio whoami` checks it with Composio.')
+    : check('auth', 'fail', 'Not logged in.', 'composio login')
+).pipe(Effect.provide(ComposioUserContextForInspection));
 
 /** Whether `~/.agents/skills/composio-cli` holds an install from a CLI release tag. */
 const releaseTagSkillInstalled = Effect.gen(function* () {
@@ -144,8 +71,7 @@ const releaseTagSkillInstalled = Effect.gen(function* () {
 export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
   Effect.gen(function* () {
     const metadata = yield* readInstalledSkillMetadata;
-    const install =
-      hosts.length > 0 ? `composio setup skill ${hosts[0]}` : 'composio setup skill claude';
+    const install = `composio setup skill ${hosts[0] ?? 'claude'}`;
 
     if (Option.isNone(metadata)) {
       return (yield* releaseTagSkillInstalled)
@@ -178,62 +104,6 @@ export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
       'skill.installed',
       'ok',
       linked.length > 0 ? `${installed}, linked for ${linked.map(label).join(' and ')}.` : installed
-    );
-  });
-
-/** Compares the installed skill with the variant the skill manifest would assign now. */
-export const skillAssignmentCheck = (online: boolean, hosts: ReadonlyArray<HookHost>) =>
-  Effect.gen(function* () {
-    if (!online) {
-      return check(
-        'skill.assignment',
-        'skip',
-        'Run with --online to compare with the skill manifest.'
-      );
-    }
-
-    const installed = yield* readInstalledSkillMetadata;
-
-    if (Option.isNone(installed)) {
-      return check('skill.assignment', 'skip', 'No manifest-managed skill is installed.');
-    }
-
-    const selected = yield* selectManifestSkill(installed);
-
-    if (Option.isNone(selected)) {
-      return check(
-        'skill.assignment',
-        'warn',
-        'Could not read a skill manifest that applies to this CLI.'
-      );
-    }
-
-    const current = installed.value;
-    const next = selected.value;
-    const refresh = `composio setup skill ${hosts[0] ?? 'claude'}`;
-
-    if (next.variant !== current.variant) {
-      return check(
-        'skill.assignment',
-        'warn',
-        `The manifest now assigns ${next.variant} ${next.version}; ${current.variant} ${current.version} is installed.`,
-        refresh
-      );
-    }
-
-    if (next.version !== current.version || next.sha256 !== current.sha256) {
-      return check(
-        'skill.assignment',
-        'warn',
-        `The manifest has ${next.variant} ${next.version}; ${current.version} is installed.`,
-        refresh
-      );
-    }
-
-    return check(
-      'skill.assignment',
-      'ok',
-      `The manifest still assigns ${current.variant} ${current.version}.`
     );
   });
 

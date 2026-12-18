@@ -460,38 +460,6 @@ const resolveManifestSkill = ({
     }));
   });
 
-/**
- * The manifest variant an install would get now, keeping `installed`'s variant while the
- * manifest still weights it. `None` when a release tag is pinned, the manifest source does not
- * apply, or the manifest cannot be read.
- */
-export const selectManifestSkill = (
-  installed: Option.Option<InstalledSkillMetadata>,
-  releaseTag?: string
-) =>
-  Effect.gen(function* () {
-    const { homedir } = yield* NodeOs;
-    const githubConfig = yield* GITHUB_CONFIG;
-    const manifestSource = yield* resolveSkillManifestSource;
-
-    if (
-      releaseTag !== undefined ||
-      githubConfig.tag !== undefined ||
-      Option.isNone(manifestSource) ||
-      (manifestSource.value.kind !== 'override' && !isOfficialReleaseSource(githubConfig))
-    ) {
-      return Option.none<SelectedSkillVariant>();
-    }
-
-    return yield* resolveManifestSkill({
-      bucketKey: Option.getOrElse(yield* readInstallId, () => homedir),
-      httpClient: yield* HttpClient.HttpClient,
-      source: manifestSource.value,
-      overrideVariant: yield* resolveSkillVariantOverride,
-      stickyVariant: Option.map(installed, meta => meta.variant),
-    });
-  });
-
 type ManifestSkillBundle = {
   readonly kind: 'manifest';
   readonly zipData: Uint8Array;
@@ -681,8 +649,21 @@ const installSkillBundle = ({
     const httpClient = verifyCertificates(yield* HttpClient.HttpClient);
     const githubConfig = yield* GITHUB_CONFIG;
     const home = os.homedir;
+    const manifestSource = yield* resolveSkillManifestSource;
     const existingManifestMeta = yield* readInstalledSkillMetadata;
-    const selected = yield* selectManifestSkill(existingManifestMeta, releaseTag);
+    const selected =
+      releaseTag === undefined &&
+      githubConfig.tag === undefined &&
+      Option.isSome(manifestSource) &&
+      (manifestSource.value.kind === 'override' || isOfficialReleaseSource(githubConfig))
+        ? yield* resolveManifestSkill({
+            bucketKey: Option.getOrElse(yield* readInstallId, () => home),
+            httpClient,
+            source: manifestSource.value,
+            overrideVariant: yield* resolveSkillVariantOverride,
+            stickyVariant: Option.map(existingManifestMeta, meta => meta.variant),
+          })
+        : Option.none<SelectedSkillVariant>();
     const managedCanonical = path.join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
     const managedTarget = yield* resolveHostSkillPath(home, target, MANAGED_SKILL_NAME);
     const linkedManifestMeta =

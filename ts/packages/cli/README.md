@@ -67,7 +67,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
 - `composio setup hooks [--target auto|claude|codex|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for detected agent hosts, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
-- `composio doctor [--host claude|codex] [--online]`: Check the CLI, login, skill, and agent hooks without changing anything. See [Check the setup with `composio doctor`](#check-the-setup-with-composio-doctor).
+- `composio doctor [--host claude|codex]`: Check the CLI, login, skill, and agent hooks without changing anything. See [Check the setup with `composio doctor`](#check-the-setup-with-composio-doctor).
 
 Use `composio execute <slug> --get-schema` to print a tool's input schema as JSON.
 `composio execute <slug> --help` now shows command options and examples.
@@ -210,12 +210,11 @@ Codex runs the hooks only after you trust both definitions in `/hooks`, and stop
 
 ### Check the setup with `composio doctor`
 
-`composio doctor` reports each check as `{id, status, detail, fix?}`, where `status` is `ok`, `warn`, `fail`, or `skip` and `fix` names the command or step that fixes it. It prints a checklist on stderr and `{"ok": boolean, "checks": [...]}` on stdout when stdout is piped, and exits 1 when a check fails. It never fixes anything.
+`composio doctor` reports each check as `{id, status, detail, fix?}`, where `status` is `ok`, `warn`, `fail`, or `skip` and `fix` names the command or step that fixes it. It prints a checklist on stderr and `{"ok": boolean, "checks": [...]}` on stdout when stdout is piped, and exits 1 when a check fails. It changes nothing and sends no request.
 
 - `cli.version`: the running version, and a newer stable release from the local release cache.
-- `auth`: whether an API key is stored. With `--online`, whether Composio still accepts it.
+- `auth`: whether an API key is stored. `composio whoami` checks it with Composio.
 - `skill.installed`: the managed `composio-cli` skill and its link for each host. A skill installed from a CLI release tag is a warning.
-- `skill.assignment` (`--online`): whether the skill manifest would give this install the same variant, version, and digest now.
 - `hooks.<host>.registered`, `hooks.<host>.binary`: both Composio hooks in the host's configuration, the file and problem when it cannot be read, and an executable that no longer exists or is not the running CLI.
 - `hooks.codex.trust`: Codex's trust state for the hooks, as `composio setup hooks` reports it.
 - `hooks.<host>.owner`: who serves the hooks. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stand by. Otherwise the CLI hooks serve once they are registered. Both are valid, so this check never warns or fails.

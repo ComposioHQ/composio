@@ -8,7 +8,6 @@ import {
   cliVersionCheck,
   type DoctorCheck,
   hookChecks,
-  skillAssignmentCheck,
   skillInstalledCheck,
   telemetryCheck,
 } from './doctor.checks';
@@ -18,13 +17,7 @@ import { formatCheck, formatPlainCheck, formatSummary } from './doctor.format';
  * Runs every check without changing anything, prints a checklist on stderr and the checks as
  * JSON on stdout when it is piped, and fails when a check fails.
  */
-export const runDoctor = ({
-  host,
-  online,
-}: {
-  readonly host: Option.Option<HookHost>;
-  readonly online: boolean;
-}) =>
+export const runDoctor = ({ host }: { readonly host: Option.Option<HookHost> }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const hosts = yield* Option.match(host, {
@@ -43,15 +36,9 @@ export const runDoctor = ({
         : [];
     const [general, perHost] = yield* Effect.all(
       [
-        Effect.all(
-          [
-            cliVersionCheck,
-            authCheck(online),
-            skillInstalledCheck(hosts),
-            skillAssignmentCheck(online, hosts),
-          ],
-          { concurrency: 'unbounded' }
-        ),
+        Effect.all([cliVersionCheck, authCheck, skillInstalledCheck(hosts)], {
+          concurrency: 'unbounded',
+        }),
         Effect.forEach(hosts, hookChecks, { concurrency: 'unbounded' }),
       ],
       { concurrency: 'unbounded' }

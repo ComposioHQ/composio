@@ -1,15 +1,6 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import {
-  Data,
-  Effect,
-  Context,
-  Layer,
-  Option,
-  type PlatformError,
-  Predicate,
-  Schema,
-} from 'effect';
+import { Effect, Context, Layer, Option, type PlatformError, Predicate, Schema } from 'effect';
 import {
   type UserDataWithDefaults,
   UserData,
@@ -216,16 +207,10 @@ export interface LoginOptions {
   readonly issuer?: 'resolved' | 'environment';
 }
 
-/** `user_data.json` exists but cannot be read. Only a context that repairs nothing fails with it. */
-export class UserDataReadError extends Data.TaggedError('services/UserDataReadError')<{
-  readonly file: string;
-  readonly cause: unknown;
-}> {}
-
 /**
  * The user context. `initialize` creates a missing `user_data.json`, resets one that cannot be
  * read, and moves the API key between the file and the keyring as `security` asks. Without it,
- * the context only reads, and fails with `UserDataReadError` on a file it cannot read.
+ * the context only reads, and a file it cannot read holds no login.
  */
 const makeUserContext = (initialize: boolean) =>
   Effect.gen(function* () {
@@ -382,15 +367,12 @@ const makeUserContext = (initialize: boolean) =>
       yield* load.pipe(
         Effect.catch(error =>
           Effect.gen(function* () {
-            if (!initialize) {
-              return yield* new UserDataReadError({ file: jsonUserConfigPath, cause: error });
-            }
-
             yield* Effect.logDebug(
               'Failed to load user data file (empty or corrupted), resetting to defaults:',
               error
             );
-            yield* writeJson(userData);
+
+            if (initialize) yield* writeJson(userData);
           })
         )
       );
@@ -496,7 +478,6 @@ export const ComposioUserContextLive = userContextLayer(true);
 
 /**
  * The user context of a command that only inspects the stored login: it creates, repairs, and
- * migrates nothing, `config.json` included, and fails with `UserDataReadError` when
- * `user_data.json` cannot be read.
+ * migrates nothing, `config.json` included.
  */
 export const ComposioUserContextForInspection = userContextLayer(false);
