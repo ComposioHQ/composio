@@ -396,6 +396,8 @@ class _Walker:
         self.null_check_without_refs = _NullCheck(
             root, strict_output=True, follow_refs=False
         )
+        self.object_kind_memo: dict[int, bool] = {}
+        self.array_kind_memo: dict[int, bool] = {}
         # Resolved references, re-checked against the rewritten schema.
         self.references: list[tuple[str, str]] = []
 
@@ -471,7 +473,8 @@ class _Walker:
                 )
                 continue
             node[key] = child
-        if isinstance(node.get("oneOf"), list) and "anyOf" not in node:
+        converted_one_of = isinstance(node.get("oneOf"), list) and "anyOf" not in node
+        if converted_one_of:
             node["anyOf"] = node.pop("oneOf")
             self.record(path, "one-of-converted", "oneOf became anyOf")
         for keyword in STRICT_UNSUPPORTED_KEYWORDS:
@@ -479,6 +482,27 @@ class _Walker:
                 self.reject(path, keyword, f'"{keyword}" has no strict-mode equivalent')
         if "oneOf" in node:
             self.reject(path, "oneOf", "oneOf beside anyOf cannot be merged")
+        if isinstance(node.get("anyOf"), list):
+            object_branches = sum(
+                1
+                for branch in node["anyOf"]
+                if _branch_matches_structured_kind(
+                    branch, "object", self.root, frozenset(), self.object_kind_memo, 0
+                )
+            )
+            array_branches = sum(
+                1
+                for branch in node["anyOf"]
+                if _branch_matches_structured_kind(
+                    branch, "array", self.root, frozenset(), self.array_kind_memo, 0
+                )
+            )
+            if object_branches > 1 or array_branches > 1:
+                self.reject(
+                    path,
+                    "oneOf" if converted_one_of else "anyOf",
+                    "multiple object or array branches in union cannot unambiguously restore strict null placeholders",
+                )
         if isinstance(node.get("items"), list):
             self.reject(path, "items", "tuple-form items has no strict-mode equivalent")
         elif isinstance(node.get("items"), bool):
@@ -654,53 +678,71 @@ def omit_null_tool_arguments(
     )
 
 
+def _branch_matches_structured_kind(
+    branch: t.Any,
+    kind: t.Literal["object", "array"],
+    root: dict[str, t.Any],
+    seen: frozenset[int],
+    memo: dict[int, bool],
+    depth: int,
+) -> bool:
+    if depth >= MAX_NODE_DEPTH:
+        return False
+    resolved = _resolve_local_refs(branch, root)
+    if not isinstance(resolved, dict) or id(resolved) in seen:
+        return False
+    node_id = id(resolved)
+    if node_id in memo:
+        return memo[node_id]
+    node_type = resolved.get("type")
+    if kind == "object":
+        matched = (
+            isinstance(resolved.get("properties"), dict)
+            or node_type == "object"
+            or (isinstance(node_type, list) and "object" in node_type)
+        )
+    else:
+        matched = (
+            "items" in resolved
+            or node_type == "array"
+            or (isinstance(node_type, list) and "array" in node_type)
+        )
+    if not matched:
+        next_seen = seen | {node_id}
+        for keyword in ("anyOf", "oneOf", "allOf"):
+            sub_branches = resolved.get(keyword)
+            if isinstance(sub_branches, list) and any(
+                _branch_matches_structured_kind(
+                    sub, kind, root, next_seen, memo, depth + 1
+                )
+                for sub in sub_branches
+            ):
+                matched = True
+                break
+    memo[node_id] = matched
+    return matched
+
+
+def _excludes_structured_kind(branch: t.Any, wanted: str) -> bool:
+    if not isinstance(branch, dict):
+        return branch is False
+    if any(k in branch for k in ("$ref", "anyOf", "oneOf", "allOf")):
+        return False
+    expected = "object" if wanted == "properties" else "array"
+    node_type = branch.get("type")
+    if isinstance(node_type, str):
+        return node_type != expected
+    if isinstance(node_type, list):
+        return expected not in node_type
+    return False
+
+
 def _select_branch_for(
     schema: t.Any, value: t.Any, root: dict[str, t.Any]
 ) -> dict[str, t.Any] | None:
-    """Combine applicable branch shapes without discarding a legitimate null."""
-    from jsonschema import validators
-    from referencing.exceptions import Unresolvable
-
-    from composio.utils.schema_converter import _exact_validator_class
-    from composio.utils.schema_references import SchemaReferenceResolver
-
+    """Collect applicable structural shapes without discarding a legitimate null."""
     wanted = "items" if isinstance(value, list) else "properties"
     remaining = MAX_NULL_CHECK_NODES
-    bounded = True
-
-    def stripped(item: t.Any, depth: int = 0) -> t.Any:
-        nonlocal remaining, bounded
-        remaining -= 1
-        if depth >= MAX_NODE_DEPTH or remaining < 0:
-            bounded = False
-            return item
-        if isinstance(item, dict):
-            return {
-                key: stripped(child, depth + 1)
-                for key, child in item.items()
-                if child is not None
-            }
-        if isinstance(item, list):
-            return [stripped(child, depth + 1) for child in item]
-        return item
-
-    without_nulls = stripped(value)
-    validator = _exact_validator_class(
-        validators.validator_for(root, default=validators.Draft7Validator)
-    )(root, registry=SchemaReferenceResolver(root).registry)
-
-    def accepts(branch: t.Any, candidate: t.Any) -> bool:
-        nonlocal remaining
-        remaining -= 1
-        if not bounded or remaining < 0:
-            return False
-        try:
-            return (
-                next(validator.evolve(schema=branch).iter_errors(candidate), None)
-                is None
-            )
-        except (ValueError, TypeError, RecursionError, Unresolvable):
-            return False
 
     def combine(nodes: list[dict[str, t.Any]], keyword: str) -> dict[str, t.Any]:
         if wanted == "items":
@@ -743,25 +785,22 @@ def _select_branch_for(
             branches = resolved.get(keyword)
             if not isinstance(branches, list):
                 continue
-            selected = [branch for branch in branches if accepts(branch, value)]
-            if not selected:
-                selected = [
-                    branch for branch in branches if accepts(branch, without_nulls)
-                ]
-            # If no branch can be selected, preserve all null possibilities.
-            # The source validator will reject invalid arguments separately.
-            conjuncts.append(
-                combine(
-                    [
-                        find(branch, depth + 1, active)
-                        for branch in selected or branches
-                    ],
-                    "anyOf",
+            candidates = [
+                branch
+                for branch in branches
+                if not _excludes_structured_kind(branch, wanted)
+            ]
+            if candidates:
+                conjuncts.append(
+                    combine(
+                        [find(branch, depth + 1, active) for branch in candidates],
+                        "anyOf",
+                    )
                 )
-            )
         return combine(conjuncts, "allOf")
 
-    return find(schema, 0, frozenset()) or None
+    selected = find(schema, 0, frozenset())
+    return None if remaining < 0 else (selected or None)
 
 
 def _omit_nulls(

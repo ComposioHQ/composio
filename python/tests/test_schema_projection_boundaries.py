@@ -144,3 +144,27 @@ def test_argument_nesting_has_its_own_bounded_failure(monkeypatch):
     with pytest.raises(ValueError, match="Tool arguments exceed maximum nesting depth"):
         omit_null_tool_arguments(arguments, {"type": "object"})
     assert arguments == before
+
+
+def test_union_structured_kind_check_respects_node_depth():
+    assert (
+        strict_schema._branch_matches_structured_kind(
+            {"anyOf": [{"type": "object"}]},
+            "object",
+            {},
+            frozenset(),
+            {},
+            strict_schema.MAX_NODE_DEPTH,
+        )
+        is False
+    )
+
+
+def test_null_omission_skips_union_branches_excluding_object_kind():
+    schema = {
+        "anyOf": [
+            False,
+            {"type": ["string", "null"]},
+        ]
+    }
+    assert omit_null_tool_arguments({"value": None}, schema) == {"value": None}
