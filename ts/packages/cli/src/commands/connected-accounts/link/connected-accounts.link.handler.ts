@@ -544,7 +544,7 @@ const toolkitNotFoundHint = (toolkitSlug: string, tree: CommandTree) =>
     });
     const suggestions = rankLinkToolkitSuggestions(
       toolkitSlug,
-      found.items.map(item => ({ slug: item.slug, description: item.meta.description }))
+      found.items.map(item => ({ slug: item.slug, name: item.name }))
     );
 
     return Arr.isReadonlyArrayNonEmpty(suggestions)

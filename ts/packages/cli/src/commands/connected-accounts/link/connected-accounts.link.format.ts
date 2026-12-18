@@ -60,7 +60,8 @@ export const BROWSE_AUTH_CONFIGS_HINT =
 /** A toolkit the catalog search found for a slug the link endpoint did not recognize. */
 export interface LinkToolkitSuggestion {
   readonly slug: string;
-  readonly description: string;
+  /** The display name (`Google Sheets`): one short line, where a catalog description runs to several. */
+  readonly name: string;
 }
 
 /** The slug without case or separators: `Google-Sheets` and `google_sheets` give `googlesheets`. */
@@ -81,8 +82,8 @@ export const rankLinkToolkitSuggestions = (
 
 /**
  * The hint for a toolkit slug the link endpoint did not recognize: the closest toolkits, then
- * the command that links the first one on the tree the user ran. Slugs and descriptions come
- * from the catalog, so their control characters are escaped: a line break in a description
+ * the command that links the first one on the tree the user ran. Slugs and names come from
+ * the catalog, so their control characters are escaped: a line break in a name
  * cannot add a suggestion line, nor an escape sequence change the command the user copies.
  */
 export const linkToolkitSuggestionsHint = (
@@ -91,7 +92,7 @@ export const linkToolkitSuggestionsHint = (
 ) => {
   const linkCommand = tree === 'root' ? 'composio link' : 'composio dev connected-accounts link';
   const lines = suggestions
-    .map(s => `  ${escapeTerminalText(s.slug)} — ${escapeTerminalText(s.description)}`)
+    .map(s => `  ${escapeTerminalText(s.slug)} — ${escapeTerminalText(s.name)}`)
     .join('\n');
 
   return `Did you mean?\n${lines}\n\n> ${linkCommand} ${escapeTerminalText(suggestions[0].slug)}`;

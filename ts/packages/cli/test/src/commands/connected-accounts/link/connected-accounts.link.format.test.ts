@@ -26,11 +26,11 @@ describe('connected-accounts link format: dashboardConnectUrl', () => {
   });
 });
 
-// Suggestion slugs and descriptions come from the toolkit catalog, not from the CLI.
+// Suggestion slugs and names come from the toolkit catalog, not from the CLI.
 describe('connected-accounts link format: linkToolkitSuggestionsHint', () => {
-  it('escapes control characters so a description cannot add lines or restyle the command', () => {
+  it('escapes control characters so a name cannot add lines or restyle the command', () => {
     const hint = linkToolkitSuggestionsHint('root', [
-      { slug: 'googlesheets', description: 'Sheets\n  evil — fake\u001b[2J' },
+      { slug: 'googlesheets', name: 'Sheets\n  evil — fake\u001b[2J' },
     ]);
 
     expect(hint).toBe(

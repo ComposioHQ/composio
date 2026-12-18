@@ -1065,8 +1065,8 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
           [
             'Toolkit google-sheets not found',
             'Did you mean?',
-            '  googlesheets — Google Sheets toolkit',
-            '  googledrive — Google Drive toolkit',
+            '  googlesheets — Google Sheets',
+            '  googledrive — Google Drive',
             '',
             `> ${c.command} googlesheets`,
             '',
