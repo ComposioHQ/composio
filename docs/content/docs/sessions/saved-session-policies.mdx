@@ -1,104 +1,17 @@
 ---
-title: Saved session policies
-description: Start or update sessions from a saved, named access policy you build in the Composio Dashboard
-keywords: [session config, sessionConfigId, saved config, access policy, dashboard]
+title: Policies
+description: Centrally manage tool access for a group of sessions with a reusable policy
+keywords: [policy, policies, pol_, experimental.policy, tool access policy, attach session, detach session, session config, session_config_id, sessionConfigId, legacy session config, dashboard]
+experimental: true
 ---
 
+Policies let you centrally manage tool access for a group of sessions. A policy is a reusable set of tool access rules. You can attach it to multiple sessions, and it determines which tools those sessions can use.
 
-A **saved session policy** is a saved, named access policy (`sc_…`) that you build in the Composio Dashboard under Sessions → Configs. The SDK and API call this object a **Session config**. Start a session from one instead of repeating `toolkits`, `tools`, and `tags` in your code:
+A tool is available to a session only if both the session and its policy allow it. A session can restrict the access that its policy grants, but it can't extend it.
 
-<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
-<Tab value="Python">
-<Callout type="info">
-Listing Session configs and creating a session from one are not yet available in the Python SDK. Use the [List Session configs](/reference/api-reference/tool-router/getSessionConfigs) and [Create a session](/reference/api-reference/tool-router/postToolRouterSession) endpoints.
-</Callout>
-</Tab>
-<Tab value="TypeScript">
-```typescript
-// @noErrors
-import { Composio } from '@composio/core';
-const composio = new Composio({ apiKey: 'your_api_key' });
-// ---cut---
-const { items } = await composio.sessionConfigs.list();
+For example, suppose you want to limit your users to a pre-defined list of toolkits and further let each user turn off the toolkits that they don't want.
 
-const session = await composio.sessions.create("user_123", {
-  authConfigs: { github: "ac_123" },
-  experimental: { sessionConfigId: items[0].id },
-});
-
-console.log(session.experimental.sourceSessionConfig); // { id: "sc_..." }
-```
-</Tab>
-<Tab value="API">
-```bash
-SESSION_CONFIG_ID=$(curl -s -X GET "https://backend.composio.dev/api/v3.1/session_configs" \
-  -H "x-api-key: $COMPOSIO_API_KEY" | jq -r '.items[0].id')
-
-curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "user_id": "user_123",
-    "auth_configs": {"github": "ac_123"},
-    "experimental": {"session_config_id": "'"$SESSION_CONFIG_ID"'"}
-  }' | jq '.experimental.source_session_config'
-```
-</Tab>
-</Tabs>
-
-The backend resolves the config when it creates the session, so the session gets exactly the access the config grants. Later edits to the config in the Dashboard don't change sessions that already exist.
-
-<Callout type="info">
-The top-level `composio.sessionConfigs` read methods are available in TypeScript. Applying a config and reading its source metadata use `experimental`. Reads require Session configs enabled for your project; otherwise they return `403`. With a [scoped project API key](/reference/authenticating-to-composio/project-api-key-permissions#session-management), they need the **Session management** read permission.
-</Callout>
-
-## Finding a config
-
-`composio.sessionConfigs.list()` returns summaries (`id`, `name`, `archived`, `createdAt`, `updatedAt`) and a `nextCursor`. It returns active configs unless you pass `archived: true`, which returns only archived ones. Pass `limit` and `cursor` to page; the backend returns 20 per page by default and at most 100.
-
-`composio.sessionConfigs.get(id)` adds the `description` and the stored policy under `config`:
-
-<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
-<Tab value="Python">
-<Callout type="info">
-Retrieving a Session config is not yet available in the Python SDK. Use the [Retrieve a Session config](/reference/api-reference/tool-router/getSessionConfigsBySessionConfigId) endpoint.
-</Callout>
-</Tab>
-<Tab value="TypeScript">
-```typescript
-// @noErrors
-import { Composio } from '@composio/core';
-const composio = new Composio({ apiKey: 'your_api_key' });
-// ---cut---
-const sessionConfig = await composio.sessionConfigs.get("sc_123");
-
-console.log(sessionConfig.config);
-// { toolkits: { enable: ["github"] }, tags: { disable: ["destructiveHint"] } }
-```
-</Tab>
-<Tab value="API">
-```bash
-curl -s -X GET https://backend.composio.dev/api/v3.1/session_configs/sc_123 \
-  -H "x-api-key: $COMPOSIO_API_KEY" | jq '.config'
-```
-</Tab>
-</Tabs>
-
-A saved policy uses `enable` and `disable`, the same shape you send on create. `session.config` is the server's snapshot of a live session and names the same lists `enabled` and `disabled`.
-
-## What you can combine with a config
-
-The config owns the session's toolkit, tool, and tag access. On `create()`, you can't pass `sessionConfigId` together with `toolkits`, `tools`, `tags`, `experimental.localTools`, or `experimental.localToolkits`. TypeScript reports the mix at compile time, and the SDK throws `ValidationError` before it sends a request. An empty list such as `toolkits: []` counts as set.
-
-Per-session settings stay yours: `authConfigs`, `connectedAccounts`, `manageConnections`, `sandbox`, `multiAccount`, `preload`, `sessionPreset`, `mcp`, and `experimental.assistivePrompt`.
-
-`SessionPreset.DIRECT_TOOLS` defaults to `preload: { tools: "all" }` when you omit `preload`. With a saved config, the backend resolves its policy before validating that preload. The policy must select toolkits with `enable`, enable specific tools, or enable tags within a named toolkit's tool rule. An unrestricted policy, a denylist-only policy, or top-level tags alone returns `400`. The resolved tool set must also contain at most 1,000 tools.
-
-Live verification accepted `DIRECT_TOOLS` with a saved config that provided a positive toolkit/tool scope. The no-positive-scope case was not exercised in that run; its `400` behavior is enforced by the API's preload validation. The SDK passes these API errors through unchanged.
-
-## Applying a config to an existing session
-
-Pass `sessionConfigId` in the `experimental` block of `session.update()` to replace the session's toolkit, tool, and tag access with the config's policy. Other settings are preserved.
+Create a policy with the list of toolkits:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -111,9 +24,12 @@ from composio import AsyncComposio
 
 async def main():
     async with AsyncComposio() as composio:
-        session = await composio.use("session_id")
+        policy = await composio.policies.create(
+            name="Allowed toolkits",
+            config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+        )
 
-        await session.update(experimental={"session_config_id": "sc_123"})
+        print(policy.id)  # pol_123
 
 
 asyncio.run(main())
@@ -124,9 +40,468 @@ asyncio.run(main())
 from composio import Composio
 
 composio = Composio()
-session = composio.use("session_id")
 
-session.update(experimental={"session_config_id": "sc_123"})
+policy = composio.policies.create(
+    name="Allowed toolkits",
+    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+)
+
+print(policy.id)  # pol_123
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const policy = await composio.policies.create({
+  name: "Allowed toolkits",
+  config: {
+    toolkits: { enable: ["gmail", "slack", "notion", "github"] },
+  },
+});
+
+console.log(policy.id); // pol_123
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/policies \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Allowed toolkits",
+    "config": {
+      "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
+    }
+  }'
+```
+</Tab>
+</Tabs>
+
+Create each user's session with the ID of the policy. If the user turned off a toolkit, disable it in the session:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits={"disable": ["notion"]},
+            experimental={"policy": "pol_123"},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+session = composio.sessions.create(
+    user_id="user_123",
+    toolkits={"disable": ["notion"]},
+    experimental={"policy": "pol_123"},
+)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const session = await composio.sessions.create("user_123", {
+  toolkits: { disable: ["notion"] },
+  experimental: { policy: "pol_123" },
+});
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user_id": "user_123",
+    "toolkits": { "disable": ["notion"] },
+    "experimental": { "policy": "pol_123" }
+  }'
+```
+</Tab>
+</Tabs>
+
+This user's agent can use `gmail`, `slack`, and `github`.
+
+To make another toolkit available to your users, add it to the policy:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        await composio.policies.update(
+            "pol_123",
+            config={
+                "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+composio.policies.update(
+    "pol_123",
+    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
+)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+await composio.policies.update("pol_123", {
+  config: {
+    toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
+  },
+});
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "config": {
+      "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
+    }
+  }'
+```
+</Tab>
+</Tabs>
+
+`linear` is now available to this user's agent on its next tool call, and `notion` stays off. The same applies to every other attached session, unless the session itself blocks the toolkit. You don't need to update each user's session, or work out each user's toolkits yourself when the list changes.
+
+## Creating and updating a policy
+
+You can create and update policies in the [dashboard](https://dashboard.composio.dev/~/project/sessions/configs?utm_source=docs&utm_medium=content&utm_campaign=saved-session-policies), with the SDK, or with the API.
+
+### Create a policy
+
+Pass a `name` and a `config`. `config` takes the same `toolkits`, `tools`, and `tags` parameters as a session:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        policy = await composio.policies.create(
+            name="Allowed toolkits",
+            description="Toolkits that users can choose from",
+            config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+policy = composio.policies.create(
+    name="Allowed toolkits",
+    description="Toolkits that users can choose from",
+    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const policy = await composio.policies.create({
+  name: "Allowed toolkits",
+  description: "Toolkits that users can choose from",
+  config: {
+    toolkits: { enable: ["gmail", "slack", "notion", "github"] },
+  },
+});
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/policies \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Allowed toolkits",
+    "description": "Toolkits that users can choose from",
+    "config": {
+      "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
+    }
+  }'
+```
+</Tab>
+</Tabs>
+
+| Field | Description |
+|---|---|
+| `name` | The name of the policy. Names are unique within a project. |
+| `description` | Optional. A description of what the policy is for. |
+| `config.toolkits` | The toolkits that attached sessions can use. Pass `enable` to allow only the listed toolkits, or `disable` to allow every toolkit except the listed ones. See [Enabling toolkits](/docs/sessions/tool-access#enabling-toolkits). |
+| `config.tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. Listing a toolkit's tools also overrides `config.tags` for that toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
+| `config.tags` | The types of tools that attached sessions can use. For example, pass `destructiveHint` in `disable` to block tools that delete data. See [Filtering tools by tags](/docs/sessions/tool-access#filtering-tools-by-tags). |
+
+`toolkits`, `tools`, and `tags` are optional, and they work the same way as on a session. If you omit all three, the policy allows every tool.
+
+The call returns the policy. Its `id` starts with `pol_`. Use the `id` to attach sessions:
+
+```json
+{
+  "id": "pol_123",
+  "name": "Allowed toolkits",
+  "description": "Toolkits that users can choose from",
+  "archived": false,
+  "config": {
+    "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
+  },
+  "created_at": "2026-12-11T13:43:05.290Z",
+  "updated_at": "2026-12-11T13:43:05.290Z"
+}
+```
+
+If a policy or a [legacy session config](#legacy-session-configs) with the same name already exists in the project, the call fails with a `409` error.
+
+### Update a policy
+
+Pass only the fields that you want to change:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        await composio.policies.update(
+            "pol_123",
+            config={
+                "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+composio.policies.update(
+    "pol_123",
+    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
+)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+await composio.policies.update("pol_123", {
+  config: {
+    toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
+  },
+});
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "config": {
+      "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
+    }
+  }'
+```
+</Tab>
+</Tabs>
+
+`toolkits`, `tools`, and `tags` are updated independently of each other, in the same way as when you [update a session](/docs/sessions/updating-sessions):
+
+- A parameter that you pass replaces its stored value entirely. The new value is not merged with the stored one.
+- A parameter that you omit keeps its stored value.
+- A parameter that you set to `null` is removed.
+
+For example, to add one toolkit, pass the complete list of toolkits, as shown above.
+
+The update applies to every attached session on its next tool call.
+
+### Archive a policy
+
+Archive a policy in the dashboard to stop new sessions from being attached to it. Sessions that are already attached stay attached, and the policy still applies to them.
+
+## Attaching sessions to a policy
+
+A session can be attached to one policy at a time. You can attach a session when you create it, or attach, switch, or detach an existing session by updating it.
+
+### Attach a session when you create it
+
+Pass the policy ID in `experimental.policy` when you create the session:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits={"disable": ["notion"]},
+            experimental={"policy": "pol_123"},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+session = composio.sessions.create(
+    user_id="user_123",
+    toolkits={"disable": ["notion"]},
+    experimental={"policy": "pol_123"},
+)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const session = await composio.sessions.create("user_123", {
+  toolkits: { disable: ["notion"] },
+  experimental: { policy: "pol_123" },
+});
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user_id": "user_123",
+    "toolkits": { "disable": ["notion"] },
+    "experimental": { "policy": "pol_123" }
+  }'
+```
+</Tab>
+</Tabs>
+
+The session's own `toolkits`, `tools`, and `tags` are optional. If you omit them, the session can use every tool that the policy allows.
+
+### Attach an existing session
+
+Update the session with the policy ID:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.use("session_id")
+
+        await session.update(experimental={"policy": "pol_123"})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+session = composio.sessions.use("session_id")
+
+session.update(experimental={"policy": "pol_123"})
 ```
 </Tab>
 </Tabs>
@@ -139,7 +514,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const session = await composio.sessions.use("session_id");
 
-await session.update({ experimental: { sessionConfigId: "sc_123" } });
+await session.update({ experimental: { policy: "pol_123" } });
 ```
 </Tab>
 <Tab value="API">
@@ -147,19 +522,149 @@ await session.update({ experimental: { sessionConfigId: "sc_123" } });
 curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"experimental": {"session_config_id": "sc_123"}}'
+  -d '{ "experimental": { "policy": "pol_123" } }'
 ```
 </Tab>
 </Tabs>
 
-The same rule applies here: `sessionConfigId` can't be combined with `toolkits`, `tools`, or `tags`, and `null` counts as set. A saved config and custom tools don't mix on update either: if the session was created with inline custom tools, the backend rejects a conflicting config with a `400`.
+The session keeps its own `toolkits`, `tools`, and `tags`. From its next tool call, a tool is available only if the policy also allows it.
 
-A `409` while applying a config means the session or the config changed during the update. The SDK raises `ComposioSessionConfigConflictError`, and nothing was written: re-fetch the session with `sessions.use()` and retry.
+To switch a session to a different policy, pass the ID of that policy in the same way.
 
-## Which config a session came from
+### Detach a session
 
-`session.experimental.sourceSessionConfig` holds `{ id }` of the last config applied to the session. The SDK sets it after `create()`, `sessions.use()`, and a successful `update()`. It stays set after later inline updates such as `update({ toolkits: [...] })`, and it's `undefined` when no config was applied. It reflects the last response this session object saw, so an update from another process leaves it stale until you call `sessions.use()` again.
+Set `experimental.policy` to `null` (`None` in Python):
 
-## When a config can't be used
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
 
-The SDK never retries without the config or falls back to an unrestricted session. A missing, archived, or cross-project config fails with the backend's `404`, and a project without Session configs fails with `403`. A failed `update()` leaves the session object unchanged.
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.use("session_id")
+
+        await session.update(experimental={"policy": None})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+session = composio.sessions.use("session_id")
+
+session.update(experimental={"policy": None})
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const session = await composio.sessions.use("session_id");
+
+await session.update({ experimental: { policy: null } });
+```
+</Tab>
+<Tab value="API">
+```bash
+curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "experimental": { "policy": null } }'
+```
+</Tab>
+</Tabs>
+
+After you detach a session, only its own `toolkits`, `tools`, and `tags` determine which tools it can use.
+
+### Check which policy a session uses
+
+Retrieve the session. If it is attached to a policy, `experimental.policy` contains the ID of that policy:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.use("session_id")
+
+        print(session.experimental.policy)  # pol_123
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+session = composio.sessions.use("session_id")
+
+print(session.experimental.policy)  # pol_123
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+// @noErrors
+import { Composio } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+// ---cut---
+const session = await composio.sessions.use("session_id");
+
+console.log(session.experimental.policy); // pol_123
+```
+</Tab>
+<Tab value="API">
+```bash
+curl https://backend.composio.dev/api/v3.1/tool_router/session/session_id \
+  -H "x-api-key: $COMPOSIO_API_KEY"
+```
+</Tab>
+</Tabs>
+
+The response includes:
+
+```json
+{
+  "experimental": {
+    "policy": "pol_123"
+  }
+}
+```
+
+A session that isn't attached to a policy doesn't return this field.
+
+<span id="legacy-configs" className="block scroll-m-28" />
+
+## Legacy session configs
+
+Policies replace session configs. A session config has an ID that starts with `sc_`, and the dashboard marks it **Legacy**.
+
+Your existing session configs keep working as before:
+
+- A session created from a session config gets a copy of its `toolkits`, `tools`, and `tags`. Later updates to the session config don't change the session.
+- You pass the session config ID in `experimental.session_config_id` (`sessionConfigId` in TypeScript), and the session returns it in `experimental.source_session_config`.
+- `GET /api/v3.1/session_configs` and `GET /api/v3.1/session_configs/{session_config_id}` still work, but they are deprecated.
+
+You can't create new session configs. To move to a policy, create one with the same `toolkits`, `tools`, and `tags`, and use it for new sessions.

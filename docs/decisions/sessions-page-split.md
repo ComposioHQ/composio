@@ -8,6 +8,16 @@ The original alternatives and complete content mapping below record the choice. 
 
 The reader-facing name describes a reusable access policy. The SDK and API still call the object a Session config. Keep `sessionConfigId`, `session_config_id`, `composio.sessionConfigs`, `sourceSessionConfig`, API object names, endpoints, and Dashboard **Sessions → Configs** unchanged. A saved policy is separate from a live session's `session.config` snapshot.
 
+### Policies rename, 2026-12-17
+
+The saved object is now called a policy in the docs, the SDKs, and the API. This replaces the rule above that kept the Session config names unchanged.
+
+- The page title is **Policies**. Its URL stays `/docs/sessions/saved-session-policies`, so the existing redirects still apply.
+- New examples use `composio.policies`, `experimental.policy`, and `pol_` IDs.
+- Session configs (`sc_` IDs, `sessionConfigId`, `session_config_id`, `sourceSessionConfig`) are the legacy form. Name them only in the page's **Legacy session configs** section and where a page documents the legacy field itself.
+- The old `#using-a-saved-session-config` anchor on Restrict tool access and the `#legacy-configs` anchor on the Policies page remain as `span` IDs.
+- A policy is still separate from a live session's `session.config` snapshot.
+
 ### Overview follow-up, 2026-11-23
 
 Palash requested an overview linking to every Sessions task, reached by clicking the **Sessions** folder header rather than a separate **What is a session?** child. The folder now uses its native Fumadocs index link, with eight task pages beneath it. The existing index page is titled **Sessions overview** and adds a task directory.

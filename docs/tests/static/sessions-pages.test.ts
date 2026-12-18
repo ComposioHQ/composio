@@ -10,7 +10,7 @@ const content = join(import.meta.dir, '../../content/docs');
 const expectedPages = [
   ['Create and reuse', '/docs/sessions/create-and-reuse'],
   ['Restrict tool access', '/docs/sessions/tool-access'],
-  ['Saved session policies', '/docs/sessions/saved-session-policies'],
+  ['Policies', '/docs/sessions/saved-session-policies'],
   ['Load tools', '/docs/sessions/loading-tools'],
   ['Select connections', '/docs/sessions/connections'],
   ['Set sandbox options', '/docs/sessions/sandbox-settings'],
