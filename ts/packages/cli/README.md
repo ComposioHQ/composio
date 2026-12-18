@@ -208,6 +208,8 @@ Hosts call `composio internal hook <session-start|user-prompt-submit> --host <cl
 
 Codex runs the hooks only after you trust both definitions in `/hooks`, and stops running one whose definition changed since. Setup asks Codex (`codex app-server`, method `hooks/list`) whether it trusts them and reports the answer as `codex_trust` in its JSON output: `trusted`, `untrusted`, `modified`, or `unknown` when Codex is missing or gives no answer within 5 seconds. It warns only when the hooks are not trusted, and never trusts them for you. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stay silent. Setup reports this as `legacy_plugin_active` and leaves the plugin in place.
 
+A plugin version that hands its hooks to the CLI runs `composio internal hook` itself with `COMPOSIO_HOOK_TRANSPORT=plugin` set and prints what the CLI prints. Run that way, the CLI answers even while the plugin is enabled, and prints `{}` when it has nothing to add. When the CLI prints nothing, fails, takes too long, or is missing, the plugin prints its own output instead.
+
 ### Check the setup with `composio doctor`
 
 `composio doctor` reports each check as `{id, status, detail, fix?}`, where `status` is `ok`, `warn`, `fail`, or `skip` and `fix` names the command or step that fixes it. It prints a checklist on stderr and `{"ok": boolean, "checks": [...]}` on stdout when stdout is piped, and exits 1 when a check fails. It changes nothing and sends no request.
