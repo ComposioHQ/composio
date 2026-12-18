@@ -365,10 +365,14 @@ def test_productive_reference_recursion_and_unused_cycles_remain_supported():
     adapter.validate_python({"child": {"child": {}}})
 
 
-def test_strict_null_omission_chooses_applicable_union_branch():
-    from composio.utils.strict_schema import omit_null_tool_arguments
+def test_strict_rejects_multi_object_union_and_preserves_nullable_branch():
+    from composio.utils.strict_schema import (
+        omit_null_tool_arguments,
+        to_strict_json_schema,
+    )
 
     schema = {
+        "type": "object",
         "properties": {
             "payload": {
                 "anyOf": [
@@ -390,14 +394,19 @@ def test_strict_null_omission_chooses_applicable_union_branch():
                     },
                 ]
             }
-        }
+        },
+        "required": ["payload"],
     }
+    result = to_strict_json_schema(schema)
+    assert [(item.path, item.keyword) for item in result.unsupported] == [
+        ("properties.payload", "anyOf")
+    ]
     assert omit_null_tool_arguments(
         {"payload": {"kind": "b", "value": None}}, schema
     ) == {"payload": {"kind": "b", "value": None}}
     assert omit_null_tool_arguments(
         {"payload": {"kind": "a", "value": None}}, schema
-    ) == {"payload": {"kind": "a"}}
+    ) == {"payload": {"kind": "a", "value": None}}
 
 
 def test_strict_null_omission_conjoins_allof_property_assertions():

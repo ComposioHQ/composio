@@ -1,11 +1,9 @@
 import type { ZodType } from 'zod/v4';
 import { JsonSchemaRefResolutionError, JsonSchemaToZodError } from '../errors';
-import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
-import { createJsonSchemaValidatorAt } from '@composio/json-schema-to-zod/validation';
+import { jsonSchemaToZod } from '@composio/json-schema-to-zod';
 import {
   createJsonSchemaReferenceResolver,
   decodeJsonPointer,
-  escapeJsonPointerToken,
   ignoresJsonSchemaReferenceSiblings,
   jsonSchemaDraft,
   schemaChildPosition,
@@ -1217,6 +1215,11 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   };
 
   const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
+  const rootResolver = createJsonSchemaReferenceResolver(root);
+  const objectKindMemo = new WeakMap<object, boolean>();
+  const arrayKindMemo = new WeakMap<object, boolean>();
+  const objectKindUnproven = new WeakSet<object>();
+  const arrayKindUnproven = new WeakSet<object>();
   const acceptsNullWithoutRefs = createNullCheck(root, true, false);
   const projection: StrictProjection = {
     root,
@@ -1258,7 +1261,15 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     return clone;
   }
 
-  function walk(value: unknown, mode: StrictWalkMode, depth: number, path: string): unknown {
+  type StrictWalkValue =
+    Record<string, unknown> | unknown[] | string | number | boolean | null | undefined;
+
+  function walk(
+    value: unknown,
+    mode: StrictWalkMode,
+    depth: number,
+    path: string
+  ): StrictWalkValue {
     if (depth > MAX_NODE_DEPTH) {
       throw new RangeError(`JSON Schema exceeds maximum nesting depth of ${MAX_NODE_DEPTH}`);
     }
@@ -1269,7 +1280,16 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
       return value.map((item, index) => walk(item, itemMode, depth + 1, `${path}[${index}]`));
     }
 
-    if (!isPlainObject(value) || mode === 'value') return value;
+    if (!isPlainObject(value)) {
+      return typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean' ||
+        value === null
+        ? value
+        : undefined;
+    }
+
+    if (mode === 'value') return value;
 
     const node: Record<string, unknown> = {};
 
@@ -1302,7 +1322,9 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
       setOwn(node, key, child);
     }
 
-    if (Array.isArray(node.oneOf) && node.anyOf === undefined) {
+    const convertedOneOf = Array.isArray(node.oneOf) && node.anyOf === undefined;
+
+    if (convertedOneOf) {
       node.anyOf = node.oneOf;
       delete node.oneOf;
       recordChange({ path, reason: 'one-of-converted', detail: 'oneOf became anyOf' });
@@ -1320,6 +1342,34 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
 
     if (node.oneOf !== undefined) {
       unsupported.push({ path, keyword: 'oneOf', detail: 'oneOf beside anyOf cannot be merged' });
+    }
+
+    if (Array.isArray(node.anyOf)) {
+      if (
+        hasMultipleStructuredBranches(
+          node.anyOf,
+          'object',
+          root,
+          rootResolver,
+          objectKindMemo,
+          objectKindUnproven
+        ) ||
+        hasMultipleStructuredBranches(
+          node.anyOf,
+          'array',
+          root,
+          rootResolver,
+          arrayKindMemo,
+          arrayKindUnproven
+        )
+      ) {
+        unsupported.push({
+          path,
+          keyword: convertedOneOf ? 'oneOf' : 'anyOf',
+          detail:
+            'multiple object or array branches in union cannot unambiguously restore strict null placeholders',
+        });
+      }
     }
 
     if (Array.isArray(node.items)) {
@@ -1420,80 +1470,186 @@ export function omitNullToolArguments(
   >;
 }
 
-/** Selects applicable union branches before removing strict null placeholders. */
-function createBranchSelector(root: Record<string, unknown>) {
-  const resolver = createJsonSchemaReferenceResolver(root);
-  const pointers = new WeakMap<object, string>();
-  const validators = new WeakMap<object, (value: unknown) => { valid: boolean }>();
-  const shapes = new WeakMap<object, unknown>();
+function hasMultipleStructuredBranches(
+  branches: readonly unknown[],
+  kind: 'object' | 'array',
+  root: Record<string, unknown>,
+  resolver: ReturnType<typeof createJsonSchemaReferenceResolver>,
+  memo: WeakMap<object, boolean>,
+  unproven: WeakSet<object>
+): boolean {
+  const budget = { remaining: MAX_NULL_CHECK_NODES };
 
-  const index = (node: unknown, position: SchemaPosition, pointer: string, depth: number): void => {
-    if (!node || typeof node !== 'object' || depth > MAX_NODE_DEPTH || pointers.has(node)) return;
+  let matchedCount = 0;
 
-    pointers.set(node, pointer);
+  for (const branch of branches) {
+    if (branchMatchesStructuredKind(branch, kind, root, resolver, memo, unproven, budget)) {
+      if (budget.remaining < 0) return true;
 
-    for (const [key, child] of Object.entries(node)) {
-      const childPosition = schemaChildPosition(position, key, child);
+      matchedCount += 1;
 
-      if (childPosition !== 'value')
-        index(child, childPosition, `${pointer}/${escapeJsonPointerToken(key)}`, depth + 1);
+      if (matchedCount > 1) return true;
     }
+  }
+
+  return false;
+}
+
+function branchMatchesStructuredKind(
+  start: unknown,
+  kind: 'object' | 'array',
+  root: Record<string, unknown>,
+  resolver: ReturnType<typeof createJsonSchemaReferenceResolver>,
+  memo: WeakMap<object, boolean>,
+  unproven: WeakSet<object>,
+  budget: { remaining: number }
+): boolean {
+  if (!isPlainObject(start)) return false;
+
+  const ignoreSiblings = ignoresJsonSchemaReferenceSiblings(root);
+  const visited = new Set<object>();
+  const stack: unknown[] = [start];
+
+  while (stack.length > 0) {
+    const node = stack.pop();
+
+    if (!isPlainObject(node) || visited.has(node)) continue;
+
+    if (unproven.has(node)) {
+      unproven.add(start);
+      budget.remaining = -1;
+      return true;
+    }
+
+    const cached = memo.get(node);
+
+    if (cached === true) {
+      memo.set(start, true);
+      return true;
+    }
+
+    if (cached === false) continue;
+
+    if (--budget.remaining < 0) {
+      unproven.add(start);
+      return true;
+    }
+
+    visited.add(node);
+
+    const ref = node.$ref;
+
+    if (typeof ref === 'string' && ignoreSiblings) {
+      const target = resolver.resolve(node, ref);
+
+      if (target !== undefined) stack.push(target);
+
+      continue;
+    }
+
+    const isDirectMatch =
+      kind === 'object'
+        ? isPlainObject(node.properties) ||
+          node.type === 'object' ||
+          (Array.isArray(node.type) && node.type.includes('object'))
+        : node.items !== undefined ||
+          node.type === 'array' ||
+          (Array.isArray(node.type) && node.type.includes('array'));
+
+    if (isDirectMatch) {
+      memo.set(start, true);
+      memo.set(node, true);
+      return true;
+    }
+
+    if (typeof ref === 'string') {
+      const target = resolver.resolve(node, ref);
+
+      if (target !== undefined) stack.push(target);
+    }
+
+    for (const keyword of ['anyOf', 'oneOf', 'allOf'] as const) {
+      const subBranches = node[keyword];
+
+      if (Array.isArray(subBranches)) {
+        for (const sub of subBranches) stack.push(sub);
+      }
+    }
+  }
+
+  for (const node of visited) memo.set(node, false);
+
+  return false;
+}
+
+function excludesStructuredKind(
+  start: unknown,
+  wanted: 'properties' | 'items',
+  root: Record<string, unknown>,
+  resolver: ReturnType<typeof createJsonSchemaReferenceResolver>
+): boolean {
+  const expected = wanted === 'properties' ? 'object' : 'array';
+  const ignoreSiblings = ignoresJsonSchemaReferenceSiblings(root);
+
+  const matchesKind = (value: unknown): boolean =>
+    expected === 'object' ? isPlainObject(value) : Array.isArray(value);
+
+  let remaining = MAX_NULL_CHECK_NODES;
+
+  const excludes = (node: unknown, seen: ReadonlySet<object>, depth: number): boolean => {
+    if (node === false) return true;
+
+    if (!isPlainObject(node) || seen.has(node) || depth >= MAX_NULL_CHECK_DEPTH || --remaining < 0)
+      return false;
+
+    const next = new Set(seen).add(node);
+
+    if (typeof node.$ref === 'string') {
+      const target = resolver.resolve(node, node.$ref);
+
+      if (target !== undefined && excludes(target, next, depth + 1)) return true;
+
+      if (ignoreSiblings) return false;
+    }
+
+    if (typeof node.type === 'string' && node.type !== expected) return true;
+
+    if (Array.isArray(node.type) && !node.type.includes(expected)) return true;
+
+    if (Object.hasOwn(node, 'const') && !matchesKind(node.const)) return true;
+
+    if (Array.isArray(node.enum) && !node.enum.some(matchesKind)) return true;
+
+    if (Array.isArray(node.allOf) && node.allOf.some(sub => excludes(sub, next, depth + 1)))
+      return true;
+
+    for (const keyword of ['anyOf', 'oneOf'] as const) {
+      const branches = node[keyword];
+
+      if (
+        Array.isArray(branches) &&
+        branches.length > 0 &&
+        branches.every(sub => excludes(sub, next, depth + 1))
+      ) {
+        return true;
+      }
+    }
+
+    return false;
   };
 
-  index(root, 'schema', '#', 0);
+  return excludes(start, new Set(), 0);
+}
+
+/** Collects applicable structural shapes before removing strict null placeholders. */
+function createBranchSelector(root: Record<string, unknown>) {
+  const resolver = createJsonSchemaReferenceResolver(root);
+  const shapes = new WeakMap<object, unknown>();
 
   return (schema: unknown, value: unknown): Record<string, unknown> | undefined => {
     const wanted = Array.isArray(value) ? 'items' : 'properties';
 
     let remaining = MAX_NULL_CHECK_NODES;
-    let bounded = true;
-
-    const stripped = (item: unknown, depth: number): unknown => {
-      if (depth >= MAX_NODE_DEPTH || --remaining < 0) {
-        bounded = false;
-        return item;
-      }
-
-      if (Array.isArray(item)) return item.map(child => stripped(child, depth + 1));
-
-      if (isPlainObject(item))
-        return Object.fromEntries(
-          Object.entries(item)
-            .filter(([, child]) => child !== null)
-            .map(([key, child]) => [key, stripped(child, depth + 1)])
-        );
-
-      return item;
-    };
-
-    const withoutNulls = stripped(value, 0);
-
-    const accepts = (branch: unknown, candidate: unknown): boolean => {
-      if (!bounded || --remaining < 0) return false;
-
-      if (typeof branch === 'boolean') return branch;
-
-      if (!isPlainObject(branch)) return false;
-
-      const pointer = pointers.get(branch);
-
-      if (!pointer) return false;
-
-      try {
-        let validate = validators.get(branch);
-
-        if (!validate) {
-          validate = createJsonSchemaValidatorAt(root as JsonSchema, pointer);
-          validators.set(branch, validate);
-        }
-
-        return validate(candidate).valid;
-      } catch {
-        // Invalid source graphs are diagnosed at construction. This standalone
-        // argument utility conservatively preserves an unproven null.
-        return false;
-      }
-    };
 
     const combine = (
       nodes: Record<string, unknown>[],
@@ -1561,16 +1717,18 @@ function createBranchSelector(root: Record<string, unknown>) {
 
         if (!Array.isArray(branches)) continue;
 
-        let selected = branches.filter(branch => accepts(branch, value));
-
-        if (!selected.length) selected = branches.filter(branch => accepts(branch, withoutNulls));
-
-        conjuncts.push(
-          combine(
-            (selected.length ? selected : branches).map(branch => find(branch, depth + 1, next)),
-            'anyOf'
-          )
+        const candidates = branches.filter(
+          branch => !excludesStructuredKind(branch, wanted, root, resolver)
         );
+
+        if (candidates.length) {
+          conjuncts.push(
+            combine(
+              candidates.map(branch => find(branch, depth + 1, next)),
+              'anyOf'
+            )
+          );
+        }
       }
 
       return combine(conjuncts, 'allOf');
@@ -1578,7 +1736,7 @@ function createBranchSelector(root: Record<string, unknown>) {
 
     const selected = find(schema, 0, new Set());
 
-    return Object.keys(selected).length ? selected : undefined;
+    return remaining < 0 || !Object.keys(selected).length ? undefined : selected;
   };
 }
 
