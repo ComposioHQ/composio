@@ -33,7 +33,8 @@ import {
   type GitHubRelease,
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
+import { verifyCertificates } from 'src/effects/verify-certificates';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 
 const SKILL_NAME = 'composio-cli';
@@ -114,18 +115,16 @@ const downloadIfAvailable = (httpClient: HttpClient.HttpClient, url: string) =>
  * there, so the caller falls back to the release API.
  */
 const downloadOfficialSkill = ({
-  githubConfig,
   httpClient,
   tag,
 }: {
-  githubConfig: GitHubRepoConfig;
   httpClient: HttpClient.HttpClient;
   tag: string;
 }) =>
   Effect.gen(function* () {
     const [skill, checksums] = yield* Effect.all(
       [SKILL_ASSET_NAME, CHECKSUMS_ASSET_NAME].map(assetName =>
-        downloadIfAvailable(httpClient, releaseAssetDownloadUrl({ assetName, githubConfig, tag }))
+        downloadIfAvailable(httpClient, releaseAssetDownloadUrl({ assetName, tag }))
       ),
       { concurrency: 'unbounded' }
     );
@@ -147,7 +146,7 @@ const downloadOfficialSkill = ({
 
 /**
  * Finds the skill through the release API, for mirrors and custom sources, and for official
- * releases whose download path lacked it. Verifies the GitHub asset digest when present.
+ * releases whose download path lacked it. Verifies the skill against its GitHub asset digest.
  */
 const downloadSkillFromReleaseApi = ({
   githubConfig,
@@ -176,6 +175,17 @@ const downloadSkillFromReleaseApi = ({
       return yield* Effect.fail(
         new SkillInstallError({
           message: `Skill asset ${SKILL_ASSET_NAME} not found in release ${tag}`,
+          phase: 'release',
+        })
+      );
+    }
+
+    const expectedHash = publishedSha256(skillAsset, undefined);
+
+    if (!expectedHash) {
+      return yield* Effect.fail(
+        new SkillInstallError({
+          message: `No valid SHA-256 checksum for ${SKILL_ASSET_NAME} in release ${tag}`,
           phase: 'release',
         })
       );
@@ -213,12 +223,8 @@ const downloadSkillFromReleaseApi = ({
           })
       )
     );
-    const expectedHash = readSha256(/^sha256:(.*)$/u.exec(skillAsset.digest ?? '')?.[1]);
 
-    if (expectedHash) {
-      yield* verifySkillChecksum({ data: zipData, expectedHash, tag });
-    }
-
+    yield* verifySkillChecksum({ data: zipData, expectedHash, tag });
     return zipData;
   });
 
@@ -300,7 +306,6 @@ export const resolveSkillReleaseTag = ({
       if (Option.isSome(advertisedTag)) {
         const url = releaseAssetDownloadUrl({
           assetName: SKILL_ASSET_NAME,
-          githubConfig,
           tag: advertisedTag.value,
         });
         const available = yield* httpClient.head(url).pipe(
@@ -641,7 +646,7 @@ const installSkillBundle = ({
     const ui = yield* TerminalUI;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const httpClient = yield* HttpClient.HttpClient;
+    const httpClient = verifyCertificates(yield* HttpClient.HttpClient);
     const githubConfig = yield* GITHUB_CONFIG;
     const home = os.homedir;
     const manifestSource = yield* resolveSkillManifestSource;
@@ -742,9 +747,13 @@ const installSkillBundle = ({
             installedReleaseTag: yield* resolveRunningCliReleaseTag(process.execPath, APP_VERSION),
             releaseTag,
           });
-          const directDownload = isOfficialReleaseSource(githubConfig)
-            ? yield* downloadOfficialSkill({ githubConfig, httpClient, tag })
-            : Option.none<Uint8Array>();
+
+          let directDownload = Option.none<Uint8Array>();
+
+          if (isOfficialReleaseSource(githubConfig)) {
+            directDownload = yield* downloadOfficialSkill({ httpClient, tag });
+          }
+
           const zipData = yield* Option.match(directDownload, {
             onSome: Effect.succeed,
             onNone: () => downloadSkillFromReleaseApi({ githubConfig, httpClient, tag }),

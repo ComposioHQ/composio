@@ -1,5 +1,15 @@
 # @composio/cli
 
+## 0.6.8
+
+### Patch Changes
+
+- `COMPOSIO_ORG_ID` now selects the org for every command, ahead of the one `composio login` or `composio orgs switch` stored. With `COMPOSIO_USER_API_KEY`, it lets the CLI run without a stored login, as in a container. While it is set, `composio orgs switch` fails without changing the stored org, `composio login` warns when it stores a different org, and `composio whoami` reports the org's source in `current_org_source`.
+
+- `composio login` now checks a saved login with the backend before reporting that you are already logged in. If the backend has revoked the key, the CLI starts a new login on the same backend.
+
+[Compare with 0.6.7](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.7...%40composio%2Fcli%400.6.8)
+
 ## 0.6.7
 
 ### Minor Changes

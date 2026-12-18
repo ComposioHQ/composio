@@ -112,6 +112,19 @@ Commands that report option properties attach `withCommandTelemetry` to their de
 
 [events.ts](src/analytics/events.ts) constructs events from those safe properties and shared invocation metadata. It does not redeclare command input schemas or parser defaults. Help and parse failures have no parsed input, so their events omit command input properties. Parsed-input projections also summarize private inputs, such as search query length, before event construction.
 
+## Override release sources in development
+
+These variables point the CLI at local stand-ins. They work when the CLI runs from source or in a binary built without `RELEASE_TAG`. A release build ignores them.
+
+| Variable                        | Effect                                                     |
+| ------------------------------- | ---------------------------------------------------------- |
+| `COMPOSIO_GITHUB_API_BASE_URL`  | Reads releases from this address instead of the GitHub API |
+| `COMPOSIO_SKILL_MANIFEST_URL`   | Installs skills from this manifest                         |
+| `DEBUG_OVERRIDE_UPGRADE_TARGET` | Upgrades from this local binary instead of downloading one |
+| `DEBUG_OVERRIDE_VERSION`        | Reports this version as the running one                    |
+
+A check of a release build has to stand in for GitHub itself. `scripts/upgrade-from-release.ts` does that with a local HTTPS server and a proxy.
+
 ## Verify a command change
 
 Commands below run from the repository root after the pinned toolchain and dependencies are installed, as described in the [repository setup](../../../CONTRIBUTING.md#development-setup).

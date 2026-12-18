@@ -7,31 +7,29 @@
  *
  * Installs the `--from` release (default: the latest stable one) for the
  * archive's platform into a scratch directory, serves the candidate archive
- * from a local stand-in for GitHub's release API, runs the released binary's
- * `composio upgrade`, and checks that the upgraded install reports the
- * candidate's version and runs a script. `--to` names the candidate's release
- * tag (default `$RELEASE_TAG`), which must be the tag baked into the archive.
+ * from a local stand-in for GitHub, runs the released binary's `composio
+ * upgrade` through a proxy that leads there, and checks that the upgraded
+ * install reports the candidate's version and runs a script. `--to` names the
+ * candidate's release tag (default `$RELEASE_TAG`), which must be the tag baked
+ * into the archive. Needs `openssl` for the stand-in's certificate.
  *
  * This is the check for changes to what release archives contain: released
  * clients validate an upgrade archive before they replace themselves.
  */
 
-import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
 import { Config, Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect';
 import { CliError, Command, Flag } from 'effect/cli';
 import { Digest } from 'effect/crypto';
-import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { HttpClient } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
 import type { GitHubRelease } from '../src/effects/resolve-cli-release';
+import { DEFAULT_SKILL_MANIFEST_URL } from '../src/services/skill-manifest';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
-import {
-  fetchReleaseByTag,
-  findLatestStableCliRelease,
-  ReleaseSourceConfig,
-} from './_github-releases';
+import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
 import { runCommand } from '../../../../scripts/lib/runtime';
+import { GITHUB_HOSTS, startGitHub } from '../../../../.github/scripts/cli-release/github-stand-in';
 
 class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
   'scripts/UpgradeCheckError',
@@ -59,7 +57,11 @@ const sha256 = (bytes: Uint8Array) =>
   });
 
 /** Runs a command to completion and collects what it printed. */
-const exec = (command: string, args: ReadonlyArray<string>, env?: Record<string, string>) =>
+const exec = (
+  command: string,
+  args: ReadonlyArray<string>,
+  env?: Readonly<Record<string, string | undefined>>
+) =>
   Effect.scoped(
     Effect.gen(function* () {
       const child = yield* ChildProcess.make(
@@ -95,68 +97,41 @@ const download = (url: string) =>
     return new Uint8Array(yield* response.arrayBuffer);
   }).pipe(Effect.mapError(cause => new UpgradeCheckError({ message: `${url}: ${cause.message}` })));
 
-/**
- * A stand-in for the GitHub release API that serves only the candidate release,
- * at the address of the `HttpServer` it runs on.
- */
-const serveCandidate = (options: {
-  readonly releasesPath: string;
-  readonly tag: string;
-  readonly archives: ReadonlyMap<string, Uint8Array>;
-  readonly checksums: string;
-}) =>
+/** A throwaway key and certificate for a local server that answers as GitHub's hosts. */
+const createCertificate = (directory: string) =>
   Effect.gen(function* () {
-    const base = HttpServer.formatAddress((yield* HttpServer.HttpServer).address);
-    const { releasesPath, tag, archives, checksums } = options;
-    const downloads = new Set<string>();
-    const release = {
-      tag_name: tag,
-      name: tag,
-      prerelease: tag.includes('-'),
-      draft: false,
-      assets: [
-        ...Array.from(archives, ([name, bytes]) => ({
-          name,
-          browser_download_url: `${base}/assets/${name}`,
-          size: bytes.byteLength,
-        })),
-        {
-          name: 'checksums.txt',
-          browser_download_url: `${base}/assets/checksums.txt`,
-          size: checksums.length,
-        },
-      ],
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const keyPath = path.join(directory, 'github-key.pem');
+    const certPath = path.join(directory, 'github-cert.pem');
+    const names = GITHUB_HOSTS.map(host => `DNS:${host}`).join(',');
+
+    yield* execOk('openssl', [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2'],
+      ...['-keyout', keyPath, '-out', certPath],
+      ...['-subj', '/CN=composio-release-check', '-addext', `subjectAltName=${names}`],
+    ]);
+    return {
+      certPath,
+      cert: yield* fs.readFileString(certPath),
+      key: yield* fs.readFileString(keyPath),
     };
-    const notFound = HttpServerResponse.text('Not Found', { status: 404 });
+  });
 
-    yield* HttpServer.serveEffect()(
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const { pathname } = new URL(request.url, base);
-
-        if (pathname === releasesPath) return HttpServerResponse.jsonUnsafe([release]);
-
-        if (pathname.startsWith(`${releasesPath}/tags/`)) {
-          const requested = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
-
-          return requested === tag ? HttpServerResponse.jsonUnsafe(release) : notFound;
-        }
-
-        const archiveName = pathname.slice('/assets/'.length);
-        const archive = pathname.startsWith('/assets/') ? archives.get(archiveName) : undefined;
-
-        if (archive) {
-          downloads.add(archiveName);
-          return HttpServerResponse.uint8Array(archive);
-        }
-
-        if (pathname === '/assets/checksums.txt') return HttpServerResponse.text(checksums);
-
-        yield* Console.error(`stand-in GitHub API: no route for ${request.method} ${pathname}`);
-        return notFound;
-      })
+/** Serves the candidate as GitHub and returns the environment that sends a binary there. */
+const serveCandidate = (tag: string, archives: ReadonlyMap<string, Uint8Array>, workDir: string) =>
+  Effect.gen(function* () {
+    const { certPath, cert, key } = yield* createCertificate(workDir);
+    const github = yield* Effect.acquireRelease(
+      Effect.promise(() => startGitHub({ tag, assets: archives, cert, key })),
+      ({ close }) => Effect.promise(close)
     );
-    return { base, downloads };
+
+    return {
+      downloads: github.downloads,
+      requests: github.requests,
+      env: { HTTPS_PROXY: github.proxyUrl, NODE_EXTRA_CA_CERTS: certPath },
+    };
   });
 
 /** Downloads `release`'s `artifact` archive, verifies it against its `checksums.txt`, and unpacks it into `installDir`. */
@@ -203,7 +178,6 @@ const upgradeFromRelease = (options: {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const source = yield* ReleaseSourceConfig;
     const archivePath = path.resolve(options.archive);
     const artifact = path.basename(archivePath, '.zip');
     const toVersion = options.to.slice(CLI_RELEASE_TAG_PREFIX.length);
@@ -216,16 +190,9 @@ const upgradeFromRelease = (options: {
       archives.set(tarName, yield* fs.readFile(path.resolve(tarXz)));
     }
 
-    const checksums = yield* Effect.forEach(Array.from(archives), ([name, bytes]) =>
-      Effect.map(sha256(bytes), hash => `${hash}  ${name}\n`)
-    );
-    const { base: apiBaseUrl, downloads } = yield* serveCandidate({
-      releasesPath: `/repos/${source.owner}/${source.repo}/releases`,
-      tag: options.to,
-      archives,
-      checksums: checksums.join(''),
-    });
     const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
+    const github = yield* serveCandidate(options.to, archives, workDir);
+    const { downloads, requests } = github;
     const installDir = path.join(workDir, 'install');
     const homeDir = path.join(workDir, 'home');
 
@@ -236,15 +203,12 @@ const upgradeFromRelease = (options: {
       TMPDIR: optionalString('TMPDIR'),
     });
     const env = {
-      PATH: passThrough.PATH ?? '',
-      ...(passThrough.TMPDIR === undefined ? {} : { TMPDIR: passThrough.TMPDIR }),
+      ...passThrough,
       HOME: homeDir,
       USERPROFILE: homeDir,
       COMPOSIO_CACHE_DIR: path.join(homeDir, '.composio'),
       COMPOSIO_DISABLE_TELEMETRY: 'true',
-      COMPOSIO_GITHUB_API_BASE_URL: apiBaseUrl,
-      COMPOSIO_GITHUB_OWNER: source.owner,
-      COMPOSIO_GITHUB_REPO: source.repo,
+      ...github.env,
     };
     const fromRelease = yield* Option.match(options.from, {
       onNone: () =>
@@ -271,28 +235,49 @@ const upgradeFromRelease = (options: {
 
     if (upgrade.exitCode !== 0) return yield* fail(`composio upgrade exited ${upgrade.exitCode}`);
 
-    if (tarXz) {
-      // Reinstall with the candidate itself to prove it selects and extracts
-      // the pilot asset. The prior release may only understand ZIP.
-      downloads.clear();
-      const reinstall = yield* exec(binary, ['upgrade', toVersion], env);
+    // The candidate is a release build, so none of these may reach it.
+    const manifestOverride = new URL('https://github.com/skill-manifest-override.json');
+    const candidateEnv = {
+      ...env,
+      COMPOSIO_SKILL_MANIFEST_URL: manifestOverride.href,
+      COMPOSIO_GITHUB_API_BASE_URL: 'http://127.0.0.1:1',
+      DEBUG_OVERRIDE_UPGRADE_TARGET: path.join(workDir, 'missing'),
+      DEBUG_OVERRIDE_VERSION: '0.0.0',
+    };
 
-      if (reinstall.exitCode !== 0 || !downloads.has(tarName) || downloads.has(zipName)) {
-        return yield* fail(
-          `Expected the candidate to upgrade from ${tarName}: ${reinstall.stderr}`
-        );
-      }
+    // Reinstall with the candidate itself to prove it selects and extracts the
+    // right asset. The prior release may only understand ZIP.
+    downloads.clear();
+    const reinstall = yield* exec(binary, ['upgrade', toVersion], candidateEnv);
+    const expectedArchive = tarXz ? tarName : zipName;
+    const usedZipInstead = tarXz !== undefined && downloads.has(zipName);
 
-      yield* Console.error(`Candidate upgraded from ${tarName}.`);
+    if (reinstall.exitCode !== 0 || !downloads.has(expectedArchive) || usedZipInstead) {
+      return yield* fail(
+        `Expected the candidate to upgrade from ${expectedArchive}: ${reinstall.stderr}`
+      );
     }
 
-    const version = (yield* exec(binary, ['--version'], env)).stdout.trim();
+    yield* Console.error(`Candidate upgraded from ${expectedArchive}.`);
+
+    requests.clear();
+    const untrusted = yield* exec(binary, ['upgrade', toVersion], {
+      ...candidateEnv,
+      NODE_EXTRA_CA_CERTS: undefined,
+      NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    });
+
+    if (untrusted.exitCode === 0 || requests.size > 0) {
+      return yield* fail('the candidate reached GitHub without checking the certificate');
+    }
+
+    const version = (yield* exec(binary, ['--version'], candidateEnv)).stdout.trim();
 
     if (version !== toVersion) {
       return yield* fail(`upgraded binary reports ${version}, expected ${toVersion}`);
     }
 
-    const run = yield* exec(binary, ['run', '40 + 2'], env);
+    const run = yield* exec(binary, ['run', '40 + 2'], candidateEnv);
 
     if (run.exitCode !== 0 || !run.stdout.includes('42')) {
       return yield* fail(
@@ -300,10 +285,20 @@ const upgradeFromRelease = (options: {
       );
     }
 
+    // The stand-in has no skill to install, so only the manifest's address matters here.
+    yield* exec(binary, ['setup', 'skill', 'claude'], candidateEnv);
+
+    if (
+      !requests.has(new URL(DEFAULT_SKILL_MANIFEST_URL).pathname) ||
+      requests.has(manifestOverride.pathname)
+    ) {
+      return yield* fail('the candidate did not read the official skill manifest');
+    }
+
     yield* Console.error(
       `${fromRelease.tag_name} upgraded to ${options.to}; --version and run pass.`
     );
-  }).pipe(Effect.scoped, Effect.provide(BunHttpServer.layer({ hostname: '127.0.0.1', port: 0 })));
+  }).pipe(Effect.scoped);
 
 const command = Command.make(
   'upgrade-from-release',

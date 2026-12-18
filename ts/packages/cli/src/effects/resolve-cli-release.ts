@@ -39,20 +39,22 @@ export class CliReleaseResolutionError extends Data.TaggedError(
   readonly status?: number;
 }> {}
 
-export type GitHubRepoConfig = Pick<GitHubConfig, 'apiBaseUrl' | 'owner' | 'repo'> & {
+export type GitHubRepoConfig = Pick<GitHubConfig, 'apiBaseUrl'> & {
   /** Sent as a bearer token on release API requests, which raises GitHub's rate limit. */
   readonly accessToken?: string | undefined;
 };
 
 /**
- * Whether releases come from ComposioHQ/composio on github.com with no API override, the
- * source whose release download path the CLI may build itself (as `install.sh` does).
- * Mirrors and custom `COMPOSIO_GITHUB_*` sources stay on the release API.
+ * Whether releases come from github.com with no API override, the source whose release
+ * download path the CLI may build itself (as `install.sh` does). A custom
+ * `COMPOSIO_GITHUB_API_BASE_URL` stays on the release API.
  */
 export const isOfficialReleaseSource = (githubConfig: GitHubRepoConfig): boolean =>
-  githubConfig.apiBaseUrl === GITHUB_REPO.API_BASE_URL &&
-  githubConfig.owner === GITHUB_REPO.OWNER &&
-  githubConfig.repo === GITHUB_REPO.REPO;
+  githubConfig.apiBaseUrl === GITHUB_REPO.API_BASE_URL;
+
+/** The release API's collection for the CLI's repository; `/tags/<tag>` names one release. */
+export const releasesApiUrl = ({ apiBaseUrl }: Pick<GitHubConfig, 'apiBaseUrl'>): string =>
+  `${apiBaseUrl}/repos/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/releases`;
 
 /**
  * The download URL GitHub gives a release asset. Downloads are served outside the REST API,
@@ -60,14 +62,12 @@ export const isOfficialReleaseSource = (githubConfig: GitHubRepoConfig): boolean
  */
 export const releaseAssetDownloadUrl = ({
   assetName,
-  githubConfig,
   tag,
 }: {
   assetName: string;
-  githubConfig: GitHubRepoConfig;
   tag: string;
 }): string =>
-  `https://github.com/${githubConfig.owner}/${githubConfig.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
+  `https://github.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
 
 /**
  * The latest stable CLI tag, kept on the `cli-release-metadata` branch by the stable release
@@ -133,18 +133,13 @@ const downloadText = (
  * for the release API's asset list. None when the manifest is unavailable or lists nothing.
  */
 export const fetchReleaseFromDownloadPath = ({
-  githubConfig,
   httpClient,
   tag,
 }: {
-  githubConfig: GitHubRepoConfig;
   httpClient: HttpClient.HttpClient;
   tag: string;
 }): Effect.Effect<Option.Option<GitHubRelease>> =>
-  downloadText(
-    httpClient,
-    releaseAssetDownloadUrl({ assetName: 'checksums.txt', githubConfig, tag })
-  ).pipe(
+  downloadText(httpClient, releaseAssetDownloadUrl({ assetName: 'checksums.txt', tag })).pipe(
     Effect.map(
       Option.flatMap((text): Option.Option<GitHubRelease> => {
         const manifest = parseChecksumsText(text);
@@ -157,7 +152,7 @@ export const fetchReleaseFromDownloadPath = ({
               draft: false,
               assets: [...manifest.keys(), 'checksums.txt'].map(assetName => ({
                 name: assetName,
-                browser_download_url: releaseAssetDownloadUrl({ assetName, githubConfig, tag }),
+                browser_download_url: releaseAssetDownloadUrl({ assetName, tag }),
               })),
             });
       })
@@ -258,7 +253,7 @@ export const fetchCliReleaseByTag = ({
   tag: string;
 }) =>
   Effect.gen(function* () {
-    const releaseUrl = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodeURIComponent(tag)}`;
+    const releaseUrl = `${releasesApiUrl(githubConfig)}/tags/${encodeURIComponent(tag)}`;
     const releaseResponse = yield* fetchGitHubApi(httpClient, githubConfig, releaseUrl).pipe(
       Effect.mapError(
         cause =>
@@ -309,7 +304,7 @@ export const fetchLatestCliRelease = ({
   httpClient: HttpClient.HttpClient;
 }) =>
   Effect.gen(function* () {
-    const releaseUrl = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases?per_page=100`;
+    const releaseUrl = `${releasesApiUrl(githubConfig)}?per_page=100`;
     const releaseResponse = yield* fetchGitHubApi(httpClient, githubConfig, releaseUrl).pipe(
       Effect.mapError(
         cause =>
