@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { expect, test } from 'bun:test';
+import { Option, Schema } from 'effect';
 import { temporaryDirectoryTask } from 'tempy';
 import { runHook, writeFile } from 'test/__utils__/agent-hooks';
 
@@ -49,19 +50,21 @@ const ROWS = [
   { caller: 'plugin', plugin: true, input: NAMES_NONE, prints: '{}' },
 ] as const;
 
-/** What the hook printed: the event its context is for, `{}`, or nothing. */
-const printed = (stdout: string) => {
-  if (stdout === '' || stdout.trim() === '{}') return stdout.trim();
+const HookContext = Schema.fromJsonString(
+  Schema.Struct({
+    hookSpecificOutput: Schema.Struct({
+      hookEventName: Schema.String,
+      additionalContext: Schema.NonEmptyString,
+    }),
+  })
+);
 
-  // SAFETY: a hook prints one JSON object; anything else fails the comparison below.
-  const output = JSON.parse(stdout) as {
-    hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
-  };
-
-  return output.hookSpecificOutput?.additionalContext
-    ? output.hookSpecificOutput.hookEventName
-    : stdout;
-};
+/** What the hook printed: the event its context is for, or else the raw output (`{}` or nothing). */
+const printed = (stdout: string) =>
+  Option.match(Schema.decodeUnknownOption(HookContext)(stdout), {
+    onNone: () => stdout.trim(),
+    onSome: output => output.hookSpecificOutput.hookEventName,
+  });
 
 test.each((['claude', 'codex'] as const).flatMap(host => ROWS.map(row => ({ host, ...row }))))(
   '$host: called by $caller, plugin enabled $plugin, $input.event $input.prompt prints "$prints"',
