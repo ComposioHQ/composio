@@ -3,6 +3,7 @@ import {
   existsSync,
   lstatSync,
   readFileSync,
+  realpathSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -128,8 +129,15 @@ const composioHook = (eventName: string, command: string, trustStatus: string) =
   trustStatus,
 });
 
-const hooksListReply = (hooks: ReadonlyArray<object>) =>
-  JSON.stringify({ id: 2, result: { data: [{ cwd: '/', hooks, warnings: [], errors: [] }] } });
+const hooksListReply = (entries: ReadonlyArray<object>) => (cwd: string) => {
+  const hooks = entries.map(entry => ({
+    source: 'user',
+    sourcePath: join(cwd, 'hooks.json'),
+    ...entry,
+  }));
+
+  return JSON.stringify({ id: 2, result: { data: [{ cwd, hooks, warnings: [], errors: [] }] } });
+};
 
 const UNKNOWN_TRUST = 'Composio could not tell whether Codex trusts the Composio CLI hooks.';
 
@@ -142,6 +150,24 @@ const trustCases = [
     ]),
     expected: 'trusted',
     warning: undefined,
+  },
+  {
+    name: 'managed and inline commands precede the registered user hooks',
+    reply: hooksListReply([
+      {
+        ...composioHook('sessionStart', 'session-start', 'managed'),
+        source: 'cloudRequirements',
+        sourcePath: '/etc/codex/requirements.toml',
+      },
+      {
+        ...composioHook('sessionStart', 'session-start', 'trusted'),
+        sourcePath: '/other/config.toml',
+      },
+      composioHook('sessionStart', 'session-start', 'untrusted'),
+      composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
+    ]),
+    expected: 'untrusted',
+    warning: 'Codex runs the Composio CLI hooks only after you trust them.',
   },
   {
     name: 'one hook changed after the user trusted it',
@@ -176,7 +202,12 @@ const trustCases = [
   },
   { name: 'Codex exits without answering', reply: '', expected: 'unknown', warning: UNKNOWN_TRUST },
   // Without the 5 second limit, setup would wait for this `codex` and spawnSync would kill it.
-  { name: 'Codex never answers', reply: null, expected: 'unknown', warning: UNKNOWN_TRUST },
+  {
+    name: 'Codex ignores SIGTERM and never answers',
+    reply: null,
+    expected: 'unknown',
+    warning: UNKNOWN_TRUST,
+  },
 ] as const;
 
 test.skipIf(process.platform === 'win32').each(trustCases)(
@@ -190,7 +221,9 @@ test.skipIf(process.platform === 'win32').each(trustCases)(
       writeFile(config, userConfig);
       writeFile(
         join(bin, 'reply.jsonl'),
-        reply ? `{"method":"remoteControl/status/changed"}\n${reply}\n` : ''
+        reply
+          ? `{"method":"remoteControl/status/changed"}\n${reply(realpathSync(join(home, '.codex')))}\n`
+          : ''
       );
       writeFile(
         join(bin, 'codex'),
@@ -199,7 +232,7 @@ test.skipIf(process.platform === 'win32').each(trustCases)(
 read -r initialize; read -r initialized; read -r list
 case "$list" in *'"hooks/list"'*) ;; *) exit 3 ;; esac
 printf '%s\\n' '{"id":1,"result":{}}'
-${reply === null ? 'exec sleep 60' : `cat "${bin}/reply.jsonl"`}
+${reply === null ? "trap '' TERM; exec sleep 25" : `cat "${bin}/reply.jsonl"`}
 `
       );
       chmodSync(join(bin, 'codex'), 0o755);
@@ -215,5 +248,45 @@ ${reply === null ? 'exec sleep 60' : `cat "${bin}/reply.jsonl"`}
         warning === undefined ? [] : [expect.stringContaining(warning)]
       );
       expect(readFileSync(config, 'utf8')).toBe(userConfig);
+    })
+);
+
+test.skipIf(process.platform === 'win32').each(['default', 'explicit'] as const)(
+  'matches trusted hooks in a linked %s Codex home',
+  mode =>
+    temporaryDirectoryTask(home => {
+      const target = join(home, 'target');
+      const link = join(home, '.codex');
+      const bin = join(home, 'bin');
+
+      writeFile(join(target, 'config.toml'), '');
+      symlinkSync(target, link, 'dir');
+
+      // Codex preserves ~/.codex but canonicalizes an explicit CODEX_HOME, even at the same path.
+      const source = mode === 'default' ? link : realpathSync(target);
+      const reply = hooksListReply([
+        composioHook('sessionStart', 'session-start', 'trusted'),
+        composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
+      ])(source);
+
+      writeFile(
+        join(bin, 'codex'),
+        `#!/bin/sh
+read -r initialize; read -r initialized; read -r list
+cat <<'JSON'
+${reply}
+JSON
+`
+      );
+      chmodSync(join(bin, 'codex'), 0o755);
+
+      const result = runHook(home, ['setup', 'hooks', '--target', 'codex', '--yes'], '', {
+        CODEX_HOME: mode === 'default' ? undefined : link,
+        PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
+      });
+
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject([{ codex_trust: 'trusted' }]);
+      expect(result.stderr).not.toContain('Warning:');
     })
 );

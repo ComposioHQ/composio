@@ -11,7 +11,7 @@ export const runHook = (
   home: string,
   args: string[],
   input = '',
-  env: Record<string, string> = {}
+  env: Record<string, string | undefined> = {}
 ) =>
   spawnSync(process.execPath, ['--no-env-file', 'run', 'src/bin.ts', ...args], {
     encoding: 'utf8',
