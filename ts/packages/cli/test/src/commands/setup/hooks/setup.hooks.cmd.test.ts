@@ -268,6 +268,7 @@ test.skipIf(process.platform === 'win32').each(['default', 'explicit'] as const)
         composioHook('sessionStart', 'session-start', 'trusted'),
         composioHook('userPromptSubmit', 'user-prompt-submit', 'trusted'),
       ])(source);
+
       writeFile(
         join(bin, 'codex'),
         `#!/bin/sh

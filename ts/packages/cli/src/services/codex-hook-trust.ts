@@ -95,6 +95,11 @@ const listCodexHooks = (cwd: string) =>
     })
   );
 
+// Codex can return a verbatim Windows path while realPath returns an ordinary drive or UNC path.
+export const matchesHookFile = (path: Path.Path, hookFile: string, sourcePath: string) =>
+  path.isAbsolute(sourcePath) &&
+  path.relative(path.toNamespacedPath(hookFile), path.toNamespacedPath(sourcePath)) === '';
+
 const composioHookTrust = (
   path: Path.Path,
   hooks: ReadonlyArray<typeof CodexHook.Type>
@@ -125,11 +130,14 @@ export const detectCodexHookTrust = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { codexHome } = yield* rawHostEnvironment;
   const home = yield* hostConfigDirectory('codex');
+
   // Codex preserves the default ~/.codex path and resolves links only for an explicit CODEX_HOME.
-  const configDir =
-    codexHome === undefined
-      ? home
-      : yield* fs.realPath(home).pipe(Effect.orElseSucceed(() => home));
+  let configDir = home;
+
+  if (codexHome !== undefined) {
+    configDir = yield* fs.realPath(home).pipe(Effect.orElseSucceed(() => home));
+  }
+
   const hookFile = path.join(configDir, HOOK_HOST_PROFILES.codex.hookFile);
   const reply = yield* listCodexHooks(configDir).pipe(
     Effect.timeoutOption(TRUST_CHECK_TIMEOUT),
@@ -144,7 +152,9 @@ export const detectCodexHookTrust = Effect.gen(function* () {
         path,
         result.data
           .flatMap(entry => entry.hooks)
-          .filter(hook => hook.source === 'user' && path.relative(hookFile, hook.sourcePath) === '')
+          .filter(
+            hook => hook.source === 'user' && matchesHookFile(path, hookFile, hook.sourcePath)
+          )
       ),
   });
 });
