@@ -56,6 +56,42 @@ export { BROWSE_TOOLKITS_HINT };
 export const BROWSE_AUTH_CONFIGS_HINT =
   'Browse available auth configs:\n> composio dev auth-configs list';
 
+/** A toolkit the catalog search found for a slug the link endpoint did not recognize. */
+export interface LinkToolkitSuggestion {
+  readonly slug: string;
+  readonly description: string;
+}
+
+/** The slug without case or separators: `Google-Sheets` and `google_sheets` give `googlesheets`. */
+const slugKey = (slug: string) => slug.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The search results ordered for a "Did you mean?": a toolkit whose slug differs from what was
+ * typed only in case or separators first, then the search's own relevance order.
+ */
+export const rankLinkToolkitSuggestions = (
+  typed: string,
+  suggestions: ReadonlyArray<LinkToolkitSuggestion>
+): ReadonlyArray<LinkToolkitSuggestion> => {
+  const isTypedSlug = (s: LinkToolkitSuggestion) => slugKey(s.slug) === slugKey(typed);
+
+  return [...suggestions.filter(isTypedSlug), ...suggestions.filter(s => !isTypedSlug(s))];
+};
+
+/**
+ * The hint for a toolkit slug the link endpoint did not recognize: the closest toolkits, then
+ * the command that links the first one on the tree the user ran.
+ */
+export const linkToolkitSuggestionsHint = (
+  tree: CommandTree,
+  suggestions: Arr.NonEmptyReadonlyArray<LinkToolkitSuggestion>
+) => {
+  const linkCommand = tree === 'root' ? 'composio link' : 'composio dev connected-accounts link';
+  const lines = suggestions.map(s => `  ${s.slug} — ${s.description}`).join('\n');
+
+  return `Did you mean?\n${lines}\n\n> ${linkCommand} ${suggestions[0].slug}`;
+};
+
 // --- human renderers (stderr) ---------------------------------------------------------------
 
 /**
