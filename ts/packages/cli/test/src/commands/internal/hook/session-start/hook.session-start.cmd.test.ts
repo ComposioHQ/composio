@@ -102,3 +102,45 @@ test('claude session start stays silent for a foreign hook envelope', () =>
     expect(run.stdout).toBe('');
     expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
   }));
+
+// With telemetry enabled, the telemetry debug output names every event the hook tracks, whether
+// or not this build sends it to PostHog.
+const telemetryDebug = { COMPOSIO_CLI_TELEMETRY_DISABLED: '0', COMPOSIO_CLI_TELEMETRY_DEBUG: '1' };
+
+test.each([
+  { name: 'a new session', legacy: false, stdout: true },
+  { name: 'a session the legacy plugin serves', legacy: true, stdout: false },
+])('session start tracks $name once', ({ legacy, stdout }) =>
+  temporaryDirectoryTask(home => {
+    if (legacy) {
+      writeFile(
+        join(home, '.codex/config.toml'),
+        "[plugins.'composio@composio']\nenabled = true\n"
+      );
+    }
+
+    const run = runHook(
+      home,
+      ['internal', 'hook', 'session-start', '--host', 'codex'],
+      '{"session_id":"chat-1","source":"startup"}',
+      telemetryDebug
+    );
+
+    expect(run.status).toBe(0);
+    expect(run.stdout !== '').toBe(stdout);
+    expect(run.stderr.match(/CLI_AGENT_SESSION_STARTED/g)).toHaveLength(1);
+  })
+);
+
+test('session start tracks nothing for a foreign hook envelope', () =>
+  temporaryDirectoryTask(home => {
+    const run = runHook(
+      home,
+      ['internal', 'hook', 'session-start', '--host', 'claude'],
+      '{"hookEventName":"session_start","sessionId":"grok-chat"}',
+      telemetryDebug
+    );
+
+    expect(run.status).toBe(0);
+    expect(run.stderr).not.toContain('CLI_AGENT_SESSION_STARTED');
+  }));
