@@ -12,7 +12,7 @@
     "@composio/convex": "workspace:*",
     "@composio/core": "workspace:*",
     "ai": "catalog:",
-    "convex": "^1.51.1",
+    "convex": "^1.51.2",
     "zod": "catalog:"
   },
   "devDependencies": {
