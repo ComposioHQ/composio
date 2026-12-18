@@ -1,8 +1,8 @@
 import { Duration, Effect, Option, Redacted, Schema } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 
-// Reasons a call to a third-party API fails. None of them carries response text: Jev and Plain
-// responses can echo the API key, issue text, or customer data.
+// Reasons a call to a third-party API fails. None of them carries response text: Jev
+// responses can echo the API key or issue text.
 
 export class MissingApiKey extends Schema.TaggedError<MissingApiKey>()('MissingApiKey', {
   variable: Schema.String,
