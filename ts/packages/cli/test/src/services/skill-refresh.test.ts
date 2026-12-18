@@ -25,6 +25,7 @@ describe('background skill refresh', () => {
       Effect.fnUntraced(function* () {
         const fs = yield* FileSystem.FileSystem;
         const home = yield* fs.makeTempDirectoryScoped();
+
         let launches = 0;
 
         const queue = queueSkillRefresh(
@@ -52,6 +53,7 @@ describe('background skill refresh', () => {
         const fs = yield* FileSystem.FileSystem;
         const home = yield* fs.makeTempDirectoryScoped();
         const os = defaultNodeOs({ homedir: home });
+
         let launched = false;
 
         yield* queueSkillRefresh(

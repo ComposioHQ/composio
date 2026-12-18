@@ -15,6 +15,7 @@ describe('setMinimumLogLevel', () => {
   it.effect('[When] neither the flag nor COMPOSIO_LOG_LEVEL is set, it defaults to Info', () =>
     Effect.gen(function* () {
       const level = yield* resolveMinimumLogLevel(Option.none()).pipe(withEnv([]));
+
       assertEquals(level, 'Info');
     })
   );
@@ -24,6 +25,7 @@ describe('setMinimumLogLevel', () => {
       const level = yield* resolveMinimumLogLevel(Option.none()).pipe(
         withEnv([['COMPOSIO_LOG_LEVEL', 'Error']])
       );
+
       assertEquals(level, 'Error');
     })
   );
@@ -31,6 +33,7 @@ describe('setMinimumLogLevel', () => {
   it.effect('[When] only --log-level is set, it applies', () =>
     Effect.gen(function* () {
       const level = yield* resolveMinimumLogLevel(Option.some('Debug')).pipe(withEnv([]));
+
       assertEquals(level, 'Debug');
     })
   );
@@ -40,6 +43,7 @@ describe('setMinimumLogLevel', () => {
       const level = yield* resolveMinimumLogLevel(Option.some('Debug')).pipe(
         withEnv([['COMPOSIO_LOG_LEVEL', 'Error']])
       );
+
       assertEquals(level, 'Debug');
     })
   );

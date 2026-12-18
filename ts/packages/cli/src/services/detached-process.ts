@@ -73,6 +73,7 @@ export const getDetachedWorkerSpawnArgs = (...workerArgs: [flag: string, ...args
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const script = process.argv[1];
+
     if (
       script !== undefined &&
       /\.(?:[cm]?[jt]s|mjs|mts|cts)$/u.test(script) &&
@@ -80,5 +81,6 @@ export const getDetachedWorkerSpawnArgs = (...workerArgs: [flag: string, ...args
     ) {
       return { command: process.execPath, args: [script, ...workerArgs] };
     }
+
     return { command: process.execPath, args: workerArgs };
   });

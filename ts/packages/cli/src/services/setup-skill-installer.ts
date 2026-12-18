@@ -3,13 +3,15 @@ import * as Path from 'effect/Path';
 import { HttpClient } from 'effect/http';
 import { Effect, Context, Layer } from 'effect';
 import {
+  hasOtherSkillLink,
   inferSkillReleaseChannel,
   installSkill,
   resolveInstalledSkillName,
   resolveSkillReleaseTag,
-  resolveTargetSkillPath,
+  resolveHostSkillPath,
   SKILL_RELEASE_TAG_FILENAME,
 } from 'src/effects/install-skill';
+import { verifyCertificates } from 'src/effects/verify-certificates';
 import { GITHUB_CONFIG } from 'src/config';
 import { APP_VERSION } from 'src/constants';
 import { resolveRunningCliReleaseTag } from 'src/services/run-companion-modules';
@@ -21,7 +23,7 @@ export const resolveSetupSkillReleaseTag = (
   fallbackVersion = APP_VERSION
 ) =>
   Effect.gen(function* () {
-    const httpClient = yield* HttpClient.HttpClient;
+    const httpClient = verifyCertificates(yield* HttpClient.HttpClient);
     const githubConfig = yield* GITHUB_CONFIG;
     const installedReleaseTag = yield* resolveRunningCliReleaseTag(execPath, fallbackVersion);
 
@@ -40,12 +42,7 @@ const checkClaudeSkillCurrent = (
   releaseTag: string
 ) =>
   Effect.gen(function* () {
-    const manifestTarget = resolveTargetSkillPath({
-      home,
-      path,
-      skillName: MANAGED_SKILL_NAME,
-      target: 'claude',
-    });
+    const manifestTarget = yield* resolveHostSkillPath(home, 'claude', MANAGED_SKILL_NAME);
     const hasManifestSkill = yield* Effect.all([
       fs.exists(path.join(manifestTarget, SKILL_METADATA_FILENAME)),
       fs.exists(path.join(manifestTarget, 'SKILL.md')),
@@ -53,17 +50,20 @@ const checkClaudeSkillCurrent = (
       Effect.map(([meta, doc]) => meta && doc),
       Effect.orElseSucceed(() => false)
     );
+
     if (hasManifestSkill) return true;
 
     const skillName = resolveInstalledSkillName();
-    const target = resolveTargetSkillPath({ home, path, skillName, target: 'claude' });
+    const target = yield* resolveHostSkillPath(home, 'claude', skillName);
     const installedReleaseTag = yield* fs
       .readFileString(path.join(target, SKILL_RELEASE_TAG_FILENAME), 'utf8')
       .pipe(
         Effect.map(value => value.trim()),
         Effect.catch(() => Effect.succeed(undefined))
       );
+
     if (installedReleaseTag !== releaseTag) return false;
+
     return yield* fs.readFileString(path.join(target, 'SKILL.md'), 'utf8').pipe(
       Effect.as(true),
       Effect.catch(() => Effect.succeed(false))
@@ -74,6 +74,7 @@ export const isClaudeSkillCurrent = (home: string, releaseTag: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* checkClaudeSkillCurrent(fs, path, home, releaseTag);
   });
 
@@ -92,30 +93,33 @@ const hasManagedClaudeSkillFor = (
 ) =>
   Effect.gen(function* () {
     const canonicalSkill = path.join(home, '.agents', 'skills', skillName);
-    const claudeSkill = resolveTargetSkillPath({ home, path, skillName, target: 'claude' });
+    const claudeSkill = yield* resolveHostSkillPath(home, 'claude', skillName);
 
     if (yield* isLinkedTo(fs, path, claudeSkill, canonicalSkill)) return true;
+
     const isManaged = yield* fs.exists(path.join(canonicalSkill, markerFile));
+
     if (!isManaged) return false;
 
-    const otherTargets = (['codex', 'openclaw'] as const).map(target =>
-      resolveTargetSkillPath({ home, path, skillName, target })
-    );
-    const references = yield* Effect.all(
-      otherTargets.map(target => isLinkedTo(fs, path, target, canonicalSkill))
-    );
-    return !references.some(Boolean);
+    return !(yield* hasOtherSkillLink({
+      home,
+      skillName,
+      canonical: canonicalSkill,
+      currentLink: claudeSkill,
+    }));
   });
 
 export const hasManagedClaudeSkill = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     if (
       yield* hasManagedClaudeSkillFor(fs, path, home, MANAGED_SKILL_NAME, SKILL_METADATA_FILENAME)
     ) {
       return true;
     }
+
     return yield* hasManagedClaudeSkillFor(
       fs,
       path,
@@ -134,28 +138,31 @@ const removeManagedClaudeSkillFor = (
 ) =>
   Effect.gen(function* () {
     const canonicalSkill = path.join(home, '.agents', 'skills', skillName);
-    const claudeSkill = resolveTargetSkillPath({ home, path, skillName, target: 'claude' });
+    const claudeSkill = yield* resolveHostSkillPath(home, 'claude', skillName);
 
     let changed = false;
+
     if (yield* isLinkedTo(fs, path, claudeSkill, canonicalSkill)) {
       yield* fs.remove(claudeSkill, { recursive: true, force: true });
       changed = true;
     }
 
     const isManaged = yield* fs.exists(path.join(canonicalSkill, markerFile));
+
     if (!isManaged) return changed;
 
-    const otherTargets = (['codex', 'openclaw'] as const).map(target =>
-      resolveTargetSkillPath({ home, path, skillName, target })
-    );
-    const references = yield* Effect.all(
-      otherTargets.map(target => isLinkedTo(fs, path, target, canonicalSkill))
-    );
-    const stillReferenced = references.some(Boolean);
+    const stillReferenced = yield* hasOtherSkillLink({
+      home,
+      skillName,
+      canonical: canonicalSkill,
+      currentLink: claudeSkill,
+    });
+
     if (!stillReferenced) {
       yield* fs.remove(canonicalSkill, { recursive: true, force: true });
       changed = true;
     }
+
     return changed;
   });
 
@@ -177,6 +184,7 @@ export const removeManagedClaudeSkill = (home: string) =>
       resolveInstalledSkillName(),
       SKILL_RELEASE_TAG_FILENAME
     );
+
     return removedManifest || removedLegacy;
   }).pipe(Effect.uninterruptible);
 
@@ -184,8 +192,10 @@ const makeSetupSkillInstaller = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const os = yield* NodeOs;
+
   const isCurrent = (releaseTag: string) =>
     checkClaudeSkillCurrent(fs, path, os.homedir, releaseTag);
+
   const releaseTag = yield* Effect.cached(
     resolveSetupSkillReleaseTag().pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
@@ -198,6 +208,7 @@ const makeSetupSkillInstaller = Effect.gen(function* () {
     hasManagedClaudeSkill: hasManagedClaudeSkill(os.homedir),
     ensureClaudeSkill: Effect.gen(function* () {
       const targetReleaseTag = yield* releaseTag;
+
       return yield* installSkill({
         target: 'claude',
         silent: true,

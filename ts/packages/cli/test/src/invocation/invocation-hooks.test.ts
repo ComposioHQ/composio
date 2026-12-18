@@ -33,6 +33,7 @@ const sequenceOf = (args: ReadonlyArray<string>) =>
     yield* resetInvocationCalls;
     const result = yield* cliExit(args);
     const calls = yield* recordedInvocationCalls;
+
     return {
       ...result,
       sequence: calls.map(call =>
@@ -109,6 +110,7 @@ describe('invocation hooks', () => {
     ])('[Given] $name [Then] no hook runs', ({ args }) =>
       Effect.gen(function* () {
         const { hooked } = yield* sequenceOf(args);
+
         expect(hooked).toEqual([]);
       })
     );
@@ -120,6 +122,7 @@ describe('invocation hooks', () => {
     ])("[Given] a group's own action (`$name`) [Then] its hooks run, for the group", ({ args }) =>
       Effect.gen(function* () {
         const { hooked } = yield* sequenceOf(args);
+
         expect(hooked).toEqual(INVOCATION_HOOKS.map(() => 'dev'));
       })
     );
@@ -131,7 +134,6 @@ describe('hook opt-outs from CommandMeta', () => {
     isDevModeEnabled: true,
     isExperimentalFeatureEnabled: () => true,
   });
-
   /** Commands that turn hooks off (and some that do not), with the input `effect/cli` parses. */
   const COMMANDS: ReadonlyArray<{
     readonly name: string;
@@ -159,13 +161,13 @@ describe('hook opt-outs from CommandMeta', () => {
     { name: 'whoami', path: ['whoami'], input: {}, off: [] },
     { name: 'dev triggers list', path: ['dev', 'triggers', 'list'], input: {}, off: [] },
   ];
-
   const cases = COMMANDS.flatMap(command =>
     INVOCATION_HOOKS.map(hook => ({ ...command, hook, runs: !command.off.includes(hook) }))
   );
 
   it.each(cases)('`composio $name` runs $hook: $runs', ({ path, input, hook, runs }) => {
     const identity = identityAt(root, ['composio', ...path]);
+
     expect(identity.path).toEqual(path);
     expect(runsHook(identity.meta, hook, input)).toBe(runs);
   });

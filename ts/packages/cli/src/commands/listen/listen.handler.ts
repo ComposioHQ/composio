@@ -133,6 +133,7 @@ const resolveConnectedAccountIdForTrigger = (params: {
 }) =>
   Effect.gen(function* () {
     const toolkitSlug = yield* toolkitFromToolSlug(params.slug, params.projectScope);
+
     if (!toolkitSlug) {
       return yield* Effect.fail(
         invalidOptionValue(
@@ -150,6 +151,7 @@ const resolveConnectedAccountIdForTrigger = (params: {
       userId: params.consumerUserId,
       selector: params.account,
     });
+
     if (connectedAccountId) {
       return connectedAccountId;
     }
@@ -195,11 +197,14 @@ const saveListenEvent = (params: {
 }) =>
   Effect.gen(function* () {
     const { fs, ui, eventFilePath, streamPath } = params;
+
     yield* fs.writeFileString(eventFilePath, `${JSON.stringify(params.eventData, null, 2)}\n`);
     yield* fs.writeFileString(params.streamFilePath, `${params.streamEntry}\n`, { flag: 'a' });
     yield* emitStreamLine(`event: ${eventFilePath}`, ui);
+
     if (streamPath !== undefined) {
       const streamValue = applyStreamPath(params.eventData, streamPath);
+
       yield* emitStreamLine(`stream: ${formatStreamValue(streamValue)}`, ui);
     }
   });
@@ -227,6 +232,7 @@ const resolveListenSetup = (params: {
         flag: '--params',
       }))?.trim() || '{}';
     const createParamsInput = yield* Effect.fromResult(parseCreateParams(rawParams));
+
     yield* assertSupportedListenParams({
       listeningToProjectEvent,
       slug: params.slug,
@@ -245,14 +251,12 @@ const resolveListenSetup = (params: {
             projectId: params.resolvedProject.projectId,
           },
         });
-
     const createParams: TriggerCreateParams | undefined = listeningToProjectEvent
       ? undefined
       : {
           ...createParamsInput,
           connected_account_id: resolvedConnectedAccountId,
         };
-
     const timeoutMs = Option.isSome(params.timeout)
       ? yield* parseTimeoutMs(params.timeout.value)
       : undefined;
@@ -313,9 +317,7 @@ export const runListen = (input: ListenParams) =>
     const clientSingleton = yield* ComposioClientSingleton;
     const realtime = yield* TriggersRealtime;
     const shutdown = yield* ShutdownSignal;
-
     const { userId: actingUserId, project: resolvedProject } = yield* actingUser();
-
     const client = yield* clientSingleton.getFor({
       orgId: resolvedProject.orgId,
       projectId: resolvedProject.projectId,
@@ -339,7 +341,6 @@ export const runListen = (input: ListenParams) =>
       resolvedProject,
       consumerUserId: actingUserId,
     });
-
     const { triggerDir, streamFilePath } = yield* prepareListenEventFiles({
       fs,
       path,
@@ -348,10 +349,10 @@ export const runListen = (input: ListenParams) =>
       slug,
       listeningToProjectEvent,
     });
-
     const stopWhenDone = yield* Deferred.make<'max-events' | 'timeout' | 'failed'>();
     // Its own signal, so a --fail-fast failure also ends finishAcceptedEvents' wait.
     const failed = yield* Deferred.make<void>();
+
     let matchingEvents = 0;
     const writeFailures = makeSinkFailures({
       ui,
@@ -362,7 +363,9 @@ export const runListen = (input: ListenParams) =>
       ).pipe(Effect.asVoid),
       summary: count => `${eventCount(count)} failed to write while listening.`,
     });
+
     const recordWriteFailure = (error: unknown) => writeFailures.record(errorMessage(error));
+
     const seenEventIds = new Set<string>();
 
     yield* Effect.acquireUseRelease(
@@ -392,13 +395,17 @@ export const runListen = (input: ListenParams) =>
           // callbacks still running before the release hook sums up.
           const events = yield* FiberSet.make();
           const runEvent = yield* FiberSet.runtime(events)();
+
           yield* emitStreamLine(`listening for events ${slug} (tail at ${streamFilePath})`, ui);
+
           if (debug) {
             const debugMsg =
               createdTrigger === null
                 ? `[debug] event_type=${slug} project=${resolvedProject.projectId} org=${resolvedProject.orgId}`
                 : `[debug] trigger_id=${createdTrigger.trigger_id} project=${resolvedProject.projectId} org=${resolvedProject.orgId} createParams=${JSON.stringify(createParams)}`;
+
             yield* emitStreamLine(debugMsg, ui);
+
             if (createdTrigger !== null) {
               yield* emitStreamLine(
                 `[debug] upsert response: ${JSON.stringify(createdTrigger)}`,
@@ -420,6 +427,7 @@ export const runListen = (input: ListenParams) =>
                     ui
                   );
                 }
+
                 const parsedTriggerEvent =
                   createdTrigger === null ? undefined : parseTriggerListenEvent(eventData);
                 const filterResult =
@@ -430,6 +438,7 @@ export const runListen = (input: ListenParams) =>
                         { triggerId: createdTrigger.trigger_id },
                         parsedTriggerEvent
                       );
+
                 if (debug) {
                   yield* emitStreamLine(
                     createdTrigger === null
@@ -438,17 +447,21 @@ export const runListen = (input: ListenParams) =>
                     ui
                   );
                 }
+
                 if (!filterResult) {
                   return;
                 }
 
                 const eventFileId = extractEventFileId(eventData);
+
                 if (seenEventIds.has(eventFileId)) {
                   if (debug) {
                     yield* emitStreamLine(`[debug] skipping duplicate event ${eventFileId}`, ui);
                   }
+
                   return;
                 }
+
                 seenEventIds.add(eventFileId);
 
                 matchingEvents += 1;
@@ -505,6 +518,7 @@ export const runListen = (input: ListenParams) =>
             Effect.as(shutdown.requested, 'signal' as const),
             Effect.as(ui.stdoutClosed, 'stdout-closed' as const),
           ]);
+
           // Events already accepted still finish their --out and --forward steps; once stdout
           // is closed their own writes there are dropped.
           if (
@@ -514,6 +528,7 @@ export const runListen = (input: ListenParams) =>
           ) {
             yield* finishAcceptedEvents(events, failed);
           }
+
           if (stopReason === 'max-events') {
             yield* ui.outro(
               formatStopMessage({
@@ -540,6 +555,7 @@ export const runListen = (input: ListenParams) =>
           if (created !== null) {
             yield* disableTemporaryTrigger({ client, ui, slug, triggerId: created.trigger_id });
           }
+
           // Runs on every stop of the use phase — max-events, timeout, --fail-fast, Ctrl+C or
           // SIGTERM, and an interruption — so a piped caller always gets the count.
           yield* writeFailures.report;

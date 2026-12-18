@@ -15,6 +15,7 @@ describe('CLI: composio dev init', () => {
           yield* cli(['dev', 'init', '--help']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
+
           expect(output).toContain('--no-browser');
           expect(output).toContain('--yes');
           expect(output).not.toContain('--org-id');
@@ -29,6 +30,7 @@ describe('CLI: composio dev init', () => {
       it.effect('[Given] no saved login [Then] prints the browser login path', () =>
         Effect.gen(function* () {
           const terminal = redirectedTerminalUI();
+
           yield* cli(['dev', 'init', '--yes']).pipe(Effect.provide(terminal.layer), Effect.exit);
 
           expect(terminal.stdout()).toContain('composio login --poll');
@@ -135,13 +137,14 @@ describe('CLI: composio dev init', () => {
       },
     } as const;
     const generatedEnv = `COMPOSIO_API_KEY=${FAKE_PROJECT_KEY}\nCOMPOSIO_TEST_USER_ID=pg-test-member_fake\n`;
-
     const envFile = Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const proc = yield* NodeProcess;
+
       return { fs, path, envPath: path.join(proc.cwd, '.env.local') };
     });
+
     const modeOf = (fs: FileSystem.FileSystem, target: string) =>
       fs.stat(target).pipe(Effect.map(info => info.mode & 0o777));
 
@@ -166,6 +169,7 @@ describe('CLI: composio dev init', () => {
             const { fs, envPath } = yield* envFile;
             const existing =
               'OTHER=1\nCOMPOSIO_API_KEY=ak_fake_existing\nCOMPOSIO_TEST_USER_ID=pg-test-existing\n';
+
             yield* fs.writeFileString(envPath, existing);
             yield* fs.chmod(envPath, 0o644);
 
@@ -183,6 +187,7 @@ describe('CLI: composio dev init', () => {
         () =>
           Effect.gen(function* () {
             const { fs, envPath } = yield* envFile;
+
             yield* fs.writeFileString(envPath, 'OTHER=1\n');
             yield* fs.chmod(envPath, 0o644);
 
@@ -204,10 +209,12 @@ describe('CLI: composio dev init', () => {
               path.dirname(envPath),
               targetExists ? 'shared.env' : 'missing.env'
             );
+
             if (targetExists) {
               yield* fs.writeFileString(linkTarget, generatedEnv);
               yield* fs.chmod(linkTarget, 0o644);
             }
+
             yield* fs.symlink(linkTarget, envPath);
             yield* Effect.addFinalizer(() => fs.remove(envPath).pipe(Effect.orDie));
 
@@ -220,6 +227,7 @@ describe('CLI: composio dev init', () => {
               })
             );
             expect(yield* fs.readLink(envPath)).toBe(linkTarget);
+
             if (targetExists) {
               expect(yield* fs.readFileString(linkTarget)).toBe(generatedEnv);
               expect(yield* modeOf(fs, linkTarget)).toBe(0o644);
@@ -234,6 +242,7 @@ describe('CLI: composio dev init', () => {
       it.effect('[Given] .env.local is a directory [Then] refuses it without chmod', () =>
         Effect.gen(function* () {
           const { fs, envPath } = yield* envFile;
+
           yield* fs.makeDirectory(envPath);
           yield* fs.chmod(envPath, 0o755);
 
@@ -256,6 +265,7 @@ describe('CLI: composio dev init', () => {
         () =>
           Effect.gen(function* () {
             const { fs, envPath } = yield* envFile;
+
             yield* fs.writeFileString(envPath, generatedEnv);
             yield* fs.chmod(envPath, 0o644);
             const chmodError = PlatformError.systemError({
@@ -274,7 +284,6 @@ describe('CLI: composio dev init', () => {
                   : fs.readFileString(target, encoding),
             };
             const terminal = redirectedTerminalUI();
-
             const exit = yield* cli(['dev', 'init', '--yes']).pipe(
               Effect.provideService(FileSystem.FileSystem, guardedFs),
               Effect.provide(terminal.layer),

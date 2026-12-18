@@ -1,8 +1,8 @@
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
-import { afterEach, describe, expect, it } from 'bun:test';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { describe, expect, it } from 'bun:test';
+import { layer } from '@voila.dev/effect-bun-test';
+import { Effect, FileSystem, Layer, Path } from 'effect';
 
 import {
   collectBoundaryManifest,
@@ -10,50 +10,52 @@ import {
   parseBoundarySites,
 } from '../../../scripts/lint-boundaries';
 
-const temporaryDirectories: string[] = [];
+const TestPlatform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
-afterEach(() => {
-  temporaryDirectories
-    .splice(0)
-    .forEach(directory => fs.rmSync(directory, { force: true, recursive: true }));
+layer(TestPlatform)('lint boundary manifest sources', it => {
+  it.effect('includes both TypeScript and TSX source files', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const packageRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: 'composio-lint-boundaries-',
+      });
+      const sourceRoot = path.join(packageRoot, 'src');
+
+      yield* fs.makeDirectory(sourceRoot);
+      yield* fs.writeFileString(path.join(sourceRoot, 'plain.ts'), 'export const plain = true;\n');
+      yield* fs.writeFileString(
+        path.join(sourceRoot, 'component.tsx'),
+        [
+          '// eslint-disable-next-line no-restricted-syntax -- import-time runtime bridge',
+          'export const Component = () => process.env.COMPONENT_NAME;',
+        ].join('\n')
+      );
+      yield* fs.writeFileString(
+        path.join(sourceRoot, 'ignored.js'),
+        [
+          '// eslint-disable-next-line no-restricted-syntax -- should not be scanned',
+          'export const ignored = process.env.IGNORED;',
+        ].join('\n')
+      );
+
+      expect(yield* collectBoundaryManifest(packageRoot, sourceRoot)).toEqual({
+        errors: [],
+        manifest: {
+          'src/component.tsx': [
+            {
+              reason: 'import-time runtime bridge',
+              rule: 'no-restricted-syntax',
+              target: 'export const Component = () => process.env.COMPONENT_NAME;',
+            },
+          ],
+        },
+      });
+    })
+  );
 });
 
 describe('lint boundary manifest', () => {
-  it('includes both TypeScript and TSX source files', () => {
-    const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-lint-boundaries-'));
-    const sourceRoot = path.join(packageRoot, 'src');
-    temporaryDirectories.push(packageRoot);
-    fs.mkdirSync(sourceRoot);
-    fs.writeFileSync(path.join(sourceRoot, 'plain.ts'), 'export const plain = true;\n');
-    fs.writeFileSync(
-      path.join(sourceRoot, 'component.tsx'),
-      [
-        '// eslint-disable-next-line no-restricted-syntax -- import-time runtime bridge',
-        'export const Component = () => process.env.COMPONENT_NAME;',
-      ].join('\n')
-    );
-    fs.writeFileSync(
-      path.join(sourceRoot, 'ignored.js'),
-      [
-        '// eslint-disable-next-line no-restricted-syntax -- should not be scanned',
-        'export const ignored = process.env.IGNORED;',
-      ].join('\n')
-    );
-
-    expect(collectBoundaryManifest(packageRoot, sourceRoot)).toEqual({
-      errors: [],
-      manifest: {
-        'src/component.tsx': [
-          {
-            reason: 'import-time runtime bridge',
-            rule: 'no-restricted-syntax',
-            target: 'export const Component = () => process.env.COMPONENT_NAME;',
-          },
-        ],
-      },
-    });
-  });
-
   it('rejects the oxlint-disable spelling instead of letting it bypass the manifest', () => {
     const parsed = parseBoundarySites(
       'src/example.ts',
@@ -94,7 +96,6 @@ describe('lint boundary manifest', () => {
         'const debug = process.env.DEBUG;',
       ].join('\n')
     );
-
     const errors = compareBoundaryManifests(
       { 'src/example.ts': [...relocated.sites] },
       { 'src/example.ts': [...registered.sites] }

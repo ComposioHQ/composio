@@ -40,6 +40,9 @@ import {
   PendingLoginSession,
   type PendingLogin,
 } from 'src/services/pending-login-session';
+import { printWarning } from 'src/effects/print-warning';
+import { isRejectedUserApiKey, keyFromEnv } from 'src/effects/rejected-user-api-key';
+import { reportFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { InvalidOrganizationError, LoginSessionRequestError } from './login.errors';
@@ -55,6 +58,9 @@ import {
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
+  REVOKED_ENV_KEY_MESSAGE,
+  REVOKED_LOGIN_MESSAGE,
+  orgOverriddenByEnvMessage,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
@@ -102,11 +108,14 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     if (Option.isNone(timeout)) {
       return AUTHORIZATION_TIMEOUT_SECONDS;
     }
+
     const trimmed = timeout.value.trim();
     const seconds = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+
     if (seconds >= 1 && seconds <= AUTHORIZATION_TIMEOUT_SECONDS) {
       return seconds;
     }
+
     return yield* Effect.fail(
       invalidOptionValue(invalidTimeoutMessage(AUTHORIZATION_TIMEOUT_SECONDS), '--timeout')
     );
@@ -116,10 +125,14 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
     if (skip) return;
+
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
+
     if (!canPrompt) return;
+
     const target = detectPluginHost(yield* rawHostEnvironment) ?? 'claude';
+
     yield* installSkillSafe({
       channel: inferSkillReleaseChannel(APP_VERSION),
       target,
@@ -130,9 +143,11 @@ const offerSkillInstall = (skip: boolean) =>
 const requireLinkedNow = (session: RetrievedSession) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     if (session.status === 'linked') {
       return session;
     }
+
     yield* ui.log.error(SESSION_NOT_LINKED_MESSAGE);
     yield* ui.log.info(SESSION_NOT_LINKED_HINT);
     return yield* new LoginSessionError({
@@ -157,6 +172,7 @@ const provableLogin = (pending: PendingLogin) =>
         reason: 'outdated',
       });
     }
+
     const expiresAt = yield* Option.match(DateTime.make(pending.expiresAt), {
       onNone: () =>
         Effect.fail(
@@ -164,6 +180,7 @@ const provableLogin = (pending: PendingLogin) =>
         ),
       onSome: Effect.succeed,
     });
+
     return {
       key: pending.key,
       verifier: pending.verifier,
@@ -210,8 +227,8 @@ const loginWithKey = (
             timeoutSeconds: params.timeoutSeconds,
           })
     ).pipe(settlingPendingLogin(params.key));
-
     const uakApiKey = linkedSession.api_key;
+
     // The API issues the key once: save it before any request that could fail.
     yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
@@ -243,9 +260,11 @@ const loginWithKey = (
     });
 
     const email = loginEmail(sessionInfo, linkedSession);
+
     if (params.announce) {
       yield* emitLoginComplete({ email, orgId, orgName });
     }
+
     return { email, orgId, orgName, organizations };
   });
 
@@ -258,6 +277,7 @@ const findOrganization = (apiKey: string, requestedOrg: string) =>
       organizations.data,
       org => org.id === requestedOrg || org.name === requestedOrg
     );
+
     return yield* Option.match(match, {
       onSome: Effect.succeed,
       onNone: () =>
@@ -284,11 +304,14 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
     const { canPrompt } = yield* ui.capabilities;
+
     if (canPrompt || requestedExplicitLoginFlow) {
       return Option.none<AgentIdentity>();
     }
+
     const stored = yield* getStoredReadyAgent;
     const activeApiKey = ctx.data.apiKey;
+
     return Option.filter(
       stored,
       identity =>
@@ -296,6 +319,17 @@ const reusableStoredAgent = (requestedExplicitLoginFlow: boolean) =>
         Option.exists(activeApiKey, apiKey => isAgentIdentityForApiKey(identity, apiKey))
     );
   });
+
+/**
+ * Whether the backend rejects `userApiKey` itself, which it reports as a 401 with
+ * `UserApiKey_Unauthorized`. Any other outcome, a timeout or a proxy's 401 included, proves
+ * nothing either way.
+ */
+const isRevokedUserApiKey = (userApiKey: string) =>
+  getSessionInfoByUserApiKey({ userApiKey }).pipe(
+    Effect.timeout('5 seconds'),
+    Effect.match({ onSuccess: () => false, onFailure: isRejectedUserApiKey })
+  );
 
 // --- flows ------------------------------------------------------------------------------------
 
@@ -318,7 +352,6 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
       resumeCommand: `${POLL_COMMAND} --timeout ${timeoutSeconds}`,
       timeoutSeconds,
     });
-
     const summary: PollLoginSummary = {
       email: result.email,
       defaultOrgId: result.orgId,
@@ -326,9 +359,11 @@ export const handlePollLogin = (params: Pick<LoginParams, 'noSkillInstall' | 'ti
       organizations: result.organizations,
     };
     const { canDecorate } = yield* ui.capabilities;
+
     if (canDecorate) {
       yield* ui.note(formatPollLoginComplete(summary), 'Login complete');
     }
+
     yield* reportLoginAccount(result);
     yield* ui.output(formatPollLoginJson(summary), { force: true });
     yield* offerSkillInstall(params.noSkillInstall);
@@ -340,6 +375,7 @@ const handleAgentLogin = (params: Pick<LoginParams, 'noSkillInstall'>) =>
     Effect.gen(function* () {
       yield* ensureAgentSignupAllowed;
       const identity = yield* getOrSignupReadyAgent();
+
       yield* completeAgentLogin(identity);
       yield* offerSkillInstall(params.noSkillInstall);
     })
@@ -364,10 +400,13 @@ export const handleSessionKeyLogin = (
         () => Effect.fail(keyNotPending)
       )
     );
+
     if (pending.key !== params.key) {
       return yield* keyNotPending;
     }
+
     const login = yield* provableLogin(pending);
+
     yield* loginWithKey({
       ...login,
       noWait: params.noWait,
@@ -386,7 +425,6 @@ export const handleDirectLogin = (
     const { userApiKey } = params;
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey });
     const homeOrg = sessionInfo.project.org;
-
     const selectedOrg = yield* Option.match(
       Option.filter(params.org, requestedOrg => requestedOrg.length > 0),
       {
@@ -416,9 +454,14 @@ export const handleDirectLogin = (
 
 /**
  * `login` with no direct-login flag: the browser login, unless the user is already logged in
- * with an org. A headless run reuses a stored READY agent identity instead, but never signs
- * one up for a human in a pipe; `--no-browser` and `--no-wait` opt out of that reuse, since
- * both promise output (the printed URL, the session JSON) that it would replace.
+ * with an org and the backend still accepts that login's key. A headless run reuses a stored
+ * READY agent identity instead, but never signs one up for a human in a pipe; `--no-browser` and
+ * `--no-wait` opt out of that reuse, since both promise output (the printed URL, the session
+ * JSON) that it would replace. Replacing a revoked key opts out too: the agent may hold it.
+ *
+ * The revoked key stays stored until the new login overwrites it, so the new login, and a
+ * `--poll` that completes it, keep the backend that issued it. Its key is not checked while an
+ * env var sends it to another backend, which the invocation has already warned about.
  */
 export const handleBrowserLogin = (
   params: Pick<LoginParams, 'noBrowser' | 'noWait' | 'yes' | 'noSkillInstall'>
@@ -426,17 +469,31 @@ export const handleBrowserLogin = (
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const ctx = yield* ComposioUserContext;
+    const { apiKey, orgId } = ctx.data;
+    const revoked =
+      Option.isSome(apiKey) &&
+      Option.isSome(orgId) &&
+      Option.isNone(ctx.backendMismatch) &&
+      (yield* isRevokedUserApiKey(apiKey.value));
 
-    if (ctx.isLoggedIn()) {
-      if (Option.isSome(ctx.data.orgId)) {
+    if (revoked && (yield* keyFromEnv)) {
+      return yield* reportFailure(ui, REVOKED_ENV_KEY_MESSAGE);
+    }
+
+    if (Option.isSome(apiKey)) {
+      if (Option.isSome(orgId) && !revoked) {
         yield* ui.log.warn(ALREADY_LOGGED_IN_MESSAGE);
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
       }
-      yield* ui.log.step(REAUTHENTICATING_MESSAGE);
+
+      yield* revoked
+        ? printWarning(ui, REVOKED_LOGIN_MESSAGE)
+        : ui.log.step(REAUTHENTICATING_MESSAGE);
     }
 
-    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);
+    const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait || revoked);
+
     yield* Option.match(storedAgent, {
       onSome: identity => handleAgentAuthError(completeAgentLogin(identity)),
       onNone: () =>
@@ -465,9 +522,12 @@ const selectLoginFlow = (params: LoginParams) => {
     timeout: Option.isSome(params.timeout),
     agent: params.agent,
   };
+
   type Flags = typeof flags;
+
   const reject = (message: string, option?: string) =>
     Effect.fail(invalidOptionValue(message, option));
+
   return Match.value(flags).pipe(
     Match.when({ key: true, userApiKey: true }, () => reject(KEY_AND_USER_API_KEY_MESSAGE)),
     Match.when(
@@ -504,14 +564,37 @@ const selectLoginFlow = (params: LoginParams) => {
   );
 };
 
+/**
+ * Warns when `COMPOSIO_ORG_ID` names another org than the stored one: the login stored an org
+ * that commands do not act in while the variable is set.
+ */
+const warnOrgOverriddenByEnv = (ui: TerminalUI) =>
+  Effect.gen(function* () {
+    const ctx = yield* ComposioUserContext;
+    const conflict = Option.flatMap(ctx.orgOverride, ({ orgId, storedOrgId }) =>
+      pipe(
+        storedOrgId,
+        Option.filter(stored => stored !== orgId),
+        Option.map(stored => ({ orgId, storedOrgId: stored }))
+      )
+    );
+
+    yield* Option.match(conflict, {
+      onNone: () => Effect.void,
+      onSome: params => printWarning(ui, orgOverriddenByEnvMessage(params)),
+    });
+  });
+
 /** `composio login`: validates the flag combination, then runs the flow it selects. */
 export const runLogin = (params: LoginParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { canDecorate } = yield* ui.capabilities;
+
     yield* Effect.when(ui.intro('composio login'), Effect.succeed(canDecorate));
 
     const flow = yield* selectLoginFlow(params);
+
     yield* Match.valueTags(flow, {
       Poll: () => handlePollLogin(params),
       Agent: () => handleAgentLogin(params),
@@ -519,4 +602,5 @@ export const runLogin = (params: LoginParams) =>
       Direct: ({ userApiKey }) => handleDirectLogin({ ...params, userApiKey }),
       Browser: () => handleBrowserLogin(params),
     });
+    yield* warnOrgOverriddenByEnv(ui);
   });

@@ -11,6 +11,7 @@ import type { JsonSchema } from '../src/types';
 describe('schema normalization boundaries', () => {
   it('normalizes empty local references without rejecting productive child recursion', () => {
     const source = { type: 'object', properties: { next: { $ref: '' } } };
+
     expect(prepareJsonSchemaObjectPolicy(source).properties.next.$ref).toBe('#');
     expect(() => assertFiniteJsonSchemaReferences(source)).toThrow('finite schema declaration');
   });
@@ -24,6 +25,7 @@ describe('schema normalization boundaries', () => {
   it('treats an empty enum as an unsatisfiable assertion', () => {
     const source = { type: 'string' as const, enum: [] };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared).toEqual({ type: 'string', not: {} });
     expect(createJsonSchemaValidator(source)('anything').valid).toBe(false);
     expect(source.enum).toEqual([]);
@@ -31,6 +33,7 @@ describe('schema normalization boundaries', () => {
 
   it('applies min/max aliases to each declared type without replacing an explicit bound', () => {
     const source = { type: ['string', 'number', 'array', 'null'], min: 2, max: 4, minimum: 1 };
+
     expect(prepareJsonSchemaObjectPolicy(source)).toMatchObject({
       minimum: 1,
       maximum: 4,
@@ -47,6 +50,7 @@ describe('schema normalization boundaries', () => {
     ).toEqual(['integer', 'null']);
     expect(prepareJsonSchemaObjectPolicy({ type: 'string', format: 'int64' }).type).toBe('string');
     const validate = createJsonSchemaValidator({ multipleOf: 1 });
+
     expect(validate('unaffected').valid).toBe(true);
     expect(validate(2).valid).toBe(true);
     expect(validate(2.5).valid).toBe(false);
@@ -61,6 +65,7 @@ describe('schema normalization boundaries', () => {
       exclusiveMaximum: true,
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared).toMatchObject({ exclusiveMinimum: 2, exclusiveMaximum: 5 });
     expect(prepared).not.toHaveProperty('minimum');
     expect(prepared).not.toHaveProperty('maximum');
@@ -77,9 +82,11 @@ describe('schema normalization boundaries', () => {
       allOf: [true, { minLength: 4 }],
     };
     const first = prepareJsonSchemaObjectPolicy(source);
+
     expect(first.allOf).toHaveLength(3);
     expect(prepareJsonSchemaObjectPolicy(first)).toEqual(first);
     const validate = createJsonSchemaValidator(source);
+
     expect(validate('AAAA').valid).toBe(true);
     expect(validate('AB').valid).toBe(false);
     expect(validate('BBBB').valid).toBe(false);
@@ -95,6 +102,7 @@ describe('resource resolution boundaries', () => {
         second: { $id: 'urn:duplicate', type: 'number' },
       },
     };
+
     expect(() =>
       createJsonSchemaReferenceResolver(resources).resolve(resources, 'urn:duplicate')
     ).toThrow('Ambiguous JSON Schema resource');
@@ -104,6 +112,7 @@ describe('resource resolution boundaries', () => {
         second: { $anchor: 'duplicate', type: 'number' },
       },
     };
+
     expect(() => createJsonSchemaReferenceResolver(anchors).resolve(anchors, '#duplicate')).toThrow(
       'Ambiguous JSON Schema resource'
     );
@@ -112,6 +121,7 @@ describe('resource resolution boundaries', () => {
   it('rejects malformed URI fragments and pointers without fetching remote resources', () => {
     const source = { $id: 'https://example.com/root', properties: { value: { type: 'string' } } };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(source, '#%FF')).toBeUndefined();
     expect(resolver.resolve(source, '#/properties/%FF')).toBeUndefined();
     expect(resolver.resolve(source, 'https://unregistered.example.com/schema')).toBeUndefined();
@@ -129,6 +139,7 @@ describe('resource resolution boundaries', () => {
       properties: { value: { type: 'string' } },
     };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(source, '#/default')).toBe(literal);
     expect(resolver.isRegistered(literal)).toBe(false);
     expect(resolver.isRegistered(source.properties.value)).toBe(true);
@@ -144,6 +155,7 @@ describe('resource resolution boundaries', () => {
   it('rebases references across path, query, protocol and host boundaries', () => {
     const root = { $id: 'https://example.com/dir/root.json' };
     const resolver = createJsonSchemaReferenceResolver(root);
+
     expect(resolver.reference(root, '#section', root)).toBe('#section');
     expect(resolver.reference(root, '', root)).toBe('#');
     expect(
@@ -157,6 +169,7 @@ describe('resource resolution boundaries', () => {
     );
     const opaque = { $id: 'urn:example:base' };
     const urn = createJsonSchemaReferenceResolver(opaque);
+
     expect(urn.reference(opaque, 'urn:example:destination', opaque)).toBe(
       'urn:example:destination'
     );
@@ -171,6 +184,7 @@ describe('composed resource and closure normalization', () => {
       properties: { name: { type: 'string' } },
       allOf: [{ additionalProperties: true }],
     } satisfies JsonSchema;
+
     expect(prepareJsonSchemaObjectPolicy(source)).toHaveProperty('additionalProperties', true);
     expect(createJsonSchemaValidator(source)({ name: 'x', extra: 1 }).valid).toBe(true);
   });
@@ -180,6 +194,7 @@ describe('composed resource and closure normalization', () => {
       properties: { name: { type: 'string' } },
       allOf: [{ patternProperties: { '^x': { type: 'integer' } } }],
     } satisfies JsonSchema;
+
     expect(prepareJsonSchemaObjectPolicy(source)).toHaveProperty('patternProperties.^x', true);
     expect(createJsonSchemaValidator(source)({ name: 'x', x1: 1 }).valid).toBe(true);
   });
@@ -192,6 +207,7 @@ describe('composed resource and closure normalization', () => {
       ],
       $defs: { S: { type: 'string' } },
     } satisfies JsonSchema;
+
     expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
     expect(createJsonSchemaValidator(source)('valid')).toHaveProperty('valid', true);
   });
@@ -200,11 +216,13 @@ describe('composed resource and closure normalization', () => {
       allOf: [{ $ref: '#/$defs/T' }],
       $defs: { T: { type: 'array', items: [{ enum: ['a', 'b'] }], additionalItems: false } },
     } satisfies JsonSchema;
+
     expect(createJsonSchemaValidator(source)(['a']).valid).toBe(true);
     expect(createJsonSchemaValidator(source)(['c']).valid).toBe(false);
   });
   it('rejects physically cyclic schema data reached while specializing a reference', () => {
     const target: Record<string, unknown> = { type: 'object' };
+
     target.properties = { self: target };
     expect(() =>
       prepareJsonSchemaObjectPolicy({ allOf: [{ $ref: '#/$defs/T' }], $defs: { T: target } })
@@ -213,6 +231,7 @@ describe('composed resource and closure normalization', () => {
   it('keeps $recursiveRef as data in both supported dialects', () => {
     for (const $schema of [undefined, 'https://json-schema.org/draft/2020-12/schema']) {
       const source = { $schema, $recursiveRef: '#/$defs/Missing', type: 'string' } as JsonSchema;
+
       expect(prepareJsonSchemaObjectPolicy(source)).toMatchObject({
         $recursiveRef: '#/$defs/Missing',
       });
@@ -225,6 +244,7 @@ describe('composed resource and closure normalization', () => {
       pattern: '^A',
       contentEncoding: 'base64',
     } satisfies JsonSchema;
+
     expect(prepareJsonSchemaObjectPolicy(source)).toHaveProperty('allOf');
     expect(createJsonSchemaValidator(source)('AAAA').valid).toBe(true);
   });
@@ -235,17 +255,21 @@ describe('composed resource and closure normalization', () => {
       allOf: [{ minimum: 1 }],
       $defs: { T: { maximum: 3 } },
     } satisfies JsonSchema;
+
     expect(createJsonSchemaValidator(source)(2).valid).toBe(true);
     expect(createJsonSchemaValidator(source)(4).valid).toBe(false);
   });
   it('resolves references relative to a primitive or unregistered caller node using the root scope', () => {
     const source = { $id: 'https://example.com/root', $defs: { T: { type: 'integer' } } };
     const resolver = createJsonSchemaReferenceResolver(source);
+
     expect(resolver.resolve(false, '#/$defs/T')).toBe(source.$defs.T);
     expect(resolver.resolve({}, '#/$defs/T')).toBe(source.$defs.T);
     const boolean = createJsonSchemaReferenceResolver(false);
+
     expect(boolean.resolve(false, '#')).toBe(false);
     const array = createJsonSchemaReferenceResolver([]);
+
     expect(array.reference([], '#')).toBe('#');
   });
   it('keeps resource and anchor references stable while relocating nullable pointer targets', () => {
@@ -264,6 +288,7 @@ describe('composed resource and closure normalization', () => {
       },
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared.properties.byPointer.$ref).toBe(
       '#/properties/nullable/anyOf/0/properties/name'
     );

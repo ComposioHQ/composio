@@ -14,7 +14,9 @@ export const multiArguments = {
 
 export function createComposio() {
   const apiKey = process.env.COMPOSIO_API_KEY;
+
   if (!apiKey) throw new Error('Set COMPOSIO_API_KEY before running this example');
+
   return new Composio({ apiKey, baseURL: process.env.COMPOSIO_BASE_URL });
 }
 

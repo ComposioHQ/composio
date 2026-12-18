@@ -119,6 +119,7 @@ export const resolveCommandMeta = (
   hooks: { ...(parent === undefined ? EVERY_HOOK : inheritedHooks(parent.hooks)), ...own.hooks },
   unsupportedSharedFlags: SHARED_FLAG_NAMES.filter(flag => {
     const declared = own.sharedFlags?.[flag];
+
     return declared === undefined
       ? (parent?.unsupportedSharedFlags.includes(flag) ?? false)
       : !declared;
@@ -134,6 +135,7 @@ export const runsHook = (
   input: unknown
 ): boolean => {
   const policy = meta.hooks[hook];
+
   return Predicate.isBoolean(policy) ? policy : policy(input);
 };
 
@@ -153,6 +155,7 @@ export const withCommandMeta =
     self: Command.Command<Name, Input, ContextInput, E, R>
   ): Command.Command<Name, Input, ContextInput, E, R> => {
     const current = commandMetaOf(self);
+
     return Command.annotate(self, CommandMeta, {
       ...current,
       ...meta,
@@ -180,6 +183,7 @@ export const childIdentity = (
   child: Command.Command.Any
 ): CommandIdentity => {
   const path = [...parent.path, child.name];
+
   return { path, meta: resolveCommandMeta(parent.meta, commandMetaOf(child)) };
 };
 
@@ -215,6 +219,7 @@ export const identityAt = (
           onSome: child => walk(child, childIdentity(identity, child), rest),
         }),
     });
+
   return walk(root, ROOT_IDENTITY, commandPath.slice(1));
 };
 
@@ -267,11 +272,13 @@ export const beginAtCommandPath = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const invocation = yield* CommandInvocation;
+
     yield* invocation.begin(identityAt(root, commandPath), Option.none());
   });
 
 /** The run id of the running `composio run`, if this invocation is one. */
 export const invocationRunId: Effect.Effect<Option.Option<string>> = Effect.gen(function* () {
   const invocation = yield* CommandInvocation;
+
   return yield* invocation.runId;
 });

@@ -64,6 +64,7 @@ const JsonObject = z.record(z.string(), z.unknown());
 export const parseComponentJson = (text: string): unknown => {
   try {
     const parsed: unknown = JSON.parse(text);
+
     return parsed;
   } catch {
     return text;
@@ -72,6 +73,7 @@ export const parseComponentJson = (text: string): unknown => {
 
 const toInputSchema = (inputParametersJson: string): JsonSchemaObject => {
   const parsed = JsonObject.safeParse(parseComponentJson(inputParametersJson));
+
   return parsed.success ? parsed.data : { type: 'object', properties: {} };
 };
 
@@ -112,6 +114,7 @@ export const toModelOutput = (result: SessionToolResult) => {
       };
     default: {
       const unexpected: never = result;
+
       throw new Error(`Unexpected Tool Router result: ${JSON.stringify(unexpected)}`);
     }
   }
@@ -145,6 +148,7 @@ export const buildToolSet = async <TSchema>(
     userId: options.userId,
   });
   const toolSet: Record<string, ComposioAiTool<TSchema>> = {};
+
   for (const info of tools) {
     toolSet[info.slug] = {
       description: info.description,
@@ -161,12 +165,15 @@ export const buildToolSet = async <TSchema>(
           ...call,
           ...(options.maxOutputChars !== undefined && { maxOutputChars: options.maxOutputChars }),
         });
+
         if (result.resultType === 'input_required') {
           await options.onInputRequired?.({ ...call, request: result });
         }
+
         return toModelOutput(result);
       },
     };
   }
+
   return toolSet;
 };

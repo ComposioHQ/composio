@@ -7,6 +7,7 @@ import { platform } from '../../src/platform/node';
 
 vi.mock('node:fs', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs')>();
+
   return {
     ...actual,
     closeSync: vi.fn(actual.closeSync),
@@ -18,6 +19,7 @@ const invertAsciiCase = (value: string): string =>
   Array.from(value)
     .map(character => {
       const upper = character.toUpperCase();
+
       return character === upper ? character.toLowerCase() : upper;
     })
     .join('');
@@ -25,10 +27,13 @@ const invertAsciiCase = (value: string): string =>
 describe('node platform filesystem case detection', () => {
   it('detects the target filesystem for existing and not-yet-created paths', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-case-sensitivity-'));
+
     try {
       const probeDirectory = path.join(root, 'CaseProbe');
+
       mkdirSync(probeDirectory);
       const existingFile = path.join(probeDirectory, 'config.json');
+
       writeFileSync(existingFile, '{}');
 
       const caseVariantExists = existsSync(path.join(root, invertAsciiCase('CaseProbe')));
@@ -49,9 +54,11 @@ describe('node platform filesystem case detection', () => {
 describe('node platform exclusive writes', () => {
   it('removes the file it created when the write fails', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-exclusive-write-'));
+
     try {
       const filePath = path.join(root, 'report.pdf');
       const actual = vi.mocked(fs.writeFileSync).getMockImplementation()!;
+
       // A disk that fills up mid-write: some bytes land, then the write fails.
       vi.mocked(fs.writeFileSync).mockImplementationOnce((file, data, options) => {
         actual(file, (data as Uint8Array).subarray(0, 1), options);
@@ -69,9 +76,11 @@ describe('node platform exclusive writes', () => {
 
   it('removes the file it created when closing it fails', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-exclusive-write-'));
+
     try {
       const filePath = path.join(root, 'report.pdf');
       const actual = vi.mocked(fs.closeSync).getMockImplementation()!;
+
       // Some filesystems report a deferred write error only on close.
       vi.mocked(fs.closeSync).mockImplementationOnce(fd => {
         actual(fd);
@@ -89,8 +98,10 @@ describe('node platform exclusive writes', () => {
 
   it('leaves an existing file untouched', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-exclusive-write-'));
+
     try {
       const filePath = path.join(root, 'report.pdf');
+
       writeFileSync(filePath, 'original');
 
       expect(() => platform.writeFileExclusiveSync(filePath, new Uint8Array([1]))).toThrow();

@@ -2,9 +2,9 @@
  * Read CLI releases from GitHub's release API, for the release scripts that
  * compare against or install a published release.
  *
- * The repository comes from the CLI's own GitHub settings (`GITHUB_CONFIG`),
+ * The API address comes from the CLI's own GitHub settings (`GITHUB_CONFIG`),
  * so the scripts and `composio upgrade` read the same place and honor the same
- * `COMPOSIO_GITHUB_*` overrides.
+ * `COMPOSIO_GITHUB_*` settings.
  */
 
 import { Config, Effect, Option, Schema, Stream } from 'effect';
@@ -13,7 +13,11 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
 import { optionalString } from '../src/config/env';
 import { GITHUB_CONFIG } from '../src/config/github';
 import { GITHUB_REPO } from '../src/constants';
-import { CLI_RELEASE_TAG_PATTERN, GitHubRelease } from '../src/effects/resolve-cli-release';
+import {
+  CLI_RELEASE_TAG_PATTERN,
+  GitHubRelease,
+  releasesApiUrl,
+} from '../src/effects/resolve-cli-release';
 
 const PAGE_SIZE = 100;
 
@@ -33,13 +37,13 @@ export class GitHubReleasesError extends Schema.TaggedError<GitHubReleasesError>
  * `GITHUB_TOKEN`, which CI sets, is a github.com token, so it is sent only to
  * the default API host, never to a `COMPOSIO_GITHUB_API_BASE_URL` override.
  */
-export const ReleaseSourceConfig = Config.all({
+const ReleaseSourceConfig = Config.all({
   github: GITHUB_CONFIG,
   ciToken: optionalString('GITHUB_TOKEN'),
 }).pipe(
   Config.map(({ github, ciToken }) => ({
     ...github,
-    releasesUrl: `${github.apiBaseUrl}/repos/${github.owner}/${github.repo}/releases`,
+    releasesUrl: releasesApiUrl(github),
     token:
       github.accessToken ?? (github.apiBaseUrl === GITHUB_REPO.API_BASE_URL ? ciToken : undefined),
   }))
@@ -54,6 +58,7 @@ const getJson = <S extends Schema.Top>(path: string, schema: S) =>
       HttpClientRequest.setHeader('accept', 'application/vnd.github+json'),
       source.token === undefined ? request => request : HttpClientRequest.bearerToken(source.token)
     );
+
     return yield* client
       .execute(request)
       .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)));

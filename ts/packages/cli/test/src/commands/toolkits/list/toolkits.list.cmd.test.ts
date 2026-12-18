@@ -251,6 +251,7 @@ describe('CLI: composio dev toolkits list', () => {
               })
           )
         );
+
         yield* cli(['dev', 'toolkits', 'list']).pipe(Effect.provide(stub.layer));
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
@@ -296,6 +297,7 @@ describe('CLI: composio dev toolkits list', () => {
             total_items: 3,
           })
         );
+
         yield* cli(['dev', 'toolkits', 'list', '--connected']).pipe(Effect.provide(stub.layer));
         const stderr = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stderr' });
         const stdout = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' });
@@ -330,6 +332,7 @@ describe('CLI: composio dev toolkits list', () => {
     it.effect('[Then] the filter is reported as skipped and every toolkit is listed', () =>
       Effect.gen(function* () {
         const stub = stubSessionToolkits(forbidden);
+
         yield* cli(['dev', 'toolkits', 'list', '--connected']).pipe(Effect.provide(stub.layer));
         const stderr = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stderr' });
         const stdout = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' });
@@ -363,6 +366,7 @@ describe('CLI: composio dev toolkits list', () => {
               }),
             })
           );
+
           yield* cli(['dev', 'toolkits', 'list', '--connected']).pipe(
             Effect.provide(directoryProject)
           );
@@ -412,6 +416,7 @@ describe('CLI: composio dev toolkits list', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'toolkits', 'list']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -459,6 +464,7 @@ describe('CLI: composio dev toolkits list reads connection status in the develop
     ])('[Given] $given [Then] opens its session in that project', ({ args, scope }) =>
       Effect.gen(function* () {
         const stub = stubSessionToolkits(emptyPage);
+
         yield* cli(['dev', 'toolkits', 'list', ...args]).pipe(Effect.provide(stub.layer));
 
         expect(stub.requests.map(request => request.path)).toEqual([

@@ -102,28 +102,35 @@ export class SessionWebhooks {
     }
 
     const tolerance = params.tolerance ?? DEFAULT_TOLERANCE_SECONDS;
+
     if (tolerance > 0) {
       validateWebhookTimestamp(timestamp, tolerance);
     }
+
     // Verification and parsing must use the same bytes across the await.
     const body = typeof rawBody === 'string' ? rawBody : new Uint8Array(rawBody);
+
     await verifyWebhookSignature(id, timestamp, body, signature, secret);
 
     let json: unknown;
+
     try {
       const text =
         typeof body === 'string'
           ? body
           : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
+
       json = JSON.parse(text);
     } catch {
       throw new ComposioWebhookPayloadError('Failed to parse session webhook payload as JSON');
     }
 
     const event = SessionWebhookEventSchema.safeParse(json);
+
     if (!event.success) {
       const fields = [...new Set(event.error.issues.map(issue => issue.path.join('.')))].sort();
       const isAnotherPayload = fields.includes('') || fields.includes('type');
+
       throw new ComposioWebhookPayloadError(
         isAnotherPayload
           ? `Payload is not a session webhook event. Expected a '${SessionWebhookEventTypes.BEFORE_EXECUTE}' ` +
@@ -131,6 +138,7 @@ export class SessionWebhooks {
           : `Session webhook event has missing or invalid fields: ${fields.join(', ')}`
       );
     }
+
     return event.data;
   }
 }

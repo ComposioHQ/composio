@@ -30,5 +30,6 @@ test('with function type', () => {
 
 test('with union type', () => {
   const union = unionType(A).addVariant(B).addVariant(C);
+
   expect(stringify(keyOfType(union))).toMatchInlineSnapshot(`"keyof (A | B | C)"`);
 });

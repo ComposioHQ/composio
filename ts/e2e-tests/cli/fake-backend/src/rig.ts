@@ -57,7 +57,9 @@ export const hermeticEnv = (
 
 export const startCliRig = async (options: RigOptions = {}): Promise<CliRig> => {
   const fake = await startFakeComposio();
+
   let journey: JourneyContainer;
+
   try {
     journey = await startJourneyContainer({
       label: options.label,
@@ -73,6 +75,7 @@ export const startCliRig = async (options: RigOptions = {}): Promise<CliRig> => 
   const run: CliRig['run'] = async (command, execOptions) => {
     const mark = fake.journal.mark();
     const result = await journey.exec(command, execOptions);
+
     return { ...result, requests: fake.journal.since(mark) };
   };
 
@@ -82,11 +85,13 @@ export const startCliRig = async (options: RigOptions = {}): Promise<CliRig> => 
     run,
     login: async () => {
       const result = await run(`composio login --user-api-key ${USER_API_KEY} --no-skill-install`);
+
       if (result.exitCode !== 0) {
         throw new Error(
           `Rig login failed (exit ${result.exitCode})\nstdout: ${result.stdout}\nstderr: ${result.stderr}`
         );
       }
+
       return result;
     },
     stop: async () => {

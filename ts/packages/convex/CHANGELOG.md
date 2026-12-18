@@ -1,5 +1,11 @@
 # @composio/convex
 
+## 0.1.1
+
+### Patch Changes
+
+- c7d7150: Update the API client dependencies to 2.7.0 to include the latest API changes.
+
 ## 0.1.0
 
 ### Minor Changes

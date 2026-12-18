@@ -13,6 +13,7 @@ export const hookCmd$SessionStart = Command.make('session-start', { host: hostFl
     const now = DateTime.toDateUtc(yield* DateTime.now);
     const cliVersion = yield* getVersion.pipe(Effect.orElseSucceed(() => ''));
     const output = yield* runSessionStartHook({ host, input, now, cliVersion });
+
     if (Option.isSome(output)) yield* ui.output(output.value, { force: true });
   }).pipe(Effect.catchCause(() => Effect.void))
 ).pipe(Command.withDescription('Run the SessionStart hook for an agent host.'));

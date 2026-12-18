@@ -8,10 +8,15 @@ import { ComposioSessionConfigConflictError } from '../../src/errors/ToolRouterE
 
 // Production rejects unknown PATCH keys. Keep this boundary independent of
 // the SDK's input schema so accidental additions fail through the HTTP client.
-const patchSchema = z.union([
-  z.object({ experimental: z.object({ session_config_id: z.string() }).strict() }).strict(),
-  z.object({ toolkits: z.object({ enable: z.array(z.string()) }).strict() }).strict(),
-]);
+const patchSchema = z
+  .object({
+    experimental: z.object({ session_config_id: z.string().nullable() }).strict().optional(),
+    toolkits: z
+      .object({ enable: z.array(z.string()) })
+      .strict()
+      .optional(),
+  })
+  .strict();
 
 describe('Session configs over HTTP', () => {
   let server: ServerType;
@@ -35,11 +40,13 @@ describe('Session configs over HTTP', () => {
     listQueries = [];
     conflict = false;
     const app = new Hono();
+
     app.get('/api/v3.1/session_configs', c => {
       listQueries.push(c.req.query());
       return c.json({ items: [], next_cursor: null });
     });
     const sessionPath = '/api/v3.1/tool_router/session/trs_test';
+
     app.get(sessionPath, c =>
       c.json({
         session_id: 'trs_test',
@@ -51,22 +58,31 @@ describe('Session configs over HTTP', () => {
     );
     app.patch(sessionPath, async c => {
       const payload: unknown = await c.req.json();
+
       patchRequests.push(payload);
       const parsed = patchSchema.safeParse(payload);
+
       if (!parsed.success || conflict) {
         return c.json(
           { error: { message: conflict ? 'Config changed' : 'Unrecognized PATCH field' } },
           conflict ? 409 : 400
         );
       }
+
+      const id = parsed.data.experimental?.session_config_id;
+
+      if (id === 'sc_copied' && parsed.data.toolkits) {
+        return c.json({ error: { message: 'Copied configs reject inline filters' } }, 400);
+      }
+
       return c.json({
         session_id: 'trs_test',
         config_version: 8,
         config: updatedConfig,
         warnings: [],
-        ...('experimental' in parsed.data && {
+        ...(id && {
           experimental: {
-            source_session_config: { id: parsed.data.experimental.session_config_id },
+            source_session_config: { id },
           },
         }),
       });
@@ -77,6 +93,7 @@ describe('Session configs over HTTP', () => {
         resolve(`http://127.0.0.1:${address.port}`)
       );
     });
+
     composio = new Composio({
       apiKey: 'test-key',
       baseURL,
@@ -113,6 +130,39 @@ describe('Session configs over HTTP', () => {
     expect(session.experimental.sourceSessionConfig).toEqual({ id: 'sc_test' });
   });
 
+  it('sends linked filters and detaches without losing the session filters', async () => {
+    const session = await composio.sessions.use('trs_test');
+
+    await session.update({ toolkits: ['gmail'], experimental: { sessionConfigId: 'sc_linked' } });
+    expect(session.experimental.sourceSessionConfig?.id).toBe('sc_linked');
+
+    await session.update({ experimental: { sessionConfigId: null } });
+    expect(patchRequests).toEqual([
+      { toolkits: { enable: ['gmail'] }, experimental: { session_config_id: 'sc_linked' } },
+      { experimental: { session_config_id: null } },
+    ]);
+    expect(session.experimental.sourceSessionConfig).toBeUndefined();
+    expect(session.config.toolkits).toEqual({ enabled: ['gmail'] });
+  });
+
+  it('preserves the session when Apollo rejects inline filters with a copied config', async () => {
+    const session = await composio.sessions.use('trs_test');
+    const before = session.config;
+
+    await expect(
+      session.update({
+        toolkits: ['gmail'],
+        experimental: { sessionConfigId: 'sc_copied' },
+      })
+    ).rejects.toBeInstanceOf(BadRequestError);
+    expect(patchRequests).toEqual([
+      { toolkits: { enable: ['gmail'] }, experimental: { session_config_id: 'sc_copied' } },
+    ]);
+    expect(session.config).toBe(before);
+    expect(session.configVersion).toBe(7);
+    expect(session.experimental.sourceSessionConfig).toBeUndefined();
+  });
+
   it('also applies inline updates without an implicit precondition', async () => {
     const session = await composio.sessions.use('trs_test');
 
@@ -147,6 +197,7 @@ describe('Session configs over HTTP', () => {
   it('surfaces an apply-time conflict without retrying or refreshing local state', async () => {
     const session = await composio.sessions.use('trs_test');
     const before = session.config;
+
     conflict = true;
 
     await expect(

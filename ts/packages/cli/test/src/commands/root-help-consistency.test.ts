@@ -9,6 +9,7 @@ const capture = (args: ReadonlyArray<string>) =>
     const exitCode = exitCodeOf(yield* Effect.exit(cli(args)));
     const stdout = (yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' })).join('\n');
     const stderr = (yield* MockConsole.getLines({ stripAnsi: true, stream: 'stderr' })).join('\n');
+
     return { exitCode, stdout, stderr };
   }).pipe(Effect.provide(TestLive()));
 
@@ -21,6 +22,7 @@ const commandPaths = (
     .filter(child => child.name !== 'help' && !child.unlisted)
     .flatMap(child => {
       const path = [...prefix, child.name];
+
       return [path, ...commandPaths(child, path)];
     });
 
@@ -39,6 +41,7 @@ describe('framework command help', () => {
         Effect.gen(function* () {
           const flag = yield* capture([...path, '--help']);
           const alias = yield* capture(['help', ...path]);
+
           expect(flag.exitCode).toBe(0);
           expect(alias.exitCode).toBe(0);
           expect(alias.stdout).toBe(flag.stdout);
@@ -52,6 +55,7 @@ describe('framework command help', () => {
       Effect.gen(function* () {
         expect((yield* capture(['version', '--help'])).stdout).toContain('--check');
         const run = yield* capture(['run', '--help']);
+
         expect(run.stdout).toContain('--skip-checks');
         expect(run.stdout).not.toContain('--logs-off');
         expect(run.stdout).not.toContain('--perf-debug');
@@ -65,6 +69,7 @@ describe('framework command help', () => {
     ])('keeps errors for $args on stderr with a failing exit code', ({ args }) =>
       Effect.gen(function* () {
         const output = yield* capture(args);
+
         expect(output.exitCode).toBe(1);
         expect(output.stdout).toBe('');
         expect(output.stderr).toContain('Unknown subcommand');
@@ -86,6 +91,7 @@ describe('framework command help', () => {
     ])('supports bare help, help aliases, and redundant help flags: $args', ({ args }) =>
       Effect.gen(function* () {
         const output = yield* capture(args);
+
         expect(output.exitCode).toBe(0);
         expect(output.stdout).toContain('Documentation:');
         expect(output.stdout).toContain('Check for CLI updates with `composio version --check`.');
@@ -105,6 +111,7 @@ describe('framework command help', () => {
     ])('documents $flag on the previously unreachable $path page', ({ path, flag }) =>
       Effect.gen(function* () {
         const output = yield* capture([...path, '--help']);
+
         expect(output.exitCode).toBe(0);
         expect(output.stdout).toContain(flag);
       })
@@ -113,6 +120,7 @@ describe('framework command help', () => {
     it.effect('documents the previously unreachable dev projects switch page', () =>
       Effect.gen(function* () {
         const projectSwitch = yield* capture(['dev', 'projects', 'switch', '--help']);
+
         expect(projectSwitch.stdout).toContain('composio dev projects switch');
         expect(projectSwitch.stdout).toContain('Switch the developer project');
       })
@@ -121,6 +129,7 @@ describe('framework command help', () => {
     it.effect('keeps hidden commands and flags off the root help page', () =>
       Effect.gen(function* () {
         const root = yield* capture(['--help']);
+
         expect(root.stdout).not.toContain('composio files');
         expect(root.stdout).not.toContain('MODE');
         expect(root.stdout).not.toContain('api-info');
@@ -141,6 +150,7 @@ describe('framework command help', () => {
             'GITHUB_CREATE_ISSUE',
             '--help',
           ]);
+
           expect(help.exitCode).toBe(0);
           expect(help.stdout).toContain('--parallel');
           expect(help.stdout).toContain('--get-schema');
@@ -151,6 +161,7 @@ describe('framework command help', () => {
     it.effect('preserves native help after a value-taking option', () =>
       Effect.gen(function* () {
         const output = yield* capture(['orgs', '--log-level', 'Debug', 'list', '--help']);
+
         expect(output.exitCode).toBe(0);
         expect(output.stdout).toContain('composio orgs list');
         expect(output.stdout).toContain('--limit');

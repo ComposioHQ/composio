@@ -50,7 +50,9 @@ const mcpTextResultSchema = z.object({
 /** Flat log record for one search result, given as a structured value or an MCP text envelope. */
 function searchRecord(payload: { toolCallId: string; isError?: boolean; result: unknown }) {
   const envelope = mcpTextResultSchema.safeParse(payload.result).data;
+
   let value: unknown = payload.result;
+
   if (envelope) {
     try {
       value = JSON.parse(envelope.content.map(part => part.text).join(''));
@@ -58,8 +60,10 @@ function searchRecord(payload: { toolCallId: string; isError?: boolean; result: 
       value = undefined;
     }
   }
+
   const response = searchResponseSchema.safeParse(value).data;
   const meta = idsSchema.safeParse(getMcpCallToolMeta(payload.result) ?? envelope?._meta).data;
+
   return {
     toolCallId: payload.toolCallId,
     isError: payload.isError,
@@ -73,6 +77,7 @@ function searchRecord(payload: { toolCallId: string; isError?: boolean; result: 
 /** Text of an MCP tool result, or its JSON when the result is structured. */
 function toolResultText(result: unknown) {
   const envelope = mcpTextResultSchema.safeParse(result).data;
+
   return envelope ? envelope.content.map(part => part.text).join('') : JSON.stringify(result);
 }
 
@@ -109,8 +114,8 @@ e2e(import.meta.url, {
               },
             },
           });
-
           const { mcp, sessionId } = session;
+
           expect(sessionId).toBeDefined();
 
           // Create a client with an HTTP server (tries Streamable HTTP, falls back to SSE)
@@ -129,9 +134,9 @@ e2e(import.meta.url, {
 
           try {
             const tools = await mcpClient.listTools();
+
             expect(Object.keys(tools).length).toBeGreaterThan(0);
             const openai = createOpenAI({ apiKey: Bun.env.OPENAI_API_KEY });
-
             const hackernewsAgent = new Agent({
               id: 'test',
               name: 'test',
@@ -139,12 +144,10 @@ e2e(import.meta.url, {
               model: openai('gpt-5.5'),
               tools,
             });
-
             const result = await hackernewsAgent.generate(
               'Look up the HackerNews user "pg" with HACKERNEWS_GET_USER, then return the exact karma value from that tool result.',
               { structuredOutput: { schema: KARMA_SCHEMA }, maxSteps: 10 }
             );
-
             // The karma must come from a HACKERNEWS_GET_USER execution, not from the model's memory.
             const lookupCallIds = new Set(
               result.toolCalls
@@ -162,8 +165,8 @@ e2e(import.meta.url, {
             const lookupResults = result.toolResults
               .filter(({ payload }) => lookupCallIds.has(payload.toolCallId))
               .map(({ payload }) => toolResultText(payload.result));
-
             const parsed = KARMA_SCHEMA.safeParse(result.object);
+
             if (!parsed.success || lookupResults.length === 0) {
               const diagnostics = {
                 finishReason: result.finishReason,
@@ -182,11 +185,13 @@ e2e(import.meta.url, {
                 })),
                 warnings: result.warnings,
               };
+
               console.error('Agent diagnostics', JSON.stringify(diagnostics, null, 2));
             }
 
             expect(result.error).toBeUndefined();
             const { karma } = KARMA_SCHEMA.parse(result.object);
+
             expect(karma).toBeGreaterThan(150_000);
             expect(lookupResults.join('\n')).toContain(String(karma));
           } finally {

@@ -18,6 +18,7 @@ describe('v4 JSON Schema of the shared corpus', () => {
         target: 'draft-7',
       }),
     }));
+
     expect(cases).toMatchSnapshot();
   });
 });

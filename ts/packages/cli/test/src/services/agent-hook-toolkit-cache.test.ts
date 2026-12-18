@@ -3,7 +3,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
-import { refreshToolkitCache } from 'src/services/agent-hook-toolkit-cache';
+import { countToolkitMentions, refreshToolkitCache } from 'src/services/agent-hook-toolkit-cache';
 import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { HttpDecodingError } from 'src/services/composio-errors';
 import { NodeOs } from 'src/services/node-os';
@@ -20,6 +20,7 @@ it.effect.each([false, true])(
       const file = join(home, 'agent-hook-toolkits.cache');
       const day = 86_400_000;
       const start = Date.UTC(2026, 0, 1);
+
       yield* fs.writeFileString(file, 'slack\n');
       yield* fs.utimes(file, new Date(start - day - 1), new Date(start - day - 1));
 
@@ -28,7 +29,9 @@ it.effect.each([false, true])(
         searchToolkits: () =>
           Effect.suspend(() => {
             const items = ++calls === 1 ? [] : [makeToolkitFixture('gmail')];
+
             if (error && calls === 1) return Effect.fail(new HttpDecodingError({}));
+
             return Effect.succeed({
               items,
               next_cursor: null,
@@ -37,6 +40,7 @@ it.effect.each([false, true])(
             });
           }),
       });
+
       const refresh = (now: number) =>
         refreshToolkitCache({ loggedIn: true, now: new Date(now) }).pipe(
           Effect.provideService(ComposioToolkitsRepository, repository),
@@ -55,3 +59,11 @@ it.effect.each([false, true])(
       expect(yield* fs.readFileString(file)).toBe('gmail\n');
     }).pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)))
 );
+it('countToolkitMentions counts each cached toolkit the prompt names once, as whole words', () => {
+  expect(
+    countToolkitMentions(
+      'Email the Gmail thread to Slack, then file it in Google Drive (googledrive)',
+      ['gmail', 'mail', 'notion', 'slack', 'googledrive', 'google drive']
+    )
+  ).toBe(3);
+});

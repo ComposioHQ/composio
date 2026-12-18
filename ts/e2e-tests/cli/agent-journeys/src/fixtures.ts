@@ -34,12 +34,14 @@ export const listFixtures = (): FixtureFile[] =>
     .sort()
     .map(name => {
       const groups = FILE_NAME.exec(name)?.groups;
+
       if (!groups?.journeyId || !groups.model) {
         // Skipping it would drop a journey's coverage without a failing test.
         throw new Error(
           `fixtures/${name} is not named <journey>.<anthropic|openai>.<model>.json; rename or remove it.`
         );
       }
+
       return {
         journeyId: groups.journeyId,
         provider: groups.provider === 'anthropic' ? ('anthropic' as const) : ('openai' as const),

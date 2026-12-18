@@ -14,96 +14,93 @@
  * Requires `vhs` and `composio` on PATH, and COMPOSIO_API_KEY in the environment.
  */
 
-import process from 'node:process';
-import path from 'node:path';
-import os from 'node:os';
-import { Formatter, Config, ConfigProvider, Effect, Logger, Layer, References, Ref } from 'effect';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import { FileSystem } from 'effect/FileSystem';
-import { teardown } from './_shared';
-import { $ } from 'bun';
+import {
+  Config,
+  Effect,
+  FileSystem,
+  Formatter,
+  Logger,
+  Layer,
+  Option,
+  Path,
+  References,
+  Ref,
+  Schema,
+} from 'effect';
+import { Command } from 'effect/cli';
 import * as p from '@clack/prompts';
 import color from 'picocolors';
+import { spawn } from '../../../../scripts/lib/command';
+import { fail } from '../../../../scripts/lib/errors';
+import { parseYaml } from '../../../../scripts/lib/platform';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 // --- Env vars ---
-
-declare module 'bun' {
-  interface Env {
-    COMPOSIO_API_KEY: string;
-  }
-}
-
-/**
- * Validates that env vars needed by the `composio` cli during VHS recording don't have undefined values.
- *
- * @param env - Environment variable dictionary
- * @throws Error if any env vars have undefined values
- */
-function validateRequiredEnvVars(env: Record<string, string | undefined> | undefined): void {
-  if (!env) return;
-
-  const missingVars = Object.entries(env)
-    .filter(([, value]) => value === undefined)
-    .map(([key]) => key);
-
-  if (missingVars.length > 0) {
-    throw new Error(
-      `Missing required environment variables: ${missingVars.join(', ')}\n` +
-        `Set these variables before running the tests.`
-    );
-  }
-}
 
 // Env vars to forward into VHS recordings.
 const env = {
   // Disables Clack interactive decorations so .ascii output is readable.
   // See https://github.com/bombshell-dev/clack/pull/169
   CI: 'true',
-  COMPOSIO_API_KEY: Bun.env.COMPOSIO_API_KEY,
 } as const;
 
-validateRequiredEnvVars(env);
+/** The `composio` CLI needs a key to run the recorded commands. */
+const requireApiKey = Config.option(Config.String('COMPOSIO_API_KEY')).pipe(
+  Effect.flatMap(apiKey =>
+    Option.isSome(apiKey)
+      ? Effect.void
+      : fail(
+          'Missing required environment variables: COMPOSIO_API_KEY\n' +
+            'Set these variables before running the tests.'
+        )
+  )
+);
 
-// --- Constannts ---
+// --- Constants ---
 
-const CONCURRENCY = Math.max(os.cpus().length - 1, 1);
+const CONCURRENCY = Math.max(navigator.hardwareConcurrency - 1, 1);
 
 // --- Types ---
 
-interface VhsConfig {
-  shell: string;
-  width: number;
-  height: number;
-  fontSize: number;
-  fontFamily: string;
-  padding: number;
-  theme: string;
-  typingSpeed: string;
-  framerate: number;
-  cursorBlink: boolean;
-  windowBar: string;
-  sleepAfterEnter: string;
-}
+const VhsConfig = Schema.Struct({
+  shell: Schema.String,
+  width: Schema.Number,
+  height: Schema.Number,
+  fontSize: Schema.Number,
+  fontFamily: Schema.String,
+  padding: Schema.Number,
+  theme: Schema.String,
+  typingSpeed: Schema.String,
+  framerate: Schema.Number,
+  cursorBlink: Schema.Boolean,
+  windowBar: Schema.String,
+  sleepAfterEnter: Schema.String,
+});
 
-interface Recording {
-  name: string;
-  command: string;
+type VhsConfig = typeof VhsConfig.Type;
+
+const Recording = Schema.Struct({
+  name: Schema.String,
+  command: Schema.String,
   /** Lines typed into the recorded shell with typing and output hidden; set the stage up here. */
-  setup?: string[];
+  setup: Schema.optional(Schema.Array(Schema.String)),
   /** VHS `Set` overrides for this recording (typing speed, framerate, …), applied after the shared tape. */
-  settings?: Readonly<Record<string, string | number>>;
+  settings: Schema.optional(
+    Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number]))
+  ),
   /** Waits this long after each command line, so a fast typing speed cannot type into its output. */
-  pauseBetweenCommands?: string;
-  description?: string;
-  sleepAfterEnter?: string;
-  height?: 'dynamic' | number;
-}
+  pauseBetweenCommands: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  sleepAfterEnter: Schema.optional(Schema.String),
+  height: Schema.optional(Schema.Union([Schema.Literal('dynamic'), Schema.Number])),
+});
 
-interface RecordingsConfig {
-  vhs: VhsConfig;
-  recordings: Record<string, Recording[]>;
-}
+type Recording = typeof Recording.Type;
+
+export const RecordingsConfig = Schema.Struct({
+  vhs: VhsConfig,
+  recordings: Schema.Record(Schema.String, Schema.Array(Recording)),
+});
 
 // --- Tape generation ---
 
@@ -118,8 +115,11 @@ interface RecordingsConfig {
  */
 function vhsQuote(value: string): string {
   if (!value.includes('"')) return `"${value}"`;
+
   if (!value.includes('`')) return `\`${value}\``;
+
   if (!value.includes("'")) return `'${value}'`;
+
   throw new Error(
     `Cannot quote VHS string — value contains all three delimiters (" ' \`): ${value}`
   );
@@ -143,6 +143,7 @@ function generateSharedTape(vhs: VhsConfig): string {
     `Require composio`,
     `Env CI ${vhsQuote(env.CI)}`,
   ];
+
   return lines.join('\n') + '\n';
 }
 
@@ -150,10 +151,10 @@ function generateRecordingTape(opts: {
   sharedTapePath: string;
   outputPaths: string[];
   command: string;
-  setup?: string[];
-  settings?: Readonly<Record<string, string | number>>;
-  pauseBetweenCommands?: string;
-  description?: string;
+  setup?: ReadonlyArray<string> | undefined;
+  settings?: Readonly<Record<string, string | number>> | undefined;
+  pauseBetweenCommands?: string | undefined;
+  description?: string | undefined;
   sleepAfterEnter: string;
   height: number;
 }): string {
@@ -163,12 +164,15 @@ function generateRecordingTape(opts: {
     // Overrides follow the shared tape: a `Set` emitted before it loses to the shared value.
     ...Object.entries(opts.settings ?? {}).map(([key, value]) => `Set ${key} ${value}`),
   ];
+
   lines.push(...opts.outputPaths.map(p => `Output ${vhsQuote(p)}`), '');
 
   // Setup runs before anything is shown, so a recording reads as the commands a user types.
   if (opts.setup?.length) {
     lines.push('Hide');
+
     for (const line of opts.setup) lines.push(`Type ${vhsQuote(line)}`, 'Enter');
+
     lines.push('Sleep 1s', 'Show');
   }
 
@@ -184,13 +188,17 @@ function generateRecordingTape(opts: {
   // For multi-line commands (with `\` continuations), each line gets its own Type/Enter
   // pair so bash enters continuation mode between lines.
   const commandLines = opts.command.split('\n');
+
   for (let i = 0; i < commandLines.length; i++) {
     lines.push(`Type ${vhsQuote(commandLines[i]!)}`);
+
     if (i < commandLines.length - 1) {
       lines.push('Enter');
+
       if (opts.pauseBetweenCommands) lines.push(`Sleep ${opts.pauseBetweenCommands}`);
     }
   }
+
   lines.push('Sleep 300ms', 'Enter', `Sleep ${opts.sleepAfterEnter}`);
 
   return lines.join('\n') + '\n';
@@ -208,11 +216,14 @@ const CHROME_PX = 270;
 function parseMaxContentY(svg: string): number {
   // Find the last animation frame (highest translate X value).
   const frameRe = /<g transform="translate\((\d+),0\)">/g;
+
   let maxX = 0;
   let lastFrameIdx = 0;
   let m: RegExpExecArray | null;
+
   while ((m = frameRe.exec(svg)) !== null) {
     const x = parseInt(m[1]!, 10);
+
     if (x >= maxX) {
       maxX = x;
       lastFrameIdx = m.index;
@@ -222,13 +233,15 @@ function parseMaxContentY(svg: string): number {
   // Slice the last frame (up to the next frame or closing container tag).
   const nextFrame = svg.indexOf('<g transform="translate(', lastFrameIdx + 1);
   const frame = svg.slice(lastFrameIdx, nextFrame > lastFrameIdx ? nextFrame : undefined);
-
   // Find the max y across all <text> elements in that frame.
   const yRe = /<text y="(\d+)"/g;
+
   let maxY = 0;
+
   while ((m = yRe.exec(frame)) !== null) {
     maxY = Math.max(maxY, parseInt(m[1]!, 10));
   }
+
   return maxY;
 }
 
@@ -239,21 +252,21 @@ const BAR_SIZE = 30;
 function drawBar(current: number, max: number): string {
   const filled = Math.round((current / max) * BAR_SIZE);
   const empty = BAR_SIZE - filled;
+
   return `${color.green('━'.repeat(filled))}${color.gray('─'.repeat(empty))}`;
 }
 
 // --- Recording ---
 
 function runVhs(tapePath: string, cliRoot: string, label: string) {
-  return Effect.tryPromise({
-    try: async () => {
-      const r = await $`vhs ${tapePath}`.cwd(cliRoot).quiet().nothrow();
-      if (r.exitCode !== 0) {
-        throw new Error(`vhs exited with code ${r.exitCode}\n${r.stderr.toString()}`);
-      }
-    },
-    catch: err => new Error(`Failed to record ${label}: ${Formatter.format(err)}`),
-  });
+  return spawn('vhs', [tapePath], { cwd: cliRoot }).pipe(
+    Effect.flatMap(r =>
+      r.exitCode === 0
+        ? Effect.void
+        : Effect.fail(new Error(`vhs exited with code ${r.exitCode}\n${r.stderr}`))
+    ),
+    Effect.mapError(err => new Error(`Failed to record ${label}: ${Formatter.format(err)}`))
+  );
 }
 
 function recordCommand(opts: {
@@ -268,7 +281,8 @@ function recordCommand(opts: {
   vhsHeight: number;
 }) {
   return Effect.gen(function* () {
-    const fs = yield* FileSystem;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const {
       group,
       recording,
@@ -280,20 +294,21 @@ function recordCommand(opts: {
       cliRoot,
       vhsHeight,
     } = opts;
-    const rel = (absPath: string) => path.relative(cliRoot, absPath);
-    const label = `${group}/${recording.name}`;
 
+    const rel = (absPath: string) => path.relative(cliRoot, absPath);
+
+    const label = `${group}/${recording.name}`;
     const sleepAfterEnter = recording.sleepAfterEnter ?? defaultSleepAfterEnter;
     const maxHeight = vhsHeight * 2;
 
     // Resolve the recording height: explicit number, dynamic (two-pass), or default.
     let height = vhsHeight;
+
     if (typeof recording.height === 'number') {
       height = recording.height;
     } else if (recording.height === 'dynamic') {
       const probeSvgPath = path.join(tapesDir, group, `${recording.name}.probe.svg`);
       const probeTapePath = path.join(tapesDir, group, `${recording.name}.probe.tape`);
-
       const probeTape = generateRecordingTape({
         sharedTapePath: rel(sharedTapePath),
         outputPaths: [rel(probeSvgPath)],
@@ -305,12 +320,14 @@ function recordCommand(opts: {
         sleepAfterEnter,
         height: maxHeight,
       });
+
       yield* fs.writeFileString(probeTapePath, probeTape);
       yield* runVhs(probeTapePath, cliRoot, `${label} (probe)`);
 
       // Parse the probe SVG for the lowest text line in the final frame.
       const svg = yield* fs.readFileString(probeSvgPath);
       const maxY = parseMaxContentY(svg);
+
       height = Math.min(Math.max(maxY + CHROME_PX, vhsHeight), maxHeight);
 
       yield* Effect.logDebug(`[probe] ${label}: maxY=${maxY} → height=${height}`);
@@ -335,8 +352,8 @@ function recordCommand(opts: {
       sleepAfterEnter,
       height,
     });
-
     const tapePath = path.join(tapesDir, group, `${recording.name}.tape`);
+
     yield* fs.writeFileString(tapePath, tapeContent);
     yield* runVhs(tapePath, cliRoot, label);
   });
@@ -344,14 +361,14 @@ function recordCommand(opts: {
 
 function recordAll() {
   return Effect.gen(function* () {
-    const fs = yield* FileSystem;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
 
+    yield* requireApiKey;
     yield* Effect.sync(() => p.intro('composio record'));
 
     // Tape-embedded paths are relative to the cli package root (ts/packages/cli/).
-    const scriptDir = path.resolve(
-      import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname)
-    );
+    const scriptDir = path.resolve(import.meta.dirname);
     const cliRoot = path.resolve(scriptDir, '..');
     const recordingsDir = path.resolve(scriptDir, '..', 'recordings');
     const configPath = path.join(recordingsDir, 'recordings.yaml');
@@ -359,22 +376,23 @@ function recordAll() {
     yield* Effect.logDebug(`Reading config from ${configPath}`);
 
     const configRaw = yield* fs.readFileString(configPath);
-    const config = Bun.YAML.parse(configRaw) as RecordingsConfig;
-
+    const config = yield* parseYaml(RecordingsConfig, configRaw);
     // Output directories for generated tapes, SVGs, and asciicasts.
     const tapesDir = path.join(recordingsDir, 'tapes');
     const svgsDir = path.join(recordingsDir, 'svgs');
     const asciiDir = path.join(recordingsDir, 'ascii');
+
     yield* fs.makeDirectory(tapesDir, { recursive: true });
     yield* fs.makeDirectory(svgsDir, { recursive: true });
     yield* fs.makeDirectory(asciiDir, { recursive: true });
 
     // Write shared config tape.
     const sharedTapePath = path.join(tapesDir, 'shared-config.tape');
+
     yield* fs.writeFileString(sharedTapePath, generateSharedTape(config.vhs));
 
     yield* Effect.sync(() =>
-      p.log.step(`Loaded config from ${color.dim(path.relative(process.cwd(), configPath))}`)
+      p.log.step(`Loaded config from ${color.dim(path.relative(path.resolve(), configPath))}`)
     );
 
     // Flatten all recordings across groups.
@@ -383,9 +401,9 @@ function recordAll() {
       recordings.map(recording => ({ group, recording }))
     );
     const total = allRecordings.length;
-
     // Create all group directories upfront.
     const groupNames = [...new Set(groups.map(([g]) => g))];
+
     yield* Effect.forEach(
       groupNames,
       group =>
@@ -405,6 +423,7 @@ function recordAll() {
     );
     const completed = yield* Ref.make(0);
     const spin = p.spinner();
+
     yield* Effect.sync(() => spin.start(`${drawBar(0, total)} ${color.dim(`0/${total}`)}`));
 
     yield* Effect.forEach(
@@ -454,6 +473,7 @@ function recordAll() {
 
     // Collect file sizes.
     let totalBytes = 0n;
+
     for (const { group, recording } of allRecordings) {
       for (const filePath of [
         path.join(svgsDir, group, `${recording.name}.svg`),
@@ -462,6 +482,7 @@ function recordAll() {
         const stat = yield* fs
           .stat(filePath)
           .pipe(Effect.orElseSucceed((): { size: bigint } => ({ size: 0n })));
+
         totalBytes += BigInt(stat.size);
       }
     }
@@ -473,7 +494,7 @@ function recordAll() {
         [
           `${color.bold(String(total))} recordings`,
           `${color.bold(totalKB)} KB total`,
-          color.dim(`${path.relative(process.cwd(), recordingsDir)}/`),
+          color.dim(`${path.relative(path.resolve(), recordingsDir)}/`),
         ].join('\n'),
         'Summary'
       )
@@ -489,14 +510,13 @@ const ConfigLive = Effect.gen(function* () {
   const logLevel = yield* Config.LogLevel('COMPOSIO_LOG_LEVEL').pipe(Config.withDefault('Info'));
 
   return Layer.succeed(References.MinimumLogLevel, logLevel);
-}).pipe(Layer.unwrap, Layer.merge(ConfigProvider.layer(ConfigProvider.fromEnv())));
+}).pipe(Layer.unwrap);
 
-recordAll().pipe(
-  Effect.provide(ConfigLive),
-  Effect.provide(Logger.layer([Logger.consolePretty()])),
-  Effect.provide(BunServices.layer),
-  Effect.map(() => ({ message: 'Process completed successfully.' })),
-  BunRuntime.runMain({
-    teardown,
-  })
-);
+const command = Command.make('record', {}, () =>
+  recordAll().pipe(
+    Effect.provide(ConfigLive),
+    Effect.provide(Logger.layer([Logger.consolePretty()]))
+  )
+).pipe(Command.withDescription('Record CLI demo SVGs and asciicasts with VHS.'));
+
+if (import.meta.main) runCommand(command, { print: 'log' });

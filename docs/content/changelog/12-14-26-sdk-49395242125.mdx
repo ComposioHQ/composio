@@ -1,0 +1,18 @@
+---
+title: "SDK release 49395242125"
+date: "2026-12-14"
+sdkRelease: "49395242125"
+sdkReleaseTargets: {"@composio/python-sdk":"0.36.2"}
+---
+
+See the [release request](https://github.com/ComposioHQ/composio/issues/5843) for publication status.
+
+### SDK Versions
+
+| SDK | Version |
+| --- | --- |
+| Python `composio` | `0.36.2` |
+
+### Changes
+
+Fix `GeminiProvider.handle_response()` and `ahandle_response()` raising `AttributeError` when a Gemini response candidate has no content. Both now return `([], False)`.

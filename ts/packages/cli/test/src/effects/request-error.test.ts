@@ -27,7 +27,6 @@ describe('failedWith', () => {
   it.effect('replaces a failure with the error, keeping the failure as its cause', () =>
     Effect.gen(function* () {
       const cause = new TypeError('fetch failed');
-
       const error = yield* Effect.fail(cause).pipe(
         failedWith(WidgetsRequestError, 'Failed to list widgets.'),
         Effect.flip

@@ -6,11 +6,13 @@
 // AGENTS.md, "Effect Boundary Policy").
 //
 // Usage:
-//   tsx ./scripts/validate-lint-boundaries.ts            # verify (CI)
-//   tsx ./scripts/validate-lint-boundaries.ts --update   # regenerate manifest
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-
+//   bun ./scripts/validate-lint-boundaries.ts            # verify (CI)
+//   bun ./scripts/validate-lint-boundaries.ts --update   # regenerate manifest
+import { Console, Effect, Path, Schema } from 'effect';
+import { Command, Flag } from 'effect/cli';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { readJson, writeJson } from '../../../../scripts/lib/files';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import {
   collectBoundaryManifest,
   compareBoundaryManifests,
@@ -18,36 +20,64 @@ import {
   type BoundaryManifest,
 } from './lint-boundaries';
 
-const scriptDir = import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname);
-const packageRoot = path.resolve(scriptDir, '..');
-const srcRoot = path.join(packageRoot, 'src');
-const manifestPath = path.join(packageRoot, 'lint-boundaries.json');
-
-const collected = collectBoundaryManifest(packageRoot, srcRoot);
-const errors = [...collected.errors];
-const found = collected.manifest;
-
-if (process.argv.includes('--update')) {
-  if (errors.length > 0) {
-    console.error(errors.join('\n'));
-    console.error('\nFix the malformed disables above before regenerating the manifest.');
-    process.exit(1);
-  }
-  fs.writeFileSync(manifestPath, `${JSON.stringify(found, null, 2)}\n`);
-  console.log(
-    `Wrote ${path.relative(packageRoot, manifestPath)} (${Object.keys(found).length} files).`
-  );
-  process.exit(0);
-}
-
-const manifest: BoundaryManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-errors.push(...compareBoundaryManifests(found, manifest));
-
-if (errors.length > 0) {
-  console.error(errors.join('\n'));
-  process.exit(1);
-}
-
-console.log(
-  `lint boundaries OK: ${countBoundarySites(found)} registered disables across ${Object.keys(found).length} files.`
+const BoundaryManifestSchema: Schema.Codec<BoundaryManifest> = Schema.Record(
+  Schema.String,
+  Schema.mutable(
+    Schema.Array(
+      Schema.Struct({ rule: Schema.String, reason: Schema.String, target: Schema.String })
+    )
+  )
 );
+
+const main = Effect.fnUntraced(function* (update: boolean) {
+  const path = yield* Path.Path;
+  const packageRoot = path.resolve(import.meta.dirname, '..');
+  const manifestPath = path.join(packageRoot, 'lint-boundaries.json');
+  const collected = yield* collectBoundaryManifest(packageRoot, path.join(packageRoot, 'src'));
+  const errors = [...collected.errors];
+  const found = collected.manifest;
+
+  if (update) {
+    if (errors.length > 0) {
+      yield* Console.error(errors.join('\n'));
+      yield* Console.error('\nFix the malformed disables above before regenerating the manifest.');
+      return yield* exitWithFailure;
+    }
+
+    yield* writeJson(manifestPath, found);
+    yield* Console.log(
+      `Wrote ${path.relative(packageRoot, manifestPath)} (${Object.keys(found).length} files).`
+    );
+    return;
+  }
+
+  errors.push(
+    ...compareBoundaryManifests(found, yield* readJson(BoundaryManifestSchema, manifestPath))
+  );
+
+  if (errors.length > 0) {
+    yield* Console.error(errors.join('\n'));
+    return yield* exitWithFailure;
+  }
+
+  yield* Console.log(
+    `lint boundaries OK: ${countBoundarySites(found)} registered disables across ${Object.keys(found).length} files.`
+  );
+});
+
+const command = Command.make(
+  'validate-lint-boundaries',
+  {
+    update: Flag.Boolean('update').pipe(
+      Flag.withDescription('Regenerate lint-boundaries.json from the disables in src/.'),
+      Flag.withDefault(false)
+    ),
+  },
+  ({ update }) => main(update)
+).pipe(
+  Command.withDescription(
+    "Check that every eslint-disable in the CLI's src/ is registered in lint-boundaries.json."
+  )
+);
+
+if (import.meta.main) runCommand(command);

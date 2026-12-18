@@ -16,6 +16,7 @@ const appModules = import.meta.glob(['./app/**/*.ts']);
 
 const setup = () => {
   const t = convexTest(undefined, appModules);
+
   register(t);
   return t;
 };
@@ -31,6 +32,7 @@ afterEach(() => {
 describe('api() derives the user on the server', () => {
   test('rejects unauthenticated callers', async () => {
     const t = setup();
+
     await expect(t.query(api.composio.listConnections, {})).rejects.toThrow(/not authenticated/);
     await expect(
       t.action(api.composio.syncConnection, { connectedAccountId: 'ca_1' })
@@ -39,6 +41,7 @@ describe('api() derives the user on the server', () => {
 
   test('requires identify to be configured', async () => {
     const t = setup();
+
     await expect(
       t.withIdentity({ subject: 'u1' }).query(api.composio.missingIdentify, {})
     ).rejects.toThrow(/identify/);
@@ -46,6 +49,7 @@ describe('api() derives the user on the server', () => {
 
   test('lists only the signed-in user rows and refuses a userId argument', async () => {
     const t = setup();
+
     await t.mutation(internal.composio.seedConnection, {
       userId: 'u1',
       connectedAccountId: 'ca_1',
@@ -55,6 +59,7 @@ describe('api() derives the user on the server', () => {
       connectedAccountId: 'ca_2',
     });
     const asU1 = t.withIdentity({ subject: 'u1' });
+
     expect(await asU1.query(api.composio.listConnections, {})).toMatchObject([
       { connectedAccountId: 'ca_1', userId: 'u1' },
     ]);
@@ -74,6 +79,7 @@ describe('api() derives the user on the server', () => {
       }),
     });
     const asU1 = setup().withIdentity({ subject: 'u1' });
+
     await expect(
       asU1.action(api.composio.syncConnection, { connectedAccountId: 'ca_other' })
     ).rejects.toThrow(/different user/);
@@ -109,6 +115,7 @@ describe('api() derives the user on the server', () => {
         }),
       });
       const asU1 = setup().withIdentity({ subject: 'u1' });
+
       expect(
         await asU1.action(action, {
           target: { kind: 'toolkit', toolkit: 'gmail' },
@@ -132,6 +139,7 @@ describe('api() derives the user on the server', () => {
 
   test('createConnectLink rejects disallowed or non-HTTP(S) callbackUrl', async () => {
     const asU1 = setup().withIdentity({ subject: 'u1' });
+
     await expect(
       asU1.action(api.composio.createConnectLink, {
         target: { kind: 'toolkit', toolkit: 'gmail' },
@@ -149,6 +157,7 @@ describe('api() derives the user on the server', () => {
   test('createConnectLink requires an allowlist for a browser callbackUrl', async () => {
     const calls = mockComposio({});
     const asU1 = setup().withIdentity({ subject: 'u1' });
+
     await expect(
       asU1.action(api.composio.createConnectLinkWithoutAllowlist, {
         target: { kind: 'toolkit', toolkit: 'gmail' },
@@ -168,6 +177,7 @@ describe('getTools', () => {
 
   test('keeps request state out of model output and resumes with the user answer', async () => {
     const toolSlug = 'COMPOSIO_MULTI_EXECUTE_TOOL';
+
     let executions = 0;
     const calls = mockComposio({
       'POST /api/v3.1/tool_router/session': () => ({ body: sessionFixture('trs_approval') }),
@@ -191,6 +201,7 @@ describe('getTools', () => {
       toolSlug,
       input: { query: 'hello' },
     });
+
     expect(JSON.parse(result.outputJson)).toEqual({
       successful: false,
       inputRequired: true,
@@ -215,6 +226,7 @@ describe('getTools', () => {
 
   test('marks a partial approval form as a preview without leaking continuation state', () => {
     const preview = '{"question_1":';
+
     expect(
       toModelOutput({
         resultType: 'input_required',
@@ -259,6 +271,7 @@ describe('getTools', () => {
       toolSlug: 'COMPOSIO_SEARCH_TOOLS',
       input: { queries: [{ use_case: 'send an email' }] },
     });
+
     expect(result.toolNames).toEqual([...metaTools].sort());
     expect(JSON.parse(result.schemaJson)).toHaveProperty('$defs');
     expect(JSON.parse(result.outputJson)).toEqual({
@@ -268,6 +281,7 @@ describe('getTools', () => {
       logId: 'log_1',
     });
     const execute = calls.find(call => call.path.endsWith('/execute'));
+
     expect(execute?.path).toBe('/api/v3.1/tool_router/session/trs_1/execute');
     expect(execute?.body).toEqual({
       tool_slug: 'COMPOSIO_SEARCH_TOOLS',
@@ -279,6 +293,7 @@ describe('getTools', () => {
   test('different configs get different sessions; the same config reuses one', async () => {
     const calls = mockRouter({});
     const t = setup();
+
     const run = (config?: { toolkits: string[] }) =>
       t.action(internal.composio.runAgentTool, {
         userId: 'u1',
@@ -286,12 +301,14 @@ describe('getTools', () => {
         input: {},
         ...(config && { config }),
       });
+
     await run();
     await run({ toolkits: ['github'] });
     await run({ toolkits: ['github'] });
     const executePaths = calls
       .filter(call => call.path.endsWith('/execute'))
       .map(call => call.path);
+
     expect(executePaths).toEqual([
       '/api/v3.1/tool_router/session/trs_1/execute',
       '/api/v3.1/tool_router/session/trs_2/execute',
@@ -309,6 +326,7 @@ describe('getTools', () => {
       maxOutputChars: 50_000,
     });
     const output = JSON.parse(result.outputJson);
+
     expect(output).toMatchObject({ successful: true, truncated: true });
     // The cut lands inside a surrogate pair, so the lone high surrogate is dropped.
     expect(output.preview).toHaveLength(49_999);
@@ -319,6 +337,7 @@ describe('getTools', () => {
   test('rejects a caller-supplied sessionId owned by a different user', async () => {
     mockRouter({});
     const t = setup();
+
     await t.action(internal.composio.runAgentTool, {
       userId: 'u2',
       toolSlug: 'COMPOSIO_SEARCH_TOOLS',
@@ -348,6 +367,7 @@ describe('executeTool', () => {
       userId: 'u1',
       arguments: { repo: 'composio' },
     });
+
     expect(result).toMatchObject({ successful: true, truncated: false, data: '{"starred":true}' });
     expect(calls[0]?.body).toEqual({ user_id: 'u1', arguments: { repo: 'composio' } });
   });
@@ -379,6 +399,7 @@ describe('registerRoutes webhook', () => {
       key,
       encoder.encode(`${id}.${timestamp}.${body}`)
     );
+
     return btoa(String.fromCharCode(...new Uint8Array(signature)));
   };
 
@@ -396,6 +417,7 @@ describe('registerRoutes webhook', () => {
     const id = options.id ?? String(event.id);
     const timestamp = options.timestamp ?? webhookTimestamp();
     const signature = options.signature ?? `v1,${await sign(id, timestamp, body)}`;
+
     return t.fetch('/composio/webhook', {
       method: 'POST',
       headers: options.headers ?? {
@@ -427,6 +449,7 @@ describe('registerRoutes webhook', () => {
   test('accepts a valid trigger message and runs typed handlers once', async () => {
     const t = setup();
     const response = await deliver(t, triggerMessage('msg_1'));
+
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({ status: 'accepted' });
     expect(handled.map(entry => entry.handler)).toEqual(['composio.trigger.message', 'onEvent']);
@@ -434,6 +457,7 @@ describe('registerRoutes webhook', () => {
     const events = await t
       .withIdentity({ subject: 'u1' })
       .query(api.composio.listTriggerEvents, {});
+
     expect(events).toMatchObject([
       {
         webhookId: 'msg_1',
@@ -449,8 +473,10 @@ describe('registerRoutes webhook', () => {
 
   test('a redelivered webhook-id returns 200 without rerunning handlers', async () => {
     const t = setup();
+
     expect((await deliver(t, triggerMessage('msg_dup'))).status).toBe(202);
     const again = await deliver(t, triggerMessage('msg_dup'));
+
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ status: 'duplicate' });
     expect(handled).toHaveLength(2);
@@ -459,12 +485,14 @@ describe('registerRoutes webhook', () => {
   test('leaves an in-flight webhook delivery eligible for retry', async () => {
     const t = setup();
     const event = triggerMessage('msg_in_flight');
+
     await t.mutation(components.composio.webhooks.recordWebhookEvent, {
       webhookId: event.id,
       eventType: event.type,
       payloadJson: JSON.stringify(event),
     });
     const response = await deliver(t, event);
+
     expect(response.status).toBe(503);
     expect(handled).toHaveLength(0);
   });
@@ -476,6 +504,7 @@ describe('registerRoutes webhook', () => {
     const good = await sign('msg_rot', timestamp, JSON.stringify(event));
     const old = await sign('msg_rot', timestamp, JSON.stringify(event), 'old_secret');
     const response = await deliver(t, event, { timestamp, signature: `v1,${old} v1,${good}` });
+
     expect(response.status).toBe(202);
   });
 
@@ -483,12 +512,14 @@ describe('registerRoutes webhook', () => {
     const t = setup();
     const event = triggerMessage('msg_bad');
     const wrongSecret = `v1,${await sign('msg_bad', webhookTimestamp(), JSON.stringify(event), 'wrong')}`;
+
     expect((await deliver(t, event, { signature: wrongSecret })).status).toBe(401);
     expect((await deliver(t, event, { signature: 'v1,not base64!' })).status).toBe(401);
     expect(
       (await deliver(t, event, { headers: { 'content-type': 'application/json' } })).status
     ).toBe(401);
     const stale = String(Math.floor(Date.now() / 1000) - 301);
+
     expect((await deliver(t, event, { timestamp: stale })).status).toBe(401);
     expect(handled).toHaveLength(0);
   });
@@ -496,6 +527,7 @@ describe('registerRoutes webhook', () => {
   test('rejects a signed but malformed event with 400', async () => {
     const t = setup();
     const response = await deliver(t, { id: 'msg_x', type: 'composio.trigger.message' });
+
     expect(response.status).toBe(400);
     expect(handled).toHaveLength(0);
   });
@@ -503,6 +535,7 @@ describe('registerRoutes webhook', () => {
   test('connected account events update the connections table', async () => {
     const t = setup();
     const asU1 = t.withIdentity({ subject: 'u1' });
+
     expect(
       (await deliver(t, accountEvent('msg_act', 'composio.connected_account.activated'))).status
     ).toBe(202);
@@ -542,22 +575,26 @@ describe('registerRoutes webhook', () => {
         disabled_reason: 'connection expired',
       },
     });
+
     expect(response.status).toBe(202);
     expect(handled[0]?.handler).toBe('composio.trigger.disabled');
     const [event] = await t
       .withIdentity({ subject: 'u1' })
       .query(api.composio.listTriggerEvents, {});
+
     expect(event).toMatchObject({ triggerId: 'ti_1', triggerSlug: 'GMAIL_NEW_GMAIL_MESSAGE' });
   });
 
   test('stores oversized payloads truncated', async () => {
     const t = setup();
+
     expect((await deliver(t, triggerMessage('msg_big', { blob: 'x'.repeat(10_000) }))).status).toBe(
       202
     );
     const [event] = await t
       .withIdentity({ subject: 'u1' })
       .query(api.composio.listTriggerEvents, {});
+
     expect(event).toMatchObject({ truncated: true });
     expect(event?.payloadJson).toHaveLength(2_000);
   });
@@ -570,6 +607,7 @@ describe('registerRoutes webhook', () => {
       type: 'composio.session_hook.before_execute',
       data: { foo: 'bar' },
     });
+
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({ status: 'ignored' });
     expect(handled).toHaveLength(0);
@@ -577,6 +615,7 @@ describe('registerRoutes webhook', () => {
 
   test('a failed handler releases the webhook id so retries run again', async () => {
     const t = setup();
+
     failOnceIds.add('msg_retry');
     await expect(deliver(t, triggerMessage('msg_retry'))).rejects.toThrow(
       /simulated transient handler failure/
@@ -584,6 +623,7 @@ describe('registerRoutes webhook', () => {
     expect(handled).toHaveLength(0);
 
     const retry = await deliver(t, triggerMessage('msg_retry'));
+
     expect(retry.status).toBe(202);
     expect(handled.map(entry => entry.handler)).toEqual(['composio.trigger.message', 'onEvent']);
   });
@@ -599,8 +639,10 @@ describe('registerRoutes webhook', () => {
       ...accountEvent('msg_exp_old', 'composio.connected_account.expired'),
       timestamp: '2026-12-01T12:05:00Z',
     };
+
     expect((await deliver(t, newerActivated)).status).toBe(202);
     const staleResponse = await deliver(t, olderExpired);
+
     expect(staleResponse.status).toBe(202);
     expect(await staleResponse.json()).toEqual({ status: 'ignored' });
     expect(handled.map(entry => entry.handler)).toEqual([

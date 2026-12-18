@@ -34,6 +34,7 @@ export interface Backend {
  */
 export const resolveBackend = (env: EnvBackend, stored: Option.Option<StoredBackend>): Backend => {
   const login = Option.isSome(env.selectedBy) ? Option.none<StoredBackend>() : stored;
+
   return {
     baseURL: Option.match(login, { onNone: () => env.baseURL, onSome: s => s.baseURL }),
     webURL: env.webURLSet

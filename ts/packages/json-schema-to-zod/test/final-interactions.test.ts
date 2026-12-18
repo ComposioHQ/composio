@@ -11,6 +11,7 @@ describe.each(builders)('source/default interactions ($name)', builder => {
       $defs: { S: { type: 'string' } },
     };
     const model = builder.convert(source);
+
     expect(model.safeParse({ value: 'valid' }).success).toBe(true);
     expect(model.safeParse({ value: null }).success).toBe(false);
   });
@@ -27,6 +28,7 @@ describe.each(builders)('source/default interactions ($name)', builder => {
         },
       ],
     };
+
     expect(() => builder.convert(source)).toThrow('Unsupported conflicting JSON Schema defaults');
     expect(builder.convert(source, { withoutDefaults: true }).parse([{}])).toEqual([{}]);
   });
@@ -43,6 +45,7 @@ describe.each(builders)('legacy reference annotations ($name)', builder => {
       },
       $defs: { S: { type: 'string', default: 'target' }, Integer: { type: 'integer' } },
     };
+
     expect(builder.convert(source).parse({})).toEqual({ value: 'target' });
   });
 });
@@ -61,6 +64,7 @@ describe.each(builders)('bundled dialect profiles ($name)', builder => {
         },
       },
     };
+
     expect(() => builder.convert(schema)).toThrow(
       'Unsupported JSON Schema keyword $schema: schema nodes must use the root schema dialect and reference-sibling profile.'
     );
@@ -84,6 +88,7 @@ describe.each(builders)('bundled dialect profiles ($name)', builder => {
       },
       examples: [{ $schema: 'https://json-schema.org/draft/2019-09/schema' }],
     };
+
     expect(builder.convert(schema).parse({ value: 3 })).toEqual({ value: 3 });
   });
 });
@@ -101,6 +106,7 @@ describe.each(builders)('bundled reference sibling profiles ($name)', builder =>
         },
       },
     };
+
     expect(() => builder.convert(source)).toThrow('reference-sibling profile');
   });
   it('accepts legacy resource id aliases in a matching explicit profile', () => {
@@ -116,6 +122,7 @@ describe.each(builders)('bundled reference sibling profiles ($name)', builder =>
         },
       },
     };
+
     expect(builder.convert(source).parse({ value: 3 })).toEqual({ value: 3 });
   });
 });
@@ -130,6 +137,7 @@ describe.each(builders)('nested explicit schema profiles ($name)', builder => {
       },
       $defs: { N: { type: 'integer', default: 3 } },
     };
+
     expect(() => builder.convert(source)).toThrow('Unsupported JSON Schema keyword $schema');
   });
 });

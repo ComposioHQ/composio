@@ -11,7 +11,7 @@ export const DEFAULT_SKILL_MANIFEST_URL =
   'https://raw.githubusercontent.com/ComposioHQ/plugins/skills-manifest/manifest.json';
 
 export const SKILL_METADATA_FILENAME = '.composio-skill-meta.json';
-export const MANAGED_SKILL_NAME = 'composio';
+export const MANAGED_SKILL_NAME = 'composio-cli';
 
 const MANIFEST_FETCH_TIMEOUT = Duration.seconds(5);
 export const SKILL_ZIP_DOWNLOAD_TIMEOUT = Duration.seconds(15);
@@ -67,6 +67,7 @@ export const decodeSkillManifest = (text: string): Option.Option<SkillManifest> 
     const variants = new Map(
       Object.entries(manifest.variants).map(([variant, value]) => [variant, { ...value, variant }])
     );
+
     return Option.map(
       Option.fromUndefinedOr(variants.get(manifest.defaultVariant)),
       defaultVariant => ({
@@ -104,6 +105,7 @@ export const resolveSkillBundleSource = (
   manifest: SkillManifestSource
 ): Option.Option<SkillBundleSource> => {
   if (bundle.username || bundle.password) return Option.none();
+
   if (manifest.kind === 'override') {
     return (bundle.protocol === 'https:' || bundle.protocol === 'http:') &&
       bundle.origin === manifest.url.origin
@@ -119,6 +121,7 @@ export const resolveSkillBundleSource = (
   ) {
     return Option.none();
   }
+
   return Option.some({ kind: 'official', publishedManifestUrl: new URL('manifest.json', bundle) });
 };
 
@@ -139,15 +142,18 @@ export const selectSkillVariant = ({
 }) =>
   Effect.gen(function* () {
     const findVariant = (name: string) => Option.fromUndefinedOr(manifest.variants.get(name));
+
     const preferred = Option.orElse(Option.flatMap(overrideVariant, findVariant), () =>
       Option.flatMap(stickyVariant, findVariant).pipe(Option.filter(variant => variant.weight > 0))
     );
+
     if (Option.isSome(preferred)) return preferred.value;
 
     const entries = [...manifest.variants.values()]
       .filter(entry => entry.weight > 0)
       .sort((a, b) => (a.variant < b.variant ? -1 : a.variant > b.variant ? 1 : 0));
     const totalWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);
+
     if (totalWeight === 0) return manifest.defaultVariant;
 
     return yield* Effect.tryPromise({
@@ -156,11 +162,15 @@ export const selectSkillVariant = ({
     }).pipe(
       Effect.map(digest => {
         const bucket = Number.parseInt(digest.slice(0, 8), 16) % totalWeight;
+
         let cursor = 0;
+
         for (const entry of entries) {
           cursor += entry.weight;
+
           if (bucket < cursor) return entry;
         }
+
         return manifest.defaultVariant;
       }),
       Effect.orElseSucceed(() => manifest.defaultVariant)
@@ -176,6 +186,7 @@ export const resolveSkillManifestSource = Effect.map(
         url: new URL(DEFAULT_SKILL_MANIFEST_URL),
       });
     }
+
     return Option.map(Schema.decodeUnknownOption(Schema.URLFromString)(override), url => ({
       kind: 'override' as const,
       url,
@@ -211,24 +222,34 @@ export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: URL) 
   );
 
 /**
- * Reads `~/.agents/skills/composio/.composio-skill-meta.json` when it is a small regular file.
+ * Reads `<skillDir>/.composio-skill-meta.json` when it is a small regular file.
+ * Returns `None` if absent, symlinked, unreadable, or invalid.
+ */
+export const readInstalledSkillMetadataAt = (skillDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const metaPath = path.join(skillDir, SKILL_METADATA_FILENAME);
+    const info = yield* fs.lstat(metaPath);
+
+    if (info.type !== 'File' || Number(info.size) > MAX_METADATA_FILE_SIZE) {
+      return Option.none<InstalledSkillMetadata>();
+    }
+
+    const raw = yield* fs.readFileString(metaPath);
+
+    return decodeInstalledMetadata(raw);
+  }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
+
+/**
+ * Reads `~/.agents/skills/composio-cli/.composio-skill-meta.json` when it is a small regular file.
  * Returns `None` if absent, symlinked, unreadable, or invalid.
  */
 export const readInstalledSkillMetadata = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { homedir } = yield* NodeOs;
-  const metaPath = path.join(
-    homedir,
-    '.agents',
-    'skills',
-    MANAGED_SKILL_NAME,
-    SKILL_METADATA_FILENAME
+
+  return yield* readInstalledSkillMetadataAt(
+    path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME)
   );
-  const info = yield* fs.lstat(metaPath);
-  if (info.type !== 'File' || Number(info.size) > MAX_METADATA_FILE_SIZE) {
-    return Option.none<InstalledSkillMetadata>();
-  }
-  const raw = yield* fs.readFileString(metaPath);
-  return decodeInstalledMetadata(raw);
-}).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
+});

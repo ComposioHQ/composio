@@ -1,5 +1,41 @@
 # @composio/core
 
+## 0.36.0
+
+### Minor Changes
+
+- 680bd95: Add types for two more webhook events from the platform's webhook contract: `composio.connected_account.activated`, sent when a connected account becomes active, and `composio.trigger.disabled`, sent when Composio disables a trigger on its own. In TypeScript, parse them with `ConnectionActivatedEventSchema` and `TriggerDisabledEventSchema`, or with `WebhookEventSchema`, which now covers both. `WebhookEventTypes` gains `CONNECTION_ACTIVATED` and `TRIGGER_DISABLED`. In Python, use the `ConnectionActivatedEvent` and `TriggerDisabledEvent` TypedDicts and the `is_connection_activated_event` and `is_trigger_disabled_event` guards. `WebhookEventType` gains the same two values. `triggers.parse()` handles these events as before and still returns them on the raw payload.
+
+  In Python, `is_connection_expired_event`, `is_connection_activated_event`, and `is_trigger_disabled_event` now check the whole payload, not just its `type`. A guard returns `True` only when every field its TypedDict requires is present with the right type, without converting values such as `"false"` for a boolean. That's the same set of payloads the matching TypeScript schema accepts. Fields the SDK doesn't know are still allowed. This changes `is_connection_expired_event`: a payload with the right `type` but a missing or malformed field now returns `False`. The connection event TypedDicts also accept a null `id_token` and a fractional `expires_in` in the connection state, as the contract allows.
+
+  Python session webhooks accept a file size in `binary_data.size` that is not a whole number, as the webhook contract and the TypeScript SDK do. Before, `sessions.webhooks.parse()` rejected such an `after_execute` event.
+
+### Patch Changes
+
+- c7d7150: Update the API client dependencies to 2.7.0 to include the latest API changes.
+- d3ff576: Accept `composio.connected_account.expired` webhook events that omit the deprecated `data.user_id`. The platform's webhook contract marks the field optional and plans to stop sending it. `ConnectionExpiredEventSchema` used to reject such an event, and `ConnectionExpiredEvent['data']['user_id']` is now optional in both SDKs.
+- 88cd76e: You can now combine a linked Session config with `toolkits`, `tools` or `tags` when creating or updating a session. Both sets of restrictions apply. Apollo rejects these fields with a copied config. Both SDKs reject hooks and local tool definitions with a config ID.
+
+  Python now forwards `experimental={"session_config_id": "sc_…"}` on create. To detach a config and keep the session’s own filters, pass `experimental: { sessionConfigId: null }` to `session.update()` in TypeScript or `experimental={"session_config_id": None}` in Python.
+
+- 6fcde9e: Parse trigger webhooks the way the platform's webhook contract describes them, with the same behavior in TypeScript and Python.
+
+  - A trigger webhook whose `user_id` is `null` now parses, with `userId` / `user_id` set to `""`. TypeScript `triggers.parse()` used to report such a V3 event under the `composio.trigger.message` slug with empty IDs and rejected such a V2 event. Python `verify_webhook()` used to return `None` for a V2 event's `user_id`.
+  - A `composio.trigger.message` with missing or mistyped metadata is now rejected instead of being reported as a generic event. `triggers.parse()` and `verifyWebhook()` throw `ComposioWebhookPayloadError`, and Python `parse()` and `verify_webhook()` raise `WebhookPayloadError`. The error names the failing fields. `triggers.subscribe()` logs and skips such a message without calling your callback.
+  - The toolkit slug of a V3 trigger message now comes from its `toolkit_slug` field, uppercased, so `one_drive` triggers report `ONE_DRIVE` instead of `ONE`. Payloads without `toolkit_slug` still use the first segment of the trigger slug.
+  - A realtime trigger event in the legacy format whose `clientUniqueUserId` is `null` now reports an empty user id instead of `null` / `None`.
+
+## 0.35.0
+
+### Minor Changes
+
+- 4937355: Add experimental approval helpers for provider authors. `toolCallTargets` lists the tools a call would run, including the ones nested in `COMPOSIO_MULTI_EXECUTE_TOOL`. `targetsRequiringApproval` checks them against a slug list or predicate. `answerInputRequests` answers a session's approval questions. Session tool executors also accept an optional `onInputRequired` callback, so a provider can answer an "Ask first" approval without handling the request state.
+
+### Patch Changes
+
+- f664bb0: Update the API client dependencies to 2.6.1 to include the latest API changes.
+- 2091be8: Block the Azure WireServer address `168.63.129.16` (including its IPv4-mapped IPv6 forms) in the SSRF guard used for file URL fetches.
+
 ## 0.34.0
 
 ### Minor Changes

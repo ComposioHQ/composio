@@ -26,10 +26,12 @@ describe('CLI: composio agent signup', () => {
           expect.objectContaining({ method: 'POST' })
         );
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain('composio agent signup signs you up as a Composio agent');
         expect(output).toContain('fully non-interactive');
 
         const ctx = yield* ComposioUserContext;
+
         expect(Option.getOrUndefined(ctx.data.apiKey)).toBe('uak_agent');
         expect(Option.getOrUndefined(ctx.data.orgId)).toBe('org_agent');
 
@@ -69,11 +71,13 @@ describe('CLI: composio agent signup', () => {
           expect.objectContaining({ method: 'POST' })
         );
         const stdout = yield* MockConsole.getLines({ stream: 'stdout', stripAnsi: true });
+
         expect(JSON.parse(stdout.at(-1) ?? '')).toMatchObject({
           status: 'PENDING',
           logged_in: false,
         });
         const ctx = yield* ComposioUserContext;
+
         expect(Option.getOrUndefined(ctx.data.apiKey)).toBeUndefined();
       })
     );

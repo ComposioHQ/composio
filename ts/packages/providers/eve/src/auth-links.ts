@@ -14,9 +14,11 @@ function resultText(value: unknown): string {
 
 function stripTrailingPunctuation(link: string): string {
   let end = link.length;
+
   while (end > 0 && '.,;:!?'.includes(link.charAt(end - 1))) {
     end -= 1;
   }
+
   return link.slice(0, end);
 }
 
@@ -26,13 +28,16 @@ export function extractComposioConnectLinks(value: unknown): string[] {
 
   for (const [candidate] of resultText(value).matchAll(/https:\/\/[^\s<>)"']+/gi)) {
     const link = stripTrailingPunctuation(candidate);
+
     // We return the original spelling, so reject backslashes that URL parsing can normalize.
     if (link.includes('\\')) continue;
 
     const url = URL.parse(link);
+
     if (!url || url.username || url.password || url.port) continue;
 
     const { hostname, pathname } = url;
+
     if (hostname === 'connect.composio.dev' && pathname !== '/') {
       connectLinks.add(link);
     } else if (

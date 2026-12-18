@@ -266,7 +266,7 @@ def parse(request: Any = ..., *, body: Union[str, bytes, Mapping[str, Any], None
 
 - `ValidationError` — If `verify_secret` is empty, or is set but signature headers are missing
 - `WebhookSignatureVerificationError` — If signature verification fails
-- `WebhookPayloadError` — If the payload cannot be parsed
+- `WebhookPayloadError` — If the payload cannot be parsed, or is a `composio.trigger.message` with missing or mistyped metadata
 
 ---
 

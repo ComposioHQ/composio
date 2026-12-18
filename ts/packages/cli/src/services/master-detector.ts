@@ -12,9 +12,11 @@ export const detectMaster = (signals: MasterSignals): MasterKind => {
   if (signals.codex) {
     return 'codex';
   }
+
   if (signals.claude) {
     return 'claude';
   }
+
   return 'user';
 };
 

@@ -8,8 +8,11 @@ import time
 import traceback
 import typing as t
 import uuid
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 
+import pydantic
 import requests
 import typing_extensions as te
 from composio_client import APIStatusError, Omit, omit
@@ -97,7 +100,7 @@ class _ConnectionData(te.TypedDict):
     status: t.Literal["ACTIVE", "INACTIVE"]
     integrationId: str
     authConfigNanoId: str
-    clientUniqueUserId: str
+    clientUniqueUserId: t.Optional[str]
     connectedAccountNanoId: str
 
 
@@ -154,10 +157,11 @@ class WebhookTriggerPayloadV3Metadata(te.TypedDict):
 
     log_id: str
     trigger_slug: str
+    toolkit_slug: te.NotRequired[str]
     trigger_id: str
     connected_account_id: str
     auth_config_id: str
-    user_id: str
+    user_id: t.Optional[str]
 
 
 class WebhookTriggerPayloadV3(te.TypedDict):
@@ -171,6 +175,11 @@ class WebhookTriggerPayloadV3(te.TypedDict):
 
 
 WebhookPayload = t.Union[WebhookPayloadV1, WebhookPayloadV2, WebhookPayloadV3]
+
+_TRIGGER_MESSAGE_EVENT = "composio.trigger.message"
+_TRIGGER_MESSAGE_METADATA_ADAPTER = pydantic.TypeAdapter(
+    WebhookTriggerPayloadV3Metadata
+)
 
 
 class TriggerConnectedAccountSchema(t.TypedDict):
@@ -454,6 +463,21 @@ class _ChunkedTriggerEventData(te.TypedDict):
     final: bool
 
 
+# Keep these limits equal to the TypeScript SDK's ``Pusher.ts``.
+_CHUNK_TTL_SECONDS = 60.0
+_MAX_PENDING_EVENTS = 100
+_MAX_CHUNK_INDEX = 1_000
+
+
+@dataclass
+class _PendingEvent:
+    """An event whose chunks have not all arrived."""
+
+    started_at: float
+    chunks: t.Dict[int, str] = field(default_factory=dict)
+    received_final: bool = False
+
+
 class TriggerEventFilters(te.TypedDict):
     """Trigger event filterset."""
 
@@ -512,28 +536,54 @@ def _is_v3_envelope(data: t.Any) -> bool:
     )
 
 
+def _validate_trigger_metadata(
+    data: WebhookPayloadV3,
+) -> WebhookTriggerPayloadV3Metadata:
+    """Validate the metadata of a ``composio.trigger.message`` against the webhook contract.
+
+    :raises WebhookPayloadError: If a field is missing or mistyped. The message
+        names the fields but not their values.
+    """
+    try:
+        return _TRIGGER_MESSAGE_METADATA_ADAPTER.validate_python(
+            data["metadata"], strict=True
+        )
+    except pydantic.ValidationError as error:
+        paths = dict.fromkeys(
+            ".".join(("metadata", *(str(part) for part in issue["loc"])))
+            for issue in error.errors(include_input=False)
+        )
+        raise exceptions.WebhookPayloadError(
+            f"Invalid {_TRIGGER_MESSAGE_EVENT} webhook payload: "
+            f"missing or invalid {', '.join(paths)}"
+        ) from None
+
+
 def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
     """Normalize a V3 envelope (webhook or realtime) into a ``TriggerEvent``.
 
     Trigger frames are identified by their envelope ``type``
-    (``composio.trigger.message``), not by the presence of every metadata
-    field. The trigger-specific metadata fields are then read best-effort and
-    coerced to ``str`` so a frame that omits or mistypes one of them is still
-    delivered rather than silently demoted to a non-trigger event or raising
-    ``AttributeError`` on the toolkit-slug split.
+    (``composio.trigger.message``) and must match the webhook contract: a
+    trigger frame with missing or mistyped metadata raises
+    ``WebhookPayloadError`` rather than being delivered with empty IDs or
+    demoted to a non-trigger event.
     """
-    metadata = data.get("metadata") or {}
     event_type = data.get("type", "")
 
-    if event_type == "composio.trigger.message":
-        trigger_id = _coerce_str(metadata.get("trigger_id"))
-        trigger_slug = _coerce_str(metadata.get("trigger_slug"))
-        user_id = _coerce_str(metadata.get("user_id"))
-        connected_account_id = _coerce_str(metadata.get("connected_account_id"))
-        auth_config_id = _coerce_str(metadata.get("auth_config_id"))
-        toolkit_slug = (
-            trigger_slug.split("_")[0].upper() if "_" in trigger_slug else "UNKNOWN"
-        )
+    if event_type == _TRIGGER_MESSAGE_EVENT:
+        metadata = _validate_trigger_metadata(data)
+        trigger_id = metadata["trigger_id"]
+        trigger_slug = metadata["trigger_slug"]
+        user_id = metadata["user_id"] or ""
+        connected_account_id = metadata["connected_account_id"]
+        auth_config_id = metadata["auth_config_id"]
+        if "toolkit_slug" in metadata:
+            toolkit_slug = metadata["toolkit_slug"].upper()
+        else:
+            # Payloads sent before ``toolkit_slug`` existed only carry the trigger slug.
+            toolkit_slug = (
+                trigger_slug.split("_")[0].upper() if "_" in trigger_slug else "UNKNOWN"
+            )
         return t.cast(
             TriggerEvent,
             {
@@ -563,7 +613,8 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
             },
         )
 
-    # Non-trigger V3 event (e.g., connection expired)
+    # Non-trigger V3 event (e.g., connection expired or trigger disabled).
+    # Callers narrow raw_payload with the guards in webhook_events for typed access.
     event_id = _coerce_str(data.get("id"))
     return t.cast(
         TriggerEvent,
@@ -598,7 +649,7 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
 class _SubscriptionFrames(WithLogger):
     """Decode, assemble and filter realtime frames for both delivery modes."""
 
-    _chunks: t.Dict[str, t.Dict[int, str]]
+    _chunks: OrderedDict[str, _PendingEvent]
 
     def _handle_event(self, event: str) -> None:
         raise NotImplementedError
@@ -630,7 +681,9 @@ class _SubscriptionFrames(WithLogger):
                 {
                     "id": legacy["metadata"]["nanoId"],
                     "uuid": legacy["metadata"]["id"],
-                    "user_id": legacy["metadata"]["connection"]["clientUniqueUserId"],
+                    "user_id": _coerce_str(
+                        legacy["metadata"]["connection"]["clientUniqueUserId"]
+                    ),
                     "toolkit_slug": legacy["appName"],
                     "trigger_slug": legacy["metadata"]["triggerName"],
                     "metadata": {
@@ -651,9 +704,9 @@ class _SubscriptionFrames(WithLogger):
                             "auth_config_uuid": legacy["metadata"]["connection"][
                                 "integrationId"
                             ],
-                            "user_id": legacy["metadata"]["connection"][
-                                "clientUniqueUserId"
-                            ],
+                            "user_id": _coerce_str(
+                                legacy["metadata"]["connection"]["clientUniqueUserId"]
+                            ),
                             "status": legacy["metadata"]["connection"]["status"],
                         },
                     },
@@ -671,43 +724,58 @@ class _SubscriptionFrames(WithLogger):
 
     def _handle_chunked_events(self, event: str) -> None:
         """Handle chunked events without letting malformed frames escape Pysher."""
-        chunk_id: t.Optional[str] = None
         try:
             raw_data = json.loads(event)
             if not isinstance(raw_data, dict):
                 raise TypeError("chunked payload must be an object")
 
-            raw_id = raw_data.get("id")
-            chunk_id = raw_id if isinstance(raw_id, str) else None
             index = raw_data.get("index")
             chunk = raw_data.get("chunk")
             final = raw_data.get("final")
             if (
-                chunk_id is None
+                not isinstance(raw_data.get("id"), str)
                 or not isinstance(index, int)
                 or isinstance(index, bool)
+                or not 0 <= index <= _MAX_CHUNK_INDEX
                 or not isinstance(chunk, str)
                 or not isinstance(final, bool)
             ):
                 raise TypeError("chunked payload has invalid fields")
 
-            data = t.cast(_ChunkedTriggerEventData, raw_data)
-            if data["id"] not in self._chunks:
-                self._chunks[data["id"]] = {}
-
-            self._chunks[data["id"]][data["index"]] = data["chunk"]
-            if data["final"]:
-                _chunks = self._chunks.pop(data["id"])
-                self._handle_event(
-                    event="".join([_chunks[idx] for idx in sorted(_chunks)])
-                )
+            payload = self._add_chunk(t.cast(_ChunkedTriggerEventData, raw_data))
+            if payload is not None:
+                self._handle_event(event=payload)
         except Exception as e:
-            if chunk_id is not None:
-                self._chunks.pop(chunk_id, None)
             self.logger.warning(
                 f"Error parsing chunked trigger payload: {e}; "
                 f"frame: {_truncate_frame(event)}"
             )
+
+    def _add_chunk(self, data: _ChunkedTriggerEventData) -> t.Optional[str]:
+        """Store a chunk and return the payload once every chunk has arrived."""
+        now = time.monotonic()
+        for event_id, event in list(self._chunks.items()):
+            if now - event.started_at >= _CHUNK_TTL_SECONDS:
+                del self._chunks[event_id]
+
+        pending = self._chunks.setdefault(data["id"], _PendingEvent(started_at=now))
+        self._chunks.move_to_end(data["id"])
+        if len(self._chunks) > _MAX_PENDING_EVENTS:
+            self._chunks.popitem(last=False)
+
+        chunks = pending.chunks
+        chunks[data["index"]] = data["chunk"]
+        pending.received_final = pending.received_final or data["final"]
+        if not pending.received_final or len(chunks) != max(chunks) + 1:
+            return None
+
+        del self._chunks[data["id"]]
+        payload = "".join(chunks[index] for index in range(len(chunks)))
+        # The platform splits by UTF-16 code unit, so a character can be cut in
+        # half. Python keeps the halves apart unless they are decoded together.
+        return payload.encode("utf-16-le", "surrogatepass").decode(
+            "utf-16-le", "surrogatepass"
+        )
 
     def _filters_match(
         self,
@@ -738,11 +806,12 @@ class _SubscriptionFrames(WithLogger):
             if check_str and str(value).lower() == check_str.lower():
                 continue
 
-            # Payloads don't carry the toolkit slug, so ``toolkit_slug`` is the
-            # trigger slug's first ``_`` segment, which is wrong for toolkits
-            # whose slug contains an underscore (``ONE_DRIVE_FILE_CREATED_TRIGGER``
-            # gives ``ONE``). Trigger slugs start with ``<TOOLKIT>_``, so the
-            # toolkit filter also matches on that prefix.
+            # V3 trigger messages carry ``toolkit_slug``. Older payloads don't, so
+            # there ``toolkit_slug`` is the trigger slug's first ``_`` segment,
+            # which is wrong for toolkits whose slug contains an underscore
+            # (``ONE_DRIVE_FILE_CREATED_TRIGGER`` gives ``ONE``). Trigger slugs
+            # start with ``<TOOLKIT>_``, so the toolkit filter also matches on
+            # that prefix.
             if (
                 name == "toolkit"
                 and str(value)
@@ -773,7 +842,7 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
         super().__init__(client=client)
         self.client = client
         self._alive = False
-        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
+        self._chunks = OrderedDict()
         self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
         self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
         self._connection_error: t.Optional[Exception] = None
@@ -825,6 +894,7 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
             f"Received trigger event with trigger ID: {data['metadata']['id']} "
             f"and trigger name: {data['metadata']['trigger_slug']}"
         )
+        started_at = time.monotonic()
         awaitables: t.List = []
         with ThreadPoolExecutor() as executor:
             for callback, filters in self._callbacks:
@@ -837,6 +907,12 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
                     )
                 )
         _ = [future.result() for future in awaitables]
+
+        # This ran on the thread that reads frames, so chunks that arrived in the
+        # meantime are still unread. Do not count that time towards their TTL.
+        blocked_for = time.monotonic() - started_at
+        for pending in self._chunks.values():
+            pending.started_at += blocked_for
 
     def _fail_subscription(self, error: Exception) -> None:
         """Record an establish-time subscription failure and notify the callback.
@@ -1384,6 +1460,7 @@ class _WebhookParser:
     def _normalize_v2_payload(self, data: WebhookPayloadV2) -> TriggerEvent:
         """Normalize V2 payload to TriggerEvent format."""
         payload_data = data["data"]
+        user_id = _coerce_str(payload_data.get("user_id"))
         return t.cast(
             TriggerEvent,
             {
@@ -1391,7 +1468,7 @@ class _WebhookParser:
                     "trigger_nano_id", payload_data.get("trigger_id", "")
                 ),
                 "uuid": payload_data.get("trigger_id", ""),
-                "user_id": payload_data.get("user_id", ""),
+                "user_id": user_id,
                 "toolkit_slug": data["type"].upper() if data.get("type") else "",
                 "trigger_slug": data["type"].upper() if data.get("type") else "",
                 "metadata": {
@@ -1406,7 +1483,7 @@ class _WebhookParser:
                         "uuid": payload_data.get("connection_id", ""),
                         "auth_config_id": "",
                         "auth_config_uuid": "",
-                        "user_id": payload_data.get("user_id", ""),
+                        "user_id": user_id,
                         "status": "ACTIVE",
                     },
                 },
@@ -1715,7 +1792,8 @@ class Triggers(Resource, _WebhookParser):
                          Set to 0 to disable timestamp validation.
         :return: VerifyWebhookResult containing version, normalized payload, and raw payload
         :raises WebhookSignatureVerificationError: If the signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid
+        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid,
+            including a ``composio.trigger.message`` with missing or mistyped metadata
 
         Example:
             from collections.abc import Mapping
@@ -1774,7 +1852,8 @@ class Triggers(Resource, _WebhookParser):
         :return: VerifyWebhookResult containing version, normalized payload, and raw payload
         :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
         :raises WebhookSignatureVerificationError: If signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed
+        :raises WebhookPayloadError: If the payload cannot be parsed, or is a
+            ``composio.trigger.message`` with missing or mistyped metadata
 
         Example:
             from collections.abc import Mapping

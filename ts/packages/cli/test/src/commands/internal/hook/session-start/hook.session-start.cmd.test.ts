@@ -9,6 +9,7 @@ test.each([false, true])(
   disabled =>
     temporaryDirectoryTask(home => {
       const envFile = join(home, 'claude-env');
+
       writeFile(
         join(home, '.composio/update-check.json'),
         JSON.stringify({
@@ -27,6 +28,7 @@ test.each([false, true])(
           COMPOSIO_CLI_TELEMETRY_DISABLED: disabled ? '1' : '0',
         }
       );
+
       expect(run.status).toBe(0);
       expect(JSON.parse(run.stdout)).toMatchObject({
         hookSpecificOutput: {
@@ -36,8 +38,10 @@ test.each([false, true])(
       });
       expect(existsSync(join(home, '.composio/update-check.json.attempt'))).toBe(false);
       const compactions = join(home, '.composio/agent-compactions/claude/chat-1');
+
       expect(existsSync(compactions)).toBe(!disabled);
       expect(existsSync(envFile)).toBe(!disabled);
+
       if (!disabled) {
         expect(readFileSync(compactions, 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT.*Z\n$/);
         expect(readFileSync(envFile, 'utf8')).toBe(
@@ -47,28 +51,37 @@ test.each([false, true])(
     })
 );
 
-test('session start stays silent under the legacy Claude plugin', () =>
+test.each([
+  { plugin: 'composio@composio', output: false },
+  { plugin: 'composio@composio-claude', output: true },
+])('session start with $plugin enabled prints context: $output', ({ plugin, output }) =>
   temporaryDirectoryTask(home => {
-    writeFile(join(home, '.claude/settings.json'), '{"enabledPlugins":{"composio@composio":true}}');
+    writeFile(
+      join(home, '.claude/settings.json'),
+      JSON.stringify({ enabledPlugins: { [plugin]: true } })
+    );
     writeFile(
       join(home, '.claude/plugins/installed_plugins.json'),
-      '{"plugins":{"composio@composio":[{}]}}'
+      JSON.stringify({ plugins: { [plugin]: [{}] } })
     );
     const run = runHook(
       home,
       ['internal', 'hook', 'session-start', '--host', 'claude'],
       '{"session_id":"chat-1","source":"startup"}'
     );
+
     expect(run.status).toBe(0);
-    expect(run.stdout).toBe('');
-    expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
-  }));
+    expect(run.stdout !== '').toBe(output);
+  })
+);
 
 test('session startup removes stale records for both hosts', () =>
   temporaryDirectoryTask(home => {
     const stale = join(home, '.composio/agent-compactions/codex/old');
+
     writeFile(stale, '');
     const timestamp = new Date('2000-01-01');
+
     utimesSync(stale, timestamp, timestamp);
     const run = runHook(
       home,
@@ -76,6 +89,7 @@ test('session startup removes stale records for both hosts', () =>
       '{"session_id":"chat-1","source":"startup"}',
       { COMPOSIO_CLI_TELEMETRY_DISABLED: '0' }
     );
+
     expect(run.status).toBe(0);
     expect(existsSync(stale)).toBe(false);
     expect(readFileSync(join(home, '.composio/agent-compactions/claude/chat-1'), 'utf8')).toBe('');
@@ -89,7 +103,50 @@ test('claude session start stays silent for a foreign hook envelope', () =>
       '{"hookEventName":"session_start","sessionId":"grok-chat"}',
       { COMPOSIO_CLI_TELEMETRY_DISABLED: '0' }
     );
+
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
     expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
+  }));
+
+// With telemetry enabled, the telemetry debug output names every event the hook tracks, whether
+// or not this build sends it to PostHog.
+const telemetryDebug = { COMPOSIO_CLI_TELEMETRY_DISABLED: '0', COMPOSIO_CLI_TELEMETRY_DEBUG: '1' };
+
+test.each([
+  { name: 'a new session', legacy: false, stdout: true },
+  { name: 'a session the legacy plugin serves', legacy: true, stdout: false },
+])('session start tracks $name once', ({ legacy, stdout }) =>
+  temporaryDirectoryTask(home => {
+    if (legacy) {
+      writeFile(
+        join(home, '.codex/config.toml'),
+        "[plugins.'composio@composio']\nenabled = true\n"
+      );
+    }
+
+    const run = runHook(
+      home,
+      ['internal', 'hook', 'session-start', '--host', 'codex'],
+      '{"session_id":"chat-1","source":"startup"}',
+      telemetryDebug
+    );
+
+    expect(run.status).toBe(0);
+    expect(run.stdout !== '').toBe(stdout);
+    expect(run.stderr.match(/CLI_AGENT_SESSION_STARTED/g)).toHaveLength(1);
+  })
+);
+
+test('session start tracks nothing for a foreign hook envelope', () =>
+  temporaryDirectoryTask(home => {
+    const run = runHook(
+      home,
+      ['internal', 'hook', 'session-start', '--host', 'claude'],
+      '{"hookEventName":"session_start","sessionId":"grok-chat"}',
+      telemetryDebug
+    );
+
+    expect(run.status).toBe(0);
+    expect(run.stderr).not.toContain('CLI_AGENT_SESSION_STARTED');
   }));

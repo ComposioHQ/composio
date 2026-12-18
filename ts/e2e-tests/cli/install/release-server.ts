@@ -24,6 +24,7 @@ const CORRUPT_ARCHIVE_BODY = 'not a zip archive\n';
 /** The first bytes of the archive at `path`, then a dropped connection. */
 const truncatedResponse = (path: string): Response => {
   const head = readFileSync(path).subarray(0, 64 * 1024);
+
   return new Response(
     new ReadableStream<Uint8Array>({
       async pull(controller) {
@@ -53,6 +54,7 @@ export function startInstallReleaseServer(options: {
   const archiveName = ARCHIVE_BY_ARCH[preferredArch];
   const archivePath = join(options.releaseDir, archiveName);
   const checksumsPath = join(options.releaseDir, 'checksums.txt');
+
   if (!existsSync(archivePath) || !existsSync(checksumsPath)) {
     throw new Error(
       `Local install fixture must contain ${archiveName} and checksums.txt: ${options.releaseDir}`
@@ -73,6 +75,7 @@ export function startInstallReleaseServer(options: {
     fetch(request) {
       const url = new URL(request.url);
       const scriptPath = scripts.get(url.pathname);
+
       if (scriptPath) {
         return new Response(Bun.file(scriptPath), {
           headers: { 'content-type': 'text/x-shellscript; charset=utf-8' },
@@ -99,9 +102,11 @@ export function startInstallReleaseServer(options: {
         if (url.pathname.startsWith('/missing-asset/')) {
           return new Response('Not Found\n', { status: 404 });
         }
+
         if (url.pathname.startsWith('/truncated/')) {
           return truncatedResponse(archivePath);
         }
+
         if (
           url.pathname.startsWith('/corrupt/') ||
           url.pathname.startsWith('/checksum-mismatch/')
@@ -110,6 +115,7 @@ export function startInstallReleaseServer(options: {
             headers: { 'content-type': 'application/zip' },
           });
         }
+
         return new Response(Bun.file(archivePath), {
           headers: { 'content-type': 'application/zip' },
         });
@@ -120,10 +126,12 @@ export function startInstallReleaseServer(options: {
           const corruptDigest = new Bun.CryptoHasher('sha256')
             .update(CORRUPT_ARCHIVE_BODY)
             .digest('hex');
+
           return new Response(`${corruptDigest}  ${archiveName}\n`, {
             headers: { 'content-type': 'text/plain; charset=utf-8' },
           });
         }
+
         return new Response(readFileSync(checksumsPath), {
           headers: { 'content-type': 'text/plain; charset=utf-8' },
         });

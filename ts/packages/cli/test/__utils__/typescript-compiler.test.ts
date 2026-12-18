@@ -12,6 +12,7 @@ describe('assertTypeScriptIsValid', () => {
     const code = /* typescript */ `
       export const id = <T>(x: T): T => x;
     `;
+
     assertTypeScriptIsValid({ files: { 'index.ts': code } });
   });
 
@@ -44,6 +45,7 @@ describe('assertTypeScriptIsValid', () => {
     const code = /* typescript */ `
       export const id<T> = (x: T) => T: x;
     `;
+
     expect(() => {
       assertTypeScriptIsValid({ files: { 'index.ts': code } });
     }).toThrowError();

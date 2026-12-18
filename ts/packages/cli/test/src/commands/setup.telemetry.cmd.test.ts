@@ -37,6 +37,7 @@ const makeFakeHosts = (
 
   const marketplaceOutput = (host: AgentHost): string => {
     if (!state[host].marketplace) return host === 'claude' ? '[]' : '{"marketplaces":[]}';
+
     if (host === 'claude') {
       return JSON.stringify([
         {
@@ -48,6 +49,7 @@ const makeFakeHosts = (
         },
       ]);
     }
+
     return JSON.stringify({
       marketplaces: [
         {
@@ -61,9 +63,12 @@ const makeFakeHosts = (
   const pluginOutput = (host: AgentHost): string => {
     if (host === 'claude') {
       if (!state.claude.plugin) return '[]';
+
       return JSON.stringify([{ id: 'composio@composio', scope: 'user', enabled: true }]);
     }
+
     if (!state.codex.plugin) return '{"installed":[],"available":[]}';
+
     return JSON.stringify({
       installed: [{ pluginId: 'composio@composio', installed: true, enabled: true }],
       available: [],
@@ -76,11 +81,13 @@ const makeFakeHosts = (
       if (!ChildProcess.isStandardCommand(rawCommand)) {
         throw new Error('Expected a standard command');
       }
+
       const parts = [rawCommand.command, ...rawCommand.args];
       const host = parts[0] as AgentHost;
       const command = parts
         .map(part => (typeof part === 'string' ? part : JSON.stringify(part)))
         .join(' ');
+
       const respond = (result: { exitCode?: number; stdout?: string; stderr?: string }) =>
         Effect.succeed({
           exitCode: result.exitCode ?? 0,
@@ -90,26 +97,33 @@ const makeFakeHosts = (
 
       if (parts[1] === '--version') {
         if (!state[host].available) return respond({ exitCode: 127, stderr: 'not found' });
+
         return respond({
           stdout: host === 'claude' ? '2.1.0' : (options.codexVersion ?? 'codex-cli 0.144.1'),
         });
       }
+
       if (command.endsWith('--help')) {
         return respond({ stdout: `Usage: ${host} plugin\n\n      --json` });
       }
+
       if (options.failOn && command.includes(options.failOn)) {
         return respond({ exitCode: 2, stderr: 'native operation failed' });
       }
+
       if (command === `${host} plugin marketplace list --json`) {
         return respond({ stdout: marketplaceOutput(host) });
       }
+
       if (command === `${host} plugin list --json`) {
         return respond({ stdout: pluginOutput(host) });
       }
+
       if (command.includes('plugin marketplace add')) {
         state[host].marketplace = true;
         return respond({});
       }
+
       if (
         command === 'claude plugin uninstall composio@composio --scope user --yes' ||
         command === 'codex plugin remove composio@composio --json'
@@ -117,6 +131,7 @@ const makeFakeHosts = (
         state[host].plugin = false;
         return respond({});
       }
+
       if (
         command.includes('plugin install') ||
         command.includes('plugin enable') ||
@@ -125,6 +140,7 @@ const makeFakeHosts = (
         state[host].plugin = true;
         return respond({});
       }
+
       return respond({});
     },
   });
@@ -139,11 +155,13 @@ const makeSkillInstaller = (initiallyReady = false) => {
     hasManagedClaudeSkill: Effect.sync(() => ready),
     ensureClaudeSkill: Effect.sync(() => {
       const changed = !ready;
+
       ready = true;
       return changed;
     }),
     removeClaudeSkill: Effect.sync(() => {
       const changed = ready;
+
       ready = false;
       return changed;
     }),
@@ -165,6 +183,7 @@ const decliningUI = TerminalUI.of({
 
 describe('CLI: composio setup telemetry', () => {
   const hostSignals = makeFakeHosts({ claude: { available: true } });
+
   layer(
     TestLive({
       commandRunner: hostSignals.runner,
@@ -175,6 +194,7 @@ describe('CLI: composio setup telemetry', () => {
       Effect.gen(function* () {
         stubEnv('CODEX_HOME', '');
         const os = yield* NodeOs;
+
         mkdirSync(join(os.homedir, '.codex'), { recursive: true });
         mkdirSync(join(os.homedir, '.local', 'bin'), { recursive: true });
         writeFileSync(join(os.homedir, '.local', 'bin', 'codex'), '');
@@ -184,6 +204,7 @@ describe('CLI: composio setup telemetry', () => {
         const detected = eventsNamed('CLI_SETUP_HOST_DETECTED');
         const codex = detected.find(event => event.properties?.agent_host === 'codex');
         const claude = detected.find(event => event.properties?.agent_host === 'claude');
+
         expect(codex?.properties).toMatchObject({
           available: false,
           host_config_dir_present: true,
@@ -197,6 +218,7 @@ describe('CLI: composio setup telemetry', () => {
   });
 
   const freshClaude = makeFakeHosts({ claude: { available: true } });
+
   layer(
     TestLive({
       commandRunner: freshClaude.runner,
@@ -208,6 +230,7 @@ describe('CLI: composio setup telemetry', () => {
         yield* cli(['setup', '--target', 'auto', '--yes']);
 
         const detectedEvents = eventsNamed('CLI_SETUP_HOST_DETECTED');
+
         expect(detectedEvents).toHaveLength(2);
         expect(detectedEvents.map(event => event.properties)).toEqual(
           expect.arrayContaining([
@@ -248,6 +271,7 @@ describe('CLI: composio setup telemetry', () => {
     { codex: { available: true } },
     { codexVersion: 'codex-cli 0.137.0' }
   );
+
   layer(TestLive({ commandRunner: legacyCodex.runner }))('unsupported Codex only', it => {
     it.effect('tracks the normalized reason code and the installer skip', () =>
       Effect.gen(function* () {
@@ -279,6 +303,7 @@ describe('CLI: composio setup telemetry', () => {
   });
 
   const noHosts = makeFakeHosts({});
+
   layer(TestLive({ commandRunner: noHosts.runner }))('no detected host', it => {
     it.effect('tracks the installer skip when nothing is detected', () =>
       Effect.gen(function* () {
@@ -306,12 +331,14 @@ describe('CLI: composio setup telemetry', () => {
           host_config_dir_present: false,
           host_binary_in_known_paths: expect.any(Boolean),
         });
+
         expect(detected.map(event => event.properties)).toEqual([absentHost, absentHost]);
       })
     );
   });
 
   const declinedSetup = makeFakeHosts({ claude: { available: true } });
+
   layer(
     TestLive({
       commandRunner: declinedSetup.runner,
@@ -341,6 +368,7 @@ describe('CLI: composio setup telemetry', () => {
   const declinedUninstall = makeFakeHosts({
     claude: { available: true, marketplace: true, plugin: true },
   });
+
   layer(
     TestLive({
       commandRunner: declinedUninstall.runner,
@@ -370,6 +398,7 @@ describe('CLI: composio setup telemetry', () => {
     { claude: { available: true } },
     { failOn: 'plugin install' }
   );
+
   layer(
     TestLive({
       commandRunner: failedInstall.runner,
@@ -379,6 +408,7 @@ describe('CLI: composio setup telemetry', () => {
     it.effect('tracks the per-host failure with its phase', () =>
       Effect.gen(function* () {
         const failure = yield* cli(['setup', '--target', 'claude', '--yes']).pipe(Effect.flip);
+
         expect(failure).toMatchObject({
           _tag: 'services/SetupCommandError',
           operation: 'setup',
@@ -386,6 +416,7 @@ describe('CLI: composio setup telemetry', () => {
         });
 
         const failureEvents = eventsNamed('CLI_PLUGIN_SETUP_FAILED');
+
         expect(failureEvents).toEqual([
           expect.objectContaining({
             properties: expect.objectContaining({

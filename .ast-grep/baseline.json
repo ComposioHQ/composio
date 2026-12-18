@@ -164,7 +164,7 @@
   {
     "ruleId": "ts-double-assertion",
     "file": "ts/packages/cli/src/commands/registration.ts",
-    "source": "  return Command.provideEffect(\n    begun,\n    CommandRegistration,\n    Effect.gen(function* () {\n      const identity = childIdentity(yield* CommandRegistration, command);\n      const invocation = yield* CommandInvocation;\n      yield* invocation.enter(identity);\n      return identity;\n    })\n  ) as unknown as Registered<C>;",
+    "source": "  return Command.provideEffect(\n    begun,\n    CommandRegistration,\n    Effect.gen(function* () {\n      const identity = childIdentity(yield* CommandRegistration, command);\n      const invocation = yield* CommandInvocation;\n\n      yield* invocation.enter(identity);\n      return identity;\n    })\n  ) as unknown as Registered<C>;",
     "count": 1
   },
   {
@@ -253,12 +253,6 @@
   },
   {
     "ruleId": "ts-empty-catch",
-    "file": "scripts/agent-task.ts",
-    "source": "            } catch {}",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
     "file": "ts/packages/cli-keyring/src/stores/macos-security-ffi.ts",
     "source": "    } catch {\n      // Spawn failure is fine — entry may not exist.\n    }",
     "count": 1
@@ -267,18 +261,6 @@
     "ruleId": "ts-empty-catch",
     "file": "ts/packages/cli-keyring/src/stores/macos-security-subprocess.ts",
     "source": "    } catch {\n      // Spawn failure (e.g. /usr/bin/security missing) — the add\n      // below will hit the same failure and surface it properly.\n    }",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
-    "file": "ts/packages/core/scripts/generate-docs.ts",
-    "source": "  } catch {\n    // Directory doesn't exist, that's fine\n  }",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-empty-catch",
-    "file": "ts/packages/core/scripts/generate-docs.ts",
-    "source": "  } catch {\n    // Ignore cleanup errors\n  }",
     "count": 1
   },
   {
@@ -327,12 +309,6 @@
     "ruleId": "yaml-continue-on-error",
     "file": ".github/workflows/docs-agent-eval.yml",
     "source": "      - name: Run exact-HEAD docs agent eval\n        if: steps.extent.outputs.extent != 'none'\n        continue-on-error: true\n        working-directory: engine\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n        run: |\n          RUNMODE=Smoke\n          [ '${{ steps.extent.outputs.extent }}' = deep ] && RUNMODE=Deep\n          python ci/run_full_eval.py \\\n            --repo \"$SOURCE_REPO\" \\\n            --head-sha '${{ steps.extent.outputs.head_sha }}' \\\n            --mode \"$RUNMODE\"",
-    "count": 1
-  },
-  {
-    "ruleId": "yaml-continue-on-error",
-    "file": ".github/workflows/docs-check-links.yml",
-    "source": "      - name: Open tracking issue on failure\n        if: failure() && github.event_name != 'pull_request'\n        continue-on-error: true\n        # Override the job-level `./docs` default: that path only exists after\n        # checkout, and a pre-checkout failure would otherwise leave the runner\n        # unable to start this shell, silently losing the alert.\n        working-directory: ${{ github.workspace }}\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          GH_REPO: ${{ github.repository }}\n          LABEL: docs-external-links-failure\n          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n          EVENT_NAME: ${{ github.event_name }}\n        run: |\n          gh label create \"$LABEL\" \\\n            --color B60205 \\\n            --description \"Nightly docs external-link check is failing\" 2>/dev/null || true\n\n          existing=$(gh issue list --label \"$LABEL\" --state open --limit 1 --json number --jq '.[0].number // empty')\n          if [ -n \"$existing\" ]; then\n            echo \"Issue #$existing is already open for this failure; not filing a duplicate.\"\n            exit 0\n          fi\n\n          gh issue create \\\n            --title \"Nightly docs external-link check is failing\" \\\n            --label \"$LABEL\" \\\n            --body \"The scheduled \\`Docs - Check Links\\` external sweep failed.\n\n          - Run: $RUN_URL\n          - Trigger: \\`$EVENT_NAME\\`\n\n          The failing URLs are listed in the run log. External links only fail on\n          evidence they are dead (404/410, or repeated network errors), so this\n          usually means a linked page moved or was taken down — fix or remove the\n          link in \\`docs/content\\`.\"\n",
     "count": 1
   },
   {

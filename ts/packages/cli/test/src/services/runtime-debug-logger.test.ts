@@ -50,6 +50,7 @@ describe('runtime debug logger', () => {
         yield* makePerfDebugLogger(100)('configured-perf');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('[tool-debug] {"label":"configured-tool"}');
         expect(lines).toContain(
           '[perf] {"phase":"event","label":"configured-perf","elapsedMs":25}'

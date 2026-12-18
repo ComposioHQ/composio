@@ -25,19 +25,24 @@ export const discoverSkillRoots = (
     for (const parent of candidates) {
       const skillDir = path.join(parent, SKILL_NAME);
       const link = yield* fs.readLink(skillDir).pipe(Effect.option);
+
       if (Option.isSome(link)) {
         const realDir = yield* fs.realPath(skillDir).pipe(Effect.option);
+
         if (Option.isNone(realDir)) continue;
 
         const realParent = path.dirname(realDir.value);
+
         if (!seen.has(realParent)) {
           seen.add(realParent);
           roots.push(realParent);
         }
+
         continue;
       }
 
       const stat = yield* fs.stat(skillDir).pipe(Effect.option);
+
       if (Option.isSome(stat) && stat.value.type === 'Directory' && !seen.has(parent)) {
         seen.add(parent);
         roots.push(parent);
@@ -46,6 +51,7 @@ export const discoverSkillRoots = (
 
     // The fallback creates a legacy skill, so callers with a manifest skill disable it.
     const agentSkillsRoot = path.join(home, '.agents', 'skills');
+
     if (canonicalFallback && !seen.has(agentSkillsRoot)) {
       roots.push(agentSkillsRoot);
     }

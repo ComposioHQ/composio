@@ -35,6 +35,7 @@ describe('createPinnedDispatcher', () => {
 
   afterEach(async () => {
     hosts.length = 0;
+
     if (server) {
       await new Promise<void>(resolve => server!.close(() => resolve()));
       server = undefined;
@@ -44,7 +45,6 @@ describe('createPinnedDispatcher', () => {
   it('connects to the pinned address instead of resolving the hostname', async () => {
     const port = await startServer();
     const dispatcher = await createPinnedDispatcher(['127.0.0.1']);
-
     const response = await fetch(`http://pinned.invalid:${port}/payload`, {
       dispatcher,
     } as RequestInit);
@@ -81,6 +81,7 @@ describe('createPinnedDispatcher', () => {
     // `ERR_INVALID_IP_ADDRESS` on every SDK fetch.
     const port = await startServer();
     const previous = getDefaultAutoSelectFamily();
+
     setDefaultAutoSelectFamily(false);
 
     try {
@@ -126,7 +127,6 @@ describe('pinnedHttpFetch', () => {
     });
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as AddressInfo).port;
-
     const response = await pinnedHttpFetch(
       `http://pinned.invalid:${port}/payload`,
       { method: 'PUT', body: 'upload body' },
@@ -148,7 +148,6 @@ describe('pinnedHttpFetch', () => {
     });
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as AddressInfo).port;
-
     const response = await pinnedHttpFetch(
       `http://pinned.invalid:${port}/payload`,
       { method: 'GET' },
@@ -167,7 +166,9 @@ describe('hasCustomGlobalDispatcher', () => {
 
   it('reports a configured proxy dispatcher as custom', () => {
     const previous = getGlobalDispatcher();
+
     setGlobalDispatcher(new ProxyAgent({ uri: 'http://127.0.0.1:9' }));
+
     try {
       expect(hasCustomGlobalDispatcher()).toBe(true);
     } finally {
@@ -177,7 +178,9 @@ describe('hasCustomGlobalDispatcher', () => {
 
   it('still calls a plain Agent stock, even when created by this package', () => {
     const previous = getGlobalDispatcher();
+
     setGlobalDispatcher(new Agent());
+
     try {
       expect(hasCustomGlobalDispatcher()).toBe(false);
     } finally {

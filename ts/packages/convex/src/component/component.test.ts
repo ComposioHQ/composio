@@ -47,7 +47,6 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
-
     const first = await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u1' });
     const again = await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u1' });
     const scoped = await t.action(api.sessions.getOrCreateSession, {
@@ -80,6 +79,7 @@ describe('sessions', () => {
       userId: 'u1',
       config: { manageConnections: true, toolkits: ['gmail'] },
     });
+
     expect(b).toEqual({ ...a, created: false });
   });
 
@@ -88,8 +88,10 @@ describe('sessions', () => {
       'POST /api/v3.1/tool_router/session': () => ({ status: 201, body: sessionFixture('trs_x') }),
     });
     const t = setup();
+
     await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u1' });
     const rows = await t.run(ctx => ctx.db.query('sessions').collect());
+
     expect(JSON.stringify(rows)).not.toMatch(/test_api_key|x-secret|mcp\.example/);
   });
 
@@ -102,12 +104,14 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
+
     await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u1' });
     const forced = await t.action(api.sessions.getOrCreateSession, {
       ...credentials,
       userId: 'u1',
       forceNew: true,
     });
+
     expect(forced).toMatchObject({ sessionId: 'trs_2', created: true });
     expect(await t.query(api.sessions.getSession, { userId: 'u1' })).toMatchObject({
       sessionId: 'trs_2',
@@ -118,6 +122,7 @@ describe('sessions', () => {
     });
     expect(await t.query(api.sessions.getSession, { userId: 'u1' })).toBeNull();
     const fresh = await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u1' });
+
     expect(fresh).toMatchObject({ sessionId: 'trs_3', created: true });
   });
 
@@ -126,6 +131,7 @@ describe('sessions', () => {
       'POST /api/v3.1/tool_router/session': () => ({ status: 201, body: sessionFixture('trs_d') }),
     });
     const t = setup();
+
     await t.action(api.sessions.getOrCreateSession, {
       ...credentials,
       userId: 'u1',
@@ -160,6 +166,7 @@ describe('sessions', () => {
       ...credentials,
       sessionId: 'trs_1',
     });
+
     expect(tools.map(tool => tool.slug)).toEqual(['A', 'B']);
     expect(JSON.parse(tools[0]?.inputParametersJson ?? '')).toHaveProperty('$defs');
   });
@@ -181,7 +188,9 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
+
     await seedSession(t, 'u1', 'trs_1');
+
     const run = (toolSlug: string) =>
       t.action(api.sessions.executeSessionTool, {
         ...credentials,
@@ -234,6 +243,7 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
+
     await seedSession(t, 'u1', 'trs_1');
     const result = await t.action(api.sessions.executeSessionTool, {
       ...credentials,
@@ -242,14 +252,18 @@ describe('sessions', () => {
       toolSlug: 'BIG',
       maxOutputChars: 5_000_000,
     });
+
     expect(result).toMatchObject({ resultType: 'completed', truncated: true });
+
     if (result.resultType !== 'completed') throw new Error('expected completed');
+
     expect(new TextEncoder().encode(result.dataJson).byteLength).toBeLessThan(1024 * 1024);
   });
 
   test('rejects argumentsJson that is not a JSON object', async () => {
     mockComposio({});
     const t = setup();
+
     await seedSession(t, 'u1', 'trs_1');
     await expect(
       t.action(api.sessions.executeSessionTool, {
@@ -286,6 +300,7 @@ describe('connections', () => {
       callbackUrl: 'https://app.example/done',
       target: { kind: 'authConfig', authConfigId: 'ac_1' },
     });
+
     expect(link).toEqual({
       connectedAccountId: 'ca_1',
       redirectUrl: 'https://connect.example/ca_1',
@@ -331,6 +346,7 @@ describe('connections', () => {
       userId: 'u1',
       target: { kind: 'toolkit', toolkit: 'github' },
     });
+
     expect(link.connectedAccountId).toBe('ca_2');
     expect(calls.map(call => `${call.method} ${call.path}`)).toEqual([
       'POST /api/v3.1/tool_router/session',
@@ -350,6 +366,7 @@ describe('connections', () => {
       }),
     });
     const t = setup();
+
     await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u2' });
     await expect(
       t.action(api.connections.createConnectLink, {
@@ -384,6 +401,7 @@ describe('connection ownership', () => {
       userId: 'u1',
       connectedAccountId: 'ca_1',
     });
+
     expect(synced).toMatchObject({ connectedAccountId: 'ca_1', userId: 'u1', status: 'ACTIVE' });
     await expect(
       t.action(api.connections.syncConnection, {
@@ -404,6 +422,7 @@ describe('connection ownership', () => {
       }),
     });
     const t = setup();
+
     const sync = (userId: string) =>
       t.action(api.connections.syncConnection, {
         ...credentials,
@@ -452,8 +471,10 @@ describe('connection sync and lifecycle', () => {
       }),
     });
     const t = setup();
+
     await t.run(async ctx => {
       const base = { userId: 'u1', toolkitSlug: 'gmail', createdAt: 1, updatedAt: 1, stateAsOf: 1 };
+
       await ctx.db.insert('connectedAccounts', {
         ...base,
         connectedAccountId: 'ca_gone',
@@ -474,12 +495,14 @@ describe('connection sync and lifecycle', () => {
       ...credentials,
       userId: 'u1',
     });
+
     expect(result.removedCount).toBe(1);
     expect(calls.map(call => Object.fromEntries(call.query))).toEqual([
       { user_ids: 'u1', account_type: 'ALL' },
       { user_ids: 'u1', cursor: 'page_2', account_type: 'ALL' },
     ]);
     const rows = await t.query(api.connections.listConnections, { userId: 'u1' });
+
     expect(rows.map(row => `${row.connectedAccountId}:${row.status}`).sort()).toEqual([
       'ca_a:ACTIVE',
       'ca_b:EXPIRED',
@@ -493,10 +516,13 @@ describe('connection sync and lifecycle', () => {
 
   test('reconciling a stale API snapshot preserves newer webhook updates', async () => {
     const t = setup();
+
     mockComposio({
       'GET /api/v3.1/connected_accounts': async () => {
         const stalePage = [connectedAccountFixture('ca_changed', 'u1', { status: 'EXPIRED' })];
+
         vi.setSystemTime(Date.now() + 1000);
+
         for (const connectedAccountId of ['ca_changed', 'ca_added']) {
           await t.mutation(api.webhooks.recordWebhookEvent, {
             webhookId: `msg_${connectedAccountId}`,
@@ -508,6 +534,7 @@ describe('connection sync and lifecycle', () => {
             payloadJson: '{}',
           });
         }
+
         return { body: { items: stalePage } };
       },
     });
@@ -516,6 +543,7 @@ describe('connection sync and lifecycle', () => {
       ...credentials,
       userId: 'u1',
     });
+
     expect(result.removedCount).toBe(0);
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_changed', status: 'ACTIVE' },
@@ -525,6 +553,7 @@ describe('connection sync and lifecycle', () => {
 
   test('creating a link returns the status recorded by a newer activation', async () => {
     const t = setup();
+
     mockComposio({
       'POST /api/v3.1/connected_accounts/link': () => ({
         body: {
@@ -553,6 +582,7 @@ describe('connection sync and lifecycle', () => {
       userId: 'u1',
       target: { kind: 'authConfig', authConfigId: 'ac_1' },
     });
+
     expect(link.status).toBe('ACTIVE');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_1', status: 'ACTIVE' },
@@ -567,6 +597,7 @@ describe('connection sync and lifecycle', () => {
       }),
     });
     const t = setup();
+
     await t.run(async ctx => {
       const base = {
         toolkitSlug: 'gmail',
@@ -575,6 +606,7 @@ describe('connection sync and lifecycle', () => {
         updatedAt: 1,
         stateAsOf: 1,
       };
+
       await ctx.db.insert('connectedAccounts', {
         ...base,
         userId: 'u1',
@@ -609,8 +641,10 @@ describe('connection sync and lifecycle', () => {
       connectedAccountId: 'ca_mine',
       revokeOnDelete: true,
     });
+
     expect(result).toEqual({ success: true, revokeJobId: null });
     const deleteCall = calls.find(call => call.method === 'DELETE');
+
     expect(deleteCall?.path).toBe('/api/v3.1/connected_accounts/ca_mine');
     expect(deleteCall?.query.get('revoke_on_delete')).toBe('true');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
@@ -621,6 +655,7 @@ describe('connection sync and lifecycle', () => {
   test('expireStaleConnections expires pending flows older than 10 minutes', async () => {
     const t = setup();
     const now = Date.now();
+
     await t.run(async ctx => {
       const row = (id: string, status: string, ageMs: number) =>
         ctx.db.insert('connectedAccounts', {
@@ -632,6 +667,7 @@ describe('connection sync and lifecycle', () => {
           updatedAt: now - ageMs,
           stateAsOf: now - ageMs,
         });
+
       await row('old_initiated', 'INITIATED', 11 * 60_000);
       await row('old_initializing', 'INITIALIZING', 30 * 60_000);
       await row('fresh_initiated', 'INITIATED', 9 * 60_000);
@@ -642,6 +678,7 @@ describe('connection sync and lifecycle', () => {
       hasMore: false,
     });
     const rows = await t.query(api.connections.listConnections, { userId: 'u1' });
+
     expect(Object.fromEntries(rows.map(row => [row.connectedAccountId, row.status]))).toEqual({
       old_initiated: 'EXPIRED',
       old_initializing: 'EXPIRED',
@@ -656,6 +693,7 @@ describe('connection sync races', () => {
     const t = setup();
     const account = { userId: 'u1', connectedAccountId: 'ca_1', toolkitSlug: 'gmail' };
     const olderStartedAt = Date.now();
+
     vi.setSystemTime(olderStartedAt + 2000);
     await t.mutation(internal.connections.upsertConnection, {
       ...account,
@@ -674,6 +712,7 @@ describe('connection sync races', () => {
 
   test('a sync that started before a local removal does not recreate the account', async () => {
     const t = setup();
+
     await t.run(ctx =>
       ctx.db.insert('connectedAccounts', {
         userId: 'u1',
@@ -706,6 +745,7 @@ describe('connection sync races', () => {
       ...credentials,
       userId: 'u1',
     });
+
     expect(synced.connections).toEqual([]);
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toEqual([]);
 
@@ -715,6 +755,7 @@ describe('connection sync races', () => {
       userId: 'u1',
       connectedAccountId: 'ca_1',
     });
+
     expect(later).toMatchObject({ connectedAccountId: 'ca_1', status: 'ACTIVE' });
   });
 });
@@ -729,6 +770,7 @@ test.each([
     const connectedAccountId = 'ca_raced';
     const userId = 'u1';
     const createdAt = Date.now() - 15 * 60_000;
+
     await t.run(ctx =>
       ctx.db.insert('connectedAccounts', {
         userId,
@@ -746,6 +788,7 @@ test.each([
         expect(await t.mutation(api.connections.expireStaleConnections, {})).toMatchObject({
           expiredCount: 1,
         });
+
         if (withWebhook) {
           await t.mutation(api.webhooks.recordWebhookEvent, {
             webhookId: 'msg_expired',
@@ -755,6 +798,7 @@ test.each([
             eventTimestampMs: Date.now(),
           });
         }
+
         return { body: connectedAccountFixture(connectedAccountId, userId, { status: 'ACTIVE' }) };
       },
     });
@@ -763,6 +807,7 @@ test.each([
       userId,
       connectedAccountId,
     });
+
     expect(result.status).toBe(expected);
     expect(await t.query(api.connections.listConnections, { userId })).toMatchObject([
       { connectedAccountId, status: expected },
@@ -796,6 +841,7 @@ describe('direct tools', () => {
       toolkitSlug: 'gmail',
       limit: 1,
     });
+
     expect(page).toMatchObject({
       items: [{ slug: 'GMAIL_SEND', toolkitSlug: 'gmail' }],
       nextCursor: 'c2',
@@ -803,6 +849,7 @@ describe('direct tools', () => {
     expect(calls[0]?.query.get('toolkit_slug')).toBe('gmail');
 
     const tool = await t.action(api.tools.getTool, { ...credentials, toolSlug: 'GMAIL_SEND' });
+
     expect(tool).toMatchObject({ slug: 'GMAIL_SEND', version: '1', noAuth: false });
 
     const result = await t.action(api.tools.executeTool, {
@@ -813,6 +860,7 @@ describe('direct tools', () => {
       argumentsJson: '{"to":"a@b.c"}',
       version: '20261201_00',
     });
+
     expect(result).toEqual({
       successful: true,
       error: null,
@@ -840,6 +888,7 @@ describe('direct tools', () => {
       toolSlug: 'BIG',
       maxOutputChars: 100,
     });
+
     expect(result.truncated).toBe(true);
     expect(result.dataJson).toHaveLength(100);
   });
@@ -847,6 +896,7 @@ describe('direct tools', () => {
   test('executeTool requires the owner of a connectedAccountId', async () => {
     const calls = mockComposio({});
     const t = setup();
+
     await expect(
       t.action(api.tools.executeTool, {
         ...credentials,
@@ -895,11 +945,11 @@ describe('triggers', () => {
       'DELETE /api/v3.1/trigger_instances/manage/ti_1': () => ({ body: { trigger_id: 'ti_1' } }),
     });
     const t = setup();
-
     const types = await t.action(api.triggers.listTriggerTypes, {
       ...credentials,
       toolkitSlugs: ['gmail'],
     });
+
     expect(types.items[0]).toMatchObject({ slug: 'GMAIL_NEW_MESSAGE', toolkitSlug: 'gmail' });
     expect(JSON.parse(types.items[0]?.configJson ?? '')).toHaveProperty('$schema');
 
@@ -922,6 +972,7 @@ describe('triggers', () => {
       ...credentials,
       userIds: ['u1'],
     });
+
     expect(active.items).toMatchObject([
       { triggerId: 'ti_1', triggerSlug: 'GMAIL_NEW_MESSAGE', userId: 'u1' },
     ]);
@@ -972,6 +1023,7 @@ describe('triggers', () => {
       }),
     });
     const t = setup();
+
     await expect(
       t.action(api.triggers.deleteTrigger, { ...credentials, userId: 'u1', triggerId: 'ti_x' })
     ).rejects.toThrow(/COMPOSIO_API_ERROR/);
@@ -988,6 +1040,7 @@ describe('triggers', () => {
     });
     const t = setup();
     const target = { ...credentials, userId: 'u1', triggerId: 'ti_u2' };
+
     await expect(t.action(api.triggers.disableTrigger, target)).rejects.toThrow(/different user/);
     await expect(t.action(api.triggers.enableTrigger, target)).rejects.toThrow(/different user/);
     await expect(t.action(api.triggers.deleteTrigger, target)).rejects.toThrow(/different user/);
@@ -1005,11 +1058,13 @@ describe('triggers', () => {
 
 test('does not retry direct or session tool execution after a 503', async () => {
   const unavailable = () => ({ status: 503, body: { error: { message: 'unavailable' } } });
+
   const calls = mockComposio({
     'POST /api/v3.1/tools/execute/FIXTURE': unavailable,
     'POST /api/v3.1/tool_router/session/trs_1/execute': unavailable,
   });
   const t = setup();
+
   await seedSession(t, 'u1', 'trs_1');
 
   await expect(
@@ -1045,9 +1100,11 @@ describe('webhook events', () => {
       userId: 'u1',
       payloadJson: '{}',
     });
+
     expect(first.status).toBe('claimed');
     expect(second).toEqual({ status: 'inFlight' });
     const events = await t.query(api.webhooks.listTriggerEvents, { userId: 'u1' });
+
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ truncated: true });
     expect(events[0]?.payloadJson).toHaveLength(100);
@@ -1071,10 +1128,13 @@ describe('webhook events', () => {
       eventType: 'composio.trigger.message',
       payloadJson: '{}',
     });
+
     expect(reclaimed).toEqual({ status: 'claimed', eventId: id, claimedAt: Date.now() });
+
     if (reclaimed.status !== 'claimed') throw new Error('expected a reclaimed event');
 
     const oldClaim = { eventId: id, claimedAt: expiredClaim };
+
     expect(await t.mutation(api.webhooks.completeWebhookEvent, oldClaim)).toBe(false);
     await t.mutation(api.webhooks.releaseWebhookEvent, oldClaim);
     expect(
@@ -1088,6 +1148,7 @@ describe('webhook events', () => {
       eventType: 'composio.trigger.message',
       payloadJson: '{}',
     });
+
     expect(afterComplete).toEqual({ status: 'completed' });
   });
 
@@ -1099,6 +1160,7 @@ describe('webhook events', () => {
       }),
     });
     const t = setup();
+
     await t.action(api.sessions.getOrCreateSession, { ...credentials, userId: 'u2' });
     await expect(
       t.action(api.sessions.executeSessionTool, {
@@ -1121,6 +1183,7 @@ describe('webhook events', () => {
   test('activation webhook still activates a row marked EXPIRED by local sweep', async () => {
     const t = setup();
     const now = Date.now();
+
     await t.run(ctx =>
       ctx.db.insert('connectedAccounts', {
         userId: 'u1',
@@ -1142,6 +1205,7 @@ describe('webhook events', () => {
       payloadJson: '{}',
       eventTimestampMs: now - 60_000,
     });
+
     expect(webhookResult.status).toBe('claimed');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_raced', status: 'ACTIVE' },
@@ -1156,6 +1220,7 @@ describe('webhook events', () => {
       connectedAccountId: 'ca_unknown',
       payloadJson: '{}',
     };
+
     await t.mutation(api.webhooks.recordWebhookEvent, {
       ...identity,
       webhookId: 'msg_expired_first',
@@ -1168,6 +1233,7 @@ describe('webhook events', () => {
       eventType: 'composio.connected_account.activated',
       eventTimestampMs: Date.now() - 2000,
     });
+
     expect(activation.status).toBe('stale');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_unknown', status: 'EXPIRED' },
@@ -1176,6 +1242,7 @@ describe('webhook events', () => {
 
   test('pruneTriggerEvents deletes old events in bounded batches', async () => {
     const t = setup();
+
     await t.run(async ctx => {
       for (let i = 0; i < 5; i++) {
         await ctx.db.insert('triggerEvents', {
@@ -1186,6 +1253,7 @@ describe('webhook events', () => {
           receivedAt: Date.now() - 10 * 24 * 60 * 60 * 1000,
         });
       }
+
       await ctx.db.insert('triggerEvents', {
         webhookId: 'new',
         eventType: 'composio.trigger.message',
@@ -1203,6 +1271,7 @@ describe('webhook events', () => {
       hasMore: false,
     });
     const left = await t.run(ctx => ctx.db.query('triggerEvents').collect());
+
     expect(left.map(event => event.webhookId)).toEqual(['new']);
   });
 });
@@ -1223,7 +1292,9 @@ describe('webhook ordering', () => {
       eventTimestampMs: Date.now() - 2000,
     };
     const first = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+
     if (first.status !== 'claimed') throw new Error('expected a claim');
+
     await t.mutation(api.webhooks.releaseWebhookEvent, {
       eventId: first.eventId,
       claimedAt: first.claimedAt,
@@ -1235,7 +1306,9 @@ describe('webhook ordering', () => {
       eventType: 'composio.connected_account.expired',
       eventTimestampMs: Date.now() - 1000,
     });
+
     if (expiry.status !== 'claimed') throw new Error('expected a claim');
+
     expect(
       await t.mutation(api.webhooks.completeWebhookEvent, {
         eventId: expiry.eventId,
@@ -1244,6 +1317,7 @@ describe('webhook ordering', () => {
     ).toBe(true);
 
     const retry = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+
     expect(retry).toMatchObject({ status: 'claimed', eventId: first.eventId });
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_1', status: 'EXPIRED' },
@@ -1252,9 +1326,11 @@ describe('webhook ordering', () => {
 
   test('an activation that arrives during a sync wins even with a skewed event clock', async () => {
     const t = setup();
+
     mockComposio({
       'GET /api/v3.1/connected_accounts/ca_1': async () => {
         const syncStartedAt = Date.now();
+
         vi.setSystemTime(syncStartedAt + 1000);
         await t.mutation(api.webhooks.recordWebhookEvent, {
           webhookId: 'msg_skewed_activation',
@@ -1273,6 +1349,7 @@ describe('webhook ordering', () => {
       userId: 'u1',
       connectedAccountId: 'ca_1',
     });
+
     expect(synced.status).toBe('ACTIVE');
   });
 
@@ -1284,6 +1361,7 @@ describe('webhook ordering', () => {
       }),
     });
     const t = setup();
+
     await t.run(ctx =>
       ctx.db.insert('connectedAccounts', {
         userId: 'u1',
@@ -1296,6 +1374,7 @@ describe('webhook ordering', () => {
       })
     );
     const account = { ...credentials, userId: 'u1', connectedAccountId: 'ca_1' };
+
     await t.action(api.connections.disconnectAccount, account);
     vi.setSystemTime(Date.now() + 1000);
     await t.action(api.connections.syncConnection, account);
@@ -1318,6 +1397,7 @@ describe('webhook ordering', () => {
       'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
     });
     const t = setup();
+
     await t.run(ctx =>
       ctx.db.insert('connectedAccounts', {
         userId: 'u1',
@@ -1330,6 +1410,7 @@ describe('webhook ordering', () => {
       })
     );
     const activatedAt = Date.now() - 1000;
+
     await t.action(api.connections.disconnectAccount, {
       ...credentials,
       userId: 'u1',
@@ -1344,6 +1425,7 @@ describe('webhook ordering', () => {
       eventTimestampMs: activatedAt,
       payloadJson: '{}',
     });
+
     expect(delayed.status).toBe('claimed');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_1', status: 'REVOKED' },

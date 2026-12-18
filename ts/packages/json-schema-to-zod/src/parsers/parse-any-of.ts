@@ -10,10 +10,12 @@ export const parseAnyOf = (
 ): ZodType => {
   const schemas = jsonSchema.anyOf.map((schema, index) => {
     const branch = { ...ctx, path: [...ctx.path, 'anyOf', index] };
+
     return backend.attachGuard(
       parseSchema(schema, branch),
       createWholeSchemaGuard(guardSchemaAt(schema, branch))
     );
   });
+
   return schemas.length === 1 ? schemas[0] : backend.union(schemas);
 };

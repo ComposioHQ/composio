@@ -1,4 +1,5 @@
-import { Config, Effect, FileSystem, Option, Path, Schedule, Schema, Stdio } from 'effect';
+import { Config, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { getPackages } from '@manypkg/get-packages';
 import { isReleaseAppCommit } from './approval';
 import {
@@ -35,18 +36,10 @@ import {
   pythonDistributionNames,
   type PythonReleasePackage,
 } from './python-metadata';
-import {
-  appendFile,
-  ensure,
-  fail,
-  formatJson,
-  fromPromise,
-  inDirectory,
-  readJson,
-  runMain,
-  sha256Hex,
-  type ReleaseServices,
-} from './runtime';
+import { requireSubcommand, runCommand, type ScriptServices } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { appendFile, formatJson, readJson, sha256Hex } from '../lib/files';
+import { ensure, fail, inDirectory } from './runtime';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, channelOf, releaseTag } from './source';
 
 export const PackedManifest = Schema.StructWithRest(
@@ -67,12 +60,14 @@ export const buildTypescript = (cwd: string, directory: string, names: ReadonlyS
     const exec = inDirectory(cwd);
     const { packages } = yield* fromPromise(() => getPackages(cwd));
     const selected = packages.filter(pkg => names.has(pkg.packageJson.name));
+
     yield* exec('pnpm', [
       'exec',
       'turbo',
       'build',
       ...selected.map(pkg => `--filter=${pkg.packageJson.name}`),
     ]);
+
     for (const pkg of selected) {
       yield* exec('pnpm', [
         '--dir',
@@ -86,6 +81,7 @@ export const buildTypescript = (cwd: string, directory: string, names: ReadonlyS
       const packed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PackedManifest))(
         yield* exec('tar', ['-xOf', path.join(directory, name), 'package/package.json'])
       );
+
       yield* ensure(
         packed.name === pkg.packageJson.name && packed.version === pkg.packageJson.version,
         'Packed npm metadata differs from the approved source'
@@ -107,6 +103,7 @@ export const buildPython = (
     const path = yield* Path.Path;
     const environment = { UV_PROJECT_ENVIRONMENT: path.resolve(cwd, 'python/.venv') };
     const exec = inDirectory(cwd, environment);
+
     yield* exec('uv', ['sync', '--locked', '--only-group', 'release']);
     yield* inDirectory(path.join(cwd, 'python'), environment)('make', [
       'build',
@@ -121,6 +118,7 @@ export const buildPython = (
       'scripts/sdk-release/validate-python-candidates.py',
     ]);
     const dist = path.resolve(cwd, 'python/dist');
+
     for (const pkg of packages)
       for (const name of pythonDistributionNames(pkg.name, pkg.version))
         yield* fs.copyFile(path.join(dist, name), path.join(directory, name));
@@ -133,12 +131,12 @@ const LANE_BUILDS: Record<
     readonly verifyTrain: (
       cwd: string,
       selected: ReadonlyArray<SdkRelease>
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
     readonly build: (
       cwd: string,
       directory: string,
       plan: SdkReleasePlan
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
   }
 > = {
   typescript: {
@@ -159,6 +157,7 @@ const LANE_BUILDS: Record<
       Effect.gen(function* () {
         const [release] = selected;
         const python = yield* discoverPythonPackages(cwd);
+
         yield* ensure(
           python.every(pkg => pkg.version === REGISTRY_VERSION.python(release.newVersion)),
           'Python candidate train differs from the approved target'
@@ -220,11 +219,14 @@ const requireCreatedDuring = (
           : []
       )
       .toSorted((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+
     if (!step)
       return yield* fail(
         `The ${jobName} job did not upload a candidate in ${where}; add changesets and request a new release`
       );
+
     const created = Date.parse(artifact.created_at);
+
     yield* ensure(
       Date.parse(step.startedAt) - TIMESTAMP_SLACK_MS <= created &&
         created <= Date.parse(step.completedAt) + TIMESTAMP_SLACK_MS,
@@ -254,20 +256,24 @@ export const adoptApprovedCandidate = (sha: string, language: Language, director
           candidate.conclusion === 'success'
       )
       .toSorted((a, b) => b.id - a.id);
+
     if (!run)
       return yield* fail(
         `No successful release-PR run built the approved ${language} candidate; add changesets and request a new release`
       );
+
     const artifact = yield* reuseCandidate(
       yield* originalCandidates(run.id),
       candidateArtifactName(language),
       run.id,
       sha
     );
+
     if (Option.isNone(artifact))
       return yield* fail(
         `Approved ${language} candidate was deleted from ${run.html_url}; add changesets and request a new release`
       );
+
     yield* requireCreatedDuring(
       run.id,
       `SDK candidate (${language})`,
@@ -277,6 +283,7 @@ export const adoptApprovedCandidate = (sha: string, language: Language, director
     yield* downloadCandidate(artifact.value, directory);
     const manifestPath = `${directory}/${CANDIDATE_MANIFEST}`;
     const manifest = yield* readJson(CandidateManifest, manifestPath);
+
     yield* ensure(
       manifest.sourceSha === sha &&
         manifest.producerRun === run.id &&
@@ -314,21 +321,27 @@ export const buildCandidate = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const selected = plan.releases.filter(release => release.language === language);
+
     yield* fs.makeDirectory(directory, { recursive: true });
     const lane = LANE_BUILDS[language];
+
     yield* lane.verifyTrain(cwd, selected);
     const { packages } = yield* fromPromise(() => getPackages(cwd));
+
     for (const release of selected) {
       const pkg = packages.find(candidate => candidate.packageJson.name === release.name);
+
       yield* ensure(
         pkg?.packageJson.version === release.newVersion,
         `Candidate version differs from approved target: ${release.name}`
       );
     }
+
     yield* lane.build(cwd, directory, plan);
     const files = yield* Effect.forEach(yield* fs.readDirectory(directory), name =>
       Effect.gen(function* () {
         const bytes = yield* fs.readFile(`${directory}/${name}`);
+
         return { name, sha256: yield* sha256Hex(bytes), size: bytes.length };
       })
     );
@@ -338,12 +351,14 @@ export const buildCandidate = (
       language,
       files,
     });
+
     yield* fs.writeFileString(`${directory}/${CANDIDATE_MANIFEST}`, formatJson(manifest));
   });
 
 const buildMode = (language: Language) =>
   Effect.gen(function* () {
     const env = yield* BuildEnvironment;
+
     yield* ensure(
       !Option.exists(env.controllerToken, token => token !== ''),
       'Candidate jobs must not receive the controller credential'
@@ -354,8 +369,10 @@ const buildMode = (language: Language) =>
     );
     const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
     const selected = batch.plan.releases.filter(release => release.language === language);
+
     yield* ensure(selected.length > 0, `This release plans no ${language} packages`);
     const path = yield* Path.Path;
+
     yield* prepareCandidateSource(path.resolve('.'), batch);
     yield* buildCandidate(
       path.resolve('.'),
@@ -392,6 +409,7 @@ const reportMode = (language: Language) =>
     const artifact = yield* readUploadedCandidate(env.artifactId).pipe(
       Effect.provide(GitHub.layer(env.token))
     );
+
     yield* reuseCandidate([artifact], candidateArtifactName(language), env.runId, env.sourceSha);
     yield* ensure(
       artifact.digest === (yield* normalizeArtifactDigest(env.artifactDigest)),
@@ -404,6 +422,7 @@ const reportMode = (language: Language) =>
     const files = manifest.files
       .map(file => `- ${file.name}: ${file.sha256} (${file.size} bytes)`)
       .join('\n');
+
     yield* appendFile(
       env.summaryPath,
       `${language} candidate ID=${artifact.id} digest=${artifact.digest} producer=${env.runId} source=${env.sourceSha} expires=${artifact.expires_at}\n\n${files}\n`
@@ -427,12 +446,14 @@ const ApproveEnvironment = Config.all({
  */
 const approveMode = Effect.gen(function* () {
   const env = yield* ApproveEnvironment;
+
   yield* ensure(
     !Option.exists(env.controllerToken, token => token !== ''),
     'Candidate jobs must not receive the controller credential'
   );
   const path = yield* Path.Path;
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
+
   yield* ensure(
     env.ref === `refs/tags/${releaseTag(batch.id)}`,
     `Approved candidates are pinned only by the release tag of batch ${batch.id}`
@@ -443,8 +464,11 @@ const approveMode = Effect.gen(function* () {
   const trusted = yield* isReleaseAppCommit(env.sha, batch, env.appSlug).pipe(
     Effect.provide(GitHub.layer(env.token))
   );
+
   if (trusted) yield* appendFile(env.outputPath, `issue=${batch.issue}\n`);
+
   const approved: Record<string, ApprovedCandidate> = {};
+
   yield* Effect.gen(function* () {
     for (const language of batchLanguages(batch)) {
       const candidate = yield* adoptApprovedCandidate(
@@ -452,6 +476,7 @@ const approveMode = Effect.gen(function* () {
         language,
         path.resolve('sdk-candidate', language)
       );
+
       approved[language] = candidate;
       yield* appendFile(
         env.summaryPath,
@@ -460,6 +485,7 @@ const approveMode = Effect.gen(function* () {
     }
   }).pipe(Effect.provide(GitHub.layer(env.token)));
   const pinned = yield* Schema.decodeUnknownEffect(ApprovedCandidates)(approved);
+
   yield* appendFile(
     env.outputPath,
     `approved=${JSON.stringify(pinned)}\ntypescript=${'typescript' in pinned}\npython=${'python' in pinned}\n`
@@ -470,16 +496,30 @@ const approveMode = Effect.gen(function* () {
  * `candidates.ts <language>` builds a release-PR candidate, `candidates.ts report <language>`
  * records its identity, and `candidates.ts approve` pins the approved candidates in a tag run.
  */
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('approve')]),
-  Schema.Tuple([Language]),
-  Schema.Tuple([Schema.Literal('report'), Language]),
-]);
+// `candidates.ts typescript` and `candidates.ts python` build that language's candidate.
+const command = Command.make('candidates', {}, () => requireSubcommand('candidates')).pipe(
+  Command.withDescription('Build, report and approve SDK release candidates.'),
+  Command.withSubcommands([
+    ...Language.literals.map(language =>
+      Command.make(language, {}, () => buildMode(language)).pipe(
+        Command.withDescription(`Build the ${language} candidate.`)
+      )
+    ),
+    Command.make(
+      'report',
+      { language: Argument.Literals('language', Language.literals) },
+      ({ language }) => reportMode(language)
+    ).pipe(
+      Command.withDescription(
+        "Confirm the uploaded artifact is this run's candidate and record its identity."
+      )
+    ),
+    Command.make('approve', {}, () => approveMode).pipe(
+      Command.withDescription(
+        'Pin the approved candidate of every selected language as a job output.'
+      )
+    ),
+  ])
+);
 
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
-  if (args[0] === 'approve') return yield* approveMode;
-  return yield* args.length === 1 ? buildMode(args[0]) : reportMode(args[1]);
-});
-
-if (import.meta.main) runMain(main);
+if (import.meta.main) runCommand(command, { annotate: false });

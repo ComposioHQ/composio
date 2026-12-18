@@ -152,11 +152,13 @@ export class Composio {
 
   private credentials(): { apiKey: string; baseURL?: string } {
     const apiKey = this.options.apiKey ?? process.env.COMPOSIO_API_KEY;
+
     if (!apiKey) {
       throw new Error(
         '@composio/convex: set the COMPOSIO_API_KEY environment variable or pass `apiKey` to new Composio().'
       );
     }
+
     return {
       apiKey,
       ...(this.options.baseURL !== undefined && { baseURL: this.options.baseURL }),
@@ -169,21 +171,26 @@ export class Composio {
 
   private async requireUser(ctx: IdentifyCtx): Promise<string> {
     const identify = this.options.identify;
+
     if (!identify) {
       throw new Error('@composio/convex: pass `identify` to new Composio() to use api().');
     }
+
     const identity = await identify(ctx);
+
     if (!identity) {
       throw new ConvexError({
         code: 'UNAUTHENTICATED',
         message: '@composio/convex: not authenticated',
       });
     }
+
     return identity.userId;
   }
 
   private validateCallbackUrl(callbackUrl: string): void {
     let parsed: URL;
+
     try {
       parsed = new URL(callbackUrl);
     } catch {
@@ -192,16 +199,19 @@ export class Composio {
         message: '@composio/convex: callbackUrl must be a valid HTTP(S) URL',
       });
     }
+
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new ConvexError({
         code: 'INVALID_ARGUMENT',
         message: '@composio/convex: callbackUrl must use http: or https:',
       });
     }
+
     const { origin } = parsed;
     const allowed = this.options.allowedCallbackOrigins?.some(
       entry => entry === origin || entry === `${origin}/`
     );
+
     if (!allowed) {
       throw new ConvexError({
         code: 'INVALID_ARGUMENT',
@@ -223,6 +233,7 @@ export class Composio {
             ...(args.sessionId !== undefined && { sessionId: args.sessionId }),
             ...(args.config !== undefined && { config: args.config }),
           };
+
     return ctx.runAction(this.component.connections.createConnectLink, {
       ...this.credentials(),
       userId: args.userId,
@@ -310,6 +321,7 @@ export class Composio {
    */
   async getTools<TSchema>(ctx: RunActionCtx, options: GetToolsOptions<TSchema>) {
     const maxOutputChars = options.maxOutputChars ?? this.options.maxToolOutputChars;
+
     return buildToolSet(ctx, this.component, this.credentials(), {
       ...options,
       ...(maxOutputChars !== undefined && { maxOutputChars }),
@@ -327,6 +339,7 @@ export class Composio {
   ): Promise<SessionToolResult> {
     const { userId, sessionId, toolSlug, argumentsJson, request } = call;
     const maxOutputChars = this.options.maxToolOutputChars;
+
     return ctx.runAction(this.component.sessions.executeSessionTool, {
       ...this.credentials(),
       userId,
@@ -367,6 +380,7 @@ export class Composio {
         ...(maxOutputChars !== undefined && { maxOutputChars }),
       }
     );
+
     return {
       ...result,
       data: result.truncated ? undefined : parseComponentJson(result.dataJson),
@@ -389,6 +403,7 @@ export class Composio {
   /** Creates or updates a trigger instance for `userId`, checking account ownership. */
   async createTrigger(ctx: RunActionCtx, args: CreateTriggerArgs) {
     const { triggerConfig, ...rest } = args;
+
     return ctx.runAction(this.component.triggers.createTrigger, {
       ...this.credentials(),
       ...rest,
@@ -480,14 +495,17 @@ export class Composio {
         returns: connectLink,
         handler: async (ctx, args) => {
           const userId = await this.requireUser(ctx);
+
           if (args.callbackUrl !== undefined) {
             this.validateCallbackUrl(args.callbackUrl);
           }
+
           const optional = {
             ...(args.callbackUrl !== undefined && { callbackUrl: args.callbackUrl }),
             ...(args.alias !== undefined && { alias: args.alias }),
           };
           const target = args.target;
+
           switch (target.kind) {
             case 'authConfig':
               return this.createConnectLink(ctx, {
@@ -499,6 +517,7 @@ export class Composio {
               return this.createConnectLink(ctx, { userId, toolkit: target.toolkit, ...optional });
             default: {
               const unexpected: never = target;
+
               throw new Error(`Unexpected connect target: ${JSON.stringify(unexpected)}`);
             }
           }

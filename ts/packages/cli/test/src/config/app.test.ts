@@ -49,6 +49,7 @@ describe('APP_CONFIG', () => {
         Config.all({ apiKey: APP_CONFIG.USER_API_KEY, logLevel: APP_CONFIG.LOG_LEVEL }),
         { USER_API_KEY: 'api_key', LOG_LEVEL: 'Debug' }
       );
+
       deepStrictEqual(actual, { apiKey: undefined, logLevel: undefined });
     })
   );
@@ -76,6 +77,7 @@ describe('APP_CONFIG', () => {
         COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE: 'OFF',
         COMPOSIO_TOOLKIT_VERSION_GMAIL: '20250901_00',
       });
+
       deepStrictEqual(actual, {
         USER_API_KEY: 'api_key',
         ENVIRONMENT: undefined,

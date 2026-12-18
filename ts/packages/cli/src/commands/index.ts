@@ -11,6 +11,7 @@ import { getVersion } from 'src/effects/version';
 import { versionCmd } from './version.cmd';
 import { upgradeCmd } from './upgrade/upgrade.cmd';
 import { whoamiCmd } from './whoami.cmd';
+import { doctorCmd } from './doctor/doctor.cmd';
 import { loginCmd } from './login/login.cmd';
 import { signupCmd } from './signup/signup.cmd';
 import { setupCmd } from './setup.cmd';
@@ -88,6 +89,17 @@ const ROOT_COMMANDS = [
   // notice could only repeat or contradict it.
   tagged(upgradeCmd.pipe(hooks({ updateNotice: false, backgroundUpdateCheck: false }))),
   tagged(whoamiCmd),
+  // Read-only: its checks report what these notices would, telemetry would create the install ID
+  // it reports, and initializing state would write the login files the `auth` check reads.
+  tagged(
+    doctorCmd.pipe(
+      withCommandMeta({
+        lifecycleTelemetry: false,
+        hooks: { updateNotice: false, backgroundUpdateCheck: false, pluginHint: false },
+        initializeState: false,
+      })
+    )
+  ),
   tagged(loginCmd.pipe(family('login'))),
   tagged(signupCmd),
   // `composio setup` installs the plugin the hint asks for.
@@ -120,6 +132,7 @@ const getVisibleRootCommands = (visibility: CommandVisibility) => {
 
 export const buildRootCommand = (visibility: CommandVisibility) => {
   const commands = getVisibleRootCommands(visibility);
+
   return $defaultCmd.pipe(
     Command.withHandler(() => showCommandHelp()),
     withRegisteredSubcommands([...commands, buildHelpCommand(commands).pipe(hooks(NO_HOOKS))]),
@@ -138,8 +151,10 @@ export const runWithConfig = Effect.gen(function* () {
     isExperimentalFeatureEnabled: feature => cliUserConfig.isExperimentalFeatureEnabled(feature),
   };
   const version = yield* getVersion;
+
   configureCliAnalyticsReleaseVersion(version);
   const rootCommand = buildRootCommand(visibility);
+
   // v4's `Command.runWith` (unlike v3's `Command.run`) takes explicit arguments rather than
   // pulling them from `Stdio`, and expects them *without* the node/bun executable + script path
   // prefix — see `cli-main.ts` module docs for the full contract at this boundary.
@@ -162,6 +177,7 @@ export const runWithConfig = Effect.gen(function* () {
   const runWithDecorationOnStderr = (args: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const base = yield* Console.Console;
+
       // Node/Bun consoles carry their methods as own (bound) properties and the
       // test MockConsole is a plain object literal, so an own-property copy preserves every
       // method; only `log` needs overriding.
@@ -182,6 +198,7 @@ export const runWithConfig = Effect.gen(function* () {
 
   return (argv: ReadonlyArray<string>) => {
     const parsedArgv = normalizeRunScriptArgs(normalizeListenStreamFlag(argv));
+
     return runCli(parsedArgv.slice(2)).pipe(
       Effect.provideService(ExecuteInvocationArgs, parsedArgv.slice(2)),
       Effect.provide(cliDebugFlagsLayer())

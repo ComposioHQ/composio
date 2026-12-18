@@ -49,8 +49,10 @@ describe('release-only diff validation', () => {
       '    { name = "example", specifier = ">=0.35.1,<1" },',
       ']',
     ].join('\n');
+
     const bump = (contents: string) =>
       contents.replace('"0.35.1"', '"0.36.0"').replace('>=0.35.1,<1', '>=0.36.0,<1');
+
     const files = [
       {
         path: 'python/package.json',
@@ -60,6 +62,7 @@ describe('release-only diff validation', () => {
       { path: 'python/providers/example/pyproject.toml', before: project, after: bump(project) },
       { path: 'python/providers/example/setup.py', before: setup, after: bump(setup) },
     ];
+
     await validate([...files, { path: 'uv.lock', before: lock, after: bump(lock) }], plan, []);
     await expect(
       validate(
@@ -79,6 +82,7 @@ describe('release-only diff validation', () => {
 
   test('source edits and lock dependency changes fail release-only validation', async () => {
     const plan = { releases: [], changesets: [], retainedChangesets: [] };
+
     await expect(
       validate([{ path: 'ts/packages/core/src/index.ts', before: 'x', after: 'y' }], plan, [])
     ).rejects.toThrow('Not a planned release output');
@@ -98,11 +102,13 @@ describe('release PR', () => {
     fetcher: ReturnType<typeof fakeController>['fetcher'],
     files = releaseFiles
   ) => runRelease(openReleasePull(await resolvePath('.'), batch, { files }), fetcher);
+
   const writePaths = (writes: ReadonlyArray<{ method: string; path: string }>) =>
     writes.map(write => `${write.method} ${write.path}`);
 
   test('a release-only patch is committed on the frozen source and opened as one PR', async () => {
     const { fetcher, writes } = fakeController();
+
     expect(await open(fetcher)).toEqual({
       _tag: 'InReview',
       pull: 'https://github.com/ComposioHQ/composio/pull/9',
@@ -123,6 +129,7 @@ describe('release PR', () => {
 
   test('a re-run whose branch already exists moves that branch instead of creating it', async () => {
     const { fetcher, writes } = fakeController({ existingBranch: true });
+
     await open(fetcher);
     expect(writes.find(write => write.path.startsWith('/git/refs'))).toEqual({
       method: 'PATCH',
@@ -138,6 +145,7 @@ describe('release PR', () => {
         ? { ...file, after: JSON.stringify({ ...batch, requestedBy: 'someone-else' }) }
         : file
     );
+
     await expect(open(fetcher, edited)).rejects.toThrow('Prepared release plan differs');
     expect(writes).toEqual([]);
   });
@@ -148,6 +156,7 @@ describe('release PR', () => {
       ...releaseFiles,
       { path: 'ts/packages/core/src/backdoor.ts', before: null, after: 'export {};' },
     ];
+
     await expect(open(fetcher, widened)).rejects.toThrow('Not a planned release output');
     expect(writes).toEqual([]);
   });
@@ -162,6 +171,7 @@ describe('release PR', () => {
       ),
       fetcher
     );
+
     expect(result).toEqual({
       outcome: { _tag: 'InReview', pull: 'https://github.com/ComposioHQ/composio/pull/5' },
       issue: Option.some(8),
@@ -170,12 +180,14 @@ describe('release PR', () => {
 
   test('a release that merged and failed its gate since planning blocks this one', async () => {
     const { fetcher, writes } = fakeController({ untaggedNext: true });
+
     expect(await open(fetcher)).toEqual({ _tag: 'Blocked', release: '8' });
     expect(writes).toEqual([]);
   });
 
   test('another open release PR opens nothing and the request waits for it', async () => {
     const { fetcher, writes } = fakeController({ openRelease: 'sdk-release/batch-7' });
+
     expect(await open(fetcher)).toEqual({
       _tag: 'Waiting',
       pull: 'https://github.com/ComposioHQ/composio/pull/5',
@@ -185,6 +197,7 @@ describe('release PR', () => {
 
   test('a re-run after this request opened its release PR resumes that PR', async () => {
     const { fetcher, writes } = fakeController({ openRelease: 'sdk-release/batch-8' });
+
     expect(await open(fetcher)).toEqual({
       _tag: 'InReview',
       pull: 'https://github.com/ComposioHQ/composio/pull/5',
@@ -198,6 +211,7 @@ describe('release PR', () => {
       openReleasePull(await resolvePath('.'), betaBatch, { files: betaFiles }),
       fetcher
     );
+
     expect(state).toEqual({
       _tag: 'InReview',
       pull: 'https://github.com/ComposioHQ/composio/pull/9',
@@ -213,6 +227,7 @@ describe('release PR', () => {
       readonly title: string;
       readonly body: string;
     };
+
     expect(opened.title).toBe('chore(release): publish SDK beta packages');
     expect(opened.body).toContain('never touches `latest`');
     expect(opened.body).toContain('A beta opens no docs PR');
@@ -221,6 +236,7 @@ describe('release PR', () => {
   test('a beta release PR that also writes a changelog is refused before any write', async () => {
     const { fetcher, writes } = fakeController({ beta: true });
     const changelog = { path: 'ts/packages/core/CHANGELOG.md', before: null, after: '## beta' };
+
     await expect(
       runRelease(
         openReleasePull(await resolvePath('.'), betaBatch, { files: [...betaFiles, changelog] }),
@@ -248,6 +264,7 @@ describe('release PR', () => {
       version: '0.1.0',
       peerDependencies: { '@composio/core': '>=1.0.0 <2.0.0 || >=2.0.0-beta.0 <2.0.0' },
     };
+
     await validate(
       [
         {

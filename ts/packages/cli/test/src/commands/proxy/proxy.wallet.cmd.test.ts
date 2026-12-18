@@ -30,6 +30,7 @@ const runProxy = (input: Partial<TestLiveInput>) =>
       'gmail',
       '--skip-connection-check',
     ]).pipe(Effect.provide(terminal.layer), Effect.exit);
+
     return { exit, stdout: terminal.stdout(), stderr: terminal.stderr() };
   }).pipe(
     Effect.provide(
@@ -72,8 +73,8 @@ describe('CLI: composio proxy after an empty-wallet refusal', () => {
           },
         },
       });
-
       const url = 'https://dashboard.composio.dev/Acme/~/connect/team/budget?add-funds=true';
+
       expect(decodeJson(stdout)).toMatchObject({
         successful: false,
         error: [

@@ -27,6 +27,7 @@ describe('guessToolkitFromToolSlug', () => {
 describe('longestPrefix', () => {
   it('tries candidates longest-first at each underscore boundary', () => {
     const known = ['a', 'a_b', 'a_b_c'];
+
     expect(longestPrefix('A_B_C_D', known)).toBe('a_b_c');
     expect(longestPrefix('A_B_X_Y', known)).toBe('a_b');
     expect(longestPrefix('A_X_Y_Z', known)).toBe('a');
@@ -79,6 +80,7 @@ describe('matchToolkitFromToolSlug', () => {
 
   it('tries candidates longest-first at each underscore boundary', () => {
     const known = ['reddit', 'reddit_ads'];
+
     expect(matchToolkitFromToolSlug('REDDIT_ADS_GET_CAMPAIGN', known)).toBe('reddit_ads');
     expect(matchToolkitFromToolSlug('REDDIT_GET_POST', known)).toBe('reddit');
   });

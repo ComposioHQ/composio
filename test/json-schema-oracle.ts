@@ -52,6 +52,7 @@ export class UnsupportedDialectError extends Error {
 
   constructor(dialect: unknown) {
     const choices = contract.dialects.supported.map(item => item.uris[0]).join(' or ');
+
     super(
       `Unsupported JSON Schema dialect ${JSON.stringify(dialect)} in $schema. ` +
         `Declare $schema as ${choices}, or omit it to use draft-07.`
@@ -66,7 +67,9 @@ const declaredProfile = (declared: unknown): OracleProfile => {
     typeof declared === 'string'
       ? supportedDialects.find(dialect => dialect.uris.has(declared))
       : undefined;
+
   if (!match) throw new UnsupportedDialectError(declared);
+
   return match.profile;
 };
 
@@ -99,17 +102,25 @@ export const forEachSchema = (
   inherited: OracleProfile = defaultProfile
 ): void => {
   if (!isObject(schema)) return;
+
   const profile = '$schema' in schema ? declaredProfile(schema.$schema) : inherited;
   const { dialect, referenceSiblings } = profile;
   const referenceOnly = referenceSiblings === 'ignored' && typeof schema.$ref === 'string';
+
   visit({ node: schema, pointer, dialect, referenceOnly });
+
   const child = (value: unknown, path: string) => forEachSchema(value, visit, path, profile);
+
   for (const [key, value] of Object.entries(schema)) {
     if (literalData.has(key) || inactiveKeywords[dialect].has(key)) continue;
+
     // Definition maps remain available to references anywhere in the document.
     if (referenceOnly && key !== 'definitions' && key !== '$defs') continue;
+
     const path = `${pointer}/${escapePointer(key)}`;
+
     const entry = (name: string) => `${path}/${escapePointer(name)}`;
+
     // `dependencies` values that are string arrays are data; `child` skips them.
     if ((schemaMaps.has(key) || schemaOrStringArrayMaps.has(key)) && isObject(value)) {
       for (const [name, item] of Object.entries(value)) child(item, entry(name));
@@ -129,6 +140,7 @@ export const oracleProfile = (schema: unknown): OracleProfile => {
   forEachSchema(schema, () => undefined);
   const profile =
     isObject(schema) && '$schema' in schema ? declaredProfile(schema.$schema) : defaultProfile;
+
   return { ...profile };
 };
 
@@ -138,34 +150,42 @@ export const oracleProfile = (schema: unknown): OracleProfile => {
  */
 export const exactDecimalMultiple = (multiple: number, value: number): boolean => {
   if (!Number.isFinite(multiple) || multiple <= 0 || !Number.isFinite(value)) return false;
+
   const decimal = (number: number) => {
     const [mantissa = '0', exponent = '0'] = number.toString().toLowerCase().split('e');
     const [integer = '0', fraction = ''] = mantissa.split('.');
+
     return {
       coefficient: BigInt(integer + fraction),
       exponent: Number(exponent) - fraction.length,
     };
   };
+
   const dividend = decimal(value);
   const divisor = decimal(multiple);
   const difference = dividend.exponent - divisor.exponent;
   const numerator = dividend.coefficient * 10n ** BigInt(Math.max(difference, 0));
   const denominator = divisor.coefficient * 10n ** BigInt(Math.max(-difference, 0));
+
   return numerator % denominator === 0n;
 };
 
 const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
   if (!isObject(schema)) return schema;
+
   // Siblings of a reference are ignored in this dialect, so an empty `enum`
   // beside `$ref` must not reject everything the reference accepts.
   const siblingsIgnored = referenceOnly && typeof schema.$ref === 'string';
   const emptyEnum = Array.isArray(schema.enum) && schema.enum.length === 0 && !siblingsIgnored;
   const result: Json = {};
+
   for (const [key, value] of Object.entries(schema)) {
     // Ajv applies its OpenAPI nullable/type precheck before the reference-only
     // rule, so drop those ignored siblings from the oracle's view.
     if (siblingsIgnored && (key === 'nullable' || key === 'type')) continue;
+
     if (emptyEnum && key === 'enum') continue;
+
     if ((schemaMaps.has(key) || schemaOrStringArrayMaps.has(key)) && isObject(value)) {
       result[key] = Object.fromEntries(
         Object.entries(value).map(([name, child]) => [name, oracleDocument(child, referenceOnly)])
@@ -180,16 +200,20 @@ const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
       result[key] = value;
     }
   }
+
   // Appending an unsatisfiable branch preserves the node and its existing pointers.
   if (emptyEnum) result.allOf = [...(Array.isArray(result.allOf) ? result.allOf : []), false];
+
   return result;
 };
 
 /** Every `format` annotation at a schema position, keyed by schema pointer. */
 export const formatAnnotations = (schema: unknown): Record<string, unknown> => {
   const found: Record<string, unknown> = {};
+
   forEachSchema(schema, ({ node, pointer, referenceOnly }) => {
     if (referenceOnly || typeof node.format !== 'string') return;
+
     found[pointer] = {
       format: node.format,
       ...(node.type === undefined ? {} : { type: node.type }),
@@ -208,8 +232,11 @@ const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
 export const contractRegExp = Object.assign(
   (pattern: string, flags: string): RegExp => {
     const group = LEADING_FLAG_GROUP.exec(pattern);
+
     if (!group) return new RegExp(pattern, flags);
+
     const unicodeCase = group[1].includes('i') && !flags.includes('u') ? 'u' : '';
+
     return new RegExp(pattern.slice(group[0].length), flags + group[1] + unicodeCase);
   },
   { code: 'contractRegExp' }
@@ -231,12 +258,15 @@ const compile = (schema: Json | boolean): ValidateFunction => {
   // Full mode: RFC 3339 `time` and `date-time` require a zone and accept
   // leap seconds only at 23:59:60 UTC.
   const asserted = new Set(contract.formats.asserted);
+
   addFormats(oracle, { mode: 'full', formats: formatNames.filter(name => asserted.has(name)) });
+
   if (asserted.has('ip'))
     oracle.addFormat('ip', {
       type: 'string',
       validate: value => !value.includes('%') && isIP(value) !== 0,
     });
+
   oracle.removeKeyword('multipleOf');
   oracle.addKeyword({
     keyword: 'multipleOf',
@@ -245,8 +275,10 @@ const compile = (schema: Json | boolean): ValidateFunction => {
     validate: exactDecimalMultiple,
   });
   const prepared = oracleDocument(schema, referenceOnly);
+
   if (!isObject(prepared) && typeof prepared !== 'boolean')
     throw new Error('Expected a schema document');
+
   return oracle.compile(prepared);
 };
 
@@ -259,8 +291,10 @@ const toOracleError = (error: ErrorObject): OracleError => ({
 /** Compile one document and grade instances against it, with error locations. */
 export const createOracle = (schema: Json | boolean) => {
   const validate = compile(schema);
+
   return (instance: unknown): OracleResult => {
     const accepted = validate(instance);
+
     return { accepted, errors: accepted ? [] : (validate.errors ?? []).map(toOracleError) };
   };
 };
@@ -268,5 +302,6 @@ export const createOracle = (schema: Json | boolean) => {
 /** Boolean form of {@link createOracle}, for declaration grading. */
 export const validatorForDeclaration = (schema: Json | boolean) => {
   const grade = createOracle(schema);
+
   return (instance: unknown): boolean => grade(instance).accepted;
 };

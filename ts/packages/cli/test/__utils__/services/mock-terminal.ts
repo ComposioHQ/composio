@@ -51,6 +51,7 @@ export const make = Effect.gen(function* () {
 
   const inputText: MockTerminal['inputText'] = (text: string) => {
     const inputs = Array.map(text.split(''), key => toUserInput(key));
+
     return Queue.offerAll(queue, inputs).pipe(Effect.asVoid);
   };
 
@@ -59,19 +60,19 @@ export const make = Effect.gen(function* () {
     modifiers?: Partial<MockTerminal.Modifiers>
   ) => {
     const input = toUserInput(key, modifiers);
+
     return shouldQuit(input) ? Queue.end(queue) : Queue.offer(queue, input).pipe(Effect.asVoid);
   };
 
   const display: MockTerminal['display'] = input => Console.log(input);
 
   const readInput: MockTerminal['readInput'] = Effect.succeed(Queue.asDequeue(queue));
-
   const size: MockTerminal['size'] = Effect.gen(function* () {
     const queue = yield* Queue.make<Terminal.Size, Cause.Done>();
+
     yield* Queue.offer(queue, { columns: 80, rows: 24 });
     return queue;
   });
-
   const terminal = Terminal.make({
     columns: Effect.succeed(80),
     rows: Effect.succeed(24),
@@ -114,6 +115,7 @@ const toUserInput = (
   modifiers: Partial<MockTerminal.Modifiers> = {}
 ): Terminal.UserInput => {
   const { ctrl = false, meta = false, shift = false } = modifiers;
+
   return {
     input: Option.some(key),
     key: { name: key, ctrl, meta, shift },

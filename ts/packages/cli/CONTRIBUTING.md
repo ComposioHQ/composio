@@ -112,6 +112,19 @@ Commands that report option properties attach `withCommandTelemetry` to their de
 
 [events.ts](src/analytics/events.ts) constructs events from those safe properties and shared invocation metadata. It does not redeclare command input schemas or parser defaults. Help and parse failures have no parsed input, so their events omit command input properties. Parsed-input projections also summarize private inputs, such as search query length, before event construction.
 
+## Override release sources in development
+
+These variables point the CLI at local stand-ins. They work when the CLI runs from source or in a binary built without `RELEASE_TAG`. A release build ignores them.
+
+| Variable                        | Effect                                                     |
+| ------------------------------- | ---------------------------------------------------------- |
+| `COMPOSIO_GITHUB_API_BASE_URL`  | Reads releases from this address instead of the GitHub API |
+| `COMPOSIO_SKILL_MANIFEST_URL`   | Installs skills from this manifest                         |
+| `DEBUG_OVERRIDE_UPGRADE_TARGET` | Upgrades from this local binary instead of downloading one |
+| `DEBUG_OVERRIDE_VERSION`        | Reports this version as the running one                    |
+
+A check of a release build has to stand in for GitHub itself. `scripts/upgrade-from-release.ts` does that with a local HTTPS server and a proxy.
+
 ## Verify a command change
 
 Commands below run from the repository root after the pinned toolchain and dependencies are installed, as described in the [repository setup](../../../CONTRIBUTING.md#development-setup).
@@ -119,7 +132,7 @@ Commands below run from the repository root after the pinned toolchain and depen
 The focused test for the example is the first check.
 
 ```bash
-pnpm --filter @composio/cli exec vitest run test/src/commands/connections/list/connections.list.cmd.test.ts
+(cd ts/packages/cli && bun test --isolate ./test/src/commands/connections/list/connections.list.cmd.test.ts)
 ```
 
 A new command needs a mirrored argv-level test and a registration in its group or the root tree. When a command path, registration, or help summary changes, the catalog is regenerated and committed with the change.
@@ -142,3 +155,7 @@ pnpm --filter @composio/cli test
 ```
 
 A compiled-binary or packaging change also needs the relevant [Docker CLI checks](../../e2e-tests/cli/README.md). Documentation-only changes do not need a Changeset.
+
+## Change a package script
+
+The scripts in `scripts/` (the binary build and packaging, the validators, the mock servers, the recordings and the command catalog) follow the [repository script rules](../../../scripts/README.md): Bun programs that declare their arguments with `effect/cli` and start through `runCommand`. The package lint and typecheck cover them.

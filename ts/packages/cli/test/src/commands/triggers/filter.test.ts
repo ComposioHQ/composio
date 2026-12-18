@@ -7,6 +7,7 @@ import type { TriggerListenEvent } from 'src/commands/triggers/types';
 // toolkit is the trigger slug's first `_` segment.
 const eventFor = (triggerSlug: string): TriggerListenEvent => {
   const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() ?? 'UNKNOWN';
+
   return {
     id: 'ti_abc',
     uuid: 'ti_abc',

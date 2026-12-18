@@ -18,6 +18,7 @@ export const connectedAccountWhoamiTitle = (item: ConnectedAccountItem) =>
  */
 export function formatConnectedAccountWhoami(item: ConnectedAccountItem): string {
   const lines: string[] = [];
+
   lines.push(`${bold('Id:')} ${redact({ value: item.id, prefix: 'con_' })}`);
   lines.push(`${bold('Alias:')} ${item.alias || '-'}`);
   lines.push(`${bold('Word Id:')} ${item.word_id || '-'}`);

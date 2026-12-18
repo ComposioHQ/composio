@@ -27,15 +27,19 @@ export interface AgentHookInput {
   readonly foreign: boolean;
 }
 
+/** A blank session ID names no session, as a blank session variable does (see `HOST_CONFIG`). */
+const sessionIdOf = (value: string | undefined) => (value?.trim() ? value : undefined);
+
 export const parseAgentHookInput = (raw: string, host: HookHost): AgentHookInput => {
   const input = Option.getOrUndefined(decodeHookPayload(raw));
   const foreign =
     host === 'claude' &&
     input?.sessionId !== undefined &&
     (input.hookEventName === 'session_start' || input.hookEventName === 'user_prompt_submit');
+
   return {
     raw,
-    sessionId: input?.session_id,
+    sessionId: sessionIdOf(input?.session_id),
     source: input?.source,
     prompt: input?.prompt,
     foreign,
@@ -51,5 +55,6 @@ export const readAgentHookInput = (host: HookHost) =>
           Effect.map(Option.getOrElse(() => '')),
           Effect.orElseSucceed(() => '')
         );
+
     return parseAgentHookInput(raw, host);
   });

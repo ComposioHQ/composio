@@ -36,6 +36,7 @@ export const runTriggersEnable = ({ id }: TriggersEnableParams) =>
 
     const idValue = id.value;
     const project = yield* resolveDeveloperResourceProject;
+
     yield* ui
       .withSpinner(`Enabling trigger "${idValue}"...`, repo.enableTrigger(project, idValue))
       .pipe(

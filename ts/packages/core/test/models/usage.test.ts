@@ -67,7 +67,6 @@ describe('Experimental.usage', () => {
         instant_charge: '0.025',
       });
       const signal = new AbortController().signal;
-
       const result = await experimental.usage.summary(
         {
           from: 1,

@@ -13,6 +13,7 @@ describe('resolveWindowsExecutable', () => {
       const path = yield* Path.Path;
       const empty = yield* fs.makeTempDirectoryScoped();
       const npmBin = yield* fs.makeTempDirectoryScoped();
+
       yield* fs.writeFileString(path.join(npmBin, 'claude.cmd'), '@echo off');
 
       const resolved = yield* resolveWindowsExecutable('claude').pipe(
@@ -30,6 +31,7 @@ describe('resolveWindowsExecutable', () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const bin = yield* fs.makeTempDirectoryScoped();
+
       yield* fs.writeFileString(path.join(bin, 'claude.cmd'), '@echo off');
       yield* fs.writeFileString(path.join(bin, 'claude.exe'), '');
 
@@ -45,7 +47,6 @@ describe('resolveWindowsExecutable', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const empty = yield* fs.makeTempDirectoryScoped();
-
       const resolved = yield* resolveWindowsExecutable('claude').pipe(withPath({ Path: empty }));
 
       expect(Option.isNone(resolved)).toBe(true);
