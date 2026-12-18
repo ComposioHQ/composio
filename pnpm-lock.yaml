@@ -151,6 +151,7 @@ overrides:
   hono@<4.13.18: '>=4.13.18 <5'
   undici@>=8.0.0 <8.12.4: '>=8.12.4 <9'
   typedoc>minimatch: 11.0.3
+  jsonpath-plus@<11.0.1: '>=11.0.1 <12'
 
 packageExtensionsChecksum: sha256-9rkE1Ul61Rp7LEds5mOQQATdpLMu/ahWKZhurlli620=
 
@@ -6668,9 +6669,9 @@ packages:
   jsonc-parser@3.3.1:
     resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
 
-  jsonpath-plus@10.4.0:
-    resolution: {integrity: sha512-T92WWatJXmhBbKsgH/0hl+jxjdXrifi5IKeMY02DWggRxX0UElcbVzPlmgLTbvsPeW1PasQ6xE2Q75stkhGbsA==}
-    engines: {node: '>=18.0.0'}
+  jsonpath-plus@11.3.0:
+    resolution: {integrity: sha512-l7zpg7itqXMNbyVXrPWvR0976Rx2cirJ1Stqt3Xf/2VYPlMMefgnAGJ7WQNMkvO5nxhTspZdlGE/p5SH3cW8mw==}
+    engines: {node: '>=22.0.0'}
     hasBin: true
 
   jwa@2.0.1:
@@ -9613,7 +9614,7 @@ snapshots:
       adm-zip: 0.6.1
       google-auth-library: 10.9.1
       js-yaml: 5.5.0
-      jsonpath-plus: 10.4.0
+      jsonpath-plus: 11.3.0
       lodash-es: 4.18.1
       winston: 3.19.0
       zod: 4.6.7
@@ -12578,7 +12579,7 @@ snapshots:
 
   jsonc-parser@3.3.1: {}
 
-  jsonpath-plus@10.4.0:
+  jsonpath-plus@11.3.0:
     dependencies:
       '@jsep-plugin/assignment': 1.4.0(jsep@1.6.0)
       '@jsep-plugin/regex': 1.1.0(jsep@1.6.0)

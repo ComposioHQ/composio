@@ -291,6 +291,11 @@ overrides:
   # temporary: GHSA-g3hv-75wg-m249 is fixed only on the 11.x line.
   # Scope the override to TypeDoc's dependency.
   'typedoc>minimatch': 11.0.3
+  # temporary: GHSA-8hfp-hf9h-g4f4 (CVE-2026-135499, sandbox escape in the
+  # default safe evaluator) is patched in 11.0.1. @google/adk@2.5.0 depends on
+  # ^10.4.0 and only calls `JSONPath.toPathArray`, which 11.x keeps. Drop when
+  # @google/adk resolves >=2.6.0, which no longer depends on jsonpath-plus.
+  'jsonpath-plus@<11.0.1': '>=11.0.1 <12'
 
 auditConfig:
   ignoreGhsas:
