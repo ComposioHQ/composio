@@ -1,7 +1,8 @@
-import { Duration, Effect, Option, Schema, Stream } from 'effect';
+import { Duration, Effect, FileSystem, Option, Schema, Stream } from 'effect';
 import * as Path from 'effect/Path';
 import { APP_VERSION } from 'src/constants';
-import { hostConfigDirectory } from './agent-host-env';
+import { HOOK_HOST_PROFILES } from './agent-host';
+import { hostConfigDirectory, rawHostEnvironment } from './agent-host-env';
 import { composioHookCommands, type AgentHookEvent } from './agent-hook-registration';
 import { hostCommand } from './setup';
 
@@ -36,6 +37,8 @@ const TRUST_PRECEDENCE: ReadonlyArray<CodexHookTrust> = [
 ];
 
 const CodexHook = Schema.Struct({
+  source: Schema.String,
+  sourcePath: Schema.String,
   eventName: Schema.String,
   command: Schema.optionalKey(Schema.String),
   trustStatus: Schema.String,
@@ -119,7 +122,15 @@ const composioHookTrust = (
  */
 export const detectCodexHookTrust = Effect.gen(function* () {
   const path = yield* Path.Path;
-  const configDir = yield* hostConfigDirectory('codex');
+  const fs = yield* FileSystem.FileSystem;
+  const { codexHome } = yield* rawHostEnvironment;
+  const home = yield* hostConfigDirectory('codex');
+  // Codex preserves the default ~/.codex path and resolves links only for an explicit CODEX_HOME.
+  const configDir =
+    codexHome === undefined
+      ? home
+      : yield* fs.realPath(home).pipe(Effect.orElseSucceed(() => home));
+  const hookFile = path.join(configDir, HOOK_HOST_PROFILES.codex.hookFile);
   const reply = yield* listCodexHooks(configDir).pipe(
     Effect.timeoutOption(TRUST_CHECK_TIMEOUT),
     Effect.map(Option.flatten),
@@ -131,7 +142,9 @@ export const detectCodexHookTrust = Effect.gen(function* () {
     onSome: ({ result }) =>
       composioHookTrust(
         path,
-        result.data.flatMap(entry => entry.hooks)
+        result.data
+          .flatMap(entry => entry.hooks)
+          .filter(hook => hook.source === 'user' && path.relative(hookFile, hook.sourcePath) === '')
       ),
   });
 });
