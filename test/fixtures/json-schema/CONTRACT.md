@@ -126,6 +126,7 @@ Native models are projections of the source document.
 - A source the strict projection cannot express (`strict.unsupported`) gets no placeholder omission: a `null` its source rejects stays rejected, whatever omitting it would yield. `executeAccepted` in the case files records that outcome for `input`, and `output` records only the omission a strict declaration would make.
 - Raw declaration adapters forward normalized arguments and rely on backend validation.
 - Strict structured-output projections keep optional fields as required nullable placeholders, omit placeholder nulls before execution, and validate the restored arguments against the source.
+- Under `anyOf`, a value a branch accepts as it is keeps every null. Otherwise the value follows the first branch, in schema order, that accepts it once the nulls that branch rejects are omitted. When two branches could accept the value, the earlier one decides which nulls are placeholders. When none does, every null a branch could accept is kept.
 - When a provider requires property aliases, restoration follows compositions, arrays, and tuple tails. Ambiguous open namespaces, conflicting alias locations, and literal or name assertions that cannot survive renaming fail at construction.
 - A provider that cannot represent a source fails at construction rather than emitting a lossy declaration. `unsupportedProviders` in the case files records these outcomes.
 - TypeSafe publishes questions, not lossless declarations.

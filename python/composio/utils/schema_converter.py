@@ -1854,6 +1854,45 @@ def _validate_json_schema(
     return validate
 
 
+def _json_schema_validators_at(
+    root_schema: t.Dict[str, t.Any], pointers: t.Iterable[str]
+) -> t.Callable[[str], t.Callable[[t.Any], bool]]:
+    """Accept what the subschemas at ``pointers`` accept in the prepared document.
+
+    Lowering ``nullable`` wraps a node and moves everything below it, so a
+    private reference to each pointer is prepared along with the document and
+    follows the move. The document is prepared once, so asking for many
+    pointers costs little more than asking for one. The returned function
+    gives the check for a pointer that was listed in ``pointers``.
+    """
+    definitions = root_schema.get("$defs") or {}
+    prefix = "__composio_scoped_validation"
+    while any(name.startswith(prefix) for name in definitions):
+        prefix += "_"
+    names = {
+        pointer: f"{prefix}{position}"
+        for position, pointer in enumerate(dict.fromkeys(pointers))
+    }
+    prepared = prepare_json_schema_object_policy(
+        {
+            **root_schema,
+            "$defs": {
+                **definitions,
+                **{name: {"$ref": pointer} for pointer, name in names.items()},
+            },
+        }
+    )
+    document = _exact_validator_class(_validator_class_for(prepared))(
+        prepared, registry=SchemaReferenceResolver(prepared).registry
+    )
+
+    def at(pointer: str) -> t.Callable[[t.Any], bool]:
+        validator = document.evolve(schema=prepared["$defs"][names[pointer]])
+        return lambda value: next(validator.iter_errors(value), None) is None
+
+    return at
+
+
 def _contains_reference_data(value: t.Any) -> bool:
     if isinstance(value, dict):
         return "$ref" in value or any(

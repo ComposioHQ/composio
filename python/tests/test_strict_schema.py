@@ -2,6 +2,7 @@
 
 import copy
 import json
+import typing as t
 
 import pytest
 
@@ -458,6 +459,18 @@ _OMIT_SCHEMA = {
     "$defs": {"Str": {"type": "string"}, "NullableStr": {"type": ["string", "null"]}},
 }
 
+_CLOSED_ID = {
+    "type": "object",
+    "properties": {"id": {"type": "string"}},
+    "required": ["id"],
+    "additionalProperties": False,
+}
+_CLOSED_ID_NOTE = {
+    "type": "object",
+    "properties": {"id": {"type": "string"}, "note": {"type": "string"}},
+    "additionalProperties": False,
+}
+
 
 class TestOmitNullToolArguments:
     def test_drops_nulls_the_schema_rejects_and_keeps_the_ones_it_accepts(self):
@@ -482,6 +495,135 @@ class TestOmitNullToolArguments:
             "refdNullable": None,
         }
         assert arguments == snapshot
+
+    def test_returns_arguments_that_hold_nothing_unchanged(self):
+        assert omit_null_tool_arguments(t.cast(t.Any, None), _OMIT_SCHEMA) is None
+
+    def test_omits_placeholders_from_arguments_that_are_a_list(self):
+        schema = {"type": "array", "items": _CLOSED_ID_NOTE}
+
+        assert omit_null_tool_arguments(
+            t.cast(t.Any, [{"id": "x", "note": None}]), schema
+        ) == [{"id": "x"}]
+
+    def test_follows_the_closed_branch_an_overlapping_union_was_written_for(self):
+        schema = {
+            "type": "object",
+            "required": ["target"],
+            "properties": {"target": {"anyOf": [_CLOSED_ID, _CLOSED_ID_NOTE]}},
+        }
+
+        assert omit_null_tool_arguments(
+            {"target": {"id": "x", "note": None}}, schema
+        ) == {"target": {"id": "x"}}
+
+    def test_keeps_a_required_null_beside_a_placeholder(self):
+        schema = {
+            "type": "object",
+            "required": ["items"],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "state": {"enum": ["open", None]},
+                                    "tag": {"type": "string"},
+                                },
+                                "required": ["state"],
+                                "additionalProperties": False,
+                            },
+                            {"type": "integer"},
+                        ]
+                    },
+                }
+            },
+        }
+
+        assert omit_null_tool_arguments(
+            {"items": [{"state": None, "tag": None}]}, schema
+        ) == {"items": [{"state": None}]}
+
+    def test_follows_a_branch_of_a_union_openapi_nullable_wraps(self):
+        schema = {
+            "type": "object",
+            "required": ["target"],
+            "properties": {
+                "target": {"nullable": True, "anyOf": [_CLOSED_ID, _CLOSED_ID_NOTE]}
+            },
+        }
+
+        assert omit_null_tool_arguments(
+            {"target": {"id": "x", "note": None}}, schema
+        ) == {"target": {"id": "x"}}
+
+    def test_a_definition_named_like_the_validation_scope_keeps_its_meaning(self):
+        name = "__composio_scoped_validation"
+        schema = {
+            "type": "object",
+            "required": ["target"],
+            "properties": {
+                "target": {"anyOf": [{"$ref": f"#/$defs/{name}"}, _CLOSED_ID]}
+            },
+            "$defs": {name: _CLOSED_ID_NOTE},
+        }
+
+        assert omit_null_tool_arguments(
+            {"target": {"id": "x", "note": None}}, schema
+        ) == {"target": {"id": "x"}}
+
+    def test_keeps_arguments_two_overlapping_branches_accept_as_they_are(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "filter": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "range": {
+                                    "type": "object",
+                                    "properties": {
+                                        "from": {"type": ["string", "null"]}
+                                    },
+                                }
+                            },
+                            "allOf": [
+                                {"properties": {"range": {"required": ["from"]}}}
+                            ],
+                        },
+                        {"type": "object", "properties": {"range": {"type": "object"}}},
+                    ]
+                }
+            },
+        }
+        arguments = {"filter": {"range": {"from": None}}}
+
+        assert omit_null_tool_arguments(arguments, schema) == arguments
+
+    def test_a_union_that_reaches_itself_for_the_same_value_keeps_the_null(self):
+        schema = {
+            "type": "object",
+            "properties": {"node": {"$ref": "#/$defs/Node"}},
+            "$defs": {
+                "Node": {
+                    "anyOf": [
+                        {"$ref": "#/$defs/Node"},
+                        {
+                            "type": "object",
+                            "properties": {"note": {"type": "string"}},
+                            "required": ["id"],
+                        },
+                    ]
+                }
+            },
+        }
+
+        assert omit_null_tool_arguments({"node": {"note": None}}, schema) == {
+            "node": {"note": None}
+        }
 
 
 class TestOpenAIResponsesProviderStrict:
