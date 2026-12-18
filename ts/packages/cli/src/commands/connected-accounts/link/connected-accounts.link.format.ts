@@ -6,6 +6,7 @@ import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import type { ConnectedAccountItem } from 'src/models/connected-accounts';
 import type { CliProjectType } from 'src/services/command-project';
 import type { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { formatConnectedAccountsTable } from '../format';
 
 /** A connected account as the link flows label it: id first, alias and word id when set. */
@@ -55,6 +56,47 @@ export { BROWSE_TOOLKITS_HINT };
 
 export const BROWSE_AUTH_CONFIGS_HINT =
   'Browse available auth configs:\n> composio dev auth-configs list';
+
+/** A toolkit the catalog search found for a slug the link endpoint did not recognize. */
+export interface LinkToolkitSuggestion {
+  readonly slug: string;
+  /** The display name (`Google Sheets`): one short line, where a catalog description runs to several. */
+  readonly name: string;
+}
+
+/** The slug without case or separators: `Google-Sheets` and `google_sheets` give `googlesheets`. */
+const slugKey = (slug: string) => slug.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The search results ordered for a "Did you mean?": a toolkit whose slug differs from what was
+ * typed only in case or separators first, then the search's own relevance order.
+ */
+export const rankLinkToolkitSuggestions = (
+  typed: string,
+  suggestions: ReadonlyArray<LinkToolkitSuggestion>
+): ReadonlyArray<LinkToolkitSuggestion> => {
+  const isTypedSlug = (s: LinkToolkitSuggestion) => slugKey(s.slug) === slugKey(typed);
+
+  return [...suggestions.filter(isTypedSlug), ...suggestions.filter(s => !isTypedSlug(s))];
+};
+
+/**
+ * The hint for a toolkit slug the link endpoint did not recognize: the closest toolkits, then
+ * the command that links the first one on the tree the user ran. Slugs and names come from
+ * the catalog, so their control characters are escaped: a line break in a name
+ * cannot add a suggestion line, nor an escape sequence change the command the user copies.
+ */
+export const linkToolkitSuggestionsHint = (
+  tree: CommandTree,
+  suggestions: Arr.NonEmptyReadonlyArray<LinkToolkitSuggestion>
+) => {
+  const linkCommand = tree === 'root' ? 'composio link' : 'composio dev connected-accounts link';
+  const lines = suggestions
+    .map(s => `  ${escapeTerminalText(s.slug)} — ${escapeTerminalText(s.name)}`)
+    .join('\n');
+
+  return `Did you mean?\n${lines}\n\n> ${linkCommand} ${escapeTerminalText(suggestions[0].slug)}`;
+};
 
 // --- human renderers (stderr) ---------------------------------------------------------------
 
