@@ -1,0 +1,312 @@
+import * as BunServices from '@effect/platform-bun/BunServices';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { Clock, ConfigProvider, Effect, FileSystem, Path, Schema } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process';
+import * as TestClock from 'effect/testing/TestClock';
+import {
+  autoUpdateDecision,
+  AutoUpdateFacts,
+  type CliInstallation,
+  decideAutoUpdate,
+  queueAutoUpdate,
+  recordUpdatePolicy,
+} from 'src/services/auto-update';
+import { runAutoUpdate } from 'src/services/auto-update-worker';
+import { defaultNodeOs, NodeOs } from 'src/services/node-os';
+import { TerminalUILive } from 'src/services/terminal-ui';
+import { UpgradeBinary } from 'src/services/upgrade-binary';
+
+type Decision = Effect.Success<ReturnType<typeof autoUpdateDecision>>;
+
+const tagOf = (patch: number) => `@composio/cli@0.9.${patch}`;
+
+/** Release 0.9.0 under a private home: in its `~/.composio`, or in another directory. */
+const setUpInstall = (location: 'default' | 'custom' = 'default') =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-auto-update-' });
+    const installDir = path.join(home, location === 'default' ? '.composio' : 'elsewhere');
+    const tagPath = path.join(installDir, 'release-tag.txt');
+
+    yield* fs.makeDirectory(installDir);
+    yield* fs.writeFileString(tagPath, tagOf(0));
+
+    const installation: CliInstallation = {
+      execPath: path.join(installDir, 'composio'),
+      workingDirectory: home,
+      releaseBuild: true,
+    };
+
+    const withEnv =
+      (env: Record<string, string> = {}) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
+          Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env }))
+        );
+
+    return { fs, path, home, installDir, installation, tagPath, withEnv };
+  });
+
+/** The real worker over an upgrade whose "download" is a shell script standing in for the CLI. */
+const makeWorker = Effect.fnUntraced(function* (
+  { fs, path, home, installation, tagPath }: Effect.Success<ReturnType<typeof setUpInstall>>,
+  release: () => { readonly tag: string; readonly script: string },
+  duringDownload: Effect.Effect<void, unknown> = Effect.void
+) {
+  const services = yield* Effect.context<
+    ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  >();
+  const upgradeBinary = UpgradeBinary.of({
+    upgrade: options =>
+      Effect.gen(function* () {
+        const { tag, script } = release();
+        const binaryPath = path.join(home, 'candidate');
+
+        yield* Effect.orDie(fs.writeFileString(binaryPath, script));
+        yield* Effect.orDie(fs.chmod(binaryPath, 0o755));
+        yield* Effect.orDie(duringDownload);
+        yield* options?.confirmUnattended?.({ binaryPath, releaseTag: tag }) ?? Effect.void;
+        yield* Effect.orDie(fs.writeFileString(tagPath, tag));
+
+        return tag;
+      }),
+  });
+
+  return runAutoUpdate(installation).pipe(
+    Effect.provideService(UpgradeBinary, upgradeBinary),
+    Effect.provide(TerminalUILive),
+    Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
+    Effect.provideContext(services)
+  );
+});
+
+describe('decideAutoUpdate', () => {
+  const VETOES: ReadonlyArray<Partial<AutoUpdateFacts>> = [
+    { releaseBuild: false },
+    { disabled: true },
+    { insideRunScript: true },
+    { officialSource: false },
+    { projectEnvFile: true },
+    { releaseRequestedByEnv: true },
+    { policy: 'pinned' },
+    { policy: 'absent', defaultDirectory: false },
+    { writable: false },
+  ];
+
+  it.prop('one veto is enough, whatever else is true', { facts: AutoUpdateFacts }, ({ facts }) => {
+    expect(VETOES.filter(veto => decideAutoUpdate({ ...facts, ...veto }) === 'update')).toEqual([]);
+  });
+
+  it.prop('updates when nothing vetoes it', { facts: AutoUpdateFacts }, ({ facts }) => {
+    const vetoed = VETOES.some(veto => Bun.deepEquals({ ...facts, ...veto }, facts));
+
+    expect(decideAutoUpdate(facts) === 'update').toBe(!vetoed);
+  });
+});
+
+describe('autoUpdateDecision', () => {
+  const ENVIRONMENTS: ReadonlyArray<{ env: Record<string, string>; decision: Decision }> = [
+    { env: {}, decision: 'update' },
+    { env: { COMPOSIO_NO_AUTO_UPDATE: '1' }, decision: 'disabled' },
+    { env: { CI: 'true' }, decision: 'disabled' },
+    { env: { CI: 'true', COMPOSIO_NO_AUTO_UPDATE: '0' }, decision: 'update' },
+    { env: { COMPOSIO_NO_AUTO_UPDATE: 'maybe' }, decision: 'disabled' },
+    { env: { COMPOSIO_CLI_INVOCATION_ORIGIN: 'run' }, decision: 'inside-run-script' },
+    { env: { COMPOSIO_GITHUB_API_BASE_URL: 'http://x' }, decision: 'custom-release-source' },
+    { env: { DEBUG_OVERRIDE_UPGRADE_TARGET: '/tmp/cli' }, decision: 'custom-release-source' },
+    { env: { COMPOSIO_GITHUB_TAG: tagOf(0) }, decision: 'pinned' },
+  ];
+
+  it.effect.each(ENVIRONMENTS)('is $decision with $env', ({ env, decision }) =>
+    Effect.gen(function* () {
+      const { installation, withEnv } = yield* setUpInstall();
+
+      expect(yield* autoUpdateDecision(installation).pipe(withEnv(env))).toBe(decision);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect.each([
+    { location: 'default', file: '.composio/update-policy.txt', text: 'auto', decision: 'update' },
+    { location: 'default', file: '.composio/update-policy.txt', text: '??', decision: 'pinned' },
+    { location: 'custom', file: 'elsewhere/update-policy.txt', text: 'auto', decision: 'update' },
+    { location: 'custom', file: 'unrelated', text: '', decision: 'not-from-installer' },
+    { location: 'default', file: '.env', text: 'A=1', decision: 'project-env-file' },
+    { location: 'default', file: '.env.production.local', text: '', decision: 'project-env-file' },
+    { location: 'default', file: '.env.example', text: 'A=1', decision: 'update' },
+  ] as const)(
+    'is $decision for a $location install with $file "$text"',
+    ({ location, file, text, decision }) =>
+      Effect.gen(function* () {
+        const { fs, path, home, installation, withEnv } = yield* setUpInstall(location);
+
+        yield* fs.writeFileString(path.join(home, file), `${text}\n`);
+        expect(yield* autoUpdateDecision(installation).pipe(withEnv())).toBe(decision);
+      }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect('is read-only for an install the user cannot write to', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, installation, withEnv } = yield* setUpInstall();
+
+      yield* fs.chmod(installDir, 0o555);
+      const decision = yield* autoUpdateDecision(installation).pipe(withEnv());
+
+      yield* fs.chmod(installDir, 0o755);
+      expect(decision).toBe('read-only');
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+});
+
+describe('runAutoUpdate', () => {
+  const working = { tag: tagOf(1), script: '#!/bin/sh\necho 0.9.1\n' };
+
+  it.live.each([
+    { candidate: 'another version', script: '#!/bin/sh\necho 0.9.0\n' },
+    { candidate: 'the right version but fails', script: '#!/bin/sh\necho 0.9.1\nexit 1\n' },
+    { candidate: 'nothing because it cannot start', script: '#!/nonexistent/loader\n' },
+  ])('refuses an executable that reports $candidate', ({ script }) =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      const worker = yield* makeWorker(install, () => ({ tag: tagOf(1), script }));
+
+      yield* worker.pipe(install.withEnv());
+      expect(yield* install.fs.readFileString(install.tagPath)).toBe(tagOf(0));
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('keeps what the user pinned or installed during the download', () =>
+    Effect.gen(function* () {
+      const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const pinned = yield* setUpInstall();
+      const reinstalled = yield* setUpInstall();
+      const pin = recordUpdatePolicy(pinned.installDir, 'pinned').pipe(
+        Effect.provideContext(services)
+      );
+      const reinstall = reinstalled.fs.writeFileString(reinstalled.tagPath, tagOf(5));
+
+      yield* (yield* makeWorker(pinned, () => working, pin)).pipe(pinned.withEnv());
+      yield* (yield* makeWorker(reinstalled, () => working, reinstall)).pipe(reinstalled.withEnv());
+
+      expect(yield* pinned.fs.readFileString(pinned.tagPath)).toBe(tagOf(0));
+      expect(yield* reinstalled.fs.readFileString(reinstalled.tagPath)).toBe(tagOf(5));
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+});
+
+describe('automatic updates over time', () => {
+  const Step = Schema.Literals([
+    'run a command',
+    'publish a working release',
+    'publish a broken release',
+    'pin',
+    'resume',
+    'turn off',
+    'turn on',
+    'wait 3 hours',
+  ]);
+
+  it.effect.prop(
+    'installs exactly the releases the user is owed, once per interval',
+    { steps: Schema.Array(Step) },
+    ({ steps }) =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstall();
+        // What should happen, tracked without looking at the files the updater uses.
+        const model = { installed: 0, latest: 0, broken: false, pinned: false, off: false };
+
+        let attemptedInterval = -1;
+        let attempts = 0;
+        let expectedAttempts = 0;
+
+        const worker = yield* makeWorker(install, () => {
+          attempts += 1;
+
+          return {
+            tag: tagOf(model.latest),
+            script: model.broken ? '#!/bin/sh\nexit 1\n' : `#!/bin/sh\necho 0.9.${model.latest}\n`,
+          };
+        });
+        const runCommand = Effect.gen(function* () {
+          // `BackgroundUpdateCheck` queues an update only when a newer release is cached.
+          if (model.latest === model.installed) return;
+
+          yield* queueAutoUpdate(install.installation, worker).pipe(
+            install.withEnv(model.off ? { COMPOSIO_NO_AUTO_UPDATE: '1' } : {})
+          );
+
+          const interval = Math.floor((yield* Clock.currentTimeMillis) / (6 * 3_600_000));
+
+          if (model.off || model.pinned || interval === attemptedInterval) return;
+
+          attemptedInterval = interval;
+          expectedAttempts += 1;
+
+          if (!model.broken) model.installed = model.latest;
+        });
+
+        const publish = (broken: boolean) =>
+          Effect.sync(() => {
+            model.latest += 1;
+            model.broken = broken;
+          });
+
+        const setPinned = (pinned: boolean) =>
+          Effect.andThen(
+            recordUpdatePolicy(install.installDir, pinned ? 'pinned' : 'auto'),
+            Effect.sync(() => {
+              model.pinned = pinned;
+            })
+          );
+
+        const setOff = (off: boolean) =>
+          Effect.sync(() => {
+            model.off = off;
+          });
+
+        const actions = {
+          'run a command': runCommand,
+          'publish a working release': publish(false),
+          'publish a broken release': publish(true),
+          pin: setPinned(true),
+          resume: setPinned(false),
+          'turn off': setOff(true),
+          'turn on': setOff(false),
+          'wait 3 hours': TestClock.adjust('3 hours'),
+        };
+
+        yield* Effect.forEach(
+          steps,
+          step =>
+            Effect.gen(function* () {
+              yield* actions[step];
+              expect(yield* install.fs.readFileString(install.tagPath)).toBe(
+                tagOf(model.installed)
+              );
+              expect(attempts).toBe(expectedAttempts);
+            }),
+          { discard: true }
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    { timeout: 60_000 }
+  );
+
+  it.live('starts one updater for concurrent commands', () =>
+    Effect.gen(function* () {
+      const { installation, withEnv } = yield* setUpInstall();
+
+      let launches = 0;
+
+      const queue = queueAutoUpdate(
+        installation,
+        Effect.sync(() => {
+          launches += 1;
+        })
+      );
+
+      yield* Effect.all([queue, queue, queue], { concurrency: 'unbounded' }).pipe(withEnv());
+      expect(launches).toBe(1);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+});

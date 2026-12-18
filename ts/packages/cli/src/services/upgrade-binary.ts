@@ -23,6 +23,7 @@ import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-rep
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
+import { recordUpdatePolicy } from './auto-update';
 import { TerminalUI } from './terminal-ui';
 import { NodeOs } from './node-os';
 import { recordLatestStableRelease } from './update-check';
@@ -52,6 +53,24 @@ export class UpgradeBelowMinimumError extends Data.TaggedError(
   get [ExpectedFailure]() {
     return true;
   }
+}
+
+/** A downloaded release, verified and unpacked, that has not replaced the installed one yet. */
+export interface UpgradeCandidate {
+  readonly binaryPath: string;
+  readonly releaseTag: string;
+}
+
+interface UpgradeOptions {
+  readonly prerelease?: boolean;
+  readonly tag?: string;
+  /**
+   * Set by the background updater, which no one watches: the last check before the installed
+   * files change. Failing it leaves them untouched.
+   */
+  readonly confirmUnattended?: (
+    candidate: UpgradeCandidate
+  ) => Effect.Effect<void, UpgradeBinaryError>;
 }
 
 const reinstallCommand = (platform: NodeJS.Platform) =>
@@ -605,6 +624,7 @@ const replaceBinary = (
   options: {
     releaseTag?: string;
     currentVersion: Option.Option<string>;
+    confirm?: Effect.Effect<void, UpgradeBinaryError>;
   }
 ): Effect.Effect<void, UpgradeBinaryError | UpgradeBelowMinimumError, Scope.Scope> =>
   Effect.gen(function* () {
@@ -662,6 +682,8 @@ const replaceBinary = (
         targetPath: path.join(targetDirectory, relativePath),
       });
     }
+
+    yield* options.confirm ?? Effect.void;
 
     if (ctx.platform === 'win32') {
       // Windows keeps the previous executable locked until its process has fully exited,
@@ -754,16 +776,27 @@ const replaceBinary = (
       );
   });
 
+/** Tells the user whether the background updater will leave the release they named in place. */
+const reportPinned = (ctx: UpgradeBinaryContext, installDir: string, tag: string) =>
+  Effect.gen(function* () {
+    const ui = yield* TerminalUI;
+
+    yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'pinned')).pipe(
+      Effect.matchEffect({
+        onSuccess: () =>
+          ui.log.info(
+            `Pinned to ${tag}. Run \`composio upgrade\` without a version to resume automatic updates.`
+          ),
+        onFailure: () =>
+          ui.log.warn(`Could not pin ${tag}. Set COMPOSIO_NO_AUTO_UPDATE=1 to keep this release.`),
+      })
+    );
+  });
+
 /**
  * Main upgrade function
  */
-const upgrade = (
-  ctx: UpgradeBinaryContext,
-  options: {
-    prerelease?: boolean;
-    tag?: string;
-  } = {}
-) =>
+const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const upgradeTarget = yield* DEBUG_CONFIG.UPGRADE_TARGET;
@@ -868,12 +901,26 @@ const upgrade = (
         yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
           releaseTag: release.tag_name,
           currentVersion,
+          confirm: options.confirmUnattended?.({
+            binaryPath: extractedBinary.binaryPath,
+            releaseTag: release.tag_name,
+          }),
         });
 
         yield* spinner.stop('Upgrade completed!');
         return release.tag_name;
       })
     );
+    const installDir = ctx.path.dirname(currentPath);
+    const pinnedTag = explicitTag ?? ctx.githubConfig.tag;
+
+    if (pinnedTag !== undefined) {
+      yield* reportPinned(ctx, installDir, pinnedTag);
+    } else if (!options.confirmUnattended && !prerelease) {
+      yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'auto')).pipe(
+        Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
+      );
+    }
 
     yield* ui.outro(
       didUpgrade ? 'Restart your terminal to use the new version.' : 'No upgrade needed.'
@@ -893,7 +940,7 @@ const makeUpgradeBinary = Effect.gen(function* () {
   };
 
   return {
-    upgrade: (options: { prerelease?: boolean; tag?: string } = {}) => upgrade(ctx, options),
+    upgrade: (options: UpgradeOptions = {}) => upgrade(ctx, options),
   } as const;
 });
 

@@ -17,6 +17,7 @@ import {
 } from 'src/effects/resolve-cli-release';
 import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
+import { queueAutoUpdate } from './auto-update';
 import { commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
@@ -31,7 +32,7 @@ import { TerminalUI } from './terminal-ui';
  * block or fail. A command opts out of either in its `CommandMeta` (`src/commands/index.ts`):
  *
  *   UpdateNotice             — reads a tiny cached JSON file (~1 ms)
- *   BackgroundUpdateCheck    — fire-and-forget fetch, no await
+ *   BackgroundUpdateCheck    — fire-and-forget fetch, then the detached updater when behind
  *
  * Strategy:
  *   Only considers stable @composio/cli releases that include the binary asset for the
@@ -489,12 +490,19 @@ const refreshReleaseCache = Effect.gen(function* () {
   yield* createUpdateChecker(config).checkForUpdate;
 }).pipe(Effect.provide(DefaultConfigLayers));
 
+/** Starts the detached updater when the release cache names a newer stable release. */
+const updateFromReleaseCache = Effect.gen(function* () {
+  const current = yield* resolveRunningCliVersion(process.execPath, APP_VERSION);
+
+  if (Option.isSome(yield* readCachedStableUpgrade(current))) yield* queueAutoUpdate();
+}).pipe(Effect.provide(DefaultConfigLayers));
+
 export type BackgroundUpdateCheckShape = InvocationHookShape;
 
 /**
- * Starts refreshing the release cache in the background (at most once per check interval) and
- * returns at once. `composio upgrade` and `composio version --check` turn it off: they resolve
- * releases themselves.
+ * Starts refreshing the release cache in the background (at most once per check interval), then
+ * the automatic update (`./auto-update.ts`) if this install is behind, and returns at once.
+ * `composio upgrade` and `composio version --check` turn it off: they resolve releases themselves.
  */
 export class BackgroundUpdateCheck extends Context.Service<
   BackgroundUpdateCheck,
@@ -507,7 +515,12 @@ export class BackgroundUpdateCheck extends Context.Service<
         Effect.forkDetach(
           Effect.all(
             [
-              refreshReleaseCache,
+              // A script keeps the version it started with: its commands skip the update too.
+              refreshReleaseCache.pipe(
+                Effect.andThen(
+                  commandPathOf(identity) === 'run' ? Effect.void : updateFromReleaseCache
+                )
+              ),
               isSkillRefreshInvocation(identity.path)
                 ? queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers))
                 : Effect.void,

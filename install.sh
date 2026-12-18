@@ -318,11 +318,19 @@ install_bundle() {
         error "Failed to create staging directory in \"$resolved_install_dir\""
     debug "install staging directory: $stage"
 
-    # Staging briefly holds a second copy of the bundle until the binary is published last.
+    # Staging briefly holds a second copy of the bundle until the binary is published.
     cp -Rp "$install_bundle_dir"/. "$stage/" ||
         error "Failed to stage the CLI bundle in \"$resolved_install_dir\""
     chmod +x "$stage/composio" || error 'Failed to set permissions on staged executable'
     printf '%s\n' "$version" >"$stage/release-tag.txt" ||
+        error "Failed to stage install metadata in \"$resolved_install_dir\""
+    # Read by the CLI's background updater: a requested version stays installed.
+    if [ -n "$requested_version" ]; then
+        update_policy=pinned
+    else
+        update_policy=auto
+    fi
+    printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
 
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
@@ -330,13 +338,15 @@ install_bundle() {
             continue
         fi
         case ${staged_entry##*/} in
-            composio | release-tag.txt) continue ;;
+            composio | release-tag.txt | update-policy.txt) continue ;;
         esac
         publish_staged_entry "$staged_entry"
     done
 
     publish_staged_entry "$stage/release-tag.txt"
     publish_staged_entry "$stage/composio"
+    # Last, so a failed install leaves the previous executable with its own policy.
+    publish_staged_entry "$stage/update-policy.txt"
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
     stage=
 

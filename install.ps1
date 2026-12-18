@@ -153,6 +153,9 @@
             if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
             throw
         }
+        # Read by the CLI's background updater: a requested version stays installed.
+        $updatePolicy = if ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
+        Set-Content -LiteralPath (Join-Path $installDir 'update-policy.txt') -Value $updatePolicy -Encoding Ascii
         # Fails only while the previous executable is still running; the next install removes it.
         Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
     } finally {
