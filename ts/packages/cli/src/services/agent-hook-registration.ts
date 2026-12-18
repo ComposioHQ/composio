@@ -22,6 +22,8 @@ const decodeCommand = Schema.decodeUnknownOption(
 
 class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigError')<{
   readonly file: string;
+  /** What is wrong with the file, without advice. */
+  readonly reason: string;
   readonly message: string;
   readonly cause?: unknown;
 }> {
@@ -30,10 +32,11 @@ class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigErr
   }
 }
 
-const configError = (file: string, message: string, cause?: unknown) =>
+const configError = (file: string, reason: string, cause?: unknown) =>
   new AgentHookConfigError({
     file,
-    message: `Composio did not change ${file}: ${message}. Fix the file, then rerun the command.`,
+    reason,
+    message: `Composio did not change ${file}: ${reason}. Fix the file, then rerun the command.`,
     cause,
   });
 
@@ -120,6 +123,10 @@ export const composioHookCommands = (path: Path.Path, host: HookHost) =>
     return { event: key, owns: (value: string) => owns({ type: 'command', command: value }) };
   });
 
+/** The executable `composio setup hooks` registers when the CLI runs from `execPath`. */
+export const hookExecutable = (path: Path.Path, execPath: string) =>
+  isExecutable(path, execPath) ? execPath : 'composio';
+
 const shellExecutable = (executable: string) =>
   executable === 'composio' ? executable : `"${executable}"`;
 
@@ -161,7 +168,7 @@ export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =
   Effect.gen(function* () {
     const { path, file, source, settings, hooks: before, events } = yield* loadHostHooks(host);
     const { execPath } = yield* NodeProcess;
-    const executable = isExecutable(path, execPath) ? execPath : 'composio';
+    const executable = hookExecutable(path, execPath);
     const registered = mode === 'install';
     const hooks = { ...before };
 
@@ -209,16 +216,35 @@ export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =
     return { host, file, changed, registered };
   });
 
-export const hasRegisteredAgentHooks = (host: HookHost) =>
+/**
+ * The executables of the Composio hooks registered on `host`, by event, without changing
+ * anything. Fails with the file and what is wrong with it when the configuration cannot be read.
+ */
+export const inspectHookRegistration = (host: HookHost) =>
   loadHostHooks(host).pipe(
-    Effect.map(({ path, events }) =>
-      events.every(({ groups, args }) => {
+    Effect.map(({ path, file, events }) => ({
+      file,
+      events: events.map(({ key, groups, args }) => {
         const owns = ownsHook(path, args);
+        const commands = groups
+          .flatMap(group =>
+            Option.match(decodeGroup(group), { onNone: () => [], onSome: ({ hooks }) => hooks })
+          )
+          .filter(owns)
+          .flatMap(hook => Option.toArray(decodeCommand(hook)));
 
-        return groups.some(group =>
-          Option.exists(decodeGroup(group), ({ hooks }) => hooks.some(owns))
-        );
-      })
-    ),
+        return {
+          event: key,
+          executables: commands.map(({ command }) =>
+            command.slice(0, -args.length).replace(/^"(.*)"$/u, '$1')
+          ),
+        };
+      }),
+    }))
+  );
+
+export const hasRegisteredAgentHooks = (host: HookHost) =>
+  inspectHookRegistration(host).pipe(
+    Effect.map(({ events }) => events.every(({ executables }) => executables.length > 0)),
     Effect.orElseSucceed(() => false)
   );

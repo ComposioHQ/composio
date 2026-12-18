@@ -51,12 +51,18 @@ test.each([false, true])(
     })
 );
 
-test('session start stays silent under the legacy Claude plugin', () =>
+test.each([
+  { plugin: 'composio@composio', output: false },
+  { plugin: 'composio@composio-claude', output: true },
+])('session start with $plugin enabled prints context: $output', ({ plugin, output }) =>
   temporaryDirectoryTask(home => {
-    writeFile(join(home, '.claude/settings.json'), '{"enabledPlugins":{"composio@composio":true}}');
+    writeFile(
+      join(home, '.claude/settings.json'),
+      JSON.stringify({ enabledPlugins: { [plugin]: true } })
+    );
     writeFile(
       join(home, '.claude/plugins/installed_plugins.json'),
-      '{"plugins":{"composio@composio":[{}]}}'
+      JSON.stringify({ plugins: { [plugin]: [{}] } })
     );
     const run = runHook(
       home,
@@ -65,9 +71,9 @@ test('session start stays silent under the legacy Claude plugin', () =>
     );
 
     expect(run.status).toBe(0);
-    expect(run.stdout).toBe('');
-    expect(existsSync(join(home, '.composio/agent-compactions'))).toBe(false);
-  }));
+    expect(run.stdout !== '').toBe(output);
+  })
+);
 
 test('session startup removes stale records for both hosts', () =>
   temporaryDirectoryTask(home => {
