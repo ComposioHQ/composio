@@ -6,6 +6,7 @@ import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import type { ConnectedAccountItem } from 'src/models/connected-accounts';
 import type { CliProjectType } from 'src/services/command-project';
 import type { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { formatConnectedAccountsTable } from '../format';
 
 /** A connected account as the link flows label it: id first, alias and word id when set. */
@@ -80,16 +81,20 @@ export const rankLinkToolkitSuggestions = (
 
 /**
  * The hint for a toolkit slug the link endpoint did not recognize: the closest toolkits, then
- * the command that links the first one on the tree the user ran.
+ * the command that links the first one on the tree the user ran. Slugs and descriptions come
+ * from the catalog, so their control characters are escaped: a line break in a description
+ * cannot add a suggestion line, nor an escape sequence change the command the user copies.
  */
 export const linkToolkitSuggestionsHint = (
   tree: CommandTree,
   suggestions: Arr.NonEmptyReadonlyArray<LinkToolkitSuggestion>
 ) => {
   const linkCommand = tree === 'root' ? 'composio link' : 'composio dev connected-accounts link';
-  const lines = suggestions.map(s => `  ${s.slug} — ${s.description}`).join('\n');
+  const lines = suggestions
+    .map(s => `  ${escapeTerminalText(s.slug)} — ${escapeTerminalText(s.description)}`)
+    .join('\n');
 
-  return `Did you mean?\n${lines}\n\n> ${linkCommand} ${suggestions[0].slug}`;
+  return `Did you mean?\n${lines}\n\n> ${linkCommand} ${escapeTerminalText(suggestions[0].slug)}`;
 };
 
 // --- human renderers (stderr) ---------------------------------------------------------------
