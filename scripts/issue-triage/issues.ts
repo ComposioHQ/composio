@@ -29,6 +29,7 @@ export const GitHubIssue = Schema.Struct({
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
   state: Schema.Literals(['open', 'closed']),
   labels: Schema.Array(LabelName),
+  user: Schema.NullOr(Login),
   closed_by: Schema.optionalKey(Schema.NullOr(Login)),
   pull_request: Schema.optionalKey(Schema.Unknown),
 });
@@ -40,6 +41,7 @@ export interface Issue {
   readonly body: string;
   readonly state: 'open' | 'closed';
   readonly labels: readonly string[];
+  readonly author: string | null;
   readonly closedByWorkflow: boolean;
   readonly isPullRequest: boolean;
 }
@@ -50,6 +52,7 @@ export const toIssue = (raw: typeof GitHubIssue.Type): Issue => ({
   body: raw.body ?? '',
   state: raw.state,
   labels: raw.labels.map(label => label.name),
+  author: raw.user?.login ?? null,
   closedByWorkflow: raw.closed_by?.login === WORKFLOW_BOT,
   isPullRequest: raw.pull_request !== undefined,
 });
@@ -73,6 +76,7 @@ export class Issues extends Context.Service<
     readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Op;
     readonly removeLabel: (number: number, label: string) => Op;
     readonly hasWorkflowComment: (number: number, marker: string) => Op<boolean>;
+    readonly repliedAfter: (number: number, marker: string, author: string) => Op<boolean>;
     readonly comment: (number: number, body: string) => Op;
     readonly setState: (
       number: number,
@@ -88,14 +92,18 @@ export class Issues extends Context.Service<
       Effect.gen(function* () {
         const github = yield* GitHub;
         const repo = `/repos/${yield* Schema.decodeUnknownEffect(Repository)(repository)}`;
+
         const issue = (number: number) => `${repo}/issues/${number}`;
+
         const send = (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
           request(method, path, Schema.Unknown, body).pipe(
             Effect.asVoid,
             Effect.provideService(GitHub, github)
           );
+
         const read = <S extends Schema.Top>(path: string, schema: S) =>
           requestOptional(path, schema).pipe(Effect.provideService(GitHub, github));
+
         const list = <S extends Schema.Top>(path: string, item: S) =>
           Stream.runCollect(paginateArray(path, item)).pipe(Effect.provideService(GitHub, github));
 
@@ -126,6 +134,7 @@ export class Issues extends Context.Service<
                   : Effect.fail(error)
               )
             );
+
             return Effect.flatMap(exists, found => (found ? Effect.void : create));
           },
           addLabels: (number, labels) => send('POST', `${issue(number)}/labels`, { labels }),
@@ -149,6 +158,27 @@ export class Issues extends Context.Service<
                     comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker)
                 )
               )
+            ),
+          // True when `author` commented after the workflow's latest comment carrying `marker`.
+          repliedAfter: (number, marker, author) =>
+            list(
+              `${issue(number)}/comments`,
+              Schema.Struct({
+                user: Schema.NullOr(Login),
+                body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+              })
+            ).pipe(
+              Effect.map(comments => {
+                const marked = comments.findLastIndex(
+                  comment =>
+                    comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker)
+                );
+
+                return (
+                  marked >= 0 &&
+                  comments.slice(marked + 1).some(comment => comment.user?.login === author)
+                );
+              })
             ),
           comment: (number, body) => send('POST', `${issue(number)}/comments`, { body }),
           setState: (number, state, reason) =>

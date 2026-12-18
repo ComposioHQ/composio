@@ -8,12 +8,16 @@ import { json, runWith, type Fetch } from './issue-triage-harness.ts';
 
 const failureOf = <A, E>(exit: Exit.Exit<A, E>): E => {
   if (Exit.isSuccess(exit)) throw new Error('Expected a failure');
+
   const failure = Cause.findErrorOption(exit.cause);
+
   if (Option.isNone(failure)) throw new Error(Cause.pretty(exit.cause));
+
   return failure.value;
 };
 const valueOf = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isFailure(exit)) throw new Error(Cause.pretty(exit.cause));
+
   return exit.value;
 };
 
@@ -67,12 +71,15 @@ describe('Jev', () => {
         model
       )
     );
+
     expect(requests).toHaveLength(1);
     const [request] = requests;
+
     expect(request.url).toBe('https://api.typesafe.ai/v1/systemone');
     expect(request.redirect).toBe('error');
     expect(request.headers.get('authorization')).toBe(`Bearer ${JEV_KEY}`);
     const body = await request.text();
+
     expect(body).not.toContain(JEV_KEY);
     expect(JSON.parse(body)).toEqual({
       state: { issue: issueText },
@@ -106,6 +113,7 @@ describe('Jev', () => {
     ],
   ])('rejects %s as an invalid response', async (_, corrupt) => {
     const payload = validJevResponse();
+
     corrupt(payload);
     expect(failureOf(await classify(async () => json(payload))).reason).toMatchObject({
       _tag: 'InvalidResponse',
@@ -117,21 +125,25 @@ describe('Jev', () => {
     const http = failureOf(
       await classify(async () => new Response(`bad key ${JEV_KEY}`, { status: 401 }))
     );
+
     expect(http.reason).toMatchObject({ _tag: 'HttpStatus', status: 401 });
     expect(http.message).toContain('HTTP 401');
     expect(http.message).not.toContain(JEV_KEY);
 
     const slow = failureOf(await classify(() => new Promise<Response>(() => {})));
+
     expect(slow.reason._tag).toBe('TimedOut');
     expect(slow.message).toContain('timed out');
 
     const offline = failureOf(
       await classify(async () => Promise.reject(new TypeError('fetch failed')))
     );
+
     expect(offline.reason._tag).toBe('Unreachable');
 
     for (const key of [Option.none(), Option.some(Redacted.make(''))]) {
       const missing = failureOf(await classify(async () => json(validJevResponse()), key));
+
       expect(missing.reason).toMatchObject({ _tag: 'MissingApiKey', variable: 'TYPESAFE_API_KEY' });
     }
   });
@@ -140,14 +152,18 @@ describe('Jev', () => {
 describe('Issues on the GitHub REST API', () => {
   const routes = (handlers: Record<string, () => Response>) => {
     const seen: string[] = [];
+
     const fetch: Fetch = async (input, init) => {
       const request = new Request(input, init);
       const key = `${request.method} ${new URL(request.url).pathname}`;
+
       seen.push(key);
       return handlers[key]?.() ?? json({ message: 'Not Found' }, 404);
     };
+
     return { seen, fetch };
   };
+
   const withIssues = <A, E>(
     use: (issues: Issues['Service']) => Effect.Effect<A, E>,
     fetch: Fetch,
@@ -164,6 +180,7 @@ describe('Issues on the GitHub REST API', () => {
       ),
       fetch
     );
+
   const label = { name: 'support', color: '0e8a16', description: 'Needs support team follow-up' };
   const labelPath = '/repos/ComposioHQ/composio/labels';
 
@@ -177,6 +194,7 @@ describe('Issues on the GitHub REST API', () => {
         return json({ message: 'Validation Failed', errors: [{ code: 'already_exists' }] }, 422);
       },
     });
+
     expect(Exit.isSuccess(await withIssues(issues => issues.ensureLabel(label), raced.fetch))).toBe(
       true
     );
@@ -191,6 +209,7 @@ describe('Issues on the GitHub REST API', () => {
         json({ message: 'Validation Failed', errors: [{ code: 'invalid' }] }, 422),
     });
     const error = failureOf(await withIssues(issues => issues.ensureLabel(label), invalid.fetch));
+
     expect(error).toBeInstanceOf(GitHubApiError);
     expect(error).toMatchObject({ status: 422 });
   });
@@ -208,12 +227,14 @@ describe('Issues on the GitHub REST API', () => {
         '-x/y',
       ].map(repository => withIssues(issues => issues.get(1), github.fetch, repository))
     );
+
     expect(exits.map(Exit.isFailure)).toEqual([true, true, true, true, true]);
     expect(github.seen).toEqual([]);
   });
 
   test('removing an absent label succeeds, and a missing collaborator cannot write', async () => {
     const github = routes({});
+
     expect(
       Exit.isSuccess(await withIssues(issues => issues.removeLabel(42, 'triage'), github.fetch))
     ).toBe(true);
@@ -225,6 +246,7 @@ describe('Issues on the GitHub REST API', () => {
       'GET /repos/ComposioHQ/composio/collaborators/maintainer/permission': () =>
         json({ permission: 'maintain' }),
     });
+
     expect(
       valueOf(await withIssues(issues => issues.canWrite('maintainer'), maintainer.fetch))
     ).toBe(true);
@@ -233,6 +255,7 @@ describe('Issues on the GitHub REST API', () => {
       'GET /repos/ComposioHQ/composio/collaborators/someone/permission': () =>
         json({ message: 'Forbidden' }, 403),
     });
+
     expect(
       failureOf(await withIssues(issues => issues.canWrite('someone'), forbidden.fetch))
     ).toMatchObject({ status: 403 });

@@ -59,6 +59,7 @@ export class WorkflowRun extends Context.Service<
       const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(EventPayload))(
         yield* fs.readFileString(env.eventPath)
       );
+
       return WorkflowRun.of({ ...env, payload });
     })
   );
@@ -68,8 +69,11 @@ const IssueAction = Schema.Literals(['opened', 'reopened', 'edited']);
 
 export const triageEvent = (eventName: string, payload: EventPayload): TriageEvent => {
   if (eventName === 'workflow_dispatch') return { type: 'dispatch' };
+
   if (eventName === 'issue_comment') return { type: 'author-comment' };
+
   if (payload.action === 'labeled') return { type: 'labeled', label: payload.label?.name ?? '' };
+
   return { type: Schema.is(IssueAction)(payload.action) ? payload.action : 'opened' };
 };
 
@@ -82,6 +86,7 @@ export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL];
  */
 export const admission = (eventName: string, payload: EventPayload, actor: string) => {
   if (eventName === 'issues' && payload.action === 'opened') return 'allow';
+
   if (eventName === 'issue_comment') {
     const issue = payload.issue;
     const reporterReply =
@@ -89,10 +94,13 @@ export const admission = (eventName: string, payload: EventPayload, actor: strin
       issue?.pull_request === undefined &&
       issue?.user?.login === actor &&
       issue.labels.some(label => label.name === REDIRECTED);
+
     return reporterReply ? 'allow' : 'deny';
   }
+
   if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? ''))
     return 'deny';
+
   return 'check-permission';
 };
 
@@ -103,6 +111,7 @@ export const authorize = Effect.gen(function* () {
     decision === 'check-permission'
       ? yield* (yield* Issues).canWrite(run.actor)
       : decision === 'allow';
+
   yield* (yield* StepOutputs).set('allowed', String(allowed));
 });
 
@@ -145,6 +154,7 @@ export const batches = (numbers: ReadonlyArray<number>) =>
 const publish = (classification: Classification, numbers: ReadonlyArray<number>) =>
   Effect.gen(function* () {
     const outputs = yield* StepOutputs;
+
     yield* outputs.set('classification', JSON.stringify(classification));
     yield* outputs.set('batches', JSON.stringify(batches(numbers)));
   });
@@ -171,12 +181,17 @@ export const classify = Effect.gen(function* () {
     Effect.mapError(() => new InvalidIssueNumber({ input: requested }))
   );
   const issue = yield* issues.get(number);
+
   if (issue.isPullRequest) return yield* new NotAnIssue({ number });
+
   const event = triageEvent(run.eventName, run.payload);
+
   if (issue.state === 'closed' && event.type !== 'author-comment') return;
+
   const classification = needsClassification(event, issue.labels)
     ? yield* classifyIssue(issue)
     : ({ kind: 'none' } as const);
+
   yield* publish(classification, [number]);
 });
 
@@ -193,13 +208,19 @@ const labelsOf = (actions: ReadonlyArray<TriageAction>, type: 'add-label' | 'rem
   ...new Set(actions.flatMap(action => (action.type === type ? [action.label] : []))),
 ];
 
+const labelMetadata = new Map(Object.entries(LABEL_METADATA));
+
 /** Writes to one issue in the order that keeps every failure point resumable. */
 const issueWriter = (issues: Issues['Service'], number: number) => ({
   add: (labels: ReadonlyArray<string>) =>
     labels.length === 0
       ? Effect.void
       : Effect.forEach(
-          labels.flatMap(name => (LABEL_METADATA[name] ? [{ name, ...LABEL_METADATA[name] }] : [])),
+          labels.flatMap(name => {
+            const metadata = labelMetadata.get(name);
+
+            return metadata ? [{ name, ...metadata }] : [];
+          }),
           issues.ensureLabel,
           { discard: true }
         ).pipe(Effect.andThen(issues.addLabels(number, [...new Set(labels)]))),
@@ -230,13 +251,16 @@ const finishRedirect = Effect.fnUntraced(function* (
   const issues = yield* Issues;
   const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
+
   yield* write.add([
     ...labelsOf(actions, 'add-label'),
     ...(issue.labels.includes(REDIRECT_PENDING) ? [] : [REDIRECT_PENDING]),
   ]);
   yield* write.remove(removes.filter(label => label !== TRIAGE_LABEL));
+
   if (!(yield* issues.hasWorkflowComment(issue.number, REDIRECT_MARKER)))
     yield* issues.comment(issue.number, REDIRECT_COMMENT);
+
   yield* Effect.forEach(
     actions.filter(action => action.type === 'close'),
     write.perform,
@@ -256,10 +280,12 @@ const applyActions = Effect.fnUntraced(function* (
   const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
   // The pending marker is saved before the reopen, so a reply after any later failure resumes the handoff.
+
   if (actions.some(action => action.type === 'reopen')) {
     yield* write.add([REDIRECT_PENDING]);
     yield* issues.setState(issue.number, 'open');
   }
+
   yield* write.add(labelsOf(actions, 'add-label'));
   yield* write.remove(removes.filter(label => !DEFERRED_REMOVALS.includes(label)));
   yield* Effect.forEach(actions, write.perform, { discard: true });
@@ -274,20 +300,31 @@ export const applyIssue = Effect.fnUntraced(function* (
   const run = yield* WorkflowRun;
   // Re-fetched under the per-issue lock; everything below decides from this fresh state.
   const issue = yield* issues.get(number);
+
   if (issue.isPullRequest) return;
+
+  const rerun = run.attempt > 1;
+  // Only a rerun can replay an event from before a reply, so only a rerun reads the comments.
+  const handedOff =
+    rerun && issue.state === 'open' && issue.author !== null
+      ? yield* issues.repliedAfter(number, REDIRECT_MARKER, issue.author)
+      : false;
   const actions = route(
     triageEvent(run.eventName, run.payload),
     {
       labels: issue.labels,
       state: issue.state,
       closedByWorkflow: issue.closedByWorkflow,
-      rerun: run.attempt > 1,
+      rerun,
+      handedOff,
     },
     classification
   );
+
   yield* actions.some(action => action.type === 'comment' && action.body === REDIRECT_COMMENT)
     ? finishRedirect(issue, actions)
     : applyActions(issue, actions);
+
   if (classification.kind === 'failed') return yield* new ClassificationFailed();
 });
 
@@ -313,6 +350,7 @@ export const apply = Effect.fnUntraced(function* (
   const failures = results.flatMap(({ issue, result }) =>
     Result.isFailure(result) ? [{ issue, message: result.failure.message }] : []
   );
+
   if (failures.length > 0) return yield* new ApplyFailed({ failures });
 });
 
