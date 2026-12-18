@@ -215,9 +215,9 @@ Codex runs the hooks only after you trust both definitions in `/hooks`, and stop
 - `cli.version`: the running version, and a newer stable release from the local release cache.
 - `auth`: whether an API key is stored. `composio whoami` checks it with Composio.
 - `skill.installed`: the managed `composio-cli` skill and its link for each host. A skill installed from a CLI release tag is a warning.
-- `hooks.<host>.registered`, `hooks.<host>.binary`: both Composio hooks in the host's configuration, the file and problem when it cannot be read, and an executable that no longer exists or is not the running CLI.
+- `hooks.<host>.registered`, `hooks.<host>.binary`: both Composio hooks in the host's configuration, the file and problem when it cannot be read, and an executable that is missing, not executable, or not the running CLI.
 - `hooks.codex.trust`: Codex's trust state for the hooks, as `composio setup hooks` reports it.
-- `hooks.<host>.owner`: who serves the hooks. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stand by. Otherwise the CLI hooks serve once they are registered. Both are valid, so this check never warns or fails.
+- `hooks.<host>.owner`: who serves the hooks. While the user-level `composio@composio` plugin is enabled, its own hooks serve, the CLI hooks stand by, and this is the only hook check. Otherwise the registered CLI hooks serve.
 - `telemetry`: whether CLI events are sent, every reason they are not, and whether an install ID exists.
 
 Without `--host`, it checks each host whose configuration directory exists. It reports no lifecycle telemetry, so it never creates the install ID it reports.

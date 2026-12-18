@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
@@ -128,19 +136,11 @@ test('a home without hosts says so', () =>
     expect(run.report.checks.some(({ id }) => id.startsWith('hooks.'))).toBe(false);
   }));
 
-test('a hook file that cannot be read is named, and the plugin that serves the hooks is reported', () =>
+test('a hook file that cannot be read is named', () =>
   temporaryDirectoryTask(home => {
     const settings = join(home, '.claude/settings.json');
 
-    writeFile(
-      settings,
-      JSON.stringify({ hooks: 'oops', enabledPlugins: { 'composio@composio': true } })
-    );
-    writeFile(
-      join(home, '.claude/plugins/installed_plugins.json'),
-      JSON.stringify({ plugins: { 'composio@composio': [{}] } })
-    );
-    installSkill(home, ['claude']);
+    writeFile(settings, JSON.stringify({ hooks: 'oops' }));
 
     const run = doctor(home, ['--host', 'claude'], LOGGED_IN);
 
@@ -151,13 +151,31 @@ test('a hook file that cannot be read is named, and the plugin that serves the h
       detail: `${settings}: its \`hooks\` setting is not an object.`,
       fix: `Repair ${settings}, then run \`composio setup hooks --target claude --yes\``,
     });
-    expect(run.byId.get('hooks.claude.binary')?.status).toBe('skip');
-    expect(run.byId.get('hooks.claude.owner')).toEqual({
-      id: 'hooks.claude.owner',
-      status: 'ok',
-      detail:
-        'Hooks served by the composio@composio plugin. The CLI hooks stand by while it is enabled.',
-    });
+  }));
+
+test('while the composio@composio plugin serves the hooks, unregistered CLI hooks pass', () =>
+  temporaryDirectoryTask(home => {
+    writeFile(
+      join(home, '.claude/settings.json'),
+      JSON.stringify({ enabledPlugins: { 'composio@composio': true } })
+    );
+    writeFile(
+      join(home, '.claude/plugins/installed_plugins.json'),
+      JSON.stringify({ plugins: { 'composio@composio': [{}] } })
+    );
+    installSkill(home, ['claude']);
+
+    const run = doctor(home, ['--host', 'claude'], LOGGED_IN);
+
+    expect(run.status).toBe(0);
+    expect(run.report.checks.filter(({ id }) => id.startsWith('hooks.'))).toEqual([
+      {
+        id: 'hooks.claude.owner',
+        status: 'ok',
+        detail:
+          'Hooks served by the composio@composio plugin. The CLI hooks stand by while it is enabled.',
+      },
+    ]);
   }));
 
 test('the CLI hooks serve next to the composio@composio-claude MCP plugin', () =>
@@ -186,35 +204,40 @@ test('the CLI hooks serve next to the composio@composio-claude MCP plugin', () =
     });
   }));
 
-test.skipIf(process.platform === 'win32')(
-  'hooks that run a missing binary fail, and an unknown Codex trust warns',
-  () =>
-    temporaryDirectoryTask(home => {
-      const hooks = join(home, '.codex/hooks.json');
+test.skipIf(process.platform === 'win32').each([
+  { name: 'a missing file', binary: () => '/opt/old/composio' },
+  {
+    name: 'a file without the execute bit',
+    binary: (home: string) => {
+      writeFile(join(home, 'composio'), '');
+      return join(home, 'composio');
+    },
+  },
+])('hooks that run $name fail, and an unknown Codex trust warns', ({ binary }) =>
+  temporaryDirectoryTask(home => {
+    const hooks = join(home, '.codex/hooks.json');
+    const executable = binary(home);
 
-      expect(runHook(home, ['setup', 'hooks', '--target', 'codex', '--yes']).status).toBe(0);
-      writeFile(
-        hooks,
-        readFileSync(hooks, 'utf8').replaceAll(
-          '"composio internal',
-          '"\\"/opt/old/composio\\" internal'
-        )
-      );
-      installSkill(home, ['codex']);
+    expect(runHook(home, ['setup', 'hooks', '--target', 'codex', '--yes']).status).toBe(0);
+    writeFile(
+      hooks,
+      readFileSync(hooks, 'utf8').replaceAll('"composio internal', `"\\"${executable}\\" internal`)
+    );
+    installSkill(home, ['codex']);
 
-      // No `codex` on PATH.
-      const run = doctor(home, ['--host', 'codex'], LOGGED_IN);
+    // No `codex` on PATH.
+    const run = doctor(home, ['--host', 'codex'], LOGGED_IN);
 
-      expect(run.status).toBe(1);
-      expect(run.byId.get('hooks.codex.registered')?.status).toBe('ok');
-      expect(run.byId.get('hooks.codex.binary')).toEqual({
-        id: 'hooks.codex.binary',
-        status: 'fail',
-        detail: 'The hooks run /opt/old/composio, which does not exist.',
-        fix: 'composio setup hooks --target codex --yes',
-      });
-      expect(run.byId.get('hooks.codex.trust')?.status).toBe('warn');
-    })
+    expect(run.status).toBe(1);
+    expect(run.byId.get('hooks.codex.registered')?.status).toBe('ok');
+    expect(run.byId.get('hooks.codex.binary')).toEqual({
+      id: 'hooks.codex.binary',
+      status: 'fail',
+      detail: `The hooks run ${executable}, which is not an executable file.`,
+      fix: 'composio setup hooks --target codex --yes',
+    });
+    expect(run.byId.get('hooks.codex.trust')?.status).toBe('warn');
+  })
 );
 
 test('a skill installed from a CLI release warns', () =>
@@ -244,5 +267,20 @@ test('a skill linked for one of two hosts warns with the command for the other',
       status: 'warn',
       detail: 'composio-cli 1.0.0 (default) is installed but not linked for Codex.',
       fix: 'composio setup skill codex',
+    });
+  }));
+
+test('skill metadata without its SKILL.md fails as not installed', () =>
+  temporaryDirectoryTask(home => {
+    installSkill(home, ['claude']);
+    rmSync(join(home, '.agents/skills/composio-cli/SKILL.md'));
+
+    const run = doctor(home, ['--host', 'claude'], LOGGED_IN);
+
+    expect(run.byId.get('skill.installed')).toEqual({
+      id: 'skill.installed',
+      status: 'fail',
+      detail: 'The composio-cli skill is not installed.',
+      fix: 'composio setup skill claude',
     });
   }));

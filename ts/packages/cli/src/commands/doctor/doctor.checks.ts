@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Option, Path } from 'effect';
+import { Effect, FileSystem, Option, Path, Result } from 'effect';
 import { readInstallId } from 'src/analytics/dispatch';
 import { TELEMETRY_CONFIG } from 'src/config/telemetry';
 import * as constants from 'src/constants';
@@ -57,24 +57,25 @@ export const authCheck = Effect.map(ComposioUserContext, ctx =>
     : check('auth', 'fail', 'Not logged in.', 'composio login')
 ).pipe(Effect.provide(ComposioUserContextForInspection));
 
-/** Whether `~/.agents/skills/composio-cli` holds an install from a CLI release tag. */
-const releaseTagSkillInstalled = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const { homedir } = yield* NodeOs;
+/** Whether `~/.agents/skills/composio-cli` holds `file`. */
+const managedSkillHas = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
 
-  return yield* fs
-    .exists(path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME, SKILL_RELEASE_TAG_FILENAME))
-    .pipe(Effect.orElseSucceed(() => false));
-});
+    return yield* fs
+      .exists(path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME, file))
+      .pipe(Effect.orElseSucceed(() => false));
+  });
 
 export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
   Effect.gen(function* () {
     const metadata = yield* readInstalledSkillMetadata;
     const install = `composio setup skill ${hosts[0] ?? 'claude'}`;
 
-    if (Option.isNone(metadata)) {
-      return (yield* releaseTagSkillInstalled)
+    if (Option.isNone(metadata) || !(yield* managedSkillHas('SKILL.md'))) {
+      return (yield* managedSkillHas(SKILL_RELEASE_TAG_FILENAME))
         ? check(
             'skill.installed',
             'warn',
@@ -107,49 +108,29 @@ export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
     );
   });
 
-type Registration = Effect.Success<ReturnType<typeof inspectHookRegistration>>;
-
-const registeredCheck = (host: HookHost, registration: Registration) => {
-  const id = `hooks.${host}.registered`;
-  const missing = registration.events.filter(({ executables }) => executables.length === 0);
-
-  if (missing.length === 0) {
-    return check(id, 'ok', `Registered in ${registration.file}.`);
-  }
-
-  return check(
-    id,
-    'fail',
-    `${missing.map(({ event }) => event).join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not registered in ${registration.file}.`,
-    setupHooks(host)
-  );
-};
-
-const binaryCheck = (host: HookHost, registration: Registration) =>
+/** Whether the hooks' executables are files the host can run, and whether they are this CLI. */
+const binaryCheck = (host: HookHost, executables: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const id = `hooks.${host}.binary`;
-    const executables = [...new Set(registration.events.flatMap(({ executables }) => executables))];
-
-    if (executables.length === 0) return check(id, 'skip', 'No Composio hooks are registered.');
-
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { execPath } = yield* NodeProcess;
     const running = hookExecutable(path, execPath);
-    const absent = yield* Effect.filter(executables, executable =>
+    // A bare `composio` resolves on the host's PATH, which this process cannot see.
+    const broken = yield* Effect.filter(executables, executable =>
       executable === 'composio'
         ? Effect.succeed(false)
-        : Effect.map(
-            fs.exists(executable).pipe(Effect.orElseSucceed(() => false)),
-            exists => !exists
+        : fs.stat(executable).pipe(
+            Effect.map(info => info.type !== 'File' || (info.mode & 0o111) === 0),
+            Effect.orElseSucceed(() => true)
           )
     );
 
-    if (absent.length > 0) {
+    if (broken.length > 0) {
       return check(
         id,
         'fail',
-        `The hooks run ${absent.join(' and ')}, which does not exist.`,
+        `The hooks run ${broken.join(' and ')}, which is not an executable file.`,
         setupHooks(host)
       );
     }
@@ -177,99 +158,91 @@ const binaryCheck = (host: HookHost, registration: Registration) =>
 const TRUST_FIX =
   'Start Codex, choose "Review hooks" at the "Hooks need review" prompt, or open `/hooks`, and trust the two Composio CLI hooks.';
 
-const codexTrustCheck = (registration: Registration) =>
-  Effect.gen(function* () {
-    const id = 'hooks.codex.trust';
+const codexTrustCheck = Effect.map(detectCodexHookTrust, trust => {
+  const id = 'hooks.codex.trust';
 
-    if (registration.events.every(({ executables }) => executables.length === 0)) {
-      return check(id, 'skip', 'No Composio hooks are registered.');
-    }
-
-    const trust = yield* detectCodexHookTrust;
-
-    switch (trust) {
-      case 'trusted':
-        return check(id, 'ok', 'Codex trusts the Composio CLI hooks.');
-      case 'untrusted':
-        return check(
-          id,
-          'fail',
-          'Codex has not trusted the Composio CLI hooks, so it does not run them.',
-          TRUST_FIX
-        );
-      case 'modified':
-        return check(
-          id,
-          'fail',
-          'The Composio CLI hooks changed since Codex trusted them, so it does not run them.',
-          TRUST_FIX
-        );
-      case 'unknown':
-        return check(
-          id,
-          'warn',
-          'Could not ask `codex app-server` whether Codex trusts the Composio CLI hooks.',
-          TRUST_FIX
-        );
-    }
-  });
+  switch (trust) {
+    case 'trusted':
+      return check(id, 'ok', 'Codex trusts the Composio CLI hooks.');
+    case 'untrusted':
+      return check(
+        id,
+        'fail',
+        'Codex has not trusted the Composio CLI hooks, so it does not run them.',
+        TRUST_FIX
+      );
+    case 'modified':
+      return check(
+        id,
+        'fail',
+        'The Composio CLI hooks changed since Codex trusted them, so it does not run them.',
+        TRUST_FIX
+      );
+    case 'unknown':
+      return check(
+        id,
+        'warn',
+        'Could not ask `codex app-server` whether Codex trusts the Composio CLI hooks.',
+        TRUST_FIX
+      );
+  }
+});
 
 /**
- * Who serves the hooks. The enabled plugin and the CLI hooks are both valid owners, and
- * `withoutPlugin` is the answer when the plugin is not enabled.
+ * Every hook check for `host`, in report order. While the enabled `composio@composio` plugin
+ * serves the hooks, the CLI hooks stand by, so only that owner is reported.
  */
-const ownerCheck = (
-  host: HookHost,
-  withoutPlugin: { readonly status: DoctorStatus; readonly detail: string }
-) =>
-  Effect.map(isLegacyPluginActive(host), pluginServes =>
-    pluginServes
-      ? check(
-          `hooks.${host}.owner`,
+export const hookChecks = (host: HookHost) =>
+  Effect.gen(function* () {
+    const id = (name: string) => `hooks.${host}.${name}`;
+
+    if (yield* isLegacyPluginActive(host)) {
+      return [
+        check(
+          id('owner'),
           'ok',
           `Hooks served by the ${COMPOSIO_AGENT_PLUGIN_ID} plugin. The CLI hooks stand by while it is enabled.`
-        )
-      : check(`hooks.${host}.owner`, withoutPlugin.status, withoutPlugin.detail)
-  );
-
-/** Every hook check for `host`, in report order. */
-export const hookChecks = (host: HookHost) =>
-  inspectHookRegistration(host).pipe(
-    Effect.matchEffect({
-      onFailure: error =>
-        Effect.map(
-          ownerCheck(host, { status: 'skip', detail: `Could not read ${error.file}.` }),
-          owner => {
-            const unread = (name: string) =>
-              check(`hooks.${host}.${name}`, 'skip', `Could not read ${error.file}.`);
-
-            return [
-              check(
-                `hooks.${host}.registered`,
-                'fail',
-                `${error.file}: ${error.reason}.`,
-                `Repair ${error.file}, then run \`${setupHooks(host)}\``
-              ),
-              unread('binary'),
-              ...(host === 'codex' ? [unread('trust')] : []),
-              owner,
-            ];
-          }
         ),
-      onSuccess: registration =>
-        Effect.all([
-          Effect.succeed(registeredCheck(host, registration)),
-          binaryCheck(host, registration),
-          ...(host === 'codex' ? [codexTrustCheck(registration)] : []),
-          ownerCheck(
-            host,
-            registration.events.some(({ executables }) => executables.length > 0)
-              ? { status: 'ok', detail: 'Hooks served by the Composio CLI.' }
-              : { status: 'skip', detail: 'No Composio hooks are registered.' }
-          ),
-        ]),
-    })
-  );
+      ];
+    }
+
+    const registration = yield* Effect.result(inspectHookRegistration(host));
+
+    if (Result.isFailure(registration)) {
+      const { file, reason } = registration.failure;
+
+      return [
+        check(
+          id('registered'),
+          'fail',
+          `${file}: ${reason}.`,
+          `Repair ${file}, then run \`${setupHooks(host)}\``
+        ),
+      ];
+    }
+
+    const { file, events } = registration.success;
+    const missing = events.filter(({ executables }) => executables.length === 0);
+    const executables = [...new Set(events.flatMap(({ executables }) => executables))];
+    const registered =
+      missing.length === 0
+        ? check(id('registered'), 'ok', `Registered in ${file}.`)
+        : check(
+            id('registered'),
+            'fail',
+            `${missing.map(({ event }) => event).join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not registered in ${file}.`,
+            setupHooks(host)
+          );
+
+    if (executables.length === 0) return [registered];
+
+    return [
+      registered,
+      yield* binaryCheck(host, executables),
+      ...(host === 'codex' ? [yield* codexTrustCheck] : []),
+      check(id('owner'), 'ok', 'Hooks served by the Composio CLI.'),
+    ];
+  });
 
 /** Whether CLI events are sent, every reason they are not, and whether an install ID exists. */
 export const telemetryCheck = Effect.gen(function* () {
