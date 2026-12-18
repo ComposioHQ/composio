@@ -147,7 +147,9 @@ def test_argument_nesting_has_its_own_bounded_failure(monkeypatch):
 
 
 def test_union_structured_kind_check_respects_budget_and_handles_deep_chains():
-    defs = {f"A{i}": {"anyOf": [{"$ref": f"#/$defs/A{i + 1}"}]} for i in range(450)}
+    defs: dict[str, dict[str, object]] = {
+        f"A{i}": {"anyOf": [{"$ref": f"#/$defs/A{i + 1}"}]} for i in range(450)
+    }
     defs["A450"] = {"type": "string"}
     schema = {
         "type": "object",
