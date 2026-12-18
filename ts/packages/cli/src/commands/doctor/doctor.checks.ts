@@ -72,9 +72,10 @@ const managedSkillHas = (file: string) =>
     const path = yield* Path.Path;
     const { homedir } = yield* NodeOs;
 
-    return yield* fs
-      .exists(path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME, file))
-      .pipe(Effect.orElseSucceed(() => false));
+    return yield* fs.stat(path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME, file)).pipe(
+      Effect.map(info => info.type === 'File'),
+      Effect.orElseSucceed(() => false)
+    );
   });
 
 export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
@@ -82,7 +83,11 @@ export const skillInstalledCheck = (hosts: ReadonlyArray<HookHost>) =>
     const metadata = yield* readInstalledSkillMetadata;
     const install = `composio setup skill ${hosts[0] ?? 'claude'}`;
 
-    if (Option.isNone(metadata) || !(yield* managedSkillHas('SKILL.md'))) {
+    if (!(yield* managedSkillHas('SKILL.md'))) {
+      return check('skill.installed', 'fail', 'The composio-cli skill is not installed.', install);
+    }
+
+    if (Option.isNone(metadata)) {
       return (yield* managedSkillHas(SKILL_RELEASE_TAG_FILENAME))
         ? check(
             'skill.installed',

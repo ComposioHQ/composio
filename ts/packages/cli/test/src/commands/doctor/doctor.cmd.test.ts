@@ -242,6 +242,7 @@ test.skipIf(process.platform === 'win32').each([
 
 test('a skill installed from a CLI release warns', () =>
   temporaryDirectoryTask(home => {
+    writeFile(join(home, '.agents/skills/composio-cli/SKILL.md'), '# composio-cli\n');
     writeFile(
       join(home, '.agents/skills/composio-cli/.composio-release-tag'),
       '@composio/cli@0.2.0'
@@ -270,10 +271,25 @@ test('a skill linked for one of two hosts warns with the command for the other',
     });
   }));
 
-test('skill metadata without its SKILL.md fails as not installed', () =>
+test.each([
+  { name: 'skill metadata without its SKILL.md', release: false, directory: false },
+  { name: 'a CLI release skill without its SKILL.md', release: true, directory: false },
+  { name: 'a SKILL.md that is a directory', release: false, directory: true },
+])('$name fails as not installed', ({ release, directory }) =>
   temporaryDirectoryTask(home => {
+    const skillFile = join(home, '.agents/skills/composio-cli/SKILL.md');
+
     installSkill(home, ['claude']);
-    rmSync(join(home, '.agents/skills/composio-cli/SKILL.md'));
+    rmSync(skillFile);
+
+    if (directory) mkdirSync(skillFile);
+
+    if (release) {
+      writeFile(
+        join(home, '.agents/skills/composio-cli/.composio-release-tag'),
+        '@composio/cli@0.2.0'
+      );
+    }
 
     const run = doctor(home, ['--host', 'claude'], LOGGED_IN);
 
@@ -283,4 +299,5 @@ test('skill metadata without its SKILL.md fails as not installed', () =>
       detail: 'The composio-cli skill is not installed.',
       fix: 'composio setup skill claude',
     });
-  }));
+  })
+);
