@@ -17,7 +17,8 @@ import {
   type GitHubRelease,
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
+import { verifyCertificates } from 'src/effects/verify-certificates';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
@@ -111,7 +112,7 @@ const fetchOfficialReleaseFromDownloadPath = (
   platformArch: PlatformArch
 ): Effect.Effect<Option.Option<GitHubRelease>> =>
   isOfficialReleaseSource(githubConfig)
-    ? fetchReleaseFromDownloadPath({ githubConfig, httpClient, tag }).pipe(
+    ? fetchReleaseFromDownloadPath({ httpClient, tag }).pipe(
         Effect.map(Option.filter(release => hasPlatformBinaryAsset(release, platformArch)))
       )
     : Effect.succeedNone;
@@ -866,11 +867,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
           });
         }
 
-        // The manifest identifies the assets approved for this release. GitHub
-        // supplies asset digests for older releases that shipped without it.
-        const expectedHash = manifest
-          ? readSha256(manifest.get(asset.name))
-          : /^sha256:([a-f0-9]{64})$/iu.exec(asset.digest ?? '')?.[1]?.toLowerCase();
+        const expectedHash = publishedSha256(asset, manifest);
 
         if (!expectedHash) {
           return yield* new UpgradeBinaryError({
@@ -935,7 +932,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 // Service to manage CLI binary upgrades
 const makeUpgradeBinary = Effect.gen(function* () {
   const ctx: UpgradeBinaryContext = {
-    httpClient: yield* HttpClient.HttpClient,
+    httpClient: verifyCertificates(yield* HttpClient.HttpClient),
     fs: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
     githubConfig: yield* GITHUB_CONFIG,

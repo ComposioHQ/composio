@@ -1,7 +1,7 @@
 import { Config, Option, Schema } from 'effect';
 import * as constants from 'src/constants';
 import type { EnvBackend } from './backend';
-import { flag, optionalFlag, optionalLogLevel, optionalString } from './env';
+import { developerOverride, flag, optionalFlag, optionalLogLevel, optionalString } from './env';
 
 const ENVIRONMENT = optionalString('COMPOSIO_ENVIRONMENT');
 
@@ -83,8 +83,10 @@ export const APP_CONFIG = {
   // Override the Composio agents service URL
   AGENTS_BASE_URL: optionalString('COMPOSIO_AGENTS_BASE_URL'),
 
-  // Override the decoupled skill manifest URL and A/B variant for skill installs
-  SKILL_MANIFEST_URL: optionalString('COMPOSIO_SKILL_MANIFEST_URL'),
+  // Install skills from another manifest, in a development build only
+  SKILL_MANIFEST_URL: developerOverride('COMPOSIO_SKILL_MANIFEST_URL'),
+
+  // Pick a variant of the skill from the manifest instead of the assigned one
   SKILL_VARIANT: optionalString('COMPOSIO_SKILL_VARIANT'),
 
   // Sign forwarded trigger payloads with this secret

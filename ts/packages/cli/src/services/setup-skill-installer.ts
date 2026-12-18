@@ -11,6 +11,7 @@ import {
   resolveHostSkillPath,
   SKILL_RELEASE_TAG_FILENAME,
 } from 'src/effects/install-skill';
+import { verifyCertificates } from 'src/effects/verify-certificates';
 import { GITHUB_CONFIG } from 'src/config';
 import { APP_VERSION } from 'src/constants';
 import { resolveRunningCliReleaseTag } from 'src/services/run-companion-modules';
@@ -22,7 +23,7 @@ export const resolveSetupSkillReleaseTag = (
   fallbackVersion = APP_VERSION
 ) =>
   Effect.gen(function* () {
-    const httpClient = yield* HttpClient.HttpClient;
+    const httpClient = verifyCertificates(yield* HttpClient.HttpClient);
     const githubConfig = yield* GITHUB_CONFIG;
     const installedReleaseTag = yield* resolveRunningCliReleaseTag(execPath, fallbackVersion);
 

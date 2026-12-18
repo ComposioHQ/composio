@@ -3,7 +3,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
-import { refreshToolkitCache } from 'src/services/agent-hook-toolkit-cache';
+import { countToolkitMentions, refreshToolkitCache } from 'src/services/agent-hook-toolkit-cache';
 import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { HttpDecodingError } from 'src/services/composio-errors';
 import { NodeOs } from 'src/services/node-os';
@@ -59,3 +59,11 @@ it.effect.each([false, true])(
       expect(yield* fs.readFileString(file)).toBe('gmail\n');
     }).pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)))
 );
+it('countToolkitMentions counts each cached toolkit the prompt names once, as whole words', () => {
+  expect(
+    countToolkitMentions(
+      'Email the Gmail thread to Slack, then file it in Google Drive (googledrive)',
+      ['gmail', 'mail', 'notion', 'slack', 'googledrive', 'google drive']
+    )
+  ).toBe(3);
+});

@@ -115,7 +115,6 @@ describe('autoUpdateDecision', () => {
     { env: { COMPOSIO_NO_AUTO_UPDATE: 'maybe' }, decision: 'disabled' },
     { env: { COMPOSIO_CLI_INVOCATION_ORIGIN: 'run' }, decision: 'inside-run-script' },
     { env: { COMPOSIO_GITHUB_API_BASE_URL: 'http://x' }, decision: 'custom-release-source' },
-    { env: { COMPOSIO_GITHUB_OWNER: 'someone' }, decision: 'custom-release-source' },
     { env: { DEBUG_OVERRIDE_UPGRADE_TARGET: '/tmp/cli' }, decision: 'custom-release-source' },
     { env: { COMPOSIO_GITHUB_TAG: tagOf(0) }, decision: 'pinned' },
   ];

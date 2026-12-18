@@ -52,6 +52,7 @@ test('verifies a linked skill, registers hooks in the same Codex home, and retai
         skill_version: '0.1.0+abc1234',
         skill_variant: 'control',
         legacy_plugin_active: true,
+        codex_trust: 'unknown',
       },
     ]);
     expect(realpathSync(link)).toBe(realpathSync(canonical));

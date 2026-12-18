@@ -14,8 +14,6 @@ import {
 
 const githubConfig = {
   apiBaseUrl: 'https://api.github.test',
-  owner: 'ComposioHQ',
-  repo: 'composio',
 };
 
 const stubHttpClient = (body: unknown) =>
@@ -343,11 +341,6 @@ describe('fetchReleaseFromDownloadPath', () => {
         },
       });
       const release = yield* fetchReleaseFromDownloadPath({
-        githubConfig: {
-          apiBaseUrl: 'https://api.github.com',
-          owner: 'ComposioHQ',
-          repo: 'composio',
-        },
         httpClient,
         tag,
       });
@@ -370,11 +363,6 @@ describe('fetchReleaseFromDownloadPath', () => {
     Effect.gen(function* () {
       const { httpClient } = routedHttpClient({});
       const release = yield* fetchReleaseFromDownloadPath({
-        githubConfig: {
-          apiBaseUrl: 'https://api.github.com',
-          owner: 'ComposioHQ',
-          repo: 'composio',
-        },
         httpClient,
         tag,
       });

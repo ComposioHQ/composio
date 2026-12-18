@@ -242,11 +242,7 @@ describe('UpgradeBinary', () => {
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ message: 'rate limited' }));
       });
-      const error = yield* runUpgrade([
-        ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-      ]);
+      const error = yield* runUpgrade([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
       expect(error.message).toBe('Failed to fetch releases from GitHub');
@@ -262,8 +258,6 @@ describe('UpgradeBinary', () => {
       });
       const error = yield* runUpgrade([
         ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
         ['COMPOSIO_GITHUB_TAG', 'v9.9.9'],
       ]);
 
@@ -280,8 +274,6 @@ describe('UpgradeBinary', () => {
       });
       const error = yield* runUpgrade([
         ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
         ['COMPOSIO_GITHUB_TAG', 'v9.9.9'],
       ]);
 
@@ -302,14 +294,12 @@ describe('UpgradeBinary', () => {
       const tag = '@composio/cli@0.1.24';
       const error = yield* runUpgrade([
         ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
         ['COMPOSIO_GITHUB_TAG', tag],
       ]);
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
       expect(receivedPath).toBe(
-        `/repos/test-owner/test-repo/releases/tags/${encodeURIComponent(tag)}`
+        `/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tag)}`
       );
     });
   });
@@ -355,11 +345,7 @@ describe('UpgradeBinary', () => {
           ])
         );
       });
-      const result = yield* runUpgradeSuccess([
-        ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-      ]);
+      const result = yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
 
       expect(result).toBeUndefined();
     }).pipe(Effect.provide(TestPlatform))
@@ -406,11 +392,7 @@ describe('UpgradeBinary', () => {
           ])
         );
       });
-      const result = yield* runUpgradeSuccess([
-        ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-      ]);
+      const result = yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
 
       expect(result).toBeUndefined();
     }).pipe(Effect.provide(TestPlatform))
@@ -472,14 +454,9 @@ describe('UpgradeBinary', () => {
           ])
         );
       });
-      const error = yield* runUpgrade(
-        [
-          ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-          ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-          ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-        ],
-        { prerelease: true }
-      );
+      const error = yield* runUpgrade([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
+        prerelease: true,
+      });
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
       expect(error.message).toBe('Failed to download binary: composio-darwin-aarch64.zip');
@@ -768,14 +745,9 @@ describe('UpgradeBinary', () => {
           ])
         );
       });
-      const error = yield* runUpgrade(
-        [
-          ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-          ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-          ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-        ],
-        { prerelease: true }
-      );
+      const error = yield* runUpgrade([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
+        prerelease: true,
+      });
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
       expect(error.message).toBe('Failed to download binary: composio-darwin-aarch64.zip');
@@ -1225,7 +1197,7 @@ describe('UpgradeBinary update-check cache', () => {
 
       const apiBaseUrl = yield* startTestHttpServer((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
-        const taggedPrefix = '/repos/test-owner/test-repo/releases/tags/';
+        const taggedPrefix = '/repos/ComposioHQ/composio/releases/tags/';
 
         res.end(
           JSON.stringify(
@@ -1235,12 +1207,9 @@ describe('UpgradeBinary update-check cache', () => {
           )
         );
       });
+      const config: Array<[string, string]> = [['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]];
 
-      return [
-        ['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl],
-        ['COMPOSIO_GITHUB_OWNER', 'test-owner'],
-        ['COMPOSIO_GITHUB_REPO', 'test-repo'],
-      ] as Array<[string, string]>;
+      return config;
     });
 
   it.effect('records the live-resolved latest stable release', () => {

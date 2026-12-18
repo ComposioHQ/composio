@@ -1,5 +1,16 @@
 # @composio/tanstack-ai
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [c7d7150]
+- Updated dependencies [d3ff576]
+- Updated dependencies [88cd76e]
+- Updated dependencies [680bd95]
+- Updated dependencies [6fcde9e]
+  - @composio/core@0.36.0
+
 ## 0.1.0
 
 ### Minor Changes
