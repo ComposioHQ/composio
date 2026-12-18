@@ -13,10 +13,10 @@
   "dependencies": {
     "@ai-sdk/openai": "catalog:",
     "@composio/convex": "workspace:^",
-    "@convex-dev/agent": "^0.7.11",
+    "@convex-dev/agent": "^0.7.12",
     "ai": "catalog:",
-    "convex": "^1.51.1",
-    "convex-helpers": "^0.1.138"
+    "convex": "^1.51.2",
+    "convex-helpers": "^0.1.140"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -9,11 +9,11 @@
     "test:e2e:node": "bun test e2e.test.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.116",
+    "@ai-sdk/anthropic": "^4.0.120",
     "@composio/core": "workspace:*",
     "@composio/eve": "workspace:*",
     "ai": "catalog:",
-    "eve": "^1.10.0",
+    "eve": "^1.14.0",
     "zod": "catalog:"
   },
   "devDependencies": {

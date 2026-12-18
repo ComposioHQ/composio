@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@langchain/core": "^1.5.3",
+    "@langchain/core": "^1.5.5",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
