@@ -158,6 +158,37 @@ def test_union_structured_kind_check_respects_budget_and_handles_deep_chains():
         "required": ["v"],
     }
     assert to_strict_json_schema(schema).unsupported == []
+    assert omit_null_tool_arguments(
+        {"v": {"x": None}},
+        {
+            "type": "object",
+            "$defs": defs,
+            "properties": {
+                "v": {
+                    "anyOf": [
+                        {"$ref": "#/$defs/A0"},
+                        {"type": "object", "properties": {"x": {"type": "string"}}},
+                    ]
+                }
+            },
+        },
+    ) == {"v": {"x": None}}
+    wide = {
+        "type": "object",
+        "properties": {
+            "v": {
+                "anyOf": [
+                    {"anyOf": [{"type": "string"} for _ in range(2100)]},
+                    {"type": "object", "properties": {"x": {"type": "string"}}},
+                    {"type": "object", "properties": {"y": {"type": "string"}}},
+                ]
+            }
+        },
+        "required": ["v"],
+    }
+    assert ("properties.v", "anyOf") in [
+        (u.path, u.keyword) for u in to_strict_json_schema(wide).unsupported
+    ]
 
 
 def test_union_structured_kind_handles_cycles_and_ref_siblings():

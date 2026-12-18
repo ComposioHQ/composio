@@ -894,9 +894,53 @@ describe('null acceptance', () => {
     expect(
       toStrictJsonSchema({
         type: 'object',
-        properties: { x: undefined },
+        properties: { x: undefined, b: { anyOf: [true, { type: 'string' }] } },
       }).schema
     ).toBeDefined();
+    expect(
+      toStrictJsonSchema({
+        type: 'object',
+        properties: {
+          v: {
+            anyOf: [
+              { anyOf: Array.from({ length: 2100 }, () => ({ type: 'string' })) },
+              { type: 'object', properties: { x: { type: 'string' } } },
+              { type: 'object', properties: { y: { type: 'string' } } },
+            ],
+          },
+        },
+        required: ['v'],
+      }).unsupported
+    ).toContainEqual({
+      path: 'properties.v',
+      keyword: 'anyOf',
+      detail:
+        'multiple object or array branches in union cannot unambiguously restore strict null placeholders',
+    });
+    const deepDefs = {
+      ...Object.fromEntries(
+        Array.from({ length: 450 }, (_, i) => [`A${i}`, { anyOf: [{ $ref: `#/$defs/A${i + 1}` }] }])
+      ),
+      A450: { type: 'string' },
+    };
+
+    expect(
+      omitNullToolArguments(
+        { v: { x: null } },
+        {
+          type: 'object',
+          $defs: deepDefs,
+          properties: {
+            v: {
+              anyOf: [
+                { $ref: '#/$defs/A0' },
+                { type: 'object', properties: { x: { type: 'string' } } },
+              ],
+            },
+          },
+        }
+      )
+    ).toEqual({ v: { x: null } });
     expect(
       toStrictJsonSchema({
         type: 'object',

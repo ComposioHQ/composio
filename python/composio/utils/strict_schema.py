@@ -692,11 +692,11 @@ def _has_multiple_structured_branches(
     matched_count = 0
     for branch in branches:
         if _branch_matches_structured_kind(branch, kind, root, memo, unproven, budget):
+            if budget[0] < 0:
+                return True
             matched_count += 1
             if matched_count > 1:
                 return True
-        if budget[0] < 0:
-            return False
     return False
 
 
@@ -708,7 +708,7 @@ def _branch_matches_structured_kind(
     unproven: set[int],
     budget: list[int],
 ) -> bool:
-    if not isinstance(start, dict) or id(start) in unproven:
+    if not isinstance(start, dict):
         return False
     start_id = id(start)
     ignore_siblings = ignores_ref_siblings(root)
@@ -720,8 +720,12 @@ def _branch_matches_structured_kind(
         if not isinstance(node, dict):
             continue
         node_id = id(node)
-        if node_id in visited or node_id in unproven:
+        if node_id in visited:
             continue
+        if node_id in unproven:
+            unproven.add(start_id)
+            budget[0] = -1
+            return True
         cached = memo.get(node_id)
         if cached is True:
             memo[start_id] = True
@@ -731,7 +735,7 @@ def _branch_matches_structured_kind(
         budget[0] -= 1
         if budget[0] < 0:
             unproven.add(start_id)
-            return False
+            return True
         visited.add(node_id)
 
         ref = node.get("$ref")
@@ -787,11 +791,15 @@ def _excludes_structured_kind(
             isinstance(value, dict) if expected == "object" else isinstance(value, list)
         )
 
-    def excludes(node: t.Any, seen: frozenset[int]) -> bool:
+    def excludes(node: t.Any, seen: frozenset[int], depth: int) -> bool:
         nonlocal remaining
         if node is False:
             return True
-        if not isinstance(node, dict) or id(node) in seen:
+        if (
+            not isinstance(node, dict)
+            or id(node) in seen
+            or depth >= MAX_NULL_CHECK_DEPTH
+        ):
             return False
         remaining -= 1
         if remaining < 0:
@@ -801,7 +809,7 @@ def _excludes_structured_kind(
         ref = node.get("$ref")
         if isinstance(ref, str):
             resolution = _try_resolve_pointer(root, ref)
-            if resolution.ok and excludes(resolution.value, next_seen):
+            if resolution.ok and excludes(resolution.value, next_seen, depth + 1):
                 return True
             if ignore_siblings:
                 return False
@@ -820,19 +828,21 @@ def _excludes_structured_kind(
             return True
 
         all_of = node.get("allOf")
-        if isinstance(all_of, list) and any(excludes(sub, next_seen) for sub in all_of):
+        if isinstance(all_of, list) and any(
+            excludes(sub, next_seen, depth + 1) for sub in all_of
+        ):
             return True
         for keyword in ("anyOf", "oneOf"):
             branches = node.get(keyword)
             if (
                 isinstance(branches, list)
                 and branches
-                and all(excludes(sub, next_seen) for sub in branches)
+                and all(excludes(sub, next_seen, depth + 1) for sub in branches)
             ):
                 return True
         return False
 
-    return excludes(start, frozenset())
+    return excludes(start, frozenset(), 0)
 
 
 def _select_branch_for(

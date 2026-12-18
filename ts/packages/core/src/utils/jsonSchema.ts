@@ -1484,12 +1484,12 @@ function hasMultipleStructuredBranches(
 
   for (const branch of branches) {
     if (branchMatchesStructuredKind(branch, kind, root, resolver, memo, unproven, budget)) {
+      if (budget.remaining < 0) return true;
+
       matchedCount += 1;
 
       if (matchedCount > 1) return true;
     }
-
-    if (budget.remaining < 0) return false;
   }
 
   return false;
@@ -1504,7 +1504,7 @@ function branchMatchesStructuredKind(
   unproven: WeakSet<object>,
   budget: { remaining: number }
 ): boolean {
-  if (!isPlainObject(start) || unproven.has(start)) return false;
+  if (!isPlainObject(start)) return false;
 
   const ignoreSiblings = ignoresJsonSchemaReferenceSiblings(root);
   const visited = new Set<object>();
@@ -1513,7 +1513,13 @@ function branchMatchesStructuredKind(
   while (stack.length > 0) {
     const node = stack.pop();
 
-    if (!isPlainObject(node) || visited.has(node) || unproven.has(node)) continue;
+    if (!isPlainObject(node) || visited.has(node)) continue;
+
+    if (unproven.has(node)) {
+      unproven.add(start);
+      budget.remaining = -1;
+      return true;
+    }
 
     const cached = memo.get(node);
 
@@ -1526,7 +1532,7 @@ function branchMatchesStructuredKind(
 
     if (--budget.remaining < 0) {
       unproven.add(start);
-      return false;
+      return true;
     }
 
     visited.add(node);
@@ -1590,17 +1596,18 @@ function excludesStructuredKind(
 
   let remaining = MAX_NULL_CHECK_NODES;
 
-  const excludes = (node: unknown, seen: ReadonlySet<object>): boolean => {
+  const excludes = (node: unknown, seen: ReadonlySet<object>, depth: number): boolean => {
     if (node === false) return true;
 
-    if (!isPlainObject(node) || seen.has(node) || --remaining < 0) return false;
+    if (!isPlainObject(node) || seen.has(node) || depth >= MAX_NULL_CHECK_DEPTH || --remaining < 0)
+      return false;
 
     const next = new Set(seen).add(node);
 
     if (typeof node.$ref === 'string') {
       const target = resolver.resolve(node, node.$ref);
 
-      if (target !== undefined && excludes(target, next)) return true;
+      if (target !== undefined && excludes(target, next, depth + 1)) return true;
 
       if (ignoreSiblings) return false;
     }
@@ -1613,7 +1620,8 @@ function excludesStructuredKind(
 
     if (Array.isArray(node.enum) && !node.enum.some(matchesKind)) return true;
 
-    if (Array.isArray(node.allOf) && node.allOf.some(sub => excludes(sub, next))) return true;
+    if (Array.isArray(node.allOf) && node.allOf.some(sub => excludes(sub, next, depth + 1)))
+      return true;
 
     for (const keyword of ['anyOf', 'oneOf'] as const) {
       const branches = node[keyword];
@@ -1621,7 +1629,7 @@ function excludesStructuredKind(
       if (
         Array.isArray(branches) &&
         branches.length > 0 &&
-        branches.every(sub => excludes(sub, next))
+        branches.every(sub => excludes(sub, next, depth + 1))
       ) {
         return true;
       }
@@ -1630,7 +1638,7 @@ function excludesStructuredKind(
     return false;
   };
 
-  return excludes(start, new Set());
+  return excludes(start, new Set(), 0);
 }
 
 /** Collects applicable structural shapes before removing strict null placeholders. */
