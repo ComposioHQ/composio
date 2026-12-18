@@ -7,11 +7,14 @@ const PLAIN_STATUS: Readonly<Record<DoctorStatus, string>> = {
   skip: 'skip',
 };
 
+/** `text` without control characters, so a path or name read from a file cannot drive the terminal. */
+const printable = (text: string) => text.replace(/\p{Cc}/gu, '');
+
 /** One check as checklist text: the id and detail, then the fix on its own line. */
 export const formatCheck = (check: DoctorCheck) =>
   check.fix === undefined
-    ? `${check.id}  ${check.detail}`
-    : `${check.id}  ${check.detail}\nFix: ${check.fix}`;
+    ? `${check.id}  ${printable(check.detail)}`
+    : `${check.id}  ${printable(check.detail)}\nFix: ${printable(check.fix)}`;
 
 /** One check as a plain line for a stderr that is not a terminal. */
 export const formatPlainCheck = (check: DoctorCheck) =>
