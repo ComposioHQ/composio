@@ -27,8 +27,16 @@ export interface DoctorCheck {
   readonly fix?: string;
 }
 
+/**
+ * `text` without control or format characters, so a path or name read from a file cannot drive
+ * the terminal or reorder what it shows, in the checklist or in the JSON report.
+ */
+const printable = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, '');
+
 const check = (id: string, status: DoctorStatus, detail: string, fix?: string): DoctorCheck =>
-  fix === undefined ? { id, status, detail } : { id, status, detail, fix };
+  fix === undefined
+    ? { id, status, detail: printable(detail) }
+    : { id, status, detail: printable(detail), fix: printable(fix) };
 
 const label = (host: HookHost) => HOOK_HOST_PROFILES[host].label;
 

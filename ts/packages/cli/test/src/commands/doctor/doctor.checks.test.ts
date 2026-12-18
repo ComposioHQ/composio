@@ -8,15 +8,14 @@ import { updateHookRegistration } from 'src/services/agent-hook-registration';
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 
-it.effect.each([
-  { platform: 'darwin', status: 'fail' },
-  { platform: 'win32', status: 'ok' },
-] as const)('a hook binary without execute bits on $platform is $status', ({ platform, status }) =>
+/** The binary check for Claude Code hooks that run `dir/composio`, a file without execute bits. */
+const binaryCheck = (platform: NodeJS.Platform, dir = 'bin') =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const binary = join(home, 'composio');
+    const binary = join(home, dir, 'composio');
 
+    yield* fs.makeDirectory(join(home, dir));
     yield* fs.writeFileString(binary, '');
 
     const checks = yield* updateHookRegistration('claude', 'install').pipe(
@@ -33,6 +32,26 @@ it.effect.each([
       Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord({}))
     );
 
-    expect(checks.find(({ id }) => id === 'hooks.claude.binary')?.status).toBe(status);
-  }).pipe(Effect.provide(BunServices.layer))
+    return { home, check: checks.find(({ id }) => id === 'hooks.claude.binary') };
+  }).pipe(Effect.provide(BunServices.layer));
+
+it.effect.each([
+  { platform: 'darwin', status: 'fail' },
+  { platform: 'win32', status: 'ok' },
+] as const)('a hook binary without execute bits on $platform is $status', ({ platform, status }) =>
+  Effect.gen(function* () {
+    const { check } = yield* binaryCheck(platform);
+
+    expect(check?.status).toBe(status);
+  })
+);
+
+it.effect('a check drops the control and bidi characters a hostile file name carries', () =>
+  Effect.gen(function* () {
+    const { home, check } = yield* binaryCheck('darwin', 'b\u202ein\u001b[31m\u0007');
+
+    expect(check?.detail).toBe(
+      `The hooks run ${join(home, 'bin[31m', 'composio')}, which is not an executable file.`
+    );
+  })
 );
