@@ -584,6 +584,18 @@ You can also change price reporting on an existing Session with `session.update(
 </Accordion>
 </Accordions>
 
+## Rate limits
+
+Instant accounts run on Composio's shared provider credentials, so Composio limits how fast each organization can call them, the same way it limits [managed OAuth apps](/reference/rate-limits#managed-app-rate-limits). Higher Composio plans get higher limits.
+
+When you reach a limit, the call returns HTTP `429` with error code `7800` (`ManagedAppRateLimit_Exceeded`), a `Retry-After` header and `X-RateLimit-Scope: managed_app`. Composio refuses the call before it reaches the provider, so it is not charged. Wait the `Retry-After` seconds before retrying.
+
+When an agent calls tools through `session.tools()`, `COMPOSIO_MULTI_EXECUTE_TOOL` or the Session MCP endpoint, the refusal comes back in that tool's result as an error message instead of a top-level HTTP `429`. It is still not charged.
+
+A limit hit at the provider instead comes back from `session.execute()` with `result_type: "failed"` (`resultType: "failed"` in TypeScript) and the provider's error in `error`.
+
+To avoid the shared limits, connect the toolkit with your own credentials, such as your own API key or a [custom auth config](/docs/authentication/custom-app-vs-managed-app#create-a-custom-auth-config) with your own OAuth app. Those calls use your own provider quota, not Composio's shared credentials. You can also upgrade your plan for higher limits. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) for the full response, headers and recovery steps.
+
 ## Balance, usage, and troubleshooting
 
 Instant calls use your organization's prepaid balance, including on Enterprise. Check or add funds in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=instant-tools). If your plan doesn't allow adding funds, upgrade or contact support.
@@ -592,6 +604,7 @@ Instant calls use your organization's prepaid balance, including on Enterprise. 
 - **Individual calls:** query the [execution logs API](/reference/api-reference/logs/postLogsToolExecution) with a `session_id` filter. Check `metadata.credential_source` and `metadata.instant_charge`. An absent charge is not proof that the call was free.
 - **Instant unavailable:** check the project setting, Session restrictions, and the individual tool's eligibility on the latest version.
 - **Balance exhausted:** Instant calls fail with HTTP 402 (`Metering_WalletBalanceExhausted`) once detected, without falling back to another account. Balance checks are asynchronous, not a strict spending cap. Calls using your own connected account can still run.
+- **Rate limited:** a `429` with error code `7800` is a Composio rate limit on the shared Instant account. See [Rate limits](#rate-limits).
 - **Failed or timed-out call:** check the execution log before retrying. The provider may have completed billable work. Contact [support@composio.dev](mailto:support@composio.dev) with the log ID if the result or charge is unclear.
 
 <Callout type="info" title="Previous name">
