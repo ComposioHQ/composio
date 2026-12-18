@@ -14,8 +14,11 @@ export const formatCheck = (check: DoctorCheck) =>
     : `${check.id}  ${check.detail}\nFix: ${check.fix}`;
 
 /** One check as a plain line for a stderr that is not a terminal. */
-export const formatPlainCheck = (check: DoctorCheck) =>
-  `${PLAIN_STATUS[check.status]}  ${formatCheck(check).replace('\n', '\n      ')}`;
+export const formatPlainCheck = (check: DoctorCheck) => {
+  const line = `${PLAIN_STATUS[check.status]}  ${check.id}  ${check.detail}`;
+
+  return check.fix === undefined ? line : `${line}\n      Fix: ${check.fix}`;
+};
 
 /** The closing line, counting failures and warnings. */
 export const formatSummary = (checks: ReadonlyArray<DoctorCheck>) => {
