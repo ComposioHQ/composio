@@ -112,7 +112,7 @@ class SessionWebhookBinaryData(te.TypedDict):
 
     url: str
     content_type: str
-    size: int
+    size: t.Union[int, float]
     expires_at: te.NotRequired[str]
 
 

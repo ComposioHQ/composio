@@ -56,3 +56,25 @@ test('claude prompt submit stays silent for a foreign hook envelope', () =>
     expect(run.status).toBe(0);
     expect(run.stdout).toBe('');
   }));
+
+test.each([
+  {
+    name: 'a prompt that names a cached toolkit',
+    text: 'Schedule this in Google Calendar',
+    nudged: true,
+  },
+  { name: 'any other prompt', text: 'Refactor this function', nudged: false },
+])('prompt submit tracks a nudge only for $name', ({ text, nudged }) =>
+  temporaryDirectoryTask(home => {
+    writeFile(join(home, '.composio/agent-hook-toolkits.cache'), 'google calendar\n');
+    const run = runHook(home, args, JSON.stringify({ session_id: 'chat-1', prompt: text }), {
+      COMPOSIO_CLI_TELEMETRY_DISABLED: '0',
+      COMPOSIO_CLI_TELEMETRY_DEBUG: '1',
+    });
+
+    expect(run.status).toBe(0);
+    expect(run.stdout !== '').toBe(nudged);
+    expect(run.stderr.match(/CLI_AGENT_HOOK_NUDGED/g) ?? []).toHaveLength(nudged ? 1 : 0);
+    expect(run.stderr).not.toContain(text);
+  })
+);

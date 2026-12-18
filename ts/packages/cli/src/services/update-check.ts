@@ -12,8 +12,10 @@ import {
   isOfficialReleaseSource,
   parseLatestStableReleaseMetadata,
   releaseAssetDownloadUrl,
+  releasesApiUrl,
   type GitHubRepoConfig,
 } from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
 import { commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
@@ -118,7 +120,7 @@ export interface UpdateCheckConfig {
 
 /**
  * The metadata branch and download path for the official source, which publishes them; none
- * for a mirror or custom `COMPOSIO_GITHUB_*` source, which stays on the releases API.
+ * for a custom `COMPOSIO_GITHUB_API_BASE_URL`, which stays on the releases API.
  */
 export const stableReleaseMetadataFor = (
   github: GitHubRepoConfig
@@ -126,8 +128,7 @@ export const stableReleaseMetadataFor = (
   isOfficialReleaseSource(github)
     ? {
         latestTagUrl: CLI_RELEASE_METADATA_URL,
-        assetUrl: (tag, assetName) =>
-          releaseAssetDownloadUrl({ assetName, githubConfig: github, tag }),
+        assetUrl: (tag, assetName) => releaseAssetDownloadUrl({ assetName, tag }),
       }
     : undefined;
 
@@ -148,10 +149,10 @@ const defaultConfig = (stateFile: string) =>
       stateFile,
       currentVersion,
       checkIntervalMs: CHECK_INTERVAL_MS,
-      releasesUrl: `${github.apiBaseUrl}/repos/${github.owner}/${github.repo}/releases?per_page=100`,
+      releasesUrl: `${releasesApiUrl(github)}?per_page=100`,
       binaryAssetName: resolveBinaryAssetName({ platform: os.platform, arch: os.arch }),
       accessToken: github.accessToken,
-      fetchFn: fetch,
+      fetchFn: (url, init) => fetch(url, { ...init, ...VERIFY_CERTIFICATES }),
       stableReleaseMetadata: stableReleaseMetadataFor(github),
     } satisfies UpdateCheckConfig;
   });
