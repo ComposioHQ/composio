@@ -2,6 +2,7 @@ import type { UserContent } from 'ai';
 import { none } from 'eve/channels/auth';
 import { defaultEveAuth, eveChannel } from 'eve/channels/eve';
 import { buildEveSafetyContext, eveMessageToText } from '../lib/safety';
+import { createRateLimiter, rateLimitAuth, rateLimitRulesFromEnv } from '../lib/rate-limit';
 import { searchDocs, shouldRunEagerDocsSearch, type SearchDocsResult } from '../lib/docs-search';
 
 /**
@@ -9,9 +10,12 @@ import { searchDocs, shouldRunEagerDocsSearch, type SearchDocsResult } from '../
  *
  * The docs are public and any visitor can open the chat, so the session routes
  * are unauthenticated (`none()`). This intentionally exposes the agent endpoint
- * publicly; before production we should add rate limiting and abuse protection
- * (or gate it behind the site's own auth).
+ * publicly, so every message send is rate limited per client IP and per session
+ * before any model work runs (see `../lib/rate-limit.ts` for the limits and the
+ * `DOCS_ASSISTANT_RATE_LIMIT_*` environment variables).
  */
+
+const rateLimiter = createRateLimiter({ rules: rateLimitRulesFromEnv() });
 
 const EAGER_SEARCH_LIMIT = 3;
 const EAGER_CONTENT_RESULTS = 2;
@@ -85,7 +89,7 @@ function buildEagerSearchContext(message: string | UserContent): string[] | unde
 }
 
 export default eveChannel({
-  auth: [none()],
+  auth: [rateLimitAuth(rateLimiter), none()],
   onMessage(ctx, message) {
     const auth = defaultEveAuth(ctx);
     const safety = buildEveSafetyContext(message);
