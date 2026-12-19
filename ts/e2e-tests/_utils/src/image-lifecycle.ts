@@ -309,6 +309,9 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
 
   dockerArgs.push(...labelsToArgs({ ...defaultNodeLabels(nodeVersion), ...(labels ?? {}) }));
 
+  // Allow suites to reach host-side fake backends, as the CLI containers do.
+  dockerArgs.push('--add-host', 'host.docker.internal:host-gateway');
+
   // Assign a custom container name for easier identification and cleanup.
   if (name) {
     dockerArgs.push('--name', name);

@@ -828,6 +828,12 @@ importers:
       '@composio/cli':
         specifier: workspace:*
         version: link:../../../../packages/cli
+      '@composio/core':
+        specifier: workspace:*
+        version: link:../../../../packages/core
+      '@e2e-tests/cli-fake-backend':
+        specifier: workspace:*
+        version: link:../../../cli/fake-backend
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../../_utils

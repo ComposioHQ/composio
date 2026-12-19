@@ -22,7 +22,7 @@ Same code and release flags, stable Bun `1.4.5+a7733435c` → `1.5.0+9749a871a`,
 | windows-x64     | 115.4 → 160.4 (+39%) | 55.6 → 81.6 (+47%) | 41.2 → 59.9 (+45%) |
 | windows-aarch64 | 101.0 → 147.6 (+46%) | 50.5 → 77.7 (+54%) | 35.4 → 53.0 (+50%) |
 
-On darwin-arm64, adding `--trim` with 1.5.0 gives a 73.7 MiB executable (33.9 MiB zip, 21.6 MiB .tar.xz), smaller than 1.4.5. It is not shipped: `composio run` re-executes the CLI as Bun, which `--trim` removes, and the trimmed build was only measured, not run.
+The release flags now include `--trim`: on darwin-arm64 the executable is 73.7 MiB (33.9 MiB zip, 21.6 MiB .tar.xz), smaller than with 1.4.5. With `bun build --compile`, `--trim` removes only the Bun command line, so user scripts keep every Bun API ([Bun docs](https://bun.com/docs/compiler/size)). `composio run` no longer re-executes the CLI as Bun (`BUN_BE_BUN`): it starts the CLI again with a hidden flag and imports the script.
 
 ## 2026-12-02 — Unix archive pilot, Bun 1.4.5
 

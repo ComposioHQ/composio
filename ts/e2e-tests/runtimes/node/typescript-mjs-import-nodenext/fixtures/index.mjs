@@ -1,72 +1,79 @@
 /**
- * E2E test: TypeScript .mjs import resolution with moduleResolution: "nodenext"
+ * E2E test: the compiled CLI generates TypeScript and Python type stubs.
  *
- * This test verifies that representative generated TypeScript files using
- * `.js` import specifiers compile successfully with moduleResolution: "nodenext".
+ * Runs `composio generate` against the fake backend, then checks that the
+ * TypeScript output, with its `.js` import specifiers, compiles under
+ * moduleResolution: "nodenext".
  */
 
 import assert from 'node:assert';
-import { execSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const GENERATED_DIR = join(__dirname, 'generated');
+const workDir = join('/tmp', 'generate');
 
-console.log('🧪 Testing TypeScript .mjs import resolution with moduleResolution: "nodenext"...\n');
-console.log(`Node.js version: ${process.version}`);
-console.log(`Working directory: ${__dirname}\n`);
+const run = (command, args, cwd = __dirname) => {
+  try {
+    return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf-8' });
+  } catch (error) {
+    console.error(`${command} ${args.join(' ')} failed\n${error.stdout}\n${error.stderr}`);
+    process.exit(1);
+  }
+};
 
-// Test 1: Verify representative generated files exist
-console.log('Test 1: Verifying fixture generated files exist...');
-try {
-  assert.ok(existsSync(GENERATED_DIR), 'Generated directory should exist');
+rmSync(workDir, { recursive: true, force: true });
+mkdirSync(workDir, { recursive: true });
+copyFileSync(join(__dirname, 'tsconfig.json'), join(workDir, 'tsconfig.json'));
+// The generated files are ES modules that import types from `@composio/core`.
+writeFileSync(join(workDir, 'package.json'), '{ "type": "module" }');
+symlinkSync(join(__dirname, '..', 'node_modules'), join(workDir, 'node_modules'));
 
-  const files = readdirSync(GENERATED_DIR);
-  console.log('Generated files:', files);
+run('composio', ['login', '--user-api-key', process.env.FAKE_USER_API_KEY, '--no-skill-install']);
 
-  assert.ok(files.length > 0, 'Generated directory should not be empty');
-  assert.ok(files.includes('index.ts'), 'Generated directory should include index.ts');
-  assert.ok(
-    files.includes('codeinterpreter.ts'),
-    'Generated directory should include codeinterpreter.ts'
-  );
+const generate = (language, outputDir, ...flags) => {
+  run('composio', ['generate', language, '--output-dir', outputDir, ...flags], workDir);
 
-  console.log('✅ Test 1 passed: Fixture generated files exist\n');
-} catch (error) {
-  console.error('❌ Test 1 failed: Fixture generated files verification failed');
-  console.error(error.message);
-  process.exit(1);
-}
+  return readdirSync(outputDir).sort();
+};
 
-// Test 2: Run tsc --noEmit to check TypeScript compilation
-console.log('Test 2: Running tsc --noEmit to verify TypeScript compilation...');
-console.log('Expected: SUCCESS when generated source uses ".js" specifiers under nodenext\n');
+const read = (...path) => readFileSync(join(...path), 'utf-8');
 
-try {
-  execSync('npx tsc --noEmit', {
-    cwd: __dirname,
-    stdio: 'pipe',
-    encoding: 'utf-8',
-  });
+// Every toolkit: the path that reads the tool and trigger enums.
+const all = join(workDir, 'generated');
+assert.deepStrictEqual(generate('ts', all), [
+  'github.ts',
+  'gmail.ts',
+  'hackernews.ts',
+  'index.ts',
+  'slack.ts',
+]);
+assert.match(read(all, 'hackernews.ts'), /HACKERNEWS_GET_USER/);
+assert.match(read(all, 'hackernews.ts'), /HACKERNEWS_NEW_STORY/);
+console.log('generate ts passed');
 
-  console.log('✅ Test 2 passed: TypeScript compilation succeeded');
-  console.log('   (fixture imports correctly use ".js" specifiers)\n');
-} catch (error) {
-  const stdout = error.stdout?.toString?.() || error.stdout || '';
-  const stderr = error.stderr?.toString?.() || error.stderr || '';
-  const output = stdout + stderr + error.message;
+// One toolkit with tool schemas: the path that reads tools and trigger types.
+const typed = join(workDir, 'generated', 'typed');
+assert.ok(
+  generate('ts', typed, '--toolkits', 'hackernews', '--type-tools').includes('hackernews.ts')
+);
+assert.match(read(typed, 'hackernews.ts'), /username/);
+console.log('generate ts --type-tools passed');
 
-  console.error('❌ Test 2 failed: TypeScript compilation failed');
-  console.error('output:', output);
-  console.error('stdout:', stdout);
-  console.error('stderr:', stderr);
-  console.error('message:', error.message);
-  process.exit(1);
-}
+const python = join(workDir, 'python');
+assert.ok(generate('py', python).includes('hackernews.py'));
+assert.match(read(python, 'hackernews.py'), /HACKERNEWS_GET_USER/);
+console.log('generate py passed');
 
-console.log('========================================');
-console.log('🎉 All tests passed!');
-console.log('========================================');
-process.exit(0);
+run('npx', ['--no-install', 'tsc', '--noEmit', '--project', join(workDir, 'tsconfig.json')]);
+console.log('TypeScript compilation passed');

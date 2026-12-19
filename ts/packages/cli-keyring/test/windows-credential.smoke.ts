@@ -5,7 +5,7 @@
  *
  *     bun test/windows-credential.smoke.ts
  *
- * The native Windows CI job runs it with the compiled CLI as the Bun runtime.
+ * The native Windows CI job runs it through the compiled CLI's `composio run --file`.
  */
 
 import assert from 'node:assert/strict';

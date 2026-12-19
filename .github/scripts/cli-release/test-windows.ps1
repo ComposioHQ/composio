@@ -13,7 +13,7 @@ $artifactName = if ($ExpectedArch -eq 'arm64') { 'composio-windows-aarch64' } el
 $archiveName = "$artifactName.zip"
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) "composio windows $([Guid]::NewGuid())"
 $envNames = @(
-    'BUN_BE_BUN', 'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
+    'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
     'COMPOSIO_INSTALL_SHELL', 'COMPOSIO_INSTALL_VERSION', 'COMPOSIO_USER_API_KEY', 'COMPOSIO_WINDOWS_SMOKE_ARCHIVE',
     'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_CERT', 'COMPOSIO_WINDOWS_SMOKE_GITHUB', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_KEY',
     'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
@@ -63,7 +63,8 @@ Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Wi
 
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
-    # The compiled CLI doubles as a Bun runtime (BUN_BE_BUN), so it can serve its own release.
+    # The archive under test serves its own release. The CLI's script worker runs the server in
+    # that one process, so stopping it below leaves no child behind.
     # For the installer, the first path segment of the API base URL selects a scenario:
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
@@ -125,9 +126,10 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_WINDOWS_SMOKE_SKILL = Join-Path $testRoot 'composio-skill.zip'
     Compress-Archive -Path $skillSource -DestinationPath $env:COMPOSIO_WINDOWS_SMOKE_SKILL
     $env:COMPOSIO_WINDOWS_SMOKE_TAG = "@composio/cli@$ExpectedVersion"
-    $env:BUN_BE_BUN = '1'
-    $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
-    Remove-Item Env:BUN_BE_BUN
+    $preload = Join-Path $testRoot 'preload.mjs'
+    Set-Content -LiteralPath $preload -Value ''
+    $serverArgs = @('--run-script-worker', ('"' + $preload + '"'), 'file', ('"' + $serverFile + '"'))
+    $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList $serverArgs -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portsFile); $attempt++) {
         if ($server.HasExited) { throw "Release fixture server failed: $(Get-Content -LiteralPath (Join-Path $testRoot 'server.err') -Raw)" }
         Start-Sleep -Milliseconds 100
@@ -307,10 +309,9 @@ echo []
     Assert ($output -notlike '*not available on PATH*') "Setup did not find the claude.cmd shim: $output"
     Assert ($output -like '*--yes*') "Setup did not reach the approval step: $output"
 
-    # Credentials can be kept in Windows Credential Manager. The compiled CLI doubles as the
-    # Bun runtime for the store's roundtrip check.
-    $env:BUN_BE_BUN = '1'
-    try { & $binary (Join-Path $PSScriptRoot '../../../ts/packages/cli-keyring/test/windows-credential.smoke.ts') | Out-Host } finally { Remove-Item Env:BUN_BE_BUN }
+    # Credentials can be kept in Windows Credential Manager. `composio run` executes the
+    # store's roundtrip check in the compiled CLI's own runtime.
+    & $binary run --file (Join-Path $PSScriptRoot '../../../ts/packages/cli-keyring/test/windows-credential.smoke.ts') | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'The Windows Credential Manager roundtrip failed.'
 
     # Shell setup has nothing to do on Windows and says so.
