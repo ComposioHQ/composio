@@ -63,7 +63,8 @@ Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Wi
 
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
-    # Bun serves the release; the archive under test only downloads and installs it.
+    # The archive under test serves its own release. The CLI's script worker runs the server in
+    # that one process, so stopping it below leaves no child behind.
     # For the installer, the first path segment of the API base URL selects a scenario:
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
@@ -125,8 +126,10 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_WINDOWS_SMOKE_SKILL = Join-Path $testRoot 'composio-skill.zip'
     Compress-Archive -Path $skillSource -DestinationPath $env:COMPOSIO_WINDOWS_SMOKE_SKILL
     $env:COMPOSIO_WINDOWS_SMOKE_TAG = "@composio/cli@$ExpectedVersion"
-    $bun = (Get-Command bun -CommandType Application | Select-Object -First 1).Source
-    $server = Start-Process -FilePath $bun -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
+    $preload = Join-Path $testRoot 'preload.mjs'
+    Set-Content -LiteralPath $preload -Value ''
+    $serverArgs = @('--run-script-worker', ('"' + $preload + '"'), 'file', ('"' + $serverFile + '"'))
+    $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList $serverArgs -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portsFile); $attempt++) {
         if ($server.HasExited) { throw "Release fixture server failed: $(Get-Content -LiteralPath (Join-Path $testRoot 'server.err') -Raw)" }
         Start-Sleep -Milliseconds 100
