@@ -16,6 +16,7 @@ import {
 } from 'src/services/shutdown-signal';
 import { loadGenerationRuntime } from 'src/effects/generation-runtime';
 import { actingUser } from 'src/commands/surface';
+import { RUN_SCRIPT_WORKER_FLAG, type RunScriptMode } from 'src/services/run-script-worker';
 import { type RunHelperContext } from 'src/services/run-helpers-runtime';
 import { agentSessionHeaders, resolveAgentSession } from 'src/services/agent-session';
 import { warmToolInputDefinitions } from 'src/services/tool-input-validation';
@@ -41,8 +42,6 @@ import {
 import { TerminalUI } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
 import { ChildSignalError } from './run.errors';
-
-const withArgDelimiter = (args: ReadonlyArray<string>) => (args.length > 0 ? ['--', ...args] : []);
 
 /**
  * The source rewrites need the TypeScript compiler, which ships in the
@@ -164,7 +163,9 @@ export const buildRunCommand = ({
   args,
   preloadPath,
   preloadDirectory,
+  cliPrefix,
 }: {
+  cliPrefix: ReadonlyArray<string>;
   path: Path.Path;
   file: Option.Option<string>;
   args: ReadonlyArray<string>;
@@ -174,11 +175,8 @@ export const buildRunCommand = ({
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const { wrapFileSourceForRun, wrapInlineCodeForRun } = yield* loadSourceTransforms;
-    // Use process.execPath directly — the child is spawned with BUN_BE_BUN=1
-    // which makes compiled Bun binaries act as a plain Bun runtime.
-    // Avoid the `run` subcommand entirely since Bun intercepts it as its own
-    // built-in; `bun --preload <file> <script>` works without it.
-    const base = [process.execPath, '--preload', preloadPath];
+    // The child is this CLI again, told to run the script (see `run-script-worker.ts`).
+    const base = [...cliPrefix, RUN_SCRIPT_WORKER_FLAG, preloadPath];
 
     if (Option.isSome(file)) {
       const filePath = path.resolve(file.value);
@@ -192,7 +190,7 @@ export const buildRunCommand = ({
         wrapFileSourceForRun(yield* fs.readFileString(filePath, 'utf8'))
       );
       return {
-        cmd: [...base, wrapperFilePath, ...withArgDelimiter(args)],
+        cmd: [...base, 'file' satisfies RunScriptMode, wrapperFilePath, ...args],
         cleanupPaths: [wrapperFilePath],
       };
     }
@@ -211,7 +209,7 @@ export const buildRunCommand = ({
       ].join('\n');
 
       return {
-        cmd: [...base, '--eval', wrappedInlineCode, ...withArgDelimiter(scriptArgs)],
+        cmd: [...base, 'eval' satisfies RunScriptMode, wrappedInlineCode, ...scriptArgs],
         cleanupPaths: [],
       };
     }
@@ -482,14 +480,14 @@ export const runScript = ({
       args,
       preloadPath: preload.preloadPath,
       preloadDirectory: preload.directory,
+      cliPrefix,
     });
     const status = yield* Effect.gen(function* () {
-      const [executable, ...commandArgs] = runCommand.cmd;
+      const [executable = process.execPath, ...commandArgs] = runCommand.cmd;
       // Spawning the command (instead of running it to completion) yields the handle whose
       // pid the signal forwarding below needs. `extendEnv` keeps the caller's environment.
-      const child = yield* ChildProcess.make(executable!, commandArgs, {
+      const child = yield* ChildProcess.make(executable, commandArgs, {
         env: {
-          BUN_BE_BUN: '1',
           COMPOSIO_CLI_PARENT_RUN_ID: runId,
           ...debugFlagsToChildEnv({ perfDebug, toolDebug, telemetryDebug }),
         },

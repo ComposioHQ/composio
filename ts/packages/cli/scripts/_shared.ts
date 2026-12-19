@@ -419,6 +419,9 @@ export const executableBuildArgs = (
   ...posthogBakeArgs(env.posthogProjectApiKey),
   ...buildCliReleaseVersionDefineArgs(env.releaseTag),
   '--compile',
+  // Leaves the Bun command line out of the executable, which is about half of the runtime's
+  // size. Nothing can re-execute the CLI as `bun` (`BUN_BE_BUN`).
+  '--trim',
   '--production',
   // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
   // bytecode to module scope to keep the download cost of faster startup low.

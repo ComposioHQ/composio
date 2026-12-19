@@ -71,7 +71,41 @@ export const wrapInlineCodeForRun = (source: string): string => {
   return `${prefix}return (${expressionText});${suffix}`;
 };
 
-export const wrapFileSourceForRun = (source: string): string => {
+const isImportMetaMain = (node: ts.Node) =>
+  ts.isPropertyAccessExpression(node) &&
+  node.name.text === 'main' &&
+  ts.isMetaProperty(node.expression) &&
+  node.expression.keywordToken === ts.SyntaxKind.ImportKeyword;
+
+// The CLI imports the script rather than starting it as the runtime's entry point, so
+// `import.meta.main` would be false in the one file the user asked to run.
+const markAsMain = (source: string): string => {
+  const parsed = ts.createSourceFile(
+    'composio-run-file.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  );
+  const ranges: Array<readonly [start: number, end: number]> = [];
+
+  const visit = (node: ts.Node) => {
+    if (isImportMetaMain(node)) {
+      ranges.push([node.getStart(parsed), node.getEnd()]);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(parsed);
+  return ranges.reduceRight(
+    (result, [start, end]) => `${result.slice(0, start)}true${result.slice(end)}`,
+    source
+  );
+};
+
+export const wrapFileSourceForRun = (fileSource: string): string => {
+  const source = markAsMain(fileSource);
   const parsed = ts.createSourceFile(
     'composio-run-file.ts',
     source,
