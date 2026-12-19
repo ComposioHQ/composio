@@ -646,7 +646,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
             {
               body: {
                 filename: 'memo.txt',
-                mimetype: 'text/plain;charset=utf-8',
+                mimetype: 'text/plain',
                 md5: md5('in memory'),
               },
             },

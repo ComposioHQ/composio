@@ -60,7 +60,7 @@ describe('readTarXzFiles', () => {
       }
     );
 
-    expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
+    await expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
       'Decompressed release archive exceeds 256 MiB'
     );
     expect(parseArchive).not.toHaveBeenCalled();
