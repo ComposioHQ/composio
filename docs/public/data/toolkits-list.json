@@ -3852,6 +3852,15 @@
     "managedAuth": false
   },
   {
+    "slug": "azure_sql",
+    "name": "Azure SQL",
+    "logo": "https://logos.composio.dev/api/azure_sql",
+    "category": "databases",
+    "toolCount": 337,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "backendless",
     "name": "Backendless",
     "logo": "https://logos.composio.dev/api/backendless",
@@ -4660,7 +4669,7 @@
     "name": "Braintrust",
     "logo": "https://logos.composio.dev/api/braintrust",
     "category": "artificial intelligence",
-    "toolCount": 17,
+    "toolCount": 18,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -10371,6 +10380,15 @@
     "managedAuth": false
   },
   {
+    "slug": "google_cloud_pubsub",
+    "name": "Google Cloud Pub/Sub",
+    "logo": "https://logos.composio.dev/api/google_cloud_pubsub",
+    "category": "developer tools",
+    "toolCount": 46,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "google_cloud_vision",
     "name": "Google Cloud Vision",
     "logo": "https://logos.composio.dev/api/google_cloud_vision",
@@ -10475,6 +10493,15 @@
     "logo": "https://logos.composio.dev/api/google_tag_manager",
     "category": "marketing",
     "toolCount": 60,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "google_alert_center",
+    "name": "Google Workspace Alert Center",
+    "logo": "https://logos.composio.dev/api/google_alert_center",
+    "category": "security & identity tools",
+    "toolCount": 11,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -12787,7 +12814,7 @@
     "name": "Lark",
     "logo": "https://logos.composio.dev/api/lark",
     "category": "productivity",
-    "toolCount": 451,
+    "toolCount": 452,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -14499,6 +14526,15 @@
     "managedAuth": false
   },
   {
+    "slug": "mollie",
+    "name": "Mollie",
+    "logo": "https://logos.composio.dev/api/mollie",
+    "category": "payment processing",
+    "toolCount": 137,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "moltsets",
     "name": "MoltSets",
     "logo": "https://logos.composio.dev/api/moltsets",
@@ -16196,6 +16232,24 @@
     "logo": "https://logos.composio.dev/api/payhip",
     "category": "ecommerce",
     "toolCount": 9,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "paylocity",
+    "name": "Paylocity",
+    "logo": "https://logos.composio.dev/api/paylocity",
+    "category": "human resources",
+    "toolCount": 105,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "paylocity_weblink",
+    "name": "Paylocity WebLink",
+    "logo": "https://logos.composio.dev/api/paylocity",
+    "category": "human resources",
+    "toolCount": 35,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -20714,6 +20768,15 @@
     "logo": "https://logos.composio.dev/api/talenthr",
     "category": "human resources",
     "toolCount": 1,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "talkdesk",
+    "name": "Talkdesk",
+    "logo": "https://logos.composio.dev/api/talkdesk",
+    "category": "communication",
+    "toolCount": 113,
     "triggerCount": 0,
     "managedAuth": false
   },
