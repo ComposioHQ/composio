@@ -325,7 +325,7 @@ echo []
     # cleanup; a directory that stays locked is not a test failure.
     for ($attempt = 0; $attempt -lt 50; $attempt++) {
         try { Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction Stop; break } catch {
-            if ($attempt -eq 49) { Write-Warning "Could not remove $testRoot: $($_.Exception.Message)" }
+            if ($attempt -eq 49) { Write-Warning "Could not remove ${testRoot}: $($_.Exception.Message)" }
             else { Start-Sleep -Milliseconds 200 }
         }
     }
