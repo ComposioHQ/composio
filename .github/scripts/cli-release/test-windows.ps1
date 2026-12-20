@@ -321,7 +321,14 @@ echo []
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force; $server.WaitForExit() }
     foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) }
     [Environment]::SetEnvironmentVariable('Path', $savedUserPath, 'User')
-    Remove-Item -LiteralPath $testRoot -Recurse -Force
+    # A process that just exited can keep its executable locked for a moment, so retry the
+    # cleanup; a directory that stays locked is not a test failure.
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        try { Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction Stop; break } catch {
+            if ($attempt -eq 49) { Write-Warning "Could not remove ${testRoot}: $($_.Exception.Message)" }
+            else { Start-Sleep -Milliseconds 200 }
+        }
+    }
 }
 # The last native command above fails on purpose; do not let its exit code become the script's.
 exit 0
