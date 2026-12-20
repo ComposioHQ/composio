@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Match, Option, pipe } from 'effect';
+import { Effect, Match, Option, pipe } from 'effect';
 import { authorizationPollSchedule } from 'src/effects/authorization-poll';
 import type { ComposioClientShape } from '@composio/client/effect';
 import open from 'open';
@@ -11,7 +11,7 @@ import { reportFailure } from 'src/effects/report-failure';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
 import { extractApiErrorDetails, extractMessage } from 'src/utils/api-error-extraction';
 import { ProjectContext } from 'src/services/project-context';
-import { ComposioClientSingleton, ComposioToolkitsRepository } from 'src/services/composio-clients';
+import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
 import { linkApolloIdentityForAnalytics } from 'src/analytics/dispatch';
 import type { ResolvedCommandProject } from 'src/services/command-project';
@@ -47,9 +47,7 @@ import {
   formatActiveLinkJson,
   formatConnectedAccountsListJson,
   formatPendingLinkJson,
-  linkToolkitSuggestionsHint,
   missingArgumentMessage,
-  rankLinkToolkitSuggestions,
   showAliasConflict,
   showConnectedAccounts,
   showExistingAccounts,
@@ -71,9 +69,6 @@ export type ConnectedAccountsLinkParams = {
   readonly alias: Option.Option<string>;
   readonly list: boolean;
 };
-
-/** How many toolkits a "Did you mean?" for an unrecognized toolkit slug lists. */
-const TOOLKIT_SUGGESTION_LIMIT = 3;
 
 /** The three things `link` does; the flags pick one. */
 type LinkFlow = 'list' | 'legacy' | 'tool-router';
@@ -531,34 +526,6 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
   });
 
 /**
- * The hint for a toolkit slug the link endpoint did not recognize (`google-sheets`): the
- * catalog's closest toolkits as a "Did you mean?" with the command that links the first, or
- * the browse hint when the search finds nothing or fails.
- */
-const toolkitNotFoundHint = (toolkitSlug: string, tree: CommandTree) =>
-  Effect.gen(function* () {
-    const repo = yield* ComposioToolkitsRepository;
-    const found = yield* repo.searchToolkits({
-      search: toolkitSlug,
-      limit: TOOLKIT_SUGGESTION_LIMIT,
-    });
-    const suggestions = rankLinkToolkitSuggestions(
-      toolkitSlug,
-      found.items.map(item => ({ slug: item.slug, name: item.name }))
-    );
-
-    return Arr.isReadonlyArrayNonEmpty(suggestions)
-      ? linkToolkitSuggestionsHint(tree, suggestions)
-      : BROWSE_TOOLKITS_HINT;
-  }).pipe(
-    Effect.catch(error =>
-      Effect.logDebug('Toolkit suggestion search failed:', error).pipe(
-        Effect.as(BROWSE_TOOLKITS_HINT)
-      )
-    )
-  );
-
-/**
  * `link <toolkit>`: the Tool Router flow as the acting user, against the consumer project on the
  * root tree and the developer project on the dev tree. Records the link in the session history.
  */
@@ -629,26 +596,17 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
         Effect.asSome,
         Effect.catch(error =>
           Effect.gen(function* () {
-            const errorSlug = extractApiErrorDetails(error)?.slug;
-
-            if (errorSlug === 'ToolRouterV2_NoManagedAuth') {
+            if (extractApiErrorDetails(error)?.slug === 'ToolRouterV2_NoManagedAuth') {
               yield* handleNoManagedAuth(ui, toolkitSlug, params.noBrowser);
               return Option.none();
             }
 
             yield* Effect.logDebug('Link error:', error);
-            const message =
-              extractMessage(error) ?? `Failed to create link for toolkit "${toolkitSlug}".`;
-
-            if (errorSlug === 'ToolRouterV2_ToolkitNotFound') {
-              return yield* reportFailure(
-                ui,
-                message,
-                yield* toolkitNotFoundHint(toolkitSlug, tree)
-              );
-            }
-
-            return yield* reportFailure(ui, message, BROWSE_TOOLKITS_HINT);
+            return yield* reportFailure(
+              ui,
+              extractMessage(error) ?? `Failed to create link for toolkit "${toolkitSlug}".`,
+              BROWSE_TOOLKITS_HINT
+            );
           })
         ),
         // On every outcome, a reported failure included.

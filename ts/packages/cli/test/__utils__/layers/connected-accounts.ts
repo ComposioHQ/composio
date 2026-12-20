@@ -271,16 +271,13 @@ export const mockConnectedAccountResources = (
 export const ConnectedAccountsTest = (data?: {
   readonly authConfigsData?: AuthConfigsTestData;
   readonly connectedAccountsData?: ConnectedAccountsTestData;
-  /** Replaces repository methods, e.g. `searchToolkits` for a link's toolkit suggestions. */
-  readonly repository?: Partial<ComposioToolkitsRepositoryShape>;
 }) =>
   Layer.succeed(
     ComposioToolkitsRepository,
-    makeToolkitsRepositoryStub({
-      ...connectedAccountRepositoryMethods(
+    makeToolkitsRepositoryStub(
+      connectedAccountRepositoryMethods(
         resolveAuthConfigsTestData(data?.authConfigsData),
         resolveConnectedAccountsTestData(data?.connectedAccountsData)
-      ),
-      ...data?.repository,
-    })
+      )
+    )
   );
