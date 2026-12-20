@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import type { UnifiedToolkit } from 'src/commands/toolkits/format';
+import {
+  formatToolkitsJson,
+  formatToolkitsTable,
+  type UnifiedToolkit,
+} from 'src/commands/toolkits/format';
 import { applyConnectedFilter } from 'src/commands/toolkits/list/toolkits.list.handler';
 
 const row = (slug: string, status: string | null): UnifiedToolkit => ({
@@ -51,5 +55,24 @@ describe('toolkits list handler: applyConnectedFilter', () => {
 
     expect<unknown>(result.rows.map(r => r.slug)).toEqual(slugs);
     expect(result.filterSkipped).toBe(filterSkipped);
+  });
+});
+
+describe('toolkits list format', () => {
+  it('escapes catalog text in table rows and keeps the original JSON values', () => {
+    const toolkit = {
+      ...row('tool\tkit', null),
+      name: 'Tool\nKit',
+      description: 'One\nTwo',
+      latest_version: '1\t2',
+    };
+
+    const table = formatToolkitsTable([toolkit]);
+    expect(table.split('\n')).toHaveLength(2);
+    expect(table).toContain('Tool\\u000aKit');
+    expect(table).toContain('tool\\u0009kit');
+    expect(table).toContain('One\\u000aTwo');
+    expect(table).toContain('1\\u00092');
+    expect(JSON.parse(formatToolkitsJson([toolkit]))).toEqual([toolkit]);
   });
 });

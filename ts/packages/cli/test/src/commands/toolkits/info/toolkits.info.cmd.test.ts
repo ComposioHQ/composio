@@ -235,22 +235,37 @@ describe('CLI: composio dev toolkits info', () => {
     }
   );
 
-  layer(TestLive({ baseConfigProvider: testConfigProvider, toolkitsData }))(
-    '[Given] invalid slug with substring match',
-    it => {
-      it.effect('shows error with hint and exits 1', () =>
-        Effect.gen(function* () {
-          const exit = yield* Effect.exit(cli(['dev', 'toolkits', 'info', 'gma']));
-          const lines = yield* MockConsole.getLines({ stripAnsi: true });
-          const output = lines.join('\n');
+  layer(
+    TestLive({
+      baseConfigProvider: testConfigProvider,
+      toolkitsData: {
+        ...toolkitsData,
+        toolkits: testToolkits.map(toolkit =>
+          toolkit.slug === 'gmail'
+            ? {
+                ...toolkit,
+                slug: 'gmail\textra',
+                meta: { ...toolkit.meta, description: 'Email\nservice' },
+              }
+            : toolkit
+        ),
+      },
+    })
+  )('[Given] an invalid slug with a matching catalog suggestion', it => {
+    it.effect('escapes the suggestion label and command on redirected stderr', () =>
+      Effect.gen(function* () {
+        const terminal = redirectedTerminalUI();
+        const exit = yield* Effect.exit(
+          cli(['dev', 'toolkits', 'info', 'gma']).pipe(Effect.provide(terminal.layer))
+        );
 
-          expect(output).toContain('Toolkit "gma" not found');
-          expect(output).toContain('composio dev toolkits info "gmail"');
-          expect(exitCodeOf(exit)).toBe(1);
-        })
-      );
-    }
-  );
+        expect(terminal.stderr()).toBe(
+          'Toolkit "gma" not found.\nDid you mean?\n  gmail\\u0009extra — Email\\u000aservice\n\n> composio dev toolkits info "gmail\\u0009extra"\n'
+        );
+        expect(exitCodeOf(exit)).toBe(1);
+      })
+    );
+  });
 
   layer(TestLive({ baseConfigProvider: testConfigProvider, toolkitsData }))(
     '[Given] no slug argument',

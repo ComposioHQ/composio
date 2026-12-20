@@ -18,6 +18,7 @@ import {
 import { linkApolloIdentityForAnalytics } from 'src/analytics/dispatch';
 import * as constants from 'src/constants';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { browserLogin } from 'src/effects/browser-login';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { CLIENT_API_ERROR_TAGS } from 'src/services/composio-errors';
@@ -237,7 +238,7 @@ const logEnvCreationHttpError = (ui: TerminalUI) => (e: ClientApiError) =>
     if (isClientDecodeError(e)) {
       const { message, hint } = describeDecodeError(e);
 
-      yield* ui.log.error(message);
+      yield* ui.log.error(escapeTerminalText(message));
       yield* ui.log.step(hint);
       return;
     }
@@ -246,10 +247,10 @@ const logEnvCreationHttpError = (ui: TerminalUI) => (e: ClientApiError) =>
       yield* ui.log.error(`HTTP ${e.status}`);
 
       if (e.details) {
-        yield* ui.log.error(e.details.message);
+        yield* ui.log.error(escapeTerminalText(e.details.message));
 
         if (e.details.suggested_fix !== undefined) {
-          yield* ui.log.step(e.details.suggested_fix);
+          yield* ui.log.step(escapeTerminalText(e.details.suggested_fix));
         }
 
         return;
@@ -259,9 +260,11 @@ const logEnvCreationHttpError = (ui: TerminalUI) => (e: ClientApiError) =>
     // A connection failure names what the transport reported; every other
     // failure keeps the line it had as a stringified error.
     yield* ui.log.error(
-      isClientConnectionError(e) && e.description !== undefined
-        ? e.description
-        : `Error: ${e.message}`
+      escapeTerminalText(
+        isClientConnectionError(e) && e.description !== undefined
+          ? e.description
+          : `Error: ${e.message}`
+      )
     );
   });
 
