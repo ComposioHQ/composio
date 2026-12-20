@@ -1,5 +1,37 @@
 # @composio/cli
 
+## 0.6.9
+
+### Minor Changes
+
+- `composio setup hooks` and `composio setup --managed` now ask Codex whether it trusts the Composio CLI hooks, and report the answer as `codex_trust` (`trusted`, `untrusted`, `modified`, or `unknown`). The instruction to trust them in `/hooks` appears only when Codex does not, as a warning that names the "Hooks need review" dialog Codex shows at startup. While the `composio@composio` plugin is enabled, setup now says that its hooks serve and the CLI hooks stand by, instead of asking you to remove the plugin.
+
+- Add `composio doctor [--host claude|codex]`, which checks the CLI version, login, the `composio-cli` skill, the agent hooks, Codex hook trust, which side serves the hooks, and telemetry without changing anything. It prints a checklist on stderr, JSON on stdout when piped, and exits 1 when a check fails.
+
+- `composio internal hook` now answers a `composio@composio` plugin hook that runs it with `COMPOSIO_HOOK_TRANSPORT=plugin`, even while the plugin is enabled, and prints `{}` when it has nothing to add. Plugin versions that do this pass their SessionStart and UserPromptSubmit events to the CLI, so the CLI's hook logic serves them and the plugin keeps everything else it provides. Without that variable, the CLI hooks still stay silent while the plugin is enabled.
+
+- The Composio CLI hooks report two analytics events while PostHog telemetry is on: `CLI_AGENT_SESSION_STARTED` from `SessionStart`, and `CLI_AGENT_HOOK_NUDGED` from `UserPromptSubmit` with the number of cached toolkits a prompt named when the hook adds context. Neither sends prompt text or toolkit names, and the existing telemetry opt-outs stop both.
+
+### Patch Changes
+
+- Report Codex hook trust for the user hooks registered by Composio, including when the Codex home is a symbolic link. Matching commands from other sources can no longer hide an untrusted hook.
+
+- Prevent `composio setup hooks` and `composio setup --managed` from hanging when Codex ignores the shutdown signal after a hook trust check times out.
+
+- Update @composio/client to 2.7.0 to include the latest API changes.
+
+- Escape control characters in API errors, suggestions, and toolkit catalog text printed to the terminal. CLI-generated recovery instructions remain readable on their own lines.
+
+- Release builds of the CLI ignore the variables meant for working on the CLI itself: `COMPOSIO_GITHUB_API_BASE_URL`, `COMPOSIO_SKILL_MANIFEST_URL`, `DEBUG_OVERRIDE_UPGRADE_TARGET`, and `DEBUG_OVERRIDE_VERSION`. `COMPOSIO_GITHUB_ACCESS_TOKEN` is ignored too when `COMPOSIO_GITHUB_API_BASE_URL` names another address, because the token belongs to that address. `COMPOSIO_GITHUB_TAG` still pins the release that `composio upgrade` installs, and the installers still accept `COMPOSIO_GITHUB_API_BASE_URL`.
+
+- Remove environment variables that duplicated other settings. The CLI no longer reads `COMPOSIO_GITHUB_OWNER`, `COMPOSIO_GITHUB_REPO`, `COMPOSIO_AGENT` (use `COMPOSIO_CALLER_AGENT`), or the unprefixed `GITHUB_TAG`, `GITHUB_ACCESS_TOKEN`, `GITHUB_API_BASE_URL`, `GITHUB_OWNER` and `GITHUB_REPO` when it restores missing support files (use `COMPOSIO_GITHUB_TAG` and `COMPOSIO_GITHUB_ACCESS_TOKEN`). The shell installer, `install.sh`, still accepts `COMPOSIO_GITHUB_OWNER` and `COMPOSIO_GITHUB_REPO`.
+
+- The CLI now requires a published SHA-256 checksum before it restores its missing support files or installs its agent skill, as `composio upgrade` already does. Before, it skipped the check when the release didn't publish a checksum for the file.
+
+- `composio upgrade`, the update check, skill installs, and the repair of missing support files now check TLS certificates even when `NODE_TLS_REJECT_UNAUTHORIZED=0`. Behind a proxy that signs its own certificates, set `NODE_EXTRA_CA_CERTS` to the proxy's certificate in your shell.
+
+[Compare with 0.6.8](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.8...%40composio%2Fcli%400.6.9)
+
 ## 0.6.8
 
 ### Patch Changes
