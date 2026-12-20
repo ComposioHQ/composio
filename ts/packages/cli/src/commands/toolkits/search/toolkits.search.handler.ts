@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { clampLimit } from 'src/ui/clamp-limit';
 import { extractMessage } from 'src/utils/api-error-extraction';
 import { formatToolkitsJson, formatToolkitsTable, mergeToolkitData } from '../format';
@@ -52,7 +53,7 @@ export const runToolkitsSearch = ({ query, limit }: ToolkitsSearchParams) =>
         const ui = yield* TerminalUI;
         const message = extractMessage(error) ?? 'An error occurred while searching toolkits.';
 
-        yield* printFailure(ui, message);
+        yield* printFailure(ui, escapeTerminalText(message));
         yield* ui.output('[]');
         return yield* new ReportedFailure({ message });
       })

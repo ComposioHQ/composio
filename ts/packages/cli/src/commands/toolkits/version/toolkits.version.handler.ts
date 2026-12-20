@@ -3,6 +3,7 @@ import { reportFailure } from 'src/effects/report-failure';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { idempotent } from 'src/services/composio-request';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { extractMessage } from 'src/utils/api-error-extraction';
 import {
   formatToolkitVersions,
@@ -61,7 +62,9 @@ export const runToolkitsVersion = ({ slug }: ToolkitsVersionParams) =>
             yield* Effect.logDebug('Toolkit version error:', error);
             return yield* reportFailure(
               ui,
-              extractMessage(error) ?? `Failed to fetch version info for toolkit "${slug}".`,
+              escapeTerminalText(
+                extractMessage(error) ?? `Failed to fetch version info for toolkit "${slug}".`
+              ),
               BROWSE_TOOLKITS_HINT
             );
           })

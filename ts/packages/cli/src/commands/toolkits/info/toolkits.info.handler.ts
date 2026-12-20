@@ -1,6 +1,7 @@
 import { Effect, Option } from 'effect';
 import { ComposioClientSingleton, ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { idempotent } from 'src/services/composio-request';
 import { failedWith } from 'src/effects/request-error';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
@@ -102,7 +103,7 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
             const message = extractMessage(error) ?? `Failed to fetch toolkit "${slugValue}".`;
 
             yield* Effect.logDebug('Toolkit info error:', error);
-            return yield* reportFailure(ui, message, BROWSE_TOOLKITS_HINT);
+            return yield* reportFailure(ui, escapeTerminalText(message), BROWSE_TOOLKITS_HINT);
           })
         )
       );

@@ -6,6 +6,7 @@ import { commandInputError } from 'src/commands/errors';
 import { actingUser, CommandSurface, type CommandTree } from 'src/commands/surface';
 import { ComposioUserContext } from 'src/services/user-context';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { failedWith } from 'src/effects/request-error';
 import { reportFailure } from 'src/effects/report-failure';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
@@ -499,7 +500,9 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
         Effect.catch(error =>
           reportFailure(
             ui,
-            extractMessage(error) || `Failed to create link for auth config "${authConfigId}".`,
+            escapeTerminalText(
+              extractMessage(error) || `Failed to create link for auth config "${authConfigId}".`
+            ),
             BROWSE_AUTH_CONFIGS_HINT
           )
         )
@@ -604,7 +607,9 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
             yield* Effect.logDebug('Link error:', error);
             return yield* reportFailure(
               ui,
-              extractMessage(error) ?? `Failed to create link for toolkit "${toolkitSlug}".`,
+              escapeTerminalText(
+                extractMessage(error) ?? `Failed to create link for toolkit "${toolkitSlug}".`
+              ),
               BROWSE_TOOLKITS_HINT
             );
           })
