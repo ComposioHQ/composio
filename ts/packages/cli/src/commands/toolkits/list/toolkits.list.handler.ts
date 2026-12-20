@@ -12,7 +12,7 @@ import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { clampLimit } from 'src/ui/clamp-limit';
-import { extractMessage } from 'src/utils/api-error-extraction';
+import { extractTerminalMessage } from 'src/utils/api-error-extraction';
 import {
   formatToolkitsJson,
   formatToolkitsTable,
@@ -171,7 +171,7 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
 
     if (firstSlug) {
       yield* ui.log.step(
-        `To view details of a toolkit:\n> composio dev toolkits info "${firstSlug}"`
+        `To view details of a toolkit:\n> composio dev toolkits info "${escapeTerminalText(firstSlug)}"`
       );
     }
 
@@ -180,9 +180,10 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
     Effect.catch(error =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-        const message = extractMessage(error) ?? 'An error occurred while fetching toolkits.';
+        const message =
+          extractTerminalMessage(error) ?? 'An error occurred while fetching toolkits.';
 
-        yield* printFailure(ui, escapeTerminalText(message));
+        yield* printFailure(ui, message);
         yield* ui.output('[]');
         return yield* new ReportedFailure({ message });
       })

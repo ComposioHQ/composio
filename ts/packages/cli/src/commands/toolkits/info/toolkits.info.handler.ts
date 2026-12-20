@@ -5,7 +5,7 @@ import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { idempotent } from 'src/services/composio-request';
 import { failedWith } from 'src/effects/request-error';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
-import { extractMessage } from 'src/utils/api-error-extraction';
+import { extractTerminalMessage } from 'src/utils/api-error-extraction';
 import { reportFailure } from 'src/effects/report-failure';
 import { commandInputError } from 'src/commands/errors';
 import { resolveSurfaceProjectAndUserOption } from 'src/commands/surface';
@@ -100,10 +100,12 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
       .pipe(
         Effect.catch(error =>
           Effect.gen(function* () {
-            const message = extractMessage(error) ?? `Failed to fetch toolkit "${slugValue}".`;
+            const message =
+              extractTerminalMessage(error) ??
+              escapeTerminalText(`Failed to fetch toolkit "${slugValue}".`);
 
             yield* Effect.logDebug('Toolkit info error:', error);
-            return yield* reportFailure(ui, escapeTerminalText(message), BROWSE_TOOLKITS_HINT);
+            return yield* reportFailure(ui, message, BROWSE_TOOLKITS_HINT);
           })
         )
       );
@@ -123,18 +125,24 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
       );
       const [first] = suggestions;
       const hint = first
-        ? `Did you mean?\n${suggestions.map(s => `  ${s.label}`).join('\n')}\n\n${first.command}`
+        ? `Did you mean?\n${suggestions.map(s => `  ${escapeTerminalText(s.label)}`).join('\n')}\n\n${escapeTerminalText(first.command)}`
         : BROWSE_TOOLKITS_HINT;
 
-      return yield* reportFailure(ui, `Toolkit "${slugValue}" not found.`, hint);
+      return yield* reportFailure(
+        ui,
+        `Toolkit "${escapeTerminalText(slugValue)}" not found.`,
+        hint
+      );
     }
 
     yield* ui.log.message(
-      `Toolkit: ${toolkit.name}\n\n${formatToolkitInfo(toolkit, detailedToolkit, allDetails)}`
+      `Toolkit: ${escapeTerminalText(toolkit.name)}\n\n${formatToolkitInfo(toolkit, detailedToolkit, allDetails)}`
     );
 
     // Next step hint
-    yield* ui.log.step(`To list tools in this toolkit:\n> composio tools list "${toolkit.slug}"`);
+    yield* ui.log.step(
+      `To list tools in this toolkit:\n> composio tools list "${escapeTerminalText(toolkit.slug)}"`
+    );
 
     yield* ui.output(formatToolkitInfoJson(toolkit, detailedToolkit, allDetails));
   });

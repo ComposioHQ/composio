@@ -2,4 +2,4 @@
 '@composio/cli': patch
 ---
 
-Escape control characters in API errors and suggestions printed by link, toolkit, and other CLI commands. Backend messages stay on one line, and CLI-generated recovery hints remain readable on their own lines.
+Escape control characters in API errors, suggestions, and toolkit catalog text printed to the terminal. CLI-generated recovery instructions remain readable on their own lines.
