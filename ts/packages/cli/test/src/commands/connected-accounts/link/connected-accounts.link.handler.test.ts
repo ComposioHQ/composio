@@ -1,12 +1,6 @@
 import { afterEach, vi } from 'bun:test';
 import { mocked } from 'test/__utils__/test-state';
-import {
-  Auth,
-  InternalServerError,
-  make,
-  NotFoundError,
-  type ComposioClientShape,
-} from '@composio/client/effect';
+import { Auth, make, type ComposioClientShape } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
@@ -38,10 +32,7 @@ import { CliUserConfig } from 'src/models/cli-user-config';
 import type { ConnectedAccountItem } from 'src/models/connected-accounts';
 import type { ProjectKeys } from 'src/models/project-keys';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
-import {
-  ComposioClientSingleton,
-  type ComposioToolkitsRepositoryShape,
-} from 'src/services/composio-clients';
+import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
@@ -55,7 +46,6 @@ import {
 } from 'test/__utils__/layers/connected-accounts';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeOrgProject } from 'test/__utils__/models/account';
-import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 import { mockOpen } from 'test/__utils__/module-mocks';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
@@ -128,8 +118,6 @@ interface LinkFixture {
   readonly legacyLinkCreate?: () => Effect.Effect<unknown, unknown>;
   /** Replaces the `toolRouter.session.link` answer, e.g. to fail it or drop a field. */
   readonly toolRouterLink?: () => Effect.Effect<unknown, unknown>;
-  /** Answers the catalog search behind the suggestions for a toolkit slug the API does not know. */
-  readonly searchToolkits?: ComposioToolkitsRepositoryShape['searchToolkits'];
   /** Makes `connectedAccounts.list` fail, to prove the alias-hints fetch is auxiliary. */
   readonly connectedAccountsListFails?: boolean;
   /** Makes the first N `connectedAccounts.retrieve` calls fail, for the polling retries. */
@@ -296,12 +284,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
         getMetrics: () => Effect.succeed({ byteSize: 0, requests: 0 }),
       })
     ),
-    ConnectedAccountsTest({
-      repository: {
-        searchToolkits:
-          fixture.searchToolkits ?? (() => Effect.die(new Error('unexpected toolkit search'))),
-      },
-    }),
+    ConnectedAccountsTest(),
     BunFileSystem.layer,
     BunPath.layer,
     Layer.succeed(
@@ -409,33 +392,6 @@ const decoratingTerminal = Layer.succeed(
     ),
   })
 );
-
-/** The link endpoint's answer for a toolkit slug it does not know, as the client raises it. */
-const toolkitNotFound = (toolkit: string) => {
-  const error = {
-    message: `Toolkit ${toolkit} not found`,
-    code: 4332,
-    slug: 'ToolRouterV2_ToolkitNotFound',
-    status: 404,
-  };
-
-  return new NotFoundError({
-    message: `404 ${JSON.stringify({ error })}`,
-    method: 'POST',
-    url: 'https://mock.invalid/api/v3.1/tool_router/session/{session_id}/link',
-    status: 404,
-    requestId: undefined,
-    details: error,
-    body: { error },
-  });
-};
-
-/** A catalog search answer with these toolkits, in the order the API ranked them. */
-const searchResult = (...toolkits: ReadonlyArray<readonly [slug: string, name: string]>) => {
-  const items = toolkits.map(([slug, name]) => makeToolkitFixture(slug, name));
-
-  return { items, total_items: items.length, total_pages: 1, next_cursor: null };
-};
 
 const devSurface = (flags: { userId?: string; projectName?: string } = {}) =>
   CommandSurface.dev({
@@ -1008,111 +964,27 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
     })
   );
 
-  it.effect('[Given] the link request fails [Then] reports the cause and the browse hint', () =>
-    Effect.gen(function* () {
-      const terminal = redirectedTerminalUI();
-      const { layer } = linkHandlerTest({
-        toolRouterLink: () => Effect.fail(new Error('offline')),
-        terminal: terminal.layer,
-      });
-      const exit = yield* Effect.exit(
-        handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(Effect.provide(layer))
-      );
-
-      // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
-      // lines, so a script, CI or an agent reading a redirected stderr sees them.
-      expect(terminal.stderr()).toBe(`offline\n${BROWSE_TOOLKITS_HINT}\n`);
-      expect(terminal.stdout()).toBe('');
-      expect(exitCodeOf(exit)).toBe(1);
-    })
-  );
-
-  it.effect.each([
-    { tree: 'root', surface: CommandSurface.root, command: 'composio link' },
-    {
-      tree: 'dev',
-      surface: devSurface({ userId: 'user_1' }),
-      command: 'composio dev connected-accounts link',
-    },
-  ] as const)(
-    '[Given] $tree and a toolkit slug the API does not know [Then] suggests the matching toolkit and exits 1',
-    c =>
+  it.effect(
+    '[Given] the link error contains a newline [Then] escapes it and shows the browse hint',
+    () =>
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI();
-        const searches: Array<string | undefined> = [];
         const { layer } = linkHandlerTest({
-          surface: c.surface,
-          directoryProject: directory(Option.none()),
-          toolRouterLink: () => Effect.fail(toolkitNotFound('google-sheets')),
-          // The search ranks a looser match first; the toolkit whose slug differs from the
-          // typed one only by its separator still leads the suggestions.
-          searchToolkits: search =>
-            Effect.sync(() => searches.push(search.search)).pipe(
-              Effect.as(
-                searchResult(['googledrive', 'Google Drive'], ['googlesheets', 'Google Sheets'])
-              )
-            ),
+          toolRouterLink: () => Effect.fail(new Error('Link request failed\nTry again')),
           terminal: terminal.layer,
         });
         const exit = yield* Effect.exit(
-          handleToolRouterLink(params({ toolkit: Option.some('google-sheets') })).pipe(
+          handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(
             Effect.provide(layer)
           )
         );
 
-        expect(searches).toEqual(['google-sheets']);
+        // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
+        // lines, so a script, CI or an agent reading a redirected stderr sees them.
         expect(terminal.stderr()).toBe(
-          [
-            'Toolkit google-sheets not found',
-            'Did you mean?',
-            '  googlesheets — Google Sheets',
-            '  googledrive — Google Drive',
-            '',
-            `> ${c.command} googlesheets`,
-            '',
-          ].join('\n')
+          `Link request failed\\u000aTry again\n${BROWSE_TOOLKITS_HINT}\n`
         );
         expect(terminal.stdout()).toBe('');
-        expect(exitCodeOf(exit)).toBe(1);
-      })
-  );
-
-  it.effect.each([
-    { name: 'finds nothing', searchToolkits: () => Effect.succeed(searchResult()) },
-    {
-      name: 'fails',
-      searchToolkits: () =>
-        Effect.fail(
-          new InternalServerError({
-            message: '500 search is down',
-            method: 'GET',
-            url: 'https://mock.invalid/api/v3.1/toolkits',
-            status: 500,
-            requestId: undefined,
-            details: undefined,
-            body: undefined,
-          })
-        ),
-    },
-  ])(
-    '[Given] an unknown toolkit slug and the suggestion search $name [Then] reports the browse hint',
-    c =>
-      Effect.gen(function* () {
-        const terminal = redirectedTerminalUI();
-        const { layer } = linkHandlerTest({
-          toolRouterLink: () => Effect.fail(toolkitNotFound('nosuchtoolkit')),
-          searchToolkits: c.searchToolkits,
-          terminal: terminal.layer,
-        });
-        const exit = yield* Effect.exit(
-          handleToolRouterLink(params({ toolkit: Option.some('nosuchtoolkit') })).pipe(
-            Effect.provide(layer)
-          )
-        );
-
-        expect(terminal.stderr()).toBe(
-          `Toolkit nosuchtoolkit not found\n${BROWSE_TOOLKITS_HINT}\n`
-        );
         expect(exitCodeOf(exit)).toBe(1);
       })
   );

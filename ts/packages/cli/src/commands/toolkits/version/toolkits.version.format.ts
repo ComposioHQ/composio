@@ -1,3 +1,5 @@
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
+
 /** The version history `toolkits version` prints. */
 export type ToolkitVersions = {
   readonly slug: string;
@@ -10,11 +12,11 @@ export type ToolkitVersions = {
 
 export const formatToolkitVersions = (versions: ToolkitVersions): string =>
   [
-    `Toolkit: ${versions.name} (${versions.slug})`,
-    `Latest Version: ${versions.latestVersion ?? 'none'}`,
+    `Toolkit: ${escapeTerminalText(versions.name)} (${escapeTerminalText(versions.slug)})`,
+    `Latest Version: ${escapeTerminalText(versions.latestVersion ?? 'none')}`,
     `Last ${versions.recentVersions.length} Available Versions:`,
     versions.recentVersions.length > 0
-      ? versions.recentVersions.map(version => `- ${version}`).join('\n')
+      ? versions.recentVersions.map(version => `- ${escapeTerminalText(version)}`).join('\n')
       : '- none',
   ].join('\n');
 
