@@ -5,7 +5,7 @@ keywords: [triggers, webhook triggers, v2, migration, trigger slugs, signature v
 written: "November 2026"
 ---
 
-Composio is retiring v1 webhook triggers. From 3 February 2027, you can't create new v1 triggers. On 3 April 2027, v1 trigger instances stop receiving events. To keep events flowing, recreate each affected trigger on v2 before then.
+Composio is retiring v1 webhook triggers. From 1 February 2027, you can't create new v1 triggers. On 1 April 2027, v1 trigger instances stop receiving events. To keep events flowing, recreate each affected trigger on v2 before then.
 
 v2 webhook triggers are newer and more secure than v1.
 
@@ -27,7 +27,7 @@ If you use Composio-managed OAuth, the v2 webhook endpoint is already set up for
 
 1. **Find your v1 triggers.** [List your active triggers](/docs/setting-up-triggers/managing-triggers#listing-active-triggers) and look for the v1 slugs in the tables below. Include disabled triggers so you don't miss any. For each one, note its trigger ID, slug, connected account, config, `egress_url`, and whether it's disabled (`disabled_at` is set).
 2. **Create the v2 trigger by its new slug.** For each v1 trigger, [create a trigger](/docs/setting-up-triggers/creating-triggers) with the v2 slug from the tables below, on the same connected account. The config can differ from the old trigger's, so check what the new trigger type asks for. Don't recreate triggers by copying slugs from your trigger list: the list returns the old v1 slugs, and creating one of those gives you another v1 trigger. Two settings aren't carried over automatically:
-   - **Delivery URL.** If the v1 trigger has an `egress_url`, pass the same `egress_url` when you create its replacement. Otherwise the new trigger delivers to your project's webhook URL.
+   - **Delivery URL.** If the v1 trigger has an `egress_url`, pass the same `egress_url` when you create its replacement. Otherwise the new trigger delivers to your project's webhook URL. The Python and TypeScript SDKs don't send `egress_url`, so create these replacements with the [create trigger API](/reference/api-reference/triggers/postTriggerInstancesBySlugUpsert) instead.
    - **Paused state.** New triggers start enabled. If the v1 trigger was disabled, [disable](/docs/setting-up-triggers/managing-triggers#enable--disable-triggers) its replacement right after you create it. A paused trigger receives no events, so step 4 doesn't apply to it.
 3. **Update your event handler.** v2 events arrive at the same [subscription or webhook URL](/docs/setting-up-triggers/subscribing-to-events) in the same envelope. Three things inside it can change:
    - **Trigger ID.** Every v2 trigger has a new ID. Update any stored trigger IDs or filters on them.
