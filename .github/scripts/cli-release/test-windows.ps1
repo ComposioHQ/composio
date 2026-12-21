@@ -415,50 +415,47 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
 
     # `composio upgrade` resolves the Windows asset, verifies it, and replaces the executable
-    # that is currently running, keeping the previous one as composio.exe.old.
+    # that is currently running, setting the previous one aside as composio.exe.old-<stamp>.
     foreach ($upgrade in 1..2) {
         Invoke-Cli @('upgrade', $ExpectedVersion) | Out-Host
         Assert ((Invoke-Cli @('--version')) -eq $ExpectedVersion) "CLI failed after upgrade $upgrade."
-        Assert ((Get-Sha256 "$binary.old") -eq $expectedBinaryHash) "Upgrade $upgrade did not replace the running executable."
-        if ($upgrade -eq 1) {
-            # The replaced executable stays locked until its process has fully exited.
-            for ($attempt = 0; $attempt -lt 50; $attempt++) {
-                try { Set-Content -LiteralPath "$binary.old" -Value 'stale backup'; break } catch {
-                    if ($attempt -eq 0) {
-                        Write-Host 'composio.exe.old is locked. Processes running from the install directory:'
-                        Get-Process | Where-Object { $_.Path -like "$installDir*" } | Format-Table Id, ProcessName, StartTime, Path | Out-Host
-                    }
-                    Start-Sleep -Milliseconds 200
-                }
-            }
-            Write-Host "composio.exe.old became writable after $attempt retries."
-        }
+        $setAside = @(Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old-*')
+        Assert (@($setAside | Where-Object { (Get-Sha256 $_.FullName) -eq $expectedBinaryHash }).Count -ge 1) "Upgrade $upgrade did not replace the running executable."
     }
 
-    # While another process holds composio.exe.old, neither upgrade path may modify the installation.
+    # An earlier set-aside executable still in use no longer blocks either upgrade path: each
+    # sets the running executable aside under a new name and leaves the locked one for later.
     $companionPath = Join-Path $installDir 'run-helpers-runtime.mjs'
     $tagPath = Join-Path $installDir 'release-tag.txt'
     $originalCompanion = [IO.File]::ReadAllText($companionPath)
     $originalTag = [IO.File]::ReadAllText($tagPath)
-    $markerCompanion = $originalCompanion + "`n// retained while backup is locked`n"
-    $markerTag = '@composio/cli@0.0.0-beta.999999'
-    [IO.File]::WriteAllText($companionPath, $markerCompanion)
-    [IO.File]::WriteAllText($tagPath, $markerTag)
-    $lockedBackup = [IO.File]::Open("$binary.old", 'Open', 'Read', 'Read')
+    $lockedLeftover = Join-Path $installDir 'composio.exe.old-1-locked'
+    Copy-Item -LiteralPath $binary -Destination $lockedLeftover
+    $lockedBackup = [IO.File]::Open($lockedLeftover, 'Open', 'Read', 'Read')
     try {
         foreach ($action in @({ & $binary upgrade $ExpectedVersion }, { $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl; Invoke-Installer })) {
+            [IO.File]::WriteAllText($companionPath, $originalCompanion + "`n// replaced by the upgrade`n")
+            [IO.File]::WriteAllText($tagPath, '@composio/cli@0.0.0-beta.999999')
             & $action 2>&1 | Out-Host
-            Assert ($LASTEXITCODE -ne 0) 'Expected a locked backup to block replacement.'
-            Assert ([IO.File]::ReadAllText($companionPath) -eq $markerCompanion) 'A blocked upgrade modified the support files.'
-            Assert ([IO.File]::ReadAllText($tagPath) -eq $markerTag) 'A blocked upgrade modified the release metadata.'
-            Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A blocked upgrade modified the executable.'
+            Assert ($LASTEXITCODE -eq 0) 'A locked set-aside executable blocked an upgrade.'
+            Assert ([IO.File]::ReadAllText($companionPath) -eq $originalCompanion) 'The upgrade did not replace the support files.'
+            Assert ([IO.File]::ReadAllText($tagPath).Trim() -eq $originalTag.Trim()) 'The upgrade did not replace the release metadata.'
+            Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'The upgrade did not install the executable.'
+            Assert (Test-Path -LiteralPath $lockedLeftover) 'The locked set-aside executable was removed while in use.'
         }
     } finally {
         $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
         $lockedBackup.Dispose()
-        [IO.File]::WriteAllText($companionPath, $originalCompanion)
-        [IO.File]::WriteAllText($tagPath, $originalTag)
     }
+
+    # Once nothing runs from them, the installer removes every set-aside executable, and no
+    # staging folder is left behind.
+    $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl
+    Invoke-Installer | Out-Host
+    $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
+    Assert ($LASTEXITCODE -eq 0) 'Reinstalling after the upgrades failed.'
+    $leftovers = @(Get-ChildItem -LiteralPath $installDir -Force | Where-Object { $_.Name -like 'composio.exe.old*' -or $_.Name -like '.composio-upgrade-*' -or $_.Name -like '.composio-atomic-replace-*' })
+    Assert ($leftovers.Count -eq 0) "Leftovers remain after the upgrades: $($leftovers.Name -join ', ')"
 
     # A missing companion module is downloaded again on demand.
     $companion = Join-Path $installDir 'services/generation-runtime.mjs'

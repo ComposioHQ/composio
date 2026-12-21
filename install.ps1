@@ -411,14 +411,10 @@
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
         $exe = Join-Path $installDir 'composio.exe'
         $stagedExe = "$exe.new"
-        $previousExe = "$exe.old"
+        # A name of its own, so an earlier set-aside executable still in use can't block this install.
+        $previousExe = "$exe.old-$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
         $lock = Enter-InstallLock $installDir
         try {
-            try {
-                if (Test-Path -LiteralPath $previousExe) { Remove-Item -LiteralPath $previousExe -Force }
-            } catch {
-                throw "Could not remove $previousExe. Close other Composio processes and retry. $($_.Exception.Message)"
-            }
             Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
             Assert-InstallLock $lock
             Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
@@ -444,8 +440,10 @@
             if (-not $env:COMPOSIO_INSTALL_VERSION) {
                 Remove-Item -LiteralPath (Join-Path $installDir 'update-skip.txt') -Force -ErrorAction SilentlyContinue
             }
-            # Fails only while the previous executable is still running; the next install removes it.
-            Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
+            # Set-aside executables still running stay; the next install or CLI upgrade removes them.
+            Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old*' |
+                Where-Object { $_.Name -ceq 'composio.exe.old' -or $_.Name.StartsWith('composio.exe.old-') } |
+                Remove-Item -Force -ErrorAction SilentlyContinue
         } finally {
             Exit-InstallLock $lock
         }

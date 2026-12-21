@@ -581,8 +581,7 @@ describe('UpgradeBinary', () => {
     }).pipe(Effect.provide(TestPlatform))
   );
 
-  // Live clock: the upgrade waits out a briefly locked backup before giving up.
-  it.live('preserves the Windows bundle when a previous executable backup is locked', () =>
+  it.live('upgrades on Windows while an earlier set-aside executable is still locked', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -628,18 +627,22 @@ describe('UpgradeBinary', () => {
           arch: 'x64',
         })
       );
-      const error = yield* makeUpgradeEffect(
+      yield* makeUpgradeEffect(
         [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
         { tag: '@composio/cli@0.3.0' },
         lockedFileSystem,
         windowsOs
-      ).pipe(Effect.flip);
+      );
+      const setAside = (yield* fs.readDirectory(installDir)).filter(name =>
+        name.startsWith('composio.exe.old-')
+      );
 
-      expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
-      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
-      expect(yield* fs.readFileString(path.join(installDir, companions[0]!))).toBe('old-support');
-      expect(error).toBeInstanceOf(UpgradeBinaryError);
-      expect(error.message).toContain('Close other Composio processes');
+      expect(yield* fs.readFileString(fakeExecPath)).toBe('new-binary');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.3.0\n');
+      expect(yield* fs.readFileString(path.join(installDir, companions[0]!))).toBe('new-support');
+      expect(yield* fs.readFileString(backupPath)).toBe('locked-previous-binary');
+      expect(setAside).toHaveLength(1);
+      expect(yield* fs.readFileString(path.join(installDir, setAside[0]!))).toBe('old-binary');
     }).pipe(Effect.provide(TestPlatform))
   );
 
