@@ -4,10 +4,13 @@ import { Clock, Effect, Exit, Fiber, FileSystem, Layer, Path, Scope } from 'effe
 import * as TestClock from 'effect/testing/TestClock';
 import {
   acquireInstallLock,
+  fileIdentity,
   INSTALL_LOCK_NAME,
   INSTALL_LOCK_OWNER_FILE,
   InstallLockHeld,
   InstallLockLost,
+  SWAP_JOURNAL_FILENAME,
+  type SwapJournal,
 } from 'src/services/install-lock';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 
@@ -187,6 +190,159 @@ describe('acquireInstallLock', () => {
       yield* fs.remove(lockDir, { recursive: true });
       yield* advance(2);
       expect(yield* Fiber.join(fiber)).toEqual(expect.any(String));
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+});
+
+/**
+ * The file system, except that the first rename of the lock aside first runs `beforeBreak`, as
+ * another writer would that breaks the same stale lock and takes a fresh one in between.
+ */
+const racingBreak = (beforeBreak: Effect.Effect<void, unknown>) =>
+  Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, fs => {
+      let raced = false;
+
+      return new Proxy(fs, {
+        get(target, property, receiver) {
+          if (property !== 'rename') return Reflect.get(target, property, receiver);
+
+          return (oldPath: string, newPath: string) =>
+            Effect.gen(function* () {
+              if (!raced && newPath.includes(`${INSTALL_LOCK_NAME}.stale-`)) {
+                raced = true;
+                yield* Effect.orDie(beforeBreak);
+              }
+
+              return yield* target.rename(oldPath, newPath);
+            });
+        },
+      });
+    })
+  ).pipe(Layer.provide(BunServices.layer));
+
+describe('breaking a stale lock', () => {
+  it.live('gives back a fresh lock another writer took between the check and the rename', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, lockDir, ownerFile, lockedBySomeoneElse, ownerToken } = yield* setUp;
+      const takeFreshLock = Effect.gen(function* () {
+        yield* fs.remove(lockDir, { recursive: true });
+        yield* fs.makeDirectory(lockDir);
+        yield* fs.writeFileString(ownerFile, 'token fresh\npid 5151\nhost elsewhere\n');
+      });
+
+      yield* lockedBySomeoneElse(3 * 60_000);
+      const error = yield* Effect.flip(
+        acquireInstallLock(installDir).pipe(Effect.provide(racingBreak(takeFreshLock)))
+      );
+
+      expect(error).toBeInstanceOf(InstallLockHeld);
+      expect(yield* ownerToken).toBe('fresh');
+      expect(yield* fs.readDirectory(installDir)).toEqual([INSTALL_LOCK_NAME]);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('breaks a stale lock that has no owner file', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, lockDir, ownerToken } = yield* setUp;
+      const at = new Date((yield* Clock.currentTimeMillis) - 3 * 60_000);
+
+      yield* fs.makeDirectory(lockDir);
+      yield* fs.utimes(lockDir, at, at);
+      const lock = yield* acquireInstallLock(installDir);
+
+      expect(yield* ownerToken).toBe(lock.token);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+});
+
+describe('a swap journal left in the install', () => {
+  /** An install whose swap from `old` stopped after it replaced `helper.mjs` and added `added.mjs`. */
+  const leftSwap = () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir } = yield* setUp;
+      const folder = path.join(installDir, '.composio-upgrade-left');
+      const executable = path.join(installDir, 'composio');
+      const read = (name: string) =>
+        fs.readFileString(path.join(installDir, name)).pipe(Effect.orElseSucceed(() => 'absent'));
+
+      yield* fs.writeFileString(executable, 'old-binary');
+      yield* fs.writeFileString(path.join(installDir, 'helper.mjs'), 'new-support');
+      yield* fs.writeFileString(path.join(installDir, 'added.mjs'), 'new-support');
+      yield* fs.makeDirectory(folder);
+      yield* fs.writeFileString(path.join(folder, '0'), 'old-support');
+      yield* fs.writeFileString(
+        path.join(folder, SWAP_JOURNAL_FILENAME),
+        JSON.stringify({
+          token: 'theirs',
+          executable: 'composio',
+          executableBefore: yield* fileIdentity(fs, executable),
+          entries: [
+            { target: 'helper.mjs', backup: '0' },
+            { target: 'added.mjs', backup: null },
+          ],
+        } satisfies SwapJournal)
+      );
+
+      return { fs, path, installDir, folder, executable, read };
+    });
+
+  it.live('is undone by the next writer before it gets the lock', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, folder, read } = yield* leftSwap();
+
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* read('helper.mjs')).toBe('old-support');
+      expect(yield* read('added.mjs')).toBe('absent');
+      expect(yield* read('composio')).toBe('old-binary');
+      expect(yield* fs.exists(folder)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('is only cleared once the executable was replaced, since the swap had finished', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, folder, executable, read } = yield* leftSwap();
+      const staged = path.join(installDir, 'staged');
+
+      yield* fs.writeFileString(staged, 'new-binary');
+      yield* fs.rename(staged, executable);
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* read('helper.mjs')).toBe('new-support');
+      expect(yield* read('added.mjs')).toBe('new-support');
+      expect(yield* fs.exists(folder)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('touches nothing outside the install directory', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, folder } = yield* leftSwap();
+      const outsideName = `${path.basename(installDir)}-outside.txt`;
+      const outside = path.join(path.dirname(installDir), outsideName);
+
+      yield* Effect.acquireRelease(fs.writeFileString(outside, 'theirs'), () =>
+        fs.remove(outside, { force: true }).pipe(Effect.ignore)
+      );
+      yield* fs.writeFileString(
+        path.join(folder, SWAP_JOURNAL_FILENAME),
+        JSON.stringify({
+          token: 'theirs',
+          executable: 'composio',
+          executableBefore: yield* fileIdentity(fs, path.join(installDir, 'composio')),
+          entries: [
+            { target: `../${outsideName}`, backup: null },
+            { target: 'helper.mjs', backup: '../../escape' },
+          ],
+        } satisfies SwapJournal)
+      );
+
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* fs.readFileString(outside)).toBe('theirs');
+      expect(yield* fs.readFileString(path.join(installDir, 'helper.mjs'))).toBe('new-support');
+      expect(yield* fs.exists(folder)).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 });

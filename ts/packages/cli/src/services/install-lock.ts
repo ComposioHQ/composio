@@ -1,5 +1,6 @@
-import { Clock, Data, Duration, Effect, FileSystem, Option, Path, Schedule } from 'effect';
+import { Clock, Data, Duration, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
+import { atomicReplaceFile } from 'src/utils/atomic-replace';
 import { isAlreadyExists } from 'src/utils/atomic-write';
 import { NodeOs } from './node-os';
 
@@ -10,6 +11,24 @@ import { NodeOs } from './node-os';
  * Bun alike, and it holds an `owner` file naming its holder. A writer stages everything first and
  * holds the lock only for its renames, so a lock whose owner file is older than `STALE_AFTER` was
  * left by a writer that died, and the next writer breaks it.
+ *
+ * Breaking a stale lock, the same in every writer:
+ *
+ * 1. Read the token from the lock's `owner` file (empty when there is no owner file) and judge
+ *    the lock stale: its `owner` file, or the directory itself while it has none, is older than
+ *    `STALE_AFTER`.
+ * 2. Rename the lock directory to a new name of its own, `.composio-update.lock.stale-<unique>`.
+ * 3. Read the token from the renamed directory's `owner` file the same way. When it equals the
+ *    token read in step 1 and the renamed directory is still stale by the rule of step 1, it is
+ *    the lock that was judged stale: delete it and take the lock by creating the directory again.
+ * 4. Otherwise another writer broke the stale lock and took a fresh one between steps 1 and 2.
+ *    Give it back: when nothing is at the lock path, rename the directory back there; then delete
+ *    the renamed directory if it is still there. Do not take the lock in this attempt: treat it as
+ *    held. Should the fresh holder have lost its lock all the same, it stops at its next fence.
+ *
+ * A writer that takes the lock first finishes what a writer that lost it left half done: the
+ * CLI's swap keeps a journal (`SWAP_JOURNAL_FILENAME`) of what it replaced, and every CLI writer
+ * restores a journal left under another token before it does its own work.
  */
 export const INSTALL_LOCK_NAME = '.composio-update.lock';
 export const INSTALL_LOCK_OWNER_FILE = 'owner';
@@ -45,7 +64,8 @@ export interface InstallLock {
   /**
    * Fails when this writer no longer owns the lock, as after it slept long enough for another
    * writer to break it. Checked before every rename; a writer that fails it stops without
-   * rolling back, because the install belongs to the new holder.
+   * rolling back, because the install belongs to the new holder, which restores the swap's
+   * journal before its own work.
    */
   readonly fence: Effect.Effect<void, InstallLockLost>;
 }
@@ -95,6 +115,62 @@ const lockPaths = (path: Path.Path, installDir: string) => {
 
 const readOwner = (fs: FileSystem.FileSystem, ownerPath: string) =>
   fs.readFileString(ownerPath).pipe(Effect.map(parseOwner), Effect.option);
+
+const tokenOf = (owner: Option.Option<LockOwner>) =>
+  Option.getOrElse(
+    Option.flatMapNullishOr(owner, ({ token }) => token),
+    () => ''
+  );
+
+/** Whether the lock directory at `directory` is older than `STALE_AFTER`, by its owner file. */
+const isStale = (fs: FileSystem.FileSystem, path: Path.Path, directory: string) =>
+  Effect.gen(function* () {
+    const ownerPath = path.join(directory, INSTALL_LOCK_OWNER_FILE);
+    const stamped = (yield* fs.exists(ownerPath).pipe(Effect.orElseSucceed(() => false)))
+      ? ownerPath
+      : directory;
+    const info = yield* fs.stat(stamped).pipe(Effect.option);
+    const now = yield* Clock.currentTimeMillis;
+
+    return Option.exists(
+      Option.flatMap(info, stat => stat.mtime),
+      date => now - date.getTime() > Duration.toMillis(STALE_AFTER)
+    );
+  });
+
+/**
+ * Steps 2 to 4 of breaking a stale lock (see the top of this file). True when the stale lock was
+ * removed and the caller may take the lock; false when another writer holds it now.
+ */
+const breakStaleLock = (installDir: string, staleToken: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const paths = lockPaths(path, installDir);
+    const aside = path.join(installDir, `${INSTALL_LOCK_NAME}.stale-${crypto.randomUUID()}`);
+    const renamed = yield* fs.rename(paths.directory, aside).pipe(Effect.result);
+
+    // Gone already: its holder released it, or another writer broke it first.
+    if (renamed._tag === 'Failure') return true;
+
+    const asideToken = tokenOf(yield* readOwner(fs, path.join(aside, INSTALL_LOCK_OWNER_FILE)));
+
+    if (asideToken === staleToken && (yield* isStale(fs, path, aside))) {
+      yield* fs.remove(aside, { recursive: true, force: true }).pipe(Effect.ignore);
+      return true;
+    }
+
+    yield* Effect.logDebug(
+      `Another writer took the update lock in ${installDir} before it was broken; giving it back`
+    );
+
+    if (!(yield* fs.exists(paths.directory).pipe(Effect.orElseSucceed(() => true)))) {
+      yield* fs.rename(aside, paths.directory).pipe(Effect.ignore);
+    }
+
+    yield* fs.remove(aside, { recursive: true, force: true }).pipe(Effect.ignore);
+    return false;
+  });
 
 const tryAcquire = (
   installDir: string,
@@ -168,20 +244,16 @@ const tryAcquire = (
     });
 
     if (stale && breakStale) {
-      // Renamed before it is removed, so a writer that takes the lock meanwhile never loses it.
-      const aside = path.join(installDir, `${INSTALL_LOCK_NAME}.stale-${crypto.randomUUID()}`);
+      if (Option.isNone(info)) return yield* tryAcquire(installDir, false);
 
-      if (Option.isSome(info)) {
-        yield* Effect.logDebug(`Breaking the stale update lock in ${installDir}`);
-        yield* fs
-          .rename(paths.directory, aside)
-          .pipe(Effect.andThen(fs.remove(aside, { recursive: true, force: true })), Effect.ignore);
+      yield* Effect.logDebug(`Breaking the stale update lock in ${installDir}`);
+
+      if (yield* breakStaleLock(installDir, tokenOf(owner))) {
+        return yield* tryAcquire(installDir, false);
       }
-
-      return yield* tryAcquire(installDir, false);
     }
 
-    const holder = Option.match(owner, {
+    const holder = Option.match(stale ? yield* readOwner(fs, paths.owner) : owner, {
       onNone: () => 'a process that is starting',
       onSome: ({ description }) => description,
     });
@@ -207,6 +279,162 @@ const releaseLock = (lock: InstallLock) =>
     yield* fs.remove(paths.directory, { recursive: true, force: true });
   }).pipe(Effect.ignore);
 
+/**
+ * Sits in the swap's `.composio-upgrade-*` backup folder in the install directory while a swap
+ * runs. It names the lock token of the swap, the executable as it was before the swap, and every
+ * install file the swap is about to replace, with its backup in the same folder (null when the
+ * file did not exist). Paths are relative to the install directory.
+ */
+export const SWAP_JOURNAL_FILENAME = '.composio-swap-journal.json';
+
+const SWAP_FOLDER_PREFIX = '.composio-upgrade-';
+
+const FileIdentity = Schema.Struct({
+  size: Schema.Number,
+  mtimeMs: Schema.NullOr(Schema.Number),
+  ino: Schema.NullOr(Schema.Number),
+});
+export type FileIdentity = typeof FileIdentity.Type;
+
+export const SwapJournal = Schema.Struct({
+  token: Schema.String,
+  executable: Schema.String,
+  executableBefore: Schema.NullOr(FileIdentity),
+  entries: Schema.Array(
+    Schema.Struct({ target: Schema.String, backup: Schema.NullOr(Schema.String) })
+  ),
+});
+export type SwapJournal = typeof SwapJournal.Type;
+
+const decodeSwapJournal = Schema.decodeUnknownEffect(Schema.fromJsonString(SwapJournal));
+
+/** Size, modification time and inode: a rename of another file into place changes them. */
+export const fileIdentity = (fs: FileSystem.FileSystem, target: string) =>
+  fs.stat(target).pipe(
+    Effect.map((info): FileIdentity => ({
+      size: Number(info.size),
+      mtimeMs: Option.getOrNull(Option.map(info.mtime, date => date.getTime())),
+      ino: Option.getOrNull(Option.map(info.ino, Number)),
+    }))
+  );
+
+/** A journal path that stays inside `directory`; anything else is refused. */
+const insideOf = (path: Path.Path, directory: string, relative: string) => {
+  const resolved = path.resolve(directory, relative);
+  const back = path.relative(directory, resolved);
+
+  return relative.length > 0 &&
+    !path.isAbsolute(relative) &&
+    back.length > 0 &&
+    !back.startsWith('..') &&
+    !path.isAbsolute(back)
+    ? Option.some(resolved)
+    : Option.none();
+};
+
+/**
+ * Finishes the swap whose journal is in `folder`, then deletes the folder. A swap whose
+ * executable was replaced had nothing left but this cleanup; any other is undone, newest file
+ * first, so the install keeps the release it had. True once the folder is gone; false when a file
+ * could not be put back, which leaves the folder for the next writer.
+ */
+export const restoreSwap = (installDir: string, folder: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const journal = yield* decodeSwapJournal(
+      yield* fs.readFileString(path.join(folder, SWAP_JOURNAL_FILENAME))
+    );
+    const executable = insideOf(path, installDir, journal.executable);
+    const now = Option.isSome(executable)
+      ? yield* fileIdentity(fs, executable.value).pipe(Effect.option)
+      : Option.none();
+    const before = journal.executableBefore;
+    const finished =
+      before !== null &&
+      Option.exists(
+        now,
+        identity =>
+          identity.size !== before.size ||
+          identity.mtimeMs !== before.mtimeMs ||
+          identity.ino !== before.ino
+      );
+    let restored = true;
+
+    if (!finished) {
+      yield* Effect.logDebug(`Undoing the unfinished swap recorded in ${folder}`);
+
+      for (const { target, backup } of [...journal.entries].reverse()) {
+        const targetPath = insideOf(path, installDir, target);
+        const backupPath =
+          backup === null || path.basename(backup) !== backup
+            ? Option.none<string>()
+            : insideOf(path, folder, backup);
+
+        if (Option.isNone(targetPath) || (backup !== null && Option.isNone(backupPath))) {
+          restored = false;
+          continue;
+        }
+
+        const put: Effect.Effect<void, unknown, FileSystem.FileSystem | Path.Path> = Option.isNone(
+          backupPath
+        )
+          ? fs.remove(targetPath.value, { force: true })
+          : Effect.scoped(
+              atomicReplaceFile({ sourcePath: backupPath.value, targetPath: targetPath.value })
+            );
+
+        restored =
+          (yield* put.pipe(
+            Effect.as(true),
+            Effect.catch(cause =>
+              Effect.as(
+                Effect.logDebug(`Could not restore ${targetPath.value}: ${String(cause)}`),
+                false
+              )
+            )
+          )) && restored;
+      }
+    }
+
+    if (!restored) return false;
+
+    yield* fs.remove(folder, { recursive: true, force: true });
+    return true;
+  });
+
+/** Restores every swap journal in `installDir` that a writer other than `token` left. */
+const restoreLeftSwaps = (installDir: string, token: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const names = yield* fs.readDirectory(installDir).pipe(Effect.orElseSucceed(() => []));
+
+    yield* Effect.forEach(
+      names.filter(name => name.startsWith(SWAP_FOLDER_PREFIX)),
+      name =>
+        Effect.gen(function* () {
+          const folder = path.join(installDir, name);
+          const text = yield* fs
+            .readFileString(path.join(folder, SWAP_JOURNAL_FILENAME))
+            .pipe(Effect.option);
+
+          if (Option.isNone(text)) return;
+
+          const journal = yield* decodeSwapJournal(text.value).pipe(Effect.option);
+
+          if (Option.exists(journal, ({ token: owner }) => owner === token)) return;
+
+          yield* restoreSwap(installDir, folder);
+        }).pipe(
+          Effect.catch(cause =>
+            Effect.logDebug(`Could not restore the swap in ${name}: ${String(cause)}`)
+          )
+        ),
+      { discard: true }
+    );
+  });
+
 export interface AcquireOptions {
   /**
    * Wait up to `LOCK_WAIT` for another writer, calling `onWait` once when one holds the lock.
@@ -217,12 +445,16 @@ export interface AcquireOptions {
 
 /**
  * Takes the install lock for the rest of the scope. A lock left by a writer that died is broken;
- * a live one fails with `InstallLockHeld`, at once or after waiting.
+ * a live one fails with `InstallLockHeld`, at once or after waiting. Before it returns, it
+ * finishes any swap another writer left half done (`restoreSwap`).
  */
 export const acquireInstallLock = (installDir: string, options: AcquireOptions = {}) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
-      const attempt = tryAcquire(installDir, true);
+      const attempt = tryAcquire(installDir, true).pipe(
+        // A writer that lost the lock, or died, partway through a swap left its journal.
+        Effect.tap(lock => restoreLeftSwaps(installDir, lock.token))
+      );
       const { wait } = options;
 
       if (wait === undefined) return yield* attempt;

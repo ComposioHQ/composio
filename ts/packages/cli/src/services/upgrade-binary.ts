@@ -31,6 +31,7 @@ import { verifyCertificates } from 'src/effects/verify-certificates';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
+import { atomicWriteFileString } from 'src/utils/atomic-write';
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
@@ -49,9 +50,13 @@ import {
 import {
   acquireInstallLock,
   type AcquireOptions,
+  fileIdentity,
   InstallLockError,
   type InstallLock,
   InstallLockLost,
+  restoreSwap,
+  SWAP_JOURNAL_FILENAME,
+  type SwapJournal,
   waitingForWriterMessage,
   withInstallLock,
 } from './install-lock';
@@ -807,39 +812,72 @@ const syncInstalledReleaseManifest = (
 };
 
 /**
- * Saves each install file before a swap replaces it, and puts them back. Backups live in a
- * `.composio-upgrade-*` folder next to the files, which the scope removes and the sweep clears
- * after a crash.
+ * Saves each install file before a swap replaces it, and puts them back. Backups and the journal
+ * that lists them (`SWAP_JOURNAL_FILENAME`) live in a `.composio-upgrade-*` folder next to the
+ * files. The journal is written before each rename, so a swap that stops partway, because its
+ * writer lost the lock, died or was killed, leaves a record the next lock holder restores. The
+ * scope removes the folder unless such a record is left.
  */
-const makeSwapJournal = (ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>, directory: string) =>
+const makeSwapJournal = (
+  ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
+  options: { readonly directory: string; readonly executable: string; readonly token: string }
+) =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
-    const backupDirectory = yield* fs
-      .makeTempDirectoryScoped({ directory, prefix: '.composio-upgrade-' })
-      .pipe(
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({
-              cause,
-              message: `Failed to create a backup folder in ${directory}`,
-            })
-        )
-      );
-    const saved: Array<{ readonly target: string; readonly backup: Option.Option<string> }> = [];
+    const { directory } = options;
+    const entries: Array<{ readonly target: string; readonly backup: string | null }> = [];
+    // Set once the journal on disk lists a file about to be renamed; cleared once nothing is left
+    // for another writer to restore.
+    let pending = false;
+    const backupDirectory = yield* Effect.acquireRelease(
+      fs.makeTempDirectory({ directory, prefix: '.composio-upgrade-' }),
+      folder =>
+        pending
+          ? Effect.logDebug(`Left the unfinished swap in ${folder} for the next writer to restore`)
+          : fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore)
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new UpgradeBinaryError({
+            cause,
+            message: `Failed to create a backup folder in ${directory}`,
+          })
+      )
+    );
+    const executableBefore = Option.getOrNull(
+      yield* fileIdentity(fs, options.executable).pipe(Effect.option)
+    );
+
+    const writeJournal = Effect.suspend(() =>
+      atomicWriteFileString({
+        fs,
+        target: path.join(backupDirectory, SWAP_JOURNAL_FILENAME),
+        contents: `${JSON.stringify({
+          token: options.token,
+          executable: path.relative(directory, options.executable),
+          executableBefore,
+          entries,
+        } satisfies SwapJournal)}\n`,
+      })
+    );
 
     const save = (target: string) =>
       Effect.gen(function* () {
-        if (saved.some(entry => entry.target === target)) return;
+        const relative = path.relative(directory, target);
+
+        if (entries.some(entry => entry.target === relative)) return;
 
         if (!(yield* fs.exists(target))) {
-          saved.push({ target, backup: Option.none() });
-          return;
+          entries.push({ target: relative, backup: null });
+        } else {
+          const backup = String(entries.length);
+
+          yield* fs.copyFile(target, path.join(backupDirectory, backup));
+          entries.push({ target: relative, backup });
         }
 
-        const backup = path.join(backupDirectory, String(saved.length));
-
-        yield* fs.copyFile(target, backup);
-        saved.push({ target, backup: Option.some(backup) });
+        yield* writeJournal;
+        pending = true;
       }).pipe(
         Effect.mapError(
           cause =>
@@ -852,27 +890,31 @@ const makeSwapJournal = (ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>, directo
 
     /** Newest first; a file that did not exist before is removed. */
     const restore = Effect.suspend(() =>
-      Effect.forEach(
-        [...saved].reverse(),
-        ({ target, backup }) => {
-          const put: Effect.Effect<void, unknown> = Option.isNone(backup)
-            ? fs.remove(target, { force: true })
-            : Effect.scoped(
-                provideFsAndPath(
-                  ctx,
-                  atomicReplaceFile({ sourcePath: backup.value, targetPath: target })
-                )
-              );
-
-          return put.pipe(
-            Effect.catch(cause => Effect.logDebug(`Could not restore ${target}: ${String(cause)}`))
-          );
-        },
-        { discard: true }
-      )
+      pending
+        ? restoreSwap(directory, backupDirectory).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+            Effect.catch(cause =>
+              Effect.as(
+                Effect.logDebug(
+                  `Could not restore the swap in ${backupDirectory}: ${String(cause)}`
+                ),
+                false
+              )
+            ),
+            Effect.map(restored => {
+              pending = !restored;
+            })
+          )
+        : Effect.void
     );
 
-    return { save, restore };
+    /** The executable is in place: the swap is done, and nothing is left to restore. */
+    const commit = Effect.sync(() => {
+      pending = false;
+    });
+
+    return { save, restore, commit };
   });
 
 const replaceBinary = (
@@ -963,9 +1005,13 @@ const replaceBinary = (
     }
 
     // What each rename replaces is saved first. A swap that fails partway puts it back, so the
-    // install keeps one release's files; one that lost the lock leaves the install to its new
-    // holder, which redoes the swap.
-    const journal = yield* makeSwapJournal(ctx, targetDirectory);
+    // install keeps one release's files; one that lost the lock leaves its journal, and the new
+    // holder restores it before doing anything else.
+    const journal = yield* makeSwapJournal(ctx, {
+      directory: targetDirectory,
+      executable: targetPath,
+      token: options.lock.token,
+    });
 
     yield* Effect.gen(function* () {
       for (const replacement of companionReplacements) {
@@ -1031,10 +1077,14 @@ const replaceBinary = (
               : undefined,
         })
       ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
+      yield* journal.commit;
     }).pipe(
       Effect.tapError(error =>
         error instanceof InstallLockLost ? Effect.void : Effect.andThen(fence, journal.restore)
-      )
+      ),
+      // An interruption, such as the background updater's time limit, waits for the swap to end:
+      // stopping between two renames would leave files from two releases.
+      Effect.uninterruptible
     );
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
@@ -1071,28 +1121,28 @@ const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string)
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner)
   );
 
-const reportPinned = (
-  ctx: UpgradeBinaryContext,
-  installDir: string,
-  tag: string,
-  lockOptions: AcquireOptions
-) =>
+/**
+ * Records `--pin` under the swap's own lock, before it is released, so no background update can
+ * replace the release between the swap and the pin.
+ */
+const recordPin = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
+  lock.fence.pipe(
+    Effect.andThen(provideFsAndPath(ctx, writeUpdatePolicy(lock.installDir, 'pinned'))),
+    Effect.as(true),
+    Effect.catch(cause =>
+      Effect.as(Effect.logDebug(`Could not record the pin: ${String(cause)}`), false)
+    )
+  );
+
+const reportPinned = (tag: string, recorded: boolean) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
 
-    yield* provideLockServices(
-      ctx,
-      withInstallLock(installDir, writeUpdatePolicy(installDir, 'pinned'), lockOptions)
-    ).pipe(
-      Effect.matchEffect({
-        onSuccess: () =>
-          ui.log.info(
-            `Pinned to ${tag}. Run \`composio upgrade\` without a version to resume automatic updates.`
-          ),
-        onFailure: () =>
-          ui.log.warn(`Could not pin ${tag}. Set COMPOSIO_NO_AUTO_UPDATE=1 to keep this release.`),
-      })
-    );
+    yield* recorded
+      ? ui.log.info(
+          `Pinned to ${tag}. Run \`composio upgrade\` without a version to resume automatic updates.`
+        )
+      : ui.log.warn(`Could not pin ${tag}. Set COMPOSIO_NO_AUTO_UPDATE=1 to keep this release.`);
   });
 
 interface CandidateInput {
@@ -1228,6 +1278,8 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       fetch: fetchSignedFileWith(ctx.httpClient),
       installDir,
     });
+    const pinning = attended && explicitTag !== undefined && options.pin === true;
+    let pinRecorded = false;
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
       Effect.gen(function* () {
         const platformArch = yield* detectPlatform;
@@ -1377,6 +1429,9 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
               currentVersion: left,
               lock,
             });
+
+            if (pinning) pinRecorded = yield* recordPin(ctx, lock);
+
             yield* sweepInstall(lock, ctx.path.join(ctx.nodeOs.homedir, '.composio')).pipe(
               Effect.provideService(FileSystem.FileSystem, ctx.fs),
               Effect.provideService(Path.Path, ctx.path)
@@ -1395,8 +1450,8 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       })
     );
     // An automatic update, a named version and `--beta` leave the policy as it was.
-    if (attended && explicitTag !== undefined && options.pin === true) {
-      yield* reportPinned(ctx, installDir, explicitTag, waitWithMessage);
+    if (pinning) {
+      yield* reportPinned(explicitTag, pinRecorded);
     } else if (attended && explicitTag === undefined && !prerelease) {
       // A plain upgrade lifts a pin and forgets the versions a go-back skipped.
       yield* provideLockServices(

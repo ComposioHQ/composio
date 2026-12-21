@@ -1,5 +1,5 @@
 import { Clock, Duration, Effect, FileSystem, Option, Path } from 'effect';
-import type { InstallLock } from './install-lock';
+import { SWAP_JOURNAL_FILENAME, type InstallLock } from './install-lock';
 import {
   ArchiveCompanions,
   resolveArchiveCompanions,
@@ -18,6 +18,8 @@ interface SweepRule {
   readonly matches: (name: string) => boolean;
   /** Younger entries may belong to a writer still at work. */
   readonly olderThan: Duration.Duration;
+  /** A folder holding this file is kept whatever its age. */
+  readonly keepWhenHolding?: string;
 }
 
 const HOUR = Duration.hours(1);
@@ -35,7 +37,14 @@ export const SWEEP_RULES: ReadonlyArray<SweepRule> = [
     matches: name => name.startsWith('.composio-atomic-replace-'),
     olderThan: HOUR,
   },
-  { where: 'install', matches: name => name.startsWith('.composio-upgrade-'), olderThan: HOUR },
+  // A backup folder that still holds its swap journal is the only way to put an unfinished swap
+  // back; the next writer to take the lock restores and removes it.
+  {
+    where: 'install',
+    matches: name => name.startsWith('.composio-upgrade-'),
+    olderThan: HOUR,
+    keepWhenHolding: SWAP_JOURNAL_FILENAME,
+  },
   { where: 'home', matches: name => name.includes('.composio-tmp.'), olderThan: HOUR },
 ];
 
@@ -76,6 +85,14 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
           );
 
           if (now - modified < Duration.toMillis(rule.olderThan)) return;
+
+          if (rule.keepWhenHolding !== undefined) {
+            const held = yield* fs
+              .exists(path.join(target, rule.keepWhenHolding))
+              .pipe(Effect.orElseSucceed(() => true));
+
+            if (held) return;
+          }
 
           yield* removeQuietly(target);
         }),

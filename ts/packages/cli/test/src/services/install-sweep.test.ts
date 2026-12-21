@@ -1,7 +1,7 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, FileSystem, Layer, Path, PlatformError } from 'effect';
-import { acquireInstallLock } from 'src/services/install-lock';
+import { acquireInstallLock, SWAP_JOURNAL_FILENAME } from 'src/services/install-lock';
 import { sweepInstall } from 'src/services/install-sweep';
 import { RELEASE_MANIFEST_FILENAME } from 'src/services/run-companion-modules';
 
@@ -105,6 +105,24 @@ describe('sweepInstall', () => {
       yield* install.sweep;
 
       expect(yield* install.remaining(fixture.where)).toEqual(kept ? [fixture.name] : []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  );
+
+  it.effect('keeps an old backup folder that still holds a swap journal it could not restore', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const name = '.composio-upgrade-x1';
+      const install = yield* setUp([{ name, where: 'install', ageMinutes: 61, kind: 'directory' }]);
+      const folder = path.join(install.install, name);
+      const at = new Date((yield* Clock.currentTimeMillis) - 61 * MINUTE);
+
+      yield* fs.writeFileString(path.join(folder, SWAP_JOURNAL_FILENAME), 'not a journal');
+      yield* fs.utimes(folder, at, at);
+
+      yield* install.sweep;
+
+      expect(yield* install.remaining('install')).toEqual([name]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   );
 
