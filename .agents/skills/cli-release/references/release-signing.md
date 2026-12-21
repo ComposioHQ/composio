@@ -131,21 +131,21 @@ The drift test inside it names the copy that differs.
 
 ### 4. Give The Release App Its Access
 
-The release App's token is the only credential that creates stable tags and pushes `cli-release-metadata`. Reuse the SDK release App when its installation has repository Contents write; otherwise create a dedicated App with only that permission and use its slug below.
+The SDK release App (`sdkrelease`) also releases the CLI: its token is the only credential that creates stable tags and pushes `cli-release-metadata`. The workflow reads its client ID from the repository variable `SDK_RELEASE_APP_CLIENT_ID` and its private key from `SDK_RELEASE_APP_PRIVATE_KEY` in `cli-release-stable`.
 
 ```bash
 APP_SLUG=$(gh variable get SDK_RELEASE_APP_SLUG --repo "$REPOSITORY")
 gh api "apps/$APP_SLUG" --jq '{id, client_id, permissions}'
 APP_ID=$(gh api "apps/$APP_SLUG" --jq .id)
-APP_CLIENT_ID=$(gh api "apps/$APP_SLUG" --jq .client_id)
 ```
 
-`permissions.contents` must be `write`. Environment secrets can't be copied, so generate a new private key for the App in its settings (**Private keys**, **Generate a private key**). An App can hold several keys, so the SDK release keeps working. Store the downloaded file only in `cli-release-stable`, then delete the download:
+`permissions.contents` must be `write`. Environment secrets can't be copied out of `sdk-release-control`, so generate a new private key for the App in its settings (**Private keys**, **Generate a private key**). An App can hold several keys, so the SDK release keeps working. Store the downloaded file only in `cli-release-stable`, then delete the download:
 
 ```bash
-gh variable set CLI_RELEASE_APP_CLIENT_ID --env cli-release-stable --repo "$REPOSITORY" --body "$APP_CLIENT_ID"
-gh secret set CLI_RELEASE_APP_PRIVATE_KEY --env cli-release-stable --repo "$REPOSITORY" <PATH_TO_DOWNLOADED_KEY.pem
+gh secret set SDK_RELEASE_APP_PRIVATE_KEY --env cli-release-stable --repo "$REPOSITORY" <PATH_TO_DOWNLOADED_KEY.pem
 ```
+
+The SDK release workflows hold the same App, so they could also create a stable CLI tag or push `cli-release-metadata`. Clients still trust only what the stable or recovery key signed, and the stable key never leaves `cli-release-stable`.
 
 ### 5. Protect Stable Tags And The Metadata Branch
 
@@ -214,7 +214,7 @@ done
 
 - Both show `custom_branch_policies: true` and exactly one policy, `{"name": "next", "type": "branch"}`.
 - `cli-release` holds only `CLI_RELEASE_BETA_SIGNING_KEY` and has no reviewer rule.
-- `cli-release-stable` has a `required_reviewers` rule naming the reviewers, the secrets `CLI_RELEASE_STABLE_SIGNING_KEY` and `CLI_RELEASE_APP_PRIVATE_KEY`, and the variable `CLI_RELEASE_APP_CLIENT_ID`.
+- `cli-release-stable` has a `required_reviewers` rule naming the reviewers, and the secrets `CLI_RELEASE_STABLE_SIGNING_KEY` and `SDK_RELEASE_APP_PRIVATE_KEY`.
 
 Rulesets:
 
@@ -373,7 +373,7 @@ Treat a key as compromised when its secret may have been read outside a sign job
 
 4. Generate the new key with `new_ci_signing_key`, pin it, and [publish a key list](#publish-a-key-list), as in steps 2 to 4 of [Rotate A CI Key](#rotate-a-ci-key).
 5. Merge the PR. For the beta key, the merge publishes a beta signed with the new key. For the stable key, promote a beta built from the merge with `urgent=true`, so background updaters move to a build that pins the new key at once.
-6. If repository write access or the release App may also be exposed, revoke the App's private key in its settings, generate a new one, store it with `gh secret set CLI_RELEASE_APP_PRIVATE_KEY --env cli-release-stable`, and rotate the people's credentials involved.
+6. If repository write access or the release App may also be exposed, revoke the App's private key in its settings, generate a new one, store it with `gh secret set SDK_RELEASE_APP_PRIVATE_KEY --env cli-release-stable` (and in `sdk-release-control` for the SDK release), and rotate the people's credentials involved.
 
 A CLI that hasn't updated still accepts the old key for its role. The stable tag and metadata rulesets are what keep someone holding only that key from publishing a stable release or an index to it, so rerun [Verify The Setup](#verify-the-setup) after a compromise.
 

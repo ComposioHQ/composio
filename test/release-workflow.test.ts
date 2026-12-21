@@ -1224,7 +1224,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   const secretPlacement = {
     CLI_RELEASE_BETA_SIGNING_KEY: ['sign-beta'],
     CLI_RELEASE_STABLE_SIGNING_KEY: ['publish-stable', 'withdraw-stable'],
-    CLI_RELEASE_APP_PRIVATE_KEY: ['publish-stable', 'withdraw-stable'],
+    SDK_RELEASE_APP_PRIVATE_KEY: ['publish-stable', 'withdraw-stable'],
   };
 
   for (const [secret, expected] of Object.entries(secretPlacement)) {
