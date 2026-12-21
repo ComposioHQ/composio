@@ -303,5 +303,12 @@ export const switchAutoUpdate = (
             message: `Could not record the update policy: ${cause.message}`,
           })
         ),
+      'services/InstallLockError': cause =>
+        Effect.fail(
+          new AutoUpdateSwitchError({
+            cause,
+            message: `Could not record the update policy: ${cause.message}`,
+          })
+        ),
     })
   );

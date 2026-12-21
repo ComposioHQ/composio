@@ -3,6 +3,7 @@ import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, FileSystem, Option, Path } from 'effect';
 import {
   failedAttemptOf,
+  failureToCarry,
   readOutcome,
   shortReason,
   showOutcomeNotice,
@@ -110,6 +111,35 @@ describe('failedAttemptOf', () => {
     );
     expect(failedAttemptOf(Option.some(SUCCESS))).toEqual(Option.none());
     expect(failedAttemptOf(Option.none())).toEqual(Option.none());
+  });
+
+  it('backs off from the failure a success carried', () => {
+    const carried = { version: '0.7.2', at: '2027-01-09T00:00:00.000Z' };
+
+    expect(failedAttemptOf(Option.some({ ...SUCCESS, lastFailure: carried }))).toEqual(
+      Option.some({ version: '0.7.2', at: new Date(carried.at) })
+    );
+  });
+});
+
+describe('failureToCarry', () => {
+  const failedAt = new Date(FAILURE.at).getTime();
+  const hours = (count: number) => new Date(failedAt + count * 3_600_000);
+
+  it.each([
+    { installed: '0.7.0', now: hours(1), carried: { version: '0.7.1', at: FAILURE.at } },
+    { installed: '0.7.0', now: hours(25), carried: undefined },
+    { installed: '0.7.1', now: hours(1), carried: undefined },
+  ])('a success for $installed at $now carries $carried', ({ installed, now, carried }) => {
+    expect(failureToCarry(Option.some(FAILURE), installed, now)).toEqual(carried);
+  });
+
+  it('carries a failure a success already carried', () => {
+    const carried = { version: '0.7.2', at: FAILURE.at };
+
+    expect(
+      failureToCarry(Option.some({ ...SUCCESS, lastFailure: carried }), '0.7.1', hours(2))
+    ).toEqual(carried);
   });
 });
 

@@ -10,7 +10,13 @@ import {
   runningInstallation,
 } from './auto-update';
 import { NodeOs } from './node-os';
-import { failedAttemptOf, readOutcome, shortReason, writeOutcome } from './auto-update-outcome';
+import {
+  failedAttemptOf,
+  failureToCarry,
+  readOutcome,
+  shortReason,
+  writeOutcome,
+} from './auto-update-outcome';
 import {
   acquireInstallLock,
   InstallLockHeld,
@@ -103,16 +109,25 @@ const attemptUpdate = (installation: CliInstallation) =>
 
     if (Option.isNone(outcome)) return;
 
-    const at = new Date(yield* Clock.currentTimeMillis).toISOString();
+    const now = new Date(yield* Clock.currentTimeMillis);
 
     yield* withInstallLock(
       installDir,
-      writeOutcome(installDir, {
-        ...outcome.value,
-        from: Option.getOrElse(from, () => 'unknown'),
-        to: choice.version,
-        at,
-        shown: false,
+      Effect.gen(function* () {
+        // The record is the only memory of a failure: a success keeps one still backed off from.
+        const lastFailure =
+          outcome.value.result === 'success'
+            ? failureToCarry(yield* readOutcome(installDir), choice.version, now)
+            : undefined;
+
+        yield* writeOutcome(installDir, {
+          ...outcome.value,
+          from: Option.getOrElse(from, () => 'unknown'),
+          to: choice.version,
+          at: now.toISOString(),
+          shown: false,
+          ...(lastFailure === undefined ? {} : { lastFailure }),
+        });
       })
     );
   });

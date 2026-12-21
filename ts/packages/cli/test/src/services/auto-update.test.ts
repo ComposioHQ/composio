@@ -6,6 +6,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import {
   autoUpdateDecision,
   AutoUpdateFacts,
+  AutoUpdateSwitchError,
   type CliInstallation,
   decideAutoUpdate,
   queueAutoUpdate,
@@ -258,6 +259,24 @@ describe('switchAutoUpdate', () => {
       );
     }).pipe(Effect.provide(BunServices.layer))
   );
+
+  it.effect('--auto off reports an install it cannot lock as a plain failure', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, installation, withEnv } = yield* setUpInstall();
+
+      yield* fs.chmod(installDir, 0o555);
+      const error = yield* switchAutoUpdate(installation, false, noWait).pipe(
+        withEnv(),
+        Effect.flip
+      );
+
+      yield* fs.chmod(installDir, 0o755);
+      expect(error).toBeInstanceOf(AutoUpdateSwitchError);
+      expect(error.message).toBe(
+        `Could not record the update policy: Couldn't lock ${yield* fs.realPath(installDir)} for the update.`
+      );
+    }).pipe(Effect.provide(BunServices.layer))
+  );
 });
 
 describe('backgroundUpdateWork', () => {
@@ -387,6 +406,37 @@ describe('runAutoUpdate', () => {
       );
       expect(next.failedSeen).toEqual([Option.some({ version: '0.9.1', at: expect.any(Date) })]);
     }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect.each([
+    { after: '1 hour', backedOff: true },
+    { after: '25 hours', backedOff: false },
+  ] as const)(
+    'after an older release installs $after past a newer one failing, backs off from it: $backedOff',
+    ({ after, backedOff }) =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstall();
+        const run = (
+          release: { readonly tag: string; readonly script: string },
+          choice: CandidateChoice
+        ) =>
+          Effect.flatten(makeWorker(install, () => release, Effect.void, choice)).pipe(
+            install.withEnv()
+          );
+
+        yield* run(
+          { tag: tagOf(2), script: '#!/bin/sh\nexit 1\n' },
+          CandidateChoice.Chosen({ version: '0.9.2' })
+        );
+        yield* TestClock.adjust(after);
+        yield* run(working, CandidateChoice.Chosen({ version: '0.9.1' }));
+        const next = yield* run(working, CandidateChoice.None({ reason: 'soaking' }));
+
+        expect(yield* install.fs.readFileString(install.tagPath)).toBe(tagOf(1));
+        expect(next.failedSeen).toEqual([
+          backedOff ? Option.some({ version: '0.9.2', at: new Date(0) }) : Option.none(),
+        ]);
+      }).pipe(Effect.provide(BunServices.layer))
   );
 
   it.live('records nothing when another writer had the install', () =>
