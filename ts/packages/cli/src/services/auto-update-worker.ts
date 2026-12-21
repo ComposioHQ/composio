@@ -1,4 +1,5 @@
-import { Effect, FileSystem, Option, Path, Stream, String as Str } from 'effect';
+import { Clock, Effect, FileSystem, Option, Path, Result, Stream, String as Str } from 'effect';
+import { APP_VERSION } from 'src/constants';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
@@ -9,7 +10,12 @@ import {
   runningInstallation,
 } from './auto-update';
 import { NodeOs } from './node-os';
-import { normalizeCliReleaseVersion } from './run-companion-modules';
+import { failedAttemptOf, readOutcome, shortReason, writeOutcome } from './auto-update-outcome';
+import { acquireInstallLock, InstallLockHeld, InstallLockLost } from './install-lock';
+import {
+  normalizeCliReleaseVersion,
+  resolveRecordedRunningCliVersion,
+} from './run-companion-modules';
 import { UpgradeBinary, UpgradeBinaryError, type UpgradeCandidate } from './upgrade-binary';
 
 const VERSION_PROBE_TIMEOUT = '30 seconds';
@@ -54,9 +60,9 @@ const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
   });
 
 /**
- * Upgrades this install to the newest signed, soaked stable release it may take. It never fails or prints: the installed
- * CLI stays as it was, the update notice keeps pointing to `composio upgrade`, and a later
- * command tries again.
+ * Upgrades this install to the newest signed, soaked stable release it may take, and records the
+ * outcome for the next interactive command's notice. It never fails or prints: after a failure
+ * the installed CLI stays as it was, and that release is not tried again for a day.
  */
 export const runAutoUpdate = (installation: CliInstallation = runningInstallation()) =>
   Effect.gen(function* () {
@@ -70,9 +76,10 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
     );
     const upgradeBinary = yield* UpgradeBinary;
     const path = yield* Path.Path;
+    const installDir = path.dirname(installation.execPath);
     const choice = yield* upgradeBinary.autoUpdateCandidate({
-      skipThrough: yield* readSkipThrough(path.dirname(installation.execPath)),
-      failed: Option.none(),
+      skipThrough: yield* readSkipThrough(installDir),
+      failed: failedAttemptOf(yield* readOutcome(installDir)),
     });
 
     if (choice._tag === 'None') {
@@ -80,15 +87,46 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
       return;
     }
 
-    yield* upgradeBinary.upgrade({
-      tag: `${CLI_RELEASE_TAG_PREFIX}${choice.version}`,
-      unattended: {
-        probe: candidate => ensureCandidateRuns(candidate).pipe(Effect.provideContext(services)),
-        // The download takes a while: the user may have turned updates off meanwhile.
-        stillWanted: autoUpdateDecision(installation).pipe(
-          Effect.map(decision => decision === 'update'),
-          Effect.provideContext(services)
-        ),
-      },
+    const from = yield* resolveRecordedRunningCliVersion(installation.execPath, APP_VERSION);
+    const attempt = yield* upgradeBinary
+      .upgrade({
+        tag: `${CLI_RELEASE_TAG_PREFIX}${choice.version}`,
+        unattended: {
+          probe: candidate => ensureCandidateRuns(candidate).pipe(Effect.provideContext(services)),
+          // The download takes a while: the user may have turned updates off meanwhile.
+          stillWanted: autoUpdateDecision(installation).pipe(
+            Effect.map(decision => decision === 'update'),
+            Effect.provideContext(services)
+          ),
+        },
+      })
+      .pipe(Effect.result);
+    type Recorded = { readonly result: 'success' | 'failure'; readonly reason?: string };
+    const outcome: Option.Option<Recorded> = Result.match(attempt, {
+      // Nothing changed: another writer installed it, or the user turned updates off.
+      onSuccess: installed =>
+        installed === undefined ? Option.none() : Option.some({ result: 'success' as const }),
+      // Another writer had the install; the next attempt starts over, with no backoff.
+      onFailure: error =>
+        error instanceof InstallLockHeld || error instanceof InstallLockLost
+          ? Option.none()
+          : Option.some({ result: 'failure' as const, reason: shortReason(error.message) }),
     });
+
+    if (Option.isNone(outcome)) return;
+
+    const at = new Date(yield* Clock.currentTimeMillis).toISOString();
+
+    yield* Effect.scoped(
+      Effect.andThen(
+        acquireInstallLock(installDir),
+        writeOutcome(installDir, {
+          ...outcome.value,
+          from: Option.getOrElse(from, () => 'unknown'),
+          to: choice.version,
+          at,
+          shown: false,
+        })
+      )
+    );
   }).pipe(Effect.scoped, Effect.timeout(UPDATE_TIMEOUT), Effect.ignore);
