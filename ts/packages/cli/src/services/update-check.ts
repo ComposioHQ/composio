@@ -17,7 +17,8 @@ import {
 } from 'src/effects/resolve-cli-release';
 import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
-import { queueAutoUpdate } from './auto-update';
+import { queueAutoUpdate, runningInstallation } from './auto-update';
+import { showOutcomeNotice } from './auto-update-outcome';
 import { type CommandIdentity, commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
@@ -445,7 +446,8 @@ const DefaultConfigLayers = Layer.mergeAll(BunPath.layer, NodeOs.Default, BunFil
 export type UpdateNoticeShape = InvocationHookShape;
 
 /**
- * Prints the upgrade hint to stderr if a newer version is cached. Reads the cache under the home
+ * Prints, once, what the background updater last did, when stderr is a terminal. Then prints the
+ * upgrade hint to stderr if a newer version is cached. Reads the cache under the home
  * directory `NodeOs` reports; never fetches. `composio upgrade` turns it off: it resolves the
  * latest release live, so a cached hint could only repeat that answer or contradict it.
  */
@@ -465,6 +467,10 @@ export class UpdateNotice extends Context.Service<UpdateNotice, UpdateNoticeShap
       return UpdateNotice.of({
         run: ({ identity }) =>
           Effect.gen(function* () {
+            const path = yield* Path.Path;
+
+            yield* showOutcomeNotice(path.dirname(runningInstallation().execPath), terminal);
+
             const stateFile = yield* defaultStateFile;
             const config = yield* defaultConfig(stateFile);
 

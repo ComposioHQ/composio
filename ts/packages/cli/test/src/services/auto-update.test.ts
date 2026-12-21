@@ -20,7 +20,9 @@ import { TerminalUILive } from 'src/services/terminal-ui';
 import { backgroundUpdateWork } from 'src/services/update-check';
 import { ROOT_IDENTITY } from 'src/invocation/command-identity';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
-import { CandidateChoice } from 'src/services/auto-update-candidate';
+import { CandidateChoice, type FailedAttempt } from 'src/services/auto-update-candidate';
+import { readOutcome } from 'src/services/auto-update-outcome';
+import { InstallLockHeld } from 'src/services/install-lock';
 
 type Decision = Effect.Success<ReturnType<typeof autoUpdateDecision>>;
 
@@ -92,14 +94,16 @@ const makeWorker = Effect.fnUntraced(function* (
     autoUpdateCandidate: input =>
       Effect.sync(() => {
         skipThroughSeen.push(input.skipThrough);
+        failedSeen.push(input.failed);
         return candidate;
       }),
   });
   const requested: Array<string | undefined> = [];
   const skipThroughSeen: Array<Option.Option<string>> = [];
+  const failedSeen: Array<Option.Option<FailedAttempt>> = [];
 
   return runAutoUpdate(installation).pipe(
-    Effect.as({ requested, skipThroughSeen }),
+    Effect.as({ requested, skipThroughSeen, failedSeen }),
     Effect.provideService(UpgradeBinary, upgradeBinary),
     Effect.provide(TerminalUILive),
     Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
@@ -330,6 +334,84 @@ describe('runAutoUpdate', () => {
       const worker = yield* makeWorker(install, () => working);
 
       expect((yield* worker.pipe(install.withEnv())).skipThroughSeen).toEqual([skipThrough]);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('records a success for the next command to show', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      const worker = yield* makeWorker(
+        install,
+        () => working,
+        Effect.void,
+        CandidateChoice.Chosen({ version: '0.9.1' })
+      );
+
+      yield* worker.pipe(install.withEnv());
+
+      expect(yield* readOutcome(install.installDir)).toEqual(
+        Option.some({
+          from: '0.9.0',
+          to: '0.9.1',
+          at: expect.any(String),
+          result: 'success',
+          shown: false,
+        })
+      );
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('records a failure, and backs off from that release on the next attempt', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      const broken = { tag: tagOf(1), script: '#!/bin/sh\nexit 1\n' };
+      const chosen = CandidateChoice.Chosen({ version: '0.9.1' });
+
+      yield* (yield* makeWorker(install, () => broken, Effect.void, chosen)).pipe(
+        install.withEnv()
+      );
+      const outcome = yield* readOutcome(install.installDir);
+      const next = yield* (yield* makeWorker(install, () => broken, Effect.void, chosen)).pipe(
+        install.withEnv()
+      );
+
+      expect(outcome).toEqual(
+        Option.some({
+          from: '0.9.0',
+          to: '0.9.1',
+          at: expect.any(String),
+          result: 'failure',
+          reason: 'The @composio/cli@0.9.1 executable exited with 1 and reports version ""',
+          shown: false,
+        })
+      );
+      expect(next.failedSeen).toEqual([Option.some({ version: '0.9.1', at: expect.any(Date) })]);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('records nothing when another writer had the install', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      const upgradeBinary = UpgradeBinary.of({
+        upgrade: () =>
+          Effect.fail(
+            new InstallLockHeld({
+              installDir: install.installDir,
+              holder: 'someone',
+              message: 'held',
+            })
+          ),
+        autoUpdateCandidate: () => Effect.succeed(CandidateChoice.Chosen({ version: '0.9.1' })),
+      });
+
+      yield* runAutoUpdate(install.installation).pipe(
+        Effect.provideService(UpgradeBinary, upgradeBinary),
+        Effect.provide(TerminalUILive),
+        Effect.provideService(NodeOs, defaultNodeOs({ homedir: install.home })),
+        install.withEnv()
+      );
+
+      expect(yield* readOutcome(install.installDir)).toEqual(Option.none());
     }).pipe(Effect.provide(BunServices.layer))
   );
 
