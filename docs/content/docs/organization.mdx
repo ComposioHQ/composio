@@ -39,8 +39,9 @@ Composio identifies your account by its email address, and you can't change it. 
 
 1. An admin invites the new email address with the role you need, such as **Admin**.
 2. Sign in with the new address and accept the invite.
-3. Move anything tied to the old account. Create new API keys if the old account's keys are in use, and run `composio login` again for the [CLI](/docs/cli). In For You, connect your apps again from the new account.
-4. An admin removes the old email address from **Members**.
+3. Move anything tied to the old account. Create new API keys if the old account's keys are in use. In For You, connect your apps again from the new account.
+4. If you use the [CLI](/docs/cli), run `composio logout`, then `composio login` and sign in with the new address. While the old login still works, `composio login` keeps it. Run `composio whoami` and check that it shows the new email.
+5. An admin removes the old email address from **Members**.
 
 If you're the only admin and can't sign in with the old address anymore, email [support@composio.dev](mailto:support@composio.dev).
 
