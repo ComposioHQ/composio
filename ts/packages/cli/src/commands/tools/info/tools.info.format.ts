@@ -18,9 +18,9 @@ export const fetchingToolMessage = (slug: string) => `Fetching tool "${slug}"...
 export const toolNotFoundMessage = (slug: string) => `Tool "${slug}" not found.`;
 
 /** One "did you mean" suggestion for a slug that was not found. */
-export const toolSuggestion = (tool: { readonly slug: string; readonly description: string }) => ({
-  label: `${tool.slug} — ${tool.description}`,
-  command: `> composio tools info "${tool.slug}"`,
+export const toolSuggestion = (slug: string) => ({
+  label: slug,
+  command: `> composio tools info "${slug}"`,
 });
 
 /** The note body: slug, name, toolkit, version, description, and the schema cache path. */

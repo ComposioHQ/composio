@@ -155,13 +155,13 @@ describe('CLI: composio tools info', () => {
   layer(TestLive({ baseConfigProvider: testConfigProvider, toolkitsData }))(
     '[Given] invalid slug [Then] shows error and suggestions',
     it => {
-      it.effect('shows not found with suggestions', () =>
+      it.effect('suggests a tool when two letters are swapped', () =>
         Effect.gen(function* () {
-          yield* Effect.exit(cli(['tools', 'info', 'NONEXISTENT_TOOL']));
+          yield* Effect.exit(cli(['tools', 'info', 'GMAIL_SEND_EMIAL']));
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
 
-          expect(output).toContain('not found');
+          expect(output).toContain('> composio tools info "GMAIL_SEND_EMAIL"');
         })
       );
 

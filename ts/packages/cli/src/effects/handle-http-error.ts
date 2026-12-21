@@ -4,7 +4,11 @@ import type { ClientApiError } from 'src/services/composio-errors';
 import type { TerminalUI } from 'src/services/terminal-ui';
 import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { reportFailure, type ReportedFailure } from 'src/effects/report-failure';
-import { describeDecodeError, isClientDecodeError } from 'src/utils/api-error-extraction';
+import {
+  describeDecodeError,
+  isClientDecodeError,
+  isClientNotFoundError,
+} from 'src/utils/api-error-extraction';
 import { isUnauthorized, unauthorizedHint } from 'src/effects/rejected-user-api-key';
 import { isSafeToRetry, retryHint } from 'src/effects/retry-advice';
 
@@ -72,7 +76,7 @@ const reportOf = (e: ClientApiError): Effect.Effect<ErrorReport> => {
  *
  * Used by info/delete/create commands that share the same error-handling shape.
  *
- * When `searchForSuggestions` is provided, the handler will attempt to find
+ * On a not-found error, `searchForSuggestions` lets the handler find
  * similar items and display "Did you mean?" suggestions instead of the generic hint.
  * Suggestion search failures are silently swallowed.
  *
@@ -111,7 +115,7 @@ export const handleClientApiError =
           ? suffix
           : `${escapeTerminalText(report.suggestedFix)}\n\n${suffix}`;
 
-      if (opts.searchForSuggestions && report.hint === undefined) {
+      if (opts.searchForSuggestions && report.hint === undefined && isClientNotFoundError(e)) {
         const suggestions = yield* opts
           .searchForSuggestions()
           .pipe(Effect.catch(() => Effect.succeed(noSuggestions)));

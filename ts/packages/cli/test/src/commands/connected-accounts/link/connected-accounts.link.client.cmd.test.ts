@@ -134,6 +134,26 @@ describe('CLI: composio link over the API client', () => {
     });
   });
 
+  layer(testLayer)('[Given] the toolkit slug is misspelled', it => {
+    it.effect('suggests the toolkit after a transposition without retrying the link', () =>
+      Effect.gen(function* () {
+        const stub = stubClientResources(['toolRouter'], request =>
+          request.path.endsWith('/link')
+            ? rejection(404, 'Unknown toolkit gmial', 'ToolRouterV2_ToolkitNotFound')
+            : Response.json({ session_id: 'trs_stub_session' })
+        );
+        const exit = yield* Effect.exit(cli(['link', 'gmial']).pipe(Effect.provide(stub.layer)));
+
+        expect(exitCodeOf(exit)).toBe(1);
+        expect(yield* MockConsole.getLines({ stripAnsi: true })).toEqual([
+          'Unknown toolkit gmial',
+          'Did you mean "gmail"?',
+        ]);
+        expect(stub.requests).toHaveLength(2);
+      })
+    );
+  });
+
   layer(testLayer)('[Given] the API rejects the link for a toolkit', it => {
     it.effect('[Then] the API message and the browse hint are printed', () =>
       Effect.gen(function* () {

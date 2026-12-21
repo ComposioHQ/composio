@@ -227,7 +227,7 @@ describe('CLI: composio dev toolkits info', () => {
             cli(['dev', 'toolkits', 'info', 'gmal']).pipe(Effect.provide(terminal.layer))
           );
 
-          expect(terminal.stderr()).toContain('Toolkit "gmal" not found.\n');
+          expect(terminal.stderr()).toContain('Toolkit "gmal" not found.\nDid you mean "gmail"?\n');
           expect(terminal.stdout()).toBe('');
           expect(exitCodeOf(exit)).toBe(1);
         })

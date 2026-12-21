@@ -33,6 +33,9 @@ const clientApiErrorTags: ReadonlySet<string> = new Set(CLIENT_API_ERROR_TAGS);
 export const isClientApiError = (value: unknown): value is ClientApiError =>
   isComposioError(value) && clientApiErrorTags.has(value._tag);
 
+export const isClientNotFoundError = (error: unknown) =>
+  isAPIError(error) && (error.status === 404 || error.details?.slug.endsWith('NotFound') === true);
+
 export const isClientConfigurationError = (value: unknown): value is ConfigurationError =>
   isComposioError(value) && Predicate.isTagged(value, '@composio/client/ConfigurationError');
 
