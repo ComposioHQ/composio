@@ -663,9 +663,13 @@ acquire_install_lock() {
     done
     install_lock_held=1
     install_lock_value=install-sh-$$-$(date +%s)-$(install_lock_nonce)
-    printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
-        "$install_lock_value" "$$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        >"$install_lock_dir/owner" || error "Failed to lock \"$resolved_install_dir\" for the install"
+    # noclobber: an owner file already there belongs to a writer that took the lock over.
+    (
+        set -C
+        printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
+            "$install_lock_value" "$$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            >"$install_lock_dir/owner"
+    ) 2>/dev/null || error "Failed to lock \"$resolved_install_dir\" for the install"
 }
 
 # Fails once another writer took the lock over; called before every rename into the install.
@@ -770,6 +774,13 @@ install_bundle() {
         rm -f "$resolved_install_dir/update-skip.txt" ||
             warn "Could not remove $resolved_install_dir/update-skip.txt"
     fi
+    # A full install replaces every file, so records of earlier updates that stopped partway
+    # are obsolete; removing them lets the CLI update again.
+    install_lock_fence
+    for leftover_swap in "$resolved_install_dir"/.composio-upgrade-??????; do
+        [ -d "$leftover_swap" ] || continue
+        rm -rf "$leftover_swap" || warn "Could not remove $leftover_swap"
+    done
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
     stage=
 

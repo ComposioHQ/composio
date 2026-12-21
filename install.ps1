@@ -241,6 +241,8 @@
         }
         $token = "install-ps1-$PID-$([Guid]::NewGuid())"
         $owner = @("token $token", "pid $PID", "host $env:COMPUTERNAME", "started_at $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))")
+        # Without -Force, New-Item fails when an owner file exists: another writer took the lock over.
+        $null = New-Item -ItemType File -Path (Join-Path $lockDir 'owner') -ErrorAction Stop
         Set-Content -LiteralPath (Join-Path $lockDir 'owner') -Value $owner -Encoding Ascii
         return @{ Dir = $lockDir; Token = $token }
     }
@@ -425,12 +427,23 @@
         $stagedExe = "$exe.new"
         # A name of its own, so an earlier set-aside executable still in use can't block this install.
         $previousExe = "$exe.old-$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $lock = Enter-InstallLock $installDir
+        # Support files are staged next to the install before the lock is taken, then each is renamed
+        # into place right after a fresh ownership check: an installer that pauses while copying
+        # can't overwrite the files of an update that took the lock over meanwhile.
+        $stage = (New-Item -ItemType Directory -Path (Join-Path $installDir ".composio-install.$([Guid]::NewGuid().ToString('N').Substring(0, 6))")).FullName
+        $lock = $null
         try {
+            foreach ($entry in @(Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' })) {
+                Copy-Item -LiteralPath $entry.FullName -Destination $stage -Recurse -Force
+            }
+            $lock = Enter-InstallLock $installDir
             Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
-            Assert-InstallLock $lock
-            Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
-                Copy-Item -Destination $installDir -Recurse -Force
+            foreach ($staged in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File)) {
+                $target = Join-Path $installDir $staged.FullName.Substring($stage.Length + 1)
+                New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+                Assert-InstallLock $lock
+                Move-Item -LiteralPath $staged.FullName -Destination $target -Force
+            }
 
             Assert-InstallLock $lock
             $hadExe = Test-Path -LiteralPath $exe
@@ -456,8 +469,14 @@
             Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old*' |
                 Where-Object { -not $_.PSIsContainer -and $_.Name -cmatch '^composio\.exe\.old(-[0-9]+-[0-9a-f]{8})?$' } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
+            # A full install replaces every file, so records of earlier updates that stopped partway
+            # are obsolete; removing them lets the CLI update again.
+            Get-ChildItem -LiteralPath $installDir -Force -Directory -Filter '.composio-upgrade-*' |
+                Where-Object { $_.Name -cmatch '^\.composio-upgrade-[A-Za-z0-9]{6}$' } |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         } finally {
             Exit-InstallLock $lock
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         }
     } finally {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
