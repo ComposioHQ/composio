@@ -361,7 +361,8 @@ esac
 
 if [[ $head == 1 ]]; then
   [[ $url == "$TEST_METADATA_LATEST_URL" || $url == "$TEST_INDEX_LATEST_URL" ]] || exit 94
-  if [[ ${TEST_RELEASE_CASE:-} == head-404 ]]; then
+  if [[ ${TEST_RELEASE_CASE:-} == head-404 ||
+    (${TEST_RELEASE_CASE:-} == index-newest-404 && $url == "$TEST_INDEX_LATEST_URL") ]]; then
     printf 404
     exit 22
   fi
@@ -1037,6 +1038,32 @@ EOF
     [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 2 ]] ||
       fail "$interpreter_name $index_fixture must probe and download the archive the index names"
   done
+
+  # A release whose build for this platform failed verification has no archive, so the
+  # installer takes the next release the index lists, as `composio upgrade` does.
+  reset_case
+  official_env
+  CASE_INSTALL_SHELL=none
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  older_install="$case_root/index-older-install"
+  older_output=$(TEST_RELEASE_CASE=index-newest-404 run_installer "$case_root/index-older-home" "$older_install" "$case_root/index-older-bin" 2>&1) ||
+    fail "$interpreter_name index fallback install failed: $older_output"
+  assert_contains "$older_output" "Found latest version: $metadata_latest_tag" "$interpreter_name index fallback resolved tag"
+  [[ $(<"$older_install/release-tag.txt") == "$metadata_latest_tag" ]] || fail "$interpreter_name index fallback installed tag"
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 2 ]] ||
+    fail "$interpreter_name index fallback must probe the newest release, then probe and download the next: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index fallback must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index fallback must not query the releases API"
+
+  # No listed release has the archive: refuse instead of falling back to unsigned lookups.
+  reset_case
+  official_env
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  TEST_RELEASE_CASE=head-404 assert_refused index-no-archive 'No release in the signed stable release index has a'
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 1 ]] ||
+    fail "$interpreter_name index without the archive must probe every listed release: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index without the archive must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index without the archive must not query the releases API"
 
   for index_fixture in index-beta-signed index-edited; do
     reset_case

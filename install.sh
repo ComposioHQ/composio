@@ -350,7 +350,8 @@ read_release_manifest() {
     ' "$4"
 }
 
-# Reads a stable index whose signature verified. Prints "ok <newest version>" or "error <reason>".
+# Reads a stable index whose signature verified. Prints "ok" and the listed versions, newest
+# first, on one line, or "error <reason>".
 read_stable_index() {
     LC_ALL=C awk '
         function fail(reason) {
@@ -371,7 +372,7 @@ read_stable_index() {
                 if (value !~ /^[0-9]+\.[0-9]+\.[0-9]+$/) fail("The stable release index lists a version that is not a stable release.")
                 if (value in releases) fail("The stable release index lists " value " twice.")
                 releases[value] = 1
-                if (newest == "") newest = value
+                listed = listed " " value
                 next
             }
             if (key in fields) fail("The stable release index has two \"" key "\" lines.")
@@ -383,8 +384,8 @@ read_stable_index() {
             if (fields["sequence"] !~ /^(0|[1-9][0-9]*)$/ || length(fields["sequence"]) > 16)
                 fail("The stable release index has no valid sequence line.")
             if (!("signed_at" in fields)) fail("The stable release index has no signed_at line.")
-            if (newest == "") fail("The stable release index lists no releases.")
-            print "ok " newest
+            if (listed == "") fail("The stable release index lists no releases.")
+            print "ok" listed
         }
     ' "$1"
 }
@@ -409,15 +410,25 @@ resolve_latest_cli_release_from_stable_index() {
 
     stable_index_result=$(read_stable_index "$stable_index")
     case $stable_index_result in
-        'ok '*) stable_index_version=@composio/cli@${stable_index_result#ok } ;;
+        'ok '*) stable_index_versions=${stable_index_result#ok } ;;
         *) error "${stable_index_result#error } Refusing to install." ;;
     esac
 
-    stable_index_archive_url=$github_repo/releases/download/$stable_index_version/$archive_name
-    release_archive_exists "$stable_index_archive_url" ||
-        error "The latest stable release, $stable_index_version, has no $archive_name download. Specify a version manually."
-    latest_release="$stable_index_version
+    # A release whose build for this platform failed verification ships without its
+    # archive, so take the newest listed release that has one, as `composio upgrade` does.
+    # read_stable_index admits only digits and dots, so splitting the list is safe.
+    # shellcheck disable=SC2086
+    for stable_index_candidate in $stable_index_versions; do
+        stable_index_version=@composio/cli@$stable_index_candidate
+        stable_index_archive_url=$github_repo/releases/download/$stable_index_version/$archive_name
+        if release_archive_exists "$stable_index_archive_url"; then
+            latest_release="$stable_index_version
 $stable_index_archive_url"
+            return 0
+        fi
+        debug "$stable_index_version has no $archive_name download; trying an older release"
+    done
+    error "No release in the signed stable release index has a $archive_name download. Specify a version manually."
 }
 
 # Verifies the release's signed manifest when it publishes one. Sets
