@@ -29,7 +29,7 @@ stat_inode() {
 
 assert_no_residue() {
   local install_dir=$1
-  if find "$install_dir" -maxdepth 1 \( -name '.composio-install.*' -o -name '.composio-aside.*' \) -print -quit | grep -q .; then
+  if find "$install_dir" -maxdepth 1 \( -name '.composio-install.*' -o -name '.composio-aside.*' -o -name '.composio-update.lock*' \) -print -quit | grep -q .; then
     fail "installer residue remains in $install_dir"
   fi
 }
@@ -149,6 +149,13 @@ fi
 exec /bin/rm "$@"
 EOF
 chmod +x "$fake_bin/rm"
+
+# The installer waits for another update's lock a second at a time; the test needn't.
+cat >"$fake_bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$(dirname "$0")/sleeps.log"
+EOF
+chmod +x "$fake_bin/sleep"
 
 interpreters=("$(command -v sh)")
 if command -v dash >/dev/null 2>&1 && [[ $(command -v dash) != "${interpreters[0]}" ]]; then
@@ -275,6 +282,28 @@ EOF
   [[ -n $retained_stage ]] || fail "$interpreter_name missing retained recovery staging directory"
   [[ $(<"$retained_stage/.composio-aside.acp-adapters/recoverable.txt") == old-aside ]] ||
     fail "$interpreter_name retained aside is not recoverable"
+
+  rm -rf "$retained_stage"
+  lock_dir="$install_dir/.composio-update.lock"
+  mkdir "$lock_dir"
+  printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+  binary_before=$(<"$install_dir/composio")
+  rm -f "$fake_bin/sleeps.log"
+  if locked_output=$(run_installer complete 2>&1); then
+    fail "$interpreter_name install over a live lock succeeded"
+  fi
+  [[ $(wc -l <"$fake_bin/sleeps.log") -eq 120 ]] ||
+    fail "$interpreter_name install did not wait 2 minutes for a live lock"
+  grep -Fq 'Another composio update (process 4242 on elsewhere) is changing' <<<"$locked_output" ||
+    fail "$interpreter_name live lock error"
+  [[ $(<"$install_dir/composio") == "$binary_before" ]] ||
+    fail "$interpreter_name install over a live lock changed the executable"
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+    fail "$interpreter_name install over a live lock removed it"
+
+  touch -t 200001010000 "$lock_dir/owner"
+  run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over a stale lock failed"
+  assert_no_residue "$install_dir"
 
   printf 'install.sh atomic replacement passed under %s\n' "$interpreter_name"
 done

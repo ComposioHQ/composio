@@ -494,7 +494,13 @@ export const TestLayer = (input?: TestLiveInput) =>
     );
     const UpgradeBinaryTest = Layer.provide(
       UpgradeBinary.Default,
-      Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOsTest, ReleaseKeys.Default)
+      Layer.mergeAll(
+        BunServices.layer,
+        BunFileSystem.layer,
+        FetchHttpClient.layer,
+        NodeOsTest,
+        ReleaseKeys.Default
+      )
     );
     const StdinTest = Layer.succeed(
       Stdin,

@@ -588,7 +588,67 @@ resolve_directory() {
     (cd "$resolve_directory_value" && pwd -P)
 }
 
+# The lock every writer of an install takes for its renames: this installer, install.ps1 and the
+# CLI (composio upgrade, its background updater and its support-file repair). A lock whose owner
+# file is more than 2 minutes old was left by a writer that died, and is broken.
+install_lock_token() {
+    sed -n 's/^token //p' "$install_lock_dir/owner" 2>/dev/null || :
+}
+
+install_lock_holder() {
+    printf 'process %s on %s' \
+        "$(sed -n 's/^pid //p' "$install_lock_dir/owner" 2>/dev/null || :)" \
+        "$(sed -n 's/^host //p' "$install_lock_dir/owner" 2>/dev/null || :)"
+}
+
+acquire_install_lock() {
+    install_lock_dir=$resolved_install_dir/.composio-update.lock
+    install_lock_waited=0
+    install_lock_broken=0
+    until mkdir "$install_lock_dir" 2>/dev/null; do
+        install_lock_owner=$install_lock_dir/owner
+        [ -f "$install_lock_owner" ] || install_lock_owner=$install_lock_dir
+        if [ "$install_lock_broken" = 0 ] &&
+            [ -n "$(find "$install_lock_owner" -prune -mmin +2 2>/dev/null)" ]; then
+            install_lock_broken=1
+            debug "breaking the stale update lock $install_lock_dir"
+            # Renamed before it is removed, so a writer that takes the lock meanwhile keeps it.
+            if mv "$install_lock_dir" "$install_lock_dir.stale-$" 2>/dev/null; then
+                rm -rf "$install_lock_dir.stale-$"
+            fi
+            continue
+        fi
+        if [ "$install_lock_waited" -ge 120 ]; then
+            error "Another composio update ($(install_lock_holder)) is changing \"$resolved_install_dir\". Try again once it finishes."
+        fi
+        [ "$install_lock_waited" != 0 ] ||
+            info "Waiting up to 2 minutes for another composio update ($(install_lock_holder)) to finish..."
+        sleep 1
+        install_lock_waited=$((install_lock_waited + 1))
+    done
+    install_lock_held=1
+    install_lock_value=install-sh-$-$(date +%s)
+    printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
+        "$install_lock_value" "$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        >"$install_lock_dir/owner" || error "Failed to lock \"$resolved_install_dir\" for the install"
+}
+
+# Fails once another writer took the lock over; called before every rename into the install.
+install_lock_fence() {
+    if [ "$(install_lock_token)" != "$install_lock_value" ]; then
+        install_lock_held=0
+        error "Another composio update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
+    fi
+}
+
+release_install_lock() {
+    [ "${install_lock_held:-0}" = 1 ] || return 0
+    install_lock_held=0
+    [ "$(install_lock_token)" != "$install_lock_value" ] || rm -rf "$install_lock_dir"
+}
+
 publish_staged_entry() {
+    install_lock_fence
     publish_source=$1
     publish_name=${publish_source##*/}
     publish_target=$resolved_install_dir/$publish_name
@@ -648,6 +708,7 @@ install_bundle() {
     printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
 
+    acquire_install_lock
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         if [ ! -e "$staged_entry" ] && [ ! -L "$staged_entry" ]; then
             continue
@@ -670,6 +731,7 @@ install_bundle() {
         rm -rf "$resolved_install_dir/local-tools-binaries" ||
             warn "Could not remove obsolete $resolved_install_dir/local-tools-binaries"
     fi
+    release_install_lock
 }
 
 install_entry_point() {
@@ -887,6 +949,7 @@ print_setup_failure_ending() {
 }
 
 cleanup() {
+    release_install_lock || :
     if [ -n "${tmpdir:-}" ] && [ -d "$tmpdir" ]; then
         rm -rf "$tmpdir"
     fi

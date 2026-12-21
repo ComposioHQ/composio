@@ -30,6 +30,7 @@ import {
   verifySignedArchive,
   type FetchSignedFile,
 } from './signed-release';
+import { acquireInstallLock } from './install-lock';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
 // executable) instead of into the executable itself. The first one is what
@@ -566,13 +567,18 @@ const resolveRepairReleaseTag = ({
     : Effect.succeed(pinnedTag);
 
 /** The version the executable at `execPath` reports, or None when it doesn't answer. */
-const readExecutableVersion = (
+export const readExecutableVersion = (
   execPath: string
 ): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner;
     const output = yield* spawner
-      .string(ChildProcess.make(execPath, ['--version']))
+      .string(
+        ChildProcess.make(execPath, ['--version'], {
+          env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
+          extendEnv: true,
+        })
+      )
       .pipe(Effect.timeoutOption('10 seconds'), Effect.orElseSucceed(Option.none<string>));
 
     return Option.flatMap(output, text => {
@@ -853,6 +859,18 @@ export const repairMissingInstalledRunCompanionModules = ({
         const restoredRelativePaths = ArchiveCompanions.$is('Manifest')(archiveCompanions)
           ? [...archiveCompanions.relativePaths, RELEASE_MANIFEST_FILENAME]
           : archiveCompanions.relativePaths;
+        const lock = yield* acquireInstallLock(installDirectory, {
+          wait: {
+            onWait: holder =>
+              Effect.logWarning(
+                `Waiting up to 2 minutes for another composio update (${holder}) to finish before restoring the CLI's support files...`
+              ),
+          },
+        }).pipe(Effect.mapError(toRepairError));
+        const fence = lock.fence.pipe(Effect.mapError(toRepairError));
+
+        // Another writer may have replaced the install while this process waited or downloaded.
+        yield* ensureInstallRunsThisVersion({ execPath, appVersion, isReleaseBuild });
 
         for (const relativePath of restoredRelativePaths) {
           const sourcePath = path.join(packageDirectory, relativePath);
@@ -869,6 +887,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           const targetPath = path.join(installDirectory, relativePath);
 
           yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
+          yield* fence;
           yield* atomicReplaceFile({ sourcePath, targetPath }).pipe(
             Effect.mapError(
               error =>
@@ -884,6 +903,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           );
         }
 
+        yield* fence;
         yield* writeInstalledReleaseTag(installDirectory, release.tag_name);
         return {
           repaired: true as const,

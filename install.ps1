@@ -186,6 +186,66 @@
         return $releases
     }
 
+    # The lock every writer of an install takes for its renames: this installer, install.sh and the
+    # CLI (composio upgrade, its background updater and its support-file repair). A lock whose
+    # owner file is more than 2 minutes old was left by a writer that died, and is broken.
+    function Read-InstallLockOwner([string]$LockDir) {
+        $fields = @{}
+        foreach ($line in @(Get-Content -LiteralPath (Join-Path $LockDir 'owner') -ErrorAction SilentlyContinue)) {
+            $space = $line.IndexOf(' ')
+            if ($space -gt 0) { $fields[$line.Substring(0, $space)] = $line.Substring($space + 1) }
+        }
+        return $fields
+    }
+
+    function Enter-InstallLock([string]$Dir) {
+        $lockDir = Join-Path $Dir '.composio-update.lock'
+        $broken = $false
+        $waited = 0
+        while ($true) {
+            # Creating a directory is atomic, so exactly one writer gets it.
+            try { New-Item -ItemType Directory -Path $lockDir -ErrorAction Stop | Out-Null; break } catch {
+                if (-not (Test-Path -LiteralPath $lockDir)) { if ($waited -ge 120) { throw }; $waited++; continue }
+            }
+            $ownerFile = Join-Path $lockDir 'owner'
+            $stampedItem = if (Test-Path -LiteralPath $ownerFile) { $ownerFile } else { $lockDir }
+            $stamp = (Get-Item -LiteralPath $stampedItem -ErrorAction SilentlyContinue).LastWriteTimeUtc
+            if (-not $broken -and $stamp -and ([DateTime]::UtcNow - $stamp).TotalMinutes -gt 2) {
+                $broken = $true
+                # Renamed before it is removed, so a writer that takes the lock meanwhile keeps it.
+                $aside = "$lockDir.stale-$([Guid]::NewGuid())"
+                try {
+                    Move-Item -LiteralPath $lockDir -Destination $aside -ErrorAction Stop
+                    Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
+                } catch { }
+                continue
+            }
+            $owner = Read-InstallLockOwner $lockDir
+            $holder = "process $($owner['pid']) on $($owner['host'])"
+            if ($waited -ge 120) { throw "Another composio update ($holder) is changing $Dir. Try again once it finishes." }
+            if ($waited -eq 0) { Write-Host "Waiting up to 2 minutes for another composio update ($holder) to finish..." }
+            Start-Sleep -Seconds 1
+            $waited++
+        }
+        $token = "install-ps1-$PID-$([Guid]::NewGuid())"
+        $owner = @("token $token", "pid $PID", "host $env:COMPUTERNAME", "started_at $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))")
+        Set-Content -LiteralPath (Join-Path $lockDir 'owner') -Value $owner -Encoding Ascii
+        return @{ Dir = $lockDir; Token = $token }
+    }
+
+    # Fails once another writer took the lock over; called before every rename into the install.
+    function Assert-InstallLock($Lock) {
+        if ((Read-InstallLockOwner $Lock.Dir)['token'] -cne $Lock.Token) {
+            throw "Another composio update took over $installDir; the install stopped without changing anything more."
+        }
+    }
+
+    function Exit-InstallLock($Lock) {
+        if ($Lock -and (Read-InstallLockOwner $Lock.Dir)['token'] -ceq $Lock.Token) {
+            Remove-Item -LiteralPath $Lock.Dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     $artifactName = "composio-windows-$target"
     $archiveName = "$artifactName.zip"
     $installDir = if ($env:COMPOSIO_INSTALL_DIR) { $env:COMPOSIO_INSTALL_DIR } else { Join-Path $HOME '.composio' }
@@ -352,28 +412,36 @@
         $exe = Join-Path $installDir 'composio.exe'
         $stagedExe = "$exe.new"
         $previousExe = "$exe.old"
+        $lock = Enter-InstallLock $installDir
         try {
-            if (Test-Path -LiteralPath $previousExe) { Remove-Item -LiteralPath $previousExe -Force }
-        } catch {
-            throw "Could not remove $previousExe. Close other Composio processes and retry. $($_.Exception.Message)"
-        }
-        Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
-        Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
-            Copy-Item -Destination $installDir -Recurse -Force
+            try {
+                if (Test-Path -LiteralPath $previousExe) { Remove-Item -LiteralPath $previousExe -Force }
+            } catch {
+                throw "Could not remove $previousExe. Close other Composio processes and retry. $($_.Exception.Message)"
+            }
+            Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
+            Assert-InstallLock $lock
+            Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
+                Copy-Item -Destination $installDir -Recurse -Force
 
-        $hadExe = Test-Path -LiteralPath $exe
-        if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
-        try {
-            Move-Item -LiteralPath $stagedExe -Destination $exe
-        } catch {
-            if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
-            throw
+            Assert-InstallLock $lock
+            $hadExe = Test-Path -LiteralPath $exe
+            if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
+            try {
+                Move-Item -LiteralPath $stagedExe -Destination $exe
+            } catch {
+                if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
+                throw
+            }
+            # Read by the CLI's background updater: a requested version stays installed.
+            Assert-InstallLock $lock
+            $updatePolicy = if ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
+            Set-Content -LiteralPath (Join-Path $installDir 'update-policy.txt') -Value $updatePolicy -Encoding Ascii
+            # Fails only while the previous executable is still running; the next install removes it.
+            Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
+        } finally {
+            Exit-InstallLock $lock
         }
-        # Read by the CLI's background updater: a requested version stays installed.
-        $updatePolicy = if ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
-        Set-Content -LiteralPath (Join-Path $installDir 'update-policy.txt') -Value $updatePolicy -Encoding Ascii
-        # Fails only while the previous executable is still running; the next install removes it.
-        Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
     } finally {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     }

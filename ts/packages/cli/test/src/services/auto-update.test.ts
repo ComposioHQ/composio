@@ -70,7 +70,14 @@ const makeWorker = Effect.fnUntraced(function* (
         yield* Effect.orDie(fs.writeFileString(binaryPath, script));
         yield* Effect.orDie(fs.chmod(binaryPath, 0o755));
         yield* Effect.orDie(duringDownload);
-        yield* options?.confirmUnattended?.({ binaryPath, releaseTag: tag }) ?? Effect.void;
+        yield* options?.unattended?.probe({ binaryPath, releaseTag: tag }) ?? Effect.void;
+
+        // What `UpgradeBinary` checks under the install lock: the installed release and the policy.
+        const installed = yield* Effect.orDie(fs.readFileString(tagPath));
+
+        if (installed.localeCompare(tag, undefined, { numeric: true }) >= 0) return undefined;
+        if (!(yield* options?.unattended?.stillWanted ?? Effect.succeed(true))) return undefined;
+
         yield* Effect.orDie(fs.writeFileString(tagPath, tag));
 
         return tag;
