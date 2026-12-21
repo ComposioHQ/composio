@@ -38,6 +38,7 @@ const setUp = (fixtures: ReadonlyArray<Fixture>) =>
           } else {
             yield* fs.writeFileString(target, fixture.name);
           }
+
           yield* fs.utimes(target, at, at);
         }),
       { discard: true }
@@ -47,6 +48,7 @@ const setUp = (fixtures: ReadonlyArray<Fixture>) =>
       Effect.map(fs.readDirectory(dirs[where]), names =>
         names.filter(name => name !== '.composio-update.lock').sort()
       );
+
     const sweep = Effect.scoped(
       Effect.flatMap(acquireInstallLock(dirs.install), lock => sweepInstall(lock, dirs.home))
     );

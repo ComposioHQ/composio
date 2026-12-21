@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Option, Path, Result } from 'effect';
+import { Clock, Effect, FileSystem, Option, Path, Predicate, Result } from 'effect';
 import { APP_VERSION } from 'src/constants';
 import { ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
@@ -76,7 +76,7 @@ const attemptUpdate = (installation: CliInstallation) =>
       failed: failedAttemptOf(yield* readOutcome(installDir)),
     });
 
-    if (choice._tag === 'None') {
+    if (Predicate.isTagged(choice, 'None')) {
       yield* Effect.logDebug(`No automatic update to install: ${choice.reason}`);
       return;
     }
@@ -95,6 +95,7 @@ const attemptUpdate = (installation: CliInstallation) =>
         },
       })
       .pipe(Effect.result);
+
     type Recorded = { readonly result: 'success' | 'failure'; readonly reason?: string };
     const outcome: Option.Option<Recorded> = Result.match(attempt, {
       // Nothing changed: another writer installed it, or the user turned updates off.
@@ -119,15 +120,18 @@ const attemptUpdate = (installation: CliInstallation) =>
           outcome.value.result === 'success'
             ? failureToCarry(yield* readOutcome(installDir), choice.version, now)
             : undefined;
-
-        yield* writeOutcome(installDir, {
+        const record = {
           ...outcome.value,
           from: Option.getOrElse(from, () => 'unknown'),
           to: choice.version,
           at: now.toISOString(),
           shown: false,
-          ...(lastFailure === undefined ? {} : { lastFailure }),
-        });
+        };
+
+        yield* writeOutcome(
+          installDir,
+          lastFailure === undefined ? record : { ...record, lastFailure }
+        );
       })
     );
   });

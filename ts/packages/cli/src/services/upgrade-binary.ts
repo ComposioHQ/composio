@@ -1,10 +1,6 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
 import type { Scope } from 'effect';
-import { Clock, Data, Effect, Match, Option,
-  Stream,
-  Context,
-  Layer,
-} from 'effect';
+import { Clock, Data, Effect, Match, Option, Stream, Context, Layer } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { HttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process';
@@ -78,7 +74,6 @@ import {
   type ReleaseManifest,
 } from './run-companion-modules';
 import { channelForVersion, type ManifestFile, type ReleaseManifestV1 } from './release-signature';
-import type { ReleaseVerificationError } from './signed-release';
 import {
   archiveLargerThanSigned,
   concatChunks,
@@ -89,6 +84,7 @@ import {
   fetchVerifiedManifest,
   manifestLocation,
   officialManifestLocation,
+  ReleaseVerificationError,
   signedArchive,
   stableReleasesFromIndex,
   verifySignedArchive,
@@ -826,6 +822,7 @@ const makeSwapJournal = (
     const { fs, path } = ctx;
     const { directory } = options;
     const entries: Array<{ readonly target: string; readonly backup: string | null }> = [];
+
     // Set once the journal on disk lists a file about to be renamed; cleared once nothing is left
     // for another writer to restore.
     let pending = false;
@@ -847,7 +844,6 @@ const makeSwapJournal = (
     const executableBefore = Option.getOrNull(
       yield* fileIdentity(fs, options.executable).pipe(Effect.option)
     );
-
     const writeJournal = Effect.suspend(() =>
       atomicWriteFileString({
         fs,
@@ -908,7 +904,6 @@ const makeSwapJournal = (
           )
         : Effect.void
     );
-
     /** The executable is in place: the swap is done, and nothing is left to restore. */
     const commit = Effect.sync(() => {
       pending = false;
@@ -1168,8 +1163,7 @@ const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =
       return CandidateChoice.None({ reason: 'up-to-date' });
     }
 
-    const verifier = yield* makeSignedReleaseVerifier({
-      keys: ctx.keys,
+    const verifier = yield* ctx.verifiers.forInstall({
       fetch: fetchSignedFileWith(ctx.httpClient),
       installDir: ctx.path.dirname(currentPath),
     });
@@ -1179,6 +1173,7 @@ const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =
 
     const assetName = getBinaryAssetName(yield* detectPlatform);
     const now = new Date(yield* Clock.currentTimeMillis);
+
     const checkManifest = (version: string) =>
       provideFsAndPath(
         ctx,
@@ -1279,6 +1274,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       installDir,
     });
     const pinning = attended && explicitTag !== undefined && options.pin === true;
+
     let pinRecorded = false;
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
       Effect.gen(function* () {
@@ -1449,6 +1445,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         return release.tag_name;
       })
     );
+
     // An automatic update, a named version and `--beta` leave the policy as it was.
     if (pinning) {
       yield* reportPinned(explicitTag, pinRecorded);

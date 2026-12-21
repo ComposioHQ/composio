@@ -838,7 +838,7 @@ describe('run companion repair and the installed version', () => {
           expect(error.message).toContain('Another Composio CLI update (process 4242 on elsewhere');
           expect(install.readTag()).toBe(`@composio/cli@${RUNNING_VERSION}\n`);
           expect(
-            fs.existsSync(path.join(install.installDirectory, RUN_COMPANION_MODULE_FILENAMES[0]!))
+            fs.existsSync(path.join(install.installDirectory, 'run-helpers-runtime.mjs'))
           ).toBe(false);
         }).pipe(Effect.ensuring(install.cleanUp));
       }

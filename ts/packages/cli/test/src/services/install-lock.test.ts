@@ -39,6 +39,7 @@ const setUp = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* fs.makeDirectory(lockDir);
       yield* fs.writeFileString(ownerFile, 'token theirs\npid 4242\nhost elsewhere\n');
+
       if (ageMs !== undefined) yield* age(ageMs);
     });
 
@@ -204,20 +205,17 @@ const racingBreak = (beforeBreak: Effect.Effect<void, unknown>) =>
     Effect.map(FileSystem.FileSystem, fs => {
       let raced = false;
 
-      return new Proxy(fs, {
-        get(target, property, receiver) {
-          if (property !== 'rename') return Reflect.get(target, property, receiver);
+      return FileSystem.FileSystem.of({
+        ...fs,
+        rename: (oldPath, newPath) =>
+          Effect.gen(function* () {
+            if (!raced && newPath.includes(`${INSTALL_LOCK_NAME}.stale-`)) {
+              raced = true;
+              yield* Effect.orDie(beforeBreak);
+            }
 
-          return (oldPath: string, newPath: string) =>
-            Effect.gen(function* () {
-              if (!raced && newPath.includes(`${INSTALL_LOCK_NAME}.stale-`)) {
-                raced = true;
-                yield* Effect.orDie(beforeBreak);
-              }
-
-              return yield* target.rename(oldPath, newPath);
-            });
-        },
+            return yield* fs.rename(oldPath, newPath);
+          }),
       });
     })
   ).pipe(Layer.provide(BunServices.layer));
@@ -264,6 +262,7 @@ describe('a swap journal left in the install', () => {
       const { fs, path, installDir } = yield* setUp;
       const folder = path.join(installDir, '.composio-upgrade-left');
       const executable = path.join(installDir, 'composio');
+
       const read = (name: string) =>
         fs.readFileString(path.join(installDir, name)).pipe(Effect.orElseSucceed(() => 'absent'));
 

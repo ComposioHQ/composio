@@ -1,4 +1,5 @@
-import { Data, Effect, FileSystem, Path, Predicate, Schedule, Scope } from 'effect';
+import type { Scope } from 'effect';
+import { Data, Effect, FileSystem, Path, Predicate, Schedule } from 'effect';
 
 export class AtomicReplaceError extends Data.TaggedError('utils/AtomicReplaceError')<{
   readonly targetPath: string;
