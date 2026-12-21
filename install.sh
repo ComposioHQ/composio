@@ -672,12 +672,45 @@ acquire_install_lock() {
     ) 2>/dev/null || error "Failed to lock \"$resolved_install_dir\" for the install"
 }
 
+install_lock_lost() {
+    read_install_lock_token
+    [ "$install_lock_token" != "$install_lock_value" ]
+}
+
 # Fails once another writer took the lock over; called before every rename into the install.
 install_lock_fence() {
-    read_install_lock_token
-    if [ "$install_lock_token" != "$install_lock_value" ]; then
+    if install_lock_lost; then
         install_lock_held=0
         error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
+    fi
+}
+
+# Once another writer took the lock over, the install is its own: the entry set aside stays in the
+# staging directory rather than going back over what that writer put in place.
+keep_aside_if_lock_lost() {
+    install_lock_lost || return 0
+    preserve_stage=1
+    warn "Previous contents of $publish_target retained at $publish_aside"
+    install_lock_fence
+}
+
+entry_inode() {
+    # shellcheck disable=SC2012 # one path's inode; find has no portable way to print it
+    ls -di "$1" 2>/dev/null | awk '{ print $1 }'
+}
+
+# Renames the staged entry onto its target after a fresh lock check. A directory made at the target
+# after that check would take the entry inside it instead; that copy is removed and the install stops.
+move_staged_entry() {
+    move_inode=$(entry_inode "$publish_source")
+    install_lock_fence
+    mv "$publish_source" "$publish_target" || return 1
+    move_nested=$publish_target/$publish_name
+    if [ -n "$move_inode" ] && [ "$(entry_inode "$publish_target")" != "$move_inode" ] &&
+        [ "$(entry_inode "$move_nested")" = "$move_inode" ]; then
+        rm -rf "$move_nested"
+        install_lock_fence
+        error "Another process created $publish_target while the install was publishing it; the install stopped."
     fi
 }
 
@@ -699,12 +732,14 @@ publish_staged_entry() {
         publish_aside=$stage/.composio-aside.$publish_name
         mv "$publish_target" "$publish_aside" ||
             error "Failed to move existing install entry aside: $publish_target"
-        if mv "$publish_source" "$publish_target"; then
+        keep_aside_if_lock_lost
+        if move_staged_entry; then
             rm -rf "$publish_aside" ||
                 warn "Published install entry; previous contents retained at $publish_aside"
             return 0
         fi
 
+        keep_aside_if_lock_lost
         if mv "$publish_aside" "$publish_target"; then
             error "Failed to publish install entry: $publish_target"
         fi
@@ -713,7 +748,7 @@ publish_staged_entry() {
         error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
     fi
 
-    mv "$publish_source" "$publish_target" || error "Failed to publish install entry: $publish_target"
+    move_staged_entry || error "Failed to publish install entry: $publish_target"
 }
 
 install_bundle() {
