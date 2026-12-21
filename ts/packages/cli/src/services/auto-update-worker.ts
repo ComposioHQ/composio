@@ -3,7 +3,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
 import { autoUpdateDecision, type CliInstallation, runningInstallation } from './auto-update';
 import { NodeOs } from './node-os';
-import { normalizeCliReleaseVersion, readInstalledReleaseTag } from './run-companion-modules';
+import { normalizeCliReleaseVersion } from './run-companion-modules';
 import { UpgradeBinary, UpgradeBinaryError, type UpgradeCandidate } from './upgrade-binary';
 
 const VERSION_PROBE_TIMEOUT = '30 seconds';
@@ -56,7 +56,6 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
   Effect.gen(function* () {
     if ((yield* autoUpdateDecision(installation)) !== 'update') return;
 
-    const path = yield* Path.Path;
     const services = yield* captureServices(
       ChildProcessSpawner.ChildProcessSpawner,
       FileSystem.FileSystem,
@@ -64,24 +63,15 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
       NodeOs
     );
     const upgradeBinary = yield* UpgradeBinary;
-    const readInstalledTag = readInstalledReleaseTag(installation.execPath);
-    const initialTag = yield* readInstalledTag;
-    // The download takes a while: the user may have pinned, upgraded, or reinstalled meanwhile.
-    const ensureInstallUnchanged = Effect.gen(function* () {
-      const decision = yield* autoUpdateDecision(installation);
-
-      if (decision === 'update' && (yield* readInstalledTag) === initialTag) return;
-
-      return yield* new UpgradeBinaryError({
-        message: `${path.dirname(installation.execPath)} changed during the update`,
-      });
-    });
 
     yield* upgradeBinary.upgrade({
-      confirmUnattended: candidate =>
-        ensureCandidateRuns(candidate).pipe(
-          Effect.andThen(ensureInstallUnchanged),
+      unattended: {
+        probe: candidate => ensureCandidateRuns(candidate).pipe(Effect.provideContext(services)),
+        // The download takes a while: the user may have turned updates off meanwhile.
+        stillWanted: autoUpdateDecision(installation).pipe(
+          Effect.map(decision => decision === 'update'),
           Effect.provideContext(services)
         ),
+      },
     });
   }).pipe(Effect.scoped, Effect.timeout(UPDATE_TIMEOUT), Effect.ignore);

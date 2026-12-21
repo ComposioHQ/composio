@@ -7,6 +7,8 @@ export interface NodeOsShape {
   readonly tmpdir: string;
   readonly platform: NodeJS.Platform;
   readonly arch: string;
+  /** Named in the install lock's owner file. */
+  readonly hostname?: string;
 }
 
 // Injectable operating-system details for testing purposes.
@@ -16,6 +18,7 @@ export class NodeOs extends Context.Service<NodeOs, NodeOsShape>()('services/Nod
     tmpdir: os.tmpdir(),
     platform: os.platform(),
     arch: os.arch(),
+    hostname: os.hostname(),
   }));
 }
 

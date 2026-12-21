@@ -3,6 +3,8 @@ import type { Scope } from 'effect';
 import { Data, Effect, Match, Option, Schedule, Stream, Context, Layer } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { HttpClient } from 'effect/http';
+import { ChildProcessSpawner } from 'effect/process';
+import semver from 'semver';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { APP_VERSION } from '../constants';
@@ -28,6 +30,12 @@ import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-rep
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { recordUpdatePolicy } from './auto-update';
+import {
+  acquireInstallLock,
+  InstallLockError,
+  type InstallLock,
+  type InstallLockLost,
+} from './install-lock';
 import { TerminalUI } from './terminal-ui';
 import { NodeOs } from './node-os';
 import { recordLatestStableRelease } from './update-check';
@@ -37,6 +45,7 @@ import {
   RUN_COMPANION_RELEASE_TAG_FILENAME,
   normalizeCliReleaseTag,
   normalizeCliReleaseVersion,
+  readExecutableVersion,
   resolveArchiveCompanions,
   resolveRecordedRunningCliVersion,
   resolveRunningCliReleaseTag,
@@ -87,13 +96,16 @@ export interface UpgradeCandidate {
 interface UpgradeOptions {
   readonly prerelease?: boolean;
   readonly tag?: string;
-  /**
-   * Set by the background updater, which no one watches: the last check before the installed
-   * files change. Failing it leaves them untouched.
-   */
-  readonly confirmUnattended?: (
-    candidate: UpgradeCandidate
-  ) => Effect.Effect<void, UpgradeBinaryError>;
+  /** Set by the background updater, which no one watches. */
+  readonly unattended?: {
+    /** Checks the staged release before the install lock is taken. Failing it changes nothing. */
+    readonly probe: (candidate: UpgradeCandidate) => Effect.Effect<void, UpgradeBinaryError>;
+    /**
+     * Checked under the install lock, before the first rename: whether the install still takes
+     * automatic updates. The user may have turned them off during the download.
+     */
+    readonly stillWanted: Effect.Effect<boolean>;
+  };
 }
 
 const reinstallCommand = (platform: NodeJS.Platform) =>
@@ -130,6 +142,8 @@ interface UpgradeBinaryContext {
   readonly githubConfig: GitHubConfig;
   readonly platform: NodeJS.Platform;
   readonly verifiers: SignedReleaseVerifiersShape;
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'];
+  readonly nodeOs: NodeOs['Service'];
 }
 
 /**
@@ -775,11 +789,17 @@ const replaceBinary = (
   options: {
     releaseTag?: string;
     currentVersion: Option.Option<string>;
-    confirm?: Effect.Effect<void, UpgradeBinaryError>;
+    /** The install lock this swap runs under, checked before every rename. */
+    lock: InstallLock;
   }
-): Effect.Effect<void, UpgradeBinaryError | UpgradeBelowMinimumError, Scope.Scope> =>
+): Effect.Effect<
+  void,
+  UpgradeBinaryError | UpgradeBelowMinimumError | InstallLockLost,
+  Scope.Scope
+> =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
+    const { fence } = options.lock;
 
     yield* Effect.logDebug(`Replacing binary: ${sourcePath} -> ${targetPath}`);
 
@@ -834,8 +854,6 @@ const replaceBinary = (
       });
     }
 
-    yield* options.confirm ?? Effect.void;
-
     if (ctx.platform === 'win32') {
       // Windows keeps the previous executable locked until its process has fully exited,
       // which can be a moment after an upgrade that just ran returns.
@@ -884,6 +902,7 @@ const replaceBinary = (
         )
       );
 
+      yield* fence;
       yield* provideFsAndPath(
         ctx,
         atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion })
@@ -894,9 +913,11 @@ const replaceBinary = (
       );
     }
 
+    yield* fence;
     yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
 
     if (releaseTag) {
+      yield* fence;
       yield* provideFsAndPath(
         ctx,
         atomicReplaceFile({
@@ -906,6 +927,7 @@ const replaceBinary = (
       ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata')));
     }
 
+    yield* fence;
     yield* provideFsAndPath(
       ctx,
       atomicReplaceFile({
@@ -926,6 +948,38 @@ const replaceBinary = (
         )
       );
   });
+
+/**
+ * Takes the install lock for the rest of the scope. `composio upgrade` waits for another writer
+ * with a message; the background updater (`onWait` absent) gives up at once.
+ */
+const lockInstall = (
+  ctx: UpgradeBinaryContext,
+  installDir: string,
+  onWait: Option.Option<(holder: string) => Effect.Effect<void>>
+) =>
+  acquireInstallLock(
+    installDir,
+    Option.match(onWait, { onNone: () => ({}), onSome: wait => ({ wait: { onWait: wait } }) })
+  ).pipe(
+    Effect.provideService(FileSystem.FileSystem, ctx.fs),
+    Effect.provideService(Path.Path, ctx.path),
+    Effect.provideService(NodeOs, ctx.nodeOs),
+    Effect.mapError(error =>
+      error instanceof InstallLockError
+        ? new UpgradeBinaryError({ cause: error.cause, message: error.message })
+        : error
+    )
+  );
+
+const waitingMessage = (holder: string) =>
+  `Waiting up to 2 minutes for another composio update (${holder}) to finish...`;
+
+/** The version the installed executable reports: the truth when a swap stopped halfway. */
+const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string) =>
+  readExecutableVersion(execPath).pipe(
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner)
+  );
 
 /** Tells the user whether the background updater will leave the release they named in place. */
 const reportPinned = (ctx: UpgradeBinaryContext, installDir: string, tag: string) =>
@@ -968,10 +1022,21 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
     // If local binary path is provided (for testing), use it directly
     if (upgradeTarget !== undefined) {
       yield* ui.log.info(`New local version available (current: ${currentReleaseIdentifier})`);
-      yield* replaceBinary(ctx, upgradeTarget, currentPath, {
-        releaseTag: explicitTag,
-        currentVersion,
-      });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const lock = yield* lockInstall(
+            ctx,
+            ctx.path.dirname(currentPath),
+            Option.some(holder => ui.log.info(waitingMessage(holder)))
+          );
+
+          yield* replaceBinary(ctx, upgradeTarget, currentPath, {
+            releaseTag: explicitTag,
+            currentVersion,
+            lock,
+          });
+        })
+      );
       yield* ui.outro('Upgrade completed');
       return undefined;
     }
@@ -1056,15 +1121,54 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
             )
           );
         const extractedBinary = yield* extractBinary(ctx, { name: asset.name, data }, tmpDir);
+        const { unattended } = options;
 
-        yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
-          releaseTag: release.tag_name,
-          currentVersion,
-          confirm: options.confirmUnattended?.({
+        if (unattended !== undefined) {
+          yield* unattended.probe({
             binaryPath: extractedBinary.binaryPath,
             releaseTag: release.tag_name,
-          }),
-        });
+          });
+        }
+
+        const swapped = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const lock = yield* lockInstall(
+              ctx,
+              ctx.path.dirname(currentPath),
+              unattended === undefined
+                ? Option.some(holder => spinner.message(waitingMessage(holder)))
+                : Option.none()
+            );
+            // The executable is the truth: a swap that stopped halfway left a tag that differs
+            // from it, and this swap redoes it.
+            const onDisk = yield* installedExecutableVersion(ctx, currentPath);
+            const target = normalizeCliReleaseVersion(release.tag_name);
+            const alreadyInstalled = Option.exists(
+              onDisk,
+              version => semver.valid(target) !== null && semver.gte(version, target)
+            );
+
+            // Another writer installed this release, or a newer one, while this one downloaded.
+            // A requested version is installed again as asked.
+            if (alreadyInstalled && (explicitTag === undefined || unattended !== undefined)) {
+              return false;
+            }
+
+            if (unattended !== undefined && !(yield* unattended.stillWanted)) return false;
+
+            yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
+              releaseTag: release.tag_name,
+              currentVersion: Option.orElse(onDisk, () => currentVersion),
+              lock,
+            });
+            return true;
+          })
+        );
+
+        if (!swapped) {
+          yield* spinner.stop(`${release.tag_name} is already installed.`);
+          return false;
+        }
 
         yield* spinner.stop('Upgrade completed!');
         return release.tag_name;
@@ -1075,7 +1179,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
     if (pinnedTag !== undefined) {
       yield* reportPinned(ctx, installDir, pinnedTag);
-    } else if (!options.confirmUnattended && !prerelease) {
+    } else if (!options.unattended && !prerelease) {
       yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'auto')).pipe(
         Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
       );
@@ -1097,6 +1201,8 @@ const makeUpgradeBinary = Effect.gen(function* () {
     githubConfig: yield* GITHUB_CONFIG,
     platform: (yield* NodeOs).platform,
     verifiers: yield* SignedReleaseVerifiers,
+    spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+    nodeOs: yield* NodeOs,
   };
 
   return {

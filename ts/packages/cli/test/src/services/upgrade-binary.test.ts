@@ -2,16 +2,18 @@ import { setSystemTime, vi } from 'bun:test';
 import { stubGlobal, stubValue } from 'test/__utils__/test-state';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigProvider, Effect, Exit, Layer, Option, Result, Schema } from 'effect';
+import { Clock, ConfigProvider, Effect, Exit, Fiber, Layer, Option, Result, Schema } from 'effect';
+import * as TestClock from 'effect/testing/TestClock';
 import { FetchHttpClient, HttpClient, HttpClientResponse } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as PlatformError from 'effect/PlatformError';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
+import * as BunServices from '@effect/platform-bun/BunServices';
 import { startTestHttpServer } from 'test/__utils__/http-server';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import {
@@ -24,6 +26,12 @@ import {
 } from 'src/services/upgrade-binary';
 import { UPDATE_POLICY_FILENAME } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
+import {
+  INSTALL_LOCK_NAME,
+  INSTALL_LOCK_OWNER_FILE,
+  InstallLockHeld,
+  InstallLockLost,
+} from 'src/services/install-lock';
 import {
   collectExpectedRunCompanionAssetRelativePaths,
   RELEASE_MANIFEST_FILENAME,
@@ -125,6 +133,8 @@ const makeUpgradeEffect = (
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnv({ env: Object.fromEntries(configEntries) })
     ),
+    // Only for its process spawner: the file system above stays the one the test chose.
+    Effect.provide(BunServices.layer),
     Effect.scoped
   );
 
@@ -189,6 +199,17 @@ const writeCompanionFiles = (
   });
 
 const MISMATCHING_SHA256 = '0'.repeat(64);
+
+/** Moves the test clock a second at a time, letting file and network work finish in between. */
+const advanceSeconds = (seconds: number) =>
+  Effect.forEach(
+    Array.from({ length: seconds }),
+    () =>
+      TestClock.adjust('1 second').pipe(
+        Effect.andThen(Effect.promise(() => new Promise(resolve => setTimeout(resolve, 5))))
+      ),
+    { discard: true }
+  );
 
 describe('UpgradeBinary', () => {
   describe.each([true, false])('Windows ARM64 archive available: %s', hasArm64Asset => {
@@ -1021,14 +1042,177 @@ describe('UpgradeBinary installed files', () => {
         ]);
         const error = yield* runUpgrade(release.config, {
           tag: releaseTag,
-          confirmUnattended: candidate =>
-            Effect.fail(new UpgradeBinaryError({ message: `refused ${candidate.releaseTag}` })),
+          unattended: {
+            probe: candidate =>
+              Effect.fail(new UpgradeBinaryError({ message: `refused ${candidate.releaseTag}` })),
+            stillWanted: Effect.succeed(true),
+          },
         });
 
         expect(error.message).toBe(`refused ${releaseTag}`);
         expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
+
+    describe('under the install lock', () => {
+      const unattended = (stillWanted: Effect.Effect<boolean> = Effect.succeed(true)) => ({
+        probe: () => Effect.void,
+        stillWanted,
+      });
+
+      const lockPaths = (installDir: string) => ({
+        directory: join(installDir, INSTALL_LOCK_NAME),
+        owner: join(installDir, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE),
+      });
+
+      /** Another process holds the lock, as if it started a moment ago. */
+      const holdLock = (installDir: string) =>
+        Effect.sync(() => {
+          mkdirSync(lockPaths(installDir).directory);
+          writeFileSync(lockPaths(installDir).owner, 'token theirs\npid 4242\nhost elsewhere\n');
+        });
+
+      /** Another process breaks this writer's lock and takes it, as after this one slept. */
+      const takeLockOver = (installDir: string) =>
+        Effect.sync(() => {
+          writeFileSync(lockPaths(installDir).owner, 'token theirs\npid 4242\nhost elsewhere\n');
+        });
+
+      it.live('gives up at once on a live lock when unattended', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+
+          yield* holdLock(install.installDir);
+          const before = yield* snapshot(install);
+          const startedAt = yield* Clock.currentTimeMillis;
+          const error = yield* runUpgrade(release.config, {
+            tag: releaseTag,
+            unattended: unattended(),
+          });
+
+          expect(error).toBeInstanceOf(InstallLockHeld);
+          expect((yield* Clock.currentTimeMillis) - startedAt).toBeLessThan(5_000);
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('renames nothing once another writer took the lock over', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+          const before = yield* snapshot(install);
+          const error = yield* runUpgrade(release.config, {
+            tag: releaseTag,
+            unattended: unattended(Effect.as(takeLockOver(install.installDir), true)),
+          });
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(
+            (yield* snapshot(install)).filter(([file]) => !file?.startsWith(INSTALL_LOCK_NAME))
+          ).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('stops at the next rename without rolling back when the lock is taken mid-swap', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+          const swapped: Array<string> = [];
+          // The first file renamed into the install is a companion; the holder sleeps after it.
+          const stealAfterFirstSwap = Layer.effect(
+            FileSystem.FileSystem,
+            Effect.map(
+              FileSystem.FileSystem,
+              fs =>
+                new Proxy(fs, {
+                  get(target, property, receiver) {
+                    if (property !== 'rename') return Reflect.get(target, property, receiver);
+
+                    return (oldPath: string, newPath: string) =>
+                      target.rename(oldPath, newPath).pipe(
+                        Effect.tap(() =>
+                          newPath.startsWith(install.installDir) &&
+                          !newPath.includes(INSTALL_LOCK_NAME) &&
+                          swapped.length === 0
+                            ? Effect.andThen(
+                                Effect.sync(() => swapped.push(newPath)),
+                                takeLockOver(install.installDir)
+                              )
+                            : Effect.void
+                        )
+                      );
+                  },
+                })
+            )
+          ).pipe(Layer.provide(BunFileSystem.layer));
+          const error = yield* runUpgrade(release.config, { tag: releaseTag }, stealAfterFirstSwap);
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(swapped).toHaveLength(1);
+          expect(swapped[0]).not.toBe(join(install.installDir, 'composio'));
+          expect(yield* install.readInstalled('composio')).toBe('old-binary');
+          expect(yield* install.readInstalled(RUN_COMPANION_RELEASE_TAG_FILENAME)).toBe(
+            '@composio/cli@0.6.0\n'
+          );
+          expect(readFileSync(swapped[0] ?? '', 'utf8')).not.toBe('old-support');
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live.each([
+        { executable: '0.6.0', swaps: true },
+        { executable: '0.7.0', swaps: false },
+      ])(
+        'with the tag already at the target and an executable reporting $executable, swaps: $swaps',
+        ({ executable, swaps }) =>
+          Effect.gen(function* () {
+            // A swap that stopped between the tag and the executable leaves this tag behind.
+            const install = yield* setUpInstalledCli(releaseTag);
+            const release = yield* serveRelease([
+              { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+            ]);
+            const execPath = join(install.installDir, 'composio');
+
+            writeFileSync(execPath, `#!/bin/sh\necho ${executable}\n`);
+            chmodSync(execPath, 0o755);
+            const result = yield* runUpgradeSuccess(release.config, {
+              tag: releaseTag,
+              unattended: unattended(),
+            });
+
+            expect(result).toBe(swaps ? releaseTag : undefined);
+            expect((yield* install.readInstalled('composio')) === 'new-binary').toBe(swaps);
+          }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.effect('makes composio upgrade wait for a live lock, then fail naming it', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+
+          yield* holdLock(install.installDir);
+          const before = yield* snapshot(install);
+          const fiber = yield* Effect.forkChild(runUpgrade(release.config, { tag: releaseTag }));
+
+          yield* advanceSeconds(60);
+          expect(fiber.pollUnsafe()).toBeUndefined();
+          yield* advanceSeconds(75);
+          const error = yield* Fiber.join(fiber);
+
+          expect(error).toBeInstanceOf(InstallLockHeld);
+          expect(error.message).toContain('Another composio update (process 4242 on elsewhere');
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+    });
 
     it.effect('leaves installed files unchanged when the manifest checksum mismatches', () =>
       Effect.gen(function* () {
