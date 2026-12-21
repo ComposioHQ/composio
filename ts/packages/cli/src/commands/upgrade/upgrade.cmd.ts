@@ -9,7 +9,7 @@ const betaOpt = Flag.Boolean('beta').pipe(
 
 const autoOpt = Flag.Literals('auto', ['on', 'off'] as const).pipe(
   Flag.withDescription(
-    'Turn background updates on or off for this install. Stays set across upgrades and reinstalls.'
+    'Turn background updates on or off for this install. Stays set across upgrades and reinstalls. Turning them on lifts a pin.'
   ),
   Flag.optional
 );
@@ -17,7 +17,7 @@ const autoOpt = Flag.Literals('auto', ['on', 'off'] as const).pipe(
 const pinOpt = Flag.Boolean('pin').pipe(
   Flag.withDefault(false),
   Flag.withDescription(
-    'Keep the requested version installed: background updates leave it alone until a plain "composio upgrade"'
+    'Keep the requested version installed: background updates leave it alone until a plain "composio upgrade" or "composio upgrade --auto on"'
   )
 );
 

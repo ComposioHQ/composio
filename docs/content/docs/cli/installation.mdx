@@ -194,7 +194,7 @@ composio upgrade --auto on
 
 The choice is saved in `update-policy.txt` next to the executable, and the installer keeps `off` when you reinstall. To turn updates off for one shell or script instead, set `COMPOSIO_NO_AUTO_UPDATE=1`. The CLI keeps checking and prints a notice when an update is available.
 
-To stay on one release, pin it with `composio upgrade 0.3.1 --pin`. Installing with `COMPOSIO_INSTALL_VERSION` or the installer's `version-tag` argument also pins. Run `composio upgrade` without a version to resume automatic updates.
+To stay on one release, pin it with `composio upgrade 0.3.1 --pin`. Installing with `COMPOSIO_INSTALL_VERSION` or the installer's `version-tag` argument also pins. Run `composio upgrade` without a version to resume automatic updates. `composio upgrade --auto on` also lifts the pin, and says so.
 
 To go back to an older release, run `composio upgrade <older-version>`. Background updates stay on, but they skip the release you left and every release before it, and install the next newer one. The CLI saves that version in `update-skip.txt`. Running `composio upgrade` without a version, or the installer without one, clears it. Releases from before background updates existed can't update themselves, and the CLI warns when you install one.
 

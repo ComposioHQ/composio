@@ -26,7 +26,8 @@ export interface CandidateFacts {
   readonly releases: ReadonlyArray<string>;
   readonly installed: string;
   readonly skipThrough: Option.Option<string>;
-  readonly failed: Option.Option<FailedAttempt>;
+  /** Every failure the updater remembers; one of a release within `RETRY_FAILED_AFTER` backs it off. */
+  readonly failed: ReadonlyArray<FailedAttempt>;
   readonly now: Date;
   readonly assetNames: ReadonlyArray<string>;
 }
@@ -54,8 +55,7 @@ const entryVerdict = (version: string, facts: CandidateFacts) => {
     return 'skipped';
   }
 
-  const backedOff = Option.exists(
-    facts.failed,
+  const backedOff = facts.failed.some(
     failed =>
       failed.version === version &&
       facts.now.getTime() - failed.at.getTime() < Duration.toMillis(RETRY_FAILED_AFTER)

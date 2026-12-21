@@ -33,7 +33,7 @@ const facts = (overrides: Partial<CandidateFacts> = {}): CandidateFacts => ({
   releases: [],
   installed: '0.6.0',
   skipThrough: Option.none(),
-  failed: Option.none(),
+  failed: [],
   now: NOW,
   assetNames: [ASSET],
   ...overrides,
@@ -112,7 +112,7 @@ describe('chooseCandidate', () => {
     'after a failure $failedHoursAgo hours ago chooses $choice._tag',
     ({ failedHoursAgo, choice }) =>
       Effect.gen(function* () {
-        const failed = Option.some({ version: '0.7.0', at: hoursAgo(failedHoursAgo) });
+        const failed = [{ version: '0.7.0', at: hoursAgo(failedHoursAgo) }];
         const result = yield* walk(facts({ releases: ['0.7.0'], failed }), {
           '0.7.0': signed('0.7.0'),
         });
@@ -123,8 +123,24 @@ describe('chooseCandidate', () => {
 
   it.effect('backs off only the version that failed', () =>
     Effect.gen(function* () {
-      const failed = Option.some({ version: '0.7.1', at: hoursAgo(3) });
+      const failed = [{ version: '0.7.1', at: hoursAgo(3) }];
       const { choice } = yield* walk(facts({ releases: ['0.7.1', '0.7.0'], failed }), {
+        '0.7.1': signed('0.7.1'),
+        '0.7.0': signed('0.7.0'),
+      });
+
+      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
+    })
+  );
+
+  it.effect('backs off every release that failed in the last day, not only the latest', () =>
+    Effect.gen(function* () {
+      const failed = [
+        { version: '0.7.2', at: hoursAgo(9) },
+        { version: '0.7.1', at: hoursAgo(3) },
+      ];
+      const { choice } = yield* walk(facts({ releases: ['0.7.2', '0.7.1', '0.7.0'], failed }), {
+        '0.7.2': signed('0.7.2'),
         '0.7.1': signed('0.7.1'),
         '0.7.0': signed('0.7.0'),
       });
@@ -200,7 +216,7 @@ describe('automatic update choices over time', () => {
         let minor = 0;
         let installed = '0.6.0';
         let skipThrough: string | undefined;
-        let failed: { version: string; at: number } | undefined;
+        const failed: Array<{ version: string; at: number }> = [];
         const published: Array<Published> = [];
 
         // What the user is owed, stated without the walk: every check, then the newest.
@@ -210,7 +226,9 @@ describe('automatic update choices over time', () => {
               release.signed &&
               semver.gt(release.version, installed) &&
               (skipThrough === undefined || semver.gt(release.version, skipThrough)) &&
-              (failed?.version !== release.version || now - failed.at >= 24 * HOUR) &&
+              failed.every(
+                failure => failure.version !== release.version || now - failure.at >= 24 * HOUR
+              ) &&
               now - release.at >= 48 * HOUR
                 ? [release.version]
                 : []
@@ -223,10 +241,7 @@ describe('automatic update choices over time', () => {
               releases: published.map(release => release.version).sort(semver.rcompare),
               installed,
               skipThrough: Option.fromNullishOr(skipThrough),
-              failed: Option.map(Option.fromNullishOr(failed), ({ version, at }) => ({
-                version,
-                at: new Date(at),
-              })),
+              failed: failed.map(({ version, at }) => ({ version, at: new Date(at) })),
               now: new Date(now),
             }),
             version =>
@@ -248,7 +263,7 @@ describe('automatic update choices over time', () => {
 
             if (expected === undefined) return;
 
-            if (fails) failed = { version: expected, at: now };
+            if (fails) failed.push({ version: expected, at: now });
             else installed = expected;
           });
 
