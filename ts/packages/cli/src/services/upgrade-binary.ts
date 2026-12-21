@@ -1069,7 +1069,7 @@ const lockInstall = (
   );
 
 const waitingMessage = (holder: string) =>
-  `Waiting up to 2 minutes for another composio update (${holder}) to finish...`;
+  `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish...`;
 
 /** The version the installed executable reports: the truth when a swap stopped halfway. */
 const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string) =>

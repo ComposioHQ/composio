@@ -138,23 +138,19 @@ const tryAcquire = (
 
       const host = Option.getOrElse(hostname, () => 'unknown host');
 
-      yield* fs
-        .writeFileString(paths.owner, ownerText(token, host, now))
-        .pipe(
-          Effect.catch(cause =>
-            fs
-              .remove(paths.directory, { recursive: true, force: true })
-              .pipe(
-                Effect.ignore,
-                Effect.andThen(
-                  new InstallLockError({
-                    message: `Couldn't lock ${installDir} for the update.`,
-                    cause,
-                  })
-                )
-              )
+      yield* fs.writeFileString(paths.owner, ownerText(token, host, now)).pipe(
+        Effect.catch(cause =>
+          fs.remove(paths.directory, { recursive: true, force: true }).pipe(
+            Effect.ignore,
+            Effect.andThen(
+              new InstallLockError({
+                message: `Couldn't lock ${installDir} for the update.`,
+                cause,
+              })
+            )
           )
-        );
+        )
+      );
 
       return {
         installDir,
@@ -165,7 +161,7 @@ const tryAcquire = (
           if (Option.isSome(owner) && owner.value.token === token) return;
 
           return yield* new InstallLockLost({
-            message: `Another composio update took over ${installDir}; this one stopped without changing anything more.`,
+            message: `Another Composio CLI update took over ${installDir}; this one stopped without changing anything more.`,
           });
         }),
       };
@@ -213,7 +209,7 @@ const tryAcquire = (
     return yield* new InstallLockHeld({
       installDir,
       holder,
-      message: `Another composio update (${holder}) is changing ${installDir}. Try again once it finishes.`,
+      message: `Another Composio CLI update (${holder}) is changing ${installDir}. Try again once it finishes.`,
     });
   });
 

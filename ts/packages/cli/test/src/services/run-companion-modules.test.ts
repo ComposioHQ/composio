@@ -835,7 +835,7 @@ describe('run companion repair and the installed version', () => {
           yield* advance(75);
           const error = yield* Fiber.join(fiber);
 
-          expect(error.message).toContain('Another composio update (process 4242 on elsewhere');
+          expect(error.message).toContain('Another Composio CLI update (process 4242 on elsewhere');
           expect(install.readTag()).toBe(`@composio/cli@${RUNNING_VERSION}\n`);
           expect(
             fs.existsSync(path.join(install.installDirectory, RUN_COMPANION_MODULE_FILENAMES[0]!))

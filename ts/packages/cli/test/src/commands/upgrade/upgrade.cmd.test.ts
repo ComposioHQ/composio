@@ -122,9 +122,7 @@ describe('CLI: composio upgrade', () => {
 
           expect(
             lines.some(line =>
-              line.includes(
-                "They won't run here while this build of composio never updates itself."
-              )
+              line.includes("They won't run here while this build of the CLI never updates itself.")
             )
           ).toBe(setting === 'on');
         }).pipe(Effect.scoped)

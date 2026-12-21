@@ -18,10 +18,10 @@ const usageError = commandInputError('upgrade');
 
 /** Why the updater still won't run after `--auto on`, for the decisions the user can't fix here. */
 const STILL_OFF_BECAUSE: Partial<Record<string, string>> = {
-  'source-build': 'this build of composio never updates itself',
+  'source-build': 'this build of the CLI never updates itself',
   disabled: 'COMPOSIO_NO_AUTO_UPDATE is set',
   ci: 'CI is set',
-  container: 'composio is running in a container',
+  container: 'the CLI is running in a container',
   'inside-run-script': 'this command runs inside a composio run script',
   'project-env-file': 'this directory has a .env file',
   pinned: 'COMPOSIO_GITHUB_TAG names a release',
@@ -31,7 +31,9 @@ const runAutoSwitch = (setting: 'on' | 'off') =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const decision = yield* switchAutoUpdate(runningInstallation(), setting === 'on', holder =>
-      ui.log.info(`Waiting up to 2 minutes for another composio update (${holder}) to finish...`)
+      ui.log.info(
+        `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish...`
+      )
     );
 
     if (setting === 'off') {

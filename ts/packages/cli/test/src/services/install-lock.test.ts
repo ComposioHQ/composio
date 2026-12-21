@@ -164,7 +164,7 @@ describe('acquireInstallLock', () => {
       const error = yield* Fiber.join(fiber);
 
       expect(error).toBeInstanceOf(InstallLockHeld);
-      expect(error.message).toContain('Another composio update (process 4242 on elsewhere');
+      expect(error.message).toContain('Another Composio CLI update (process 4242 on elsewhere');
       expect(waits).toEqual([expect.stringContaining('process 4242')]);
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
