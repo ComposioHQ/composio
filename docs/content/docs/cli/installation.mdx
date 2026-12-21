@@ -31,7 +31,7 @@ Run in PowerShell:
 irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
 ```
 
-The installer verifies the release's SHA-256 checksum, installs `composio.exe` and its support files in `$HOME\.composio`, and adds that directory to your User PATH. Then run `composio login`. You don't need administrator access.
+The installer verifies the release's signature, or its SHA-256 checksum for a release published before signing (see [Release verification](#release-verification)). It installs `composio.exe` and its support files in `$HOME\.composio`, and adds that directory to your User PATH. Then run `composio login`. You don't need administrator access.
 
 To install a specific stable or beta release, set `COMPOSIO_INSTALL_VERSION` first:
 
@@ -76,7 +76,25 @@ curl -fsSL https://composio.dev/install | sh -s -- @composio/cli@0.3.1
 | `--agent` | Log in as a Composio agent after installation. | Off |
 | `--no-plugins` | Skip agent plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`. | Off |
 
-The installer checks every download against the release's `checksums.txt`, and stops if the file is missing, has no entry for your platform, or doesn't match. This also applies when a `COMPOSIO_GITHUB_*` variable points to another source. The check needs `sha256sum` or `shasum`.
+The installer verifies every download before it changes your installation. See [Release verification](#release-verification).
+
+## Release verification
+
+Each release publishes a signed manifest, `cli-release-manifest.txt`, and its signature, `cli-release-manifest.txt.sig`. The manifest names the release's version and channel and records the SHA-256 and size of every archive. The installers and `composio upgrade` carry Composio's public release keys and check a release in this order:
+
+1. Verify the manifest's signature. A beta version must be signed with the beta key and a stable version with the stable key, so a beta key can't vouch for a stable release.
+2. Check that the manifest names the version and channel you asked for.
+3. Check the downloaded archive's size and SHA-256 against the manifest.
+
+If a release publishes a manifest and any check fails, installation stops before your current installation changes.
+
+Without a version, the installers and `composio upgrade` take the latest stable release from a signed index, `stable-index.txt` on the repository's `cli-release-metadata` branch. A release withdrawn from the index is no longer installed as the latest one.
+
+Releases published before signing have no manifest. They still install by exact version, such as `COMPOSIO_INSTALL_VERSION=0.3.1` or `composio upgrade 0.3.1`, and are checked against the release's `checksums.txt` instead. The installer stops if that file is missing, has no entry for your platform, or doesn't match. On Linux and macOS this check needs `sha256sum` or `shasum`.
+
+On Linux and macOS, `install.sh` checks signatures with `openssl`. If a release is signed and `openssl` isn't installed, the installer stops and prints how to install it. The PowerShell installer uses .NET, and `composio upgrade` uses its own cryptography, so neither needs `openssl`.
+
+When a `COMPOSIO_GITHUB_*` variable points `install.sh` to another source, the same checks apply, so that source must serve the original signed files. The signed index is read only from the official repository.
 
 ## Shell setup overrides
 
@@ -151,6 +169,8 @@ composio upgrade
 ```
 
 This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to pin a release, or `--beta` for the latest prerelease.
+
+Before it replaces anything, `composio upgrade` verifies the release the same way the installers do. See [Release verification](#release-verification).
 
 The CLI uses the archive's `release-manifest.json` to determine which support files to install. On Windows, the CLI retries renaming a busy executable for up to two seconds.
 
