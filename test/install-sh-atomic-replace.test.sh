@@ -150,6 +150,46 @@ exec /bin/rm "$@"
 EOF
 chmod +x "$fake_bin/rm"
 
+# Stands in for other writers of the install lock, at the moments the installer renames:
+# TEST_LOCK_OWNER_CAPTURE copies the owner file the installer wrote, with the installer's pid;
+# TEST_LOCK_TAKE_OVER rewrites that owner while the installer publishes; TEST_LOCK_RACE has a
+# contender take a stale lock just before the installer renames it aside ("fresh"), and a third
+# writer take the path just before the installer gives that lock back ("third").
+cat >"$fake_bin/mv" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+lock_name=.composio-update.lock
+for arg in "$@"; do
+  case $arg in
+  */$lock_name | */$lock_name.stale-*) lock_dir=${arg%/"$lock_name"*}/$lock_name ;;
+  */.composio-install.*/*) lock_dir=${arg%/.composio-install.*}/$lock_name ;;
+  esac
+done
+
+if [[ -n ${lock_dir:-} && -f $lock_dir/owner ]]; then
+  if [[ -n ${TEST_LOCK_OWNER_CAPTURE:-} && ! -e $TEST_LOCK_OWNER_CAPTURE ]]; then
+    /bin/cp "$lock_dir/owner" "$TEST_LOCK_OWNER_CAPTURE"
+    printf '%s\n' "$PPID" >"$TEST_LOCK_OWNER_CAPTURE.installer-pid"
+  fi
+  if [[ ${TEST_LOCK_TAKE_OVER:-} == 1 && $1 == */.composio-install.*/* ]]; then
+    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+  fi
+fi
+
+race=${TEST_LOCK_RACE:-}
+if [[ -n $race && $# == 2 && $1 == */$lock_name && $2 == */$lock_name.stale-* ]]; then
+  printf 'token racer\npid 777\nhost racer\n' >"$1/owner"
+fi
+if [[ $race == third && $# == 2 && $1 == */$lock_name.stale-* && $2 == */$lock_name ]]; then
+  /bin/mkdir "$2"
+  printf 'token third\npid 888\nhost third\n' >"$2/owner"
+fi
+
+exec /bin/mv "$@"
+EOF
+chmod +x "$fake_bin/mv"
+
 # The installer waits for another update's lock a second at a time; the test needn't.
 cat >"$fake_bin/sleep" <<'EOF'
 #!/usr/bin/env bash
@@ -303,6 +343,63 @@ EOF
 
   touch -t 200001010000 "$lock_dir/owner"
   run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over a stale lock failed"
+  assert_no_residue "$install_dir"
+
+  # The owner file names the installer's process, and its token is that process's alone.
+  owner_capture="$case_root/lock-owner"
+  TEST_LOCK_OWNER_CAPTURE="$owner_capture" run_installer complete >/dev/null 2>&1 ||
+    fail "$interpreter_name install capturing the lock owner failed"
+  installer_pid=$(<"$owner_capture.installer-pid")
+  [[ $(sed -n 's/^pid //p' "$owner_capture") =~ ^[0-9]+$ ]] ||
+    fail "$interpreter_name lock owner pid is not a number: $(<"$owner_capture")"
+  [[ $(sed -n 's/^pid //p' "$owner_capture") == "$installer_pid" ]] ||
+    fail "$interpreter_name lock owner pid is not the installer's ($installer_pid): $(<"$owner_capture")"
+  [[ $(sed -n 's/^token //p' "$owner_capture") == install-sh-"$installer_pid"-* ]] ||
+    fail "$interpreter_name lock owner token does not name the installer: $(<"$owner_capture")"
+  assert_no_residue "$install_dir"
+
+  # Another writer takes the lock over mid-install: the installer stops before the executable.
+  printf '%s\n' 'installed before the take-over' >"$install_dir/composio"
+  if take_over_output=$(TEST_LOCK_TAKE_OVER=1 run_installer complete 2>&1); then
+    fail "$interpreter_name install after a lock take-over succeeded"
+  fi
+  grep -Fq 'took over' <<<"$take_over_output" ||
+    fail "$interpreter_name lock take-over error: $take_over_output"
+  [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
+    fail "$interpreter_name install after a lock take-over changed the executable"
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+    fail "$interpreter_name install after a lock take-over removed the other writer's lock"
+  rm -rf "$lock_dir"
+  assert_no_residue "$install_dir"
+
+  # A contender breaks a stale lock and takes it just before this installer renames it aside: the
+  # installer gives the contender its lock back and waits for it instead of breaking it.
+  for race in fresh third; do
+    mkdir "$lock_dir"
+    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+    touch -t 200001010000 "$lock_dir/owner"
+    if [[ $race == fresh ]]; then holder='process 777 on racer' token=racer; else holder='process 888 on third' token=third; fi
+    if race_output=$(TEST_LOCK_RACE=$race run_installer complete 2>&1); then
+      fail "$interpreter_name install that lost a stale-lock race ($race) succeeded"
+    fi
+    grep -Fq "Another Composio CLI update ($holder) is changing" <<<"$race_output" ||
+      fail "$interpreter_name stale-lock race ($race) error: $race_output"
+    [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
+      fail "$interpreter_name install that lost a stale-lock race ($race) changed the executable"
+    [[ $(sed -n 's/^token //p' "$lock_dir/owner") == "$token" ]] ||
+      fail "$interpreter_name install that lost a stale-lock race ($race) did not keep the holder's lock"
+    [[ -z $(find "$lock_dir" -mindepth 1 ! -name owner -print -quit) ]] ||
+      fail "$interpreter_name stale-lock race ($race) left the aside inside the holder's lock"
+    rm -rf "$lock_dir"
+    assert_no_residue "$install_dir"
+  done
+
+  # A writer that died before writing its owner file leaves only the directory, stale by its own age.
+  mkdir "$lock_dir"
+  touch -t 200001010000 "$lock_dir"
+  run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over an owner-less stale lock failed"
+  grep -Fq 'new-binary-marker' "$install_dir/composio" ||
+    fail "$interpreter_name install over an owner-less stale lock did not install"
   assert_no_residue "$install_dir"
 
   printf 'install.sh atomic replacement passed under %s\n' "$interpreter_name"
