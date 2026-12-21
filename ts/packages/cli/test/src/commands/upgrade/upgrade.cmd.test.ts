@@ -22,6 +22,7 @@ const recordingUpgrader = (result: Effect.Effect<string | undefined, UpgradeBina
       calls.push(options);
       return result;
     },
+    autoUpdateCandidate: () => Effect.die('composio upgrade never chooses an automatic update'),
   });
 
   return { calls, service };

@@ -1,6 +1,7 @@
-import { Effect, FileSystem, Path, Stream, String as Str } from 'effect';
+import { Effect, FileSystem, Option, Path, Stream, String as Str } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
+import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 import { autoUpdateDecision, type CliInstallation, runningInstallation } from './auto-update';
 import { NodeOs } from './node-os';
 import { normalizeCliReleaseVersion } from './run-companion-modules';
@@ -48,7 +49,7 @@ const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
   });
 
 /**
- * Upgrades this install to the latest stable release. It never fails or prints: the installed
+ * Upgrades this install to the newest signed, soaked stable release it may take. It never fails or prints: the installed
  * CLI stays as it was, the update notice keeps pointing to `composio upgrade`, and a later
  * command tries again.
  */
@@ -63,8 +64,18 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
       NodeOs
     );
     const upgradeBinary = yield* UpgradeBinary;
+    const choice = yield* upgradeBinary.autoUpdateCandidate({
+      skipThrough: Option.none(),
+      failed: Option.none(),
+    });
+
+    if (choice._tag === 'None') {
+      yield* Effect.logDebug(`No automatic update to install: ${choice.reason}`);
+      return;
+    }
 
     yield* upgradeBinary.upgrade({
+      tag: `${CLI_RELEASE_TAG_PREFIX}${choice.version}`,
       unattended: {
         probe: candidate => ensureCandidateRuns(candidate).pipe(Effect.provideContext(services)),
         // The download takes a while: the user may have turned updates off meanwhile.
