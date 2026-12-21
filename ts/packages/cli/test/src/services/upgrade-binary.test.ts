@@ -1587,6 +1587,31 @@ describe('UpgradeBinary installed files', () => {
         }).pipe(Effect.provide(TestPlatform))
       );
 
+      it.live('an interruption during a --pin swap still records the pin', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+          const swapping = yield* Deferred.make<void>();
+          const fiber = yield* Effect.forkChild(
+            runUpgradeSuccess(
+              release.config,
+              { tag: releaseTag, pin: true },
+              afterFirstSwap(install.installDir, () =>
+                Effect.andThen(Deferred.succeed(swapping, undefined), Effect.sleep('100 millis'))
+              )
+            )
+          );
+
+          yield* Deferred.await(swapping);
+          yield* Fiber.interrupt(fiber);
+
+          expect(yield* install.readInstalled('composio')).toBe('new-binary');
+          expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
       it.live('records --pin under the lock the swap holds', () =>
         Effect.gen(function* () {
           const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
@@ -1622,6 +1647,70 @@ describe('UpgradeBinary installed files', () => {
           expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
           expect(holders.get(policyPath)).toEqual(expect.stringContaining('token '));
           expect(holders.get(policyPath)).toBe(holders.get(execPath));
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('a plain upgrade resumes automatic updates under the lock the swap holds', () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const policyPath = join(install.installDir, UPDATE_POLICY_FILENAME);
+          const skipPath = join(install.installDir, UPDATE_SKIP_FILENAME);
+          const execPath = join(install.installDir, 'composio');
+          const latest = yield* startTestHttpServer((req, res) => {
+            if (req.url === `/download/${zipName}`) {
+              res.writeHead(200).end(zip);
+              return;
+            }
+
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(
+              JSON.stringify([
+                {
+                  tag_name: releaseTag,
+                  assets: [
+                    {
+                      name: zipName,
+                      digest: `sha256:${sha256(zip)}`,
+                      browser_download_url: `http://${req.headers.host}/download/${zipName}`,
+                    },
+                  ],
+                },
+              ])
+            );
+          });
+          const holders = new Map<string, string>();
+
+          const recordHolder = (target: string) =>
+            Effect.sync(() => {
+              if (target !== policyPath && target !== skipPath && target !== execPath) return;
+
+              holders.set(target, readFileSync(lockPaths(install.installDir).owner, 'utf8'));
+            });
+
+          const recordingFs = Layer.effect(
+            FileSystem.FileSystem,
+            Effect.map(FileSystem.FileSystem, inner =>
+              FileSystem.FileSystem.of({
+                ...inner,
+                rename: (oldPath, newPath) =>
+                  Effect.andThen(recordHolder(newPath), inner.rename(oldPath, newPath)),
+                remove: (target, options) =>
+                  Effect.andThen(recordHolder(target), inner.remove(target, options)),
+              })
+            )
+          ).pipe(Layer.provide(BunFileSystem.layer));
+
+          yield* fs.writeFileString(policyPath, 'pinned\n');
+          yield* fs.writeFileString(skipPath, '0.6.5\n');
+          yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]], {}, recordingFs);
+
+          expect(yield* install.readInstalled('composio')).toBe('new-binary');
+          expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
+          expect(yield* fs.exists(skipPath)).toBe(false);
+          expect(holders.get(execPath)).toEqual(expect.stringContaining('token '));
+          expect(holders.get(policyPath)).toBe(holders.get(execPath));
+          expect(holders.get(skipPath)).toBe(holders.get(execPath));
         }).pipe(Effect.provide(TestPlatform))
       );
 

@@ -1,5 +1,10 @@
 import { Clock, Duration, Effect, FileSystem, Option, Path } from 'effect';
-import { SWAP_JOURNAL_FILENAME, type InstallLock } from './install-lock';
+import {
+  readSwapJournals,
+  SWAP_JOURNAL_FILENAME,
+  type InstallLock,
+  type InstallLockLost,
+} from './install-lock';
 import {
   ArchiveCompanions,
   resolveArchiveCompanions,
@@ -35,7 +40,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 export const SWEEP_RULES: ReadonlyArray<SweepRule> = [
   // Windows executables set aside by an upgrade: `composio.exe.old` from older releases, else
   // `composio.exe.old-<milliseconds>-<8 hex digits>`. Deleting one still in use fails; the next
-  // sweep tries again.
+  // sweep tries again. One a swap journal names may be the only executable left to restore.
   {
     where: 'install',
     name: /^composio\.exe\.old(?:-\d+-[0-9a-f]{8})?$/u,
@@ -75,7 +80,14 @@ const removeQuietly = (target: string) =>
       .pipe(Effect.catch(cause => Effect.logDebug(`Left ${target} in place: ${String(cause)}`)))
   );
 
-const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
+interface SweepGuard {
+  /** Paths a swap journal may still restore from. */
+  readonly keep: ReadonlySet<string>;
+  /** Checked before each deletion; failing stops the sweep. */
+  readonly fence: Effect.Effect<void, InstallLockLost>;
+}
+
+const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>, guard: SweepGuard) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -91,6 +103,9 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
           if (rule === undefined) return;
 
           const target = path.join(directory, name);
+
+          if (guard.keep.has(path.resolve(target))) return;
+
           const info = yield* fs.stat(target).pipe(Effect.option);
 
           if (Option.isNone(info) || info.value.type !== rule.kind) return;
@@ -115,6 +130,7 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
             if (held) return;
           }
 
+          yield* guard.fence;
           yield* removeQuietly(target);
         }),
       { discard: true }
@@ -133,7 +149,7 @@ const removeIfEmpty = (directory: string) =>
  * Old releases shipped placeholder companions that later archives drop. One goes once the
  * installed `release-manifest.json` no longer lists it; without a readable manifest, nothing does.
  */
-const sweepLegacyCompanions = (installDir: string) =>
+const sweepLegacyCompanions = (installDir: string, fence: InstallLock['fence']) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const installed = yield* resolveArchiveCompanions(installDir).pipe(Effect.option);
@@ -145,9 +161,10 @@ const sweepLegacyCompanions = (installDir: string) =>
       relativePath => !listed.has(relativePath)
     );
 
+    // A writer that lost the lock meanwhile may have installed a release that needs these files.
     yield* Effect.forEach(
       dropped,
-      relativePath => removeQuietly(path.join(installDir, relativePath)),
+      relativePath => Effect.andThen(fence, removeQuietly(path.join(installDir, relativePath))),
       { discard: true }
     );
 
@@ -163,11 +180,45 @@ const sweepLegacyCompanions = (installDir: string) =>
 
     yield* Effect.forEach(
       directories,
-      directory => removeIfEmpty(path.join(installDir, directory)),
+      directory => Effect.andThen(fence, removeIfEmpty(path.join(installDir, directory))),
       {
         discard: true,
       }
     );
+  });
+
+/**
+ * The install directory's part of the sweep. It deletes nothing while another writer's swap
+ * journal is still on record, since only that swap's files can put the install back, and keeps
+ * any executable a journal names as set aside. Stops once `lock` is lost.
+ */
+const sweepInstallDirectory = (lock: InstallLock) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const journals = yield* readSwapJournals(lock.installDir);
+
+    if (
+      journals.some(({ journal }) => !Option.exists(journal, ({ token }) => token === lock.token))
+    ) {
+      return yield* Effect.logDebug(
+        `Left ${lock.installDir} as it is: a swap there is still to be restored`
+      );
+    }
+
+    const keep = new Set(
+      journals.flatMap(({ journal }) =>
+        Option.isSome(journal) && journal.value.executableAside !== undefined
+          ? [path.resolve(lock.installDir, journal.value.executableAside)]
+          : []
+      )
+    );
+
+    yield* sweepDirectory(
+      lock.installDir,
+      SWEEP_RULES.filter(rule => rule.where === 'install'),
+      { keep, fence: lock.fence }
+    );
+    yield* sweepLegacyCompanions(lock.installDir, lock.fence);
   });
 
 /**
@@ -176,13 +227,10 @@ const sweepLegacyCompanions = (installDir: string) =>
  */
 export const sweepInstall = (lock: InstallLock, homeComposioDir: string) =>
   Effect.gen(function* () {
-    yield* sweepDirectory(
-      lock.installDir,
-      SWEEP_RULES.filter(rule => rule.where === 'install')
-    );
+    yield* sweepInstallDirectory(lock).pipe(Effect.ignore);
     yield* sweepDirectory(
       homeComposioDir,
-      SWEEP_RULES.filter(rule => rule.where === 'home')
+      SWEEP_RULES.filter(rule => rule.where === 'home'),
+      { keep: new Set(), fence: Effect.void }
     );
-    yield* sweepLegacyCompanions(lock.installDir);
   }).pipe(Effect.ignore);

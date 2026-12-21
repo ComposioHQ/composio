@@ -54,7 +54,6 @@ import {
   SWAP_JOURNAL_FILENAME,
   type SwapJournal,
   waitingForWriterMessage,
-  withInstallLock,
 } from './install-lock';
 import { sweepInstall } from './install-sweep';
 import { TerminalUI } from './terminal-ui';
@@ -824,7 +823,12 @@ const syncInstalledReleaseManifest = (
  */
 const makeSwapJournal = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
-  options: { readonly directory: string; readonly executable: string; readonly token: string }
+  options: {
+    readonly directory: string;
+    readonly executable: string;
+    readonly token: string;
+    readonly fence: InstallLock['fence'];
+  }
 ) =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
@@ -917,7 +921,7 @@ const makeSwapJournal = (
     /** Newest first; a file that did not exist before is removed. */
     const restore = Effect.suspend(() =>
       pending
-        ? restoreSwap(directory, backupDirectory).pipe(
+        ? restoreSwap(directory, backupDirectory, options.fence).pipe(
             Effect.provideService(FileSystem.FileSystem, fs),
             Effect.provideService(Path.Path, path),
             Effect.catch(cause =>
@@ -1036,6 +1040,7 @@ const replaceBinary = (
       directory: targetDirectory,
       executable: targetPath,
       token: options.lock.token,
+      fence,
     });
 
     yield* Effect.gen(function* () {
@@ -1165,6 +1170,24 @@ const recordPin = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
     Effect.as(true),
     Effect.catch(cause =>
       Effect.as(Effect.logDebug(`Could not record the pin: ${String(cause)}`), false)
+    )
+  );
+
+/**
+ * Records a plain `composio upgrade`: it lifts a pin and forgets the versions a go-back skipped.
+ * Run under the swap's own lock, so a version another command chose meanwhile comes after it.
+ */
+const resumeAutoUpdates = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
+  lock.fence.pipe(
+    Effect.andThen(
+      provideFsAndPath(
+        ctx,
+        Effect.andThen(resumeUpdatePolicy(lock.installDir), clearSkipThrough(lock.installDir))
+      )
+    ),
+    Effect.as(true),
+    Effect.catch(cause =>
+      Effect.as(Effect.logDebug(`Could not resume automatic updates: ${String(cause)}`), false)
     )
   );
 
@@ -1313,8 +1336,12 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       installDir,
     });
     const pinning = attended && explicitTag !== undefined && options.pin === true;
+    // An automatic update, a named version and `--beta` leave the policy as it was.
+    const resuming = attended && explicitTag === undefined && !prerelease;
 
     let pinRecorded = false;
+    // Whether the lock that checked for, or made, the swap also resumed automatic updates.
+    let resumed = Option.none<boolean>();
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
       Effect.gen(function* () {
         const platformArch = yield* detectPlatform;
@@ -1430,6 +1457,8 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
             // Another writer installed this release, or a newer one, while this one downloaded.
             // A requested version is installed again as asked.
             if (alreadyInstalled && (explicitTag === undefined || !attended)) {
+              if (resuming) resumed = Option.some(yield* resumeAutoUpdates(ctx, lock));
+
               return false;
             }
 
@@ -1459,13 +1488,22 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
               );
             }
 
-            yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
-              releaseTag: release.tag_name,
-              currentVersion: left,
-              lock,
-            });
+            // The policy is written under the swap's lock and in its uninterruptible step: an
+            // interruption can't keep the release without its policy, and a version another
+            // command chooses meanwhile waits for both.
+            yield* Effect.uninterruptible(
+              Effect.gen(function* () {
+                yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
+                  releaseTag: release.tag_name,
+                  currentVersion: left,
+                  lock,
+                });
 
-            if (pinning) pinRecorded = yield* recordPin(ctx, lock);
+                if (pinning) pinRecorded = yield* recordPin(ctx, lock);
+
+                if (resuming) resumed = Option.some(yield* resumeAutoUpdates(ctx, lock));
+              })
+            );
 
             yield* sweepInstall(lock, ctx.path.join(ctx.nodeOs.homedir, '.composio')).pipe(
               Effect.provideService(FileSystem.FileSystem, ctx.fs),
@@ -1485,21 +1523,21 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       })
     );
 
-    // An automatic update, a named version and `--beta` leave the policy as it was.
     if (pinning) {
       yield* reportPinned(explicitTag, pinRecorded);
-    } else if (attended && explicitTag === undefined && !prerelease) {
-      // A plain upgrade lifts a pin and forgets the versions a go-back skipped.
-      yield* provideLockServices(
-        ctx,
-        withInstallLock(
-          installDir,
-          Effect.andThen(resumeUpdatePolicy(installDir), clearSkipThrough(installDir)),
-          waitWithMessage
-        )
-      ).pipe(
-        Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
-      );
+    } else if (resuming) {
+      // Already the latest release, so no swap took the lock.
+      const lifted = yield* Option.match(resumed, {
+        onSome: Effect.succeed,
+        onNone: () =>
+          Effect.scoped(
+            Effect.flatMap(lockInstall(ctx, installDir, waitWithMessage), lock =>
+              resumeAutoUpdates(ctx, lock)
+            )
+          ).pipe(Effect.orElseSucceed(() => false)),
+      });
+
+      if (!lifted) yield* ui.log.warn(`Could not resume automatic updates in ${installDir}.`);
     }
 
     if (attended && explicitTag !== undefined && didUpgrade !== false) {
