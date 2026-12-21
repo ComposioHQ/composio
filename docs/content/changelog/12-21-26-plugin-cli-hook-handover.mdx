@@ -1,0 +1,31 @@
+---
+title: 'Claude Code and Codex plugins hand their hooks to the CLI'
+description: 'Plugin 0.2.5 for Claude Code and 0.2.4 for Codex pass SessionStart and UserPromptSubmit to the Composio CLI, so you can keep the plugin installed without duplicate context.'
+date: '2026-12-21'
+---
+
+The Composio plugins for Claude Code and Codex now delegate their session-start and prompt hooks to the Composio CLI. If you installed a plugin, keep it: your commands and skills stay as they are, and your agent gets one Composio note per hook event instead of two.
+
+### Release versions
+
+| Package                       | Version |
+| ----------------------------- | ------- |
+| Claude Code plugin            | `0.2.5` |
+| Codex plugin                  | `0.2.4` |
+| CLI `composio` (hook support) | `0.6.9` |
+
+### What's new
+
+- **One owner for hook logic.** The plugin's `SessionStart` and `UserPromptSubmit` hooks run `composio internal hook` and print the CLI's answer unchanged. The CLI hooks and the plugin no longer each add their own context.
+- **Plugin kept for everything else.** The plugin still provides its commands and skills. Only the hook logic moves to the CLI.
+- **Older CLIs keep the old behavior.** If the CLI is missing, too old to answer, fails, or takes longer than 5 seconds for `SessionStart` or 3 seconds for `UserPromptSubmit`, the plugin's hooks print their own note as before. Run `composio upgrade` to get CLI 0.6.9 or later.
+
+### Bug fixes
+
+- **Hooks stay inside the host's time limit.** Each hook now stops every CLI call it starts, along with any child processes, at its deadline. Before, a slow CLI could keep the `SessionStart` fallback running past the host's 8-second limit, and the host dropped its output.
+
+### Related CLI changes
+
+CLI 0.6.9 answers plugin hooks that set `COMPOSIO_HOOK_TRANSPORT=plugin` even while the plugin is enabled. Without that variable, the CLI hooks still stand by while the plugin is enabled. `composio doctor` reports whether the plugin or the CLI serves the hooks for each agent, and `composio setup hooks` and `composio setup --managed` no longer ask you to remove the plugin.
+
+See the [CLI 0.6.9 release notes](https://github.com/ComposioHQ/composio/releases/tag/%40composio%2Fcli%400.6.9), the [Claude Code plugin 0.2.5 release](https://github.com/ComposioHQ/composio-plugin-cc/releases/tag/v0.2.5), and the [Codex plugin 0.2.4 release](https://github.com/ComposioHQ/composio-plugin-openai/releases/tag/v0.2.4). For setup, see [Agent plugins](/docs/agent-plugins) and the [Claude Code plugin guide](/docs/claude-code-plugin).
