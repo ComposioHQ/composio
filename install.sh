@@ -201,14 +201,20 @@ CLI_RELEASE_MANIFEST_ASSET=cli-release-manifest.txt
 SIGNED_TEXT_MAX_BYTES=65536
 SIGNATURE_MAX_BYTES=1024
 
+# Returns 0 when the archive exists and 1 when the server answers 404, so it was never
+# published. Any other answer, a timeout or a failed connection returns 2, and leaves the
+# HTTP status (000 when none came back) in release_archive_status.
 release_archive_exists() {
     release_archive_url=$1
     debug "curl HEAD $release_archive_url"
+    release_archive_exit=0
     release_archive_status=$(curl --fail --silent --location --head --proto '=https' \
-        --proto-redir '=https' --output /dev/null --write-out '%{http_code}' "$release_archive_url") || return 1
-    case $release_archive_status in
-        2[0-9][0-9]) return 0 ;;
-        *) return 1 ;;
+        --proto-redir '=https' --output /dev/null --write-out '%{http_code}' "$release_archive_url") ||
+        release_archive_exit=$?
+    case $release_archive_exit:$release_archive_status in
+        0:2[0-9][0-9]) return 0 ;;
+        *:404) return 1 ;;
+        *) return 2 ;;
     esac
 }
 
@@ -416,17 +422,24 @@ resolve_latest_cli_release_from_stable_index() {
 
     # A release whose build for this platform failed verification ships without its
     # archive, so take the newest listed release that has one, as `composio upgrade` does.
+    # Only a 404 skips a release: any other failed check stops, so a failed request never
+    # installs an older release than the index names.
     # read_stable_index admits only digits and dots, so splitting the list is safe.
     # shellcheck disable=SC2086
     for stable_index_candidate in $stable_index_versions; do
         stable_index_version=@composio/cli@$stable_index_candidate
         stable_index_archive_url=$github_repo/releases/download/$stable_index_version/$archive_name
-        if release_archive_exists "$stable_index_archive_url"; then
-            latest_release="$stable_index_version
+        stable_index_probe=0
+        release_archive_exists "$stable_index_archive_url" || stable_index_probe=$?
+        case $stable_index_probe in
+            0)
+                latest_release="$stable_index_version
 $stable_index_archive_url"
-            return 0
-        fi
-        debug "$stable_index_version has no $archive_name download; trying an older release"
+                return 0
+                ;;
+            1) debug "$stable_index_version has no $archive_name download; trying an older release" ;;
+            *) error "Could not check the $archive_name download of $stable_index_version (HTTP status $release_archive_status). Refusing to install an older release instead. Try again, or specify a version manually." ;;
+        esac
     done
     error "No release in the signed stable release index has a $archive_name download. Specify a version manually."
 }

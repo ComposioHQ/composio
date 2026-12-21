@@ -366,6 +366,18 @@ if [[ $head == 1 ]]; then
     printf 404
     exit 22
   fi
+  if [[ $url == "$TEST_INDEX_LATEST_URL" ]]; then
+    case ${TEST_RELEASE_CASE:-} in
+    index-newest-503)
+      printf 503
+      exit 22
+      ;;
+    index-newest-timeout)
+      printf 000
+      exit 28
+      ;;
+    esac
+  fi
   printf 200
   exit 0
 fi
@@ -1054,6 +1066,22 @@ EOF
     fail "$interpreter_name index fallback must probe the newest release, then probe and download the next: $(cat "$curl_log")"
   ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index fallback must not read latest.txt"
   ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index fallback must not query the releases API"
+
+  # Only a 404 skips a release. A server error or a timeout on the newest release stops the
+  # install instead of installing an older one.
+  for probe_case in index-newest-503:503 index-newest-timeout:000; do
+    reset_case
+    official_env
+    CASE_INDEX_DIR="$fixtures/index-stable-signed"
+    TEST_RELEASE_CASE=${probe_case%%:*} assert_refused "${probe_case%%:*}" \
+      "Could not check the $archive_name download of $index_latest_tag (HTTP status ${probe_case#*:})"
+    [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 ]] ||
+      fail "$interpreter_name ${probe_case%%:*} must probe the newest release once: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_latest_url" "$curl_log" ||
+      fail "$interpreter_name ${probe_case%%:*} must not probe an older release: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not read latest.txt"
+    ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not query the releases API"
+  done
 
   # No listed release has the archive: refuse instead of falling back to unsigned lookups.
   reset_case
