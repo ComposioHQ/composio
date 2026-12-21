@@ -263,13 +263,13 @@ export const switchAutoUpdate = (
 
       if (facts.policy === 'absent' && !facts.defaultDirectory) {
         return yield* new AutoUpdateSwitchError({
-          message: `${installDir} was not installed by the Composio installer, so composio can't update it. Update it with the tool that installed it.`,
+          message: `${installDir} was not installed by the Composio installer, so the CLI can't update it. Update it with the tool that installed it.`,
         });
       }
 
       if (!facts.writable) {
         return yield* new AutoUpdateSwitchError({
-          message: `You can't write to ${installDir}, so composio can't update itself there.`,
+          message: `You can't write to ${installDir}, so the CLI can't update itself there.`,
         });
       }
     }

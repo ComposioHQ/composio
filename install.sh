@@ -619,10 +619,10 @@ acquire_install_lock() {
             continue
         fi
         if [ "$install_lock_waited" -ge 120 ]; then
-            error "Another composio update ($(install_lock_holder)) is changing \"$resolved_install_dir\". Try again once it finishes."
+            error "Another Composio CLI update ($(install_lock_holder)) is changing \"$resolved_install_dir\". Try again once it finishes."
         fi
         [ "$install_lock_waited" != 0 ] ||
-            info "Waiting up to 2 minutes for another composio update ($(install_lock_holder)) to finish..."
+            info "Waiting up to 2 minutes for another Composio CLI update ($(install_lock_holder)) to finish..."
         sleep 1
         install_lock_waited=$((install_lock_waited + 1))
     done
@@ -637,7 +637,7 @@ acquire_install_lock() {
 install_lock_fence() {
     if [ "$(install_lock_token)" != "$install_lock_value" ]; then
         install_lock_held=0
-        error "Another composio update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
+        error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
     fi
 }
 

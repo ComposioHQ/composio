@@ -254,7 +254,7 @@ describe('switchAutoUpdate', () => {
 
       yield* fs.chmod(installDir, 0o755);
       expect(error.message).toBe(
-        `You can't write to ${yield* fs.realPath(installDir)}, so composio can't update itself there.`
+        `You can't write to ${yield* fs.realPath(installDir)}, so the CLI can't update itself there.`
       );
     }).pipe(Effect.provide(BunServices.layer))
   );

@@ -400,7 +400,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Set-Content -LiteralPath (Join-Path $lockDir 'owner') -Value @('token theirs', 'pid 4242', 'host elsewhere') -Encoding Ascii
     Set-Content -LiteralPath $corruptBinary -Value 'installed before the lock was taken'
     $output = & powershell -NoProfile -Command "function Start-Sleep {}; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
-    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another composio update (process 4242 on elsewhere) is changing*')) "Expected a live lock to refuse the install, got: $output"
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update (process 4242 on elsewhere) is changing*')) "Expected a live lock to refuse the install, got: $output"
     Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the lock was taken') 'An install over a live lock modified the executable.'
     (Get-Item -LiteralPath (Join-Path $lockDir 'owner')).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-3)
     Invoke-Installer | Out-Host

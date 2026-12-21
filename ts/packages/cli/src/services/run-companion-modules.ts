@@ -863,7 +863,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           wait: {
             onWait: holder =>
               Effect.logWarning(
-                `Waiting up to 2 minutes for another composio update (${holder}) to finish before restoring the CLI's support files...`
+                `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish before restoring the CLI's support files...`
               ),
           },
         }).pipe(Effect.mapError(toRepairError));

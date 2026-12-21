@@ -222,8 +222,8 @@
             }
             $owner = Read-InstallLockOwner $lockDir
             $holder = "process $($owner['pid']) on $($owner['host'])"
-            if ($waited -ge 120) { throw "Another composio update ($holder) is changing $Dir. Try again once it finishes." }
-            if ($waited -eq 0) { Write-Host "Waiting up to 2 minutes for another composio update ($holder) to finish..." }
+            if ($waited -ge 120) { throw "Another Composio CLI update ($holder) is changing $Dir. Try again once it finishes." }
+            if ($waited -eq 0) { Write-Host "Waiting up to 2 minutes for another Composio CLI update ($holder) to finish..." }
             Start-Sleep -Seconds 1
             $waited++
         }
@@ -236,7 +236,7 @@
     # Fails once another writer took the lock over; called before every rename into the install.
     function Assert-InstallLock($Lock) {
         if ((Read-InstallLockOwner $Lock.Dir)['token'] -cne $Lock.Token) {
-            throw "Another composio update took over $installDir; the install stopped without changing anything more."
+            throw "Another Composio CLI update took over $installDir; the install stopped without changing anything more."
         }
     }
 

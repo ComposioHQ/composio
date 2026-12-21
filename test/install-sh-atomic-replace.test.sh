@@ -294,7 +294,7 @@ EOF
   fi
   [[ $(wc -l <"$fake_bin/sleeps.log") -eq 120 ]] ||
     fail "$interpreter_name install did not wait 2 minutes for a live lock"
-  grep -Fq 'Another composio update (process 4242 on elsewhere) is changing' <<<"$locked_output" ||
+  grep -Fq 'Another Composio CLI update (process 4242 on elsewhere) is changing' <<<"$locked_output" ||
     fail "$interpreter_name live lock error"
   [[ $(<"$install_dir/composio") == "$binary_before" ]] ||
     fail "$interpreter_name install over a live lock changed the executable"
