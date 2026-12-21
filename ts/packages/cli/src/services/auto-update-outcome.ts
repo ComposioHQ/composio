@@ -1,6 +1,6 @@
-import { Effect, FileSystem, Option, Path, Schema } from 'effect';
+import { Duration, Effect, FileSystem, Option, Path, Schema } from 'effect';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
-import type { FailedAttempt } from './auto-update-candidate';
+import { type FailedAttempt, RETRY_FAILED_AFTER } from './auto-update-candidate';
 import type { TerminalUI } from './terminal-ui';
 
 /**
@@ -17,6 +17,11 @@ export const UpdateOutcome = Schema.Struct({
   result: Schema.Literals(['success', 'failure']),
   reason: Schema.optional(Schema.String),
   shown: Schema.Boolean,
+  /**
+   * On a success, the last failure of another release while it is under `RETRY_FAILED_AFTER`
+   * old, so installing an older release does not end the backoff from a newer one.
+   */
+  lastFailure: Schema.optional(Schema.Struct({ version: Schema.String, at: Schema.String })),
 });
 export type UpdateOutcome = typeof UpdateOutcome.Type;
 
@@ -46,16 +51,42 @@ export const writeOutcome = (installDir: string, outcome: UpdateOutcome) =>
     });
   });
 
+/** The failure the updater backs off from: the record itself, or the one a success carried. */
 export const failedAttemptOf = (
   outcome: Option.Option<UpdateOutcome>
 ): Option.Option<FailedAttempt> =>
-  Option.flatMap(outcome, ({ result, to, at }) => {
-    const time = new Date(at);
+  Option.flatMap(outcome, ({ result, to, at, lastFailure }) => {
+    const failure = result === 'failure' ? { version: to, at } : lastFailure;
 
-    return result === 'failure' && Number.isFinite(time.getTime())
-      ? Option.some({ version: to, at: time })
+    if (failure === undefined) return Option.none();
+
+    const time = new Date(failure.at);
+
+    return Number.isFinite(time.getTime())
+      ? Option.some({ version: failure.version, at: time })
       : Option.none();
   });
+
+/**
+ * What a success record for `installed` keeps of the previous record's failure: a failure of
+ * another release that is still being backed off from at `now`.
+ */
+export const failureToCarry = (
+  previous: Option.Option<UpdateOutcome>,
+  installed: string,
+  now: Date
+): UpdateOutcome['lastFailure'] =>
+  Option.getOrUndefined(
+    Option.map(
+      Option.filter(
+        failedAttemptOf(previous),
+        ({ version, at }) =>
+          version !== installed &&
+          now.getTime() - at.getTime() < Duration.toMillis(RETRY_FAILED_AFTER)
+      ),
+      ({ version, at }) => ({ version, at: at.toISOString() })
+    )
+  );
 
 export const shortReason = (message: string) => {
   const line = message.split('\n')[0]?.trim() ?? '';
