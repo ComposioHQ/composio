@@ -39,6 +39,7 @@
     "auth-configuration",
     "---Security and Compliance---",
     "security/overview",
+    "organization",
     "security/vendor-security-review",
     "security/token-custody",
     "security/data-retention",

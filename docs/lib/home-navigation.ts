@@ -143,6 +143,7 @@ export const DOCS_PRODUCTS = {
       '/docs/poc-to-prod',
       '/docs/deployment',
       '/docs/security',
+      '/docs/organization',
       '/docs/sessions-vs-direct-execution',
       '/docs/tools-direct',
       '/docs/auth-configuration',
@@ -255,6 +256,7 @@ export const DOCS_PRODUCTS = {
         label: 'Security and Compliance',
         items: [
           { type: 'page', url: '/docs/security/overview' },
+          { type: 'page', url: '/docs/organization' },
           {
             type: 'group',
             label: 'Compliance',
