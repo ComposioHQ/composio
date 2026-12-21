@@ -1,4 +1,4 @@
-import { Config, Option, Schema } from 'effect';
+import { Config, Option, Predicate, Schema } from 'effect';
 import * as constants from 'src/constants';
 import type { EnvBackend } from './backend';
 import { developerOverride, flag, optionalFlag, optionalLogLevel, optionalString } from './env';
@@ -99,12 +99,18 @@ export const APP_CONFIG = {
   // Staged file path -> name and MIME type, for the Files a `composio run` script passed to `execute()`
   RUN_STAGED_FILES_FILE: optionalString('COMPOSIO_RUN_STAGED_FILES_FILE'),
 
-  // Keep the installed release until `composio upgrade` runs. CI does by default, and an explicit
-  // value wins in both directions.
-  AUTO_UPDATE_DISABLED: Config.all({
-    explicit: optionalFlag('COMPOSIO_NO_AUTO_UPDATE'),
+  // Whether the CLI may update itself in the background (`src/services/auto-update.ts`).
+  // COMPOSIO_NO_AUTO_UPDATE turns it off; `0` turns it on in CI and containers, which skip it by
+  // default. Kubernetes sets KUBERNETES_SERVICE_HOST in every pod, and Podman, systemd-nspawn and
+  // others set `container`.
+  AUTO_UPDATE_ENV: Config.all({
+    noAutoUpdate: optionalFlag('COMPOSIO_NO_AUTO_UPDATE'),
     ci: flag('CI'),
-  }).pipe(Config.map(({ explicit, ci }) => explicit ?? ci)),
+    kubernetes: optionalString('KUBERNETES_SERVICE_HOST').pipe(
+      Config.map(Predicate.isNotUndefined)
+    ),
+    containerVariable: optionalString('container').pipe(Config.map(Predicate.isNotUndefined)),
+  }),
 
   // Disable connected account cache (defaults to true — cache is off by default)
   DISABLE_CONNECTED_ACCOUNT_CACHE: flag('COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE', true),

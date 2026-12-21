@@ -14,6 +14,8 @@ import {
 import { runAutoUpdate } from 'src/services/auto-update-worker';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TerminalUILive } from 'src/services/terminal-ui';
+import { backgroundUpdateWork } from 'src/services/update-check';
+import { ROOT_IDENTITY } from 'src/invocation/command-identity';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 
 type Decision = Effect.Success<ReturnType<typeof autoUpdateDecision>>;
@@ -36,6 +38,7 @@ const setUpInstall = (location: 'default' | 'custom' = 'default') =>
       execPath: path.join(installDir, 'composio'),
       workingDirectory: home,
       releaseBuild: true,
+      containerMarkers: [path.join(home, 'dockerenv'), path.join(home, 'containerenv')],
     };
 
     const withEnv =
@@ -85,9 +88,10 @@ const makeWorker = Effect.fnUntraced(function* (
 describe('decideAutoUpdate', () => {
   const VETOES: ReadonlyArray<Partial<AutoUpdateFacts>> = [
     { releaseBuild: false },
-    { disabled: true },
+    { noAutoUpdate: true },
+    { noAutoUpdate: undefined, ci: true },
+    { noAutoUpdate: undefined, container: true },
     { insideRunScript: true },
-    { officialSource: false },
     { projectEnvFile: true },
     { releaseRequestedByEnv: true },
     { policy: 'pinned' },
@@ -110,13 +114,13 @@ describe('autoUpdateDecision', () => {
   const ENVIRONMENTS: ReadonlyArray<{ env: Record<string, string>; decision: Decision }> = [
     { env: {}, decision: 'update' },
     { env: { COMPOSIO_NO_AUTO_UPDATE: '1' }, decision: 'disabled' },
-    { env: { CI: 'true' }, decision: 'disabled' },
+    { env: { CI: 'true' }, decision: 'ci' },
     { env: { CI: 'true', COMPOSIO_NO_AUTO_UPDATE: '0' }, decision: 'update' },
     { env: { COMPOSIO_NO_AUTO_UPDATE: 'maybe' }, decision: 'disabled' },
+    { env: { KUBERNETES_SERVICE_HOST: '10.96.0.1' }, decision: 'container' },
+    { env: { container: 'podman' }, decision: 'container' },
+    { env: { container: 'oci', COMPOSIO_NO_AUTO_UPDATE: '0' }, decision: 'update' },
     { env: { COMPOSIO_CLI_INVOCATION_ORIGIN: 'run' }, decision: 'inside-run-script' },
-    { env: { COMPOSIO_GITHUB_API_BASE_URL: 'http://x' }, decision: 'custom-release-source' },
-    { env: { COMPOSIO_GITHUB_OWNER: 'someone' }, decision: 'custom-release-source' },
-    { env: { DEBUG_OVERRIDE_UPGRADE_TARGET: '/tmp/cli' }, decision: 'custom-release-source' },
     { env: { COMPOSIO_GITHUB_TAG: tagOf(0) }, decision: 'pinned' },
   ];
 
@@ -147,6 +151,15 @@ describe('autoUpdateDecision', () => {
       }).pipe(Effect.provide(BunServices.layer))
   );
 
+  it.effect.each([0, 1])('is container when container marker file %d exists', marker =>
+    Effect.gen(function* () {
+      const { fs, installation, withEnv } = yield* setUpInstall();
+
+      yield* fs.writeFileString(installation.containerMarkers[marker] ?? '', '');
+      expect(yield* autoUpdateDecision(installation).pipe(withEnv())).toBe('container');
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
   it.effect('is read-only for an install the user cannot write to', () =>
     Effect.gen(function* () {
       const { fs, installDir, installation, withEnv } = yield* setUpInstall();
@@ -157,6 +170,32 @@ describe('autoUpdateDecision', () => {
       yield* fs.chmod(installDir, 0o755);
       expect(decision).toBe('read-only');
     }).pipe(Effect.provide(BunServices.layer))
+  );
+});
+
+describe('backgroundUpdateWork', () => {
+  it.effect.each([
+    { path: ['execute'], updates: 1, skillRefreshes: 1 },
+    { path: ['run'], updates: 0, skillRefreshes: 1 },
+    { path: ['link'], updates: 1, skillRefreshes: 0 },
+  ])('starts $updates updater after refreshing for $path', ({ path, updates, skillRefreshes }) =>
+    Effect.gen(function* () {
+      const started = { refreshes: 0, updates: 0, skillRefreshes: 0 };
+      const count = (step: keyof typeof started) =>
+        Effect.sync(() => {
+          started[step] += 1;
+        });
+
+      yield* backgroundUpdateWork(
+        { ...ROOT_IDENTITY, path },
+        {
+          refreshReleaseCache: count('refreshes'),
+          updateFromReleaseCache: count('updates'),
+          refreshSkills: count('skillRefreshes'),
+        }
+      );
+      expect(started).toEqual({ refreshes: 1, updates, skillRefreshes });
+    })
   );
 });
 

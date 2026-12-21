@@ -182,9 +182,8 @@ The CLI doesn't update itself when:
 
 - you pinned a release with `composio upgrade <version>`, `COMPOSIO_INSTALL_VERSION`, or the installer's `version-tag` argument. Run `composio upgrade` without a version to resume automatic updates.
 - you use a beta release
-- `CI` is set. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow updates there.
+- `CI` is set, or the CLI runs in a container: `/.dockerenv` or `/run/.containerenv` exists, or `KUBERNETES_SERVICE_HOST` or `container` is set. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow updates there.
 - the current directory has a `.env` file that Bun loads, such as `.env` or `.env.local`. The CLI updates when you next run it from another directory.
-- you set `COMPOSIO_GITHUB_API_BASE_URL`, `COMPOSIO_GITHUB_OWNER`, or `COMPOSIO_GITHUB_REPO` to use another release source
 - the install directory is read-only, or you copied the CLI to a directory other than `~/.composio` without the installer
 
 ### Upgrade requirements
