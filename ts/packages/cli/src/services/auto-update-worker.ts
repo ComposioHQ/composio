@@ -1,6 +1,6 @@
-import { Clock, Effect, FileSystem, Option, Path, Result, Stream, String as Str } from 'effect';
+import { Clock, Effect, FileSystem, Option, Path, Result } from 'effect';
 import { APP_VERSION } from 'src/constants';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 import {
@@ -11,10 +11,16 @@ import {
 } from './auto-update';
 import { NodeOs } from './node-os';
 import { failedAttemptOf, readOutcome, shortReason, writeOutcome } from './auto-update-outcome';
-import { acquireInstallLock, InstallLockHeld, InstallLockLost } from './install-lock';
+import {
+  acquireInstallLock,
+  InstallLockHeld,
+  InstallLockLost,
+  withInstallLock,
+} from './install-lock';
 import { sweepInstall } from './install-sweep';
 import {
   normalizeCliReleaseVersion,
+  probeExecutableVersion,
   resolveRecordedRunningCliVersion,
 } from './run-companion-modules';
 import { UpgradeBinary, UpgradeBinaryError, type UpgradeCandidate } from './upgrade-binary';
@@ -28,30 +34,16 @@ const UPDATE_TIMEOUT = '15 minutes';
  */
 const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
   Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const { exitCode, version } = yield* Effect.gen(function* () {
-      const probe = yield* spawner.spawn(
-        ChildProcess.make(binaryPath, ['--version'], {
-          env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
-          extendEnv: true,
-        })
-      );
-
-      return yield* Effect.all(
-        {
-          exitCode: probe.exitCode,
-          version: Stream.mkString(Stream.decodeText(probe.stdout)).pipe(Effect.map(Str.trim)),
-        },
-        { concurrency: 'unbounded' }
-      );
-    }).pipe(
-      Effect.scoped,
-      Effect.timeout(VERSION_PROBE_TIMEOUT),
+    const { exitCode, stdout } = yield* probeExecutableVersion(
+      binaryPath,
+      VERSION_PROBE_TIMEOUT
+    ).pipe(
       Effect.mapError(
         cause =>
           new UpgradeBinaryError({ cause, message: `The ${releaseTag} executable did not run` })
       )
     );
+    const version = stdout.trim();
 
     if (exitCode !== 0 || version !== normalizeCliReleaseVersion(releaseTag)) {
       return yield* new UpgradeBinaryError({
@@ -113,17 +105,15 @@ const attemptUpdate = (installation: CliInstallation) =>
 
     const at = new Date(yield* Clock.currentTimeMillis).toISOString();
 
-    yield* Effect.scoped(
-      Effect.andThen(
-        acquireInstallLock(installDir),
-        writeOutcome(installDir, {
-          ...outcome.value,
-          from: Option.getOrElse(from, () => 'unknown'),
-          to: choice.version,
-          at,
-          shown: false,
-        })
-      )
+    yield* withInstallLock(
+      installDir,
+      writeOutcome(installDir, {
+        ...outcome.value,
+        from: Option.getOrElse(from, () => 'unknown'),
+        to: choice.version,
+        at,
+        shown: false,
+      })
     );
   });
 

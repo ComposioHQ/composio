@@ -13,11 +13,9 @@ export const UPDATE_OUTCOME_FILENAME = 'update-outcome.json';
 export const UpdateOutcome = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
-  /** ISO-8601. */
   at: Schema.String,
   result: Schema.Literals(['success', 'failure']),
   reason: Schema.optional(Schema.String),
-  /** Whether a command has printed the notice for it. */
   shown: Schema.Boolean,
 });
 export type UpdateOutcome = typeof UpdateOutcome.Type;
@@ -27,7 +25,6 @@ const decodeOutcome = Schema.decodeUnknownEffect(Schema.fromJsonString(UpdateOut
 const outcomePath = (installDir: string) =>
   Effect.map(Path.Path, path => path.join(installDir, UPDATE_OUTCOME_FILENAME));
 
-/** The last outcome; a missing or unreadable record is none. */
 export const readOutcome = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -49,7 +46,6 @@ export const writeOutcome = (installDir: string, outcome: UpdateOutcome) =>
     });
   });
 
-/** The failed attempt the updater backs off from, if the last attempt failed. */
 export const failedAttemptOf = (
   outcome: Option.Option<UpdateOutcome>
 ): Option.Option<FailedAttempt> =>
@@ -61,7 +57,6 @@ export const failedAttemptOf = (
       : Option.none();
   });
 
-/** A failure message, cut to its first sentence so the notice stays one line. */
 export const shortReason = (message: string) => {
   const line = message.split('\n')[0]?.trim() ?? '';
   const sentence = /^(.*?[.!?])(\s|$)/u.exec(line)?.[1] ?? line;

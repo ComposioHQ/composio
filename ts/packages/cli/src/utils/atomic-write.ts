@@ -16,6 +16,10 @@ import { Effect, Option, Predicate, Result } from 'effect';
 
 const MAX_ATOMIC_WRITE_ATTEMPTS = 5;
 
+/** Whether a platform error says the path already exists. */
+export const isAlreadyExists = (error: unknown): boolean =>
+  Predicate.hasProperty(error, 'reason') && Predicate.isTagged(error.reason, 'AlreadyExists');
+
 export const atomicTmpPath = (target: string): string =>
   `${target}.composio-tmp.${crypto.randomUUID()}`;
 
@@ -51,7 +55,7 @@ export const atomicWriteFileString = (params: {
         }).pipe(Effect.result);
 
         if (Result.isFailure(created)) {
-          const isCollision = Predicate.isTagged(created.failure.reason, 'AlreadyExists');
+          const isCollision = isAlreadyExists(created.failure);
 
           if (isCollision && attempt < MAX_ATOMIC_WRITE_ATTEMPTS) {
             return yield* stage(attempt + 1);

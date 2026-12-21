@@ -5,7 +5,7 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import type { PlatformError } from 'effect';
-import { Data, Effect, Option, Schema, Stream } from 'effect';
+import { Data, Duration, Effect, Option, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import semver from 'semver';
@@ -30,7 +30,7 @@ import {
   verifySignedArchive,
   type FetchSignedFile,
 } from './signed-release';
-import { acquireInstallLock } from './install-lock';
+import { acquireInstallLock, waitingForWriterMessage } from './install-lock';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
 // executable) instead of into the executable itself. The first one is what
@@ -566,27 +566,45 @@ const resolveRepairReleaseTag = ({
     ? resolveRunningCliReleaseTag(execPath, appVersion, isReleaseBuild)
     : Effect.succeed(pinnedTag);
 
+/**
+ * Runs `<execPath> --version` with telemetry off and returns its exit code and stdout. Fails when
+ * it cannot start or does not finish within `timeout`.
+ */
+export const probeExecutableVersion = (execPath: string, timeout: Duration.Input) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner;
+    const probe = yield* spawner.spawn(
+      ChildProcess.make(execPath, ['--version'], {
+        env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
+        extendEnv: true,
+      })
+    );
+
+    return yield* Effect.all(
+      {
+        exitCode: probe.exitCode,
+        stdout: Stream.mkString(
+          Stream.decodeText(probe.stdout.pipe(Stream.drainFork(probe.stderr)))
+        ),
+      },
+      { concurrency: 'unbounded' }
+    );
+  }).pipe(Effect.scoped, Effect.timeout(timeout));
+
 /** The version the executable at `execPath` reports, or None when it doesn't answer. */
 export const readExecutableVersion = (
   execPath: string
 ): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner;
-    const output = yield* spawner
-      .string(
-        ChildProcess.make(execPath, ['--version'], {
-          env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
-          extendEnv: true,
-        })
-      )
-      .pipe(Effect.timeoutOption('10 seconds'), Effect.orElseSucceed(Option.none<string>));
+  probeExecutableVersion(execPath, '10 seconds').pipe(
+    Effect.option,
+    Effect.map(
+      Option.flatMap(({ stdout }) => {
+        const version = normalizeCliReleaseVersion(stdout);
 
-    return Option.flatMap(output, text => {
-      const version = normalizeCliReleaseVersion(text);
-
-      return semver.valid(version) === null ? Option.none() : Option.some(version);
-    });
-  });
+        return semver.valid(version) === null ? Option.none() : Option.some(version);
+      })
+    )
+  );
 
 /**
  * Refuses to repair an install whose tag names another version than the running one: another
@@ -863,7 +881,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           wait: {
             onWait: holder =>
               Effect.logWarning(
-                `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish before restoring the CLI's support files...`
+                waitingForWriterMessage(holder, " before restoring the CLI's support files")
               ),
           },
         }).pipe(Effect.mapError(toRepairError));

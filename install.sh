@@ -591,8 +591,10 @@ resolve_directory() {
 # The lock every writer of an install takes for its renames: this installer, install.ps1 and the
 # CLI (composio upgrade, its background updater and its support-file repair). A lock whose owner
 # file is more than 2 minutes old was left by a writer that died, and is broken.
-install_lock_token() {
-    sed -n 's/^token //p' "$install_lock_dir/owner" 2>/dev/null || :
+read_install_lock_token() {
+    install_lock_token=
+    IFS= read -r install_lock_token 2>/dev/null <"$install_lock_dir/owner" || :
+    install_lock_token=${install_lock_token#token }
 }
 
 install_lock_holder() {
@@ -635,7 +637,8 @@ acquire_install_lock() {
 
 # Fails once another writer took the lock over; called before every rename into the install.
 install_lock_fence() {
-    if [ "$(install_lock_token)" != "$install_lock_value" ]; then
+    read_install_lock_token
+    if [ "$install_lock_token" != "$install_lock_value" ]; then
         install_lock_held=0
         error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
     fi
@@ -644,7 +647,8 @@ install_lock_fence() {
 release_install_lock() {
     [ "${install_lock_held:-0}" = 1 ] || return 0
     install_lock_held=0
-    [ "$(install_lock_token)" != "$install_lock_value" ] || rm -rf "$install_lock_dir"
+    read_install_lock_token
+    [ "$install_lock_token" != "$install_lock_value" ] || rm -rf "$install_lock_dir"
 }
 
 publish_staged_entry() {

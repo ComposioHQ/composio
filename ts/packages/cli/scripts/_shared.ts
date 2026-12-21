@@ -26,10 +26,6 @@ const exportStatementPattern =
   /(?:^|[;\n])\s*export\s+(?:\*\s+from\s+|\{[^}\n]+\}\s+from\s+)["']([^"']+)["']/gm;
 const runtimeImportCallPattern = /(?:^|[^\w$.])(?:__require|require|import)\(\s*["']([^"']+)["']/g;
 
-/**
- * Public keys, in `release-keys.pem`'s format, that a build trusts instead of the pinned ones. Only
- * `scripts/self-update-check.ts` sets it, for a scratch build it signs a test release for.
- */
 export const CHECK_RELEASE_KEYS_VARIABLE = 'COMPOSIO_CHECK_RELEASE_KEYS';
 
 /**
