@@ -420,6 +420,17 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install after a lock take-over removed the other update's lock."
     Remove-Item -LiteralPath $lockDir, "$corruptBinary.new" -Recurse -Force -ErrorAction SilentlyContinue
 
+    # Another update takes the lock over once the installer starts moving its staged support files
+    # into place: each move follows a fresh check, so the installer stops at the next one and never
+    # reaches the executable.
+    $takeOverWhilePublishing = "function Move-Item { if (Test-Path -LiteralPath $quotedLockOwner) { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii }; Microsoft.PowerShell.Management\Move-Item @args }"
+    $output = & powershell -NoProfile -Command "$takeOverWhilePublishing; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over while publishing to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost its lock while publishing support files replaced the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock while publishing removed the other update's lock."
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-install.*')) 'An install that lost its lock left its staged support files behind.'
+    Remove-Item -LiteralPath $lockDir, "$corruptBinary.new" -Recurse -Force -ErrorAction SilentlyContinue
+
     # A contender breaks a stale lock and takes it just before the installer renames it aside: the
     # installer gives the contender its lock back and waits for it instead of breaking it.
     New-Item -ItemType Directory -Path $lockDir | Out-Null

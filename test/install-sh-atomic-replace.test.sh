@@ -343,6 +343,16 @@ EOF
 
   touch -t 200001010000 "$lock_dir/owner"
   run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over a stale lock failed"
+
+  # A reinstall clears the records of CLI updates that stopped partway, so the CLI can update again.
+  mkdir "$install_dir/.composio-upgrade-AbC123" "$install_dir/.composio-upgrade-notes"
+  printf 'not a journal' >"$install_dir/.composio-upgrade-AbC123/.composio-swap-journal.json"
+  run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over a leftover swap failed"
+  [[ ! -e "$install_dir/.composio-upgrade-AbC123" ]] ||
+    fail "$interpreter_name reinstall kept a leftover swap record"
+  [[ -d "$install_dir/.composio-upgrade-notes" ]] ||
+    fail "$interpreter_name reinstall removed a folder composio did not create"
+  rmdir "$install_dir/.composio-upgrade-notes"
   assert_no_residue "$install_dir"
 
   # The owner file names the installer's process, and its token is that process's alone.
