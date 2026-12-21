@@ -734,6 +734,20 @@ EOF
   [[ $(<"$equal_dir/release-tag.txt") == "$beta_tag" ]] || fail "$interpreter_name explicit beta tag"
   [[ $(<"$equal_dir/update-policy.txt") == pinned ]] || fail "$interpreter_name requested version update policy"
 
+  # `composio upgrade --auto off` survives a reinstall, with or without a version, and a
+  # default install forgets the versions a go-back skipped while an explicit one keeps them.
+  reset_case
+  off_dir="$case_root/off-layout"
+  mkdir -p "$off_dir"
+  printf '%s\n' off >"$off_dir/update-policy.txt"
+  printf '%s\n' 0.0.9 >"$off_dir/update-skip.txt"
+  run_installer "$case_root/off-home" "$off_dir" "$off_dir" "$beta_tag" >/dev/null 2>&1
+  [[ $(<"$off_dir/update-policy.txt") == off ]] || fail "$interpreter_name requested version kept off"
+  [[ $(<"$off_dir/update-skip.txt") == 0.0.9 ]] || fail "$interpreter_name requested version kept the skip"
+  run_installer "$case_root/off-home" "$off_dir" "$off_dir" >/dev/null 2>&1
+  [[ $(<"$off_dir/update-policy.txt") == off ]] || fail "$interpreter_name default install kept off"
+  [[ ! -e "$off_dir/update-skip.txt" ]] || fail "$interpreter_name default install cleared the skip"
+
   reset_case
   upgrade_home="$case_root/upgrade-home"
   upgrade_install="$case_root/upgrade-install"

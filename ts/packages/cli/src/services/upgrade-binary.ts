@@ -17,7 +17,7 @@ import { ChildProcessSpawner } from 'effect/process';
 import semver from 'semver';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { APP_VERSION } from '../constants';
+import { APP_VERSION, CLI_FIRST_AUTO_UPDATE_RELEASE } from '../constants';
 import { DEBUG_CONFIG, GITHUB_CONFIG, type GitHubConfig } from 'src/config';
 import { detectPlatform, type PlatformArch } from 'src/effects/detect-platform';
 import type { CompareSemverError } from 'src/effects/compare-semver';
@@ -40,7 +40,12 @@ import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-rep
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
-import { recordUpdatePolicy } from './auto-update';
+import {
+  clearSkipThrough,
+  raiseSkipThrough,
+  resumeUpdatePolicy,
+  writeUpdatePolicy,
+} from './auto-update';
 import {
   CandidateChoice,
   chooseCandidate,
@@ -115,6 +120,8 @@ export interface UpgradeCandidate {
 interface UpgradeOptions {
   readonly prerelease?: boolean;
   readonly tag?: string;
+  /** Keep `tag` installed: the background updater leaves a pinned install alone. */
+  readonly pin?: boolean;
   /** Set by the background updater, which no one watches. */
   readonly unattended?: {
     /** Checks the staged release before the install lock is taken. Failing it changes nothing. */
@@ -1001,11 +1008,18 @@ const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string)
   );
 
 /** Tells the user whether the background updater will leave the release they named in place. */
-const reportPinned = (ctx: UpgradeBinaryContext, installDir: string, tag: string) =>
+const reportPinned = <E, R>(
+  ctx: UpgradeBinaryContext,
+  installDir: string,
+  tag: string,
+  lock: Effect.Effect<unknown, E, R>
+) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
 
-    yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'pinned')).pipe(
+    yield* Effect.scoped(
+      Effect.andThen(lock, provideFsAndPath(ctx, writeUpdatePolicy(installDir, 'pinned')))
+    ).pipe(
       Effect.matchEffect({
         onSuccess: () =>
           ui.log.info(
@@ -1086,6 +1100,28 @@ const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =
         assetNames: [assetName],
       },
       checkManifest
+    );
+  });
+
+/**
+ * Releases before this one never update themselves. Unset until the first release that does is
+ * published.
+ */
+export const FirstAutoUpdateRelease = Context.Reference<string | undefined>(
+  'services/FirstAutoUpdateRelease',
+  { defaultValue: () => CLI_FIRST_AUTO_UPDATE_RELEASE }
+);
+
+/** Going back to a release from before automatic updates leaves the user on it for good. */
+const warnIfBeforeAutoUpdates = (tag: string) =>
+  Effect.gen(function* () {
+    const first = yield* FirstAutoUpdateRelease;
+    const version = normalizeCliReleaseVersion(tag);
+
+    if (first === undefined || semver.valid(version) === null || semver.gte(version, first)) return;
+
+    yield* (yield* TerminalUI).log.warn(
+      `composio ${version} predates automatic updates and won't update itself. Run \`composio upgrade\` to get the latest release.`
     );
   });
 
@@ -1253,9 +1289,37 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
             if (unattended !== undefined && !(yield* unattended.stillWanted)) return false;
 
+            const left = Option.orElse(onDisk, () => currentVersion);
+
+            // Going back: the updater must not bring back the version left, so the skip is
+            // written before the swap, and a swap that fails leaves it in place.
+            if (
+              unattended === undefined &&
+              options.pin !== true &&
+              semver.valid(target) !== null &&
+              Option.exists(
+                left,
+                version => semver.valid(version) !== null && semver.lt(target, version)
+              )
+            ) {
+              yield* lock.fence;
+              yield* provideFsAndPath(
+                ctx,
+                raiseSkipThrough(ctx.path.dirname(currentPath), Option.getOrThrow(left))
+              ).pipe(
+                Effect.mapError(
+                  cause =>
+                    new UpgradeBinaryError({
+                      cause,
+                      message: `Could not record that automatic updates should skip ${Option.getOrThrow(left)}`,
+                    })
+                )
+              );
+            }
+
             yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
               releaseTag: release.tag_name,
-              currentVersion: Option.orElse(onDisk, () => currentVersion),
+              currentVersion: left,
               lock,
             });
             return true;
@@ -1272,15 +1336,32 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       })
     );
     const installDir = ctx.path.dirname(currentPath);
-    const pinnedTag = explicitTag ?? ctx.githubConfig.tag;
+    const policyLock = lockInstall(
+      ctx,
+      installDir,
+      Option.some(holder => ui.log.info(waitingMessage(holder)))
+    );
 
-    // An automatic update names the release it chose, and leaves the policy as it was.
-    if (options.unattended === undefined && pinnedTag !== undefined) {
-      yield* reportPinned(ctx, installDir, pinnedTag);
-    } else if (options.unattended === undefined && !prerelease) {
-      yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'auto')).pipe(
+    // An automatic update, a named version and `--beta` leave the policy as it was.
+    if (options.unattended === undefined && explicitTag !== undefined && options.pin === true) {
+      yield* reportPinned(ctx, installDir, explicitTag, policyLock);
+    } else if (options.unattended === undefined && explicitTag === undefined && !prerelease) {
+      // A plain upgrade lifts a pin and forgets the versions a go-back skipped.
+      yield* Effect.scoped(
+        Effect.andThen(
+          policyLock,
+          provideFsAndPath(
+            ctx,
+            Effect.andThen(resumeUpdatePolicy(installDir), clearSkipThrough(installDir))
+          )
+        )
+      ).pipe(
         Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
       );
+    }
+
+    if (options.unattended === undefined && explicitTag !== undefined && didUpgrade !== false) {
+      yield* warnIfBeforeAutoUpdates(explicitTag);
     }
 
     yield* ui.outro(

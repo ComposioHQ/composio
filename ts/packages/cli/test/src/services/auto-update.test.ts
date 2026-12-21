@@ -1,6 +1,6 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
-import { Clock, ConfigProvider, Effect, FileSystem, Path, Schema } from 'effect';
+import { Clock, ConfigProvider, Effect, FileSystem, Option, Path, Schema } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 import * as TestClock from 'effect/testing/TestClock';
 import {
@@ -9,7 +9,10 @@ import {
   type CliInstallation,
   decideAutoUpdate,
   queueAutoUpdate,
-  recordUpdatePolicy,
+  switchAutoUpdate,
+  UPDATE_POLICY_FILENAME,
+  UPDATE_SKIP_FILENAME,
+  writeUpdatePolicy,
 } from 'src/services/auto-update';
 import { runAutoUpdate } from 'src/services/auto-update-worker';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
@@ -86,12 +89,17 @@ const makeWorker = Effect.fnUntraced(function* (
 
         return tag;
       }),
-    autoUpdateCandidate: () => Effect.succeed(candidate),
+    autoUpdateCandidate: input =>
+      Effect.sync(() => {
+        skipThroughSeen.push(input.skipThrough);
+        return candidate;
+      }),
   });
   const requested: Array<string | undefined> = [];
+  const skipThroughSeen: Array<Option.Option<string>> = [];
 
   return runAutoUpdate(installation).pipe(
-    Effect.as(requested),
+    Effect.as({ requested, skipThroughSeen }),
     Effect.provideService(UpgradeBinary, upgradeBinary),
     Effect.provide(TerminalUILive),
     Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
@@ -109,6 +117,7 @@ describe('decideAutoUpdate', () => {
     { projectEnvFile: true },
     { releaseRequestedByEnv: true },
     { policy: 'pinned' },
+    { policy: 'off' },
     { policy: 'absent', defaultDirectory: false },
     { writable: false },
   ];
@@ -187,6 +196,66 @@ describe('autoUpdateDecision', () => {
   );
 });
 
+describe('switchAutoUpdate', () => {
+  const noWait = () => Effect.void;
+
+  it.effect.each<{
+    setting: 'on' | 'off';
+    env: Record<string, string>;
+    policy: string;
+    decision: Decision;
+  }>([
+    { setting: 'on', env: {}, policy: 'auto', decision: 'update' },
+    { setting: 'on', env: { CI: 'true' }, policy: 'auto', decision: 'ci' },
+    { setting: 'off', env: {}, policy: 'off', decision: 'off' },
+  ])(
+    '--auto $setting with $env writes $policy, and the updater then decides $decision',
+    ({ setting, env, policy, decision }) =>
+      Effect.gen(function* () {
+        const { fs, path, installDir, installation, withEnv } = yield* setUpInstall();
+
+        expect(
+          yield* switchAutoUpdate(installation, setting === 'on', noWait).pipe(withEnv(env))
+        ).toBe(decision);
+        expect(yield* fs.readFileString(path.join(installDir, UPDATE_POLICY_FILENAME))).toBe(
+          `${policy}\n`
+        );
+      }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect('--auto on refuses a copy the installers did not make, naming its directory', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, installation, withEnv } = yield* setUpInstall('custom');
+      const error = yield* switchAutoUpdate(installation, true, noWait).pipe(
+        withEnv(),
+        Effect.flip
+      );
+
+      expect(error.message).toContain(
+        `${yield* fs.realPath(installDir)} was not installed by the Composio installer`
+      );
+      expect(yield* fs.exists(path.join(installDir, UPDATE_POLICY_FILENAME))).toBe(false);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect('--auto on refuses a directory the user cannot write to, naming it', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, installation, withEnv } = yield* setUpInstall();
+
+      yield* fs.chmod(installDir, 0o555);
+      const error = yield* switchAutoUpdate(installation, true, noWait).pipe(
+        withEnv(),
+        Effect.flip
+      );
+
+      yield* fs.chmod(installDir, 0o755);
+      expect(error.message).toBe(
+        `You can't write to ${yield* fs.realPath(installDir)}, so composio can't update itself there.`
+      );
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+});
+
 describe('backgroundUpdateWork', () => {
   it.effect.each([
     { path: ['execute'], updates: 1, skillRefreshes: 1 },
@@ -240,8 +309,28 @@ describe('runAutoUpdate', () => {
         const install = yield* setUpInstall();
         const worker = yield* makeWorker(install, () => working, Effect.void, choice);
 
-        expect(yield* worker.pipe(install.withEnv())).toEqual(requested);
+        expect((yield* worker.pipe(install.withEnv())).requested).toEqual(requested);
       }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live.each([
+    { file: '0.9.3', skipThrough: Option.some('0.9.3') },
+    { file: undefined, skipThrough: Option.none() },
+    { file: 'garbage', skipThrough: Option.none() },
+  ])('walks the index with the skip threshold $file', ({ file, skipThrough }) =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+
+      if (file !== undefined) {
+        yield* install.fs.writeFileString(
+          install.path.join(install.installDir, UPDATE_SKIP_FILENAME),
+          `${file}\n`
+        );
+      }
+      const worker = yield* makeWorker(install, () => working);
+
+      expect((yield* worker.pipe(install.withEnv())).skipThroughSeen).toEqual([skipThrough]);
+    }).pipe(Effect.provide(BunServices.layer))
   );
 
   it.live('keeps what the user pinned or installed during the download', () =>
@@ -249,7 +338,7 @@ describe('runAutoUpdate', () => {
       const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const pinned = yield* setUpInstall();
       const reinstalled = yield* setUpInstall();
-      const pin = recordUpdatePolicy(pinned.installDir, 'pinned').pipe(
+      const pin = writeUpdatePolicy(pinned.installDir, 'pinned').pipe(
         Effect.provideContext(services)
       );
       const reinstall = reinstalled.fs.writeFileString(reinstalled.tagPath, tagOf(5));
@@ -322,7 +411,7 @@ describe('automatic updates over time', () => {
 
         const setPinned = (pinned: boolean) =>
           Effect.andThen(
-            recordUpdatePolicy(install.installDir, pinned ? 'pinned' : 'auto'),
+            writeUpdatePolicy(install.installDir, pinned ? 'pinned' : 'auto'),
             Effect.sync(() => {
               model.pinned = pinned;
             })

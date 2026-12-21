@@ -24,8 +24,9 @@ import {
   UpgradeBinary,
   UpgradeBinaryError,
   type UpgradeBinaryShape,
+  FirstAutoUpdateRelease,
 } from 'src/services/upgrade-binary';
-import { UPDATE_POLICY_FILENAME } from 'src/services/auto-update';
+import { UPDATE_POLICY_FILENAME, UPDATE_SKIP_FILENAME } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
 import {
   INSTALL_LOCK_NAME,
@@ -49,6 +50,12 @@ import {
   type TestSigningKey,
 } from 'test/__utils__/release-signing';
 
+/** What the upgrade warned in the current test. */
+const uiWarnings: Array<string> = [];
+beforeEach(() => {
+  uiWarnings.length = 0;
+});
+
 const TerminalUINoop = Layer.succeed(
   TerminalUI,
   TerminalUI.of({
@@ -67,7 +74,10 @@ const TerminalUINoop = Layer.succeed(
     log: {
       info: () => Effect.void,
       success: () => Effect.void,
-      warn: () => Effect.void,
+      warn: message =>
+        Effect.sync(() => {
+          uiWarnings.push(message);
+        }),
       error: () => Effect.void,
       step: () => Effect.void,
       message: () => Effect.void,
@@ -1059,39 +1069,161 @@ describe('UpgradeBinary installed files', () => {
       }).pipe(Effect.provide(TestPlatform))
     );
 
-    it.effect('pins a requested release, and a plain upgrade only lifts a pin', () =>
+    const POLICIES = ['auto', 'pinned', 'off', undefined] as const;
+    const SKIPS = [undefined, '0.6.5', '0.9.0'] as const;
+    type Policy = (typeof POLICIES)[number];
+    type Skip = string | undefined;
+    const ACTIONS: ReadonlyArray<{
+      readonly action: string;
+      readonly installed: string;
+      readonly options: UpgradeOptions;
+      readonly policyAfter: (policy: Policy) => Policy;
+      readonly skipAfter: (skip: Skip) => Skip;
+    }> = [
+      {
+        action: 'composio upgrade',
+        installed: releaseTag,
+        options: {},
+        policyAfter: policy => (policy === 'pinned' ? 'auto' : policy),
+        skipAfter: () => undefined,
+      },
+      {
+        action: 'composio upgrade <older>',
+        installed: '@composio/cli@0.8.0',
+        options: { tag: releaseTag },
+        policyAfter: policy => policy,
+        skipAfter: skip => (skip === '0.9.0' ? skip : '0.8.0'),
+      },
+      {
+        action: 'composio upgrade <newer>',
+        installed: '@composio/cli@0.6.0',
+        options: { tag: releaseTag },
+        policyAfter: policy => policy,
+        skipAfter: skip => skip,
+      },
+      {
+        action: 'composio upgrade <same>',
+        installed: releaseTag,
+        options: { tag: releaseTag },
+        policyAfter: policy => policy,
+        skipAfter: skip => skip,
+      },
+      {
+        action: 'composio upgrade <older> --pin',
+        installed: '@composio/cli@0.8.0',
+        options: { tag: releaseTag, pin: true },
+        policyAfter: () => 'pinned',
+        skipAfter: skip => skip,
+      },
+      {
+        action: 'composio upgrade --beta',
+        installed: releaseTag,
+        options: { prerelease: true },
+        policyAfter: policy => policy,
+        skipAfter: skip => skip,
+      },
+    ];
+    const TRANSITIONS = ACTIONS.flatMap(action =>
+      POLICIES.flatMap(policy => SKIPS.map(skip => ({ ...action, policy, skip })))
+    );
+
+    it.effect.each(TRANSITIONS)(
+      '$action with policy $policy and skip $skip',
+      ({ installed, options, policy, skip, policyAfter, skipAfter }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const install = yield* setUpInstalledCli(installed);
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+          // The newest stable is the one installed for a plain upgrade, and no beta is newer.
+          const latest = yield* startTestHttpServer((_req, res) => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(
+              JSON.stringify([
+                {
+                  tag_name: releaseTag,
+                  assets: [{ name: zipName, browser_download_url: 'unused' }],
+                },
+                {
+                  tag_name: '@composio/cli@0.7.0-beta.1',
+                  prerelease: true,
+                  assets: [{ name: zipName, browser_download_url: 'unused' }],
+                },
+              ])
+            );
+          });
+          const read = (name: string) =>
+            install.readInstalled(name).pipe(
+              Effect.map(text => text.trim()),
+              Effect.orElseSucceed(() => undefined)
+            );
+
+          if (policy !== undefined) {
+            yield* fs.writeFileString(
+              path.join(install.installDir, UPDATE_POLICY_FILENAME),
+              `${policy}\n`
+            );
+          }
+          if (skip !== undefined) {
+            yield* fs.writeFileString(
+              path.join(install.installDir, UPDATE_SKIP_FILENAME),
+              `${skip}\n`
+            );
+          }
+
+          yield* runUpgradeSuccess(
+            options.tag === undefined ? [['COMPOSIO_GITHUB_API_BASE_URL', latest]] : release.config,
+            options
+          );
+
+          expect({
+            policy: yield* read(UPDATE_POLICY_FILENAME),
+            skip: yield* read(UPDATE_SKIP_FILENAME),
+          }).toEqual({ policy: policyAfter(policy), skip: skipAfter(skip) });
+        }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('going back records the skip before the swap, so a failed swap keeps it', () =>
       Effect.gen(function* () {
-        const install = yield* setUpInstalledCli(releaseTag);
+        const path = yield* Path.Path;
+        const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
         const release = yield* serveRelease([
           { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
         ]);
-        const latest = yield* startTestHttpServer((_req, res) => {
-          res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(
-            JSON.stringify([
-              { tag_name: releaseTag, assets: [{ name: zipName, browser_download_url: 'unused' }] },
-              {
-                tag_name: '@composio/cli@0.7.0-beta.1',
-                prerelease: true,
-                assets: [{ name: zipName, browser_download_url: 'unused' }],
-              },
-            ])
-          );
-        });
-        const upgradePlainly = runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]]);
 
-        yield* upgradePlainly;
-        expect(yield* install.installedFiles).not.toContain(UPDATE_POLICY_FILENAME);
+        yield* runUpgrade(
+          release.config,
+          { tag: releaseTag },
+          failRenameTo(path.join(install.installDir, 'composio'))
+        );
 
-        yield* runUpgradeSuccess(release.config, { tag: releaseTag });
-        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
-
-        yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', latest]], { prerelease: true });
-        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
-
-        yield* upgradePlainly;
-        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
+        expect(yield* install.readInstalled(UPDATE_SKIP_FILENAME)).toBe('0.8.0\n');
+        expect(yield* install.readInstalled('composio')).toBe('old-binary');
       }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect.each([
+      { version: '0.6.0', warns: true },
+      { version: '0.7.0', warns: false },
+    ])(
+      'installing $version below a first auto-updating 0.7.0 warns: $warns',
+      ({ version, warns }) =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
+          const tag = `@composio/cli@${version}`;
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+
+          yield* runUpgradeSuccess(release.config, { tag }).pipe(
+            Effect.provideService(FirstAutoUpdateRelease, '0.7.0')
+          );
+
+          expect(uiWarnings.some(line => line.includes("won't update itself"))).toBe(warns);
+          expect(yield* install.readInstalled('composio')).toBe('new-binary');
+        }).pipe(Effect.provide(TestPlatform))
     );
 
     it.effect('leaves installed files unchanged when an unattended upgrade is refused', () =>
