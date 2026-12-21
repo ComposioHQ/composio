@@ -248,7 +248,8 @@ After a reviewer approves, **Withdraw stable release**:
 
 1. signs a new `stable-index.txt` without the tag, at a higher `sequence`, so background updaters, `composio upgrade` and fresh installs stop resolving it as latest
 2. points `latest.txt` at the next stable release in the index, for clients that predate the index
-3. marks the GitHub release as a prerelease; immutable releases may refuse this, which the job reports as a warning, and the first two steps already stop every lookup of "latest"
+3. adds the version to `withdrawn.txt` on `cli-release-metadata` in the same commit, so a re-run of its promotion fails instead of listing it again
+4. marks the GitHub release as a prerelease; immutable releases may refuse this, which the job reports as a warning, and the first two steps already stop every lookup of "latest". Betas cut afterwards are still numbered above the withdrawn version.
 
 It refuses to withdraw the only release in the index. It shares a concurrency group with stable publication, so the two never write the index at once.
 
@@ -315,12 +316,13 @@ Report the stable tag, promoted beta, target commit, workflow URL, approver, ass
 
 - **Build matrix failed:** no release should publish. Fix the source, produce a new beta, and promote that candidate.
 - **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`, and the old manifest is dropped so only a signature from the new run ships.
-- **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate. A re-run of **Sign and publish stable** after publication only updates the stable index.
+- **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate. A re-run of **Sign and publish stable** after publication only updates the stable index, and refuses a release that was withdrawn since.
 - **`must be dispatched from next`:** re-dispatch with `--ref next` and the tag in the `tag` input.
 - **`is not an ancestor of next`:** the beta was built from a commit `next` never contained. Merge the change to `next` and promote the beta that merge builds.
 - **`The signing key does not match the <role> key pinned`:** the environment secret and `ts/packages/cli/release-keys.pem` disagree, usually mid-rotation. Finish the steps in `references/release-signing.md`, then re-run the job.
 - **Sign job stuck waiting or failing on an empty key:** no reviewer approved, or the environment is missing or doesn't admit `next`. GitHub creates a missing environment on first use with no reviewer and no secrets, so a sign job then fails on an empty `SIGNING_KEY`. Check the environments with the verification commands in `references/release-signing.md`.
 - **`Push to cli-release-metadata was rejected`:** another run changed the index after this one read it. Re-run the failed job; it reads the new index and applies its change on top.
 - **`Refusing to withdraw ... the only release in the stable index`:** publish a fixed stable first, then withdraw.
+- **`... was withdrawn, so it is not listed in the stable index again`:** a re-run of a withdrawn release's publish job. Stop unless the release must deliberately come back; then an admin deletes its line from `withdrawn.txt` on `cli-release-metadata` and re-runs the job.
 - **Installation failed after publication:** do not mutate the published tag. Withdraw the release if machines must not take it, then fix forward through a new beta and an urgent promotion.
 - **SDK release says `@composio/cli` is not an SDK release target:** a changeset targets the CLI and an SDK package together. Split it into an SDK changeset and a `.changeset/cli-*.md` one, then run `pnpm validate:changesets`.

@@ -2209,6 +2209,47 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   }
 }
 
+// withdraw-stable marks a stable release as a prerelease. Betas cut after it must still be
+// numbered above it, or `upgrade --beta` keeps resolving the withdrawn version and the betas
+// can never be promoted past it.
+{
+  const withdrawnFixture = [
+    { tagName: '@composio/cli@0.7.0', isPrerelease: false },
+    { tagName: '@composio/cli@0.7.1', isPrerelease: true },
+    { tagName: '@composio/cli@0.7.1-beta.40', isPrerelease: true },
+  ];
+  const betaEnv = (overrides = {}) => ({
+    EVENT_NAME: 'workflow_dispatch',
+    ACTION_INPUT: 'build-beta',
+    REF_TYPE: 'branch',
+    REF_NAME: 'next',
+    REPOSITORY: 'ComposioHQ/composio',
+    RUN_NUMBER: '44',
+    COMMIT_SHA: 'deadbeef',
+    ...overrides,
+  });
+  const rolling = runResolver({ env: betaEnv(), releasesFixture: withdrawnFixture });
+  const belowWithdrawn = runResolver({
+    env: betaEnv({ VERSION_INPUT: '0.7.1' }),
+    releasesFixture: withdrawnFixture,
+  });
+
+  if (rolling.status !== 0 || rolling.outputs.release_tag !== '@composio/cli@0.7.2-beta.44') {
+    throw new Error(
+      `a beta after a withdrawn stable must be numbered above it, got ${rolling.outputs.release_tag}: ${rolling.stderr}`
+    );
+  }
+
+  if (
+    belowWithdrawn.status === 0 ||
+    !belowWithdrawn.stderr.includes('must be newer than latest stable 0.7.1')
+  ) {
+    throw new Error(
+      `an explicit beta version must be newer than a withdrawn stable: ${belowWithdrawn.stderr}`
+    );
+  }
+}
+
 const promoteEnv = (overrides = {}) => ({
   EVENT_NAME: 'workflow_dispatch',
   ACTION_INPUT: 'promote-stable',
@@ -2909,6 +2950,30 @@ try {
 
     if (withdrawn.status !== 0) throw new Error(`withdraw failed:\n${withdrawn.stderr}`);
     expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a withdrawn release');
+    if (readRemote(remote, 'withdrawn.txt') !== '0.6.12\n') {
+      throw new Error('a withdrawal must record the version in withdrawn.txt');
+    }
+
+    // Re-running the withdrawn release's publish job must not list it again.
+    const relisted = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.12' });
+
+    if (
+      relisted.status === 0 ||
+      !relisted.stderr.includes('::error::@composio/cli@0.6.12 was withdrawn') ||
+      !relisted.stderr.includes('withdrawn.txt') ||
+      countCommits(remote) !== 3
+    ) {
+      throw new Error(`a withdrawn release must not be listed again: ${relisted.stderr}`);
+    }
+    expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a refused re-listing');
+
+    // A version the index already lists, even below the first, changes nothing.
+    const listedAgain = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.9' });
+
+    if (listedAgain.status !== 0 || countCommits(remote) !== 3) {
+      throw new Error(`re-adding a listed version must not push: ${listedAgain.stderr}`);
+    }
+    expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a listed version added again');
 
     // A writer that read the index before another run withdrew a release must fail rather
     // than list that release again.
@@ -2928,6 +2993,41 @@ try {
 
     if (retried.status !== 0) throw new Error(`retried metadata update failed:\n${retried.stderr}`);
     expectIndex(remote, 5, ['0.6.13', '0.6.11', '0.6.9', '0.6.3'], 'the retried release');
+    if (readRemote(remote, 'withdrawn.txt') !== '0.6.12\n0.6.10\n') {
+      throw new Error('withdrawn.txt must keep every withdrawn version, newest first');
+    }
+
+    // An older release takes its semver place and never becomes latest.
+    const older = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.5' });
+
+    if (older.status !== 0) throw new Error(`older metadata update failed:\n${older.stderr}`);
+    expectIndex(
+      remote,
+      6,
+      ['0.6.13', '0.6.11', '0.6.9', '0.6.5', '0.6.3'],
+      'an older release added in semver order'
+    );
+
+    // Withdrawing a version the index doesn't list still blocks it from being listed later.
+    const unlisted = runMetadata(remote, { WITHDRAW_TAG: '@composio/cli@0.6.4' });
+    const unlistedRelisted = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.4' });
+
+    if (
+      unlisted.status !== 0 ||
+      unlistedRelisted.status === 0 ||
+      !unlistedRelisted.stderr.includes('was withdrawn') ||
+      readRemote(remote, 'withdrawn.txt') !== '0.6.12\n0.6.10\n0.6.4\n'
+    ) {
+      throw new Error(
+        `withdrawing an unlisted version must still block it: ${unlisted.stderr}${unlistedRelisted.stderr}`
+      );
+    }
+    expectIndex(
+      remote,
+      6,
+      ['0.6.13', '0.6.11', '0.6.9', '0.6.5', '0.6.3'],
+      'a withdrawal of an unlisted version'
+    );
 
     const only = newRemote();
     const onlyRelease = runMetadata(only, { RELEASE_TAG: '@composio/cli@1.0.0' });

@@ -21,6 +21,10 @@ DEFAULT_SOAK_HOURS=48
 
 # Latest STABLE @composio/cli release tag, by true semver order (empty if none).
 #
+# Every plain X.Y.Z tag counts, whatever its prerelease flag: withdraw-stable marks a stable
+# release as a prerelease, and betas cut after it must still be numbered above it, or
+# `upgrade --beta` would keep resolving the withdrawn version and it could never be promoted.
+#
 # A lexical sort is wrong here: "@composio/cli@0.2.9" sorts AFTER "0.2.10", so once a
 # patch reaches double digits `last` would pick the older release and beta versions
 # would regress. Parse the version triplet to numbers and sort numerically instead.
@@ -29,10 +33,9 @@ latest_stable_tag() {
     --repo "$REPOSITORY" \
     --exclude-drafts \
     --limit 1000 \
-    --json tagName,isPrerelease \
+    --json tagName \
     --jq '[.[]
-            | select(.tagName | startswith("@composio/cli@"))
-            | select(.isPrerelease == false)]
+            | select(.tagName | test("^@composio/cli@[0-9]+\\.[0-9]+\\.[0-9]+$"))]
           | sort_by(.tagName | ltrimstr("@composio/cli@") | split(".") | map(tonumber))
           | last | .tagName // empty'
 }

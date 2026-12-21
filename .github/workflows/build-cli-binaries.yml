@@ -529,7 +529,8 @@ jobs:
           path: signed
 
       # A re-run after publication only has the metadata left to do: a published release's
-      # assets are immutable.
+      # assets are immutable. If the release was withdrawn since, update-release-metadata.sh
+      # refuses to list it again.
       - name: Check whether the release is already published
         id: state
         env:
@@ -578,9 +579,9 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: gh release edit "$RELEASE_TAG" --draft=false --latest=true
 
-      # Sign a new stable index listing this release first and point latest.txt at it, so
-      # installers and the CLI resolve it via raw.githubusercontent.com without consuming
-      # GitHub API quota.
+      # Sign a new stable index that lists this release in semver order and point latest.txt at
+      # the newest, so installers and the CLI resolve it via raw.githubusercontent.com without
+      # consuming GitHub API quota.
       - name: Update CLI release metadata branch
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -630,6 +631,7 @@ jobs:
             ts/packages/cli/release-keys.pem
           sparse-checkout-cone-mode: false
 
+      # Also records the version in withdrawn.txt, so a re-run of its promotion can't list it again.
       - name: Remove the release from the signed stable index
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
