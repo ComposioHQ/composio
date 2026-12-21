@@ -299,9 +299,10 @@ const releaseLock = (lock: InstallLock) =>
 
 /**
  * Sits in the swap's `.composio-upgrade-*` backup folder in the install directory while a swap
- * runs. It names the lock token of the swap, the executable as it was before the swap, and every
+ * runs. It names the lock token of the swap, the executable as it was before the swap, every
  * install file the swap is about to replace, with its backup in the same folder (null when the
- * file did not exist). Paths are relative to the install directory.
+ * file did not exist), and, on Windows, the name the running executable is about to be set aside
+ * under. Paths are relative to the install directory.
  */
 export const SWAP_JOURNAL_FILENAME = '.composio-swap-journal.json';
 
@@ -321,6 +322,7 @@ export const SwapJournal = Schema.Struct({
   entries: Schema.Array(
     Schema.Struct({ target: Schema.String, backup: Schema.NullOr(Schema.String) })
   ),
+  executableAside: Schema.optional(Schema.String),
 });
 export type SwapJournal = typeof SwapJournal.Type;
 
@@ -383,6 +385,30 @@ export const restoreSwap = (installDir: string, folder: string) =>
 
     if (!finished) {
       yield* Effect.logDebug(`Undoing the unfinished swap recorded in ${folder}`);
+
+      // A Windows swap renames the executable aside, then the new one into place. A writer that
+      // died between the two left no executable: the one set aside goes back first.
+      const aside =
+        journal.executableAside === undefined
+          ? Option.none<string>()
+          : insideOf(path, installDir, journal.executableAside);
+
+      if (
+        Option.isSome(executable) &&
+        Option.isNone(now) &&
+        Option.isSome(aside) &&
+        (yield* fs.exists(aside.value).pipe(Effect.orElseSucceed(() => false)))
+      ) {
+        restored = yield* fs.rename(aside.value, executable.value).pipe(
+          Effect.as(true),
+          Effect.catch(cause =>
+            Effect.as(
+              Effect.logDebug(`Could not restore ${executable.value}: ${String(cause)}`),
+              false
+            )
+          )
+        );
+      }
 
       for (const { target, backup } of [...journal.entries].reverse()) {
         const targetPath = insideOf(path, installDir, target);

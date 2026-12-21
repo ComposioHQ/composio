@@ -664,6 +664,65 @@ describe('UpgradeBinary', () => {
     }).pipe(Effect.provide(TestPlatform))
   );
 
+  it.live('puts the Windows executable back when the upgrade died after setting it aside', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const installDir = yield* fs.makeTempDirectoryScoped();
+      const sourceDir = yield* fs.makeTempDirectoryScoped();
+      const fakeExecPath = path.join(installDir, 'composio.exe');
+      const sourceBinaryPath = path.join(sourceDir, 'composio.exe');
+      const releaseTagPath = path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
+      yield* fs.writeFileString(fakeExecPath, 'old-binary');
+      yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
+      yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31\n');
+      const companions = yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
+
+      yield* writeCompanionFiles(sourceDir, companions, 'new-support');
+      yield* writeCompanionFiles(installDir, companions, 'old-support');
+      stubValue(process, 'execPath', fakeExecPath);
+      // The process dies between the two renames: the executable is aside, its successor not in.
+      const diesAfterSettingAside = Layer.succeed(
+        FileSystem.FileSystem,
+        FileSystem.make({
+          ...fs,
+          rename: (from, to) =>
+            from.includes('.composio-atomic-replace-') && to === fakeExecPath
+              ? Effect.die('killed')
+              : fs.rename(from, to),
+        })
+      );
+      const windowsOs = Layer.succeed(
+        NodeOs,
+        NodeOs.of({ homedir: testHomedir, tmpdir: '/tmp', platform: 'win32', arch: 'x64' })
+      );
+      const exit = yield* makeUpgradeEffect(
+        [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
+        { tag: '@composio/cli@0.3.0' },
+        diesAfterSettingAside,
+        windowsOs
+      ).pipe(Effect.exit);
+
+      expect(Exit.hasDies(exit)).toBe(true);
+      expect(yield* fs.exists(fakeExecPath)).toBe(false);
+
+      // The next writer to take the lock finishes what the dead one left.
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
+      expect(
+        yield* Effect.forEach(companions, name => fs.readFileString(path.join(installDir, name)))
+      ).toEqual(companions.map(() => 'old-support'));
+      expect(
+        (yield* fs.readDirectory(installDir)).filter(
+          name => name.startsWith('composio.exe.old') || name.startsWith('.composio-upgrade-')
+        )
+      ).toEqual([]);
+    }).pipe(Effect.provide(TestPlatform))
+  );
+
   it.effect('puts back companions and release metadata when replacing the binary fails', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1357,6 +1416,38 @@ describe('UpgradeBinary installed files', () => {
           expect(
             (yield* snapshot(install)).filter(([file]) => !file?.startsWith(INSTALL_LOCK_NAME))
           ).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('renames nothing more once the lock is taken while the executable is staged', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease([
+            { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+          ]);
+          // Copying the executable into its staging folder is where the holder sleeps.
+          const stealWhileStaging = Layer.effect(
+            FileSystem.FileSystem,
+            Effect.map(FileSystem.FileSystem, fs =>
+              FileSystem.FileSystem.of({
+                ...fs,
+                copyFile: (from, to) =>
+                  fs
+                    .copyFile(from, to)
+                    .pipe(
+                      Effect.tap(() =>
+                        to.includes('.composio-atomic-replace-') && to.endsWith(`${'/'}composio`)
+                          ? takeLockOver(install.installDir)
+                          : Effect.void
+                      )
+                    ),
+              })
+            )
+          ).pipe(Layer.provide(BunFileSystem.layer));
+          const error = yield* runUpgrade(release.config, { tag: releaseTag }, stealWhileStaging);
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(yield* install.readInstalled('composio')).toBe('old-binary');
         }).pipe(Effect.provide(TestPlatform))
       );
 
@@ -2596,7 +2687,7 @@ describe('UpgradeBinary signed releases', () => {
     })
   );
   describe('automatic update candidates', () => {
-    const NONE = { skipThrough: Option.none(), failed: Option.none() } as const;
+    const NONE = { skipThrough: Option.none(), failed: [] } as const;
     const unattended = { probe: () => Effect.void, stillWanted: Effect.succeed(true) };
     const atJanuary10 = TestClock.setTime(Date.parse('2027-01-10T00:00:00Z'));
 

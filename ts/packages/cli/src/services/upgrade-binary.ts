@@ -742,6 +742,12 @@ const mapAtomicReplaceError = (message: string) => (error: AtomicReplaceError) =
     message: `${message}: ${error.message}`,
   });
 
+/** `mapAtomicReplaceError` for a fenced replacement, whose `InstallLockLost` passes through. */
+const mapFencedReplaceError =
+  (message: string) =>
+  (error: AtomicReplaceError | InstallLockLost): UpgradeBinaryError | InstallLockLost =>
+    error instanceof InstallLockLost ? error : mapAtomicReplaceError(message)(error);
+
 const ensureUpgradeAllowedFrom = (
   { minimumUpgradeFrom }: ReleaseManifest,
   currentVersion: Option.Option<string>,
@@ -782,7 +788,8 @@ const syncInstalledReleaseManifest = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
   archiveCompanions: ArchiveCompanions,
   sourceDirectory: string,
-  targetDirectory: string
+  targetDirectory: string,
+  fence: InstallLock['fence']
 ) => {
   const installedManifestPath = ctx.path.join(targetDirectory, RELEASE_MANIFEST_FILENAME);
 
@@ -803,8 +810,9 @@ const syncInstalledReleaseManifest = (
     atomicReplaceFile({
       sourcePath: ctx.path.join(sourceDirectory, RELEASE_MANIFEST_FILENAME),
       targetPath: installedManifestPath,
+      fence,
     })
-  ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release manifest')));
+  ).pipe(Effect.mapError(mapFencedReplaceError('Failed to update installed release manifest')));
 };
 
 /**
@@ -844,6 +852,8 @@ const makeSwapJournal = (
     const executableBefore = Option.getOrNull(
       yield* fileIdentity(fs, options.executable).pipe(Effect.option)
     );
+
+    let executableAside: string | undefined;
     const writeJournal = Effect.suspend(() =>
       atomicWriteFileString({
         fs,
@@ -853,6 +863,7 @@ const makeSwapJournal = (
           executable: path.relative(directory, options.executable),
           executableBefore,
           entries,
+          executableAside,
         } satisfies SwapJournal)}\n`,
       })
     );
@@ -884,6 +895,25 @@ const makeSwapJournal = (
         )
       );
 
+    /**
+     * Records the name the executable is about to be set aside under (Windows), so a writer that
+     * dies between that rename and the next leaves a journal that puts the executable back.
+     */
+    const setAside = (backupPath: string) =>
+      Effect.gen(function* () {
+        executableAside = path.relative(directory, backupPath);
+        yield* writeJournal;
+        pending = true;
+      }).pipe(
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message: `Failed to record that ${options.executable} is set aside`,
+            })
+        )
+      );
+
     /** Newest first; a file that did not exist before is removed. */
     const restore = Effect.suspend(() =>
       pending
@@ -909,7 +939,7 @@ const makeSwapJournal = (
       pending = false;
     });
 
-    return { save, restore, commit };
+    return { save, setAside, restore, commit };
   });
 
 const replaceBinary = (
@@ -1030,17 +1060,23 @@ const replaceBinary = (
         yield* journal.save(targetCompanion);
         yield* provideFsAndPath(
           ctx,
-          atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion })
+          atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion, fence })
         ).pipe(
           Effect.mapError(
-            mapAtomicReplaceError(`Failed to replace companion module: ${relativePath}`)
+            mapFencedReplaceError(`Failed to replace companion module: ${relativePath}`)
           )
         );
       }
 
       yield* fence;
       yield* journal.save(path.join(targetDirectory, RELEASE_MANIFEST_FILENAME));
-      yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
+      yield* syncInstalledReleaseManifest(
+        ctx,
+        archiveCompanions,
+        sourceDirectory,
+        targetDirectory,
+        fence
+      );
 
       if (releaseTag) {
         const installedTagPath = path.join(targetDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
@@ -1052,26 +1088,29 @@ const replaceBinary = (
           atomicReplaceFile({
             sourcePath: stagedReleaseTagPath,
             targetPath: installedTagPath,
+            fence,
           })
         ).pipe(
-          Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata'))
+          Effect.mapError(mapFencedReplaceError('Failed to update installed release metadata'))
         );
       }
 
+      // A name of its own: one still locked from an earlier upgrade can't block this one.
+      const backupPath =
+        ctx.platform === 'win32'
+          ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
+          : undefined;
+
       yield* fence;
+
+      if (backupPath !== undefined) yield* journal.setAside(backupPath);
+
+      // Fenced again once the executable is staged: copying it takes long enough for this writer
+      // to lose the lock meanwhile.
       yield* provideFsAndPath(
         ctx,
-        atomicReplaceFile({
-          sourcePath,
-          targetPath,
-          mode: 0o755,
-          // A name of its own: one still locked from an earlier upgrade can't block this one.
-          backupPath:
-            ctx.platform === 'win32'
-              ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
-              : undefined,
-        })
-      ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
+        atomicReplaceFile({ sourcePath, targetPath, mode: 0o755, backupPath, fence })
+      ).pipe(Effect.mapError(mapFencedReplaceError('Failed to replace binary')));
       yield* journal.commit;
     }).pipe(
       Effect.tapError(error =>
@@ -1142,7 +1181,7 @@ const reportPinned = (tag: string, recorded: boolean) =>
 
 interface CandidateInput {
   readonly skipThrough: Option.Option<string>;
-  readonly failed: Option.Option<FailedAttempt>;
+  readonly failed: ReadonlyArray<FailedAttempt>;
 }
 
 /**
