@@ -424,13 +424,15 @@
         # (credentials, configuration) stays untouched.
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
         $exe = Join-Path $installDir 'composio.exe'
-        $stagedExe = "$exe.new"
         # A name of its own, so an earlier set-aside executable still in use can't block this install.
         $previousExe = "$exe.old-$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
         # Support files are staged next to the install before the lock is taken, then each is renamed
         # into place right after a fresh ownership check: an installer that pauses while copying
         # can't overwrite the files of an update that took the lock over meanwhile.
         $stage = (New-Item -ItemType Directory -Path (Join-Path $installDir ".composio-install.$([Guid]::NewGuid().ToString('N').Substring(0, 6))")).FullName
+        # Inside this run's own staging folder: an installer that takes the lock over after this one
+        # paused while copying can't write over the same staged executable.
+        $stagedExe = Join-Path $stage 'composio.exe'
         $lock = $null
         try {
             foreach ($entry in @(Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' })) {
@@ -438,7 +440,7 @@
             }
             $lock = Enter-InstallLock $installDir
             Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
-            foreach ($staged in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File)) {
+            foreach ($staged in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File | Where-Object { $_.FullName -ne $stagedExe })) {
                 $target = Join-Path $installDir $staged.FullName.Substring($stage.Length + 1)
                 New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
                 Assert-InstallLock $lock
@@ -449,9 +451,15 @@
             $hadExe = Test-Path -LiteralPath $exe
             if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
             try {
+                Assert-InstallLock $lock
                 Move-Item -LiteralPath $stagedExe -Destination $exe
             } catch {
-                if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
+                # Once another update took the lock over, the install is its own: the previous
+                # executable stays set aside rather than replacing what that update put in place.
+                if ($hadExe) {
+                    Assert-InstallLock $lock
+                    Move-Item -LiteralPath $previousExe -Destination $exe -Force
+                }
                 throw
             }
             # Read by the CLI's background updater: a requested version stays installed, and

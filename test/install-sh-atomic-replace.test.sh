@@ -155,6 +155,9 @@ chmod +x "$fake_bin/rm"
 # TEST_LOCK_TAKE_OVER rewrites that owner while the installer publishes; TEST_LOCK_RACE has a
 # contender take a stale lock just before the installer renames it aside ("fresh"), and a third
 # writer take the path just before the installer gives that lock back ("third").
+# TEST_LOCK_TAKE_OVER=aside has another writer take the lock over right after the installer sets an
+# install directory aside; =recreate has it take the lock over and make the directory again just
+# before the installer renames the staged one onto it.
 cat >"$fake_bin/mv" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -174,6 +177,17 @@ if [[ -n ${lock_dir:-} && -f $lock_dir/owner ]]; then
   fi
   if [[ ${TEST_LOCK_TAKE_OVER:-} == 1 && $1 == */.composio-install.*/* ]]; then
     printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+  fi
+  if [[ ${TEST_LOCK_TAKE_OVER:-} == aside && $# == 2 && $2 == */.composio-aside.* ]]; then
+    /bin/mv "$@"
+    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+    exit 0
+  fi
+  if [[ ${TEST_LOCK_TAKE_OVER:-} == recreate && $# == 2 && -d $1 && ! -e $2 &&
+    $1 == */.composio-install.*/* && $1 != */.composio-aside.* ]]; then
+    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+    /bin/mkdir "$2"
+    printf '%s\n' theirs >"$2/theirs.txt"
   fi
 fi
 
@@ -379,6 +393,48 @@ EOF
     fail "$interpreter_name install after a lock take-over changed the executable"
   [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
     fail "$interpreter_name install after a lock take-over removed the other writer's lock"
+  rm -rf "$lock_dir"
+  assert_no_residue "$install_dir"
+
+  # Another writer takes the lock over right after the installer sets a directory aside: the
+  # installer leaves the target to that writer instead of publishing or restoring it, and keeps the
+  # previous contents in its staging directory.
+  if take_over_output=$(TEST_LOCK_TAKE_OVER=aside run_installer complete 2>&1); then
+    fail "$interpreter_name install after a take-over following the aside move succeeded"
+  fi
+  grep -Fq 'took over' <<<"$take_over_output" ||
+    fail "$interpreter_name take-over after the aside move error: $take_over_output"
+  [[ ! -e "$install_dir/acp-adapters" ]] ||
+    fail "$interpreter_name install wrote the directory it set aside after losing the lock"
+  retained_stage=$(find "$install_dir" -maxdepth 1 -type d -name '.composio-install.*' -print -quit)
+  [[ -n $retained_stage && $(<"$retained_stage/.composio-aside.acp-adapters/current.txt") == new-adapter ]] ||
+    fail "$interpreter_name take-over after the aside move did not keep the previous contents"
+  grep -Fq "/${retained_stage##*/}/.composio-aside.acp-adapters" <<<"$take_over_output" ||
+    fail "$interpreter_name take-over after the aside move did not name the kept contents: $take_over_output"
+  [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
+    fail "$interpreter_name take-over after the aside move changed the executable"
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+    fail "$interpreter_name take-over after the aside move removed the other writer's lock"
+  rm -rf "$lock_dir" "$retained_stage"
+  assert_no_residue "$install_dir"
+
+  # Another writer takes the lock over and makes a directory again between the installer's lock
+  # check and its rename, so the staged directory lands inside the new one: the installer removes
+  # that nested copy and stops.
+  mkdir -p "$install_dir/acp-adapters"
+  if take_over_output=$(TEST_LOCK_TAKE_OVER=recreate run_installer complete 2>&1); then
+    fail "$interpreter_name install that published into a recreated directory succeeded"
+  fi
+  grep -Fq 'took over' <<<"$take_over_output" ||
+    fail "$interpreter_name recreated directory error: $take_over_output"
+  [[ ! -e "$install_dir/acp-adapters/acp-adapters" ]] ||
+    fail "$interpreter_name install left its directory nested inside the other writer's"
+  [[ $(<"$install_dir/acp-adapters/theirs.txt") == theirs ]] ||
+    fail "$interpreter_name install changed the other writer's directory"
+  [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
+    fail "$interpreter_name install into a recreated directory changed the executable"
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+    fail "$interpreter_name install into a recreated directory removed the other writer's lock"
   rm -rf "$lock_dir"
   assert_no_residue "$install_dir"
 

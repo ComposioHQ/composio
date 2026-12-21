@@ -418,7 +418,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over to stop the install, got: $output"
     Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install after a lock take-over modified the executable.'
     Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install after a lock take-over removed the other update's lock."
-    Remove-Item -LiteralPath $lockDir, "$corruptBinary.new" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue
 
     # Another update takes the lock over once the installer starts moving its staged support files
     # into place: each move follows a fresh check, so the installer stops at the next one and never
@@ -429,7 +429,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost its lock while publishing support files replaced the executable.'
     Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock while publishing removed the other update's lock."
     Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-install.*')) 'An install that lost its lock left its staged support files behind.'
-    Remove-Item -LiteralPath $lockDir, "$corruptBinary.new" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue
 
     # A contender breaks a stale lock and takes it just before the installer renames it aside: the
     # installer gives the contender its lock back and waits for it instead of breaking it.
@@ -443,6 +443,38 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token racer') "An install that lost a stale-lock race removed the contender's lock."
     Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-update.lock.stale-*')) 'An install that lost a stale-lock race left the lock aside.'
     Remove-Item -LiteralPath $lockDir -Recurse -Force
+
+    # Another installer is still copying its executable to composio.exe.new, the name installers
+    # once shared: this install stages its executable under a name of its own, so it neither waits
+    # on that copy nor writes over it.
+    $sharedStagedExe = "$corruptBinary.new"
+    Set-Content -LiteralPath $sharedStagedExe -Value 'another installer is copying'
+    $otherCopy = [IO.File]::Open($sharedStagedExe, 'Open', 'Read', 'None')
+    try {
+        Invoke-Installer | Out-Host
+        Assert ($LASTEXITCODE -eq 0) "An install failed while another installer was copying to composio.exe.new."
+    } finally {
+        $otherCopy.Dispose()
+    }
+    Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'An install next to another installer''s copy did not install.'
+    Assert ((Get-Content -LiteralPath $sharedStagedExe) -eq 'another installer is copying') 'An install wrote over another installer''s staged executable.'
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-install.*')) 'An install left its staged executable behind.'
+    Remove-Item -LiteralPath $sharedStagedExe -Force
+
+    # Another update takes the lock over and installs its own executable right after the installer
+    # sets the current one aside: the installer stops without putting the previous executable back
+    # over that update's, and the previous one stays set aside.
+    $quotedBinary = "'$($corruptBinary.Replace("'", "''"))'"
+    $takeOverAfterAside = "function Move-Item { Microsoft.PowerShell.Management\Move-Item @args; if (`$args[-1] -like '*\composio.exe.old-*') { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii; Set-Content -LiteralPath $quotedBinary -Value 'installed by the other update' } }"
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the take-over'
+    $output = & powershell -NoProfile -Command "$takeOverAfterAside; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over after the executable was set aside to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed by the other update') 'An install that lost its lock put the previous executable back over the other update''s.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock after setting the executable aside removed the other update's lock."
+    $setAside = @(Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter 'composio.exe.old-*' | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 1) -eq 'installed before the take-over' })
+    Assert ($setAside.Count -eq 1) 'An install that lost its lock did not keep the previous executable set aside.'
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
+    $setAside | Remove-Item -Force
     $env:COMPOSIO_INSTALL_DIR = $installDir
 
     # From here the CLI itself downloads releases, through the proxy.
