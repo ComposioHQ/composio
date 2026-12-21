@@ -593,8 +593,16 @@ resolve_directory() {
 # file is more than 2 minutes old was left by a writer that died, and is broken.
 read_install_lock_token() {
     install_lock_token=
-    IFS= read -r install_lock_token 2>/dev/null <"$install_lock_dir/owner" || :
+    IFS= read -r install_lock_token 2>/dev/null <"${1:-$install_lock_dir}/owner" || :
     install_lock_token=${install_lock_token#token }
+}
+
+# Whether the lock at $1 is stale: its owner file, or the directory itself while it has none, is
+# more than 2 minutes old.
+install_lock_is_stale() {
+    install_lock_stamped=$1/owner
+    [ -f "$install_lock_stamped" ] || install_lock_stamped=$1
+    [ -n "$(find "$install_lock_stamped" -prune -mmin +2 2>/dev/null)" ]
 }
 
 install_lock_holder() {
@@ -603,21 +611,46 @@ install_lock_holder() {
         "$(sed -n 's/^host //p' "$install_lock_dir/owner" 2>/dev/null || :)"
 }
 
+# A random number, so the tokens and aside names of two writers that start in the same second differ.
+install_lock_nonce() {
+    od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' \n' || :
+}
+
+# Breaks the stale lock just inspected. Another writer can break it and take the lock between that
+# inspection and the rename, so the lock is renamed aside and checked there: only the stale lock
+# it inspected is removed. A fresh holder renamed aside by mistake gets its lock back while the
+# path is still free; once a third writer took the path, that holder stops at its next fence.
+break_stale_install_lock() {
+    read_install_lock_token
+    stale_lock_token=$install_lock_token
+    stale_lock_aside=$install_lock_dir.stale-$$-$(install_lock_nonce)
+    mv "$install_lock_dir" "$stale_lock_aside" 2>/dev/null || return 0
+    read_install_lock_token "$stale_lock_aside"
+    if [ "$install_lock_token" = "$stale_lock_token" ] && install_lock_is_stale "$stale_lock_aside"; then
+        rm -rf "$stale_lock_aside"
+        return 0
+    fi
+    debug "another writer took the update lock before it was broken; giving it back"
+    if [ ! -e "$install_lock_dir" ] && [ ! -L "$install_lock_dir" ] &&
+        mv "$stale_lock_aside" "$install_lock_dir" 2>/dev/null; then
+        # A writer that made the lock after that check had the aside moved inside its lock; it
+        # keeps the lock, and the aside goes.
+        stale_lock_nested=$install_lock_dir/${stale_lock_aside##*/}
+        [ ! -e "$stale_lock_nested" ] || rm -rf "$stale_lock_nested"
+        return 0
+    fi
+    rm -rf "$stale_lock_aside"
+}
+
 acquire_install_lock() {
     install_lock_dir=$resolved_install_dir/.composio-update.lock
     install_lock_waited=0
     install_lock_broken=0
     until mkdir "$install_lock_dir" 2>/dev/null; do
-        install_lock_owner=$install_lock_dir/owner
-        [ -f "$install_lock_owner" ] || install_lock_owner=$install_lock_dir
-        if [ "$install_lock_broken" = 0 ] &&
-            [ -n "$(find "$install_lock_owner" -prune -mmin +2 2>/dev/null)" ]; then
+        if [ "$install_lock_broken" = 0 ] && install_lock_is_stale "$install_lock_dir"; then
             install_lock_broken=1
             debug "breaking the stale update lock $install_lock_dir"
-            # Renamed before it is removed, so a writer that takes the lock meanwhile keeps it.
-            if mv "$install_lock_dir" "$install_lock_dir.stale-$" 2>/dev/null; then
-                rm -rf "$install_lock_dir.stale-$"
-            fi
+            break_stale_install_lock
             continue
         fi
         if [ "$install_lock_waited" -ge 120 ]; then
@@ -629,9 +662,9 @@ acquire_install_lock() {
         install_lock_waited=$((install_lock_waited + 1))
     done
     install_lock_held=1
-    install_lock_value=install-sh-$-$(date +%s)
+    install_lock_value=install-sh-$$-$(date +%s)-$(install_lock_nonce)
     printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
-        "$install_lock_value" "$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$install_lock_value" "$$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         >"$install_lock_dir/owner" || error "Failed to lock \"$resolved_install_dir\" for the install"
 }
 

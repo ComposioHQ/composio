@@ -407,6 +407,31 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ($LASTEXITCODE -eq 0) 'An install over a stale lock failed.'
     Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'An install over a stale lock did not install.'
     Assert (-not (Test-Path -LiteralPath $lockDir)) 'An install left its lock behind.'
+
+    # Another update takes the lock over while the installer copies files: the installer stops
+    # before it replaces the executable and leaves that update's lock alone.
+    $lockOwner = Join-Path $lockDir 'owner'
+    $quotedLockOwner = "'$($lockOwner.Replace("'", "''"))'"
+    $takeOver = "function Copy-Item { if (Test-Path -LiteralPath $quotedLockOwner) { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii }; Microsoft.PowerShell.Management\Copy-Item @args }"
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the take-over'
+    $output = & powershell -NoProfile -Command "$takeOver; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install after a lock take-over modified the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install after a lock take-over removed the other update's lock."
+    Remove-Item -LiteralPath $lockDir, "$corruptBinary.new" -Recurse -Force -ErrorAction SilentlyContinue
+
+    # A contender breaks a stale lock and takes it just before the installer renames it aside: the
+    # installer gives the contender its lock back and waits for it instead of breaking it.
+    New-Item -ItemType Directory -Path $lockDir | Out-Null
+    Set-Content -LiteralPath $lockOwner -Value @('token theirs', 'pid 4242', 'host elsewhere') -Encoding Ascii
+    (Get-Item -LiteralPath $lockOwner).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-3)
+    $race = "function Rename-Item { if ((Get-Content -LiteralPath $quotedLockOwner -TotalCount 1 -ErrorAction SilentlyContinue) -ceq 'token theirs') { Set-Content -LiteralPath $quotedLockOwner -Value 'token racer', 'pid 777', 'host racer' -Encoding Ascii }; Microsoft.PowerShell.Management\Rename-Item @args }"
+    $output = & powershell -NoProfile -Command "function Start-Sleep {}; $race; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update (process 777 on racer) is changing*')) "Expected the installer to wait for the contender's lock, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost a stale-lock race modified the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token racer') "An install that lost a stale-lock race removed the contender's lock."
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-update.lock.stale-*')) 'An install that lost a stale-lock race left the lock aside.'
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
     $env:COMPOSIO_INSTALL_DIR = $installDir
 
     # From here the CLI itself downloads releases, through the proxy.

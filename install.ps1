@@ -212,12 +212,24 @@
             $stamp = (Get-Item -LiteralPath $stampedItem -ErrorAction SilentlyContinue).LastWriteTimeUtc
             if (-not $broken -and $stamp -and ([DateTime]::UtcNow - $stamp).TotalMinutes -gt 2) {
                 $broken = $true
-                # Renamed before it is removed, so a writer that takes the lock meanwhile keeps it.
-                $aside = "$lockDir.stale-$([Guid]::NewGuid())"
-                try {
-                    Move-Item -LiteralPath $lockDir -Destination $aside -ErrorAction Stop
-                    Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
-                } catch { }
+                # Another writer can break the lock and take it between this check and the rename,
+                # so the lock is renamed aside and checked there: only the stale lock inspected here
+                # is removed. A fresh holder renamed aside by mistake gets its lock back while the
+                # path is still free; once a third writer took the path, that holder stops at its
+                # next fence. Rename-Item never moves into a directory that took the path meanwhile.
+                $staleToken = (Read-InstallLockOwner $lockDir)['token']
+                $asideName = ".composio-update.lock.stale-$PID-$([Guid]::NewGuid())"
+                $aside = Join-Path $Dir $asideName
+                try { Rename-Item -LiteralPath $lockDir -NewName $asideName -ErrorAction Stop } catch { continue }
+                $asideOwner = Join-Path $aside 'owner'
+                $asideStampedItem = if (Test-Path -LiteralPath $asideOwner) { $asideOwner } else { $aside }
+                $asideStamp = (Get-Item -LiteralPath $asideStampedItem -ErrorAction SilentlyContinue).LastWriteTimeUtc
+                $isInspected = ((Read-InstallLockOwner $aside)['token'] -ceq $staleToken) -and $asideStamp -and
+                    ([DateTime]::UtcNow - $asideStamp).TotalMinutes -gt 2
+                if (-not $isInspected) {
+                    try { Rename-Item -LiteralPath $aside -NewName '.composio-update.lock' -ErrorAction Stop; continue } catch { }
+                }
+                Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
                 continue
             }
             $owner = Read-InstallLockOwner $lockDir
