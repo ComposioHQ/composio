@@ -16,7 +16,8 @@ $envNames = @(
     'BUN_BE_BUN', 'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
     'COMPOSIO_INSTALL_SHELL', 'COMPOSIO_INSTALL_VERSION', 'COMPOSIO_USER_API_KEY', 'COMPOSIO_WINDOWS_SMOKE_ARCHIVE',
     'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_CERT', 'COMPOSIO_WINDOWS_SMOKE_GITHUB', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_KEY',
-    'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
+    'COMPOSIO_WINDOWS_SMOKE_PORTS', 'COMPOSIO_WINDOWS_SMOKE_SIGNED', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
+    'COMPOSIO_WINDOWS_SMOKE_TEST_KEYS_INSTALLER',
     'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'USERPROFILE'
 )
 $savedEnv = @{}
@@ -29,8 +30,13 @@ function Assert([bool]$Condition, [string]$Message) {
 }
 
 # Runs the documented one-liner in a fresh shell. COMPOSIO_INSTALL_* variables configure it.
-function Invoke-Installer([string]$Shell = 'powershell', [string]$Then = '') {
-    & $Shell -NoProfile -Command "irm $baseUrl/install.ps1 | iex; $Then"
+function Invoke-Installer([string]$Shell = 'powershell', [string]$Then = '', [string]$Script = 'install.ps1') {
+    & $Shell -NoProfile -Command "irm $baseUrl/$Script | iex; $Then"
+}
+
+# Console wrapping can split a long error message across lines, so compare without whitespace.
+function Test-OutputLike([string]$Output, [string]$Pattern) {
+    return ($Output -replace '\s', '') -like ($Pattern -replace '\s', '')
 }
 
 function Invoke-Cli([string[]]$Arguments) {
@@ -57,6 +63,33 @@ function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+# Writes a release manifest for the archive under test into $Directory, signed with $Key.
+function New-SignedManifest([string]$Directory, [string]$Version, [string]$Channel, [Security.Cryptography.RSA]$Key, [switch]$TamperSignature) {
+    $size = (Get-Item -LiteralPath $ArchivePath).Length
+    $manifest = "composio-cli release manifest v1`nproduct composio-cli`nversion $Version`nchannel $Channel`n" +
+        "released_at 2026-01-01T00:00:00Z`nsoak_hours 48`nfile $archiveName $((Get-Sha256 $ArchivePath).ToLowerInvariant()) $size`n"
+    $bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
+    $signature = $Key.SignData($bytes, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    if ($TamperSignature) { $signature[0] = $signature[0] -bxor 0xff }
+    New-Item -ItemType Directory -Path $Directory -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $Directory 'cli-release-manifest.txt'), $bytes)
+    [IO.File]::WriteAllBytes((Join-Path $Directory 'cli-release-manifest.txt.sig'), $signature)
+}
+
+# Writes a copy of install.ps1 that trusts $Keys, by role, instead of the release keys.
+function New-TestKeyInstaller([string]$Source, [string]$Destination, [hashtable]$Keys) {
+    $text = [IO.File]::ReadAllText($Source)
+    $pin = [regex]"@\{ Role = '([a-z]+)'; Modulus = '[A-Za-z0-9+/=]+'; Exponent = '[A-Za-z0-9+/=]+' \}"
+    Assert ($pin.Matches($text).Count -eq 3) 'install.ps1 does not pin exactly three release keys.'
+    $text = $pin.Replace($text, [Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        $role = $match.Groups[1].Value
+        $parameters = $Keys[$role].ExportParameters($false)
+        "@{ Role = '$role'; Modulus = '$([Convert]::ToBase64String($parameters.Modulus))'; Exponent = '$([Convert]::ToBase64String($parameters.Exponent))' }"
+    }.GetNewClosure())
+    [IO.File]::WriteAllText($Destination, $text)
+}
+
 $machineArch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
 $expectedMachineArch = if ($ExpectedArch -eq 'arm64') { 'ARM64' } else { 'AMD64' }
 Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Windows, got $machineArch."
@@ -68,6 +101,9 @@ try {
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
     #   /missing  lists no archive for this architecture
+    #   /signed, /tampered-signature, /wrong-channel
+    #             list a signed release manifest from ./signatures for the requested version
+    # Every other scenario lists no manifest, so the installer verifies it with checksums.txt.
     # The CLI reads releases from GitHub's own addresses, which the proxy leads to `startGitHub`.
     $source = Join-Path $testRoot 'source'
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $source
@@ -79,21 +115,34 @@ const archiveName = process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME;
 const otherArchiveName = archiveName === 'composio-windows-x64.zip' ? 'composio-windows-aarch64.zip' : 'composio-windows-x64.zip';
 const hash = new Bun.CryptoHasher('sha256').update(await archive.arrayBuffer()).digest('hex');
 const tag = process.env.COMPOSIO_WINDOWS_SMOKE_TAG;
+const signed = process.env.COMPOSIO_WINDOWS_SMOKE_SIGNED;
 const text = body => new Response(body, {headers: {'content-type': 'text/plain; charset=utf-8'}});
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   async fetch(request) {
     const {origin, pathname} = new URL(request.url);
     if (pathname === '/install.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_INSTALLER).text());
+    if (pathname === '/install-test-keys.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_TEST_KEYS_INSTALLER).text());
+    const signature = /^\/signatures\/([a-z-]+)\/(\d[\w.-]*)\/(cli-release-manifest\.txt(?:\.sig)?)$/.exec(pathname);
+    if (signature) {
+      const fixture = Bun.file(`${signed}/${signature[1]}/${signature[2]}/${signature[3]}`);
+      return (await fixture.exists()) ? new Response(fixture) : new Response('not found', {status: 404});
+    }
     if (pathname === '/cli.zip') return new Response(archive);
     if (pathname === '/checksums.txt') return text(`${hash}  ${archiveName}\n`);
     if (pathname === '/corrupt-checksums.txt') return text(`${'0'.repeat(64)}  ${archiveName}\n`);
-    const release = (tagName, checksums = 'checksums.txt', binaryAssetName = archiveName) => ({
+    const release = (tagName, checksums = 'checksums.txt', binaryAssetName = archiveName, signatures = '') => ({
       tag_name: tagName, name: tagName, draft: false, prerelease: tagName.includes('-beta.'),
       assets: [
         {name: binaryAssetName, size: archive.size, browser_download_url: `${origin}/cli.zip`},
-        {name: 'checksums.txt', browser_download_url: `${origin}/${checksums}`}
+        {name: 'checksums.txt', browser_download_url: `${origin}/${checksums}`},
+        ...(signatures ? ['cli-release-manifest.txt', 'cli-release-manifest.txt.sig'].map(name => ({name, browser_download_url: `${signatures}/${name}`})) : [])
       ]});
+    const signedScenario = /^\/(signed|tampered-signature|wrong-channel)\/.*\/releases\/tags\/([^/]+)$/.exec(pathname);
+    if (signedScenario) {
+      const tagName = decodeURIComponent(signedScenario[2]);
+      return Response.json(release(tagName, 'checksums.txt', archiveName, `${origin}/signatures/${signedScenario[1]}/${tagName.replace('@composio/cli@', '')}`));
+    }
     if (pathname.startsWith('/missing/')) return Response.json(release(tag, 'checksums.txt', otherArchiveName));
     if (pathname.startsWith('/corrupt/')) return Response.json(release(tag, 'corrupt-checksums.txt'));
     if (pathname.includes('/releases/tags/')) return Response.json(release(tag));
@@ -125,6 +174,24 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_WINDOWS_SMOKE_SKILL = Join-Path $testRoot 'composio-skill.zip'
     Compress-Archive -Path $skillSource -DestinationPath $env:COMPOSIO_WINDOWS_SMOKE_SKILL
     $env:COMPOSIO_WINDOWS_SMOKE_TAG = "@composio/cli@$ExpectedVersion"
+
+    # Throwaway keys stand in for the release keys. Only the installer copy served as
+    # /install-test-keys.ps1 trusts them, so these fixtures can sign what no release key would.
+    $testKeys = @{}
+    foreach ($role in 'beta', 'stable', 'recovery') { $testKeys[$role] = [Security.Cryptography.RSA]::Create(3072) }
+    $env:COMPOSIO_WINDOWS_SMOKE_TEST_KEYS_INSTALLER = Join-Path $testRoot 'install-test-keys.ps1'
+    New-TestKeyInstaller -Source $env:COMPOSIO_WINDOWS_SMOKE_INSTALLER -Destination $env:COMPOSIO_WINDOWS_SMOKE_TEST_KEYS_INSTALLER -Keys $testKeys
+    $signed = Join-Path $testRoot 'signatures'
+    $env:COMPOSIO_WINDOWS_SMOKE_SIGNED = $signed
+    $expectedChannel = if ($ExpectedVersion.Contains('-')) { 'beta' } else { 'stable' }
+    $otherChannel = if ($expectedChannel -eq 'beta') { 'stable' } else { 'beta' }
+    New-SignedManifest "$signed/signed/$ExpectedVersion" $ExpectedVersion $expectedChannel $testKeys[$expectedChannel]
+    New-SignedManifest "$signed/tampered-signature/$ExpectedVersion" $ExpectedVersion $expectedChannel $testKeys[$expectedChannel] -TamperSignature
+    # The recovery key may sign either channel, so only the manifest's channel line refuses this one.
+    New-SignedManifest "$signed/wrong-channel/$ExpectedVersion" $ExpectedVersion $otherChannel $testKeys.recovery
+    # A plain version is a stable release whatever its manifest says, so the beta key can't vouch for it.
+    New-SignedManifest "$signed/wrong-channel/9.9.7" '9.9.7' 'beta' $testKeys.beta
+    New-SignedManifest "$signed/wrong-channel/9.9.6" '9.9.6' 'beta' $testKeys.recovery
     $env:BUN_BE_BUN = '1'
     $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     Remove-Item Env:BUN_BE_BUN
@@ -197,6 +264,39 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
         $env:COMPOSIO_GITHUB_API_BASE_URL = $untrusted
         $output = Invoke-Installer 2>&1 | Out-String
         Assert ($LASTEXITCODE -ne 0 -and $output -like '*Refusing to download*') "Expected $untrusted to be refused, got: $output"
+    }
+
+    # A signed manifest replaces the checksum, from either Windows shell. The installer copy
+    # that trusts the test keys installs a signed release and refuses a bad signature or a
+    # manifest for another channel than the version implies.
+    $signedInstallDir = Join-Path $testRoot 'signed install'
+    $signedBinary = Join-Path $signedInstallDir 'composio.exe'
+    $refusedMarker = 'installed before a refused release'
+    $env:COMPOSIO_INSTALL_DIR = $signedInstallDir
+    $refusals = @(
+        @{ Scenario = 'tampered-signature'; Version = $ExpectedVersion; Reason = "*not signed by a trusted $expectedChannel release key*" }
+        @{ Scenario = 'wrong-channel'; Version = $ExpectedVersion; Reason = "*for the $otherChannel channel, not $expectedChannel*" }
+        @{ Scenario = 'wrong-channel'; Version = '9.9.7'; Reason = '*not signed by a trusted stable release key*' }
+        @{ Scenario = 'wrong-channel'; Version = '9.9.6'; Reason = '*for the beta channel, not stable*' }
+    )
+    foreach ($shell in 'powershell', 'pwsh') {
+        $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/signed"
+        $env:COMPOSIO_INSTALL_VERSION = $ExpectedVersion
+        $output = Invoke-Installer -Shell $shell -Script 'install-test-keys.ps1' 2>&1 | Out-String
+        Assert ($LASTEXITCODE -eq 0 -and $output -like '*against the signed release manifest*') "Expected $shell to install the signed release, got: $output"
+        Assert ((Get-Sha256 $signedBinary) -eq $expectedBinaryHash) "$shell did not install the signed release."
+
+        Set-Content -LiteralPath $signedBinary -Value $refusedMarker
+        # The real installer trusts only the release keys.
+        $output = Invoke-Installer -Shell $shell 2>&1 | Out-String
+        Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output "*not signed by a trusted $expectedChannel release key*")) "Expected $shell to refuse a test signature with the release keys, got: $output"
+        foreach ($refusal in $refusals) {
+            $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/$($refusal.Scenario)"
+            $env:COMPOSIO_INSTALL_VERSION = $refusal.Version
+            $output = Invoke-Installer -Shell $shell -Script 'install-test-keys.ps1' 2>&1 | Out-String
+            Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output $refusal.Reason)) "Expected $shell to refuse /$($refusal.Scenario) $($refusal.Version), got: $output"
+        }
+        Assert ((Get-Content -LiteralPath $signedBinary) -eq $refusedMarker) "A refused release modified the executable under $shell."
     }
 
     # With no version, the installer picks the latest stable release and puts it on PATH,
