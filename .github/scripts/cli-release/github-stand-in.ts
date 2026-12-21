@@ -61,12 +61,14 @@ const startProxy = (httpsPort: number) => {
 };
 
 /**
- * Serves the release `tag` with `assets` and a matching `checksums.txt` at GitHub's addresses.
- * `downloads` collects the names of the assets that were requested, and `requests` every path.
+ * Serves the release `tag` with `assets` and a matching `checksums.txt` at GitHub's addresses,
+ * and each of `files` at its path on any of them. `downloads` collects the names of the assets
+ * that were requested, and `requests` every path.
  */
 export const startGitHub = async (options: {
   readonly tag: string;
   readonly assets: ReadonlyMap<string, Uint8Array>;
+  readonly files?: ReadonlyMap<string, Uint8Array>;
   readonly cert: string;
   readonly key: string;
 }) => {
@@ -102,6 +104,10 @@ export const startGitHub = async (options: {
       const { pathname } = new URL(request.url);
 
       requests.add(pathname);
+
+      const file = options.files?.get(pathname);
+
+      if (file) return new Response(new Uint8Array(file));
 
       if (pathname === releasesPath) return Response.json([release]);
 
