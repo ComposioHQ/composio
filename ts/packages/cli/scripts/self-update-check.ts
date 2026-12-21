@@ -15,7 +15,16 @@
  * The release workflow runs this before it signs a stable release.
  */
 
-import { Config, Console, Effect, FileSystem, Option, Path, Schedule } from 'effect';
+import {
+  Config,
+  ConfigProvider,
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Schedule,
+} from 'effect';
 import { Command, Flag } from 'effect/cli';
 import semver from 'semver';
 import { run } from '../../../../scripts/lib/command';
@@ -38,12 +47,18 @@ import {
 } from '../src/services/run-companion-modules';
 import { STABLE_INDEX_URL } from '../src/services/signed-release';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
-import { CHECK_RELEASE_KEYS_VARIABLE } from './_shared';
+import { buildCompanionModules, compileExecutable } from './_shared';
 import { writeArchiveTree } from './package-binaries';
 import { renderManifest } from './release-manifest';
 import { exec, fail, serveCandidate } from './upgrade-from-release';
 
 const UPDATE_WAIT_SECONDS = 180;
+
+/**
+ * Replaces the pinned release keys of the scratch builds below (`src/services/release-signature.ts`).
+ * Passed only from this script's code, so no environment variable can reach a shipping build's keys.
+ */
+const CHECK_RELEASE_KEYS_DEFINE = '__COMPOSIO_CLI_CHECK_RELEASE_KEYS__';
 
 const rfc3339 = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/u, 'Z');
 
@@ -102,10 +117,17 @@ const selfUpdateCheck = (options: { readonly to: string }) =>
 
     // The updater checks the version the new executable reports, so each release is its own build.
     const build = (releaseTag: string, outdir: string) =>
-      Console.error(`Building ${releaseTag} with a test signing key...`).pipe(
-        Effect.andThen(
-          run('bun', ['scripts/build-binary.ts', '--outdir', outdir], {
-            env: { RELEASE_TAG: releaseTag, [CHECK_RELEASE_KEYS_VARIABLE]: key.pinned },
+      Effect.gen(function* () {
+        yield* Console.error(`Building ${releaseTag} with a test signing key...`);
+        yield* fs.makeDirectory(outdir, { recursive: true });
+        yield* compileExecutable(path.join(outdir, 'composio'), undefined, undefined, {
+          [CHECK_RELEASE_KEYS_DEFINE]: key.pinned,
+        });
+        yield* buildCompanionModules(outdir);
+      }).pipe(
+        Effect.provide(
+          ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ RELEASE_TAG: releaseTag }), {
+            asPrimary: true,
           })
         )
       );
