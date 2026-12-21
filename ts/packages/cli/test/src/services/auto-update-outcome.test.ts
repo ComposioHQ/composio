@@ -124,6 +124,7 @@ describe('failedAttemptOf', () => {
 
 describe('failureToCarry', () => {
   const failedAt = new Date(FAILURE.at).getTime();
+
   const hours = (count: number) => new Date(failedAt + count * 3_600_000);
 
   it.each([

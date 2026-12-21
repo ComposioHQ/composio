@@ -86,6 +86,7 @@ const makeWorker = Effect.fnUntraced(function* (
         const installed = yield* Effect.orDie(fs.readFileString(tagPath));
 
         if (installed.localeCompare(tag, undefined, { numeric: true }) >= 0) return undefined;
+
         if (!(yield* options?.unattended?.stillWanted ?? Effect.succeed(true))) return undefined;
 
         yield* Effect.orDie(fs.writeFileString(tagPath, tag));
@@ -287,6 +288,7 @@ describe('backgroundUpdateWork', () => {
   ])('starts $updates updater after refreshing for $path', ({ path, updates, skillRefreshes }) =>
     Effect.gen(function* () {
       const started = { refreshes: 0, updates: 0, skillRefreshes: 0 };
+
       const count = (step: keyof typeof started) =>
         Effect.sync(() => {
           started[step] += 1;
@@ -350,6 +352,7 @@ describe('runAutoUpdate', () => {
           `${file}\n`
         );
       }
+
       const worker = yield* makeWorker(install, () => working);
 
       expect((yield* worker.pipe(install.withEnv())).skipThroughSeen).toEqual([skipThrough]);
@@ -416,6 +419,7 @@ describe('runAutoUpdate', () => {
     ({ after, backedOff }) =>
       Effect.gen(function* () {
         const install = yield* setUpInstall();
+
         const run = (
           release: { readonly tag: string; readonly script: string },
           choice: CandidateChoice

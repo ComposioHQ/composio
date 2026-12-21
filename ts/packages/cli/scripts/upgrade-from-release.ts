@@ -88,10 +88,8 @@ export const exec = (
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const child = yield* ChildProcess.make(command, args, {
-        ...(env === undefined ? {} : { env, extendEnv: false }),
-        ...(cwd === undefined ? {} : { cwd }),
-      });
+      // An undefined `env` inherits this process's environment; a given one replaces it.
+      const child = yield* ChildProcess.make(command, args, { env, extendEnv: false, cwd });
 
       return yield* Effect.all(
         {

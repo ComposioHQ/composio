@@ -1483,6 +1483,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   const selfUpdateCheck = (jobs.build.steps ?? []).find(step =>
     String(step.run ?? '').includes('scripts/self-update-check.ts')
   );
+
   const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
 
   if (

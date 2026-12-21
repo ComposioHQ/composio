@@ -206,12 +206,15 @@ describe('automatic update choices over time', () => {
         // What the user is owed, stated without the walk: every check, then the newest.
         const owed = () =>
           published
-            .filter(release => release.signed)
-            .filter(release => semver.gt(release.version, installed))
-            .filter(release => skipThrough === undefined || semver.gt(release.version, skipThrough))
-            .filter(release => failed?.version !== release.version || now - failed.at >= 24 * HOUR)
-            .filter(release => now - release.at >= 48 * HOUR)
-            .map(release => release.version)
+            .flatMap(release =>
+              release.signed &&
+              semver.gt(release.version, installed) &&
+              (skipThrough === undefined || semver.gt(release.version, skipThrough)) &&
+              (failed?.version !== release.version || now - failed.at >= 24 * HOUR) &&
+              now - release.at >= 48 * HOUR
+                ? [release.version]
+                : []
+            )
             .sort(semver.rcompare)[0];
 
         const choose = () =>
@@ -242,15 +245,19 @@ describe('automatic update choices over time', () => {
             const expected = owed();
 
             expect(choice._tag === 'Chosen' ? choice.version : undefined).toBe(expected);
+
             if (expected === undefined) return;
+
             if (fails) failed = { version: expected, at: now };
             else installed = expected;
           });
+
         const publish = (isSigned: boolean) =>
           Effect.sync(() => {
             minor += 1;
             published.push({ version: `0.7.${minor}`, at: now, signed: isSigned });
           });
+
         const actions = {
           publish: publish(true),
           'publish unsigned': publish(false),

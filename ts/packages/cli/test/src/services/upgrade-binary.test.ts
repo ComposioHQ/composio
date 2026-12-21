@@ -22,7 +22,9 @@ import {
   Fiber,
   Layer,
   Option,
-  Result, Schema, } from 'effect';
+  Result,
+  Schema,
+} from 'effect';
 import { CandidateChoice } from 'src/services/auto-update-candidate';
 import * as TestClock from 'effect/testing/TestClock';
 import { FetchHttpClient, HttpClient, HttpClientResponse } from 'effect/http';
@@ -212,28 +214,21 @@ const runUpgradeSuccess = (
 const failRenameTo = (failedTargetPath: string) =>
   Layer.effect(
     FileSystem.FileSystem,
-    Effect.map(
-      FileSystem.FileSystem,
-      fs =>
-        new Proxy(fs, {
-          get(target, property, receiver) {
-            if (property !== 'rename') {
-              return Reflect.get(target, property, receiver);
-            }
-
-            return (oldPath: string, newPath: string) =>
-              newPath === failedTargetPath
-                ? Effect.fail(
-                    PlatformError.systemError({
-                      _tag: 'Busy',
-                      module: 'FileSystem',
-                      method: 'rename',
-                      pathOrDescriptor: newPath,
-                    })
-                  )
-                : target.rename(oldPath, newPath);
-          },
-        })
+    Effect.map(FileSystem.FileSystem, fs =>
+      FileSystem.FileSystem.of({
+        ...fs,
+        rename: (oldPath, newPath) =>
+          newPath === failedTargetPath
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: 'Busy',
+                  module: 'FileSystem',
+                  method: 'rename',
+                  pathOrDescriptor: newPath,
+                })
+              )
+            : fs.rename(oldPath, newPath),
+      })
     )
   ).pipe(Layer.provide(BunFileSystem.layer));
 
@@ -646,6 +641,7 @@ describe('UpgradeBinary', () => {
           arch: 'x64',
         })
       );
+
       yield* makeUpgradeEffect(
         [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
         { tag: '@composio/cli@0.3.0' },
@@ -658,10 +654,13 @@ describe('UpgradeBinary', () => {
 
       expect(yield* fs.readFileString(fakeExecPath)).toBe('new-binary');
       expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.3.0\n');
-      expect(yield* fs.readFileString(path.join(installDir, companions[0]!))).toBe('new-support');
+      expect(
+        yield* Effect.forEach(companions, name => fs.readFileString(path.join(installDir, name)))
+      ).toEqual(companions.map(() => 'new-support'));
       expect(yield* fs.readFileString(backupPath)).toBe('locked-previous-binary');
-      expect(setAside).toHaveLength(1);
-      expect(yield* fs.readFileString(path.join(installDir, setAside[0]!))).toBe('old-binary');
+      expect(
+        yield* Effect.forEach(setAside, name => fs.readFileString(path.join(installDir, name)))
+      ).toEqual(['old-binary']);
     }).pipe(Effect.provide(TestPlatform))
   );
 
@@ -711,7 +710,11 @@ describe('UpgradeBinary', () => {
       expect(yield* fs.readFileString(observedCompanionPath)).toBe('old-support-file');
       expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
       // Companions that did not exist before are removed again.
-      expect(yield* fs.exists(path.join(installDir, companionRelativePaths[1]!))).toBe(false);
+      expect(
+        yield* Effect.forEach(companionRelativePaths.slice(1), name =>
+          fs.exists(path.join(installDir, name))
+        )
+      ).not.toContain(true);
     }).pipe(Effect.provide(TestPlatform))
   );
 
@@ -1078,7 +1081,6 @@ describe('UpgradeBinary installed files', () => {
           { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
         ]);
         const before = yield* snapshot(install);
-
         const error = yield* runUpgrade(
           release.config,
           { tag: releaseTag },
@@ -1109,6 +1111,7 @@ describe('UpgradeBinary installed files', () => {
 
     const POLICIES = ['auto', 'pinned', 'off', undefined] as const;
     const SKIPS = [undefined, '0.6.5', '0.9.0'] as const;
+
     type Policy = (typeof POLICIES)[number];
     type Skip = string | undefined;
     const ACTIONS: ReadonlyArray<{
@@ -1192,6 +1195,7 @@ describe('UpgradeBinary installed files', () => {
               ])
             );
           });
+
           const read = (name: string) =>
             install.readInstalled(name).pipe(
               Effect.map(text => text.trim()),
@@ -1204,6 +1208,7 @@ describe('UpgradeBinary installed files', () => {
               `${policy}\n`
             );
           }
+
           if (skip !== undefined) {
             yield* fs.writeFileString(
               path.join(install.installDir, UPDATE_SKIP_FILENAME),
@@ -1365,28 +1370,23 @@ describe('UpgradeBinary installed files', () => {
           // The first file renamed into the install is a companion; the holder sleeps after it.
           const stealAfterFirstSwap = Layer.effect(
             FileSystem.FileSystem,
-            Effect.map(
-              FileSystem.FileSystem,
-              fs =>
-                new Proxy(fs, {
-                  get(target, property, receiver) {
-                    if (property !== 'rename') return Reflect.get(target, property, receiver);
-
-                    return (oldPath: string, newPath: string) =>
-                      target.rename(oldPath, newPath).pipe(
-                        Effect.tap(() =>
-                          newPath.startsWith(install.installDir) &&
-                          !newPath.includes(INSTALL_LOCK_NAME) &&
-                          swapped.length === 0
-                            ? Effect.andThen(
-                                Effect.sync(() => swapped.push(newPath)),
-                                takeLockOver(install.installDir)
-                              )
-                            : Effect.void
-                        )
-                      );
-                  },
-                })
+            Effect.map(FileSystem.FileSystem, fs =>
+              FileSystem.FileSystem.of({
+                ...fs,
+                rename: (oldPath, newPath) =>
+                  fs.rename(oldPath, newPath).pipe(
+                    Effect.tap(() =>
+                      newPath.startsWith(install.installDir) &&
+                      !newPath.includes(INSTALL_LOCK_NAME) &&
+                      swapped.length === 0
+                        ? Effect.andThen(
+                            Effect.sync(() => swapped.push(newPath)),
+                            takeLockOver(install.installDir)
+                          )
+                        : Effect.void
+                    )
+                  ),
+              })
             )
           ).pipe(Layer.provide(BunFileSystem.layer));
           const error = yield* runUpgrade(release.config, { tag: releaseTag }, stealAfterFirstSwap);
@@ -1412,22 +1412,21 @@ describe('UpgradeBinary installed files', () => {
           Effect.map(FileSystem.FileSystem, fs => {
             let first = true;
 
-            return new Proxy(fs, {
-              get(target, property, receiver) {
-                if (property !== 'rename') return Reflect.get(target, property, receiver);
+            return FileSystem.FileSystem.of({
+              ...fs,
+              rename: (oldPath, newPath) =>
+                fs.rename(oldPath, newPath).pipe(
+                  Effect.tap(() => {
+                    if (!first || !newPath.startsWith(installDir)) return Effect.void;
 
-                return (oldPath: string, newPath: string) =>
-                  target.rename(oldPath, newPath).pipe(
-                    Effect.tap(() => {
-                      if (!first || !newPath.startsWith(installDir)) return Effect.void;
-                      if (newPath.includes(INSTALL_LOCK_NAME)) return Effect.void;
-                      if (newPath.includes('.composio-upgrade-')) return Effect.void;
+                    if (newPath.includes(INSTALL_LOCK_NAME)) return Effect.void;
 
-                      first = false;
-                      return afterFirst(newPath);
-                    })
-                  );
-              },
+                    if (newPath.includes('.composio-upgrade-')) return Effect.void;
+
+                    first = false;
+                    return afterFirst(newPath);
+                  })
+                ),
             });
           })
         ).pipe(Layer.provide(BunFileSystem.layer));
@@ -1446,6 +1445,7 @@ describe('UpgradeBinary installed files', () => {
 
             yield* sweepInstall(lock, join(testHomedir, '.composio'));
           }).pipe(Effect.scoped, Effect.provide(TestPlatform), Effect.provide(NodeOsTest));
+
           const sleepThenSweep = (target: string) =>
             Effect.gen(function* () {
               const ago = new Date((yield* Clock.currentTimeMillis) - 3 * 60_000);
@@ -1507,27 +1507,22 @@ describe('UpgradeBinary installed files', () => {
           const holders = new Map<string, string>();
           const recordHolder = Layer.effect(
             FileSystem.FileSystem,
-            Effect.map(
-              FileSystem.FileSystem,
-              fs =>
-                new Proxy(fs, {
-                  get(target, property, receiver) {
-                    if (property !== 'rename') return Reflect.get(target, property, receiver);
+            Effect.map(FileSystem.FileSystem, fs =>
+              FileSystem.FileSystem.of({
+                ...fs,
+                rename: (oldPath, newPath) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      if (newPath !== policyPath && newPath !== execPath) return;
 
-                    return (oldPath: string, newPath: string) =>
-                      Effect.andThen(
-                        Effect.sync(() => {
-                          if (newPath !== policyPath && newPath !== execPath) return;
-
-                          holders.set(
-                            newPath,
-                            readFileSync(lockPaths(install.installDir).owner, 'utf8')
-                          );
-                        }),
-                        target.rename(oldPath, newPath)
+                      holders.set(
+                        newPath,
+                        readFileSync(lockPaths(install.installDir).owner, 'utf8')
                       );
-                  },
-                })
+                    }),
+                    fs.rename(oldPath, newPath)
+                  ),
+              })
             )
           ).pipe(Layer.provide(BunFileSystem.layer));
 

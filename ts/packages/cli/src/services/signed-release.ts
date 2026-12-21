@@ -423,6 +423,7 @@ export const fetchStableIndex = (
     if (index.sequence > indexSequence) {
       yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
     }
+
     return Option.some(index);
   });
 

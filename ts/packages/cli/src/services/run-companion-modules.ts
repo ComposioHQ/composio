@@ -4,8 +4,8 @@
 // outside the CLI runtime (companion runtimes, scripts) provide their own platform layers.
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import type { PlatformError } from 'effect';
-import { Data, Duration, Effect, Option, Schema, Stream } from 'effect';
+import type { PlatformError, Duration } from 'effect';
+import { Data, Effect, Option, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import semver from 'semver';

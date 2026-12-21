@@ -1,4 +1,16 @@
-import { Clock, Data, Duration, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect';
+import {
+  Clock,
+  Data,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Result,
+  Schedule,
+  Schema,
+} from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
 import { isAlreadyExists } from 'src/utils/atomic-write';
@@ -48,6 +60,8 @@ export class InstallLockHeld extends Data.TaggedError('services/InstallLockHeld'
     return true;
   }
 }
+
+const isLockHeld = Predicate.isTagged('services/InstallLockHeld');
 
 export class InstallLockError extends Data.TaggedError('services/InstallLockError')<{
   readonly message: string;
@@ -151,7 +165,7 @@ const breakStaleLock = (installDir: string, staleToken: string) =>
     const renamed = yield* fs.rename(paths.directory, aside).pipe(Effect.result);
 
     // Gone already: its holder released it, or another writer broke it first.
-    if (renamed._tag === 'Failure') return true;
+    if (Result.isFailure(renamed)) return true;
 
     const asideToken = tokenOf(yield* readOwner(fs, path.join(aside, INSTALL_LOCK_OWNER_FILE)));
 
@@ -190,7 +204,7 @@ const tryAcquire = (
     const paths = lockPaths(path, installDir);
     const created = yield* fs.makeDirectory(paths.directory).pipe(Effect.result);
 
-    if (created._tag === 'Success') {
+    if (Result.isSuccess(created)) {
       const token = crypto.randomUUID();
       const now = new Date(yield* Clock.currentTimeMillis);
 
@@ -253,7 +267,11 @@ const tryAcquire = (
       }
     }
 
-    const holder = Option.match(stale ? yield* readOwner(fs, paths.owner) : owner, {
+    let current = owner;
+
+    if (stale) current = yield* readOwner(fs, paths.owner);
+
+    const holder = Option.match(current, {
       onNone: () => 'a process that is starting',
       onSome: ({ description }) => description,
     });
@@ -346,9 +364,10 @@ export const restoreSwap = (installDir: string, folder: string) =>
       yield* fs.readFileString(path.join(folder, SWAP_JOURNAL_FILENAME))
     );
     const executable = insideOf(path, installDir, journal.executable);
-    const now = Option.isSome(executable)
-      ? yield* fileIdentity(fs, executable.value).pipe(Effect.option)
-      : Option.none();
+    const now = yield* Option.match(executable, {
+      onNone: () => Effect.succeedNone,
+      onSome: file => fileIdentity(fs, file).pipe(Effect.option),
+    });
     const before = journal.executableBefore;
     const finished =
       before !== null &&
@@ -359,6 +378,7 @@ export const restoreSwap = (installDir: string, folder: string) =>
           identity.mtimeMs !== before.mtimeMs ||
           identity.ino !== before.ino
       );
+
     let restored = true;
 
     if (!finished) {
@@ -463,13 +483,13 @@ export const acquireInstallLock = (installDir: string, options: AcquireOptions =
 
       return yield* attempt.pipe(
         Effect.tapError(error => {
-          if (error._tag !== 'services/InstallLockHeld' || notified) return Effect.void;
+          if (!isLockHeld(error) || notified) return Effect.void;
 
           notified = true;
           return wait.onWait(error.holder);
         }),
         Effect.retry({
-          while: error => error._tag === 'services/InstallLockHeld',
+          while: isLockHeld,
           schedule: Schedule.spaced(RETRY_EVERY).pipe(Schedule.upTo({ duration: LOCK_WAIT })),
         })
       );

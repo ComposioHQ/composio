@@ -115,6 +115,7 @@ const selfUpdateCheck = (options: { readonly to: string }) =>
 
     const liveCompanionRelativePaths =
       yield* collectExpectedRunCompanionAssetRelativePaths(buildDir);
+
     const tree = (nestedDir: string, releaseTag: string, from: string) =>
       writeArchiveTree({
         nestedDir,
