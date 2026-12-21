@@ -35,10 +35,12 @@ if (argv.length === 3 && argv[2] === SKILL_REFRESH_WORKER_FLAG) {
   void Promise.all([
     import('./services/auto-update-worker'),
     import('./services/upgrade-binary'),
+    import('./services/release-signature'),
     import('@effect/platform-bun/BunServices'),
-  ]).then(([{ runAutoUpdate }, { UpgradeBinary }, BunServices]) =>
+  ]).then(([{ runAutoUpdate }, { UpgradeBinary }, { ReleaseKeys }, BunServices]) =>
     runAutoUpdate().pipe(
       Effect.provide(UpgradeBinary.Default),
+      Effect.provide(ReleaseKeys.Default),
       Effect.provide(Layer.merge(workerLayers, BunServices.layer)),
       effect =>
         BunRuntime.runMain(effect, {

@@ -18,7 +18,7 @@ import {
 import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
 import { queueAutoUpdate } from './auto-update';
-import { commandPathOf } from 'src/invocation/command-identity';
+import { type CommandIdentity, commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
 import { resolveBinaryAssetName, resolveRunningCliVersion } from './run-companion-modules';
@@ -499,6 +499,41 @@ const updateFromReleaseCache = Effect.gen(function* () {
 
 export type BackgroundUpdateCheckShape = InvocationHookShape;
 
+/** The steps `backgroundUpdateWork` combines. Tests replace them. */
+export interface BackgroundUpdateSteps {
+  readonly refreshReleaseCache: Effect.Effect<void>;
+  readonly updateFromReleaseCache: Effect.Effect<void>;
+  readonly refreshSkills: Effect.Effect<void>;
+}
+
+const BACKGROUND_UPDATE_STEPS: BackgroundUpdateSteps = {
+  refreshReleaseCache,
+  updateFromReleaseCache,
+  refreshSkills: queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers)),
+};
+
+/**
+ * What `BackgroundUpdateCheck` starts for a command: the release-cache refresh, then the automatic
+ * update, and the skill refresh for the commands that use skills.
+ */
+export const backgroundUpdateWork = (
+  identity: CommandIdentity,
+  steps: BackgroundUpdateSteps = BACKGROUND_UPDATE_STEPS
+) =>
+  Effect.all(
+    [
+      // A script keeps the version it started with: `composio run` itself and the commands its
+      // script calls skip the update.
+      steps.refreshReleaseCache.pipe(
+        Effect.andThen(
+          commandPathOf(identity) === 'run' ? Effect.void : steps.updateFromReleaseCache
+        )
+      ),
+      isSkillRefreshInvocation(identity.path) ? steps.refreshSkills : Effect.void,
+    ],
+    { concurrency: 'unbounded', discard: true }
+  );
+
 /**
  * Starts refreshing the release cache in the background (at most once per check interval), then
  * the automatic update (`./auto-update.ts`) if this install is behind, and returns at once.
@@ -511,23 +546,7 @@ export class BackgroundUpdateCheck extends Context.Service<
   static readonly Default: Layer.Layer<BackgroundUpdateCheck> = Layer.succeed(
     BackgroundUpdateCheck,
     BackgroundUpdateCheck.of({
-      run: ({ identity }) =>
-        Effect.forkDetach(
-          Effect.all(
-            [
-              // A script keeps the version it started with: its commands skip the update too.
-              refreshReleaseCache.pipe(
-                Effect.andThen(
-                  commandPathOf(identity) === 'run' ? Effect.void : updateFromReleaseCache
-                )
-              ),
-              isSkillRefreshInvocation(identity.path)
-                ? queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers))
-                : Effect.void,
-            ],
-            { concurrency: 'unbounded', discard: true }
-          )
-        ).pipe(Effect.asVoid),
+      run: ({ identity }) => Effect.forkDetach(backgroundUpdateWork(identity)).pipe(Effect.asVoid),
     })
   );
 }

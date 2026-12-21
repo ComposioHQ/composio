@@ -1,7 +1,6 @@
 import { Effect, FileSystem, Path, Schema } from 'effect';
-import { APP_CONFIG, DEBUG_CONFIG, GITHUB_CONFIG } from 'src/config';
+import { APP_CONFIG, GITHUB_CONFIG } from 'src/config';
 import { IS_RELEASE_BUILD } from 'src/constants';
-import { isOfficialReleaseSource } from 'src/effects/resolve-cli-release';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from './detached-process';
 import { launchOncePerInterval } from './interval-claim';
 import { NodeOs } from './node-os';
@@ -25,9 +24,11 @@ const PROJECT_ENV_FILES = ['', '.development', '.production', '.test'].flatMap(m
 /** Everything the decision to replace an install depends on. */
 export const AutoUpdateFacts = Schema.Struct({
   releaseBuild: Schema.Boolean,
-  disabled: Schema.Boolean,
+  /** `COMPOSIO_NO_AUTO_UPDATE`: unset, or set to turn updates off (`true`) or on (`false`). */
+  noAutoUpdate: Schema.UndefinedOr(Schema.Boolean),
+  ci: Schema.Boolean,
+  container: Schema.Boolean,
   insideRunScript: Schema.Boolean,
-  officialSource: Schema.Boolean,
   projectEnvFile: Schema.Boolean,
   releaseRequestedByEnv: Schema.Boolean,
   policy: Schema.Literals(['auto', 'pinned', 'absent']),
@@ -40,14 +41,18 @@ export type AutoUpdateFacts = typeof AutoUpdateFacts.Type;
 export const decideAutoUpdate = (facts: AutoUpdateFacts) => {
   if (!facts.releaseBuild) return 'source-build';
 
-  if (facts.disabled) return 'disabled';
+  if (facts.noAutoUpdate === true) return 'disabled';
+
+  // A CI job or a container image is a build: it keeps the version it was built with, and a
+  // short-lived container would download every update again on each start.
+  if (facts.noAutoUpdate === undefined && facts.ci) return 'ci';
+
+  if (facts.noAutoUpdate === undefined && facts.container) return 'container';
 
   // A `composio run` script expects the commands it calls to keep one version throughout.
   if (facts.insideRunScript) return 'inside-run-script';
 
   // Nobody reviews an unattended download, so a project's settings must not affect it.
-  if (!facts.officialSource) return 'custom-release-source';
-
   if (facts.projectEnvFile) return 'project-env-file';
 
   if (facts.releaseRequestedByEnv || facts.policy === 'pinned') return 'pinned';
@@ -63,12 +68,18 @@ export interface CliInstallation {
   readonly execPath: string;
   readonly workingDirectory: string;
   readonly releaseBuild: boolean;
+  /** Files whose presence means the CLI runs in a container. */
+  readonly containerMarkers: ReadonlyArray<string>;
 }
+
+/** Docker creates the first, Podman the second. containerd creates neither. */
+const CONTAINER_MARKERS = ['/.dockerenv', '/run/.containerenv'];
 
 export const runningInstallation = (): CliInstallation => ({
   execPath: process.execPath,
   workingDirectory: '.',
   releaseBuild: IS_RELEASE_BUILD,
+  containerMarkers: CONTAINER_MARKERS,
 });
 
 const policyPath = (installDir: string) =>
@@ -98,24 +109,31 @@ export const recordUpdatePolicy = (installDir: string, policy: 'auto' | 'pinned'
     yield* fs.writeFileString(yield* policyPath(installDir), `${policy}\n`);
   });
 
-const readFacts = ({ execPath, workingDirectory, releaseBuild }: CliInstallation) =>
+const readFacts = ({
+  execPath,
+  workingDirectory,
+  releaseBuild,
+  containerMarkers,
+}: CliInstallation) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const { homedir } = yield* NodeOs;
     const source = yield* GITHUB_CONFIG;
-    const localTarget = yield* DEBUG_CONFIG.UPGRADE_TARGET;
+    const env = yield* APP_CONFIG.AUTO_UPDATE_ENV;
     const envFiles = yield* Effect.filter(PROJECT_ENV_FILES, name =>
       fs.exists(path.join(workingDirectory, name))
     );
+    const markers = yield* Effect.filter(containerMarkers, marker => fs.exists(marker));
     const installDir = yield* fs.realPath(path.dirname(execPath));
     const defaultDir = fs.realPath(path.join(homedir, '.composio'));
 
     return {
       releaseBuild,
-      disabled: yield* APP_CONFIG.AUTO_UPDATE_DISABLED,
+      noAutoUpdate: env.noAutoUpdate,
+      ci: env.ci,
+      container: env.kubernetes || env.containerVariable || markers.length > 0,
       insideRunScript: (yield* APP_CONFIG.CLI_INVOCATION_ORIGIN) === 'run',
-      officialSource: isOfficialReleaseSource(source) && localTarget === undefined,
       projectEnvFile: envFiles.length > 0,
       releaseRequestedByEnv: source.tag !== undefined,
       policy: yield* readPolicy(installDir),

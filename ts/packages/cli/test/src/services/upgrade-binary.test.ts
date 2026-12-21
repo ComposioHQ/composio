@@ -939,6 +939,27 @@ describe('UpgradeBinary installed files', () => {
       }).pipe(Effect.provide(TestPlatform))
     );
 
+    it.effect('keeps the previous update policy when the swap fails', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const release = yield* serveRelease([
+          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+        ]);
+
+        yield* fs.writeFileString(path.join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
+        yield* runUpgrade(
+          release.config,
+          { tag: releaseTag },
+          failRenameTo(path.join(install.installDir, 'composio'))
+        );
+
+        expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
+        expect(yield* install.readInstalled('composio')).toBe('old-binary');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
     it.effect('installs a ZIP with a GitHub asset digest and no checksums.txt', () =>
       Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
