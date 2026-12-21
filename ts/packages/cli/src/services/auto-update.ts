@@ -1,11 +1,11 @@
-import { Data, Effect, FileSystem, Option, Path, Schema } from 'effect';
+import { Data, Effect, FileSystem, Option, Path, Predicate, Schema } from 'effect';
 import semver from 'semver';
 import { APP_CONFIG, GITHUB_CONFIG } from 'src/config';
 import { IS_RELEASE_BUILD } from 'src/constants';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from './detached-process';
-import { acquireInstallLock } from './install-lock';
+import { withInstallLock } from './install-lock';
 import { launchOncePerInterval } from './interval-claim';
 import { NodeOs } from './node-os';
 
@@ -37,7 +37,6 @@ const PROJECT_ENV_FILES = ['', '.development', '.production', '.test'].flatMap(m
 /** Everything the decision to replace an install depends on. */
 export const AutoUpdateFacts = Schema.Struct({
   releaseBuild: Schema.Boolean,
-  /** `COMPOSIO_NO_AUTO_UPDATE`: unset, or set to turn updates off (`true`) or on (`false`). */
   noAutoUpdate: Schema.UndefinedOr(Schema.Boolean),
   ci: Schema.Boolean,
   container: Schema.Boolean,
@@ -78,12 +77,12 @@ export const decideAutoUpdate = (facts: AutoUpdateFacts) => {
   return facts.writable ? 'update' : 'read-only';
 };
 
-/** The executable the updater would replace, and where it was started. */
+export type AutoUpdateDecision = ReturnType<typeof decideAutoUpdate> | 'unknown';
+
 export interface CliInstallation {
   readonly execPath: string;
   readonly workingDirectory: string;
   readonly releaseBuild: boolean;
-  /** Files whose presence means the CLI runs in a container. */
   readonly containerMarkers: ReadonlyArray<string>;
 }
 
@@ -97,33 +96,35 @@ export const runningInstallation = (): CliInstallation => ({
   containerMarkers: CONTAINER_MARKERS,
 });
 
-const policyPath = (installDir: string) =>
-  Effect.map(Path.Path, path => path.join(installDir, UPDATE_POLICY_FILENAME));
+const installFile = (installDir: string, name: string) =>
+  Effect.map(Path.Path, path => path.join(installDir, name));
 
-const skipPath = (installDir: string) =>
-  Effect.map(Path.Path, path => path.join(installDir, UPDATE_SKIP_FILENAME));
-
-/** A file that cannot be read or understood counts as a pin. */
 export const readPolicy = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const file = yield* policyPath(installDir);
-
-    if (!(yield* fs.exists(file))) return 'absent' as const;
-
-    const text = (yield* fs.readFileString(file)).trim();
+    const text = (yield* fs.readFileString(
+      yield* installFile(installDir, UPDATE_POLICY_FILENAME)
+    )).trim();
 
     return text === 'auto' || text === 'off' ? text : 'pinned';
-  }).pipe(Effect.orElseSucceed(() => 'pinned' as const));
+  }).pipe(
+    Effect.catch(error =>
+      Effect.succeed(
+        Predicate.isTagged(error.reason, 'NotFound') ? ('absent' as const) : ('pinned' as const)
+      )
+    )
+  );
 
 const writeLine = (target: string, line: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs =>
     atomicWriteFileString({ fs, target, contents: `${line}\n` })
   );
 
-/** Writes the policy as given. Callers hold the install lock. */
+/** Callers hold the install lock. */
 export const writeUpdatePolicy = (installDir: string, policy: UpdatePolicy) =>
-  Effect.flatMap(policyPath(installDir), target => writeLine(target, policy));
+  Effect.flatMap(installFile(installDir, UPDATE_POLICY_FILENAME), target =>
+    writeLine(target, policy)
+  );
 
 /**
  * Records a plain `composio upgrade`: it lifts a pin and leaves `off` and `auto` alone, so it
@@ -136,11 +137,12 @@ export const resumeUpdatePolicy = (installDir: string) =>
     yield* writeUpdatePolicy(installDir, 'auto');
   });
 
-/** The skip threshold; a missing or unreadable file skips nothing. */
 export const readSkipThrough = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const text = (yield* fs.readFileString(yield* skipPath(installDir))).trim();
+    const text = (yield* fs.readFileString(
+      yield* installFile(installDir, UPDATE_SKIP_FILENAME)
+    )).trim();
 
     return Option.fromNullishOr(semver.valid(text));
   }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
@@ -155,15 +157,15 @@ export const raiseSkipThrough = (installDir: string, version: string) =>
 
     if (Option.exists(current, skip => semver.gte(skip, version))) return;
 
-    yield* writeLine(yield* skipPath(installDir), version);
+    yield* writeLine(yield* installFile(installDir, UPDATE_SKIP_FILENAME), version);
   });
 
-/** Forgets the skip threshold. Callers hold the install lock. */
+/** Callers hold the install lock. */
 export const clearSkipThrough = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    yield* fs.remove(yield* skipPath(installDir), { force: true });
+    yield* fs.remove(yield* installFile(installDir, UPDATE_SKIP_FILENAME), { force: true });
   });
 
 const readFacts = ({
@@ -178,34 +180,48 @@ const readFacts = ({
     const { homedir } = yield* NodeOs;
     const source = yield* GITHUB_CONFIG;
     const env = yield* APP_CONFIG.AUTO_UPDATE_ENV;
-    const envFiles = yield* Effect.filter(PROJECT_ENV_FILES, name =>
-      fs.exists(path.join(workingDirectory, name))
-    );
-    const markers = yield* Effect.filter(containerMarkers, marker => fs.exists(marker));
+    const insideRunScript = (yield* APP_CONFIG.CLI_INVOCATION_ORIGIN) === 'run';
     const installDir = yield* fs.realPath(path.dirname(execPath));
-    const defaultDir = fs.realPath(path.join(homedir, '.composio'));
+    const { envFiles, markers, policy, writable } = yield* Effect.all(
+      {
+        envFiles: Effect.filter(
+          PROJECT_ENV_FILES,
+          name => fs.exists(path.join(workingDirectory, name)),
+          { concurrency: 'unbounded' }
+        ),
+        markers: Effect.filter(containerMarkers, marker => fs.exists(marker), {
+          concurrency: 'unbounded',
+        }),
+        policy: readPolicy(installDir),
+        writable: fs.access(installDir, { writable: true }).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false)
+        ),
+      },
+      { concurrency: 'unbounded' }
+    );
+    // Only an install without a policy file is judged by its directory.
+    const defaultDirectory =
+      policy === 'absent' &&
+      (yield* fs.realPath(path.join(homedir, '.composio')).pipe(
+        Effect.map(directory => directory === installDir),
+        Effect.orElseSucceed(() => false)
+      ));
 
     return {
       releaseBuild,
       noAutoUpdate: env.noAutoUpdate,
       ci: env.ci,
       container: env.kubernetes || env.containerVariable || markers.length > 0,
-      insideRunScript: (yield* APP_CONFIG.CLI_INVOCATION_ORIGIN) === 'run',
+      insideRunScript,
       projectEnvFile: envFiles.length > 0,
       releaseRequestedByEnv: source.tag !== undefined,
-      policy: yield* readPolicy(installDir),
-      defaultDirectory: yield* defaultDir.pipe(
-        Effect.map(directory => directory === installDir),
-        Effect.orElseSucceed(() => false)
-      ),
-      writable: yield* fs.access(installDir, { writable: true }).pipe(
-        Effect.as(true),
-        Effect.orElseSucceed(() => false)
-      ),
+      policy,
+      defaultDirectory,
+      writable,
     } satisfies AutoUpdateFacts;
   });
 
-/** Facts that cannot be read, such as an invalid environment variable, also block the update. */
 export const autoUpdateDecision = (installation: CliInstallation) =>
   readFacts(installation).pipe(
     Effect.map(decideAutoUpdate),
@@ -233,7 +249,6 @@ export const queueAutoUpdate = (
     yield* launchOncePerInterval({ name: 'auto-update', intervalMs: ATTEMPT_INTERVAL_MS, launch });
   });
 
-/** `composio upgrade --auto on` cannot enroll this install. */
 export class AutoUpdateSwitchError extends Data.TaggedError('services/AutoUpdateSwitchError')<{
   readonly message: string;
   readonly cause?: unknown;
@@ -274,12 +289,9 @@ export const switchAutoUpdate = (
       }
     }
 
-    yield* Effect.scoped(
-      Effect.andThen(
-        acquireInstallLock(installDir, { wait: { onWait } }),
-        writeUpdatePolicy(installDir, on ? 'auto' : 'off')
-      )
-    );
+    yield* withInstallLock(installDir, writeUpdatePolicy(installDir, on ? 'auto' : 'off'), {
+      wait: { onWait },
+    });
 
     return yield* autoUpdateDecision(installation);
   }).pipe(

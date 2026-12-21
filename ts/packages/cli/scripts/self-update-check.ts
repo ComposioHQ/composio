@@ -43,13 +43,10 @@ import { writeArchiveTree } from './package-binaries';
 import { renderManifest } from './release-manifest';
 import { exec, fail, serveCandidate } from './upgrade-from-release';
 
-/** How long the background updater may take to install the release. */
 const UPDATE_WAIT_SECONDS = 180;
 
-/** RFC 3339 to the second, as the release scripts write it. */
 const rfc3339 = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/u, 'Z');
 
-/** A throwaway stable key: its private half signs, its public half goes into the build. */
 const createStableKey = (directory: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -128,11 +125,9 @@ const selfUpdateCheck = (options: { readonly to: string }) =>
         releaseTag,
       });
 
-    // The candidate, installed as the installer leaves it with background updates on.
     yield* tree(installDir, options.to, buildDir);
     yield* fs.writeFileString(path.join(installDir, UPDATE_POLICY_FILENAME), 'auto\n');
 
-    // The release one patch later, signed like a stable.
     yield* tree(path.join(releaseDir, artifact), nextTag, nextBuildDir);
     yield* run('zip', ['-qr', zipName, artifact], { cwd: releaseDir });
     const zip = yield* fs.readFile(path.join(releaseDir, zipName));
@@ -159,25 +154,24 @@ const selfUpdateCheck = (options: { readonly to: string }) =>
     yield* key.sign(manifestPath);
     yield* key.sign(indexPath);
 
-    const readBytes = (file: string) => fs.readFile(file);
     const indexPathname = new URL(STABLE_INDEX_URL).pathname;
     const github = yield* serveCandidate(
       nextTag,
       new Map([
         [zipName, zip],
-        [MANIFEST_ASSET, yield* readBytes(manifestPath)],
+        [MANIFEST_ASSET, yield* fs.readFile(manifestPath)],
         [
           `${MANIFEST_ASSET}${SIGNATURE_SUFFIX}`,
-          yield* readBytes(`${manifestPath}${SIGNATURE_SUFFIX}`),
+          yield* fs.readFile(`${manifestPath}${SIGNATURE_SUFFIX}`),
         ],
       ]),
       workDir,
       new Map([
         [new URL(CLI_RELEASE_METADATA_URL).pathname, new TextEncoder().encode(`${nextTag}\n`)],
-        [indexPathname, yield* readBytes(indexPath)],
+        [indexPathname, yield* fs.readFile(indexPath)],
         [
           `${indexPathname}${SIGNATURE_SUFFIX}`,
-          yield* readBytes(`${indexPath}${SIGNATURE_SUFFIX}`),
+          yield* fs.readFile(`${indexPath}${SIGNATURE_SUFFIX}`),
         ],
       ])
     );

@@ -94,9 +94,12 @@ describe('CLI: composio upgrade', () => {
       })
     );
 
-    it.effect.each(['on', 'off'] as const)(
-      '[Given] --auto %s [Then] records it next to the executable and upgrades nothing',
-      setting =>
+    it.effect.each([
+      { setting: 'on', written: 'auto\n', warnsSourceBuild: true },
+      { setting: 'off', written: 'off\n', warnsSourceBuild: false },
+    ] as const)(
+      '[Given] --auto $setting [Then] records it next to the executable and upgrades nothing',
+      ({ setting, written, warnsSourceBuild }) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
@@ -104,7 +107,6 @@ describe('CLI: composio upgrade', () => {
           const upgrader = recordingUpgrader(Effect.succeed(undefined));
 
           yield* fs.writeFileString(path.join(installDir, UPDATE_POLICY_FILENAME), 'pinned\n');
-          // The layer is shared, so only this test's lines count.
           const linesBefore = (yield* MockConsole.getLines()).length;
 
           stubValue(process, 'execPath', path.join(installDir, 'composio'));
@@ -113,18 +115,17 @@ describe('CLI: composio upgrade', () => {
           );
 
           expect(yield* fs.readFileString(path.join(installDir, UPDATE_POLICY_FILENAME))).toBe(
-            `${setting === 'on' ? 'auto' : 'off'}\n`
+            written
           );
           expect(upgrader.calls).toEqual([]);
           expect(installSkillSafe).not.toHaveBeenCalled();
-          // Tests run a source build, which never updates itself.
           const lines = (yield* MockConsole.getLines({ stripAnsi: true })).slice(linesBefore);
 
           expect(
             lines.some(line =>
               line.includes("They won't run here while this build of the CLI never updates itself.")
             )
-          ).toBe(setting === 'on');
+          ).toBe(warnsSourceBuild);
         }).pipe(Effect.scoped)
     );
 

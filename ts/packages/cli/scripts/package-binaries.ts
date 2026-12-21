@@ -36,11 +36,6 @@ import {
 
 const BINARIES_DIR = './dist/binaries';
 
-/**
- * Writes what an archive holds into `nestedDir`: the executable as `executableName`, the
- * companions from `companionsDir` with the legacy placeholders, the release manifest, and
- * `release-tag.txt` when there is a tag.
- */
 export const writeArchiveTree = (options: {
   readonly nestedDir: string;
   readonly binaryPath: string;

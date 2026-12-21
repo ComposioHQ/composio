@@ -42,7 +42,7 @@ export const SWEEP_RULES: ReadonlyArray<SweepRule> = [
 const removeQuietly = (target: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs =>
     fs
-      .remove(target, { recursive: true })
+      .remove(target, { recursive: true, force: true })
       .pipe(Effect.catch(cause => Effect.logDebug(`Left ${target} in place: ${String(cause)}`)))
   );
 
@@ -62,6 +62,9 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
           if (rule === undefined) return;
 
           const target = path.join(directory, name);
+
+          if (Duration.isZero(rule.olderThan)) return yield* removeQuietly(target);
+
           const modified = yield* fs.stat(target).pipe(
             Effect.map(info =>
               Option.getOrElse(
@@ -80,7 +83,6 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
     );
   });
 
-/** Removes a directory only when nothing is left in it. */
 const removeIfEmpty = (directory: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -95,7 +97,6 @@ const removeIfEmpty = (directory: string) =>
  */
 const sweepLegacyCompanions = (installDir: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const installed = yield* resolveArchiveCompanions(installDir).pipe(Effect.option);
 
@@ -108,18 +109,10 @@ const sweepLegacyCompanions = (installDir: string) =>
 
     yield* Effect.forEach(
       dropped,
-      relativePath =>
-        Effect.gen(function* () {
-          const target = path.join(installDir, relativePath);
-
-          if (!(yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false)))) return;
-
-          yield* removeQuietly(target);
-        }),
+      relativePath => removeQuietly(path.join(installDir, relativePath)),
       { discard: true }
     );
 
-    // Their directories, deepest first, once emptied.
     const directories = [
       ...new Set(
         dropped.flatMap(relativePath => {

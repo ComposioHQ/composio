@@ -8,16 +8,11 @@ import type { ReleaseManifestV1 } from './release-signature';
  * for this platform, and soaked.
  */
 
-/** A version that failed to install automatically is not tried again for this long. */
 export const RETRY_FAILED_AFTER = Duration.hours(24);
 
-/** What checking one release's signed manifest found. */
 export type ManifestCheck = Data.TaggedEnum<{
-  /** Verified with a stable-role key, and bound to this product, version and channel. */
   Verified: { readonly manifest: ReleaseManifestV1 };
-  /** Published without a manifest: an unattended update never installs one. */
   Unsigned: Record<never, never>;
-  /** The manifest could not be fetched or did not verify. */
   Refused: { readonly reason: string };
 }>;
 export const ManifestCheck = Data.taggedEnum<ManifestCheck>();
@@ -28,15 +23,11 @@ export interface FailedAttempt {
 }
 
 export interface CandidateFacts {
-  /** The verified stable index's versions, newest first. */
   readonly releases: ReadonlyArray<string>;
   readonly installed: string;
-  /** `update-skip.txt`: no version at or below it is taken. */
   readonly skipThrough: Option.Option<string>;
-  /** The last automatic attempt that failed, if any. */
   readonly failed: Option.Option<FailedAttempt>;
   readonly now: Date;
-  /** The archive names this platform can install; the manifest must list one. */
   readonly assetNames: ReadonlyArray<string>;
 }
 
@@ -51,7 +42,6 @@ export type CandidateChoice = Data.TaggedEnum<{
 }>;
 export const CandidateChoice = Data.taggedEnum<CandidateChoice>();
 
-/** Whether an index entry is worth fetching a manifest for. */
 const entryVerdict = (version: string, facts: CandidateFacts) => {
   if (semver.valid(version) === null || !semver.gt(version, facts.installed)) return 'up-to-date';
 
@@ -74,7 +64,6 @@ const entryVerdict = (version: string, facts: CandidateFacts) => {
   return backedOff ? 'backed-off' : 'eligible';
 };
 
-/** Whether a release's checked manifest lets the updater take it now. */
 const manifestVerdict = (check: ManifestCheck, facts: CandidateFacts) =>
   ManifestCheck.$match(check, {
     Unsigned: () => 'unverified' as const,

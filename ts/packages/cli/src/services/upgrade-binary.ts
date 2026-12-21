@@ -48,9 +48,12 @@ import {
 } from './auto-update-candidate';
 import {
   acquireInstallLock,
+  type AcquireOptions,
   InstallLockError,
   type InstallLock,
   InstallLockLost,
+  waitingForWriterMessage,
+  withInstallLock,
 } from './install-lock';
 import { sweepInstall } from './install-sweep';
 import { TerminalUI } from './terminal-ui';
@@ -847,7 +850,7 @@ const makeSwapJournal = (ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>, directo
         )
       );
 
-    /** Newest first; a file that did not exist before is removed. Best effort. */
+    /** Newest first; a file that did not exist before is removed. */
     const restore = Effect.suspend(() =>
       Effect.forEach(
         [...saved].reverse(),
@@ -1045,22 +1048,17 @@ const replaceBinary = (
       );
   });
 
+const provideLockServices = <A, E, R>(
+  ctx: UpgradeBinaryContext,
+  effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | NodeOs | R>
+) => provideFsAndPath(ctx, effect).pipe(Effect.provideService(NodeOs, ctx.nodeOs));
+
 /**
  * Takes the install lock for the rest of the scope. `composio upgrade` waits for another writer
- * with a message; the background updater (`onWait` absent) gives up at once.
+ * with a message; the background updater (no `wait`) gives up at once.
  */
-const lockInstall = (
-  ctx: UpgradeBinaryContext,
-  installDir: string,
-  onWait: Option.Option<(holder: string) => Effect.Effect<void>>
-) =>
-  acquireInstallLock(
-    installDir,
-    Option.match(onWait, { onNone: () => ({}), onSome: wait => ({ wait: { onWait: wait } }) })
-  ).pipe(
-    Effect.provideService(FileSystem.FileSystem, ctx.fs),
-    Effect.provideService(Path.Path, ctx.path),
-    Effect.provideService(NodeOs, ctx.nodeOs),
+const lockInstall = (ctx: UpgradeBinaryContext, installDir: string, options: AcquireOptions) =>
+  provideLockServices(ctx, acquireInstallLock(installDir, options)).pipe(
     Effect.mapError(error =>
       error instanceof InstallLockError
         ? new UpgradeBinaryError({ cause: error.cause, message: error.message })
@@ -1068,27 +1066,23 @@ const lockInstall = (
     )
   );
 
-const waitingMessage = (holder: string) =>
-  `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish...`;
-
-/** The version the installed executable reports: the truth when a swap stopped halfway. */
 const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string) =>
   readExecutableVersion(execPath).pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner)
   );
 
-/** Tells the user whether the background updater will leave the release they named in place. */
-const reportPinned = <E, R>(
+const reportPinned = (
   ctx: UpgradeBinaryContext,
   installDir: string,
   tag: string,
-  lock: Effect.Effect<unknown, E, R>
+  lockOptions: AcquireOptions
 ) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
 
-    yield* Effect.scoped(
-      Effect.andThen(lock, provideFsAndPath(ctx, writeUpdatePolicy(installDir, 'pinned')))
+    yield* provideLockServices(
+      ctx,
+      withInstallLock(installDir, writeUpdatePolicy(installDir, 'pinned'), lockOptions)
     ).pipe(
       Effect.matchEffect({
         onSuccess: () =>
@@ -1102,9 +1096,7 @@ const reportPinned = <E, R>(
   });
 
 interface CandidateInput {
-  /** No version at or below this one is taken. */
   readonly skipThrough: Option.Option<string>;
-  /** The last automatic update that failed. */
   readonly failed: Option.Option<FailedAttempt>;
 }
 
@@ -1173,16 +1165,11 @@ const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =
     );
   });
 
-/**
- * Releases before this one never update themselves. Unset until the first release that does is
- * published.
- */
 export const FirstAutoUpdateRelease = Context.Reference<string | undefined>(
   'services/FirstAutoUpdateRelease',
   { defaultValue: () => CLI_FIRST_AUTO_UPDATE_RELEASE }
 );
 
-/** Going back to a release from before automatic updates leaves the user on it for good. */
 const warnIfBeforeAutoUpdates = (tag: string) =>
   Effect.gen(function* () {
     const first = yield* FirstAutoUpdateRelease;
@@ -1195,16 +1182,19 @@ const warnIfBeforeAutoUpdates = (tag: string) =>
     );
   });
 
-/**
- * Main upgrade function
- */
 const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+    const { unattended } = options;
+    const attended = unattended === undefined;
+    const waitWithMessage: AcquireOptions = {
+      wait: { onWait: holder => ui.log.info(waitingForWriterMessage(holder)) },
+    };
     const upgradeTarget = yield* DEBUG_CONFIG.UPGRADE_TARGET;
     const currentPath = yield* getCurrentExecutablePath();
     const prerelease = options.prerelease ?? false;
     const explicitTag = options.tag;
+    const installDir = ctx.path.dirname(currentPath);
     const currentReleaseIdentifier = yield* resolveCurrentReleaseIdentifier(ctx, currentPath);
     const currentVersion = yield* provideFsAndPath(
       ctx,
@@ -1221,11 +1211,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       yield* ui.log.info(`New local version available (current: ${currentReleaseIdentifier})`);
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const lock = yield* lockInstall(
-            ctx,
-            ctx.path.dirname(currentPath),
-            Option.some(holder => ui.log.info(waitingMessage(holder)))
-          );
+          const lock = yield* lockInstall(ctx, installDir, waitWithMessage);
 
           yield* replaceBinary(ctx, upgradeTarget, currentPath, {
             releaseTag: explicitTag,
@@ -1240,7 +1226,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
     const verifier = yield* ctx.verifiers.forInstall({
       fetch: fetchSignedFileWith(ctx.httpClient),
-      installDir: ctx.path.dirname(currentPath),
+      installDir,
     });
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
       Effect.gen(function* () {
@@ -1284,7 +1270,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         const selected = yield* Option.match(signedManifest, {
           onSome: manifest => selectSignedArchive(ctx, release, manifest, platformArch),
           onNone: () =>
-            options.unattended === undefined
+            attended
               ? Effect.andThen(
                   ensureUnsignedAllowed(version),
                   selectChecksummedArchive(ctx, release, platformArch)
@@ -1315,7 +1301,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         // and the swap is a rename on one volume. A staging folder left by a crash is swept.
         const tmpDir = yield* ctx.fs
           .makeTempDirectoryScoped({
-            directory: ctx.path.dirname(currentPath),
+            directory: installDir,
             prefix: '.composio-upgrade-',
           })
           .pipe(
@@ -1328,7 +1314,6 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
             )
           );
         const extractedBinary = yield* extractBinary(ctx, { name: asset.name, data }, tmpDir);
-        const { unattended } = options;
 
         if (unattended !== undefined) {
           yield* unattended.probe({
@@ -1341,10 +1326,10 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
           Effect.gen(function* () {
             const lock = yield* lockInstall(
               ctx,
-              ctx.path.dirname(currentPath),
-              unattended === undefined
-                ? Option.some(holder => spinner.message(waitingMessage(holder)))
-                : Option.none()
+              installDir,
+              attended
+                ? { wait: { onWait: holder => spinner.message(waitingForWriterMessage(holder)) } }
+                : {}
             );
             // The executable is the truth: a swap that stopped halfway left a tag that differs
             // from it, and this swap redoes it.
@@ -1357,35 +1342,31 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
             // Another writer installed this release, or a newer one, while this one downloaded.
             // A requested version is installed again as asked.
-            if (alreadyInstalled && (explicitTag === undefined || unattended !== undefined)) {
+            if (alreadyInstalled && (explicitTag === undefined || !attended)) {
               return false;
             }
 
             if (unattended !== undefined && !(yield* unattended.stillWanted)) return false;
 
             const left = Option.orElse(onDisk, () => currentVersion);
+            const leaving = Option.filter(
+              left,
+              version =>
+                semver.valid(target) !== null &&
+                semver.valid(version) !== null &&
+                semver.lt(target, version)
+            );
 
             // Going back: the updater must not bring back the version left, so the skip is
             // written before the swap, and a swap that fails leaves it in place.
-            if (
-              unattended === undefined &&
-              options.pin !== true &&
-              semver.valid(target) !== null &&
-              Option.exists(
-                left,
-                version => semver.valid(version) !== null && semver.lt(target, version)
-              )
-            ) {
+            if (attended && options.pin !== true && Option.isSome(leaving)) {
               yield* lock.fence;
-              yield* provideFsAndPath(
-                ctx,
-                raiseSkipThrough(ctx.path.dirname(currentPath), Option.getOrThrow(left))
-              ).pipe(
+              yield* provideFsAndPath(ctx, raiseSkipThrough(installDir, leaving.value)).pipe(
                 Effect.mapError(
                   cause =>
                     new UpgradeBinaryError({
                       cause,
-                      message: `Could not record that automatic updates should skip ${Option.getOrThrow(left)}`,
+                      message: `Could not record that automatic updates should skip ${leaving.value}`,
                     })
                 )
               );
@@ -1413,32 +1394,24 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         return release.tag_name;
       })
     );
-    const installDir = ctx.path.dirname(currentPath);
-    const policyLock = lockInstall(
-      ctx,
-      installDir,
-      Option.some(holder => ui.log.info(waitingMessage(holder)))
-    );
-
     // An automatic update, a named version and `--beta` leave the policy as it was.
-    if (options.unattended === undefined && explicitTag !== undefined && options.pin === true) {
-      yield* reportPinned(ctx, installDir, explicitTag, policyLock);
-    } else if (options.unattended === undefined && explicitTag === undefined && !prerelease) {
+    if (attended && explicitTag !== undefined && options.pin === true) {
+      yield* reportPinned(ctx, installDir, explicitTag, waitWithMessage);
+    } else if (attended && explicitTag === undefined && !prerelease) {
       // A plain upgrade lifts a pin and forgets the versions a go-back skipped.
-      yield* Effect.scoped(
-        Effect.andThen(
-          policyLock,
-          provideFsAndPath(
-            ctx,
-            Effect.andThen(resumeUpdatePolicy(installDir), clearSkipThrough(installDir))
-          )
+      yield* provideLockServices(
+        ctx,
+        withInstallLock(
+          installDir,
+          Effect.andThen(resumeUpdatePolicy(installDir), clearSkipThrough(installDir)),
+          waitWithMessage
         )
       ).pipe(
         Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
       );
     }
 
-    if (options.unattended === undefined && explicitTag !== undefined && didUpgrade !== false) {
+    if (attended && explicitTag !== undefined && didUpgrade !== false) {
       yield* warnIfBeforeAutoUpdates(explicitTag);
     }
 

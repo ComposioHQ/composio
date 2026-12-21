@@ -1,15 +1,6 @@
-import {
-  Clock,
-  Data,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  Predicate,
-  Schedule,
-} from 'effect';
+import { Clock, Data, Duration, Effect, FileSystem, Option, Path, Schedule } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
+import { isAlreadyExists } from 'src/utils/atomic-write';
 import { NodeOs } from './node-os';
 
 /**
@@ -25,15 +16,12 @@ export const INSTALL_LOCK_OWNER_FILE = 'owner';
 
 export const STALE_AFTER = Duration.minutes(2);
 
-/** How long `composio upgrade` and companion repair wait for another writer. */
 export const LOCK_WAIT = Duration.minutes(2);
 
 const RETRY_EVERY = Duration.millis(500);
 
-/** Another writer holds the lock. */
 export class InstallLockHeld extends Data.TaggedError('services/InstallLockHeld')<{
   readonly installDir: string;
-  /** Who holds it, as its owner file says. */
   readonly holder: string;
   readonly message: string;
 }> {
@@ -42,13 +30,11 @@ export class InstallLockHeld extends Data.TaggedError('services/InstallLockHeld'
   }
 }
 
-/** The lock could not be created or read, as in a read-only directory. */
 export class InstallLockError extends Data.TaggedError('services/InstallLockError')<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
 
-/** Another writer took the lock over: this one must not rename anything more. */
 export class InstallLockLost extends Data.TaggedError('services/InstallLockLost')<{
   readonly message: string;
 }> {}
@@ -69,7 +55,6 @@ interface LockOwner {
   readonly description: string;
 }
 
-/** Reads the `key value` lines `install.sh`, `install.ps1` and the CLI write alike. */
 const parseOwner = (text: string): LockOwner => {
   const fields = new Map(
     text
@@ -108,9 +93,6 @@ const lockPaths = (path: Path.Path, installDir: string) => {
   return { directory, owner: path.join(directory, INSTALL_LOCK_OWNER_FILE) };
 };
 
-const isAlreadyExists = (error: unknown) =>
-  Predicate.hasProperty(error, 'reason') && Predicate.isTagged(error.reason, 'AlreadyExists');
-
 const readOwner = (fs: FileSystem.FileSystem, ownerPath: string) =>
   fs.readFileString(ownerPath).pipe(Effect.map(parseOwner), Effect.option);
 
@@ -125,9 +107,9 @@ const tryAcquire = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const hostname = Option.flatMapNullishOr(
-      yield* Effect.serviceOption(NodeOs),
-      os => os.hostname
+    const host = Option.getOrElse(
+      Option.flatMapNullishOr(yield* Effect.serviceOption(NodeOs), os => os.hostname),
+      () => 'unknown host'
     );
     const paths = lockPaths(path, installDir);
     const created = yield* fs.makeDirectory(paths.directory).pipe(Effect.result);
@@ -135,8 +117,6 @@ const tryAcquire = (
     if (created._tag === 'Success') {
       const token = crypto.randomUUID();
       const now = new Date(yield* Clock.currentTimeMillis);
-
-      const host = Option.getOrElse(hostname, () => 'unknown host');
 
       yield* fs.writeFileString(paths.owner, ownerText(token, host, now)).pipe(
         Effect.catch(cause =>
@@ -213,7 +193,6 @@ const tryAcquire = (
     });
   });
 
-/** Removes the lock if this writer still owns it; a lock another writer took over stays. */
 const releaseLock = (lock: InstallLock) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -265,3 +244,14 @@ export const acquireInstallLock = (installDir: string, options: AcquireOptions =
     }),
     releaseLock
   );
+
+/** Runs `effect` under the install lock, released when it ends. */
+export const withInstallLock = <A, E, R>(
+  installDir: string,
+  effect: Effect.Effect<A, E, R>,
+  options: AcquireOptions = {}
+) => Effect.scoped(Effect.andThen(acquireInstallLock(installDir, options), effect));
+
+/** What `composio upgrade` and companion repair print while they wait for another writer. */
+export const waitingForWriterMessage = (holder: string, purpose = '') =>
+  `Waiting up to ${Duration.toMinutes(LOCK_WAIT)} minutes for another Composio CLI update (${holder}) to finish${purpose}...`;

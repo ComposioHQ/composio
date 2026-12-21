@@ -2,7 +2,12 @@ import { Effect, Option } from 'effect';
 import { commandInputError } from 'src/commands/errors';
 import { APP_VERSION } from 'src/constants';
 import { installSkillSafe } from 'src/effects/install-skill';
-import { runningInstallation, switchAutoUpdate } from 'src/services/auto-update';
+import {
+  type AutoUpdateDecision,
+  runningInstallation,
+  switchAutoUpdate,
+} from 'src/services/auto-update';
+import { waitingForWriterMessage } from 'src/services/install-lock';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 
@@ -17,7 +22,7 @@ export type UpgradeParams = {
 const usageError = commandInputError('upgrade');
 
 /** Why the updater still won't run after `--auto on`, for the decisions the user can't fix here. */
-const STILL_OFF_BECAUSE: Partial<Record<string, string>> = {
+const STILL_OFF_BECAUSE: Partial<Record<AutoUpdateDecision, string>> = {
   'source-build': 'this build of the CLI never updates itself',
   disabled: 'COMPOSIO_NO_AUTO_UPDATE is set',
   ci: 'CI is set',
@@ -31,9 +36,7 @@ const runAutoSwitch = (setting: 'on' | 'off') =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const decision = yield* switchAutoUpdate(runningInstallation(), setting === 'on', holder =>
-      ui.log.info(
-        `Waiting up to 2 minutes for another Composio CLI update (${holder}) to finish...`
-      )
+      ui.log.info(waitingForWriterMessage(holder))
     );
 
     if (setting === 'off') {

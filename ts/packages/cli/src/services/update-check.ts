@@ -496,7 +496,6 @@ const refreshReleaseCache = Effect.gen(function* () {
   yield* createUpdateChecker(config).checkForUpdate;
 }).pipe(Effect.provide(DefaultConfigLayers));
 
-/** Starts the detached updater when the release cache names a newer stable release. */
 const updateFromReleaseCache = Effect.gen(function* () {
   const current = yield* resolveRunningCliVersion(process.execPath, APP_VERSION);
 
@@ -505,7 +504,6 @@ const updateFromReleaseCache = Effect.gen(function* () {
 
 export type BackgroundUpdateCheckShape = InvocationHookShape;
 
-/** The steps `backgroundUpdateWork` combines. Tests replace them. */
 export interface BackgroundUpdateSteps {
   readonly refreshReleaseCache: Effect.Effect<void>;
   readonly updateFromReleaseCache: Effect.Effect<void>;
