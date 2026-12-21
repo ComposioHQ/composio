@@ -12,6 +12,7 @@ import {
 import { NodeOs } from './node-os';
 import { failedAttemptOf, readOutcome, shortReason, writeOutcome } from './auto-update-outcome';
 import { acquireInstallLock, InstallLockHeld, InstallLockLost } from './install-lock';
+import { sweepInstall } from './install-sweep';
 import {
   normalizeCliReleaseVersion,
   resolveRecordedRunningCliVersion,
@@ -59,12 +60,7 @@ const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
     }
   });
 
-/**
- * Upgrades this install to the newest signed, soaked stable release it may take, and records the
- * outcome for the next interactive command's notice. It never fails or prints: after a failure
- * the installed CLI stays as it was, and that release is not tried again for a day.
- */
-export const runAutoUpdate = (installation: CliInstallation = runningInstallation()) =>
+const attemptUpdate = (installation: CliInstallation) =>
   Effect.gen(function* () {
     if ((yield* autoUpdateDecision(installation)) !== 'update') return;
 
@@ -129,4 +125,28 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
         })
       )
     );
-  }).pipe(Effect.scoped, Effect.timeout(UPDATE_TIMEOUT), Effect.ignore);
+  });
+
+/** Deletes what earlier upgrades left behind, unless another writer holds the install. */
+const sweepLeftovers = (installation: CliInstallation) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    const lock = yield* acquireInstallLock(path.dirname(installation.execPath));
+
+    yield* sweepInstall(lock, path.join(homedir, '.composio'));
+  }).pipe(Effect.scoped, Effect.ignore);
+
+/**
+ * Upgrades this install to the newest signed, soaked stable release it may take, records the
+ * outcome for the next interactive command's notice, then deletes leftovers. It never fails or
+ * prints: after a failure the installed CLI stays as it was, and that release is not tried again
+ * for a day.
+ */
+export const runAutoUpdate = (installation: CliInstallation = runningInstallation()) =>
+  attemptUpdate(installation).pipe(
+    Effect.scoped,
+    Effect.timeout(UPDATE_TIMEOUT),
+    Effect.ignore,
+    Effect.andThen(sweepLeftovers(installation))
+  );

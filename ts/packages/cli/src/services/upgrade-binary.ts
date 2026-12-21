@@ -1,12 +1,6 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
 import type { Scope } from 'effect';
-import {
-  Clock,
-  Data,
-  Effect,
-  Match,
-  Option,
-  Schedule,
+import { Clock, Data, Effect, Match, Option,
   Stream,
   Context,
   Layer,
@@ -58,6 +52,7 @@ import {
   type InstallLock,
   type InstallLockLost,
 } from './install-lock';
+import { sweepInstall } from './install-sweep';
 import { TerminalUI } from './terminal-ui';
 import { NodeOs } from './node-os';
 import { recordLatestStableRelease } from './update-check';
@@ -880,22 +875,6 @@ const replaceBinary = (
       });
     }
 
-    if (ctx.platform === 'win32') {
-      // Windows keeps the previous executable locked until its process has fully exited,
-      // which can be a moment after an upgrade that just ran returns.
-      yield* fs.remove(`${targetPath}.old`, { force: true }).pipe(
-        Effect.retry({ times: 10, schedule: Schedule.spaced('200 millis') }),
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({
-              cause,
-              message:
-                'Could not remove the previous executable backup. Close other Composio processes and retry.',
-            })
-        )
-      );
-    }
-
     const releaseTag = options.releaseTag;
     const stagedReleaseTagPath = path.join(sourceDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
 
@@ -960,7 +939,11 @@ const replaceBinary = (
         sourcePath,
         targetPath,
         mode: 0o755,
-        backupPath: ctx.platform === 'win32' ? `${targetPath}.old` : undefined,
+        // A name of its own: one still locked from an earlier upgrade can't block this one.
+        backupPath:
+          ctx.platform === 'win32'
+            ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
+            : undefined,
       })
     ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
 
@@ -1241,9 +1224,13 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
         yield* spinner.message('Extracting...');
 
-        // The temporary directory is automatically cleaned up
+        // Staged next to the executable: its --version probe works where /tmp is mounted noexec,
+        // and the swap is a rename on one volume. A staging folder left by a crash is swept.
         const tmpDir = yield* ctx.fs
-          .makeTempDirectoryScoped({ prefix: `${CLI_BINARY_NAME}-upgrade` })
+          .makeTempDirectoryScoped({
+            directory: ctx.path.dirname(currentPath),
+            prefix: '.composio-upgrade-',
+          })
           .pipe(
             Effect.mapError(
               cause =>
@@ -1322,6 +1309,10 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
               currentVersion: left,
               lock,
             });
+            yield* sweepInstall(lock, ctx.path.join(ctx.nodeOs.homedir, '.composio')).pipe(
+              Effect.provideService(FileSystem.FileSystem, ctx.fs),
+              Effect.provideService(Path.Path, ctx.path)
+            );
             return true;
           })
         );

@@ -53,7 +53,7 @@ describe('atomic replace', () => {
       })
     );
 
-    it.effect('keeps the old executable beside the new one and replaces a previous backup', () =>
+    it.effect('keeps the old executable beside the new one under the backup name', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -64,7 +64,6 @@ describe('atomic replace', () => {
 
         yield* fs.writeFileString(sourcePath, 'new binary');
         yield* fs.writeFileString(targetPath, 'old binary');
-        yield* fs.writeFileString(backupPath, 'previous backup');
 
         yield* Effect.scoped(atomicReplaceFile({ sourcePath, targetPath, backupPath }));
 
