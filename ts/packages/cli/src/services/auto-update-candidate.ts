@@ -16,8 +16,7 @@ export type ManifestCheck = Data.TaggedEnum<{
   /** Verified with a stable-role key, and bound to this product, version and channel. */
   Verified: { readonly manifest: ReleaseManifestV1 };
   /** Published without a manifest: an unattended update never installs one. */
-  // eslint-disable-next-line typescript/no-empty-object-type -- a tagged enum case without fields is written {}
-  Unsigned: {};
+  Unsigned: Record<never, never>;
   /** The manifest could not be fetched or did not verify. */
   Refused: { readonly reason: string };
 }>;
