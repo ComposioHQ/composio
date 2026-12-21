@@ -202,6 +202,54 @@ describe('atomic replace', () => {
       })
     );
 
+    it.effect.each([
+      { name: 'a file', backup: false },
+      { name: 'a Windows executable', backup: true },
+    ])('checks the fence once $name is staged, and renames nothing when it fails', ({ backup }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const sourcePath = path.join(directory, 'source');
+        const targetPath = path.join(directory, 'composio.exe');
+        const staged: Array<ReadonlyArray<string>> = [];
+
+        yield* fs.writeFileString(sourcePath, 'new binary');
+        yield* fs.writeFileString(targetPath, 'old binary');
+
+        const fence = Effect.gen(function* () {
+          const staging = (yield* Effect.orDie(fs.readDirectory(directory))).filter(name =>
+            name.startsWith('.composio-atomic-replace-')
+          );
+
+          staged.push(
+            yield* Effect.orDie(
+              Effect.forEach(staging, name =>
+                fs.readFileString(path.join(directory, name, 'composio.exe'))
+              )
+            )
+          );
+
+          return yield* Effect.fail('lock lost' as const);
+        });
+        const error = yield* Effect.flip(
+          Effect.scoped(
+            atomicReplaceFile({
+              sourcePath,
+              targetPath,
+              backupPath: backup ? `${targetPath}.old` : undefined,
+              fence,
+            })
+          )
+        );
+
+        expect(error).toBe('lock lost');
+        expect(staged).toEqual([['new binary']]);
+        expect(yield* fs.readFileString(targetPath)).toBe('old binary');
+        expect((yield* fs.readDirectory(directory)).sort()).toEqual(['composio.exe', 'source']);
+      })
+    );
+
     it.effect('preserves the target and cleans staging when the source is missing', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
