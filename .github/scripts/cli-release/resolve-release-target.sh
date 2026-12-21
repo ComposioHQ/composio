@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 #
 # Resolve the CLI release target and write its metadata to $GITHUB_OUTPUT for the
-# build/release jobs of build-cli-binaries.yml. Three modes:
+# jobs of build-cli-binaries.yml. Four modes:
 #
-#   - push to `next`                                      → rolling beta
-#   - workflow_dispatch build-beta [version]              → rolling or explicitly versioned beta
-#   - workflow_dispatch promote-stable at <beta tag>      → stable promotion
+#   - push to `next`                                        → rolling beta
+#   - workflow_dispatch build-beta [version] from next      → rolling or explicitly versioned beta
+#   - workflow_dispatch promote-stable tag=<beta tag>       → stable promotion of that beta's commit
+#   - workflow_dispatch withdraw-stable tag=<stable tag>    → remove a stable from the signed index
 #
-# Inputs (env): EVENT_NAME, ACTION_INPUT, VERSION_INPUT, REF_NAME, REF_TYPE,
-#               GITHUB_TOKEN, REPOSITORY, RUN_NUMBER, COMMIT_SHA
-# Output: key=value lines appended to $GITHUB_OUTPUT
+# Every dispatch runs from `next`: only next can reach the signing environments, and a
+# dispatch at a tag would run the workflow file from that tag's commit.
+#
+# Inputs (env): EVENT_NAME, ACTION_INPUT, VERSION_INPUT, TAG_INPUT, URGENT_INPUT, REF_NAME,
+#               REF_TYPE, GITHUB_TOKEN, REPOSITORY, RUN_NUMBER, COMMIT_SHA
+# Output: key=value lines appended to $GITHUB_OUTPUT, including build_sha, the commit every
+#         build job checks out, and soak_hours, the wait the signed manifest asks for.
 set -euo pipefail
+
+DEFAULT_SOAK_HOURS=48
 
 # Latest STABLE @composio/cli release tag, by true semver order (empty if none).
 #
@@ -61,6 +68,17 @@ version_is_greater() {
     ))
 }
 
+github_api() {
+  curl -fsSL \
+    -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/${REPOSITORY}/$1"
+}
+
+url_encode() {
+  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"
+}
+
 emit_beta_target() {
   local requested_version=${1:-}
   local latest latest_version next_version release_tag
@@ -88,19 +106,37 @@ emit_beta_target() {
     echo "release_version=${next_version}"
     echo "prerelease=true"
     echo "make_latest=false"
+    echo "mode=beta"
+    echo "build_sha=${COMMIT_SHA}"
+    echo "soak_hours=${DEFAULT_SOAK_HOURS}"
   } >>"$GITHUB_OUTPUT"
 }
 
 emit_stable_target() {
-  local release_tag=$1 release_version=$2
+  local release_tag=$1 release_version=$2 build_sha=$3 soak_hours=$4
   {
     echo "release_name=CLI ${release_tag}"
     echo "release_tag=${release_tag}"
     echo "release_version=${release_version}"
     echo "prerelease=false"
     echo "make_latest=true"
+    echo "mode=stable"
+    echo "build_sha=${build_sha}"
+    echo "soak_hours=${soak_hours}"
   } >>"$GITHUB_OUTPUT"
 }
+
+require_next_dispatch() {
+  if [[ "${REF_TYPE:-}" != "branch" || "${REF_NAME:-}" != "next" ]]; then
+    echo "$1 must be dispatched from next (--ref next); the selected ref was ${REF_TYPE:-?} ${REF_NAME:-?}" >&2
+    exit 1
+  fi
+}
+
+if [[ "${URGENT_INPUT:-false}" == "true" && "${ACTION_INPUT:-}" != "promote-stable" ]]; then
+  echo "urgent applies only to promote-stable" >&2
+  exit 1
+fi
 
 # Every push to next is a beta. Stable releases always promote an already-tested
 # beta, so package metadata can never create a second version authority.
@@ -110,8 +146,31 @@ if [[ "$EVENT_NAME" == "push" ]]; then
 fi
 
 # ── workflow_dispatch: build-beta ──
+# A beta built off next could not be signed, so every client would refuse it. Say so now
+# rather than after the build.
 if [[ "$EVENT_NAME" == "workflow_dispatch" && "$ACTION_INPUT" == "build-beta" ]]; then
+  require_next_dispatch build-beta
   emit_beta_target "${VERSION_INPUT:-}"
+  exit 0
+fi
+
+# ── workflow_dispatch: withdraw-stable ──
+if [[ "$ACTION_INPUT" == "withdraw-stable" ]]; then
+  require_next_dispatch withdraw-stable
+  withdraw_tag=${TAG_INPUT:-}
+  if [[ ! "$withdraw_tag" =~ ^@composio/cli@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "withdraw-stable needs tag=@composio/cli@<major>.<minor>.<patch>" >&2
+    exit 1
+  fi
+  if [[ "$(gh release view "$withdraw_tag" --json isDraft --jq '.isDraft' 2>/dev/null)" != "false" ]]; then
+    echo "${withdraw_tag} is not a published release" >&2
+    exit 1
+  fi
+  {
+    echo "release_tag=${withdraw_tag}"
+    echo "release_version=${withdraw_tag#@composio/cli@}"
+    echo "mode=withdraw"
+  } >>"$GITHUB_OUTPUT"
   exit 0
 fi
 
@@ -121,27 +180,21 @@ if [[ "$ACTION_INPUT" != "promote-stable" ]]; then
   exit 1
 fi
 
-if [[ "${REF_TYPE:-}" != "tag" ]]; then
-  echo "promote-stable must be dispatched at the beta tag with --ref <beta-tag>" >&2
-  exit 1
-fi
+require_next_dispatch promote-stable
 
-beta_tag=${REF_NAME:-}
+beta_tag=${TAG_INPUT:-}
 
 if [[ ! "$beta_tag" =~ ^@composio/cli@([0-9]+\.[0-9]+\.[0-9]+)-beta\.[0-9]+$ ]]; then
-  echo "Selected ref must match @composio/cli@<version>-beta.<number>" >&2
+  echo "promote-stable needs tag=@composio/cli@<version>-beta.<number>" >&2
   exit 1
 fi
 
 stable_version="${BASH_REMATCH[1]}"
 stable_tag="@composio/cli@${stable_version}"
 
-encoded_beta_tag=$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["REF_NAME"], safe=""))')
+encoded_beta_tag=$(url_encode "$beta_tag")
 
-release_json=$(curl -fsSL \
-  -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-  -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/${REPOSITORY}/releases/tags/${encoded_beta_tag}")
+release_json=$(github_api "releases/tags/${encoded_beta_tag}")
 
 is_prerelease=$(jq -r '.prerelease' <<<"$release_json")
 if [[ "$is_prerelease" != "true" ]]; then
@@ -168,11 +221,30 @@ if [[ -z "$target_commitish" || "$target_commitish" == "null" ]]; then
   exit 1
 fi
 
-if [[ "$target_commitish" != "$COMMIT_SHA" ]]; then
-  echo "Selected beta tag resolves to ${COMMIT_SHA}, but its release targets ${target_commitish}" >&2
+tag_sha=$(github_api "commits/${encoded_beta_tag}" | jq -r '.sha // empty')
+if [[ ! "$tag_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Could not resolve the commit of ${beta_tag}" >&2
   exit 1
+fi
+
+if [[ "$target_commitish" != "$tag_sha" ]]; then
+  echo "Beta tag ${beta_tag} resolves to ${tag_sha}, but its release targets ${target_commitish}" >&2
+  exit 1
+fi
+
+# Only reviewed code on next may be signed as stable. "behind" or "diverged" means the beta
+# was built from a commit next never contained.
+ancestry=$(github_api "compare/${tag_sha}...${COMMIT_SHA}" | jq -r '.status // empty')
+if [[ "$ancestry" != "ahead" && "$ancestry" != "identical" ]]; then
+  echo "${beta_tag} (${tag_sha}) is not an ancestor of next (${COMMIT_SHA}): compare status ${ancestry:-unknown}" >&2
+  exit 1
+fi
+
+soak_hours=$DEFAULT_SOAK_HOURS
+if [[ "${URGENT_INPUT:-false}" == "true" ]]; then
+  soak_hours=0
 fi
 
 previous_stable_tag=$(latest_stable_tag)
 echo "previous_stable_tag=$previous_stable_tag" >>"$GITHUB_OUTPUT"
-emit_stable_target "$stable_tag" "$stable_version"
+emit_stable_target "$stable_tag" "$stable_version" "$tag_sha" "$soak_hours"

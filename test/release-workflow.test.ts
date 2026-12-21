@@ -9,6 +9,7 @@ import {
   writeFileSync,
   readFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,10 @@ const changesetBinPath = new URL('../node_modules/.bin/changeset', import.meta.u
 const rootInstallGuide = readFileSync(new URL('../INSTALL.md', import.meta.url), 'utf8');
 const buildCliWorkflow = readFileSync(
   new URL('../.github/workflows/build-cli-binaries.yml', import.meta.url),
+  'utf8'
+);
+const cliWindowsWorkflow = readFileSync(
+  new URL('../.github/workflows/cli.windows.yml', import.meta.url),
   'utf8'
 );
 const cliBuildSharedScript = readFileSync(
@@ -726,16 +731,6 @@ if (metadataStepIdx === -1 || metadataStepIdx < publishIdx) {
   );
 }
 
-if (
-  !buildCliWorkflow.includes(
-    "if: needs.prepare.outputs.prerelease == 'false' && needs.prepare.outputs.make_latest == 'true'"
-  )
-) {
-  throw new Error(
-    'build-cli-binaries.yml must gate update-release-metadata.sh to stable latest releases only'
-  );
-}
-
 // The draft script must actually create a draft, and the verify gate must require fully-uploaded
 // assets (not merely present) — that distinction is what stops a release serving 404s.
 if (!createDraftScript.includes('--draft')) {
@@ -774,6 +769,8 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
       'composio-windows-x64.zip',
       'composio-skill.zip',
       'checksums.txt',
+      'cli-release-manifest.txt',
+      'cli-release-manifest.txt.sig',
     ].map(name => ({ name, state: 'uploaded' }));
 
     const verify = (rows, extraEnv = {}) => {
@@ -800,6 +797,15 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
 
     if (complete.status !== 0) {
       throw new Error(`complete CLI release must pass verification: ${complete.stderr}`);
+    }
+
+    // Clients refuse a release without its signed manifest, so the draft must not publish.
+    for (const signed of ['cli-release-manifest.txt', 'cli-release-manifest.txt.sig']) {
+      const unsigned = verify(assets.filter(asset => asset.name !== signed));
+
+      if (unsigned.status === 0 || !unsigned.stdout.includes(signed)) {
+        throw new Error(`CLI release verification must require ${signed}`);
+      }
     }
 
     const arm64Asset = { name: 'composio-windows-aarch64.zip', state: 'uploaded' };
@@ -1132,12 +1138,232 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   throw new Error('CLI release jobs must not execute a ref derived from workflow inputs');
 }
 
-if ((buildCliWorkflow.match(/ref: \$\{\{ github\.sha \}\}/g) ?? []).length < 2) {
-  throw new Error('CLI build and release jobs must check out the selected workflow commit');
-}
+// Only next can reach a signing key, and only the jobs that sign may hold one. A job holding
+// a key or the release App's token must not run third-party install scripts, restore a cache
+// another run wrote, or leave git credentials on disk.
+{
+  interface WorkflowStep {
+    uses?: string;
+    run?: string;
+    env?: Record<string, string>;
+    with?: Record<string, unknown>;
+  }
+  interface WorkflowJob {
+    if?: string;
+    environment?: string | { name: string };
+    permissions?: Record<string, string>;
+    concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+    env?: Record<string, string>;
+    with?: Record<string, string>;
+    steps?: WorkflowStep[];
+  }
+  const workflow = Bun.YAML.parse(buildCliWorkflow) as {
+    on: { workflow_dispatch: { inputs: Record<string, { options?: string[] }> } };
+    jobs: Record<string, WorkflowJob>;
+  };
+  const jobs = workflow.jobs;
+  const environmentOf = (job: WorkflowJob) =>
+    typeof job.environment === 'string' ? job.environment : job.environment?.name;
+  const environmentJobs = Object.fromEntries(
+    Object.entries(jobs)
+      .filter(([, job]) => environmentOf(job))
+      .map(([name, job]) => [name, environmentOf(job)])
+  );
+  const expectedEnvironmentJobs = {
+    'sign-beta': 'cli-release',
+    'publish-stable': 'cli-release-stable',
+    'withdraw-stable': 'cli-release-stable',
+  };
 
-if (buildCliWorkflow.includes('beta_tag:')) {
-  throw new Error('stable promotion must select the beta through the immutable workflow ref');
+  if (JSON.stringify(environmentJobs) !== JSON.stringify(expectedEnvironmentJobs)) {
+    throw new Error(
+      `only the signing jobs may name a release environment, got ${JSON.stringify(environmentJobs)}`
+    );
+  }
+
+  for (const name of Object.keys(expectedEnvironmentJobs)) {
+    const job = jobs[name];
+
+    // The environments admit next only; the job condition says the same, so a tag or branch
+    // dispatch skips the job instead of reaching the environment.
+    if (!String(job.if).includes("github.ref == 'refs/heads/next'")) {
+      throw new Error(`${name} must run only for refs/heads/next`);
+    }
+
+    for (const step of job.steps ?? []) {
+      if (String(step.run ?? '').includes('pnpm install')) {
+        throw new Error(`${name} holds a signing key and must not run pnpm install`);
+      }
+
+      if (/setup-node-pnpm-bun|actions\/cache/.test(String(step.uses ?? ''))) {
+        throw new Error(`${name} holds a signing key and must not restore a cache`);
+      }
+
+      if (String(step.uses ?? '').startsWith('actions/checkout@')) {
+        if (step.with?.['persist-credentials'] !== false) {
+          throw new Error(`${name} must check out with persist-credentials: false`);
+        }
+
+        if (step.with?.ref !== '${{ github.workflow_sha }}') {
+          throw new Error(`${name} must run release helpers from the workflow revision`);
+        }
+      }
+    }
+  }
+
+  const secretUsers = (secret: string) =>
+    Object.entries(jobs)
+      .filter(([, job]) => JSON.stringify(job).includes(`secrets.${secret}`))
+      .map(([name]) => name)
+      .sort();
+  const secretPlacement = {
+    CLI_RELEASE_BETA_SIGNING_KEY: ['sign-beta'],
+    CLI_RELEASE_STABLE_SIGNING_KEY: ['publish-stable', 'withdraw-stable'],
+    CLI_RELEASE_APP_PRIVATE_KEY: ['publish-stable', 'withdraw-stable'],
+  };
+
+  for (const [secret, expected] of Object.entries(secretPlacement)) {
+    if (JSON.stringify(secretUsers(secret)) !== JSON.stringify(expected)) {
+      throw new Error(`${secret} must be read only by ${expected.join(', ')}`);
+    }
+  }
+
+  // Betas publish with GITHUB_TOKEN from a job that never holds the beta key.
+  const publishBeta = jobs['publish-beta'];
+
+  if (
+    environmentOf(publishBeta) ||
+    publishBeta.permissions?.contents !== 'write' ||
+    JSON.stringify(publishBeta).includes('pnpm install')
+  ) {
+    throw new Error(
+      'publish-beta must write releases from no environment and without pnpm install'
+    );
+  }
+
+  // Index writers take turns, so a writer that read a stale index cannot overwrite a newer one.
+  for (const name of ['publish-stable', 'withdraw-stable']) {
+    const { concurrency } = jobs[name];
+
+    if (
+      concurrency?.group !== 'cli-release-stable-index' ||
+      concurrency?.['cancel-in-progress'] !== false
+    ) {
+      throw new Error(`${name} must share the stable index concurrency group without cancelling`);
+    }
+  }
+
+  // A promotion builds the beta's commit, not the commit next has moved to since.
+  const buildSha = '${{ needs.prepare.outputs.build_sha }}';
+  const checkoutRefs = Object.entries(jobs).flatMap(([name, job]) =>
+    (job.steps ?? [])
+      .filter(step => String(step.uses ?? '').startsWith('actions/checkout@'))
+      .map(step => ({ name, path: step.with?.path, ref: step.with?.ref }))
+  );
+
+  for (const name of ['build', 'draft']) {
+    const sourceCheckouts = checkoutRefs.filter(
+      checkout => checkout.name === name && checkout.path !== '.release-workflow'
+    );
+
+    if (sourceCheckouts.length !== 1 || sourceCheckouts[0].ref !== buildSha) {
+      throw new Error(`${name} must check out needs.prepare.outputs.build_sha`);
+    }
+  }
+
+  for (const name of ['windows', 'windows_arm64']) {
+    if (jobs[name].with?.ref !== buildSha) {
+      throw new Error(`${name} must build needs.prepare.outputs.build_sha`);
+    }
+  }
+
+  if (jobs.draft.env?.CHECKOUT_REF !== buildSha) {
+    throw new Error('the draft must target needs.prepare.outputs.build_sha');
+  }
+
+  if (
+    checkoutRefs.some(
+      checkout => checkout.ref === '${{ github.sha }}' && checkout.name !== 'prepare'
+    )
+  ) {
+    throw new Error('only prepare may check out github.sha; builds use the resolved build_sha');
+  }
+
+  if (
+    (cliWindowsWorkflow.match(/ref: \$\{\{ inputs\.ref \|\| github\.sha \}\}/g) ?? []).length !== 2
+  ) {
+    throw new Error('cli.windows.yml must build and test the commit its caller selects');
+  }
+
+  const dispatch = workflow.on.workflow_dispatch.inputs;
+
+  if (
+    !dispatch.tag ||
+    !dispatch.urgent ||
+    !dispatch.action.options?.includes('promote-stable') ||
+    !dispatch.action.options?.includes('withdraw-stable')
+  ) {
+    throw new Error(
+      'build-cli-binaries.yml must accept tag, urgent and the withdraw-stable action'
+    );
+  }
+
+  const stepIndex = (job: WorkflowJob, text: string) =>
+    (job.steps ?? []).findIndex(step => JSON.stringify(step).includes(text));
+  const inOrder = (jobName: string, texts: string[]) => {
+    const indexes = texts.map(text => stepIndex(jobs[jobName], text));
+
+    if (
+      indexes.some(index => index === -1) ||
+      indexes.some((index, i) => i > 0 && index <= indexes[i - 1])
+    ) {
+      throw new Error(`${jobName} must run, in order: ${texts.join(' → ')}`);
+    }
+  };
+
+  // The unsigned manifest is written after the draft step, so it is never uploaded unsigned.
+  inOrder('draft', [
+    'create-or-resume-draft.sh',
+    'scripts/release-manifest.ts',
+    '"name":"cli-release-manifest"',
+  ]);
+  inOrder('sign-beta', ['sign-release-manifest.sh', 'cli-release-manifest-signed']);
+  inOrder('publish-beta', [
+    'gh release upload',
+    'verify-assets.sh',
+    'check-signed-assets.sh',
+    '--draft=false',
+  ]);
+  inOrder('publish-stable', [
+    'create-github-app-token',
+    'sign-release-manifest.sh',
+    'gh release upload',
+    'verify-assets.sh',
+    'check-signed-assets.sh',
+    '--draft=false',
+    'update-release-metadata.sh',
+  ]);
+  inOrder('withdraw-stable', [
+    'create-github-app-token',
+    'update-release-metadata.sh',
+    '--prerelease',
+  ]);
+
+  // Publishing a stable release creates its tag, which only the release App may do.
+  const stablePublish = (jobs['publish-stable'].steps ?? []).find(step =>
+    String(step.run ?? '').includes('--draft=false')
+  );
+
+  if (stablePublish?.env?.GH_TOKEN !== '${{ steps.app.outputs.token }}') {
+    throw new Error('publish-stable must publish with the release App token');
+  }
+
+  if (
+    stepIndex(jobs['publish-beta'], 'update-release-metadata.sh') !== -1 ||
+    stepIndex(jobs.draft, 'update-release-metadata.sh') !== -1
+  ) {
+    throw new Error('only the stable publish and withdraw jobs may write the stable index');
+  }
 }
 
 // Release archives contain a composio-<target>/ bundle with runtime support files next to the
@@ -1718,10 +1944,20 @@ echo "unexpected gh invocation: \$*" >&2
 exit 1
 `;
 
+// Routes by URL: the release by tag, the commit a tag names, and the comparison with next.
 const FAKE_CURL = `#!/usr/bin/env bash
 set -euo pipefail
-cat "\$CURL_FIXTURE"
+url="\${@: -1}"
+case "\$url" in
+  */releases/tags/*) cat "\$CURL_FIXTURE" ;;
+  */commits/*) printf '{"sha":"%s"}\\n' "\$CURL_TAG_SHA" ;;
+  */compare/*) printf '{"status":"%s"}\\n' "\${CURL_COMPARE_STATUS:-ahead}" ;;
+  *) echo "unexpected curl \$url" >&2; exit 1 ;;
+esac
 `;
+
+const BETA_SHA = 'a'.repeat(40);
+const NEXT_SHA = 'b'.repeat(40);
 
 function parseOutputs(text) {
   const outputs = {};
@@ -1816,6 +2052,55 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   if (r.outputs.prerelease !== 'true') {
     throw new Error('push must never publish a stable release directly');
   }
+
+  if (
+    r.outputs.mode !== 'beta' ||
+    r.outputs.build_sha !== 'deadbeef' ||
+    r.outputs.soak_hours !== '48'
+  ) {
+    throw new Error(`push must build its own commit as a beta, got ${r.output}`);
+  }
+}
+
+// A beta built off next could not be signed, so the dispatch is refused before any build.
+{
+  const r = runResolver({
+    env: {
+      EVENT_NAME: 'workflow_dispatch',
+      ACTION_INPUT: 'build-beta',
+      REF_TYPE: 'branch',
+      REF_NAME: 'feature/x',
+      REPOSITORY: 'ComposioHQ/composio',
+      RUN_NUMBER: '47',
+      COMMIT_SHA: 'deadbeef',
+    },
+    releasesFixture: [{ tagName: '@composio/cli@0.2.33', isPrerelease: false }],
+  });
+
+  if (r.status === 0 || !r.stderr.includes('must be dispatched from next')) {
+    throw new Error('build-beta must reject a dispatch from a branch other than next');
+  }
+}
+
+// urgent waives the soak of a stable promotion only.
+{
+  const r = runResolver({
+    env: {
+      EVENT_NAME: 'workflow_dispatch',
+      ACTION_INPUT: 'build-beta',
+      URGENT_INPUT: 'true',
+      REF_TYPE: 'branch',
+      REF_NAME: 'next',
+      REPOSITORY: 'ComposioHQ/composio',
+      RUN_NUMBER: '48',
+      COMMIT_SHA: 'deadbeef',
+    },
+    releasesFixture: [{ tagName: '@composio/cli@0.2.33', isPrerelease: false }],
+  });
+
+  if (r.status === 0 || !r.stderr.includes('urgent applies only to promote-stable')) {
+    throw new Error('urgent must be refused outside promote-stable');
+  }
 }
 
 // Release owners can choose an intentional minor/major base without changing package.json.
@@ -1825,6 +2110,8 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
       EVENT_NAME: 'workflow_dispatch',
       ACTION_INPUT: 'build-beta',
       VERSION_INPUT: '0.3.0',
+      REF_TYPE: 'branch',
+      REF_NAME: 'next',
       REPOSITORY: 'ComposioHQ/composio',
       RUN_NUMBER: '44',
       COMMIT_SHA: 'deadbeef',
@@ -1847,6 +2134,8 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
       EVENT_NAME: 'workflow_dispatch',
       ACTION_INPUT: 'build-beta',
       VERSION_INPUT: '0.2.33',
+      REF_TYPE: 'branch',
+      REF_NAME: 'next',
       REPOSITORY: 'ComposioHQ/composio',
       RUN_NUMBER: '45',
       COMMIT_SHA: 'deadbeef',
@@ -1865,6 +2154,8 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
       EVENT_NAME: 'workflow_dispatch',
       ACTION_INPUT: 'build-beta',
       VERSION_INPUT: 'next',
+      REF_TYPE: 'branch',
+      REF_NAME: 'next',
       REPOSITORY: 'ComposioHQ/composio',
       RUN_NUMBER: '46',
       COMMIT_SHA: 'deadbeef',
@@ -1883,6 +2174,8 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
     env: {
       EVENT_NAME: 'workflow_dispatch',
       ACTION_INPUT: 'build-beta',
+      REF_TYPE: 'branch',
+      REF_NAME: 'next',
       REPOSITORY: 'ComposioHQ/composio',
       RUN_NUMBER: '42',
       COMMIT_SHA: 'deadbeef',
@@ -1916,40 +2209,52 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   }
 }
 
-// promote-stable must run at a beta tag, never accept a release candidate through an input.
-{
+const promoteEnv = (overrides = {}) => ({
+  EVENT_NAME: 'workflow_dispatch',
+  ACTION_INPUT: 'promote-stable',
+  TAG_INPUT: '@composio/cli@0.3.0-beta.5',
+  REF_TYPE: 'branch',
+  REF_NAME: 'next',
+  GITHUB_TOKEN: 'fake-token',
+  REPOSITORY: 'ComposioHQ/composio',
+  RUN_NUMBER: '1',
+  COMMIT_SHA: NEXT_SHA,
+  CURL_TAG_SHA: BETA_SHA,
+  ...overrides,
+});
+
+// promote-stable runs from next with the beta tag as an input. A dispatch at a tag would run
+// the workflow file from that tag's commit, which could come from any branch.
+for (const ref of [
+  { REF_TYPE: 'tag', REF_NAME: '@composio/cli@0.3.0-beta.5' },
+  { REF_TYPE: 'branch', REF_NAME: 'feature/x' },
+]) {
   const r = runResolver({
-    env: {
-      EVENT_NAME: 'workflow_dispatch',
-      ACTION_INPUT: 'promote-stable',
-      REF_TYPE: 'branch',
-      REF_NAME: 'next',
-      GITHUB_TOKEN: 'fake-token',
-      REPOSITORY: 'ComposioHQ/composio',
-      RUN_NUMBER: '1',
-      COMMIT_SHA: 'abc123',
-    },
+    env: promoteEnv(ref),
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
   });
 
-  if (r.status === 0 || !r.stderr.includes('must be dispatched at the beta tag')) {
-    throw new Error('promote-stable must reject branch-scoped dispatches');
+  if (r.status === 0 || !r.stderr.includes('must be dispatched from next')) {
+    throw new Error(`promote-stable must reject a dispatch from ${ref.REF_TYPE} ${ref.REF_NAME}`);
+  }
+}
+
+{
+  const r = runResolver({
+    env: promoteEnv({ TAG_INPUT: '@composio/cli@0.3.0' }),
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
+  });
+
+  if (r.status === 0 || !r.stderr.includes('promote-stable needs tag=')) {
+    throw new Error('promote-stable must require a beta tag input');
   }
 }
 
 // promote-stable must REFUSE a tag that is already published (isDraft=false) and emit nothing.
 {
   const r = runResolver({
-    env: {
-      EVENT_NAME: 'workflow_dispatch',
-      ACTION_INPUT: 'promote-stable',
-      REF_TYPE: 'tag',
-      REF_NAME: '@composio/cli@0.3.0-beta.5',
-      GITHUB_TOKEN: 'fake-token',
-      REPOSITORY: 'ComposioHQ/composio',
-      RUN_NUMBER: '1',
-      COMMIT_SHA: 'abc123',
-    },
-    curlFixture: { prerelease: true, target_commitish: 'abc123' },
+    env: promoteEnv(),
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
     ghViewIsDraft: 'false',
   });
 
@@ -1966,24 +2271,15 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   }
 }
 
-// promote-stable happy path: the selected beta tag and release target the same commit.
+// promote-stable happy path: next has moved past the beta, and the build uses the beta's commit.
 {
   const r = runResolver({
-    env: {
-      EVENT_NAME: 'workflow_dispatch',
-      ACTION_INPUT: 'promote-stable',
-      REF_TYPE: 'tag',
-      REF_NAME: '@composio/cli@0.3.0-beta.5',
-      GITHUB_TOKEN: 'fake-token',
-      REPOSITORY: 'ComposioHQ/composio',
-      RUN_NUMBER: '1',
-      COMMIT_SHA: 'abc123',
-    },
+    env: promoteEnv(),
     releasesFixture: [
       { tagName: '@composio/cli@0.2.33', isPrerelease: false },
       { tagName: '@composio/cli@0.3.0-beta.5', isPrerelease: true },
     ],
-    curlFixture: { prerelease: true, target_commitish: 'abc123' },
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
     // ghViewIsDraft unset ⇒ `gh release view` exits non-zero ⇒ no existing release to refuse.
   });
 
@@ -2003,120 +2299,674 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
     throw new Error('promote-stable must start release notes at the previous published stable tag');
   }
 
+  if (r.outputs.build_sha !== BETA_SHA || r.outputs.mode !== 'stable') {
+    throw new Error(`promote-stable must build the beta's commit, not next's head: ${r.output}`);
+  }
+
+  if (r.outputs.soak_hours !== '48') {
+    throw new Error(
+      `a stable promotion must soak 48 hours by default, got ${r.outputs.soak_hours}`
+    );
+  }
+
   if ('checkout_ref' in r.outputs) {
     throw new Error('promote-stable must not emit an input-derived checkout ref');
   }
 }
 
-// A tag/release mismatch must fail before any build can run from the selected commit.
 {
   const r = runResolver({
-    env: {
-      EVENT_NAME: 'workflow_dispatch',
-      ACTION_INPUT: 'promote-stable',
-      REF_TYPE: 'tag',
-      REF_NAME: '@composio/cli@0.3.0-beta.5',
-      GITHUB_TOKEN: 'fake-token',
-      REPOSITORY: 'ComposioHQ/composio',
-      RUN_NUMBER: '1',
-      COMMIT_SHA: 'selected123',
-    },
-    curlFixture: { prerelease: true, target_commitish: 'release456' },
+    env: promoteEnv({ URGENT_INPUT: 'true' }),
+    releasesFixture: [{ tagName: '@composio/cli@0.2.33', isPrerelease: false }],
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
   });
 
-  if (r.status === 0 || !r.stderr.includes('but its release targets')) {
-    throw new Error('promote-stable must reject a beta tag/release commit mismatch');
+  if (r.status !== 0 || r.outputs.soak_hours !== '0') {
+    throw new Error(`urgent promotion must sign soak_hours 0: ${r.stderr}${r.output}`);
   }
 }
 
-// Hermetic test of update-release-metadata.sh against a local bare git remote.
+// Each of these must fail before any build can run from the selected commit.
+const refusedPromotions = [
+  {
+    label: 'a beta release that is not a prerelease',
+    curlFixture: { prerelease: false, target_commitish: BETA_SHA },
+    message: 'is not a beta prerelease',
+  },
+  {
+    label: 'a beta tag whose release targets another commit',
+    curlFixture: { prerelease: true, target_commitish: 'c'.repeat(40) },
+    message: 'but its release targets',
+  },
+  {
+    label: 'a beta commit that next does not contain',
+    env: { CURL_COMPARE_STATUS: 'diverged' },
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
+    message: 'is not an ancestor of next',
+  },
+  {
+    label: 'a beta commit ahead of next',
+    env: { CURL_COMPARE_STATUS: 'behind' },
+    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
+    message: 'is not an ancestor of next',
+  },
+];
+
+for (const refused of refusedPromotions) {
+  const r = runResolver({ env: promoteEnv(refused.env), curlFixture: refused.curlFixture });
+
+  if (r.status === 0 || !r.stderr.includes(refused.message) || r.outputs.build_sha) {
+    throw new Error(`promote-stable must refuse ${refused.label}\nstderr:\n${r.stderr}`);
+  }
+}
+
+// withdraw-stable names a published stable tag and builds nothing.
 {
-  const metadataScriptPath = fileURLToPath(
-    new URL('../.github/scripts/cli-release/update-release-metadata.sh', import.meta.url)
+  const withdrawEnv = (overrides = {}) => ({
+    EVENT_NAME: 'workflow_dispatch',
+    ACTION_INPUT: 'withdraw-stable',
+    TAG_INPUT: '@composio/cli@0.3.0',
+    REF_TYPE: 'branch',
+    REF_NAME: 'next',
+    REPOSITORY: 'ComposioHQ/composio',
+    RUN_NUMBER: '1',
+    COMMIT_SHA: NEXT_SHA,
+    ...overrides,
+  });
+  const r = runResolver({ env: withdrawEnv(), ghViewIsDraft: 'false' });
+
+  if (
+    r.status !== 0 ||
+    r.outputs.mode !== 'withdraw' ||
+    r.outputs.release_tag !== '@composio/cli@0.3.0' ||
+    r.outputs.build_sha
+  ) {
+    throw new Error(`withdraw-stable must resolve the tag to withdraw: ${r.stderr}${r.output}`);
+  }
+
+  const beta = runResolver({
+    env: withdrawEnv({ TAG_INPUT: '@composio/cli@0.3.0-beta.5' }),
+    ghViewIsDraft: 'false',
+  });
+  const unpublished = runResolver({ env: withdrawEnv() });
+  const fromTag = runResolver({
+    env: withdrawEnv({ REF_TYPE: 'tag', REF_NAME: '@composio/cli@0.3.0' }),
+    ghViewIsDraft: 'false',
+  });
+
+  if (beta.status === 0 || unpublished.status === 0 || fromTag.status === 0) {
+    throw new Error(
+      'withdraw-stable must refuse a beta tag, an unpublished tag, or a tag dispatch'
+    );
+  }
+}
+
+// --- release signing: throwaway keys made for this run, never a real one ---
+
+const signingFixtureDir = mkdtempSync(join(tmpdir(), 'composio-release-signing-'));
+
+try {
+  const openssl = (...args: string[]) => {
+    const result = spawnSync('openssl', args, { encoding: 'utf8' });
+
+    if (result.status !== 0) {
+      throw new Error(`openssl ${args.join(' ')} failed: ${result.stderr}`);
+    }
+  };
+  const roles = ['beta', 'stable', 'recovery'] as const;
+  const testKeys = Object.fromEntries(
+    roles.map(role => {
+      const privatePath = join(signingFixtureDir, `${role}.key`);
+      const publicPath = join(signingFixtureDir, `${role}.pub`);
+
+      openssl(
+        'genpkey',
+        '-algorithm',
+        'RSA',
+        '-pkeyopt',
+        'rsa_keygen_bits:2048',
+        '-out',
+        privatePath
+      );
+      openssl('pkey', '-in', privatePath, '-pubout', '-out', publicPath);
+
+      return [role, { privatePem: readFileSync(privatePath, 'utf8'), publicPath }];
+    })
   );
-  const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-release-metadata-'));
+  const pinnedKeysPath = join(signingFixtureDir, 'release-keys.pem');
 
-  try {
-    const bareRemote = join(fixtureDir, 'remote.git');
-    const initResult = spawnSync('git', ['init', '--bare', '-q', bareRemote], { encoding: 'utf8' });
+  writeFileSync(
+    pinnedKeysPath,
+    roles.map(role => `# role ${role}\n${readFileSync(testKeys[role].publicPath, 'utf8')}`).join('')
+  );
 
-    if (initResult.status !== 0) {
-      throw new Error(`git init --bare failed: ${initResult.stderr}`);
+  const verifiesWith = (role: string, file: string) =>
+    spawnSync(
+      'openssl',
+      ['dgst', '-sha256', '-verify', testKeys[role].publicPath, '-signature', `${file}.sig`, file],
+      { encoding: 'utf8' }
+    ).status === 0;
+  const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+  const releaseScript = (name: string) =>
+    fileURLToPath(new URL(`../.github/scripts/cli-release/${name}`, import.meta.url));
+  const runReleaseScript = (name: string, env: Record<string, string>, fakeBin?: string) =>
+    spawnSync('bash', [releaseScript(name)], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        ...(fakeBin ? { PATH: `${fakeBin}:${process.env.PATH}` } : {}),
+        PINNED_KEYS: pinnedKeysPath,
+        ...env,
+      },
+    });
+
+  const archives = [
+    { name: 'composio-darwin-aarch64.zip', bytes: 'darwin archive\n' },
+    { name: 'composio-linux-x64.zip', bytes: 'linux archive\n' },
+    { name: 'composio-skill.zip', bytes: 'skill archive\n' },
+  ];
+  const renderManifest = ({ version, channel, soakHours = 48, files = archives }) =>
+    [
+      'composio-cli release manifest v1',
+      'product composio-cli',
+      `version ${version}`,
+      `channel ${channel}`,
+      'released_at 2026-12-20T10:00:00Z',
+      `soak_hours ${soakHours}`,
+      ...files.map(
+        ({ name, bytes }) => `file ${name} ${sha256(bytes)} ${Buffer.byteLength(bytes)}`
+      ),
+    ].join('\n') + '\n';
+
+  // sign-release-manifest.sh: the signer checks the manifest against this run's release.
+  let manifestCase = 0;
+  const signManifest = ({ manifest, env }) => {
+    const path = join(signingFixtureDir, `manifest-${manifestCase++}.txt`);
+
+    writeFileSync(path, manifest);
+    const result = runReleaseScript('sign-release-manifest.sh', {
+      MANIFEST: path,
+      SOAK_HOURS: '48',
+      RELEASED_AT: '2026-12-21T09:30:00Z',
+      ...env,
+    });
+
+    return { ...result, path, signed: existsSync(`${path}.sig`) };
+  };
+
+  {
+    const beta = signManifest({
+      manifest: renderManifest({ version: '0.7.0-beta.3', channel: 'beta' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0-beta.3',
+        SIGNING_ROLE: 'beta',
+        SIGNING_KEY: testKeys.beta.privatePem,
+      },
+    });
+
+    if (
+      beta.status !== 0 ||
+      !verifiesWith('beta', beta.path) ||
+      verifiesWith('stable', beta.path)
+    ) {
+      throw new Error(`a beta manifest must be signed by the beta key alone: ${beta.stderr}`);
     }
 
-    const runMetadataUpdate = (releaseTag: string) =>
-      spawnSync('bash', [metadataScriptPath], {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          RELEASE_TAG: releaseTag,
-          METADATA_REMOTE_URL: bareRemote,
-          METADATA_BRANCH: 'cli-release-metadata',
-        },
-      });
+    // The signer stamps the publication time, so the soak counts from publication.
+    if (!readFileSync(beta.path, 'utf8').includes('\nreleased_at 2026-12-21T09:30:00Z\n')) {
+      throw new Error('sign-release-manifest.sh must stamp released_at with the signing time');
+    }
 
-    const readRemoteLatest = () => {
+    const urgent = signManifest({
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable', soakHours: 0 }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SOAK_HOURS: '0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+    });
+
+    if (
+      urgent.status !== 0 ||
+      !verifiesWith('stable', urgent.path) ||
+      !readFileSync(urgent.path, 'utf8').includes('\nsoak_hours 0\n')
+    ) {
+      throw new Error(`an urgent stable manifest must sign soak_hours 0: ${urgent.stderr}`);
+    }
+  }
+
+  const refusedManifests = [
+    {
+      label: 'a manifest for another version',
+      manifest: renderManifest({ version: '0.7.0-beta.3', channel: 'beta' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0-beta.4',
+        SIGNING_ROLE: 'beta',
+        SIGNING_KEY: testKeys.beta.privatePem,
+      },
+      message: 'expected',
+    },
+    {
+      label: 'a stable release with the beta key',
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SIGNING_ROLE: 'beta',
+        SIGNING_KEY: testKeys.beta.privatePem,
+      },
+      message: 'cannot sign the stable release',
+    },
+    {
+      label: 'a secret that holds a key other than the pinned one',
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.beta.privatePem,
+      },
+      message: 'does not match the stable key pinned',
+    },
+    {
+      label: 'a manifest whose soak differs from the dispatch',
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SOAK_HOURS: '0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+      message: "expected 'soak_hours 0'",
+    },
+    {
+      label: 'a manifest that lists an archive twice',
+      manifest: renderManifest({
+        version: '0.7.0',
+        channel: 'stable',
+        files: [archives[0], archives[0]],
+      }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+      message: 'lists an archive twice',
+    },
+  ];
+
+  for (const refused of refusedManifests) {
+    const result = signManifest(refused);
+
+    if (result.status === 0 || result.signed || !result.stderr.includes(refused.message)) {
+      throw new Error(
+        `sign-release-manifest.sh must refuse ${refused.label}\nstderr:\n${result.stderr}`
+      );
+    }
+  }
+
+  // check-signed-assets.sh: the draft must carry exactly the signed bytes.
+  {
+    const fakeBin = join(signingFixtureDir, 'assets-bin');
+    const assetsFixture = join(signingFixtureDir, 'draft-assets.json');
+
+    mkdirSync(fakeBin);
+    writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\ncat "$DRAFT_ASSETS_FIXTURE"\n');
+    chmodSync(join(fakeBin, 'gh'), 0o755);
+
+    const signed = signManifest({
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+    });
+    const manifestBytes = readFileSync(signed.path);
+    const signatureBytes = readFileSync(`${signed.path}.sig`);
+    const asset = (name: string, bytes: string | Buffer) => ({
+      name,
+      digest: `sha256:${sha256(bytes)}`,
+      size: Buffer.byteLength(bytes),
+    });
+    const draft = [
+      ...archives.map(({ name, bytes }) => asset(name, bytes)),
+      asset('checksums.txt', 'checksums\n'),
+      asset('cli-release-manifest.txt', manifestBytes),
+      asset('cli-release-manifest.txt.sig', signatureBytes),
+    ];
+    const check = (assets, manifestPath = signed.path) => {
+      writeFileSync(assetsFixture, JSON.stringify({ assets }));
+      return runReleaseScript(
+        'check-signed-assets.sh',
+        {
+          RELEASE_TAG: '@composio/cli@0.7.0',
+          MANIFEST: manifestPath,
+          DRAFT_ASSETS_FIXTURE: assetsFixture,
+        },
+        fakeBin
+      );
+    };
+
+    const matching = check(draft);
+
+    if (matching.status !== 0) {
+      throw new Error(`a draft that matches its signed manifest must pass: ${matching.stderr}`);
+    }
+
+    const tampered = check(
+      draft.map(entry =>
+        // Same size, different bytes: only the digest can tell.
+        entry.name === 'composio-linux-x64.zip' ? asset(entry.name, 'LINUX archive\n') : entry
+      )
+    );
+
+    if (tampered.status === 0 || !tampered.stderr.includes('composio-linux-x64.zip')) {
+      throw new Error(
+        'check-signed-assets.sh must refuse an asset whose digest differs from the signed sha256'
+      );
+    }
+
+    const resized = check(
+      draft.map(entry =>
+        entry.name === 'composio-skill.zip' ? { ...entry, size: entry.size + 1 } : entry
+      )
+    );
+
+    if (resized.status === 0 || !resized.stderr.includes('composio-skill.zip')) {
+      throw new Error(
+        'check-signed-assets.sh must refuse an asset whose size differs from the manifest'
+      );
+    }
+
+    // The release job dropped the Windows archive after a failed check, but the manifest lists it.
+    const windows = { name: 'composio-windows-x64.zip', bytes: 'windows archive\n' };
+    const withWindows = signManifest({
+      manifest: renderManifest({
+        version: '0.7.0',
+        channel: 'stable',
+        files: [...archives, windows],
+      }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+    });
+    const dropped = check(
+      draft.map(entry =>
+        entry.name.startsWith('cli-release-manifest.txt')
+          ? asset(
+              entry.name,
+              readFileSync(
+                entry.name.endsWith('.sig') ? `${withWindows.path}.sig` : withWindows.path
+              )
+            )
+          : entry
+      ),
+      withWindows.path
+    );
+
+    if (dropped.status === 0 || !dropped.stderr.includes('differ from the signed manifest')) {
+      throw new Error(
+        'check-signed-assets.sh must refuse a manifest that lists a dropped Windows archive'
+      );
+    }
+
+    const unlisted = check([...draft, asset(windows.name, windows.bytes)]);
+
+    if (unlisted.status === 0) {
+      throw new Error(
+        'check-signed-assets.sh must refuse an uploaded archive the manifest does not list'
+      );
+    }
+
+    const staleManifest = check(
+      draft.map(entry =>
+        entry.name === 'cli-release-manifest.txt' ? asset(entry.name, 'an older manifest\n') : entry
+      )
+    );
+
+    if (
+      staleManifest.status === 0 ||
+      !staleManifest.stderr.includes('not the file this run signed')
+    ) {
+      throw new Error(
+        'check-signed-assets.sh must refuse a draft manifest other than the one signed'
+      );
+    }
+
+    writeFileSync(signed.path, `${manifestBytes}# appended after signing\n`);
+    const badSignature = check(draft);
+
+    if (
+      badSignature.status === 0 ||
+      !badSignature.stderr.includes('not a valid stable signature')
+    ) {
+      throw new Error('check-signed-assets.sh must refuse a manifest its signature does not cover');
+    }
+  }
+
+  // update-release-metadata.sh against local bare git remotes: the signed stable index.
+  {
+    const metadataScriptPath = releaseScript('update-release-metadata.sh');
+    const fakeBin = join(signingFixtureDir, 'metadata-bin');
+    const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    const staleMarker = join(signingFixtureDir, 'stale-read');
+    const concurrentWriter = join(signingFixtureDir, 'concurrent-writer.sh');
+
+    mkdirSync(fakeBin);
+    // Seeds the first index with the published stable releases.
+    writeFileSync(
+      join(fakeBin, 'gh'),
+      '#!/bin/sh\ncase "$*" in *"release list"*) printf "%s\\n" $GH_STABLE_TAGS ;; *) echo "unexpected gh $*" >&2; exit 1 ;; esac\n'
+    );
+    // Lets a test run another writer between this writer's read and its push.
+    writeFileSync(
+      join(fakeBin, 'git'),
+      '#!/bin/sh\nif [ "$3" = push ] && [ -f "$STALE_MARKER" ]; then rm -f "$STALE_MARKER"; sh "$CONCURRENT_WRITER"; fi\nexec "$REAL_GIT" "$@"\n'
+    );
+    chmodSync(join(fakeBin, 'gh'), 0o755);
+    chmodSync(join(fakeBin, 'git'), 0o755);
+
+    let remoteCount = 0;
+    const newRemote = () => {
+      const remote = join(signingFixtureDir, `metadata-${remoteCount++}.git`);
+      const init = spawnSync(realGit, ['init', '--bare', '-q', remote], { encoding: 'utf8' });
+
+      if (init.status !== 0) throw new Error(`git init --bare failed: ${init.stderr}`);
+      return remote;
+    };
+    const runMetadata = (remote: string, env: Record<string, string>) =>
+      runReleaseScript(
+        'update-release-metadata.sh',
+        {
+          METADATA_REMOTE_URL: remote,
+          METADATA_BRANCH: 'cli-release-metadata',
+          SIGNING_KEY: testKeys.stable.privatePem,
+          REAL_GIT: realGit,
+          STALE_MARKER: staleMarker,
+          CONCURRENT_WRITER: concurrentWriter,
+          METADATA_SCRIPT: metadataScriptPath,
+          GH_STABLE_TAGS: '',
+          RELEASE_TAG: '',
+          WITHDRAW_TAG: '',
+          ...env,
+        },
+        fakeBin
+      );
+    const readRemote = (remote: string, name: string) => {
       const res = spawnSync(
-        'git',
-        ['--git-dir', bareRemote, 'show', 'cli-release-metadata:latest.txt'],
-        { encoding: 'utf8' }
+        realGit,
+        ['--git-dir', remote, 'show', `cli-release-metadata:${name}`],
+        {
+          encoding: 'utf8',
+        }
       );
 
-      if (res.status !== 0) {
-        throw new Error(`failed to read cli-release-metadata:latest.txt: ${res.stderr}`);
-      }
-
+      if (res.status !== 0)
+        throw new Error(`failed to read cli-release-metadata:${name}: ${res.stderr}`);
       return res.stdout;
     };
-
-    const countRemoteCommits = () => {
-      const res = spawnSync(
-        'git',
-        ['--git-dir', bareRemote, 'rev-list', '--count', 'cli-release-metadata'],
-        { encoding: 'utf8' }
+    const countCommits = (remote: string) =>
+      Number(
+        spawnSync(realGit, ['--git-dir', remote, 'rev-list', '--count', 'cli-release-metadata'], {
+          encoding: 'utf8',
+        }).stdout.trim()
       );
+    // Reads the index the way clients do: signature first, then the lines.
+    const readIndex = (remote: string) => {
+      const indexPath = join(signingFixtureDir, `index-${remoteCount}-${countCommits(remote)}.txt`);
+      const signature = spawnSync(
+        realGit,
+        ['--git-dir', remote, 'show', 'cli-release-metadata:stable-index.txt.sig'],
+        { encoding: 'buffer' }
+      ).stdout;
 
-      if (res.status !== 0) {
-        throw new Error(`failed to count cli-release-metadata commits: ${res.stderr}`);
+      writeFileSync(indexPath, readRemote(remote, 'stable-index.txt'));
+      writeFileSync(`${indexPath}.sig`, signature);
+
+      if (!verifiesWith('stable', indexPath)) {
+        throw new Error('the stable index signature must verify with the stable key');
       }
 
-      return Number(res.stdout.trim());
+      const lines = readFileSync(indexPath, 'utf8').trimEnd().split('\n');
+      const value = (key: string) =>
+        lines.find(line => line.startsWith(`${key} `))?.slice(key.length + 1);
+
+      if (
+        lines[0] !== 'composio-cli stable index v1' ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value('signed_at') ?? '')
+      ) {
+        throw new Error(`malformed stable index:\n${lines.join('\n')}`);
+      }
+
+      return {
+        sequence: Number(value('sequence')),
+        releases: lines.filter(line => line.startsWith('release ')).map(line => line.slice(8)),
+      };
+    };
+    const expectIndex = (remote: string, sequence: number, releases: string[], label: string) => {
+      const index = readIndex(remote);
+      const latest = readRemote(remote, 'latest.txt');
+
+      if (
+        index.sequence !== sequence ||
+        JSON.stringify(index.releases) !== JSON.stringify(releases) ||
+        latest !== `@composio/cli@${releases[0]}\n`
+      ) {
+        throw new Error(
+          `${label}: expected sequence ${sequence} listing ${releases.join(', ')}, got sequence ${index.sequence} listing ${index.releases.join(', ')} with latest ${latest}`
+        );
+      }
     };
 
-    const first = runMetadataUpdate('@composio/cli@0.6.4');
+    const remote = newRemote();
+    // The first signed release is already published when the index is written, so the seed
+    // lists it too; betas never enter the index.
+    const first = runMetadata(remote, {
+      RELEASE_TAG: '@composio/cli@0.6.11',
+      GH_STABLE_TAGS:
+        '@composio/cli@0.6.11 @composio/cli@0.6.3 @composio/cli@0.6.10 @composio/cli@0.6.9 @composio/cli@0.7.0-beta.1',
+    });
 
-    if (first.status !== 0) {
-      throw new Error(`first metadata update failed:\n${first.stderr}`);
-    }
+    if (first.status !== 0) throw new Error(`first metadata update failed:\n${first.stderr}`);
+    expectIndex(remote, 1, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'the first index');
 
-    if (readRemoteLatest() !== '@composio/cli@0.6.4\n' || countRemoteCommits() !== 1) {
-      throw new Error('first metadata update must create orphan branch with latest.txt');
-    }
+    const idempotent = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.11' });
 
-    const idempotent = runMetadataUpdate('@composio/cli@0.6.4');
-
-    if (idempotent.status !== 0 || countRemoteCommits() !== 1) {
+    if (idempotent.status !== 0 || countCommits(remote) !== 1) {
       throw new Error('re-running metadata update with the same tag must be idempotent');
     }
 
-    const second = runMetadataUpdate('@composio/cli@0.6.5');
+    const second = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.12' });
 
-    if (second.status !== 0) {
-      throw new Error(`second metadata update failed:\n${second.stderr}`);
-    }
+    if (second.status !== 0) throw new Error(`second metadata update failed:\n${second.stderr}`);
+    expectIndex(
+      remote,
+      2,
+      ['0.6.12', '0.6.11', '0.6.10', '0.6.9', '0.6.3'],
+      'a new stable release'
+    );
 
-    if (readRemoteLatest() !== '@composio/cli@0.6.5\n' || countRemoteCommits() !== 2) {
-      throw new Error('second metadata update must advance cli-release-metadata/latest.txt');
-    }
+    const betaRejected = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.13-beta.1' });
 
-    const betaRejected = runMetadataUpdate('@composio/cli@0.6.6-beta.1');
-
-    if (betaRejected.status === 0 || readRemoteLatest() !== '@composio/cli@0.6.5\n') {
+    if (betaRejected.status === 0 || countCommits(remote) !== 2) {
       throw new Error('update-release-metadata.sh must reject beta tags');
     }
-  } finally {
-    rmSync(fixtureDir, { recursive: true, force: true });
+
+    const wrongKey = runMetadata(remote, {
+      RELEASE_TAG: '@composio/cli@0.6.13',
+      SIGNING_KEY: testKeys.beta.privatePem,
+    });
+
+    if (wrongKey.status === 0 || countCommits(remote) !== 2) {
+      throw new Error(
+        'update-release-metadata.sh must not push an index the stable key did not sign'
+      );
+    }
+
+    const withdrawn = runMetadata(remote, { WITHDRAW_TAG: '@composio/cli@0.6.12' });
+
+    if (withdrawn.status !== 0) throw new Error(`withdraw failed:\n${withdrawn.stderr}`);
+    expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a withdrawn release');
+
+    // A writer that read the index before another run withdrew a release must fail rather
+    // than list that release again.
+    writeFileSync(
+      concurrentWriter,
+      'RELEASE_TAG= WITHDRAW_TAG=@composio/cli@0.6.10 bash "$METADATA_SCRIPT"\n'
+    );
+    writeFileSync(staleMarker, '');
+    const stale = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.13' });
+
+    if (stale.status === 0 || !stale.stderr.includes('was rejected')) {
+      throw new Error(`an index push based on a stale read must fail: ${stale.stderr}`);
+    }
+    expectIndex(remote, 4, ['0.6.11', '0.6.9', '0.6.3'], 'the concurrent withdrawal');
+
+    const retried = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.13' });
+
+    if (retried.status !== 0) throw new Error(`retried metadata update failed:\n${retried.stderr}`);
+    expectIndex(remote, 5, ['0.6.13', '0.6.11', '0.6.9', '0.6.3'], 'the retried release');
+
+    const only = newRemote();
+    const onlyRelease = runMetadata(only, { RELEASE_TAG: '@composio/cli@1.0.0' });
+    const onlyWithdrawn = runMetadata(only, { WITHDRAW_TAG: '@composio/cli@1.0.0' });
+
+    if (
+      onlyRelease.status !== 0 ||
+      onlyWithdrawn.status === 0 ||
+      !onlyWithdrawn.stderr.includes('it is the only release in the stable index')
+    ) {
+      throw new Error(
+        `withdrawing the only indexed release must fail clearly: ${onlyWithdrawn.stderr}`
+      );
+    }
+    expectIndex(only, 1, ['1.0.0'], 'a refused withdrawal');
+
+    const noIndex = runMetadata(newRemote(), { WITHDRAW_TAG: '@composio/cli@1.0.0' });
+
+    if (noIndex.status === 0 || !noIndex.stderr.includes('has no stable-index.txt')) {
+      throw new Error('withdrawing before any index exists must fail');
+    }
+
+    const long = newRemote();
+    const previous = Array.from({ length: 25 }, (_, patch) => `@composio/cli@1.0.${patch}`);
+    const capped = runMetadata(long, {
+      RELEASE_TAG: '@composio/cli@1.0.25',
+      GH_STABLE_TAGS: previous.join(' '),
+    });
+
+    if (capped.status !== 0) throw new Error(`capped metadata update failed:\n${capped.stderr}`);
+    expectIndex(
+      long,
+      1,
+      Array.from({ length: 20 }, (_, i) => `1.0.${25 - i}`),
+      'an index capped at 20 releases'
+    );
   }
+} finally {
+  rmSync(signingFixtureDir, { recursive: true, force: true });
 }
 
 console.log('release workflow test passed');
