@@ -50,7 +50,7 @@ import {
   acquireInstallLock,
   InstallLockError,
   type InstallLock,
-  type InstallLockLost,
+  InstallLockLost,
 } from './install-lock';
 import { sweepInstall } from './install-sweep';
 import { TerminalUI } from './terminal-ui';
@@ -803,6 +803,75 @@ const syncInstalledReleaseManifest = (
   ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release manifest')));
 };
 
+/**
+ * Saves each install file before a swap replaces it, and puts them back. Backups live in a
+ * `.composio-upgrade-*` folder next to the files, which the scope removes and the sweep clears
+ * after a crash.
+ */
+const makeSwapJournal = (ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>, directory: string) =>
+  Effect.gen(function* () {
+    const { fs, path } = ctx;
+    const backupDirectory = yield* fs
+      .makeTempDirectoryScoped({ directory, prefix: '.composio-upgrade-' })
+      .pipe(
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message: `Failed to create a backup folder in ${directory}`,
+            })
+        )
+      );
+    const saved: Array<{ readonly target: string; readonly backup: Option.Option<string> }> = [];
+
+    const save = (target: string) =>
+      Effect.gen(function* () {
+        if (saved.some(entry => entry.target === target)) return;
+
+        if (!(yield* fs.exists(target))) {
+          saved.push({ target, backup: Option.none() });
+          return;
+        }
+
+        const backup = path.join(backupDirectory, String(saved.length));
+
+        yield* fs.copyFile(target, backup);
+        saved.push({ target, backup: Option.some(backup) });
+      }).pipe(
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message: `Failed to save ${target} before replacing it`,
+            })
+        )
+      );
+
+    /** Newest first; a file that did not exist before is removed. Best effort. */
+    const restore = Effect.suspend(() =>
+      Effect.forEach(
+        [...saved].reverse(),
+        ({ target, backup }) => {
+          const put: Effect.Effect<void, unknown> = Option.isNone(backup)
+            ? fs.remove(target, { force: true })
+            : Effect.scoped(
+                provideFsAndPath(
+                  ctx,
+                  atomicReplaceFile({ sourcePath: backup.value, targetPath: target })
+                )
+              );
+
+          return put.pipe(
+            Effect.catch(cause => Effect.logDebug(`Could not restore ${target}: ${String(cause)}`))
+          );
+        },
+        { discard: true }
+      )
+    );
+
+    return { save, restore };
+  });
+
 const replaceBinary = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path' | 'platform'>,
   sourcePath: string,
@@ -890,62 +959,80 @@ const replaceBinary = (
       );
     }
 
-    for (const replacement of companionReplacements) {
-      const {
-        relativePath,
-        sourcePath: sourceCompanion,
-        targetPath: targetCompanion,
-      } = replacement;
+    // What each rename replaces is saved first. A swap that fails partway puts it back, so the
+    // install keeps one release's files; one that lost the lock leaves the install to its new
+    // holder, which redoes the swap.
+    const journal = yield* makeSwapJournal(ctx, targetDirectory);
 
-      yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({
-              cause,
-              message: `Failed to create companion module directory: ${relativePath}`,
-            })
-        )
-      );
+    yield* Effect.gen(function* () {
+      for (const replacement of companionReplacements) {
+        const {
+          relativePath,
+          sourcePath: sourceCompanion,
+          targetPath: targetCompanion,
+        } = replacement;
+
+        yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
+          Effect.mapError(
+            cause =>
+              new UpgradeBinaryError({
+                cause,
+                message: `Failed to create companion module directory: ${relativePath}`,
+              })
+          )
+        );
+
+        yield* fence;
+        yield* journal.save(targetCompanion);
+        yield* provideFsAndPath(
+          ctx,
+          atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion })
+        ).pipe(
+          Effect.mapError(
+            mapAtomicReplaceError(`Failed to replace companion module: ${relativePath}`)
+          )
+        );
+      }
 
       yield* fence;
-      yield* provideFsAndPath(
-        ctx,
-        atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion })
-      ).pipe(
-        Effect.mapError(
-          mapAtomicReplaceError(`Failed to replace companion module: ${relativePath}`)
-        )
-      );
-    }
+      yield* journal.save(path.join(targetDirectory, RELEASE_MANIFEST_FILENAME));
+      yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
 
-    yield* fence;
-    yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
+      if (releaseTag) {
+        const installedTagPath = path.join(targetDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
 
-    if (releaseTag) {
+        yield* fence;
+        yield* journal.save(installedTagPath);
+        yield* provideFsAndPath(
+          ctx,
+          atomicReplaceFile({
+            sourcePath: stagedReleaseTagPath,
+            targetPath: installedTagPath,
+          })
+        ).pipe(
+          Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata'))
+        );
+      }
+
       yield* fence;
       yield* provideFsAndPath(
         ctx,
         atomicReplaceFile({
-          sourcePath: stagedReleaseTagPath,
-          targetPath: path.join(targetDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME),
+          sourcePath,
+          targetPath,
+          mode: 0o755,
+          // A name of its own: one still locked from an earlier upgrade can't block this one.
+          backupPath:
+            ctx.platform === 'win32'
+              ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
+              : undefined,
         })
-      ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata')));
-    }
-
-    yield* fence;
-    yield* provideFsAndPath(
-      ctx,
-      atomicReplaceFile({
-        sourcePath,
-        targetPath,
-        mode: 0o755,
-        // A name of its own: one still locked from an earlier upgrade can't block this one.
-        backupPath:
-          ctx.platform === 'win32'
-            ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
-            : undefined,
-      })
-    ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
+      ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
+    }).pipe(
+      Effect.tapError(error =>
+        error instanceof InstallLockLost ? Effect.void : Effect.andThen(fence, journal.restore)
+      )
+    );
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
 
