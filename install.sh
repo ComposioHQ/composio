@@ -699,16 +699,20 @@ install_bundle() {
     chmod +x "$stage/composio" || error 'Failed to set permissions on staged executable'
     printf '%s\n' "$version" >"$stage/release-tag.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
-    # Read by the CLI's background updater: a requested version stays installed.
-    if [ -n "$requested_version" ]; then
+
+    acquire_install_lock
+    # Read by the CLI's background updater: a requested version stays installed, and
+    # `composio upgrade --auto off` stays off. Read under the lock, which that command takes too.
+    current_policy=$(tr -d '[:space:]' <"$resolved_install_dir/update-policy.txt" 2>/dev/null || :)
+    if [ "$current_policy" = off ]; then
+        update_policy=off
+    elif [ -n "$requested_version" ]; then
         update_policy=pinned
     else
         update_policy=auto
     fi
     printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
-
-    acquire_install_lock
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         if [ ! -e "$staged_entry" ] && [ ! -L "$staged_entry" ]; then
             continue
@@ -723,6 +727,12 @@ install_bundle() {
     publish_staged_entry "$stage/composio"
     # Last, so a failed install leaves the previous executable with its own policy.
     publish_staged_entry "$stage/update-policy.txt"
+    # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+    if [ -z "$requested_version" ]; then
+        install_lock_fence
+        rm -f "$resolved_install_dir/update-skip.txt" ||
+            warn "Could not remove $resolved_install_dir/update-skip.txt"
+    fi
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
     stage=
 

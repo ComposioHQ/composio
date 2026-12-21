@@ -433,10 +433,17 @@
                 if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
                 throw
             }
-            # Read by the CLI's background updater: a requested version stays installed.
+            # Read by the CLI's background updater: a requested version stays installed, and
+            # `composio upgrade --auto off` stays off.
             Assert-InstallLock $lock
-            $updatePolicy = if ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
-            Set-Content -LiteralPath (Join-Path $installDir 'update-policy.txt') -Value $updatePolicy -Encoding Ascii
+            $policyFile = Join-Path $installDir 'update-policy.txt'
+            $currentPolicy = "$(Get-Content -LiteralPath $policyFile -TotalCount 1 -ErrorAction SilentlyContinue)".Trim()
+            $updatePolicy = if ($currentPolicy -ceq 'off') { 'off' } elseif ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
+            Set-Content -LiteralPath $policyFile -Value $updatePolicy -Encoding Ascii
+            # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+            if (-not $env:COMPOSIO_INSTALL_VERSION) {
+                Remove-Item -LiteralPath (Join-Path $installDir 'update-skip.txt') -Force -ErrorAction SilentlyContinue
+            }
             # Fails only while the previous executable is still running; the next install removes it.
             Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
         } finally {

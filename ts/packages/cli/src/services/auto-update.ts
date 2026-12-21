@@ -1,7 +1,11 @@
-import { Effect, FileSystem, Path, Schema } from 'effect';
+import { Data, Effect, FileSystem, Option, Path, Schema } from 'effect';
+import semver from 'semver';
 import { APP_CONFIG, GITHUB_CONFIG } from 'src/config';
 import { IS_RELEASE_BUILD } from 'src/constants';
+import { ExpectedFailure } from 'src/effects/expected-failure';
+import { atomicWriteFileString } from 'src/utils/atomic-write';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from './detached-process';
+import { acquireInstallLock } from './install-lock';
 import { launchOncePerInterval } from './interval-claim';
 import { NodeOs } from './node-os';
 
@@ -9,9 +13,18 @@ export const AUTO_UPDATE_WORKER_FLAG = '--internal-auto-update-worker';
 
 /**
  * Sits next to the executable. The installers write `auto`, or `pinned` when asked for one
- * release; a package manager's copy has no such file.
+ * release, and keep `off`, which `composio upgrade --auto off` writes. A package manager's copy
+ * has no such file.
  */
 export const UPDATE_POLICY_FILENAME = 'update-policy.txt';
+
+/**
+ * Sits next to the executable: one version, at or below which the updater takes nothing.
+ * `composio upgrade <older>` writes the version it leaves, so the updater does not bring it back.
+ */
+export const UPDATE_SKIP_FILENAME = 'update-skip.txt';
+
+export type UpdatePolicy = 'auto' | 'pinned' | 'off';
 
 const ATTEMPT_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -31,7 +44,7 @@ export const AutoUpdateFacts = Schema.Struct({
   insideRunScript: Schema.Boolean,
   projectEnvFile: Schema.Boolean,
   releaseRequestedByEnv: Schema.Boolean,
-  policy: Schema.Literals(['auto', 'pinned', 'absent']),
+  policy: Schema.Literals(['auto', 'pinned', 'off', 'absent']),
   defaultDirectory: Schema.Boolean,
   writable: Schema.Boolean,
 });
@@ -42,6 +55,8 @@ export const decideAutoUpdate = (facts: AutoUpdateFacts) => {
   if (!facts.releaseBuild) return 'source-build';
 
   if (facts.noAutoUpdate === true) return 'disabled';
+
+  if (facts.policy === 'off') return 'off';
 
   // A CI job or a container image is a build: it keeps the version it was built with, and a
   // short-lived container would download every update again on each start.
@@ -85,28 +100,70 @@ export const runningInstallation = (): CliInstallation => ({
 const policyPath = (installDir: string) =>
   Effect.map(Path.Path, path => path.join(installDir, UPDATE_POLICY_FILENAME));
 
+const skipPath = (installDir: string) =>
+  Effect.map(Path.Path, path => path.join(installDir, UPDATE_SKIP_FILENAME));
+
 /** A file that cannot be read or understood counts as a pin. */
-const readPolicy = (installDir: string) =>
+export const readPolicy = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = yield* policyPath(installDir);
 
-    if (!(yield* fs.exists(file))) return 'absent';
+    if (!(yield* fs.exists(file))) return 'absent' as const;
 
-    return (yield* fs.readFileString(file)).trim() === 'auto' ? 'auto' : 'pinned';
+    const text = (yield* fs.readFileString(file)).trim();
+
+    return text === 'auto' || text === 'off' ? text : 'pinned';
   }).pipe(Effect.orElseSucceed(() => 'pinned' as const));
 
+const writeLine = (target: string, line: string) =>
+  Effect.flatMap(FileSystem.FileSystem, fs =>
+    atomicWriteFileString({ fs, target, contents: `${line}\n` })
+  );
+
+/** Writes the policy as given. Callers hold the install lock. */
+export const writeUpdatePolicy = (installDir: string, policy: UpdatePolicy) =>
+  Effect.flatMap(policyPath(installDir), target => writeLine(target, policy));
+
 /**
- * Records what `composio upgrade` was asked for. Naming a release pins it. A plain upgrade only
- * lifts a pin, so it never enrolls a copy the installers did not make.
+ * Records a plain `composio upgrade`: it lifts a pin and leaves `off` and `auto` alone, so it
+ * never enrolls a copy the installers did not make. Callers hold the install lock.
  */
-export const recordUpdatePolicy = (installDir: string, policy: 'auto' | 'pinned') =>
+export const resumeUpdatePolicy = (installDir: string) =>
+  Effect.gen(function* () {
+    if ((yield* readPolicy(installDir)) !== 'pinned') return;
+
+    yield* writeUpdatePolicy(installDir, 'auto');
+  });
+
+/** The skip threshold; a missing or unreadable file skips nothing. */
+export const readSkipThrough = (installDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = (yield* fs.readFileString(yield* skipPath(installDir))).trim();
+
+    return Option.fromNullishOr(semver.valid(text));
+  }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+
+/**
+ * Raises the skip threshold to `version`. It never lowers it, so going back twice does not bring
+ * back the first version left. Callers hold the install lock.
+ */
+export const raiseSkipThrough = (installDir: string, version: string) =>
+  Effect.gen(function* () {
+    const current = yield* readSkipThrough(installDir);
+
+    if (Option.exists(current, skip => semver.gte(skip, version))) return;
+
+    yield* writeLine(yield* skipPath(installDir), version);
+  });
+
+/** Forgets the skip threshold. Callers hold the install lock. */
+export const clearSkipThrough = (installDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    if (policy === 'auto' && (yield* readPolicy(installDir)) !== 'pinned') return;
-
-    yield* fs.writeFileString(yield* policyPath(installDir), `${policy}\n`);
+    yield* fs.remove(yield* skipPath(installDir), { force: true });
   });
 
 const readFacts = ({
@@ -175,3 +232,64 @@ export const queueAutoUpdate = (
 
     yield* launchOncePerInterval({ name: 'auto-update', intervalMs: ATTEMPT_INTERVAL_MS, launch });
   });
+
+/** `composio upgrade --auto on` cannot enroll this install. */
+export class AutoUpdateSwitchError extends Data.TaggedError('services/AutoUpdateSwitchError')<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {
+  get [ExpectedFailure]() {
+    return true;
+  }
+}
+
+/**
+ * `composio upgrade --auto on|off`: records the choice for this install, under the install lock.
+ * Turning updates on refuses an install the updater could never replace. Returns what the updater
+ * would decide now, since the environment can still keep it from updating.
+ */
+export const switchAutoUpdate = (
+  installation: CliInstallation,
+  on: boolean,
+  onWait: (holder: string) => Effect.Effect<void>
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const installDir = yield* fs.realPath(path.dirname(installation.execPath));
+
+    if (on) {
+      const facts = yield* readFacts(installation);
+
+      if (facts.policy === 'absent' && !facts.defaultDirectory) {
+        return yield* new AutoUpdateSwitchError({
+          message: `${installDir} was not installed by the Composio installer, so composio can't update it. Update it with the tool that installed it.`,
+        });
+      }
+
+      if (!facts.writable) {
+        return yield* new AutoUpdateSwitchError({
+          message: `You can't write to ${installDir}, so composio can't update itself there.`,
+        });
+      }
+    }
+
+    yield* Effect.scoped(
+      Effect.andThen(
+        acquireInstallLock(installDir, { wait: { onWait } }),
+        writeUpdatePolicy(installDir, on ? 'auto' : 'off')
+      )
+    );
+
+    return yield* autoUpdateDecision(installation);
+  }).pipe(
+    Effect.catchTags({
+      PlatformError: cause =>
+        Effect.fail(
+          new AutoUpdateSwitchError({
+            cause,
+            message: `Could not record the update policy: ${cause.message}`,
+          })
+        ),
+    })
+  );

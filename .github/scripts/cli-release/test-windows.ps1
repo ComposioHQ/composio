@@ -345,6 +345,14 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
         Assert ($output[-1].Trim() -eq $ExpectedVersion) 'composio was not on PATH after installation.'
         Assert ((Get-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt')) -eq 'auto') 'A default installation was pinned.'
     }
+    # `composio upgrade --auto off` survives a reinstall, and a default install forgets the
+    # versions a go-back skipped.
+    Set-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt') -Value 'off' -Encoding Ascii
+    Set-Content -LiteralPath (Join-Path $latestDir 'update-skip.txt') -Value '0.0.9' -Encoding Ascii
+    Invoke-Installer | Out-Host
+    Assert ($LASTEXITCODE -eq 0) 'Reinstalling over automatic updates turned off failed.'
+    Assert ((Get-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt')) -eq 'off') 'A reinstall turned automatic updates back on.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $latestDir 'update-skip.txt'))) 'A default install kept the skipped versions.'
     $userPathEntries = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     Assert (@($userPathEntries | Where-Object { $_ -eq $latestDir }).Count -eq 1) 'The User PATH entry is missing or duplicated.'
 

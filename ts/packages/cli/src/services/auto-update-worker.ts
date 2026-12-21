@@ -2,7 +2,12 @@ import { Effect, FileSystem, Option, Path, Stream, String as Str } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
-import { autoUpdateDecision, type CliInstallation, runningInstallation } from './auto-update';
+import {
+  autoUpdateDecision,
+  type CliInstallation,
+  readSkipThrough,
+  runningInstallation,
+} from './auto-update';
 import { NodeOs } from './node-os';
 import { normalizeCliReleaseVersion } from './run-companion-modules';
 import { UpgradeBinary, UpgradeBinaryError, type UpgradeCandidate } from './upgrade-binary';
@@ -64,8 +69,9 @@ export const runAutoUpdate = (installation: CliInstallation = runningInstallatio
       NodeOs
     );
     const upgradeBinary = yield* UpgradeBinary;
+    const path = yield* Path.Path;
     const choice = yield* upgradeBinary.autoUpdateCandidate({
-      skipThrough: Option.none(),
+      skipThrough: yield* readSkipThrough(path.dirname(installation.execPath)),
       failed: Option.none(),
     });
 
