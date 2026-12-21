@@ -454,7 +454,7 @@
             }
             # Set-aside executables still running stay; the next install or CLI upgrade removes them.
             Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old*' |
-                Where-Object { $_.Name -ceq 'composio.exe.old' -or $_.Name.StartsWith('composio.exe.old-') } |
+                Where-Object { -not $_.PSIsContainer -and $_.Name -cmatch '^composio\.exe\.old(-[0-9]+-[0-9a-f]{8})?$' } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
         } finally {
             Exit-InstallLock $lock

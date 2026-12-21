@@ -8,14 +8,17 @@ import {
 
 /**
  * Deletes what composio leaves behind in an install directory and in `~/.composio`. The install
- * directory may be shared with the user's own files, as `~/bin` is, so only names composio
- * creates are matched. `install.sh`'s `.composio-install.*` folder is left alone: it is kept
- * only after a rollback failed, for a person to look at.
+ * directory may be shared with the user's own files, as `~/bin` is, so an entry goes only when
+ * its whole name has the shape the code that creates it writes, random suffix included, and it is
+ * the kind of entry that code creates. `install.sh`'s `.composio-install.*` folder is left
+ * alone: it is kept only after a rollback failed, for a person to look at.
  */
 
 interface SweepRule {
   readonly where: 'install' | 'home';
-  readonly matches: (name: string) => boolean;
+  readonly name: RegExp;
+  /** A file where the rule expects a folder, or the reverse, is the user's. */
+  readonly kind: 'File' | 'Directory';
   /** Younger entries may belong to a writer still at work. */
   readonly olderThan: Duration.Duration;
   /** A folder holding this file is kept whatever its age. */
@@ -24,28 +27,45 @@ interface SweepRule {
 
 const HOUR = Duration.hours(1);
 
+/** The six characters `mkdtemp` appends to a temporary folder's prefix. */
+const TEMP_SUFFIX = '[A-Za-z0-9]{6}';
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
 export const SWEEP_RULES: ReadonlyArray<SweepRule> = [
-  // Windows executables set aside by an upgrade. Deleting one still in use fails; the next sweep
-  // tries again.
+  // Windows executables set aside by an upgrade: `composio.exe.old` from older releases, else
+  // `composio.exe.old-<milliseconds>-<8 hex digits>`. Deleting one still in use fails; the next
+  // sweep tries again.
   {
     where: 'install',
-    matches: name => name === 'composio.exe.old' || name.startsWith('composio.exe.old-'),
+    name: /^composio\.exe\.old(?:-\d+-[0-9a-f]{8})?$/u,
+    kind: 'File',
     olderThan: Duration.zero,
   },
+  // `atomicReplaceFile`'s staging folder.
   {
     where: 'install',
-    matches: name => name.startsWith('.composio-atomic-replace-'),
+    name: new RegExp(`^\\.composio-atomic-replace-${TEMP_SUFFIX}$`, 'u'),
+    kind: 'Directory',
     olderThan: HOUR,
   },
-  // A backup folder that still holds its swap journal is the only way to put an unfinished swap
-  // back; the next writer to take the lock restores and removes it.
+  // A download's staging folder, or a swap's backup folder. One that still holds its swap journal
+  // is the only way to put an unfinished swap back; the next writer to take the lock restores and
+  // removes it.
   {
     where: 'install',
-    matches: name => name.startsWith('.composio-upgrade-'),
+    name: new RegExp(`^\\.composio-upgrade-${TEMP_SUFFIX}$`, 'u'),
+    kind: 'Directory',
     olderThan: HOUR,
     keepWhenHolding: SWAP_JOURNAL_FILENAME,
   },
-  { where: 'home', matches: name => name.includes('.composio-tmp.'), olderThan: HOUR },
+  // `atomicWriteFileString`'s temporary file: `<target>.composio-tmp.<uuid>`.
+  {
+    where: 'home',
+    name: new RegExp(`^.+\\.composio-tmp\\.${UUID}$`, 'u'),
+    kind: 'File',
+    olderThan: HOUR,
+  },
 ];
 
 const removeQuietly = (target: string) =>
@@ -66,25 +86,26 @@ const sweepDirectory = (directory: string, rules: ReadonlyArray<SweepRule>) =>
       names,
       name =>
         Effect.gen(function* () {
-          const rule = rules.find(candidate => candidate.matches(name));
+          const rule = rules.find(candidate => candidate.name.test(name));
 
           if (rule === undefined) return;
 
           const target = path.join(directory, name);
+          const info = yield* fs.stat(target).pipe(Effect.option);
 
-          if (Duration.isZero(rule.olderThan)) return yield* removeQuietly(target);
+          if (Option.isNone(info) || info.value.type !== rule.kind) return;
 
-          const modified = yield* fs.stat(target).pipe(
-            Effect.map(info =>
-              Option.getOrElse(
-                Option.map(info.mtime, time => time.getTime()),
-                () => 0
-              )
-            ),
-            Effect.orElseSucceed(() => now)
+          const modified = Option.getOrElse(
+            Option.map(info.value.mtime, time => time.getTime()),
+            () => 0
           );
 
-          if (now - modified < Duration.toMillis(rule.olderThan)) return;
+          if (
+            !Duration.isZero(rule.olderThan) &&
+            now - modified < Duration.toMillis(rule.olderThan)
+          ) {
+            return;
+          }
 
           if (rule.keepWhenHolding !== undefined) {
             const held = yield* fs
