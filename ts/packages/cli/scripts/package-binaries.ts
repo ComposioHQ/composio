@@ -36,6 +36,51 @@ import {
 
 const BINARIES_DIR = './dist/binaries';
 
+/**
+ * Writes what an archive holds into `nestedDir`: the executable as `executableName`, the
+ * companions from `companionsDir` with the legacy placeholders, the release manifest, and
+ * `release-tag.txt` when there is a tag.
+ */
+export const writeArchiveTree = (options: {
+  readonly nestedDir: string;
+  readonly binaryPath: string;
+  readonly executableName: string;
+  readonly companionsDir: string;
+  readonly liveCompanionRelativePaths: ReadonlyArray<string>;
+  readonly releaseTag: string | undefined;
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { nestedDir, companionsDir, liveCompanionRelativePaths, releaseTag } = options;
+
+    yield* fs.makeDirectory(nestedDir, { recursive: true });
+    yield* fs.copyFile(options.binaryPath, path.join(nestedDir, options.executableName));
+
+    // See `archiveCompanionEntries` for why the legacy paths are present but empty.
+    for (const { relativePath, kind } of archiveCompanionEntries(liveCompanionRelativePaths)) {
+      const destinationPath = path.join(nestedDir, relativePath);
+
+      yield* fs.makeDirectory(path.dirname(destinationPath), { recursive: true });
+
+      if (kind === 'placeholder') {
+        yield* fs.writeFileString(destinationPath, '');
+        continue;
+      }
+
+      yield* fs.copyFile(path.join(companionsDir, relativePath), destinationPath);
+    }
+
+    yield* fs.writeFileString(
+      path.join(nestedDir, RELEASE_MANIFEST_FILENAME),
+      serializeReleaseManifest(buildReleaseManifest(liveCompanionRelativePaths))
+    );
+
+    if (releaseTag) {
+      yield* fs.writeFileString(path.join(nestedDir, 'release-tag.txt'), `${releaseTag}\n`);
+    }
+  });
+
 export const packageBinaries = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -69,12 +114,6 @@ export const packageBinaries = Effect.gen(function* () {
 
   yield* Console.log(`Packaging ${binaries.length} binaries...`);
 
-  // See `archiveCompanionEntries` for why the legacy paths are present but empty.
-  const companionEntries = archiveCompanionEntries(liveCompanionRelativePaths);
-  const releaseManifest = serializeReleaseManifest(
-    buildReleaseManifest(liveCompanionRelativePaths)
-  );
-
   for (const binary of binaries) {
     const binaryPath = path.join(BINARIES_DIR, compiledBinaryFileName(binary));
     const zipPath = path.join(BINARIES_DIR, `${binary}.zip`);
@@ -87,27 +126,14 @@ export const packageBinaries = Effect.gen(function* () {
 
     yield* fs.remove(zipPath, { force: true });
     yield* fs.remove(tempDir, { recursive: true, force: true });
-    yield* fs.makeDirectory(nestedDir, { recursive: true });
-    yield* fs.copyFile(binaryPath, path.join(nestedDir, archiveExecutableName(binary)));
-
-    for (const { relativePath, kind } of companionEntries) {
-      const destinationPath = path.join(nestedDir, relativePath);
-
-      yield* fs.makeDirectory(path.dirname(destinationPath), { recursive: true });
-
-      if (kind === 'placeholder') {
-        yield* fs.writeFileString(destinationPath, '');
-        continue;
-      }
-
-      yield* fs.copyFile(path.join(companionsDir, relativePath), destinationPath);
-    }
-
-    yield* fs.writeFileString(path.join(nestedDir, RELEASE_MANIFEST_FILENAME), releaseManifest);
-
-    if (releaseTag) {
-      yield* fs.writeFileString(path.join(nestedDir, 'release-tag.txt'), `${releaseTag}\n`);
-    }
+    yield* writeArchiveTree({
+      nestedDir,
+      binaryPath,
+      executableName: archiveExecutableName(binary),
+      companionsDir,
+      liveCompanionRelativePaths,
+      releaseTag,
+    });
 
     yield* run('zip', ['-r', path.resolve(zipPath), binary], { cwd: tempDir });
 

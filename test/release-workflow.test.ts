@@ -1145,6 +1145,8 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   interface WorkflowStep {
     id?: string;
     if?: string;
+    name?: string;
+    'continue-on-error'?: boolean | string;
     uses?: string;
     run?: string;
     env?: Record<string, string>;
@@ -1476,6 +1478,31 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
       'build-cli-binaries.yml must queue promote-stable runs in one concurrency group without cancelling, and give every other run its own'
     );
   }
+  // A stable is signed only after its build updated itself in the background: the check runs in
+  // the build job, the draft needs every build leg to pass, and the signing job needs the draft.
+  const selfUpdateCheck = (jobs.build.steps ?? []).find(step =>
+    String(step.run ?? '').includes('scripts/self-update-check.ts')
+  );
+  const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
+
+  if (
+    !selfUpdateCheck ||
+    !String(selfUpdateCheck.if).includes("needs.prepare.outputs.mode == 'stable'") ||
+    selfUpdateCheck['continue-on-error'] !== undefined ||
+    !needsOf(jobs.draft).includes('build') ||
+    !String(jobs.draft.if).includes("needs.build.result == 'success'") ||
+    !needsOf(jobs['publish-stable']).includes('draft') ||
+    !String(jobs['publish-stable'].if).includes("needs.draft.result == 'success'")
+  ) {
+    throw new Error(
+      'promote-stable must run the self-update check in the build and sign only after it passes'
+    );
+  }
+
+  // Only the check's own scratch build may trust a key other than the pinned ones.
+  if (buildCliWorkflow.includes('COMPOSIO_CHECK_RELEASE_KEYS')) {
+    throw new Error('no release build may set COMPOSIO_CHECK_RELEASE_KEYS');
+  }
 
   // Publishing a stable release creates its tag, which only the release App may do.
   const stablePublish = (jobs['publish-stable'].steps ?? []).find(step =>
@@ -1498,8 +1525,6 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   // draft captured the archives, and every job that signs or publishes waits for it.
   const usesAction = (step: WorkflowStep, action: string) =>
     String(step.uses ?? '').startsWith(`actions/${action}@`);
-
-  const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
 
   const matrixArtifacts = (job: WorkflowJob) =>
     (job.strategy?.matrix?.include ?? []).map(entry => entry.artifact).sort();

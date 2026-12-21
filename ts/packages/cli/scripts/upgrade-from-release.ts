@@ -63,7 +63,7 @@ class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
   }
 }
 
-const fail = (message: string) => Effect.fail(new UpgradeCheckError({ message }));
+export const fail = (message: string) => Effect.fail(new UpgradeCheckError({ message }));
 
 /** The hash `checksums.txt` (`<sha256>  <file>` lines) lists for `fileName`. */
 const checksumFor = (checksums: string, fileName: string): string | undefined =>
@@ -80,18 +80,18 @@ const sha256 = (bytes: Uint8Array) =>
   });
 
 /** Runs a command to completion and collects what it printed. */
-const exec = (
+export const exec = (
   command: string,
   args: ReadonlyArray<string>,
-  env?: Readonly<Record<string, string | undefined>>
+  env?: Readonly<Record<string, string | undefined>>,
+  cwd?: string
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const child = yield* ChildProcess.make(
-        command,
-        args,
-        env === undefined ? {} : { env, extendEnv: false }
-      );
+      const child = yield* ChildProcess.make(command, args, {
+        ...(env === undefined ? {} : { env, extendEnv: false }),
+        ...(cwd === undefined ? {} : { cwd }),
+      });
 
       return yield* Effect.all(
         {
@@ -141,12 +141,20 @@ const createCertificate = (directory: string) =>
     };
   });
 
-/** Serves the candidate as GitHub and returns the environment that sends a binary there. */
-const serveCandidate = (tag: string, archives: ReadonlyMap<string, Uint8Array>, workDir: string) =>
+/**
+ * Serves the candidate as GitHub, with `files` at their paths, and returns the environment that
+ * sends a binary there.
+ */
+export const serveCandidate = (
+  tag: string,
+  archives: ReadonlyMap<string, Uint8Array>,
+  workDir: string,
+  files?: ReadonlyMap<string, Uint8Array>
+) =>
   Effect.gen(function* () {
     const { certPath, cert, key } = yield* createCertificate(workDir);
     const github = yield* Effect.acquireRelease(
-      Effect.promise(() => startGitHub({ tag, assets: archives, cert, key })),
+      Effect.promise(() => startGitHub({ tag, assets: archives, files, cert, key })),
       ({ close }) => Effect.promise(close)
     );
 

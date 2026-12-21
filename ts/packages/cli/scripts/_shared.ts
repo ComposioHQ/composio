@@ -27,12 +27,19 @@ const exportStatementPattern =
 const runtimeImportCallPattern = /(?:^|[^\w$.])(?:__require|require|import)\(\s*["']([^"']+)["']/g;
 
 /**
+ * Public keys, in `release-keys.pem`'s format, that a build trusts instead of the pinned ones. Only
+ * `scripts/self-update-check.ts` sets it, for a scratch build it signs a test release for.
+ */
+export const CHECK_RELEASE_KEYS_VARIABLE = 'COMPOSIO_CHECK_RELEASE_KEYS';
+
+/**
  * The environment every executable build reads: `RELEASE_TAG`, the release whose version the
  * build embeds, and the PostHog project key it bakes in.
  */
 export const BuildEnv = Config.all({
   releaseTag: Config.option(Config.String('RELEASE_TAG')).pipe(Config.map(Option.getOrUndefined)),
   posthogProjectApiKey: optionalString('COMPOSIO_POSTHOG_PROJECT_API_KEY'),
+  checkReleaseKeys: optionalString(CHECK_RELEASE_KEYS_VARIABLE),
 });
 
 export type BuildEnv = Config.Success<typeof BuildEnv>;
@@ -418,6 +425,9 @@ export const executableBuildArgs = (
   'DEBUG_OVERRIDE_*',
   ...posthogBakeArgs(env.posthogProjectApiKey),
   ...buildCliReleaseVersionDefineArgs(env.releaseTag),
+  ...(env.checkReleaseKeys === undefined
+    ? []
+    : ['--define', `__COMPOSIO_CLI_CHECK_RELEASE_KEYS__=${JSON.stringify(env.checkReleaseKeys)}`]),
   '--compile',
   '--production',
   // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
