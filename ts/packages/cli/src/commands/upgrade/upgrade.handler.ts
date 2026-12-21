@@ -35,8 +35,10 @@ const STILL_OFF_BECAUSE: Partial<Record<AutoUpdateDecision, string>> = {
 const runAutoSwitch = (setting: 'on' | 'off') =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const decision = yield* switchAutoUpdate(runningInstallation(), setting === 'on', holder =>
-      ui.log.info(waitingForWriterMessage(holder))
+    const { decision, liftedPin } = yield* switchAutoUpdate(
+      runningInstallation(),
+      setting === 'on',
+      holder => ui.log.info(waitingForWriterMessage(holder))
     );
 
     if (setting === 'off') {
@@ -45,6 +47,12 @@ const runAutoSwitch = (setting: 'on' | 'off') =>
     }
 
     yield* ui.log.success('Background updates are on for this install.');
+
+    if (liftedPin) {
+      yield* ui.log.info(
+        'This lifted the pin: background updates can now replace the release it kept installed.'
+      );
+    }
 
     const reason = STILL_OFF_BECAUSE[decision];
 

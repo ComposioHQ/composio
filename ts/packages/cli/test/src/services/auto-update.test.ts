@@ -1,6 +1,15 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
-import { Clock, ConfigProvider, Effect, FileSystem, Option, Path, Schema } from 'effect';
+import {
+  Clock,
+  ConfigProvider,
+  type Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Schema,
+} from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 import * as TestClock from 'effect/testing/TestClock';
 import {
@@ -23,7 +32,11 @@ import { ROOT_IDENTITY } from 'src/invocation/command-identity';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 import { CandidateChoice, type FailedAttempt } from 'src/services/auto-update-candidate';
 import { readOutcome } from 'src/services/auto-update-outcome';
-import { InstallLockHeld } from 'src/services/install-lock';
+import {
+  INSTALL_LOCK_NAME,
+  INSTALL_LOCK_OWNER_FILE,
+  InstallLockHeld,
+} from 'src/services/install-lock';
 
 type Decision = Effect.Success<ReturnType<typeof autoUpdateDecision>>;
 
@@ -65,7 +78,8 @@ const makeWorker = Effect.fnUntraced(function* (
   release: () => { readonly tag: string; readonly script: string },
   duringDownload: Effect.Effect<void, unknown> = Effect.void,
   // The signed index walk, which `auto-update-candidate.test.ts` covers.
-  candidate: CandidateChoice = CandidateChoice.Chosen({ version: 'latest' })
+  candidate: CandidateChoice = CandidateChoice.Chosen({ version: 'latest' }),
+  timeout?: Duration.Input
 ) {
   const services = yield* Effect.context<
     ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
@@ -102,9 +116,9 @@ const makeWorker = Effect.fnUntraced(function* (
   });
   const requested: Array<string | undefined> = [];
   const skipThroughSeen: Array<Option.Option<string>> = [];
-  const failedSeen: Array<Option.Option<FailedAttempt>> = [];
+  const failedSeen: Array<ReadonlyArray<FailedAttempt>> = [];
 
-  return runAutoUpdate(installation).pipe(
+  return runAutoUpdate(installation, timeout).pipe(
     Effect.as({ requested, skipThroughSeen, failedSeen }),
     Effect.provideService(UpgradeBinary, upgradeBinary),
     Effect.provide(TerminalUILive),
@@ -222,10 +236,28 @@ describe('switchAutoUpdate', () => {
 
         expect(
           yield* switchAutoUpdate(installation, setting === 'on', noWait).pipe(withEnv(env))
-        ).toBe(decision);
+        ).toEqual({ decision, liftedPin: false });
         expect(yield* fs.readFileString(path.join(installDir, UPDATE_POLICY_FILENAME))).toBe(
           `${policy}\n`
         );
+      }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect.each([
+    { setting: 'on', liftedPin: true },
+    { setting: 'off', liftedPin: false },
+  ] as const)(
+    '--auto $setting over a pin says it lifted the pin: $liftedPin',
+    ({ setting, liftedPin }) =>
+      Effect.gen(function* () {
+        const { installDir, installation, withEnv } = yield* setUpInstall();
+
+        yield* writeUpdatePolicy(installDir, 'pinned');
+        const switched = yield* switchAutoUpdate(installation, setting === 'on', noWait).pipe(
+          withEnv()
+        );
+
+        expect(switched.liftedPin).toBe(liftedPin);
       }).pipe(Effect.provide(BunServices.layer))
   );
 
@@ -407,7 +439,7 @@ describe('runAutoUpdate', () => {
           shown: false,
         })
       );
-      expect(next.failedSeen).toEqual([Option.some({ version: '0.9.1', at: expect.any(Date) })]);
+      expect(next.failedSeen).toEqual([[{ version: '0.9.1', at: expect.any(Date) }]]);
     }).pipe(Effect.provide(BunServices.layer))
   );
 
@@ -437,10 +469,112 @@ describe('runAutoUpdate', () => {
         const next = yield* run(working, CandidateChoice.None({ reason: 'soaking' }));
 
         expect(yield* install.fs.readFileString(install.tagPath)).toBe(tagOf(1));
-        expect(next.failedSeen).toEqual([
-          backedOff ? Option.some({ version: '0.9.2', at: new Date(0) }) : Option.none(),
-        ]);
+        expect(next.failedSeen).toEqual([backedOff ? [{ version: '0.9.2', at: new Date(0) }] : []]);
       }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.effect('a second failure keeps backing off the first, still under a day old', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+
+      const broken = (patch: number) => ({ tag: tagOf(patch), script: '#!/bin/sh\nexit 1\n' });
+
+      const run = (
+        release: { readonly tag: string; readonly script: string },
+        choice: CandidateChoice
+      ) =>
+        Effect.flatten(makeWorker(install, () => release, Effect.void, choice)).pipe(
+          install.withEnv()
+        );
+
+      yield* run(broken(2), CandidateChoice.Chosen({ version: '0.9.2' }));
+      yield* TestClock.adjust('6 hours');
+      yield* run(broken(1), CandidateChoice.Chosen({ version: '0.9.1' }));
+      const next = yield* run(working, CandidateChoice.None({ reason: 'soaking' }));
+
+      expect(next.failedSeen).toEqual([
+        [
+          { version: '0.9.1', at: new Date(6 * 3_600_000) },
+          { version: '0.9.2', at: new Date(0) },
+        ],
+      ]);
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live.each([
+    { installed: false, recorded: { result: 'failure', reason: 'The update timed out' } },
+    { installed: true, recorded: { result: 'success' } },
+  ] as const)(
+    'records $recorded.result for an update that outlives its time limit, installed: $installed',
+    ({ installed, recorded }) =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstall();
+        // A swap the time limit interrupted may have put the new executable in place all the same.
+        const installNewExecutable = installed
+          ? Effect.andThen(
+              install.fs.writeFileString(install.installation.execPath, '#!/bin/sh\necho 0.9.1\n'),
+              install.fs.chmod(install.installation.execPath, 0o755)
+            )
+          : Effect.void;
+        const worker = yield* makeWorker(
+          install,
+          () => working,
+          Effect.andThen(installNewExecutable, Effect.never),
+          CandidateChoice.Chosen({ version: '0.9.1' }),
+          '200 millis'
+        );
+
+        yield* worker.pipe(install.withEnv());
+
+        expect(yield* readOutcome(install.installDir)).toEqual(
+          Option.some({
+            from: '0.9.0',
+            to: '0.9.1',
+            at: expect.any(String),
+            ...recorded,
+            shown: false,
+          })
+        );
+      }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('waits for another writer to record the outcome', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      const lock = install.path.join(install.installDir, INSTALL_LOCK_NAME);
+      // Another writer takes the lock during the download and keeps it for a second.
+      const holdLockBriefly = Effect.gen(function* () {
+        yield* install.fs.makeDirectory(lock);
+        yield* install.fs.writeFileString(
+          install.path.join(lock, INSTALL_LOCK_OWNER_FILE),
+          'token theirs\npid 4242\nhost elsewhere\n'
+        );
+        yield* Effect.forkDetach(
+          Effect.andThen(
+            Effect.sleep('1 second'),
+            install.fs.remove(lock, { recursive: true, force: true })
+          )
+        );
+      });
+      const worker = yield* makeWorker(
+        install,
+        () => working,
+        holdLockBriefly,
+        CandidateChoice.Chosen({ version: '0.9.1' })
+      );
+
+      yield* worker.pipe(install.withEnv());
+
+      expect(yield* readOutcome(install.installDir)).toEqual(
+        Option.some({
+          from: '0.9.0',
+          to: '0.9.1',
+          at: expect.any(String),
+          result: 'success',
+          shown: false,
+        })
+      );
+    }).pipe(Effect.provide(BunServices.layer))
   );
 
   it.live('records nothing when another writer had the install', () =>
@@ -465,6 +599,27 @@ describe('runAutoUpdate', () => {
         install.withEnv()
       );
 
+      expect(yield* readOutcome(install.installDir)).toEqual(Option.none());
+    }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live('keeps the version the user went back from during the download', () =>
+    Effect.gen(function* () {
+      const install = yield* setUpInstall();
+      // `composio upgrade 0.9.0` from 0.9.1 skips 0.9.1, while the worker downloads it.
+      const goBack = install.fs.writeFileString(
+        install.path.join(install.installDir, UPDATE_SKIP_FILENAME),
+        '0.9.1\n'
+      );
+
+      yield* (yield* makeWorker(
+        install,
+        () => working,
+        goBack,
+        CandidateChoice.Chosen({ version: '0.9.1' })
+      )).pipe(install.withEnv());
+
+      expect(yield* install.fs.readFileString(install.tagPath)).toBe(tagOf(0));
       expect(yield* readOutcome(install.installDir)).toEqual(Option.none());
     }).pipe(Effect.provide(BunServices.layer))
   );

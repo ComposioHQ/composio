@@ -1,6 +1,7 @@
 import { Duration, Effect, FileSystem, Option, Path, Schema } from 'effect';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
 import { type FailedAttempt, RETRY_FAILED_AFTER } from './auto-update-candidate';
+import { withInstallLock } from './install-lock';
 import type { TerminalUI } from './terminal-ui';
 
 /**
@@ -10,6 +11,8 @@ import type { TerminalUI } from './terminal-ui';
  */
 export const UPDATE_OUTCOME_FILENAME = 'update-outcome.json';
 
+const RecordedFailure = Schema.Struct({ version: Schema.String, at: Schema.String });
+
 export const UpdateOutcome = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
@@ -18,10 +21,12 @@ export const UpdateOutcome = Schema.Struct({
   reason: Schema.optional(Schema.String),
   shown: Schema.Boolean,
   /**
-   * On a success, the last failure of another release while it is under `RETRY_FAILED_AFTER`
-   * old, so installing an older release does not end the backoff from a newer one.
+   * The failures of other releases still under `RETRY_FAILED_AFTER` old when the record was
+   * written, so neither a later failure nor installing an older release ends their backoff.
    */
-  lastFailure: Schema.optional(Schema.Struct({ version: Schema.String, at: Schema.String })),
+  recentFailures: Schema.optional(Schema.Array(RecordedFailure)),
+  /** One such failure, as earlier builds wrote it. Read, never written. */
+  lastFailure: Schema.optional(RecordedFailure),
 });
 export type UpdateOutcome = typeof UpdateOutcome.Type;
 
@@ -39,7 +44,7 @@ export const readOutcome = (installDir: string) =>
     );
   }).pipe(Effect.orElseSucceed(() => Option.none<UpdateOutcome>()));
 
-/** Replaces the record. Callers hold the install lock, except to mark it shown. */
+/** Replaces the record. Callers hold the install lock. */
 export const writeOutcome = (installDir: string, outcome: UpdateOutcome) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -51,42 +56,41 @@ export const writeOutcome = (installDir: string, outcome: UpdateOutcome) =>
     });
   });
 
-/** The failure the updater backs off from: the record itself, or the one a success carried. */
-export const failedAttemptOf = (
+/** Every failure the record remembers: the record itself, and the ones it carried. */
+export const failedAttemptsOf = (
   outcome: Option.Option<UpdateOutcome>
-): Option.Option<FailedAttempt> =>
-  Option.flatMap(outcome, ({ result, to, at, lastFailure }) => {
-    const failure = result === 'failure' ? { version: to, at } : lastFailure;
+): ReadonlyArray<FailedAttempt> =>
+  Option.match(outcome, {
+    onNone: () => [],
+    onSome: ({ result, to, at, recentFailures = [], lastFailure }) =>
+      [
+        ...(result === 'failure' ? [{ version: to, at }] : []),
+        ...recentFailures,
+        ...(lastFailure === undefined ? [] : [lastFailure]),
+      ].flatMap(failure => {
+        const time = new Date(failure.at);
 
-    if (failure === undefined) return Option.none();
-
-    const time = new Date(failure.at);
-
-    return Number.isFinite(time.getTime())
-      ? Option.some({ version: failure.version, at: time })
-      : Option.none();
+        return Number.isFinite(time.getTime()) ? [{ version: failure.version, at: time }] : [];
+      }),
   });
 
 /**
- * What a success record for `installed` keeps of the previous record's failure: a failure of
- * another release that is still being backed off from at `now`.
+ * What a new record for an attempt at `version` keeps of the previous record's failures: those
+ * of other releases still being backed off from at `now`. The new record settles `version`
+ * itself: a success installed it, and a failure is its newest failure.
  */
-export const failureToCarry = (
+export const failuresToCarry = (
   previous: Option.Option<UpdateOutcome>,
-  installed: string,
+  version: string,
   now: Date
-): UpdateOutcome['lastFailure'] =>
-  Option.getOrUndefined(
-    Option.map(
-      Option.filter(
-        failedAttemptOf(previous),
-        ({ version, at }) =>
-          version !== installed &&
-          now.getTime() - at.getTime() < Duration.toMillis(RETRY_FAILED_AFTER)
-      ),
-      ({ version, at }) => ({ version, at: at.toISOString() })
+): NonNullable<UpdateOutcome['recentFailures']> =>
+  failedAttemptsOf(previous)
+    .filter(
+      failure =>
+        failure.version !== version &&
+        now.getTime() - failure.at.getTime() < Duration.toMillis(RETRY_FAILED_AFTER)
     )
-  );
+    .map(({ version: failed, at }) => ({ version: failed, at: at.toISOString() }));
 
 export const shortReason = (message: string) => {
   const line = message.split('\n')[0]?.trim() ?? '';
@@ -100,9 +104,18 @@ export const outcomeNotice = ({ from, to, result, reason }: UpdateOutcome) =>
     ? `Updated composio ${from} → ${to} automatically. Turn off with: composio upgrade --auto off`
     : `Automatic update to ${to} failed (${reason ?? 'unknown reason'}). Run composio upgrade to retry.`;
 
+/** The same attempt: a record the updater wrote since differs in one of these. */
+const sameAttempt = (a: UpdateOutcome, b: UpdateOutcome) =>
+  a.at === b.at && a.to === b.to && a.result === b.result;
+
 /**
  * Prints the notice for an outcome no command has shown, once, when stderr is a terminal, and
  * marks it shown. Never fails: a command must not fail over its notice.
+ *
+ * The mark is written under the install lock, and only to the record that was printed: the
+ * updater may have saved a newer one meanwhile, which must still be shown and whose failures
+ * must not be lost. When another writer holds the lock, nothing is marked, and the notice is
+ * printed again by the next command.
  */
 export const showOutcomeNotice = (
   installDir: string,
@@ -117,6 +130,17 @@ export const showOutcomeNotice = (
 
     if (Option.isNone(outcome) || outcome.value.shown) return;
 
-    yield* terminal.error(outcomeNotice(outcome.value));
-    yield* writeOutcome(installDir, { ...outcome.value, shown: true });
+    const printed = outcome.value;
+
+    yield* terminal.error(outcomeNotice(printed));
+    yield* withInstallLock(
+      installDir,
+      Effect.gen(function* () {
+        const current = yield* readOutcome(installDir);
+
+        if (Option.isNone(current) || !sameAttempt(current.value, printed)) return;
+
+        yield* writeOutcome(installDir, { ...current.value, shown: true });
+      })
+    );
   }).pipe(Effect.ignore);

@@ -260,8 +260,9 @@ export class AutoUpdateSwitchError extends Data.TaggedError('services/AutoUpdate
 
 /**
  * `composio upgrade --auto on|off`: records the choice for this install, under the install lock.
- * Turning updates on refuses an install the updater could never replace. Returns what the updater
- * would decide now, since the environment can still keep it from updating.
+ * Turning updates on refuses an install the updater could never replace, and lifts a pin:
+ * `liftedPin` says whether there was one, for the command to say so. `decision` is what the
+ * updater would decide now, since the environment can still keep it from updating.
  */
 export const switchAutoUpdate = (
   installation: CliInstallation,
@@ -289,11 +290,21 @@ export const switchAutoUpdate = (
       }
     }
 
-    yield* withInstallLock(installDir, writeUpdatePolicy(installDir, on ? 'auto' : 'off'), {
-      wait: { onWait },
-    });
+    const previous = yield* withInstallLock(
+      installDir,
+      Effect.gen(function* () {
+        const policy = yield* readPolicy(installDir);
 
-    return yield* autoUpdateDecision(installation);
+        yield* writeUpdatePolicy(installDir, on ? 'auto' : 'off');
+        return policy;
+      }),
+      { wait: { onWait } }
+    );
+
+    return {
+      decision: yield* autoUpdateDecision(installation),
+      liftedPin: on && previous === 'pinned',
+    };
   }).pipe(
     Effect.catchTags({
       PlatformError: cause =>

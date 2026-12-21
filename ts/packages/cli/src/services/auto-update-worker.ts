@@ -1,4 +1,5 @@
-import { Clock, Effect, FileSystem, Option, Path, Predicate, Result } from 'effect';
+import { Clock, type Duration, Effect, FileSystem, Option, Path, Predicate, Result } from 'effect';
+import semver from 'semver';
 import { APP_VERSION } from 'src/constants';
 import { ChildProcessSpawner } from 'effect/process';
 import { captureServices } from 'src/effects/capture-services';
@@ -11,10 +12,11 @@ import {
 } from './auto-update';
 import { NodeOs } from './node-os';
 import {
-  failedAttemptOf,
-  failureToCarry,
+  failedAttemptsOf,
+  failuresToCarry,
   readOutcome,
   shortReason,
+  type UpdateOutcome,
   writeOutcome,
 } from './auto-update-outcome';
 import {
@@ -27,6 +29,7 @@ import { sweepInstall } from './install-sweep';
 import {
   normalizeCliReleaseVersion,
   probeExecutableVersion,
+  readExecutableVersion,
   resolveRecordedRunningCliVersion,
 } from './run-companion-modules';
 import { UpgradeBinary, UpgradeBinaryError, type UpgradeCandidate } from './upgrade-binary';
@@ -58,7 +61,20 @@ const ensureCandidateRuns = ({ binaryPath, releaseTag }: UpgradeCandidate) =>
     }
   });
 
-const attemptUpdate = (installation: CliInstallation) =>
+type Recorded = Pick<UpdateOutcome, 'result' | 'reason'>;
+
+/**
+ * What a timed-out attempt did. The swap's renames finish even when the time limit interrupts
+ * them, so the release may be installed all the same: the installed executable says.
+ */
+const timedOutOutcome = (execPath: string, version: string) =>
+  Effect.map(readExecutableVersion(execPath), (onDisk): Recorded =>
+    Option.exists(onDisk, installed => installed === version)
+      ? { result: 'success' }
+      : { result: 'failure', reason: 'The update timed out' }
+  );
+
+const attemptUpdate = (installation: CliInstallation, timeout: Duration.Input) =>
   Effect.gen(function* () {
     if ((yield* autoUpdateDecision(installation)) !== 'update') return;
 
@@ -71,10 +87,12 @@ const attemptUpdate = (installation: CliInstallation) =>
     const upgradeBinary = yield* UpgradeBinary;
     const path = yield* Path.Path;
     const installDir = path.dirname(installation.execPath);
-    const choice = yield* upgradeBinary.autoUpdateCandidate({
-      skipThrough: yield* readSkipThrough(installDir),
-      failed: failedAttemptOf(yield* readOutcome(installDir)),
-    });
+    const choice = yield* upgradeBinary
+      .autoUpdateCandidate({
+        skipThrough: yield* readSkipThrough(installDir),
+        failed: failedAttemptsOf(yield* readOutcome(installDir)),
+      })
+      .pipe(Effect.timeout(timeout));
 
     if (Predicate.isTagged(choice, 'None')) {
       yield* Effect.logDebug(`No automatic update to install: ${choice.reason}`);
@@ -87,40 +105,55 @@ const attemptUpdate = (installation: CliInstallation) =>
         tag: `${CLI_RELEASE_TAG_PREFIX}${choice.version}`,
         unattended: {
           probe: candidate => ensureCandidateRuns(candidate).pipe(Effect.provideContext(services)),
-          // The download takes a while: the user may have turned updates off meanwhile.
-          stillWanted: autoUpdateDecision(installation).pipe(
-            Effect.map(decision => decision === 'update'),
+          // The download takes a while: the user may have turned updates off, or gone back to
+          // an older release, which now skips this one.
+          stillWanted: Effect.all([
+            autoUpdateDecision(installation),
+            readSkipThrough(installDir),
+          ]).pipe(
+            Effect.map(
+              ([decision, skipThrough]) =>
+                decision === 'update' &&
+                !Option.exists(
+                  skipThrough,
+                  skip => semver.valid(choice.version) === null || semver.lte(choice.version, skip)
+                )
+            ),
             Effect.provideContext(services)
           ),
         },
       })
-      .pipe(Effect.result);
-
-    type Recorded = { readonly result: 'success' | 'failure'; readonly reason?: string };
-    const outcome: Option.Option<Recorded> = Result.match(attempt, {
-      // Nothing changed: another writer installed it, or the user turned updates off.
-      onSuccess: installed =>
-        installed === undefined ? Option.none() : Option.some({ result: 'success' as const }),
+      .pipe(Effect.timeoutOption(timeout), Effect.result);
+    const outcome: Option.Option<Recorded> = yield* Result.match(attempt, {
+      onSuccess: Option.match({
+        onNone: () =>
+          Effect.map(timedOutOutcome(installation.execPath, choice.version), Option.some),
+        // Nothing changed: another writer installed it, or the user no longer wants it.
+        onSome: installed =>
+          Effect.succeed(
+            installed === undefined ? Option.none() : Option.some<Recorded>({ result: 'success' })
+          ),
+      }),
       // Another writer had the install; the next attempt starts over, with no backoff.
       onFailure: error =>
-        error instanceof InstallLockHeld || error instanceof InstallLockLost
-          ? Option.none()
-          : Option.some({ result: 'failure' as const, reason: shortReason(error.message) }),
+        Effect.succeed(
+          error instanceof InstallLockHeld || error instanceof InstallLockLost
+            ? Option.none()
+            : Option.some<Recorded>({ result: 'failure', reason: shortReason(error.message) })
+        ),
     });
 
     if (Option.isNone(outcome)) return;
 
     const now = new Date(yield* Clock.currentTimeMillis);
 
+    // The record is the only memory of a failure, and of the notice the user is owed, so the
+    // worker waits for another writer rather than lose it: no one is waiting on this process.
     yield* withInstallLock(
       installDir,
       Effect.gen(function* () {
-        // The record is the only memory of a failure: a success keeps one still backed off from.
-        const lastFailure =
-          outcome.value.result === 'success'
-            ? failureToCarry(yield* readOutcome(installDir), choice.version, now)
-            : undefined;
-        const record = {
+        const recentFailures = failuresToCarry(yield* readOutcome(installDir), choice.version, now);
+        const record: UpdateOutcome = {
           ...outcome.value,
           from: Option.getOrElse(from, () => 'unknown'),
           to: choice.version,
@@ -130,9 +163,10 @@ const attemptUpdate = (installation: CliInstallation) =>
 
         yield* writeOutcome(
           installDir,
-          lastFailure === undefined ? record : { ...record, lastFailure }
+          recentFailures.length === 0 ? record : { ...record, recentFailures }
         );
-      })
+      }),
+      { wait: { onWait: () => Effect.void } }
     );
   });
 
@@ -150,12 +184,14 @@ const sweepLeftovers = (installation: CliInstallation) =>
  * Upgrades this install to the newest signed, soaked stable release it may take, records the
  * outcome for the next interactive command's notice, then deletes leftovers. It never fails or
  * prints: after a failure the installed CLI stays as it was, and that release is not tried again
- * for a day.
+ * for a day. An upgrade that outlives `timeout` is stopped and recorded like any other attempt.
  */
-export const runAutoUpdate = (installation: CliInstallation = runningInstallation()) =>
-  attemptUpdate(installation).pipe(
+export const runAutoUpdate = (
+  installation: CliInstallation = runningInstallation(),
+  timeout: Duration.Input = UPDATE_TIMEOUT
+) =>
+  attemptUpdate(installation, timeout).pipe(
     Effect.scoped,
-    Effect.timeout(UPDATE_TIMEOUT),
     Effect.ignore,
     Effect.andThen(sweepLeftovers(installation))
   );

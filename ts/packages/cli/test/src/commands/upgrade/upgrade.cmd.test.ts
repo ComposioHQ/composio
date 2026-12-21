@@ -95,11 +95,11 @@ describe('CLI: composio upgrade', () => {
     );
 
     it.effect.each([
-      { setting: 'on', written: 'auto\n', warnsSourceBuild: true },
-      { setting: 'off', written: 'off\n', warnsSourceBuild: false },
+      { setting: 'on', written: 'auto\n', warnsSourceBuild: true, saysPinLifted: true },
+      { setting: 'off', written: 'off\n', warnsSourceBuild: false, saysPinLifted: false },
     ] as const)(
-      '[Given] --auto $setting [Then] records it next to the executable and upgrades nothing',
-      ({ setting, written, warnsSourceBuild }) =>
+      '[Given] --auto $setting over a pin [Then] records it next to the executable and upgrades nothing',
+      ({ setting, written, warnsSourceBuild, saysPinLifted }) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
@@ -126,6 +126,7 @@ describe('CLI: composio upgrade', () => {
               line.includes("They won't run here while this build of the CLI never updates itself.")
             )
           ).toBe(warnsSourceBuild);
+          expect(lines.some(line => line.includes('This lifted the pin'))).toBe(saysPinLifted);
         }).pipe(Effect.scoped)
     );
 
