@@ -24,6 +24,7 @@ import { JsPackageManagerDetector } from 'src/services/js-package-manager-detect
 import { CliUserConfigForParsing, ComposioCliUserConfigLive } from 'src/services/cli-user-config';
 import { ComposioUserContextLive as _ComposioUserContextLive } from 'src/services/user-context';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
+import { ReleaseKeys } from 'src/services/release-signature';
 import { TerminalUILive } from 'src/services/terminal-ui';
 import { TriggersRealtime } from 'src/services/triggers-realtime';
 import { ToolsExecutorLive as _ToolsExecutorLive } from 'src/services/tools-executor';
@@ -74,7 +75,7 @@ export const ComposioToolkitsRepositoryCachedLive = Layer.provide(
 
 export const UpgradeBinaryLive = Layer.provide(
   UpgradeBinary.Default,
-  Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOs.Default)
+  Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOs.Default, ReleaseKeys.Default)
 ) satisfies RequiredLayer;
 
 export const TriggersRealtimeLive = Layer.provide(
@@ -164,6 +165,7 @@ export const InvocationLive = Layer.mergeAll(
   NodeOs.Default,
   NodeProcess.Default,
   UpgradeBinaryLive,
+  ReleaseKeys.Default,
   Layer.provide(
     CliUserConfigForParsing,
     Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)

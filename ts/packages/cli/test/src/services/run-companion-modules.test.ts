@@ -7,7 +7,9 @@ import * as path from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
-import { ConfigProvider, Effect } from 'effect';
+import { ConfigProvider, Effect, Layer } from 'effect';
+import { ReleaseKeys } from 'src/services/release-signature';
+import { makeTestKey, manifestText, type TestSigningKey } from 'test/__utils__/release-signing';
 import {
   listMissingInstalledRunCompanionModules,
   loadInstalledCompanionModule,
@@ -30,6 +32,9 @@ describe('Windows companion repair asset selection', () => {
     expect(resolveBinaryAssetName({ platform: 'win32', arch })).toBe(expected);
   });
 });
+
+// Release builds pin the real keys; a test that signs provides its own.
+const RepairServices = Layer.mergeAll(BunServices.layer, ReleaseKeys.Default);
 
 const extractZipMock = vi.fn();
 await mock.module('extract-zip', () => ({ default: extractZipMock }));
@@ -74,13 +79,18 @@ const writeLegacyPlaceholders = (installDirectory: string) => {
   });
 };
 
-/** Serves the release, with `checksums` as its checksums.txt or as the status that file fails with. */
+/**
+ * Serves the release, with `checksums` as its checksums.txt or as the status that file fails
+ * with, and `files` as further assets. Any other URL is a 404.
+ */
 const stubRepairFetch = ({
   digest = `sha256:${TEST_ARCHIVE_SHA256}`,
   checksums,
+  files = {},
 }: {
   readonly digest?: string | null;
   readonly checksums?: string | number;
+  readonly files?: Readonly<Record<string, string | Uint8Array<ArrayBuffer>>>;
 } = {}) => {
   const assets = TEST_BINARY_ASSET_NAMES.map(name => ({
     name,
@@ -94,12 +104,26 @@ const stubRepairFetch = ({
     assets.push({ name, digest: null, browser_download_url: `https://download.test/${name}` });
   }
 
+  assets.push(
+    ...Object.keys(files).map(name => ({
+      name,
+      digest: null,
+      browser_download_url: `https://download.test/${name}`,
+    }))
+  );
+
   const respond = (url: string) => {
+    const name = url.split('/').at(-1) ?? '';
+
     if (url.includes('/releases/tags/')) {
       return Response.json({ tag_name: TEST_RELEASE_TAG, assets });
     }
 
-    if (!url.endsWith('/checksums.txt')) return new Response(TEST_ARCHIVE);
+    if (name in files) return new Response(files[name]);
+    if (name.endsWith('.zip')) return new Response(TEST_ARCHIVE);
+    if (name !== 'checksums.txt' || checksums === undefined) {
+      return new Response(null, { status: 404 });
+    }
 
     return typeof checksums === 'number'
       ? new Response(null, { status: checksums })
@@ -200,7 +224,7 @@ describe('run-companion-modules', () => {
     ).toEqual([]);
   });
 
-  layer(BunServices.layer)(it => {
+  layer(RepairServices)(it => {
     it.effect(
       '[Given] an install with only the live companions and their bundles [Then] nothing needs repair',
       () =>
@@ -655,8 +679,185 @@ describe('run-companion-modules', () => {
   });
 });
 
+// Throwaway keys for this run.
+const [betaKey, stableKey, recoveryKey] = await Promise.all([
+  makeTestKey('beta'),
+  makeTestKey('stable'),
+  makeTestKey('recovery'),
+]);
+const TEST_KEYS = [betaKey.pinned, stableKey.pinned, recoveryKey.pinned];
+const RUNNING_VERSION = TEST_RELEASE_TAG.slice('@composio/cli@'.length);
+
+/**
+ * An install with no companions whose tag names `installedVersion`, and whose executable is a
+ * script that reports `diskVersion`, standing in for the compiled CLI.
+ */
+const makeInstall = ({
+  installedVersion,
+  diskVersion,
+}: {
+  readonly installedVersion: string;
+  readonly diskVersion: string;
+}) => {
+  const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-version-'));
+  const execPath = path.join(installDirectory, 'composio');
+
+  fs.writeFileSync(execPath, `#!/bin/sh\necho ${diskVersion}\n`, { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(installDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME),
+    `@composio/cli@${installedVersion}\n`
+  );
+
+  const repair = repairMissingInstalledRunCompanionModules({
+    callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+    execPath,
+    appVersion: RUNNING_VERSION,
+    isReleaseBuild: true,
+  });
+  const readTag = () =>
+    fs.readFileSync(path.join(installDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME), 'utf8');
+  const cleanUp = Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }));
+
+  return { installDirectory, repair, readTag, cleanUp };
+};
+
+/** A manifest for the running version listing `size` and `sha256` for every archive. */
+const signedManifestFiles = (
+  key: TestSigningKey,
+  { size = TEST_ARCHIVE.byteLength, sha256 = TEST_ARCHIVE_SHA256 } = {}
+) =>
+  Effect.promise(async () => {
+    const text = manifestText({
+      version: RUNNING_VERSION,
+      channel: 'beta',
+      files: TEST_BINARY_ASSET_NAMES.map(name => [name, sha256, size] as const),
+    });
+
+    return {
+      'cli-release-manifest.txt': text,
+      'cli-release-manifest.txt.sig': new Uint8Array(await key.sign(text)),
+    };
+  });
+
+describe('run companion repair and the installed version', () => {
+  afterEach(() => {
+    extractZipMock.mockReset();
+  });
+
+  layer(RepairServices)(it => {
+    it.effect(
+      '[Given] an install tagged newer than the running version [Then] repair writes nothing and asks for a restart',
+      () => {
+        const install = makeInstall({ installedVersion: '0.4.0', diskVersion: '0.4.0' });
+        const fetchMock = stubRepairFetch();
+
+        mockArchiveContents();
+
+        return Effect.gen(function* () {
+          const error = yield* Effect.flip(install.repair);
+
+          expect(error.message).toContain(
+            `composio 0.4.0 is installed, but this process is composio ${RUNNING_VERSION}`
+          );
+          expect(error.message).toContain('Restart the Composio CLI and try again.');
+          expect(fetchMock).not.toHaveBeenCalled();
+          expect(fs.readdirSync(install.installDirectory).sort()).toEqual([
+            'composio',
+            RUN_COMPANION_RELEASE_TAG_FILENAME,
+          ]);
+          expect(install.readTag()).toBe('@composio/cli@0.4.0\n');
+        }).pipe(Effect.ensuring(install.cleanUp));
+      }
+    );
+
+    it.effect(
+      '[Given] a swap that stopped before replacing the running executable [Then] repair restores the running version',
+      () => {
+        const install = makeInstall({ installedVersion: '0.4.0', diskVersion: RUNNING_VERSION });
+
+        stubRepairFetch();
+        mockArchiveContents();
+
+        return Effect.gen(function* () {
+          expect(yield* install.repair).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
+          expect(install.readTag()).toBe(`${TEST_RELEASE_TAG}\n`);
+          expect(
+            fs.existsSync(path.join(install.installDirectory, RUN_COMPANION_MODULE_FILENAMES[0]!))
+          ).toBe(true);
+        }).pipe(Effect.ensuring(install.cleanUp));
+      }
+    );
+
+    it.effect('[Given] an install of the running version [Then] repair still restores it', () => {
+      const install = makeInstall({ installedVersion: RUNNING_VERSION, diskVersion: '9.9.9' });
+
+      stubRepairFetch();
+      mockArchiveContents();
+
+      return Effect.gen(function* () {
+        expect(yield* install.repair).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
+        expect(install.readTag()).toBe(`${TEST_RELEASE_TAG}\n`);
+      }).pipe(Effect.ensuring(install.cleanUp));
+    });
+
+    it.effect(
+      '[Given] a release with a signed manifest [Then] repair takes the hash from it over the asset digest',
+      () => {
+        const install = makeInstall({ installedVersion: RUNNING_VERSION, diskVersion: '' });
+
+        mockArchiveContents();
+
+        return Effect.gen(function* () {
+          stubRepairFetch({
+            digest: `sha256:${'b'.repeat(64)}`,
+            files: yield* signedManifestFiles(betaKey),
+          });
+
+          expect(yield* install.repair).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
+        }).pipe(Effect.provideService(ReleaseKeys, TEST_KEYS), Effect.ensuring(install.cleanUp));
+      }
+    );
+
+    it.effect.each([
+      {
+        scenario: 'a manifest signed by an untrusted key',
+        files: () => signedManifestFiles(stableKey),
+        message: "doesn't match the trusted release keys",
+      },
+      {
+        scenario: 'an archive larger than its signed size',
+        files: () => signedManifestFiles(betaKey, { size: 0 }),
+        message: 'is larger than its signed size of 0 bytes',
+      },
+      {
+        scenario: 'an archive that does not match its signed hash',
+        files: () => signedManifestFiles(betaKey, { sha256: 'c'.repeat(64) }),
+        message: "doesn't match its signed SHA-256",
+      },
+    ])('[Given] $scenario [Then] repair restores nothing', ({ files, message }) => {
+      const install = makeInstall({ installedVersion: RUNNING_VERSION, diskVersion: '' });
+
+      mockArchiveContents();
+
+      return Effect.gen(function* () {
+        stubRepairFetch({ files: yield* files() });
+
+        const error = yield* Effect.flip(install.repair);
+
+        expect(error.message).toContain(message);
+        expect(extractZipMock).not.toHaveBeenCalled();
+        expect(install.readTag()).toBe(`${TEST_RELEASE_TAG}\n`);
+        expect(fs.readdirSync(install.installDirectory).sort()).toEqual([
+          'composio',
+          RUN_COMPANION_RELEASE_TAG_FILENAME,
+        ]);
+      }).pipe(Effect.provideService(ReleaseKeys, TEST_KEYS), Effect.ensuring(install.cleanUp));
+    });
+  });
+});
+
 describe('loadInstalledCompanionModule', () => {
-  layer(BunServices.layer)(it => {
+  layer(RepairServices)(it => {
     it('registers the in-process companion alongside the run preload set', () => {
       expect(RUN_COMPANION_MODULE_BASENAMES).toEqual(
         expect.arrayContaining(['generation-runtime'])

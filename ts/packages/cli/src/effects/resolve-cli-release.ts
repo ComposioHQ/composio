@@ -70,11 +70,16 @@ export const releaseAssetDownloadUrl = ({
   `https://github.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
 
 /**
- * The latest stable CLI tag, kept on the `cli-release-metadata` branch by the stable release
- * workflow (`.github/scripts/cli-release/update-release-metadata.sh`). Beta releases never
- * move it. Served by raw.githubusercontent.com, outside the REST API's rate limit.
+ * The `cli-release-metadata` branch, written only by the stable release workflow. Served by
+ * raw.githubusercontent.com, outside the REST API's rate limit.
  */
-export const CLI_RELEASE_METADATA_URL = `https://raw.githubusercontent.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/cli-release-metadata/latest.txt`;
+export const CLI_RELEASE_METADATA_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/cli-release-metadata/`;
+
+/**
+ * The latest stable CLI tag, kept on the metadata branch by
+ * `.github/scripts/cli-release/update-release-metadata.sh`. Beta releases never move it.
+ */
+export const CLI_RELEASE_METADATA_URL = `${CLI_RELEASE_METADATA_BASE_URL}latest.txt`;
 
 const STABLE_CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+$/u;
 
