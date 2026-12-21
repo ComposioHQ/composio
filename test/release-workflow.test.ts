@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import semver from 'semver';
@@ -1161,6 +1161,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   // are read, and the assertions below check each value they read.
   const workflow = Bun.YAML.parse(buildCliWorkflow) as {
     on: { workflow_dispatch: { inputs: Record<string, { options?: string[] }> } };
+    concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
     jobs: Record<string, WorkflowJob>;
   };
   const jobs = workflow.jobs;
@@ -1330,7 +1331,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   // The unsigned manifest is written after the draft step, so it is never uploaded unsigned.
   inOrder('draft', [
     'create-or-resume-draft.sh',
-    'scripts/release-manifest.ts',
+    'MANIFEST_WRITER',
     '"name":"cli-release-manifest"',
   ]);
   inOrder('sign-beta', ['sign-release-manifest.sh', 'cli-release-manifest-signed']);
@@ -1354,6 +1355,92 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     'update-release-metadata.sh',
     '--prerelease',
   ]);
+
+  // A beta built before the manifest writer existed can still be promoted: the writer runs from
+  // the workflow revision, whose sparse checkout holds it and every file it imports.
+  const releaseWorkflowCheckout = (jobs.draft.steps ?? []).find(
+    step =>
+      String(step.uses ?? '').startsWith('actions/checkout@') &&
+      step.with?.path === '.release-workflow'
+  );
+  const sparseCheckout = releaseWorkflowCheckout?.with?.['sparse-checkout'];
+  const sparsePaths = (typeof sparseCheckout === 'string' ? sparseCheckout : '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean);
+  const manifestStep = (jobs.draft.steps ?? []).find(step =>
+    String(step.run ?? '').includes('--released-at')
+  );
+  const manifestWriter = 'ts/packages/cli/scripts/release-manifest.ts';
+
+  if (
+    releaseWorkflowCheckout?.with?.ref !== '${{ github.workflow_sha }}' ||
+    manifestStep?.env?.MANIFEST_WRITER !==
+      `\${{ github.workspace }}/.release-workflow/${manifestWriter}` ||
+    !String(manifestStep.run).includes('bun "$MANIFEST_WRITER"')
+  ) {
+    throw new Error('draft must run the manifest writer from the workflow revision checkout');
+  }
+
+  const writerFiles = new Set<string>();
+
+  const collectImports = (path: string) => {
+    if (writerFiles.has(path)) return;
+
+    writerFiles.add(path);
+    const source = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+    for (const [, specifier] of source.matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+      const resolved = join(dirname(path), specifier);
+
+      collectImports(resolved.endsWith('.ts') ? resolved : `${resolved}.ts`);
+    }
+  };
+
+  collectImports(manifestWriter);
+  const unchecked = [...writerFiles].filter(
+    path => !sparsePaths.some(sparse => path === sparse || path.startsWith(`${sparse}/`))
+  );
+
+  if (writerFiles.size < 2 || unchecked.length > 0) {
+    throw new Error(
+      `the draft's workflow checkout must include every file the manifest writer imports, missing: ${unchecked.join(', ')}`
+    );
+  }
+
+  // A re-run after publication only updates the index, so it must not need the unsigned
+  // manifest artifact, which expires.
+  const publishedCheck = stepIndex(jobs['publish-stable'], 'published=true');
+  const manifestDownload = (jobs['publish-stable'].steps ?? []).findIndex(
+    step =>
+      String(step.uses ?? '').startsWith('actions/download-artifact@') &&
+      step.with?.name === 'cli-release-manifest'
+  );
+
+  if (
+    publishedCheck === -1 ||
+    manifestDownload <= publishedCheck ||
+    jobs['publish-stable'].steps?.[manifestDownload]?.if !==
+      "steps.state.outputs.published != 'true'"
+  ) {
+    throw new Error(
+      'publish-stable must check for a published release before downloading the unsigned manifest, and skip the download when it is published'
+    );
+  }
+
+  // A promotion holds its stable tag from the draft through publication, so a second
+  // promotion cannot replace the draft's archives while the first waits for approval.
+  const runGroup = workflow.concurrency?.group ?? '';
+
+  if (
+    !runGroup.includes("inputs.action == 'promote-stable'") ||
+    !runGroup.includes('github.run_id') ||
+    workflow.concurrency?.['cancel-in-progress'] !== false
+  ) {
+    throw new Error(
+      'build-cli-binaries.yml must queue promote-stable runs in one concurrency group without cancelling, and give every other run its own'
+    );
+  }
 
   // Publishing a stable release creates its tag, which only the release App may do.
   const stablePublish = (jobs['publish-stable'].steps ?? []).find(step =>
@@ -3104,6 +3191,217 @@ try {
       Array.from({ length: 20 }, (_, i) => `1.0.${25 - i}`),
       'an index capped at 20 releases'
     );
+
+    // The branch accepts pushes from anyone who can write it, without a signing key. The writer
+    // signs only releases it read from an index that verifies the way clients verify it.
+    const remoteHead = (remote: string) =>
+      spawnSync(realGit, ['--git-dir', remote, 'rev-parse', 'cli-release-metadata'], {
+        encoding: 'utf8',
+      }).stdout.trim();
+
+    const resetRemote = (remote: string, commit: string) => {
+      const reset = spawnSync(
+        realGit,
+        ['--git-dir', remote, 'update-ref', 'refs/heads/cli-release-metadata', commit],
+        { encoding: 'utf8' }
+      );
+
+      if (reset.status !== 0) throw new Error(`git update-ref failed: ${reset.stderr}`);
+    };
+
+    let pushCount = 0;
+
+    // Commits files to the branch as a writer without the signing key would: a null removes one.
+    const pushUnsigned = (remote: string, files: Record<string, Buffer | string | null>) => {
+      const clone = join(signingFixtureDir, `unsigned-push-${pushCount++}`);
+
+      const git = (...args: string[]) => {
+        const result = spawnSync(
+          realGit,
+          [
+            '-c',
+            'user.name=Test',
+            '-c',
+            'user.email=test@example.com',
+            '-c',
+            'commit.gpgSign=false',
+            '-c',
+            'core.hooksPath=/dev/null',
+            ...args,
+          ],
+          { cwd: clone, encoding: 'utf8' }
+        );
+
+        if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+      };
+
+      const cloned = spawnSync(
+        realGit,
+        ['clone', '-q', '--branch', 'cli-release-metadata', remote, clone],
+        { encoding: 'utf8' }
+      );
+
+      if (cloned.status !== 0) throw new Error(`git clone failed: ${cloned.stderr}`);
+
+      for (const [name, contents] of Object.entries(files)) {
+        if (contents === null) git('rm', '-q', name);
+        else writeFileSync(join(clone, name), contents);
+      }
+
+      git('add', '-A');
+      git('commit', '-qm', 'unsigned change');
+      git('push', '-q', 'origin', 'HEAD:refs/heads/cli-release-metadata');
+
+      return remoteHead(remote);
+    };
+
+    const readRemoteBytes = (remote: string, commit: string, name: string) =>
+      spawnSync(realGit, ['--git-dir', remote, 'show', `${commit}:${name}`], {
+        encoding: 'buffer',
+      }).stdout;
+
+    const guarded = newRemote();
+    const seeded = runMetadata(guarded, {
+      RELEASE_TAG: '@composio/cli@0.6.12',
+      GH_STABLE_TAGS: '@composio/cli@0.6.11 @composio/cli@0.6.12',
+    });
+    const firstSigned = remoteHead(guarded);
+    const withdrawnFirst = runMetadata(guarded, { WITHDRAW_TAG: '@composio/cli@0.6.12' });
+
+    if (seeded.status !== 0 || withdrawnFirst.status !== 0) {
+      throw new Error(`guarded index setup failed:\n${seeded.stderr}${withdrawnFirst.stderr}`);
+    }
+
+    expectIndex(guarded, 2, ['0.6.11'], 'the guarded index');
+    const lastSigned = remoteHead(guarded);
+    const refusedChanges = [
+      {
+        label: 'an index edited after signing to list a withdrawn release',
+        files: {
+          'stable-index.txt': `${readRemote(guarded, 'stable-index.txt')}release 0.6.12\n`,
+        },
+        error: 'does not verify with a pinned stable or recovery key',
+      },
+      {
+        label: 'an older signed index pushed back with withdrawn.txt emptied',
+        files: {
+          'stable-index.txt': readRemoteBytes(guarded, firstSigned, 'stable-index.txt'),
+          'stable-index.txt.sig': readRemoteBytes(guarded, firstSigned, 'stable-index.txt.sig'),
+          'withdrawn.txt': '',
+        },
+        error: 'older than the signed sequence 2',
+      },
+      {
+        label: 'a deleted index',
+        files: { 'stable-index.txt': null, 'stable-index.txt.sig': null },
+        error: 'held a signed one before',
+      },
+    ];
+
+    for (const { label, files, error } of refusedChanges) {
+      const tampered = pushUnsigned(guarded, files);
+      const refused = runMetadata(guarded, {
+        RELEASE_TAG: '@composio/cli@0.6.13',
+        GH_STABLE_TAGS: '@composio/cli@0.6.11 @composio/cli@0.6.12',
+      });
+
+      if (
+        refused.status === 0 ||
+        !refused.stderr.includes(error) ||
+        remoteHead(guarded) !== tampered
+      ) {
+        throw new Error(`${label} must stop the writer before it signs: ${refused.stderr}`);
+      }
+
+      resetRemote(guarded, lastSigned);
+    }
+
+    // A signed index that still lists a withdrawn release loses it when the index is next signed.
+    const signedWithWithdrawn = join(signingFixtureDir, 'signed-with-withdrawn.txt');
+
+    writeFileSync(
+      signedWithWithdrawn,
+      'composio-cli stable index v1\nsequence 3\nsigned_at 2026-12-20T10:00:00Z\nrelease 0.6.12\nrelease 0.6.11\n'
+    );
+    openssl(
+      'dgst',
+      '-sha256',
+      '-sign',
+      join(signingFixtureDir, 'stable.key'),
+      '-out',
+      `${signedWithWithdrawn}.sig`,
+      signedWithWithdrawn
+    );
+    pushUnsigned(guarded, {
+      'stable-index.txt': readFileSync(signedWithWithdrawn),
+      'stable-index.txt.sig': readFileSync(`${signedWithWithdrawn}.sig`),
+    });
+    const dropped = runMetadata(guarded, { RELEASE_TAG: '@composio/cli@0.6.13' });
+
+    if (dropped.status !== 0) throw new Error(`metadata update failed:\n${dropped.stderr}`);
+
+    expectIndex(guarded, 4, ['0.6.13', '0.6.11'], 'a signed index listing a withdrawn release');
+
+    // The release App token reaches git through its environment, never its arguments.
+    const authBin = join(signingFixtureDir, 'auth-bin');
+    const gitArgvLog = join(signingFixtureDir, 'git-argv.log');
+    const gitAuthLog = join(signingFixtureDir, 'git-auth.log');
+    const appToken = 'test-release-app-token';
+    const basicAuth = Buffer.from(`x-access-token:${appToken}`).toString('base64');
+
+    mkdirSync(authBin);
+    writeFileSync(join(authBin, 'gh'), readFileSync(join(fakeBin, 'gh')));
+    writeFileSync(
+      join(authBin, 'git'),
+      [
+        '#!/bin/sh',
+        'printf "%s\\n" "$*" >>"$GIT_ARGV_LOG"',
+        'case "$3" in',
+        'ls-remote | fetch | push)',
+        '  printf "%s|%s|%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" >>"$GIT_AUTH_LOG"',
+        '  if [ "$3" = ls-remote ]; then exit 2; fi',
+        '  exit 0',
+        '  ;;',
+        'esac',
+        'exec "$REAL_GIT" "$@"',
+        '',
+      ].join('\n')
+    );
+    chmodSync(join(authBin, 'gh'), 0o755);
+    chmodSync(join(authBin, 'git'), 0o755);
+
+    const authenticated = runReleaseScript(
+      'update-release-metadata.sh',
+      {
+        METADATA_REMOTE_URL: '',
+        METADATA_BRANCH: 'cli-release-metadata',
+        REPOSITORY: 'ComposioHQ/composio',
+        GH_TOKEN: appToken,
+        SIGNING_KEY: testKeys.stable.privatePem,
+        REAL_GIT: realGit,
+        GIT_ARGV_LOG: gitArgvLog,
+        GIT_AUTH_LOG: gitAuthLog,
+        GH_STABLE_TAGS: '',
+        RELEASE_TAG: '@composio/cli@1.0.0',
+        WITHDRAW_TAG: '',
+      },
+      authBin
+    );
+    const gitArguments = readFileSync(gitArgvLog, 'utf8');
+    const authLines = readFileSync(gitAuthLog, 'utf8').trimEnd().split('\n');
+    const expectedAuth = `1|http.https://github.com/.extraheader|AUTHORIZATION: basic ${basicAuth}`;
+
+    if (
+      authenticated.status !== 0 ||
+      gitArguments.includes(appToken) ||
+      gitArguments.includes(basicAuth) ||
+      authLines.length !== 2 ||
+      authLines.some(line => line !== expectedAuth)
+    ) {
+      throw new Error(
+        `git must read the token from its environment, never its arguments:\n${authenticated.stderr}\nargv:\n${gitArguments}\nauth:\n${authLines.join('\n')}`
+      );
+    }
   }
 } finally {
   rmSync(signingFixtureDir, { recursive: true, force: true });

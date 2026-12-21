@@ -197,6 +197,8 @@ gh run watch RUN_ID --repo "$REPOSITORY" --compact --exit-status
 
 The run builds and drafts the release, then waits at **Sign and publish stable** for a reviewer. That job signs the manifest with the stable key, checks every draft asset against it, publishes the release with the release App's token (which creates the stable tag), and signs a new `stable-index.txt` that lists the release first. The manifest says `soak_hours 48`, so background updaters wait two days before taking it. `composio upgrade` and fresh installs take it at once.
 
+Promotions run one at a time: every `promote-stable` run shares one concurrency group, so a second dispatch waits until the first is published or rejected. GitHub keeps only one waiting run per group, so a third dispatch cancels the second while it waits.
+
 ## Approve A Stable Run
 
 A person listed as a reviewer of `cli-release-stable` approves the run on its page (**Review deployments**), or with the API. Check the run's inputs and the beta first. An agent stops at this point and reports the run URL; it never approves.
@@ -321,6 +323,7 @@ Report the stable tag, promoted beta, target commit, workflow URL, approver, ass
 - **`is not an ancestor of next`:** the beta was built from a commit `next` never contained. Merge the change to `next` and promote the beta that merge builds.
 - **`The signing key does not match the <role> key pinned`:** the environment secret and `ts/packages/cli/release-keys.pem` disagree, usually mid-rotation. Finish the steps in `references/release-signing.md`, then re-run the job.
 - **Sign job stuck waiting or failing on an empty key:** no reviewer approved, or the environment is missing or doesn't admit `next`. GitHub creates a missing environment on first use with no reviewer and no secrets, so a sign job then fails on an empty `SIGNING_KEY`. Check the environments with the verification commands in `references/release-signing.md`.
+- **The existing stable index doesn't verify, or is older than one the branch already held:** someone pushed `cli-release-metadata` without the stable key, or replayed an old index. Publish and withdraw stop without signing. Restore the last signed `stable-index.txt` and `.sig` from the branch history, check them with the commands in [Verify Completion](#verify-completion), and re-run the job.
 - **`Push to cli-release-metadata was rejected`:** another run changed the index after this one read it. Re-run the failed job; it reads the new index and applies its change on top.
 - **`Refusing to withdraw ... the only release in the stable index`:** publish a fixed stable first, then withdraw.
 - **`... was withdrawn, so it is not listed in the stable index again`:** a re-run of a withdrawn release's publish job. Stop unless the release must deliberately come back; then an admin deletes its line from `withdrawn.txt` on `cli-release-metadata` and re-runs the job.

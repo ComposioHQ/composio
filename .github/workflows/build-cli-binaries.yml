@@ -48,6 +48,14 @@ on:
 permissions:
   contents: read
 
+# A promotion owns its stable tag from the draft until publication: a second promote-stable
+# dispatch waits for the first run to finish instead of replacing the draft's archives while the
+# first waits for approval. GitHub keeps one waiting run per group, so a third dispatch cancels
+# the waiting second. Other runs share no group.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'promote-stable' && 'cli-release-promote-stable' || format('cli-release-run-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 # Print Turborepo telemetry events to the logs instead of sending them.
 env:
   TURBO_TELEMETRY_DEBUG: 1
@@ -334,9 +342,14 @@ jobs:
           ref: ${{ github.workflow_sha }}
           path: .release-workflow
           persist-credentials: false
+          # The manifest writer and the files it imports, so a beta built before the writer
+          # existed can still be promoted.
           sparse-checkout: |
             .github/scripts/cli-release
             ts/packages/cli/release-keys.pem
+            ts/packages/cli/scripts/release-manifest.ts
+            ts/packages/cli/scripts/_logging.ts
+            scripts/lib
           sparse-checkout-cone-mode: false
 
       # Build the release as a DRAFT first. Drafts fire no `release: published` event and are
@@ -349,18 +362,20 @@ jobs:
         run: bash "$RELEASE_HELPERS_DIR/create-or-resume-draft.sh"
 
       # Written after the draft so the draft step never uploads it unsigned. The signer checks
-      # every field against this run's release and stamps released_at at publication.
+      # every field against this run's release and stamps released_at at publication. The writer
+      # runs from the workflow revision and resolves its packages from the beta's install.
       - name: Write the unsigned release manifest
         working-directory: ts/packages/cli
         env:
           SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
+          MANIFEST_WRITER: ${{ github.workspace }}/.release-workflow/ts/packages/cli/scripts/release-manifest.ts
         run: |
           if [[ "$PRERELEASE" == "true" ]]; then
             channel=beta
           else
             channel=stable
           fi
-          bun scripts/release-manifest.ts \
+          bun "$MANIFEST_WRITER" \
             --dir ./dist/binaries \
             --version "${RELEASE_TAG#@composio/cli@}" \
             --channel "$channel" \
@@ -522,12 +537,6 @@ jobs:
             ts/packages/cli/release-keys.pem
           sparse-checkout-cone-mode: false
 
-      - name: Download the unsigned release manifest
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-release-manifest
-          path: signed
-
       # A re-run after publication only has the metadata left to do: a published release's
       # assets are immutable. If the release was withdrawn since, update-release-metadata.sh
       # refuses to list it again.
@@ -543,6 +552,15 @@ jobs:
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # Only a release still to sign needs it, so a re-run after publication works once the
+      # artifact has expired.
+      - name: Download the unsigned release manifest
+        if: steps.state.outputs.published != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-release-manifest
+          path: signed
 
       - name: Sign the release manifest
         if: steps.state.outputs.published != 'true'

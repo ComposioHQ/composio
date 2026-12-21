@@ -27,6 +27,12 @@
 # The push never forces: a writer that read an index another run has since replaced fails
 # instead of listing a withdrawn release again.
 #
+# Anyone who can push the branch can change its files without a signing key, so the writer
+# re-signs only releases it read from an index that verifies the way clients verify it: signed
+# by a pinned stable or recovery key, well formed, and with a sequence no lower than any signed
+# index the branch held before. An index that fails any of these, or a missing index after a
+# signed one, stops the run instead of being signed again.
+#
 # Inputs (env):
 #   RELEASE_TAG or WITHDRAW_TAG   Exactly one, a stable tag matching @composio/cli@X.Y.Z
 #   SIGNING_KEY          PEM private key of the stable (or recovery) role
@@ -77,7 +83,7 @@ if [[ ! "$REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
   fail "Invalid REPOSITORY: ${REPOSITORY}"
 fi
 
-git_auth_args=()
+auth_header=
 if [[ -n "${METADATA_REMOTE_URL:-}" ]]; then
   remote_url=$METADATA_REMOTE_URL
 else
@@ -86,9 +92,21 @@ else
     fail "GH_TOKEN or GITHUB_TOKEN is required to push ${METADATA_BRANCH}"
   fi
   remote_url="https://github.com/${REPOSITORY}.git"
-  basic_auth=$(printf 'x-access-token:%s' "$token" | base64 | tr -d '\n')
-  git_auth_args=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic_auth}")
+  auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 | tr -d '\n')"
 fi
+
+# The token reaches git through its environment, never its arguments: any process on the
+# runner can read another's arguments.
+remote_git() {
+  if [[ -n "$auth_header" ]]; then
+    GIT_CONFIG_COUNT=1 \
+      GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+      GIT_CONFIG_VALUE_0="$auth_header" \
+      git "$@"
+  else
+    git "$@"
+  fi
+}
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -101,12 +119,11 @@ git -C "$repo" config user.email '41898282+github-actions[bot]@users.noreply.git
 # Distinguish "branch does not exist yet" (exit 2 from ls-remote --exit-code)
 # from real auth/network failures so we never silently overwrite an existing branch.
 ls_remote_status=0
-git ${git_auth_args[@]+"${git_auth_args[@]}"} -C "$repo" \
-  ls-remote --exit-code --heads "$remote_url" "$METADATA_BRANCH" >/dev/null || ls_remote_status=$?
+remote_git -C "$repo" ls-remote --exit-code --heads "$remote_url" "$METADATA_BRANCH" >/dev/null || ls_remote_status=$?
 
 if [[ "$ls_remote_status" -eq 0 ]]; then
-  git ${git_auth_args[@]+"${git_auth_args[@]}"} -C "$repo" \
-    fetch -q --depth=1 "$remote_url" "refs/heads/${METADATA_BRANCH}:refs/heads/${METADATA_BRANCH}"
+  # The whole history: the sequence check below reads every index the branch has held.
+  remote_git -C "$repo" fetch -q "$remote_url" "refs/heads/${METADATA_BRANCH}:refs/heads/${METADATA_BRANCH}"
   git -C "$repo" checkout -q "$METADATA_BRANCH"
 elif [[ "$ls_remote_status" -eq 2 ]]; then
   git -C "$repo" checkout -q --orphan "$METADATA_BRANCH"
@@ -143,24 +160,74 @@ if [[ -n "$RELEASE_TAG" ]] && grep -qxF "$target_version" "$current_withdrawn"; 
   fail "$RELEASE_TAG was withdrawn, so it is not listed in the stable index again. To re-list it deliberately, an admin deletes the line $target_version from ${METADATA_BRANCH}/$WITHDRAWN_FILE, then re-runs this job."
 fi
 
+# Prints the sequence of a stable index that verifies the way clients verify it: a pinned stable
+# or recovery key signed it, it is LF-only text ending in a newline, it starts with the header,
+# its sequence and signed_at lines appear once, and it lists distinct stable versions.
+signed_index_sequence() {
+  local index=$1 signature=$2
+  [[ -s "$index" && -s "$signature" ]] || return 1
+  # shellcheck disable=SC2046 # one argument per role
+  verify_signature "$index" "$signature" $(roles_for index) || return 1
+  if LC_ALL=C grep -q $'\r' "$index"; then return 1; fi
+  [[ -z "$(tail -c 1 "$index")" ]] || return 1
+  LC_ALL=C awk -v header="$INDEX_HEADER" '
+    function reject() { failed = 1; exit 1 }
+    NR == 1 { if ($0 != header) reject(); next }
+    {
+      split_at = index($0, " ")
+      if (split_at <= 1) reject()
+      key = substr($0, 1, split_at - 1)
+      value = substr($0, split_at + 1)
+      if (key == "release") {
+        if (value !~ /^[0-9]+\.[0-9]+\.[0-9]+$/ || value in releases) reject()
+        releases[value] = 1
+        next
+      }
+      if (key in fields) reject()
+      fields[key] = value
+    }
+    END {
+      if (failed) exit 1
+      if (fields["sequence"] !~ /^(0|[1-9][0-9]*)$/ || length(fields["sequence"]) > 16) exit 1
+      if (!("signed_at" in fields)) exit 1
+      print fields["sequence"]
+    }
+  ' "$index"
+}
+
+# The highest sequence among the signed indexes the branch has held, so a signed but older
+# index pushed back onto the branch is not signed again under a newer sequence.
+highest_sequence=0
+past_index=$work_dir/past-index
+if [[ "$ls_remote_status" -eq 0 ]]; then
+  while read -r commit; do
+    git -C "$repo" show "$commit:$INDEX_FILE" >"$past_index" 2>/dev/null || continue
+    git -C "$repo" show "$commit:$INDEX_FILE.sig" >"$past_index.sig" 2>/dev/null || continue
+    past_sequence=$(signed_index_sequence "$past_index" "$past_index.sig") || continue
+    if ((past_sequence > highest_sequence)); then highest_sequence=$past_sequence; fi
+  done < <(git -C "$repo" rev-list "$METADATA_BRANCH" -- "$INDEX_FILE" "$INDEX_FILE.sig")
+fi
+
+# listed_releases is what the index on the branch lists; current_releases drops from it every
+# version withdrawn.txt names.
+listed_releases=$work_dir/listed
 current_releases=$work_dir/current
 sequence=0
+: >"$listed_releases"
 if [[ -f "$repo/$INDEX_FILE" ]]; then
-  [[ "$(head -n 1 "$repo/$INDEX_FILE")" == "$INDEX_HEADER" ]] ||
-    fail "${METADATA_BRANCH}/$INDEX_FILE does not start with '$INDEX_HEADER'"
-  sequence=$(awk '$1 == "sequence" { print $2; exit }' "$repo/$INDEX_FILE")
-  [[ "$sequence" =~ ^[0-9]+$ ]] || fail "${METADATA_BRANCH}/$INDEX_FILE has no valid sequence"
-  awk '$1 == "release" { print $2 }' "$repo/$INDEX_FILE" >"$current_releases"
+  sequence=$(signed_index_sequence "$repo/$INDEX_FILE" "$repo/$INDEX_FILE.sig") ||
+    fail "${METADATA_BRANCH}/$INDEX_FILE does not verify with a pinned stable or recovery key, or is malformed, so its releases are not signed again. Restore the last signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
+  if ((sequence < highest_sequence)); then
+    fail "${METADATA_BRANCH}/$INDEX_FILE has sequence $sequence, older than the signed sequence $highest_sequence in the branch history, so it is not signed again. Restore the newest signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
+  fi
+  awk '$1 == "release" { print $2 }' "$repo/$INDEX_FILE" >"$listed_releases"
+  { grep -vxFf "$current_withdrawn" "$listed_releases" || true; } >"$current_releases"
+elif ((highest_sequence > 0)); then
+  fail "${METADATA_BRANCH} has no $INDEX_FILE, but held a signed one before, so the index is not seeded again. Restore the newest signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
 elif [[ -n "$WITHDRAW_TAG" ]]; then
   fail "${METADATA_BRANCH} has no $INDEX_FILE to withdraw $WITHDRAW_TAG from"
 else
   published_stable_versions | { grep -vxFf "$current_withdrawn" || true; } >"$current_releases"
-fi
-
-# A version the index already lists changes nothing: no new sequence, no push.
-if [[ -n "$RELEASE_TAG" && -f "$repo/$INDEX_FILE" ]] && grep -qxF "$target_version" "$current_releases"; then
-  echo "${METADATA_BRANCH}/$INDEX_FILE already lists $target_version; nothing to change."
-  exit 0
 fi
 
 next_releases=$work_dir/next
@@ -184,9 +251,10 @@ fi
 
 latest_tag="@composio/cli@$(head -n 1 "$next_releases")"
 
+# A version the index already lists changes nothing: no new sequence, no push.
 index_changed=true
 if [[ -f "$repo/$INDEX_FILE" ]] &&
-  cmp -s "$current_releases" "$next_releases" &&
+  cmp -s "$listed_releases" "$next_releases" &&
   [[ "$(cat "$repo/latest.txt" 2>/dev/null)" == "$latest_tag" ]]; then
   index_changed=false
 fi
@@ -225,7 +293,7 @@ else
 fi
 
 git -C "$repo" commit -q -m "$message"
-if ! git ${git_auth_args[@]+"${git_auth_args[@]}"} -C "$repo" push -q "$remote_url" "HEAD:refs/heads/${METADATA_BRANCH}"; then
+if ! remote_git -C "$repo" push -q "$remote_url" "HEAD:refs/heads/${METADATA_BRANCH}"; then
   fail "Push to ${METADATA_BRANCH} was rejected. Another run changed the index after this one read it; re-run to apply this change on top."
 fi
 echo "Updated ${METADATA_BRANCH}: $INDEX_FILE sequence $sequence, latest.txt -> $(cat "$repo/latest.txt")"
