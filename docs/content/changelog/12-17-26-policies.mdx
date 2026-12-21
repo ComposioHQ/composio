@@ -15,7 +15,7 @@ A policy is a reusable set of tool access rules for a group of sessions. A tool 
 ```python
 policy = composio.policies.create(
     name="Allowed toolkits",
-    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+    toolkits={"enable": ["gmail", "slack", "notion", "github"]},
 )
 
 session = composio.sessions.create(

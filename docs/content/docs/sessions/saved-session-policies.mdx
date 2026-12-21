@@ -26,7 +26,7 @@ async def main():
     async with AsyncComposio() as composio:
         policy = await composio.policies.create(
             name="Allowed toolkits",
-            config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+            toolkits={"enable": ["gmail", "slack", "notion", "github"]},
         )
 
         print(policy.id)  # pol_123
@@ -43,7 +43,7 @@ composio = Composio()
 
 policy = composio.policies.create(
     name="Allowed toolkits",
-    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+    toolkits={"enable": ["gmail", "slack", "notion", "github"]},
 )
 
 print(policy.id)  # pol_123
@@ -59,9 +59,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 const policy = await composio.policies.create({
   name: "Allowed toolkits",
-  config: {
-    toolkits: { enable: ["gmail", "slack", "notion", "github"] },
-  },
+  toolkits: { enable: ["gmail", "slack", "notion", "github"] },
 });
 
 console.log(policy.id); // pol_123
@@ -74,9 +72,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/policies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Allowed toolkits",
-    "config": {
-      "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
-    }
+    "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
   }'
 ```
 </Tab>
@@ -163,9 +159,7 @@ async def main():
     async with AsyncComposio() as composio:
         await composio.policies.update(
             "pol_123",
-            config={
-                "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
-            },
+            toolkits={"enable": ["gmail", "slack", "notion", "github", "linear"]},
         )
 
 
@@ -180,7 +174,7 @@ composio = Composio()
 
 composio.policies.update(
     "pol_123",
-    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
+    toolkits={"enable": ["gmail", "slack", "notion", "github", "linear"]},
 )
 ```
 </Tab>
@@ -193,9 +187,7 @@ import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 await composio.policies.update("pol_123", {
-  config: {
-    toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
-  },
+  toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
 });
 ```
 </Tab>
@@ -205,9 +197,7 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "config": {
-      "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
-    }
+    "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
   }'
 ```
 </Tab>
@@ -221,7 +211,7 @@ You can create and update policies in the [dashboard](https://dashboard.composio
 
 ### Create a policy
 
-Pass a `name` and a `config`. `config` takes the same `toolkits`, `tools`, and `tags` parameters as a session:
+Pass a `name` and the same `toolkits`, `tools`, and `tags` parameters that a session takes:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -237,7 +227,7 @@ async def main():
         policy = await composio.policies.create(
             name="Allowed toolkits",
             description="Toolkits that users can choose from",
-            config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+            toolkits={"enable": ["gmail", "slack", "notion", "github"]},
         )
 
 
@@ -253,7 +243,7 @@ composio = Composio()
 policy = composio.policies.create(
     name="Allowed toolkits",
     description="Toolkits that users can choose from",
-    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github"]}},
+    toolkits={"enable": ["gmail", "slack", "notion", "github"]},
 )
 ```
 </Tab>
@@ -268,9 +258,7 @@ const composio = new Composio({ apiKey: 'your_api_key' });
 const policy = await composio.policies.create({
   name: "Allowed toolkits",
   description: "Toolkits that users can choose from",
-  config: {
-    toolkits: { enable: ["gmail", "slack", "notion", "github"] },
-  },
+  toolkits: { enable: ["gmail", "slack", "notion", "github"] },
 });
 ```
 </Tab>
@@ -282,9 +270,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/policies \
   -d '{
     "name": "Allowed toolkits",
     "description": "Toolkits that users can choose from",
-    "config": {
-      "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
-    }
+    "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
   }'
 ```
 </Tab>
@@ -294,9 +280,9 @@ curl -X POST https://backend.composio.dev/api/v3.1/policies \
 |---|---|
 | `name` | The name of the policy. Names are unique within a project. |
 | `description` | Optional. A description of what the policy is for. |
-| `config.toolkits` | The toolkits that attached sessions can use. Pass `enable` to allow only the listed toolkits, or `disable` to allow every toolkit except the listed ones. See [Enabling toolkits](/docs/sessions/tool-access#enabling-toolkits). |
-| `config.tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. Listing a toolkit's tools also overrides `config.tags` for that toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
-| `config.tags` | The types of tools that attached sessions can use. For example, pass `destructiveHint` in `disable` to block tools that delete data. See [Filtering tools by tags](/docs/sessions/tool-access#filtering-tools-by-tags). |
+| `toolkits` | The toolkits that attached sessions can use. Pass `enable` to allow only the listed toolkits, or `disable` to allow every toolkit except the listed ones. See [Enabling toolkits](/docs/sessions/tool-access#enabling-toolkits). |
+| `tools` | The tools that attached sessions can use within a toolkit. Pass `enable` or `disable` lists of tools, keyed by toolkit. Listing a toolkit's tools also overrides `tags` for that toolkit. See [Enabling or disabling specific tools](/docs/sessions/tool-access#enabling-or-disabling-specific-tools). |
+| `tags` | The types of tools that attached sessions can use. For example, pass `destructiveHint` in `disable` to block tools that delete data. See [Filtering tools by tags](/docs/sessions/tool-access#filtering-tools-by-tags). |
 
 `toolkits`, `tools`, and `tags` are optional, and they work the same way as on a session. If you omit all three, the policy allows every tool.
 
@@ -308,9 +294,7 @@ The call returns the policy. Its `id` starts with `pol_`. Use the `id` to attach
   "name": "Allowed toolkits",
   "description": "Toolkits that users can choose from",
   "archived": false,
-  "config": {
-    "toolkits": { "enable": ["gmail", "slack", "notion", "github"] }
-  },
+  "toolkits": { "enable": ["gmail", "slack", "notion", "github"] },
   "created_at": "2026-12-11T13:43:05.290Z",
   "updated_at": "2026-12-11T13:43:05.290Z"
 }
@@ -335,9 +319,7 @@ async def main():
     async with AsyncComposio() as composio:
         await composio.policies.update(
             "pol_123",
-            config={
-                "toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}
-            },
+            toolkits={"enable": ["gmail", "slack", "notion", "github", "linear"]},
         )
 
 
@@ -352,7 +334,7 @@ composio = Composio()
 
 composio.policies.update(
     "pol_123",
-    config={"toolkits": {"enable": ["gmail", "slack", "notion", "github", "linear"]}},
+    toolkits={"enable": ["gmail", "slack", "notion", "github", "linear"]},
 )
 ```
 </Tab>
@@ -365,9 +347,7 @@ import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
 await composio.policies.update("pol_123", {
-  config: {
-    toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
-  },
+  toolkits: { enable: ["gmail", "slack", "notion", "github", "linear"] },
 });
 ```
 </Tab>
@@ -377,9 +357,7 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/policies/pol_123 \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "config": {
-      "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
-    }
+    "toolkits": { "enable": ["gmail", "slack", "notion", "github", "linear"] }
   }'
 ```
 </Tab>
