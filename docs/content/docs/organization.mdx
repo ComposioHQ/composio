@@ -1,0 +1,96 @@
+---
+title: Organization and account
+description: Invite members and set roles, change your sign-in email, get back into your account, delete a project or organization, and erase your personal data.
+keywords: [delete account, delete organization, delete workspace, delete project, close account, team members, invite member, remove member, roles, admin, seats, change email, change login email, sign in, login, recover account, lost access, MFA, GDPR, erase personal data, revoke tokens, revoke connections]
+---
+
+Your Composio account is the email address you sign in with. An organization holds your members, projects, and billing. Each project holds its auth configs, connected accounts, API keys, and triggers. A For You workspace is an organization too, so everything on this page applies to both For You and Platform.
+
+Only organization admins can invite or remove members, change roles, or delete projects and organizations.
+
+## Where to find each setting
+
+| Task | Platform dashboard | For You |
+| --- | --- | --- |
+| Invite, remove, or change the role of members | [**Organization Settings > Members**](https://dashboard.composio.dev/~/org/settings/members?utm_source=docs&utm_medium=content&utm_campaign=docs-organization) | [**Settings > Members**](https://dashboard.composio.dev/~/org/connect/settings/members?utm_source=docs&utm_medium=content&utm_campaign=docs-organization) |
+| Delete the organization | [**Organization Settings > General**](https://dashboard.composio.dev/~/org/settings?utm_source=docs&utm_medium=content&utm_campaign=docs-organization) | [**Settings > General**](https://dashboard.composio.dev/~/org/connect/settings?utm_source=docs&utm_medium=content&utm_campaign=docs-organization) |
+| Delete a project | [**Project Settings > General**](https://dashboard.composio.dev/~/project/settings/general?utm_source=docs&utm_medium=content&utm_campaign=docs-organization) | Not available |
+| Set up MFA and review CLI logins | [**Account Settings**](https://dashboard.composio.dev/~/org/settings/account?utm_source=docs&utm_medium=content&utm_campaign=docs-organization), also in the menu under your name | Same page |
+
+## Members and roles
+
+An admin invites a member by email and picks a role. The invite expires after 7 days. The invited person accepts by signing in with that email address.
+
+| Role | Can do |
+| --- | --- |
+| **Admin** | Everything, including inviting and removing members, changing roles, deleting projects and the organization, and viewing [audit logs](/docs/security/audit-logs). |
+| **Developer** (**Member** in For You) | Build and run in projects. Can't manage members or delete projects or the organization. |
+| **Viewer** | Read-only access to Platform. Viewers can't open For You. |
+
+To hand the organization to someone else, invite them as **Admin**, or change their role to **Admin** in **Members**. The organization always keeps at least one admin, so you can't demote or remove the last one.
+
+Removing a member also revokes their organization API keys and every project API key they created. Replace those keys before you remove someone whose keys run in production.
+
+The number of members each plan allows is on the [pricing page](https://composio.dev/pricing).
+
+## Change your sign-in email
+
+Composio identifies your account by its email address, and you can't change it. To move to a new address, add it as a second member and move your access over:
+
+1. An admin invites the new email address with the role you need, such as **Admin**.
+2. Sign in with the new address and accept the invite.
+3. Move anything tied to the old account. Create new API keys if the old account's keys are in use, and run `composio login` again for the [CLI](/docs/cli). In For You, connect your apps again from the new account.
+4. An admin removes the old email address from **Members**.
+
+If you're the only admin and can't sign in with the old address anymore, email [support@composio.dev](mailto:support@composio.dev).
+
+## Sign in and recover access
+
+You can sign in with Google, GitHub, or a one-time code sent to your email. Each method leads to the account for that email address. If you sign in with a Google or GitHub account whose email differs from the one you signed up with, you land in a new, empty account instead of your organization.
+
+If you can't get back in:
+
+- Sign in with the email address you signed up with. Any method works if its email matches.
+- If the email code doesn't arrive, check spam and any email filtering your company uses, then request a new code.
+- If you belong to several organizations, use the organization switcher in the menu under your name.
+- If you lost your MFA device, or none of these work, email [support@composio.dev](mailto:support@composio.dev) from your sign-in address. Include your organization name or ID.
+
+## Delete a project or organization
+
+Deleting turns a project or organization off right away. It doesn't revoke tokens at the provider, cancel your plan, or permanently erase stored data. Each of those is its own step:
+
+| Step | What it does | How |
+| --- | --- | --- |
+| **Revoke** | Asks the provider (Google, Slack, and so on) to invalidate a connection's token. Can't be undone. | Revoke each connection before you delete. See [revoke connections first](#revoke-connections-first). |
+| **Delete** | Stops the project or organization from working in Composio. Its API keys, connections, and triggers stop working. | Dashboard, admins only. |
+| **Cancel** | Ends your paid plan. Deleting an organization doesn't cancel it. | Cancel it in your billing settings before you delete. |
+| **Purge** | Permanently removes the organization's stored data, after revoking its connections' tokens. | Email [support@composio.dev](mailto:support@composio.dev). See [erase your data](#erase-your-personal-data). |
+
+### Revoke connections first
+
+When you delete a project or organization in the dashboard, its connections stop working in Composio, but their OAuth tokens stay valid at the provider. Revoke each connection before you delete:
+
+- In the dashboard, open the connected account and delete it with **Also revoke** selected. It's selected by default. Some toolkits don't support revoking through Composio. For those, the dialog tells you to remove access in the provider's own settings.
+- With the API, call [revoke a connected account](/reference/api-reference/connected-accounts/postConnectedAccountsByNanoidRevoke), or pass `revoke_on_delete=true` when you [delete a connected account](/reference/api-reference/connected-accounts/deleteConnectedAccountsByNanoid). See [connected accounts](/docs/auth-configuration/connected-accounts#revoke-accounts).
+- To revoke every connection in a project as you delete it, delete the project with the API and pass `revoke_on_delete=true` to [delete a project](/reference/api-reference/projects/deleteOrgOwnerProjectByNanoId).
+
+### Delete a project
+
+An admin opens **Project Settings > General**, selects **Delete project**, and types the project name to confirm. An organization always keeps at least one project, so you can't delete the last one. Delete the organization instead.
+
+### Delete your organization
+
+An admin opens **Organization Settings > General** (For You: **Settings > General**), selects **Delete organization**, and types the organization name to confirm. Other members see the button turned off.
+
+After you delete it:
+
+- All members lose access, and the organization disappears from their organization list.
+- Its API keys, connections, and triggers stop working.
+- Tokens you didn't revoke stay valid at the provider.
+- Stored data stays until it's purged. If you deleted the wrong organization, email support right away. Support can restore an organization that hasn't been purged, but not tokens that were already revoked.
+
+## Erase your personal data
+
+Deleting your organization doesn't erase your sign-in or personal data. To erase it, email [support@composio.dev](mailto:support@composio.dev) from the address you sign in with and ask for your account and data to be deleted. Include your organization name or ID. If you also want the organization's stored data purged, say so in the same email.
+
+[Data retention](/docs/security/data-retention#your-account-data) lists how long deletion takes and what Composio keeps, such as billing records the law requires.
