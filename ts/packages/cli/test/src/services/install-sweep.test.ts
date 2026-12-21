@@ -65,24 +65,73 @@ describe('sweepInstall', () => {
       ageMinutes: 0,
       kept: false,
     },
-    { name: '.composio-atomic-replace-x1', where: 'install', ageMinutes: 61, kept: false },
-    { name: '.composio-atomic-replace-x1', where: 'install', ageMinutes: 59, kept: true },
     {
-      name: '.composio-upgrade-x1',
+      name: '.composio-atomic-replace-x1Ab9Z',
       where: 'install',
       ageMinutes: 61,
       kept: false,
       kind: 'directory',
     },
     {
-      name: '.composio-upgrade-x1',
+      name: '.composio-atomic-replace-x1Ab9Z',
       where: 'install',
       ageMinutes: 59,
       kept: true,
       kind: 'directory',
     },
-    { name: 'update-check.json.composio-tmp.1234', where: 'home', ageMinutes: 61, kept: false },
-    { name: 'update-check.json.composio-tmp.1234', where: 'home', ageMinutes: 59, kept: true },
+    {
+      name: '.composio-upgrade-x1Ab9Z',
+      where: 'install',
+      ageMinutes: 61,
+      kept: false,
+      kind: 'directory',
+    },
+    {
+      name: '.composio-upgrade-x1Ab9Z',
+      where: 'install',
+      ageMinutes: 59,
+      kept: true,
+      kind: 'directory',
+    },
+    {
+      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
+      where: 'home',
+      ageMinutes: 61,
+      kept: false,
+    },
+    {
+      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
+      where: 'home',
+      ageMinutes: 59,
+      kept: true,
+    },
+    // The user's own entries that only look like composio's: kept, whatever their age.
+    {
+      name: '.composio-upgrade-notes',
+      where: 'install',
+      ageMinutes: 10_000,
+      kept: true,
+      kind: 'directory',
+    },
+    { name: '.composio-upgrade-x1Ab9Z', where: 'install', ageMinutes: 10_000, kept: true },
+    { name: '.composio-atomic-replace-mine.txt', where: 'install', ageMinutes: 10_000, kept: true },
+    { name: '.composio-atomic-replace-x1Ab9Z', where: 'install', ageMinutes: 10_000, kept: true },
+    { name: 'composio.exe.old-backup', where: 'install', ageMinutes: 10_000, kept: true },
+    {
+      name: 'composio.exe.old-1767225600000-abcd1234',
+      where: 'install',
+      ageMinutes: 10_000,
+      kept: true,
+      kind: 'directory',
+    },
+    { name: 'my.composio-tmp.data', where: 'home', ageMinutes: 10_000, kept: true },
+    {
+      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
+      where: 'home',
+      ageMinutes: 10_000,
+      kept: true,
+      kind: 'directory',
+    },
     // Not composio's leftovers, whatever their age.
     { name: 'notes.txt', where: 'install', ageMinutes: 10_000, kept: true },
     { name: 'user-config.json', where: 'home', ageMinutes: 10_000, kept: true },
@@ -95,7 +144,7 @@ describe('sweepInstall', () => {
       kind: 'directory',
     },
     {
-      name: 'update-check.json.composio-tmp.1234',
+      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
       where: 'install',
       ageMinutes: 10_000,
       kept: true,
@@ -114,7 +163,7 @@ describe('sweepInstall', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const name = '.composio-upgrade-x1';
+      const name = '.composio-upgrade-x1Ab9Z';
       const install = yield* setUp([{ name, where: 'install', ageMinutes: 61, kind: 'directory' }]);
       const folder = path.join(install.install, name);
       const at = new Date((yield* Clock.currentTimeMillis) - 61 * MINUTE);
@@ -180,7 +229,12 @@ describe('sweepInstall', () => {
       const install = yield* setUp([
         { name: inUse, where: 'install', ageMinutes: 0 },
         { name: 'composio.exe.old', where: 'install', ageMinutes: 0 },
-        { name: '.composio-atomic-replace-x1', where: 'install', ageMinutes: 61 },
+        {
+          name: '.composio-atomic-replace-x1Ab9Z',
+          where: 'install',
+          ageMinutes: 61,
+          kind: 'directory',
+        },
       ]);
       const lockedFs = FileSystem.make({
         ...fs,

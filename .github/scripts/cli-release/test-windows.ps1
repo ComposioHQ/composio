@@ -454,7 +454,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $tagPath = Join-Path $installDir 'release-tag.txt'
     $originalCompanion = [IO.File]::ReadAllText($companionPath)
     $originalTag = [IO.File]::ReadAllText($tagPath)
-    $lockedLeftover = Join-Path $installDir 'composio.exe.old-1-locked'
+    $lockedLeftover = Join-Path $installDir 'composio.exe.old-1-0000beef'
     Copy-Item -LiteralPath $binary -Destination $lockedLeftover
     $lockedBackup = [IO.File]::Open($lockedLeftover, 'Open', 'Read', 'Read')
     try {
