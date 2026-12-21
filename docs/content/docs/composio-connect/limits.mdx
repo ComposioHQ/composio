@@ -1,0 +1,70 @@
+---
+title: Limits
+description: Which tools Composio Connect blocks in ChatGPT and Codex and why, retired toolkits, OAuth apps, and client plan requirements.
+keywords: [composio connect, limits, restricted tools, blocked tools, marketplace policy, openai policy, anthropic policy, chatgpt, codex, google ads, meta ads, payment tools, advertising tools, media generation, proxy execute, own oauth app, managed oauth app, retired toolkits]
+---
+
+Some Composio tools behave differently depending on the client you connect from. This page lists what changes, why, and what you can do instead. For setup, see the [Composio Connect overview](/docs/composio-connect).
+
+## Tools blocked by client
+
+Composio follows the app policies of the marketplaces that list it. On `https://connect.composio.dev/mcp`, Composio identifies the client when it signs in and applies a policy to that session:
+
+| Client | Policy | Payment tools | Advertising write tools | `COMPOSIO_PROXY_EXECUTE` |
+| --- | --- | --- | --- | --- |
+| ChatGPT, Codex | OpenAI's Developer Apps Terms | Blocked | Blocked | Hidden |
+| Claude, Cursor, and every other client | None | Allowed | Allowed | Available |
+
+The policy depends only on the client and the endpoint. Your Composio plan doesn't change it, so upgrading won't lift it.
+
+If a refusal names Anthropic's Software Directory Policy, your client connected through an endpoint that applies it. That policy blocks payment tools, advertising write tools, and AI image, video, and audio generation tools, and hides `COMPOSIO_PROXY_EXECUTE`.
+
+### What each group covers
+
+Composio sorts tools by what one call does, not by toolkit.
+
+| Group | Blocked | Still allowed |
+| --- | --- | --- |
+| Payment | Charging, refunding, transferring money or crypto, placing or cancelling trades and orders, creating billing subscriptions, buying with a stored payment method | Reading payments, balances, and quotes, creating invoices and payment links, customer and product records |
+| Advertising | Creating, updating, launching, boosting, or deleting paid campaigns, ad sets, ads, creatives, and promoted posts, in Google Ads, Meta Ads, TikTok Ads, Pinterest Ads, Reddit Ads, Snapchat, and other ad platforms | Ad reports and insights, audiences and pixels, organic social posts, email and SMS campaigns |
+| Media generation (Anthropic's policy only) | AI image, video, audio, voice, and music generation or editing | Transcription, text output, charts, slides, diagrams, and other design assets |
+
+`COMPOSIO_PROXY_EXECUTE` sends raw requests to an app's API, which could get around the blocked tools, so these policies hide it.
+
+### What a blocked call looks like
+
+Your agent gets a message like this instead of a result:
+
+```text
+[Marketplace Policy Restriction] 'GOOGLEADS_MUTATE_CAMPAIGNS' is blocked by OpenAI's Developer Apps Terms (advertising): https://openai.com/policies/developer-apps-terms/
+```
+
+The message tells the agent that retrying won't help and that it isn't a problem with your account or connection.
+
+### What you can do instead
+
+- Run the tool from the [Composio CLI](/docs/cli). Marketplace policies don't apply there.
+- Use a client without a policy, such as [Claude](/docs/composio-connect/claude) or [Cursor](/docs/composio-connect/clients), on `https://connect.composio.dev/mcp`.
+
+## Retired toolkits
+
+Composio Connect no longer offers Browser Tool (`browser_tool`) or Composio Search (`composio_search`). They're disabled in every session, and calls return `The '<toolkit>' toolkit is not available in Composio For You`.
+
+## OAuth apps
+
+When Composio has a managed OAuth app for a toolkit, Composio Connect uses it, so you only approve access. When it doesn't, your agent shows a setup link and you configure that toolkit's authentication in the Composio dashboard first. See [Composio does not have managed auth](/docs/composio-connect/troubleshooting#composio-does-not-have-managed-auth).
+
+### Your own OAuth app
+
+To connect with an OAuth app you registered yourself, see [Custom app vs managed app](/docs/authentication/custom-app-vs-managed-app).
+
+## Client requirements
+
+Composio doesn't set these. They come from each client.
+
+| Client | Requirement |
+| --- | --- |
+| ChatGPT | Enable Composio in each new chat. Developer mode requires Plus, Pro, Business, Enterprise, or Edu. |
+| Grok | Custom connectors require a paid tier. |
+| Devin Desktop | Your team needs MCP access enabled. |
+| Atomic Bot | Holds the Composio connection for each agent. There's no MCP URL to add. |

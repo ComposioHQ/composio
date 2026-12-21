@@ -81,7 +81,7 @@ export const DOCS_PRODUCTS = {
         items: [
           { type: 'page', url: '/docs/agent-plugins' },
           { type: 'folder', path: 'cli' },
-          { type: 'page', url: '/docs/composio-connect', label: 'Connect with MCP' },
+          { type: 'folder', path: 'composio-connect', label: 'Connect with MCP' },
         ],
       },
       { label: 'Shared resources', items: SHARED_SIDEBAR_ITEMS },

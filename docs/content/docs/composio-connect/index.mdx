@@ -1,0 +1,77 @@
+---
+title: Composio Connect
+description: Add Composio to Claude, ChatGPT, Cursor, or another MCP client with one URL, then use your own apps from that client.
+keywords: [composio connect, composio for you, mcp, mcp url, connect.composio.dev, claude, chatgpt, cursor, supported clients, consumer api key, meta tools]
+---
+
+Composio Connect lets the AI client you already use act in your apps. Add one MCP server, `https://connect.composio.dev/mcp`, and your client can search %TOOLKIT_COUNT% apps, ask you to connect the ones it needs, and run their tools. You don't write code or create an SDK session.
+
+If you use Codex or Claude Code and didn't choose MCP, install the [Composio agent plugin](/docs/agent-plugins) instead. If you're building an application for other people, start with the [SDK quickstart](/docs/quickstart) or a [session MCP endpoint](/docs/sessions-via-mcp).
+
+## Set up your client
+
+| Client | How you add Composio | Sign-in | Setup |
+| --- | --- | --- | --- |
+| Claude (Cowork, Desktop, claude.ai) | Custom connector | OAuth in the browser | [Claude](/docs/composio-connect/claude) |
+| Claude Code | Composio CLI | `composio login` | [Claude](/docs/composio-connect/claude#claude-code) |
+| ChatGPT | Composio plugin, or a custom app in Developer mode | OAuth in the browser | [ChatGPT](/docs/composio-connect/chatgpt) |
+| Cursor, VS Code, Devin Desktop, Warp, Grok, Notion | Marketplace install or MCP URL | OAuth in the browser | [Other clients](/docs/composio-connect/clients) |
+| Muse, Antigravity, OpenAI Agent Builder, n8n, any other MCP client | MCP URL plus a header | Consumer API key | [Other clients](/docs/composio-connect/clients) |
+| Codex, OpenClaw, Hermes, Gemini CLI | Composio CLI | `composio login` | [Other clients](/docs/composio-connect/clients) |
+
+## How Composio Connect works
+
+```mermaid
+sequenceDiagram
+  accTitle: How a Composio Connect request flows
+  accDescr: The client signs in to Composio once. When the agent needs an app, Composio returns an authorization link, you approve it, and later tool calls run with that connection.
+  participant You
+  participant Client as AI client
+  participant Composio as connect.composio.dev/mcp
+  participant App as Your app
+  Client->>Composio: Connect (OAuth sign-in or consumer API key)
+  You->>Client: "Summarize my unread Gmail"
+  Client->>Composio: Search tools, check connection
+  Composio-->>Client: Authorization link (first use only)
+  You->>App: Approve access in the browser
+  Client->>Composio: Run the tool
+  Composio->>App: API call with your connection
+  App-->>Client: Result
+```
+
+Your client authenticates to Composio in one of two ways:
+
+- **OAuth sign-in.** The client opens a browser window and you sign in to Composio. Claude, ChatGPT, Cursor, and most marketplace installs use this.
+- **Consumer API key.** Clients without an OAuth flow send your key in the `x-consumer-api-key` header, or as `Authorization: Bearer <key>`. Copy the key from the AI Clients setup in the Composio dashboard. Treat it like a password.
+
+The first time your agent needs an app, Composio returns an authorization link. You approve it once, and the connection persists across sessions.
+
+## Connect your apps
+
+Your agent asks you to connect an app when it needs one. To connect an app ahead of time, ask your agent to start the connection and finish the authorization it opens. To remove or reconnect an app, ask your agent to manage the connection.
+
+## Available MCP tools
+
+Composio Connect doesn't list every app's tools at once. It exposes meta tools that your agent calls to find, connect, and run the right tool. You don't call them yourself.
+
+| Tool | What it does |
+| --- | --- |
+| `COMPOSIO_SEARCH_TOOLS` | Finds tools for a request and suggests a plan |
+| `COMPOSIO_GET_TOOL_SCHEMAS` | Returns the input schema for tools found by search |
+| `COMPOSIO_MULTI_EXECUTE_TOOL` | Runs up to 50 independent tools in parallel |
+| `COMPOSIO_MANAGE_CONNECTIONS` | Creates, lists, renames, or removes app connections |
+| `COMPOSIO_WAIT_FOR_CONNECTIONS` | Waits for you to finish an authorization |
+| `COMPOSIO_PROXY_EXECUTE` | Calls a connected app's own API when no tool covers the endpoint |
+| `COMPOSIO_REMOTE_WORKBENCH` | Runs Python in a remote sandbox for bulk work and large results |
+| `COMPOSIO_REMOTE_BASH_TOOL` | Runs bash in a remote sandbox for file processing |
+| `COMPOSIO_SEARCH_SKILLS` | Searches the Skills saved in your organization |
+| `COMPOSIO_USE_SKILL` | Returns one saved Skill's steps |
+| `COMPOSIO_MANAGE_SKILL` | Creates, updates, or deletes a Skill when you ask |
+| `COMPOSIO_SUBMIT_FEEDBACK` | Reports a tool result that was empty, wrong, or failed |
+
+ChatGPT and Codex don't get `COMPOSIO_PROXY_EXECUTE`, and some payment and advertising tools are off for them. See [Limits](/docs/composio-connect/limits).
+
+## Troubleshooting
+
+- A client shows an error, tools don't appear, or an app action fails: find the message in [Troubleshooting](/docs/composio-connect/troubleshooting).
+- A tool is blocked, or you want to use your own OAuth app: see [Limits](/docs/composio-connect/limits).

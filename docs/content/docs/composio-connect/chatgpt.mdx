@@ -1,0 +1,76 @@
+---
+title: ChatGPT
+description: Add Composio to ChatGPT from its plugin listing or as a custom app in Developer mode, and see which tools ChatGPT can't use.
+keywords: [chatgpt, openai, chatgpt plugin, chatgpt apps, developer mode, composio connect, mcp, codex, google ads, meta ads, restricted tools]
+---
+
+Add Composio to ChatGPT and your chats can use your apps. Install the Composio plugin from ChatGPT's listing, or add Composio yourself as a custom app in Developer mode. Both sign you in with OAuth. ChatGPT follows OpenAI's app policy, so some payment and advertising tools are off. See [What ChatGPT can't use](#what-chatgpt-cant-use).
+
+## Install the Composio plugin
+
+<Steps>
+<Step>
+<StepTitle>Install from ChatGPT</StepTitle>
+
+Open the [Composio plugin in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6a58503580c08191b78cc5bdaf4eba6e) and click **Install**. Sign in to ChatGPT first if it asks.
+
+</Step>
+<Step>
+<StepTitle>Authorize in your browser</StepTitle>
+
+Connect the plugin, then sign in to authorize ChatGPT to use your Composio account.
+
+<Video src="/videos/onboarding/chatgpt-authorize.mp4" poster="/videos/onboarding/chatgpt-authorize-poster.jpg" caption="Authorizing Composio" />
+
+</Step>
+<Step>
+<StepTitle>Enable Composio in a chat</StepTitle>
+
+In each new chat, click **+**, choose **More**, then select **Composio**.
+
+</Step>
+</Steps>
+
+## Add a custom app in Developer mode
+
+Use this path to add Composio by URL yourself. Developer mode requires ChatGPT Plus, Pro, Business, Enterprise, or Edu.
+
+<Steps>
+<Step>
+<StepTitle>Enable Developer mode</StepTitle>
+
+In ChatGPT, open **Settings > Security and login**, then turn on **Developer mode**.
+
+<Video src="/videos/onboarding/chatgpt-developer-mode.mp4" poster="/videos/onboarding/chatgpt-developer-mode-poster.jpg" caption="Enabling Developer mode" />
+
+</Step>
+<Step>
+<StepTitle>Add the MCP server</StepTitle>
+
+On the **Plugins** page, click **+**, choose **New Plugin**, paste `https://connect.composio.dev/mcp` into **Server URL**, then click **Create**.
+
+<Video src="/videos/onboarding/chatgpt-create-connector.mp4" poster="/videos/onboarding/chatgpt-create-connector-poster.jpg" caption="Creating the Composio plugin" />
+
+</Step>
+<Step>
+<StepTitle>Authorize and enable</StepTitle>
+
+Sign in in the browser window ChatGPT opens. Then, in each new chat, click **+**, choose **More**, and select **Composio**.
+
+</Step>
+</Steps>
+
+## What ChatGPT can't use
+
+Composio applies OpenAI's app policy to ChatGPT and Codex. This depends on the client, not your Composio plan, so upgrading doesn't change it.
+
+- **Payment tools are off.** Tools that move money, place trades, or commit a purchase are blocked. Reading payments and creating invoices still work.
+- **Advertising write tools are off.** Creating, updating, launching, or deleting paid campaigns, ad sets, and ads is blocked, including in Google Ads, Meta Ads, TikTok Ads, and other ad platforms. Ad reports and insights still work.
+- **`COMPOSIO_PROXY_EXECUTE` is hidden**, because a raw API call could get around the blocked tools.
+
+A blocked call returns a `[Marketplace Policy Restriction]` message. Retrying won't help. To run those tools, use the [Composio CLI](/docs/cli) or a client that isn't restricted, such as [Claude](/docs/composio-connect/claude). [Limits](/docs/composio-connect/limits) has the full rules.
+
+## If something goes wrong
+
+- Composio tools don't show up in a chat: enable Composio for that chat from **+ > More**. Each new chat starts without it.
+- Other errors: see [Troubleshooting](/docs/composio-connect/troubleshooting).
