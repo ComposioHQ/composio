@@ -104,7 +104,6 @@ else
   fail "Failed to inspect remote branch ${METADATA_BRANCH} (git ls-remote exit ${ls_remote_status})"
 fi
 
-# Published stable versions, newest first, for the first index.
 published_stable_versions() {
   gh release list \
     --repo "$REPOSITORY" \

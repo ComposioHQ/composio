@@ -34,9 +34,9 @@
 
     # The public keys that sign CLI releases, pinned as RSA modulus and exponent because the .NET
     # Framework behind Windows PowerShell cannot import PEM. ts/packages/cli/release-keys.pem is
-    # the source; test/release-keys-drift.test.ts fails when these differ. A beta manifest must
-    # verify with the beta or recovery key, a stable manifest or the stable index with the stable
-    # or recovery key, so a leaked beta key can't vouch for a stable release.
+    # the source. A beta manifest must verify with the beta or recovery key, a stable manifest or
+    # the stable index with the stable or recovery key, so a leaked beta key can't vouch for a
+    # stable release.
     $releaseKeys = @(
         @{ Role = 'beta'; Modulus = 'mvHjtEl7vUXuQ3m6IwSLGCbISJaGI9GYvwKmtnyBaW/KOV1GdNSRV1PREcHB9O5OzoTZQLP/PZkbfU301NHTVlj173A1kDF260aLxw6UUhMlzvWCHHNzYNLrh+PFKyWIDft3CXF2FgOYyIT/jqKhZLVzjKh+x/ehriVZFTnYjjaBfEWxXdu7LLEE19+NCIEdtFSS0yaDkoTJyVVvQCXFHUIF+/P30REqziZmbYlD7eim8Cbg+9IBE5JItkU0FyDRHnkwuWait+JvzUO1BcyKAiUg7z24DkEnPtY+MDnfHE2UEBTHkw5f1lAOQvT/YW9Elxll+CiZGsJoYrRArtGE038D0dZgKkwow8fBxUc/+wVsL/+y3BazajjHRyljha231/vAYVtOY5b04XGkuGjCOLFtFKf8z9nfDeQfbk36KNe3MJ1/8wn1simL/2bgdwVNPmPyaF/StrBTtAsOFU1nKLhybTN1MOauTpnsCNrH5fYh4K4+f6n1QLlVPlQOmtfp'; Exponent = 'AQAB' }
         @{ Role = 'stable'; Modulus = 'mX3WE108e0kl/nsPRAGcjOkp8XFdsdOQaY2HXTl54Pknv/kZSjqdecW6k/kclVGN5BT6JRlSlNndYqDwa1AsU/GEiOXO9aDLL93WO1Denm7gCV8hYxMRXJw5n5umhtLZvpQmK3PisyDye7/Uw0jSCwBkBx7yV0ivr9RWcegFMuF1nJqnTb29nmGXA0cNnEG0kLyZ12HoRGBroNUnrY4jX9nkLN4GIgquTWAfown+94wf170He2u5bn7gS6F3bY7eIYLl9o/qespZRn6bHtE1Xgz9sRFjbJ9rToNhhLNptL3xYATjjTsT/gaoAIFhsxtNh1FlS/2ECA7ryCngPgCkJiKay5RaOMlKNsGSeiqIOpgl6EJ4DQznRBhqIdO/uID63/A9XczkOGAE7gQTQoP4ryIE4XhWjbYxuxVxCQ59iPQF+Qf7LSi6Zu7IzFDo3V9YwgcCnPOZbCyCu0XjnvokmbYzjIo18bDyTf7vBp+bL26ZTG3zInijrxgn8osxrboT'; Exponent = 'AQAB' }

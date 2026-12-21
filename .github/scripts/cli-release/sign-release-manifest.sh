@@ -33,7 +33,6 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ || "$version" =
 fi
 if [[ "$version" == *-* ]]; then channel=beta; else channel=stable; fi
 
-# CI holds only the beta and stable keys, and each may sign only its own channel.
 if [[ "$SIGNING_ROLE" != "$channel" ]]; then
   fail "A $SIGNING_ROLE key cannot sign the $channel release $RELEASE_TAG"
 fi

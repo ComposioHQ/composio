@@ -163,7 +163,6 @@ normalize_version() {
 CLI_RELEASE_METADATA_URL='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
 
 # Public keys that sign releases, copied from ts/packages/cli/release-keys.pem.
-# test/release-keys-drift.test.ts fails when the copies differ.
 COMPOSIO_RELEASE_KEY_BETA='-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmvHjtEl7vUXuQ3m6IwSL
 GCbISJaGI9GYvwKmtnyBaW/KOV1GdNSRV1PREcHB9O5OzoTZQLP/PZkbfU301NHT

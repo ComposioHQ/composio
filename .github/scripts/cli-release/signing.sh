@@ -18,7 +18,6 @@ release_keys_file() {
   fi
 }
 
-# Writes the pinned public key for <role> to <out>; fails when the role has no key.
 pinned_key() {
   local role=$1 out=$2 keys
   keys=$(release_keys_file)
@@ -33,7 +32,6 @@ pinned_key() {
   fi
 }
 
-# The roles whose keys may sign a document for <channel>: beta, stable or index.
 roles_for() {
   case "$1" in
     beta) echo 'beta recovery' ;;
@@ -45,7 +43,6 @@ roles_for() {
   esac
 }
 
-# Succeeds when <sig> is a signature over <file> by the pinned key of any of <roles...>.
 verify_signature() {
   local file=$1 sig=$2 role pub
   shift 2
@@ -61,8 +58,8 @@ verify_signature() {
   return 1
 }
 
-# Signs <file> into <file>.sig with SIGNING_KEY, then checks the result against the key pinned
-# for <role>, so a secret holding the wrong key fails here instead of on every client.
+# Verifying right after signing makes a secret holding the wrong key fail here instead of on
+# every client.
 sign_file() {
   local file=$1 role=$2 key_dir status=0
   if [[ -z "${SIGNING_KEY:-}" ]]; then

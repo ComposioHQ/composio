@@ -40,7 +40,6 @@ sha256_of() {
 }
 
 payload=$(gh release view "$RELEASE_TAG" --json assets)
-# name, digest and size of every asset, one per line
 assets=$(jq -r '.assets[] | [.name, (.digest // ""), (.size | tostring)] | join(" ")' <<<"$payload")
 
 asset_field() {

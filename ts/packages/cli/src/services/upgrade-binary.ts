@@ -48,6 +48,7 @@ import {
 } from './release-signature';
 import {
   archiveLargerThanSigned,
+  concatChunks,
   ReleaseVerificationError,
   ensureLatestAtOrAboveFloor,
   ensureUnsignedAllowed,
@@ -93,6 +94,12 @@ const LEGACY_LOCAL_TOOLS_DIRNAME = 'local-tools-binaries';
 
 const getBinaryAssetName = (platformArch: PlatformArch) =>
   `${CLI_BINARY_NAME}-${platformArch.platform}-${platformArch.arch}.zip`;
+
+const archiveNames = (platformArch: PlatformArch) => {
+  const zipName = getBinaryAssetName(platformArch);
+
+  return { zipName, tarName: zipName.replace(/\.zip$/u, '.tar.xz') };
+};
 
 const hasPlatformBinaryAsset = (release: GitHubRelease, platformArch: PlatformArch) =>
   release.assets.some(asset => asset.name === getBinaryAssetName(platformArch));
@@ -408,16 +415,7 @@ const downloadBinary = (
 
     yield* onProgress({ receivedBytes, totalBytes: totalBytes ?? receivedBytes });
 
-    const data = new Uint8Array(receivedBytes);
-
-    let offset = 0;
-
-    for (const part of parts) {
-      data.set(part, offset);
-      offset += part.length;
-    }
-
-    return data;
+    return concatChunks(parts, receivedBytes);
   });
 
 /**
@@ -472,8 +470,7 @@ const selectSignedArchive = (
   platformArch: PlatformArch
 ): Effect.Effect<SelectedArchive, UpgradeBinaryError | ReleaseVerificationError> =>
   Effect.gen(function* () {
-    const zipName = getBinaryAssetName(platformArch);
-    const tarName = zipName.replace(/\.zip$/u, '.tar.xz');
+    const { zipName, tarName } = archiveNames(platformArch);
     const name = ctx.platform !== 'win32' && manifest.files.has(tarName) ? tarName : zipName;
     const file = yield* signedArchive(manifest, name);
     const listed = release.assets.find(asset => asset.name === name);
@@ -500,8 +497,7 @@ const selectChecksummedArchive = (
 ): Effect.Effect<SelectedArchive, UpgradeBinaryError> =>
   Effect.gen(function* () {
     const checksums = Option.getOrUndefined(yield* fetchChecksums(ctx, release));
-    const zipName = getBinaryAssetName(platformArch);
-    const tarName = zipName.replace(/\.zip$/u, '.tar.xz');
+    const { zipName, tarName } = archiveNames(platformArch);
     const tarAsset =
       ctx.platform !== 'win32' && readSha256(checksums?.get(tarName))
         ? release.assets.find(asset => asset.name === tarName)
@@ -953,6 +949,7 @@ const upgrade = (
         );
 
         const version = normalizeCliReleaseVersion(release.tag_name);
+        const isLatestLookup = (explicitTag ?? ctx.githubConfig.tag) === undefined;
         const signedManifest = yield* provideFsAndPath(
           ctx,
           fetchVerifiedManifest(
@@ -961,10 +958,7 @@ const upgrade = (
             {
               version,
               // `--beta` asks for a beta, whatever the resolved tag looks like.
-              channel:
-                prerelease && (explicitTag ?? ctx.githubConfig.tag) === undefined
-                  ? 'beta'
-                  : channelForVersion(version),
+              channel: prerelease && isLatestLookup ? 'beta' : channelForVersion(version),
             }
           )
         );

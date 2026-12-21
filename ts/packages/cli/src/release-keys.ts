@@ -1,6 +1,6 @@
 /**
  * A copy of `ts/packages/cli/release-keys.pem`, kept as a string so the compiled binary and the
- * npm build carry it without a file loader. `test/release-keys-drift.test.ts` keeps the two equal.
+ * npm build carry it without a file loader.
  */
 export const RELEASE_KEYS_PEM = `# Public keys that verify signed composio CLI releases.
 # Each key follows a "# role" line: beta signs beta manifests, stable signs stable manifests

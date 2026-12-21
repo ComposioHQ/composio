@@ -63,7 +63,6 @@ function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
-# Writes a release manifest for the archive under test into $Directory, signed with $Key.
 function New-SignedManifest([string]$Directory, [string]$Version, [string]$Channel, [Security.Cryptography.RSA]$Key, [switch]$TamperSignature) {
     $size = (Get-Item -LiteralPath $ArchivePath).Length
     $manifest = "composio-cli release manifest v1`nproduct composio-cli`nversion $Version`nchannel $Channel`n" +
@@ -76,7 +75,6 @@ function New-SignedManifest([string]$Directory, [string]$Version, [string]$Chann
     [IO.File]::WriteAllBytes((Join-Path $Directory 'cli-release-manifest.txt.sig'), $signature)
 }
 
-# Writes a copy of install.ps1 that trusts $Keys, by role, instead of the release keys.
 function New-TestKeyInstaller([string]$Source, [string]$Destination, [hashtable]$Keys) {
     $text = [IO.File]::ReadAllText($Source)
     $pin = [regex]"@\{ Role = '([a-z]+)'; Modulus = '[A-Za-z0-9+/=]+'; Exponent = '[A-Za-z0-9+/=]+' \}"

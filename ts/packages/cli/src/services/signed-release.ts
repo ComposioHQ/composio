@@ -7,6 +7,7 @@ import { CLI_SIGNING_FLOOR } from 'src/constants';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import {
   CLI_RELEASE_METADATA_BASE_URL,
+  isSuccessStatus,
   releaseAssetDownloadUrl,
   type GitHubRelease,
 } from 'src/effects/resolve-cli-release';
@@ -15,6 +16,7 @@ import { sha256Hex } from 'src/utils/checksums';
 import { parseJsonRecord } from 'src/utils/parse-json';
 import {
   KEY_LIST_FILE,
+  manifestFile,
   MANIFEST_ASSET,
   MAX_SIGNATURE_BYTES,
   MAX_SIGNED_TEXT_BYTES,
@@ -92,49 +94,64 @@ export const readAtMost = <E>(
       return Effect.void;
     });
 
-    const bytes = new Uint8Array(received);
-    let offset = 0;
-
-    for (const part of parts) {
-      bytes.set(part, offset);
-      offset += part.byteLength;
-    }
-
-    return bytes;
+    return concatChunks(parts, received);
   });
 
-const isSuccessStatus = (status: number) => status >= 200 && status < 300;
+/** The chunks joined into one array of `total` bytes. */
+export const concatChunks = (parts: ReadonlyArray<Uint8Array>, total: number): Uint8Array => {
+  const bytes = new Uint8Array(total);
+  let offset = 0;
 
-/** `FetchSignedFile` over an Effect HTTP client. */
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+
+  return bytes;
+};
+
+/**
+ * The body of a response to a signed-file GET: None on 404, at most `maxBytes` otherwise.
+ * `discard` releases a body that is not read.
+ */
+export const readSignedFileResponse = (
+  url: string,
+  maxBytes: number,
+  status: number,
+  body: Stream.Stream<Uint8Array, unknown>,
+  discard?: () => void
+): Effect.Effect<Option.Option<Uint8Array>, SignedFileFetchError> =>
+  Effect.gen(function* () {
+    if (!isSuccessStatus(status)) {
+      discard?.();
+      if (status === 404) return Option.none();
+      return yield* new SignedFileFetchError({ url, message: `HTTP ${status}` });
+    }
+
+    const bytes = yield* readAtMost(
+      body.pipe(
+        Stream.mapError(
+          cause => new SignedFileFetchError({ url, message: 'the download failed', cause })
+        )
+      ),
+      maxBytes,
+      () => new SignedFileFetchError({ url, message: `larger than ${maxBytes} bytes` })
+    );
+
+    return Option.some(bytes);
+  });
+
 export const fetchSignedFileWith =
   (httpClient: HttpClient.HttpClient): FetchSignedFile =>
   (url, maxBytes) =>
-    Effect.gen(function* () {
-      const response = yield* httpClient
-        .get(url)
-        .pipe(
-          Effect.mapError(
-            cause => new SignedFileFetchError({ url, message: 'the request failed', cause })
-          )
-        );
-
-      if (response.status === 404) return Option.none();
-      if (!isSuccessStatus(response.status)) {
-        return yield* new SignedFileFetchError({ url, message: `HTTP ${response.status}` });
-      }
-
-      const bytes = yield* readAtMost(
-        response.stream.pipe(
-          Stream.mapError(
-            cause => new SignedFileFetchError({ url, message: 'the download failed', cause })
-          )
-        ),
-        maxBytes,
-        () => new SignedFileFetchError({ url, message: `larger than ${maxBytes} bytes` })
-      );
-
-      return Option.some(bytes);
-    });
+    httpClient.get(url).pipe(
+      Effect.mapError(
+        cause => new SignedFileFetchError({ url, message: 'the request failed', cause })
+      ),
+      Effect.flatMap(response =>
+        readSignedFileResponse(url, maxBytes, response.status, response.stream)
+      )
+    );
 
 interface SignedPair {
   readonly body: Uint8Array;
@@ -263,7 +280,9 @@ const loadListedKeys = ({
     const { keyListSequence } = yield* readUpdateState(installDir);
     const list = yield* verifyKeyList(pair.value.body, pair.value.signature, keys, keyListSequence);
 
-    yield* raiseUpdateState(installDir, { keyListSequence: list.sequence });
+    if (list.sequence > keyListSequence) {
+      yield* raiseUpdateState(installDir, { keyListSequence: list.sequence });
+    }
     return Option.some(list.keys);
   }).pipe(
     Effect.catch(error =>
@@ -294,7 +313,7 @@ const verifyWithListedKeys = <A>(
         Effect.flatMap(verifier.listedKeys, listed =>
           Option.match(listed, {
             onNone: () => Effect.fail(original),
-            onSome: keys => verify([...verifier.keys, ...keys]),
+            onSome: verify,
           })
         )
     )
@@ -348,7 +367,9 @@ export const latestStableFromIndex = (
       });
     }
 
-    yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
+    if (index.sequence > indexSequence) {
+      yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
+    }
     yield* Effect.logDebug(`The signed stable index (sequence ${index.sequence}) names ${latest}`);
     return Option.some(latest);
   });
@@ -435,7 +456,7 @@ export const signedArchive = (
   manifest: ReleaseManifestV1,
   assetName: string
 ): Effect.Effect<ManifestFile, ReleaseVerificationError> =>
-  Effect.fromNullishOr(manifest.files.get(assetName)).pipe(
+  manifestFile(manifest, assetName).pipe(
     Effect.mapError(
       cause =>
         new ReleaseVerificationError({
@@ -453,8 +474,10 @@ export const ensureUnsignedAllowed = (
     const floor = yield* SigningFloor;
 
     if (floor === undefined) return;
-    // A version that can't be compared is treated as new enough to need a signature.
-    if (semver.valid(version) !== null && semver.lt(version, floor)) return;
+
+    const mustBeSigned = semver.valid(version) === null || semver.gte(version, floor);
+
+    if (!mustBeSigned) return;
 
     return yield* new ReleaseVerificationError({
       message: `composio ${version} has no signed manifest, and every release from ${floor} on must have one. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`,
@@ -481,7 +504,6 @@ export const archiveLargerThanSigned = (assetName: string, file: ManifestFile) =
     message: `The download of ${assetName} is larger than its signed size of ${file.size} bytes. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`,
   });
 
-/** Checks a downloaded archive against its manifest entry. */
 export const verifySignedArchive = (
   data: Uint8Array,
   assetName: string,

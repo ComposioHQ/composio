@@ -95,7 +95,7 @@ export const parseLatestStableReleaseMetadata = (body: string): Option.Option<st
     : Option.none();
 };
 
-const isSuccessStatus = (status: number) => status >= 200 && status < 300;
+export const isSuccessStatus = (status: number) => status >= 200 && status < 300;
 
 /**
  * The latest stable tag from `latest.txt`, for the official source only (callers check

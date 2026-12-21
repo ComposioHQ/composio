@@ -24,6 +24,7 @@ import {
   makeSignedReleaseVerifier,
   manifestLocation,
   readAtMost,
+  readSignedFileResponse,
   signedArchive,
   SignedFileFetchError,
   verifySignedArchive,
@@ -642,29 +643,20 @@ const responseBody = <E>(response: Response, onError: (cause: unknown) => E) =>
 const fetchSignedFileWithFetch =
   (accessToken: string | undefined): FetchSignedFile =>
   (url, maxBytes) =>
-    Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          fetch(url, { ...VERIFY_CERTIFICATES, headers: authorizationHeaders(accessToken) }),
-        catch: cause => new SignedFileFetchError({ url, message: 'the request failed', cause }),
-      });
-
-      if (response.status === 404) return Option.none();
-      if (!response.ok) {
-        return yield* new SignedFileFetchError({ url, message: `HTTP ${response.status}` });
-      }
-
-      const bytes = yield* readAtMost(
-        responseBody(
-          response,
-          cause => new SignedFileFetchError({ url, message: 'the download failed', cause })
-        ),
-        maxBytes,
-        () => new SignedFileFetchError({ url, message: `larger than ${maxBytes} bytes` })
-      );
-
-      return Option.some(bytes);
-    });
+    Effect.tryPromise({
+      try: () => fetch(url, { ...VERIFY_CERTIFICATES, headers: authorizationHeaders(accessToken) }),
+      catch: cause => new SignedFileFetchError({ url, message: 'the request failed', cause }),
+    }).pipe(
+      Effect.flatMap(response =>
+        readSignedFileResponse(
+          url,
+          maxBytes,
+          response.status,
+          responseBody(response, cause => cause),
+          () => void response.body?.cancel()
+        )
+      )
+    );
 
 /**
  * Restores a packaged install whose companion wrappers went missing, from the
@@ -803,21 +795,23 @@ export const repairMissingInstalledRunCompanionModules = ({
     });
 
     if (!archiveResponse.ok) {
+      void archiveResponse.body?.cancel();
       return yield* new RunCompanionRepairError({
         message: `Failed to download ${asset.name} from ${release.tag_name} while repairing run companion modules (HTTP ${archiveResponse.status}).`,
       });
     }
 
     // A signed download stops as soon as it grows past its signed size.
+    const signedFile = Option.getOrUndefined(signed);
+    const maxBytes = signedFile?.size ?? Infinity;
     const archiveData = yield* readAtMost(
       responseBody(archiveResponse, toRepairError),
-      Option.match(signed, { onSome: file => file.size, onNone: () => Infinity }),
+      maxBytes,
       () =>
         toRepairError(
-          Option.match(signed, {
-            onSome: file => archiveLargerThanSigned(asset.name, file),
-            onNone: () => new Error(`${asset.name} is too large`),
-          })
+          signedFile === undefined
+            ? new Error(`${asset.name} is too large`)
+            : archiveLargerThanSigned(asset.name, signedFile)
         )
     );
 

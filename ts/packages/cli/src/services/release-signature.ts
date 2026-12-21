@@ -1,4 +1,5 @@
 import { Context, Data, Effect, Layer } from 'effect';
+import type { CliReleaseChannel } from 'src/constants';
 import { RELEASE_KEYS_PEM } from 'src/release-keys';
 
 /**
@@ -23,7 +24,7 @@ export const MAX_SIGNED_TEXT_BYTES = 64 * 1024;
 export const MAX_SIGNATURE_BYTES = 1024;
 
 export type KeyRole = 'beta' | 'stable' | 'recovery';
-export type ReleaseChannel = 'stable' | 'beta';
+export type ReleaseChannel = CliReleaseChannel;
 
 export interface PinnedKey {
   readonly role: KeyRole;
@@ -308,7 +309,6 @@ export const verifyManifest = (
     return parsed;
   });
 
-/** The size and SHA-256 the manifest records for `assetName`. */
 export const manifestFile = (
   manifest: ReleaseManifestV1,
   assetName: string

@@ -76,7 +76,7 @@ github_api() {
 }
 
 url_encode() {
-  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"
+  jq -rn --arg t "$1" '$t | @uri'
 }
 
 emit_beta_target() {
@@ -145,16 +145,12 @@ if [[ "$EVENT_NAME" == "push" ]]; then
   exit 0
 fi
 
-# ── workflow_dispatch: build-beta ──
-# A beta built off next could not be signed, so every client would refuse it. Say so now
-# rather than after the build.
 if [[ "$EVENT_NAME" == "workflow_dispatch" && "$ACTION_INPUT" == "build-beta" ]]; then
   require_next_dispatch build-beta
   emit_beta_target "${VERSION_INPUT:-}"
   exit 0
 fi
 
-# ── workflow_dispatch: withdraw-stable ──
 if [[ "$ACTION_INPUT" == "withdraw-stable" ]]; then
   require_next_dispatch withdraw-stable
   withdraw_tag=${TAG_INPUT:-}
@@ -174,7 +170,6 @@ if [[ "$ACTION_INPUT" == "withdraw-stable" ]]; then
   exit 0
 fi
 
-# ── workflow_dispatch: promote-stable ──
 if [[ "$ACTION_INPUT" != "promote-stable" ]]; then
   echo "Unknown action: $ACTION_INPUT" >&2
   exit 1
@@ -232,8 +227,7 @@ if [[ "$target_commitish" != "$tag_sha" ]]; then
   exit 1
 fi
 
-# Only reviewed code on next may be signed as stable. "behind" or "diverged" means the beta
-# was built from a commit next never contained.
+# "behind" or "diverged" means the beta was built from a commit next never contained.
 ancestry=$(github_api "compare/${tag_sha}...${COMMIT_SHA}" | jq -r '.status // empty')
 if [[ "$ancestry" != "ahead" && "$ancestry" != "identical" ]]; then
   echo "${beta_tag} (${tag_sha}) is not an ancestor of next (${COMMIT_SHA}): compare status ${ancestry:-unknown}" >&2
