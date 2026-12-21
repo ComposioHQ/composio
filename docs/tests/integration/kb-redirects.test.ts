@@ -18,7 +18,7 @@ describe('retired Knowledge Base redirects', () => {
     ['/kb/guide/toolkits-gmail', '/toolkits/gmail'],
     ['/kb/guide/toolkits-gmail.md', '/toolkits/gmail.md'],
     ['/kb/guide/toolkits-google-calendar', '/toolkits/googlecalendar'],
-    ['/kb/guide/consumer-project-boundaries-and-auth-selection', '/docs/consumer-agents'],
+    ['/kb/guide/consumer-project-boundaries-and-auth-selection', '/docs/composio-connect'],
     ['/kb/guide/platform-rate-limits', '/reference/rate-limits'],
     ['/kb/composio-for-you/an-old-alias', '/docs'],
   ] as const) {

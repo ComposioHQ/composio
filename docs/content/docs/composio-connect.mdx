@@ -1,7 +1,7 @@
 ---
 title: Composio Connect
 description: Connect Composio to an existing MCP client without using the SDK
-keywords: [composio connect, mcp, claude code, claude cowork, chatgpt, muse, openclaw, hermes, cursor, notion, codex, warp, grok, gemini cli, vscode, devin desktop, windsurf, antigravity, openai agent builder, n8n, atomic agent, atomic bot]
+keywords: [composio connect, mcp, claude code, claude cowork, chatgpt, muse, openclaw, hermes, cursor, notion, codex, warp, grok, gemini cli, vscode, devin desktop, windsurf, antigravity, openai agent builder, n8n, atomic agent, atomic bot, own oauth app, custom oauth app, scopes, managed app]
 ---
 
 Use Composio Connect when you already have an MCP-compatible client and want the shared Composio MCP URL, without creating an SDK session. Connect it to `https://connect.composio.dev/mcp`.
@@ -488,6 +488,24 @@ OAuth links are short-lived. If the browser window doesn't open or the link has 
 ### I want to remove or reconnect an app
 
 Ask your agent to manage the connection. It can prompt you to disconnect, delete, or re-authorize an app.
+
+### I want to use my own OAuth app, scopes, or quota
+
+When an app has a [Composio-managed OAuth app](/toolkits/managed-auth), Composio Connect always uses it. You can't add your own client ID or change its scopes, and its connections share the provider quota with other Composio users. An auth config in a Developer Platform project doesn't change your Connect connections.
+
+| You need | Use | Works in |
+| --- | --- | --- |
+| Your own credentials for an app with no managed app | **Manage Auth** on the app's page in Composio Connect | Every Connect client |
+| Your own OAuth app, scopes, or quota for an app with a managed app | A Developer Platform session MCP endpoint, added as a second MCP server | Clients that send custom request headers, such as Claude custom connectors, Claude Code, and Cursor. Not ChatGPT. |
+
+For the second path:
+
+1. Create a custom auth config for the app in a Developer Platform project.
+2. Create a session with that auth config and `mcp: true`.
+3. Add the session's MCP URL and headers to your client as a second MCP server.
+4. Connect the app again through that server.
+
+Your Composio Connect server keeps working. For the code and client details, see [Use your own OAuth app from an MCP client](/docs/authentication/custom-app-vs-managed-app#use-your-own-oauth-app-from-an-mcp-client).
 
 ### I still need help
 
