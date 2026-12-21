@@ -12,8 +12,10 @@
 #
 # withdrawn.txt lists every withdrawn version, one per line. Writers refuse to list those
 # versions again, so re-running an old promotion after a withdrawal fails instead of making the
-# withdrawn release latest again. Re-listing one is a manual admin step: delete its line from
-# withdrawn.txt on the metadata branch, then re-run the promotion's publish job.
+# withdrawn release latest again. The file is not signed, so it never removes a release the
+# signed index lists: only a withdrawal, which signs the index it writes, does that. Re-listing
+# a withdrawn version is a manual admin step: delete its line from withdrawn.txt on the metadata
+# branch, then re-run the promotion's publish job.
 #
 # Two modes:
 #   RELEASE_TAG=@composio/cli@X.Y.Z    add a published stable release to the index (a version
@@ -31,7 +33,9 @@
 # re-signs only releases it read from an index that verifies the way clients verify it: signed
 # by a pinned stable or recovery key, well formed, and with a sequence no lower than any signed
 # index the branch held before. An index that fails any of these, or a missing index after a
-# signed one, stops the run instead of being signed again.
+# signed one, stops the run instead of being signed again. After a stable key rotation, the
+# index on the branch carries the retired key's signature until an admin re-signs it with the
+# recovery key (.agents/skills/cli-release/references/release-signing.md, Rotate A CI Key).
 #
 # Inputs (env):
 #   RELEASE_TAG or WITHDRAW_TAG   Exactly one, a stable tag matching @composio/cli@X.Y.Z
@@ -208,20 +212,17 @@ if [[ "$ls_remote_status" -eq 0 ]]; then
   done < <(git -C "$repo" rev-list "$METADATA_BRANCH" -- "$INDEX_FILE" "$INDEX_FILE.sig")
 fi
 
-# listed_releases is what the index on the branch lists; current_releases drops from it every
-# version withdrawn.txt names.
-listed_releases=$work_dir/listed
+# current_releases is what the verified index lists. withdrawn.txt only blocks the release being
+# added: a keyless push to it must not drop a signed release from the next index.
 current_releases=$work_dir/current
 sequence=0
-: >"$listed_releases"
 if [[ -f "$repo/$INDEX_FILE" ]]; then
   sequence=$(signed_index_sequence "$repo/$INDEX_FILE" "$repo/$INDEX_FILE.sig") ||
-    fail "${METADATA_BRANCH}/$INDEX_FILE does not verify with a pinned stable or recovery key, or is malformed, so its releases are not signed again. Restore the last signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
+    fail "${METADATA_BRANCH}/$INDEX_FILE does not verify with a pinned stable or recovery key, or is malformed, so its releases are not signed again. Restore the last signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run. After a stable key rotation, an admin first re-signs the current $INDEX_FILE with the recovery key, as in Rotate A CI Key in .agents/skills/cli-release/references/release-signing.md."
   if ((sequence < highest_sequence)); then
     fail "${METADATA_BRANCH}/$INDEX_FILE has sequence $sequence, older than the signed sequence $highest_sequence in the branch history, so it is not signed again. Restore the newest signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
   fi
-  awk '$1 == "release" { print $2 }' "$repo/$INDEX_FILE" >"$listed_releases"
-  { grep -vxFf "$current_withdrawn" "$listed_releases" || true; } >"$current_releases"
+  awk '$1 == "release" { print $2 }' "$repo/$INDEX_FILE" >"$current_releases"
 elif ((highest_sequence > 0)); then
   fail "${METADATA_BRANCH} has no $INDEX_FILE, but held a signed one before, so the index is not seeded again. Restore the newest signed $INDEX_FILE and $INDEX_FILE.sig on ${METADATA_BRANCH}, then re-run."
 elif [[ -n "$WITHDRAW_TAG" ]]; then
@@ -254,7 +255,7 @@ latest_tag="@composio/cli@$(head -n 1 "$next_releases")"
 # A version the index already lists changes nothing: no new sequence, no push.
 index_changed=true
 if [[ -f "$repo/$INDEX_FILE" ]] &&
-  cmp -s "$listed_releases" "$next_releases" &&
+  cmp -s "$current_releases" "$next_releases" &&
   [[ "$(cat "$repo/latest.txt" 2>/dev/null)" == "$latest_tag" ]]; then
   index_changed=false
 fi

@@ -3316,7 +3316,20 @@ try {
       resetRemote(guarded, lastSigned);
     }
 
-    // A signed index that still lists a withdrawn release loses it when the index is next signed.
+    // withdrawn.txt is not signed: a keyless push naming a listed release there keeps it in the
+    // next signed index, and only blocks that version from being added again.
+    pushUnsigned(guarded, { 'withdrawn.txt': '0.6.12\n0.6.11\n' });
+    const keylessWithdrawal = runMetadata(guarded, { RELEASE_TAG: '@composio/cli@0.6.13' });
+
+    if (keylessWithdrawal.status !== 0) {
+      throw new Error(`metadata update failed:\n${keylessWithdrawal.stderr}`);
+    }
+
+    expectIndex(guarded, 3, ['0.6.13', '0.6.11'], 'a release added to withdrawn.txt without a key');
+    resetRemote(guarded, lastSigned);
+
+    // A signed index that still lists a withdrawn release keeps it: the signature, not
+    // withdrawn.txt, decides what the index lists.
     const signedWithWithdrawn = join(signingFixtureDir, 'signed-with-withdrawn.txt');
 
     writeFileSync(
@@ -3340,7 +3353,105 @@ try {
 
     if (dropped.status !== 0) throw new Error(`metadata update failed:\n${dropped.stderr}`);
 
-    expectIndex(guarded, 4, ['0.6.13', '0.6.11'], 'a signed index listing a withdrawn release');
+    expectIndex(
+      guarded,
+      4,
+      ['0.6.13', '0.6.12', '0.6.11'],
+      'a signed index listing a withdrawn release'
+    );
+
+    // After a stable key rotation the index on the branch carries the retired key's signature.
+    // The writer refuses it until an admin re-signs the same bytes with the recovery key.
+    const rotatedKey = join(signingFixtureDir, 'rotated-stable.key');
+    const rotatedPublic = join(signingFixtureDir, 'rotated-stable.pub');
+    const rotatedPins = join(signingFixtureDir, 'rotated-release-keys.pem');
+
+    openssl('genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', rotatedKey);
+    openssl('pkey', '-in', rotatedKey, '-pubout', '-out', rotatedPublic);
+    writeFileSync(
+      rotatedPins,
+      [
+        `# role beta\n${readFileSync(testKeys.beta.publicPath, 'utf8')}`,
+        `# role stable\n${readFileSync(rotatedPublic, 'utf8')}`,
+        `# role recovery\n${readFileSync(testKeys.recovery.publicPath, 'utf8')}`,
+      ].join('')
+    );
+
+    const runRotated = () =>
+      runMetadata(guarded, {
+        RELEASE_TAG: '@composio/cli@0.6.14',
+        PINNED_KEYS: rotatedPins,
+        SIGNING_KEY: readFileSync(rotatedKey, 'utf8'),
+      });
+
+    const beforeResign = remoteHead(guarded);
+    const unrotated = runRotated();
+
+    if (
+      unrotated.status === 0 ||
+      !unrotated.stderr.includes('does not verify with a pinned stable or recovery key') ||
+      !unrotated.stderr.includes('re-signs the current stable-index.txt with the recovery key') ||
+      !unrotated.stderr.includes('Rotate A CI Key') ||
+      remoteHead(guarded) !== beforeResign
+    ) {
+      throw new Error(
+        `an index signed by a retired stable key must stop the writer: ${unrotated.stderr}`
+      );
+    }
+
+    const resignedIndex = join(signingFixtureDir, 'resigned-index.txt');
+
+    writeFileSync(resignedIndex, readRemoteBytes(guarded, beforeResign, 'stable-index.txt'));
+    openssl(
+      'dgst',
+      '-sha256',
+      '-sign',
+      join(signingFixtureDir, 'recovery.key'),
+      '-out',
+      `${resignedIndex}.sig`,
+      resignedIndex
+    );
+    pushUnsigned(guarded, { 'stable-index.txt.sig': readFileSync(`${resignedIndex}.sig`) });
+    const rotated = runRotated();
+
+    if (rotated.status !== 0) {
+      throw new Error(`a recovery-signed index must be accepted: ${rotated.stderr}`);
+    }
+
+    const rotatedIndex = join(signingFixtureDir, 'rotated-index.txt');
+
+    writeFileSync(rotatedIndex, readRemote(guarded, 'stable-index.txt'));
+    writeFileSync(
+      `${rotatedIndex}.sig`,
+      readRemoteBytes(guarded, 'cli-release-metadata', 'stable-index.txt.sig')
+    );
+    const rotatedVerifies =
+      spawnSync(
+        'openssl',
+        [
+          'dgst',
+          '-sha256',
+          '-verify',
+          rotatedPublic,
+          '-signature',
+          `${rotatedIndex}.sig`,
+          rotatedIndex,
+        ],
+        { encoding: 'utf8' }
+      ).status === 0;
+    const rotatedLines = readFileSync(rotatedIndex, 'utf8').trimEnd().split('\n');
+
+    if (
+      !rotatedVerifies ||
+      !rotatedLines.includes('sequence 5') ||
+      JSON.stringify(rotatedLines.filter(line => line.startsWith('release '))) !==
+        JSON.stringify(['release 0.6.14', 'release 0.6.13', 'release 0.6.12', 'release 0.6.11']) ||
+      readRemote(guarded, 'latest.txt') !== '@composio/cli@0.6.14\n'
+    ) {
+      throw new Error(
+        `the first index after a rotation must extend the recovery-signed one under the new key:\n${rotatedLines.join('\n')}`
+      );
+    }
 
     // The release App token reaches git through its environment, never its arguments.
     const authBin = join(signingFixtureDir, 'auth-bin');

@@ -325,13 +325,51 @@ A planned rotation replaces the beta or stable key. Read [What stops verifying](
 3. Replace that role's public key in `release-keys.pem` and its three copies, as in [Pin The Public Keys](#3-pin-the-public-keys), and run `pnpm test:release-workflow`.
 4. [Publish a key list](#publish-a-key-list) from that branch.
 5. Open the PR and merge it.
-6. Ship a release that pins the new key. For the beta key, the merge builds one; verify its manifest with `ROLE=beta`. For the stable key, promote a beta built from the merge commit at once, then verify the manifest and index with `ROLE=stable`.
+6. For the stable key, re-sign the current index with the recovery key before the first promotion. The index on the branch still carries the retired key's signature, and the metadata writer signs a new index only on top of one that verifies with a pinned stable or recovery key, so without this step the promotion publishes its release and then fails to list it. Re-signing keeps the same bytes and `sequence`, and replaces only `stable-index.txt.sig`. From a checkout of `next`, confirm that the index verifies with the retired key, then sign it. Restore the recovery key to `$work/recovery.pem` when prompted, with no other copy on disk:
+
+   ```bash
+   work=$(mktemp -d)
+   git fetch --quiet origin next
+   pin_commit=$(git log -1 --format=%H origin/next -- ts/packages/cli/release-keys.pem)
+   git log -1 --format='%h %s' "$pin_commit" # must be the merge of step 5
+   pinned_at() {
+     git show "$1:ts/packages/cli/release-keys.pem" |
+       awk -v role="$2" '$0 == "# role " role { grab = 1; next } grab { print } grab && /^-----END/ { exit }'
+   }
+   pinned_at "$pin_commit^" stable >"$work/retired.pub.pem"
+   pinned_at "$pin_commit" recovery >"$work/recovery.pub.pem"
+
+   git clone --quiet --branch cli-release-metadata "https://github.com/$REPOSITORY.git" "$work/metadata"
+   git -C "$work/metadata" log -1 --format='%h %an %s' -- stable-index.txt stable-index.txt.sig
+   openssl dgst -sha256 -verify "$work/retired.pub.pem" \
+     -signature "$work/metadata/stable-index.txt.sig" "$work/metadata/stable-index.txt"
+
+   printf 'Save the recovery key as %s, then press Enter.\n' "$work/recovery.pem"
+   read -r _
+   openssl dgst -sha256 -sign "$work/recovery.pem" \
+     -out "$work/metadata/stable-index.txt.sig" "$work/metadata/stable-index.txt"
+   rm -f "$work/recovery.pem"
+   openssl dgst -sha256 -verify "$work/recovery.pub.pem" \
+     -signature "$work/metadata/stable-index.txt.sig" "$work/metadata/stable-index.txt"
+   git -C "$work/metadata" status --short # only stable-index.txt.sig changed
+   ```
+
+   Stop if either `openssl dgst -verify` fails, or if the log line doesn't name a `chore(cli-release)` commit from a **Build CLI Binaries** run you expect. Then push inside the admin bypass shown in [Publish A Key List](#publish-a-key-list): add the bypass, run the lines below, and remove it.
+
+   ```bash
+   git -C "$work/metadata" add stable-index.txt.sig
+   git -C "$work/metadata" commit -m 'chore(cli-release): re-sign the stable index with the recovery key'
+   git -C "$work/metadata" push origin HEAD:refs/heads/cli-release-metadata
+   rm -rf "$work"
+   ```
+
+7. Ship a release that pins the new key. For the beta key, the merge builds one; verify its manifest with `ROLE=beta`. For the stable key, promote a beta built from the merge commit at once, then verify the manifest and index with `ROLE=stable`.
 
 ### What stops verifying
 
 The installers pin one key per role and don't read the key list. Once the new key is pinned on `next`, they refuse every file signed by the retired key:
 
-- For a stable key, fresh installs of "latest" fail from the merge until the step 6 release publishes a new index, because the current index and latest release carry the retired key's signatures.
+- For a stable key, fresh installs of "latest" fail from the merge until the step 7 release, because the latest release's manifest carries the retired key's signature. Step 6 re-signs only the index.
 - Exact-version installs of releases signed by the retired key keep failing, on the installers and on CLI builds that pin the new key. Releases from before signing still install on their checksum.
 
 ## Replace A Compromised CI Key
@@ -372,7 +410,7 @@ Treat a key as compromised when its secret may have been read outside a sign job
    Delete a beta you didn't make with `gh release delete TAG --repo "$REPOSITORY" --yes`.
 
 4. Generate the new key with `new_ci_signing_key`, pin it, and [publish a key list](#publish-a-key-list), as in steps 2 to 4 of [Rotate A CI Key](#rotate-a-ci-key).
-5. Merge the PR. For the beta key, the merge publishes a beta signed with the new key. For the stable key, promote a beta built from the merge with `urgent=true`, so background updaters move to a build that pins the new key at once.
+5. Merge the PR. For the beta key, the merge publishes a beta signed with the new key. For the stable key, first re-sign the current index with the recovery key as in step 6 of [Rotate A CI Key](#rotate-a-ci-key). Skip that when step 3 already wrote the newest index with the recovery key. The compromised key's signature on the index proves nothing on its own, so also match the index's last commit with a run you expect, as in step 2. Then promote a beta built from the merge with `urgent=true`, so background updaters move to a build that pins the new key at once.
 6. If repository write access or the release App may also be exposed, revoke the App's private key in its settings, generate a new one, store it with `gh secret set SDK_RELEASE_APP_PRIVATE_KEY --env cli-release-stable` (and in `sdk-release-control` for the SDK release), and rotate the people's credentials involved.
 
 A CLI that hasn't updated still accepts the old key for its role. The stable tag and metadata rulesets are what keep someone holding only that key from publishing a stable release or an index to it, so rerun [Verify The Setup](#verify-the-setup) after a compromise.
