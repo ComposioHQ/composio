@@ -63,7 +63,7 @@ while (($# > 0)); do
     output=$2
     shift 2
     ;;
-  --proto|--proto-redir)
+  --proto|--proto-redir|--write-out|--max-filesize)
     shift 2
     ;;
   --fail|--silent|--show-error|--location|--progress-bar)
@@ -78,6 +78,11 @@ while (($# > 0)); do
 done
 
 case $url in
+# No manifest: these releases predate signing.
+*/cli-release-manifest.txt)
+  printf 'Not Found\n' >"$output"
+  printf 404
+  ;;
 */checksums.txt) printf '%s  composio-%s.zip\n' "$TEST_ARCHIVE_SHA256" "$TEST_TARGET" >"$output" ;;
 *) printf 'fixture archive\n' >"$output" ;;
 esac
