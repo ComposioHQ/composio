@@ -44,19 +44,27 @@
     )
     $manifestName = 'cli-release-manifest.txt'
 
-    # Copies at most $Limit bytes from $Url into $Destination, so a hostile server can't stream
-    # forever. Returns $false when the server answers 404, which means the file was never
-    # published; any other failure throws.
-    function Receive-Capped([string]$Url, [long]$Limit, [IO.Stream]$Destination) {
+    # Sends $Method to $Url and returns the response, or $null when the server answers 404,
+    # which means the file was never published. Any other failure throws.
+    function Get-Response([string]$Url, [string]$Method) {
         Assert-TrustedUrl $Url
+        $request = [Net.WebRequest]::Create($Url)
+        $request.Method = $Method
         try {
-            $response = ([Net.WebRequest]::Create($Url)).GetResponse()
+            return $request.GetResponse()
         } catch {
             $failure = $_.Exception
             while ($failure -and $failure -isnot [Net.WebException]) { $failure = $failure.InnerException }
-            if ($failure -and $failure.Response -and [int]$failure.Response.StatusCode -eq 404) { return $false }
+            if ($failure -and $failure.Response -and [int]$failure.Response.StatusCode -eq 404) { return $null }
             throw "Could not download $Url. $($_.Exception.Message)"
         }
+    }
+
+    # Copies at most $Limit bytes from $Url into $Destination, so a hostile server can't stream
+    # forever. Returns $false when the file was never published.
+    function Receive-Capped([string]$Url, [long]$Limit, [IO.Stream]$Destination) {
+        $response = Get-Response $Url 'GET'
+        if (-not $response) { return $false }
         try {
             $stream = $response.GetResponseStream()
             $buffer = New-Object byte[] 65536
@@ -160,8 +168,8 @@
         return $archive
     }
 
-    # The newest release in the signed stable index, which drops withdrawn releases.
-    function Get-SignedLatestVersion([byte[]]$Index, [byte[]]$Signature) {
+    # The releases in the signed stable index, newest first. The index drops withdrawn releases.
+    function Get-SignedStableVersions([byte[]]$Index, [byte[]]$Signature) {
         if (-not (Test-ReleaseSignature $Index $Signature @('stable', 'recovery'))) {
             throw 'The stable release index is not signed by a trusted release key. Refusing to install.'
         }
@@ -175,7 +183,7 @@
             }
         }
         if ($releases.Count -eq 0) { throw 'The signed stable release index lists no release. Refusing to install.' }
-        return $releases[0]
+        return $releases
     }
 
     $artifactName = "composio-windows-$target"
@@ -209,19 +217,33 @@
         $release = Invoke-RestMethod "$releasesUrl/tags/$([uri]::EscapeDataString("@composio/cli@$version"))" @apiRequest
     } else {
         Write-Host 'Finding latest stable CLI release...'
-        $metadataBase = 'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata'
-        # The signed stable index names the newest stable release once it is published. Until
-        # then latest.txt does, and a release without a signed manifest falls back to its checksum.
-        $index = $null
+        # A custom API base, which tests use, also serves the metadata and release files that
+        # otherwise come from raw.githubusercontent.com and github.com.
         if ($api -ceq 'https://api.github.com') {
-            $index = Get-SmallFile "$metadataBase/stable-index.txt" 65536
+            $metadataBase = 'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata'
+            $downloadBase = 'https://github.com/ComposioHQ/composio/releases/download'
+        } else {
+            $metadataBase = "$api/cli-release-metadata"
+            $downloadBase = "$api/releases/download"
         }
+        # The signed stable index names the stable releases once it is published. Until then
+        # latest.txt does, and a release without a signed manifest falls back to its checksum.
+        $index = Get-SmallFile "$metadataBase/stable-index.txt" 65536
         if ($null -ne $index) {
             $indexSignature = Get-SmallFile "$metadataBase/stable-index.txt.sig" 1024
             if ($null -eq $indexSignature) { throw 'The stable release index has no signature. Refusing to install.' }
-            $version = Get-SignedLatestVersion $index $indexSignature
+            # A release can ship without a Windows archive, so take the newest one that has it.
+            foreach ($candidate in @(Get-SignedStableVersions $index $indexSignature)) {
+                $response = Get-Response "$downloadBase/@composio/cli@$candidate/$archiveName" 'HEAD'
+                if ($response) {
+                    $response.Close()
+                    $version = $candidate
+                    break
+                }
+            }
+            if (-not $version) { throw "No release in the signed stable release index has $archiveName. Set COMPOSIO_INSTALL_VERSION to choose one." }
             $tag = "@composio/cli@$version"
-            $releaseBase = "https://github.com/ComposioHQ/composio/releases/download/$tag"
+            $releaseBase = "$downloadBase/$tag"
             $archiveUrl = "$releaseBase/$archiveName"
             $checksumsUrl = "$releaseBase/checksums.txt"
             $manifestUrl = "$releaseBase/$manifestName"
@@ -236,7 +258,7 @@
                 }
                 $candidateTag = $metadataContent.Trim()
                 if ($candidateTag -cmatch '^@composio/cli@\d+\.\d+\.\d+\z') {
-                    $candidateBase = "https://github.com/ComposioHQ/composio/releases/download/$candidateTag"
+                    $candidateBase = "$downloadBase/$candidateTag"
                     $candidateArchiveUrl = "$candidateBase/$archiveName"
                     $headResponse = Invoke-WebRequest $candidateArchiveUrl -Method Head -UseBasicParsing
                     if ($headResponse.StatusCode -ge 200 -and $headResponse.StatusCode -lt 300) {

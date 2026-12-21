@@ -75,6 +75,16 @@ function New-SignedManifest([string]$Directory, [string]$Version, [string]$Chann
     [IO.File]::WriteAllBytes((Join-Path $Directory 'cli-release-manifest.txt.sig'), $signature)
 }
 
+function New-SignedIndex([string]$Directory, [string[]]$Versions, [Security.Cryptography.RSA]$Key, [switch]$TamperSignature) {
+    $index = "composio-cli stable index v1`nsequence 7`nsigned_at 2026-01-01T00:00:00Z`n" + (($Versions | ForEach-Object { "release $_`n" }) -join '')
+    $bytes = [Text.Encoding]::UTF8.GetBytes($index)
+    $signature = $Key.SignData($bytes, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    if ($TamperSignature) { $signature[0] = $signature[0] -bxor 0xff }
+    New-Item -ItemType Directory -Path $Directory -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $Directory 'stable-index.txt'), $bytes)
+    [IO.File]::WriteAllBytes((Join-Path $Directory 'stable-index.txt.sig'), $signature)
+}
+
 function New-TestKeyInstaller([string]$Source, [string]$Destination, [hashtable]$Keys) {
     $text = [IO.File]::ReadAllText($Source)
     $pin = [regex]"@\{ Role = '([a-z]+)'; Modulus = '[A-Za-z0-9+/=]+'; Exponent = '[A-Za-z0-9+/=]+' \}"
@@ -101,7 +111,12 @@ try {
     #   /missing  lists no archive for this architecture
     #   /signed, /tampered-signature, /wrong-channel
     #             list a signed release manifest from ./signatures for the requested version
+    #   /index-fallback, /index-none, /index-tampered, /index-beta-signed
+    #             publish a signed stable index from ./signatures, for the default install
     # Every other scenario lists no manifest, so the installer verifies it with checksums.txt.
+    # Under a scenario, cli-release-metadata/ and releases/download/ stand in for the metadata
+    # branch and release downloads. A release there ships the archive only when ./signatures
+    # has a manifest for it.
     # The CLI reads releases from GitHub's own addresses, which the proxy leads to `startGitHub`.
     $source = Join-Path $testRoot 'source'
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $source
@@ -121,10 +136,20 @@ const server = Bun.serve({
     const {origin, pathname} = new URL(request.url);
     if (pathname === '/install.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_INSTALLER).text());
     if (pathname === '/install-test-keys.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_TEST_KEYS_INSTALLER).text());
-    const signature = /^\/signatures\/([a-z-]+)\/(\d[\w.-]*)\/(cli-release-manifest\.txt(?:\.sig)?)$/.exec(pathname);
-    if (signature) {
-      const fixture = Bun.file(`${signed}/${signature[1]}/${signature[2]}/${signature[3]}`);
+    const fixtureOrMissing = async path => {
+      const fixture = Bun.file(path);
       return (await fixture.exists()) ? new Response(fixture) : new Response('not found', {status: 404});
+    };
+    const signature = /^\/signatures\/([a-z-]+)\/(\d[\w.-]*)\/(cli-release-manifest\.txt(?:\.sig)?)$/.exec(pathname);
+    if (signature) return fixtureOrMissing(`${signed}/${signature[1]}/${signature[2]}/${signature[3]}`);
+    const index = /^\/([a-z-]+)\/cli-release-metadata\/(stable-index\.txt(?:\.sig)?)$/.exec(pathname);
+    if (index) return fixtureOrMissing(`${signed}/${index[1]}/${index[2]}`);
+    const download = /^\/([a-z-]+)\/releases\/download\/@composio\/cli@(\d+\.\d+\.\d+)\/([\w.-]+)$/.exec(pathname);
+    if (download) {
+      const [, scenario, version, name] = download;
+      const manifest = `${signed}/${scenario}/${version}/cli-release-manifest.txt`;
+      if (name === archiveName) return (await Bun.file(manifest).exists()) ? new Response(archive) : new Response('not found', {status: 404});
+      return fixtureOrMissing(`${signed}/${scenario}/${version}/${name}`);
     }
     if (pathname === '/cli.zip') return new Response(archive);
     if (pathname === '/checksums.txt') return text(`${hash}  ${archiveName}\n`);
@@ -190,6 +215,15 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     # A plain version is a stable release whatever its manifest says, so the beta key can't vouch for it.
     New-SignedManifest "$signed/wrong-channel/9.9.7" '9.9.7' 'beta' $testKeys.beta
     New-SignedManifest "$signed/wrong-channel/9.9.6" '9.9.6' 'beta' $testKeys.recovery
+    # The newest indexed release, 9.9.5, ships no Windows archive, so the installer takes 1.2.4.
+    New-SignedIndex "$signed/index-fallback" @('9.9.5', '1.2.4') $testKeys.stable
+    New-SignedManifest "$signed/index-fallback/1.2.4" '1.2.4' 'stable' $testKeys.stable
+    New-SignedIndex "$signed/index-none" @('9.9.5') $testKeys.stable
+    New-SignedIndex "$signed/index-tampered" @('1.2.4') $testKeys.stable -TamperSignature
+    New-SignedManifest "$signed/index-tampered/1.2.4" '1.2.4' 'stable' $testKeys.stable
+    # A leaked beta key must not be able to name the latest stable release.
+    New-SignedIndex "$signed/index-beta-signed" @('1.2.4') $testKeys.beta
+    New-SignedManifest "$signed/index-beta-signed/1.2.4" '1.2.4' 'stable' $testKeys.stable
     $env:BUN_BE_BUN = '1'
     $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     Remove-Item Env:BUN_BE_BUN
@@ -311,6 +345,35 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     }
     $userPathEntries = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     Assert (@($userPathEntries | Where-Object { $_ -eq $latestDir }).Count -eq 1) 'The User PATH entry is missing or duplicated.'
+
+    # Once the signed stable index is published, the default install takes the newest release
+    # in it that ships this archive, and refuses an index the stable keys did not sign.
+    $indexInstallDir = Join-Path $testRoot 'index install'
+    $indexBinary = Join-Path $indexInstallDir 'composio.exe'
+    $env:COMPOSIO_INSTALL_DIR = $indexInstallDir
+    $env:COMPOSIO_INSTALL_SHELL = 'none'
+    $indexRefusals = @(
+        @{ Scenario = 'index-none'; Reason = "*No release in the signed stable release index has $archiveName*" }
+        @{ Scenario = 'index-tampered'; Reason = '*stable release index is not signed by a trusted release key*' }
+        @{ Scenario = 'index-beta-signed'; Reason = '*stable release index is not signed by a trusted release key*' }
+    )
+    foreach ($shell in 'powershell', 'pwsh') {
+        $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/index-fallback"
+        $output = Invoke-Installer -Shell $shell -Script 'install-test-keys.ps1' 2>&1 | Out-String
+        Assert ($LASTEXITCODE -eq 0 -and $output -like '*Installed @composio/cli@1.2.4*' -and $output -like '*against the signed release manifest*') "Expected $shell to install the newest indexed release with $archiveName, got: $output"
+        Assert ((Get-Sha256 $indexBinary) -eq $expectedBinaryHash) "$shell did not install the indexed release."
+
+        Set-Content -LiteralPath $indexBinary -Value $refusedMarker
+        # The real installer trusts only the release keys.
+        $output = Invoke-Installer -Shell $shell 2>&1 | Out-String
+        Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*stable release index is not signed by a trusted release key*')) "Expected $shell to refuse a test-signed index with the release keys, got: $output"
+        foreach ($refusal in $indexRefusals) {
+            $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/$($refusal.Scenario)"
+            $output = Invoke-Installer -Shell $shell -Script 'install-test-keys.ps1' 2>&1 | Out-String
+            Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output $refusal.Reason)) "Expected $shell to refuse /$($refusal.Scenario), got: $output"
+        }
+        Assert ((Get-Content -LiteralPath $indexBinary) -eq $refusedMarker) "A refused index modified the executable under $shell."
+    }
 
     $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl
     $env:COMPOSIO_INSTALL_DIR = $corruptInstallDir
