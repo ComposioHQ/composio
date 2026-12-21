@@ -489,6 +489,16 @@ OAuth links are short-lived. If the browser window doesn't open or the link has 
 
 Ask your agent to manage the connection. It can prompt you to disconnect, delete, or re-authorize an app.
 
+### I want to use my own OAuth app with Connect
+
+Composio Connect always uses Composio-managed OAuth apps. You can't bring your own OAuth app, and connections you make with your own OAuth app in a Platform project aren't available in Connect.
+
+If you need your own consent-screen branding, custom scopes, or dedicated provider quota, use a Platform session instead:
+
+1. Create a [custom auth config](/docs/authentication/custom-app-vs-managed-app) with your OAuth app's credentials.
+2. Pass its ID to a session in `authConfigs`.
+3. Point your MCP client at the [session's MCP endpoint](/docs/sessions-via-mcp).
+
 ### I still need help
 
 Reach out at [support@composio.dev](mailto:support@composio.dev) or join the [Composio Discord](https://discord.com/invite/cNruWaAhQk).
