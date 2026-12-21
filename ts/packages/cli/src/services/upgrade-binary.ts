@@ -1,6 +1,16 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
 import type { Scope } from 'effect';
-import { Data, Effect, Match, Option, Schedule, Stream, Context, Layer } from 'effect';
+import {
+  Clock,
+  Data,
+  Effect,
+  Match,
+  Option,
+  Schedule,
+  Stream,
+  Context,
+  Layer,
+} from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { HttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process';
@@ -24,12 +34,19 @@ import {
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
 import { verifyCertificates } from 'src/effects/verify-certificates';
+import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { recordUpdatePolicy } from './auto-update';
+import {
+  CandidateChoice,
+  chooseCandidate,
+  type FailedAttempt,
+  ManifestCheck,
+} from './auto-update-candidate';
 import {
   acquireInstallLock,
   InstallLockError,
@@ -60,8 +77,10 @@ import {
   ensureLatestAtOrAboveFloor,
   ensureUnsignedAllowed,
   fetchSignedFileWith,
+  fetchStableIndex,
   fetchVerifiedManifest,
   manifestLocation,
+  officialManifestLocation,
   signedArchive,
   stableReleasesFromIndex,
   verifySignedArchive,
@@ -998,6 +1017,78 @@ const reportPinned = (ctx: UpgradeBinaryContext, installDir: string, tag: string
     );
   });
 
+interface CandidateInput {
+  /** No version at or below this one is taken. */
+  readonly skipThrough: Option.Option<string>;
+  /** The last automatic update that failed. */
+  readonly failed: Option.Option<FailedAttempt>;
+}
+
+/**
+ * The release the background updater should install, from the signed stable index. Only the
+ * manifests the walk reaches are fetched; one that is missing or does not verify is passed over.
+ * Fails when the index itself does not verify, or is older than one this install accepted.
+ */
+const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =>
+  Effect.gen(function* () {
+    const currentPath = yield* getCurrentExecutablePath();
+    const installed = yield* provideFsAndPath(
+      ctx,
+      resolveRecordedRunningCliVersion(currentPath, APP_VERSION)
+    );
+
+    if (Option.isNone(installed) || semver.valid(installed.value) === null) {
+      yield* Effect.logDebug('The installed version is unknown; not choosing an update');
+      return CandidateChoice.None({ reason: 'up-to-date' });
+    }
+
+    const verifier = yield* makeSignedReleaseVerifier({
+      keys: ctx.keys,
+      fetch: fetchSignedFileWith(ctx.httpClient),
+      installDir: ctx.path.dirname(currentPath),
+    });
+    const index = yield* provideFsAndPath(ctx, fetchStableIndex(verifier));
+
+    if (Option.isNone(index)) return CandidateChoice.None({ reason: 'unverified' });
+
+    const assetName = getBinaryAssetName(yield* detectPlatform);
+    const now = new Date(yield* Clock.currentTimeMillis);
+    const checkManifest = (version: string) =>
+      provideFsAndPath(
+        ctx,
+        fetchVerifiedManifest(
+          verifier,
+          Option.some(officialManifestLocation(`${CLI_RELEASE_TAG_PREFIX}${version}`)),
+          { version, channel: 'stable' }
+        )
+      ).pipe(
+        Effect.map(
+          Option.match({
+            onNone: () => ManifestCheck.Unsigned(),
+            onSome: manifest => ManifestCheck.Verified({ manifest }),
+          })
+        ),
+        Effect.catch(error =>
+          Effect.as(
+            Effect.logDebug(`Passing over composio ${version}: ${error.message}`),
+            ManifestCheck.Refused({ reason: error.message })
+          )
+        )
+      );
+
+    return yield* chooseCandidate(
+      {
+        releases: index.value.releases,
+        installed: installed.value,
+        skipThrough: input.skipThrough,
+        failed: input.failed,
+        now,
+        assetNames: [assetName],
+      },
+      checkManifest
+    );
+  });
+
 /**
  * Main upgrade function
  */
@@ -1087,10 +1178,16 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
         const selected = yield* Option.match(signedManifest, {
           onSome: manifest => selectSignedArchive(ctx, release, manifest, platformArch),
           onNone: () =>
-            Effect.andThen(
-              ensureUnsignedAllowed(version),
-              selectChecksummedArchive(ctx, release, platformArch)
-            ),
+            options.unattended === undefined
+              ? Effect.andThen(
+                  ensureUnsignedAllowed(version),
+                  selectChecksummedArchive(ctx, release, platformArch)
+                )
+              : Effect.fail(
+                  new ReleaseVerificationError({
+                    message: `composio ${version} has no signed manifest, and automatic updates install only signed releases.`,
+                  })
+                ),
         });
         const { asset, signed } = selected;
         const data = yield* downloadBinary(
@@ -1177,9 +1274,10 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
     const installDir = ctx.path.dirname(currentPath);
     const pinnedTag = explicitTag ?? ctx.githubConfig.tag;
 
-    if (pinnedTag !== undefined) {
+    // An automatic update names the release it chose, and leaves the policy as it was.
+    if (options.unattended === undefined && pinnedTag !== undefined) {
       yield* reportPinned(ctx, installDir, pinnedTag);
-    } else if (!options.unattended && !prerelease) {
+    } else if (options.unattended === undefined && !prerelease) {
       yield* provideFsAndPath(ctx, recordUpdatePolicy(installDir, 'auto')).pipe(
         Effect.catch(() => ui.log.warn(`Could not resume automatic updates in ${installDir}.`))
       );
@@ -1207,6 +1305,7 @@ const makeUpgradeBinary = Effect.gen(function* () {
 
   return {
     upgrade: (options: UpgradeOptions = {}) => upgrade(ctx, options),
+    autoUpdateCandidate: (input: CandidateInput) => autoUpdateCandidate(ctx, input),
   } as const;
 });
 

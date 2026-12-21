@@ -17,6 +17,7 @@ import { TerminalUILive } from 'src/services/terminal-ui';
 import { backgroundUpdateWork } from 'src/services/update-check';
 import { ROOT_IDENTITY } from 'src/invocation/command-identity';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
+import { CandidateChoice } from 'src/services/auto-update-candidate';
 
 type Decision = Effect.Success<ReturnType<typeof autoUpdateDecision>>;
 
@@ -56,7 +57,9 @@ const setUpInstall = (location: 'default' | 'custom' = 'default') =>
 const makeWorker = Effect.fnUntraced(function* (
   { fs, path, home, installation, tagPath }: Effect.Success<ReturnType<typeof setUpInstall>>,
   release: () => { readonly tag: string; readonly script: string },
-  duringDownload: Effect.Effect<void, unknown> = Effect.void
+  duringDownload: Effect.Effect<void, unknown> = Effect.void,
+  // The signed index walk, which `auto-update-candidate.test.ts` covers.
+  candidate: CandidateChoice = CandidateChoice.Chosen({ version: 'latest' })
 ) {
   const services = yield* Effect.context<
     ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
@@ -71,6 +74,7 @@ const makeWorker = Effect.fnUntraced(function* (
         yield* Effect.orDie(fs.chmod(binaryPath, 0o755));
         yield* Effect.orDie(duringDownload);
         yield* options?.unattended?.probe({ binaryPath, releaseTag: tag }) ?? Effect.void;
+        requested.push(options?.tag);
 
         // What `UpgradeBinary` checks under the install lock: the installed release and the policy.
         const installed = yield* Effect.orDie(fs.readFileString(tagPath));
@@ -82,9 +86,12 @@ const makeWorker = Effect.fnUntraced(function* (
 
         return tag;
       }),
+    autoUpdateCandidate: () => Effect.succeed(candidate),
   });
+  const requested: Array<string | undefined> = [];
 
   return runAutoUpdate(installation).pipe(
+    Effect.as(requested),
     Effect.provideService(UpgradeBinary, upgradeBinary),
     Effect.provide(TerminalUILive),
     Effect.provideService(NodeOs, defaultNodeOs({ homedir: home })),
@@ -221,6 +228,20 @@ describe('runAutoUpdate', () => {
       yield* worker.pipe(install.withEnv());
       expect(yield* install.fs.readFileString(install.tagPath)).toBe(tagOf(0));
     }).pipe(Effect.provide(BunServices.layer))
+  );
+
+  it.live.each([
+    { choice: CandidateChoice.Chosen({ version: '0.9.1' }), requested: [tagOf(1)] },
+    { choice: CandidateChoice.None({ reason: 'soaking' }), requested: [] },
+  ])(
+    'asks to install exactly $requested when the walk returns $choice._tag',
+    ({ choice, requested }) =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstall();
+        const worker = yield* makeWorker(install, () => working, Effect.void, choice);
+
+        expect(yield* worker.pipe(install.withEnv())).toEqual(requested);
+      }).pipe(Effect.provide(BunServices.layer))
   );
 
   it.live('keeps what the user pinned or installed during the download', () =>
