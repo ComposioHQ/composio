@@ -646,7 +646,7 @@ describe('UpgradeBinary', () => {
     }).pipe(Effect.provide(TestPlatform))
   );
 
-  it.effect('commits companions and release metadata before replacing the binary', () =>
+  it.effect('puts back companions and release metadata when replacing the binary fails', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -664,7 +664,6 @@ describe('UpgradeBinary', () => {
       yield* fs.writeFileString(fakeExecPath, 'old-binary');
       yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
       yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31\n');
-      const originalReleaseTagInfo = yield* fs.stat(releaseTagPath);
       const companionRelativePaths =
         yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
 
@@ -690,13 +689,10 @@ describe('UpgradeBinary', () => {
         PlatformError.SystemError
       );
       expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
-      expect(yield* fs.readFileString(observedCompanionPath)).toBe('new-support-file');
-      expect(yield* fs.readFileString(releaseTagPath)).toBe(`${newReleaseTag}\n`);
-      const replacedReleaseTagInfo = yield* fs.stat(releaseTagPath);
-
-      expect(Option.getOrThrow(replacedReleaseTagInfo.ino)).not.toBe(
-        Option.getOrThrow(originalReleaseTagInfo.ino)
-      );
+      expect(yield* fs.readFileString(observedCompanionPath)).toBe('old-support-file');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
+      // Companions that did not exist before are removed again.
+      expect(yield* fs.exists(path.join(installDir, companionRelativePaths[1]!))).toBe(false);
     }).pipe(Effect.provide(TestPlatform))
   );
 
@@ -1052,6 +1048,26 @@ describe('UpgradeBinary installed files', () => {
 
         expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
         expect(yield* install.readInstalled('composio')).toBe('old-binary');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('puts back the support files and tag when the executable swap fails', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+        const path = yield* Path.Path;
+        const release = yield* serveRelease([
+          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+        ]);
+        const before = yield* snapshot(install);
+
+        const error = yield* runUpgrade(
+          release.config,
+          { tag: releaseTag },
+          failRenameTo(path.join(install.installDir, 'composio'))
+        );
+
+        expect(error.message).toContain('Failed to replace binary');
+        expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
 
