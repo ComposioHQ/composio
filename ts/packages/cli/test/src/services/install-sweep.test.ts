@@ -1,7 +1,14 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, FileSystem, Layer, Path, PlatformError } from 'effect';
-import { acquireInstallLock, SWAP_JOURNAL_FILENAME } from 'src/services/install-lock';
+import {
+  acquireInstallLock,
+  INSTALL_LOCK_NAME,
+  INSTALL_LOCK_OWNER_FILE,
+  SWAP_JOURNAL_FILENAME,
+  type InstallLock,
+  type SwapJournal,
+} from 'src/services/install-lock';
 import { sweepInstall } from 'src/services/install-sweep';
 import { RELEASE_MANIFEST_FILENAME } from 'src/services/run-companion-modules';
 
@@ -49,11 +56,15 @@ const setUp = (fixtures: ReadonlyArray<Fixture>) =>
         names.filter(name => name !== '.composio-update.lock').sort()
       );
 
-    const sweep = Effect.scoped(
-      Effect.flatMap(acquireInstallLock(dirs.install), lock => sweepInstall(lock, dirs.home))
-    );
+    /** Takes the lock, runs `meanwhile` under it, then sweeps. */
+    const sweepAfter = <E, R>(meanwhile: (lock: InstallLock) => Effect.Effect<void, E, R>) =>
+      Effect.scoped(
+        Effect.flatMap(acquireInstallLock(dirs.install), lock =>
+          Effect.andThen(meanwhile(lock), sweepInstall(lock, dirs.home))
+        )
+      );
 
-    return { ...dirs, remaining, sweep };
+    return { ...dirs, remaining, sweep: sweepAfter(() => Effect.void), sweepAfter };
   });
 
 describe('sweepInstall', () => {
@@ -168,12 +179,106 @@ describe('sweepInstall', () => {
       const folder = path.join(install.install, name);
       const at = new Date((yield* Clock.currentTimeMillis) - 61 * MINUTE);
 
-      yield* fs.writeFileString(path.join(folder, SWAP_JOURNAL_FILENAME), 'not a journal');
-      yield* fs.utimes(folder, at, at);
-
-      yield* install.sweep;
+      // Written once the lock is taken: a journal there before keeps the lock from being taken.
+      yield* install.sweepAfter(() =>
+        Effect.andThen(
+          fs.writeFileString(path.join(folder, SWAP_JOURNAL_FILENAME), 'not a journal'),
+          fs.utimes(folder, at, at)
+        )
+      );
 
       expect(yield* install.remaining('install')).toEqual([name]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  );
+
+  /** A swap journal under `token` in a backup folder, naming `aside` as the set-aside executable. */
+  const writeJournal = (installDir: string, token: string, aside: string) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const folder = path.join(installDir, '.composio-upgrade-k3Pq7Z');
+
+      yield* fs.makeDirectory(folder);
+      yield* fs.writeFileString(
+        path.join(folder, SWAP_JOURNAL_FILENAME),
+        JSON.stringify({
+          token,
+          executable: 'composio.exe',
+          executableBefore: null,
+          entries: [],
+          executableAside: aside,
+        } satisfies SwapJournal)
+      );
+    });
+
+  it.effect('keeps the set-aside executable a swap journal names, and sweeps the others', () =>
+    Effect.gen(function* () {
+      const named = 'composio.exe.old-1767225600000-abcd1234';
+      const other = 'composio.exe.old-1767225600001-beef5678';
+      const install = yield* setUp([
+        { name: named, where: 'install', ageMinutes: 0 },
+        { name: other, where: 'install', ageMinutes: 0 },
+      ]);
+
+      yield* install.sweepAfter(lock => writeJournal(install.install, lock.token, named));
+
+      expect(yield* install.remaining('install')).toEqual(['.composio-upgrade-k3Pq7Z', named]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  );
+
+  it.effect("deletes nothing in the install while another writer's swap is still to restore", () =>
+    Effect.gen(function* () {
+      const aside = 'composio.exe.old-1767225600000-abcd1234';
+      const tmp = 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5';
+      const install = yield* setUp([
+        { name: 'composio.exe.old', where: 'install', ageMinutes: 0 },
+        {
+          name: '.composio-atomic-replace-x1Ab9Z',
+          where: 'install',
+          ageMinutes: 61,
+          kind: 'directory',
+        },
+        { name: tmp, where: 'home', ageMinutes: 61 },
+      ]);
+
+      // The lock was taken while the journal could not be restored, as by a release before this.
+      yield* install.sweepAfter(() => writeJournal(install.install, 'theirs', aside));
+
+      expect(yield* install.remaining('install')).toEqual([
+        '.composio-atomic-replace-x1Ab9Z',
+        '.composio-upgrade-k3Pq7Z',
+        'composio.exe.old',
+      ]);
+      expect(yield* install.remaining('home')).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  );
+
+  it.effect('deletes nothing in the install once another writer took the lock over', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const legacy = 'run-subagent-acp.mjs';
+      const install = yield* setUp([
+        { name: 'composio.exe.old', where: 'install', ageMinutes: 0 },
+        { name: legacy, where: 'install', ageMinutes: 0 },
+      ]);
+
+      yield* fs.writeFileString(
+        path.join(install.install, RELEASE_MANIFEST_FILENAME),
+        JSON.stringify({ schemaVersion: 1, minimumUpgradeFrom: '0.1.26', companions: [] })
+      );
+      yield* install.sweepAfter(() =>
+        fs.writeFileString(
+          path.join(install.install, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE),
+          'token theirs\npid 4242\nhost elsewhere\n'
+        )
+      );
+
+      expect(yield* install.remaining('install')).toEqual([
+        'composio.exe.old',
+        RELEASE_MANIFEST_FILENAME,
+        legacy,
+      ]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   );
 

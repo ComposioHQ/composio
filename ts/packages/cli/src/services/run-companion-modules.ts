@@ -906,17 +906,19 @@ export const repairMissingInstalledRunCompanionModules = ({
 
           yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
           yield* fence;
-          yield* atomicReplaceFile({ sourcePath, targetPath }).pipe(
-            Effect.mapError(
-              error =>
-                new RunCompanionRepairError({
-                  message: [
-                    `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
-                    error.message,
-                    `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
-                  ].join('\n'),
-                  cause: error.cause,
-                })
+          // Fenced again once the copy is staged: copying takes long enough to lose the lock.
+          yield* atomicReplaceFile({ sourcePath, targetPath, fence }).pipe(
+            Effect.mapError(error =>
+              error instanceof RunCompanionRepairError
+                ? error
+                : new RunCompanionRepairError({
+                    message: [
+                      `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
+                      error.message,
+                      `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
+                    ].join('\n'),
+                    cause: error.cause,
+                  })
             )
           );
         }

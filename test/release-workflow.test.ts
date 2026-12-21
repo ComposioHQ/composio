@@ -1478,6 +1478,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
       'build-cli-binaries.yml must queue promote-stable runs in one concurrency group without cancelling, and give every other run its own'
     );
   }
+
   // A stable is signed only after its build updated itself in the background: the check runs in
   // the build job, the draft needs every build leg to pass, and the signing job needs the draft.
   const selfUpdateCheck = (jobs.build.steps ?? []).find(step =>

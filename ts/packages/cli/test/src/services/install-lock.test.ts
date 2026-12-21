@@ -7,6 +7,7 @@ import {
   fileIdentity,
   INSTALL_LOCK_NAME,
   INSTALL_LOCK_OWNER_FILE,
+  InstallLockError,
   InstallLockHeld,
   InstallLockLost,
   SWAP_JOURNAL_FILENAME,
@@ -241,6 +242,45 @@ describe('breaking a stale lock', () => {
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
+  it.live("leaves the lock to a writer that wrote its owner file before this one's", () =>
+    Effect.gen(function* () {
+      const { fs, installDir, lockDir, ownerFile, ownerToken } = yield* setUp;
+      // This writer pauses after creating the directory; another breaks the ownerless lock and
+      // writes its owner file first.
+      const pausedAfterCreating = Layer.effect(
+        FileSystem.FileSystem,
+        Effect.map(FileSystem.FileSystem, inner =>
+          FileSystem.FileSystem.of({
+            ...inner,
+            makeDirectory: (target, options) =>
+              inner
+                .makeDirectory(target, options)
+                .pipe(
+                  Effect.tap(() =>
+                    target === lockDir
+                      ? Effect.orDie(
+                          inner.writeFileString(
+                            ownerFile,
+                            'token fresh\npid 5151\nhost elsewhere\n'
+                          )
+                        )
+                      : Effect.void
+                  )
+                ),
+          })
+        )
+      ).pipe(Layer.provide(BunServices.layer));
+      const error = yield* Effect.flip(
+        acquireInstallLock(installDir).pipe(Effect.provide(pausedAfterCreating))
+      );
+
+      expect(error).toBeInstanceOf(InstallLockHeld);
+      expect(error.message).toContain('process 5151 on elsewhere');
+      expect(yield* ownerToken).toBe('fresh');
+      expect(yield* fs.readDirectory(installDir)).toEqual([INSTALL_LOCK_NAME]);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
   it.live('breaks a stale lock that has no owner file', () =>
     Effect.gen(function* () {
       const { fs, installDir, lockDir, ownerToken } = yield* setUp;
@@ -337,11 +377,75 @@ describe('a swap journal left in the install', () => {
         } satisfies SwapJournal)
       );
 
-      yield* Effect.scoped(acquireInstallLock(installDir));
+      const error = yield* Effect.flip(Effect.scoped(acquireInstallLock(installDir)));
 
+      expect(error).toBeInstanceOf(InstallLockError);
       expect(yield* fs.readFileString(outside)).toBe('theirs');
       expect(yield* fs.readFileString(path.join(installDir, 'helper.mjs'))).toBe('new-support');
       expect(yield* fs.exists(folder)).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('keeps every writer out, and its journal, until it can be put back', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, folder, read } = yield* leftSwap();
+      const backup = path.join(folder, '0');
+
+      // The backup can't be read for now, so helper.mjs can't be put back.
+      yield* fs.rename(backup, `${backup}.away`);
+      const error = yield* Effect.flip(Effect.scoped(acquireInstallLock(installDir)));
+
+      expect(error).toBeInstanceOf(InstallLockError);
+      expect(error.message).toContain(folder);
+      expect(yield* read('helper.mjs')).toBe('new-support');
+      expect(yield* fs.exists(path.join(folder, SWAP_JOURNAL_FILENAME))).toBe(true);
+      // The lock is released for the next writer, which tries again.
+      expect(yield* fs.exists(path.join(installDir, INSTALL_LOCK_NAME))).toBe(false);
+
+      yield* fs.rename(`${backup}.away`, backup);
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* read('helper.mjs')).toBe('old-support');
+      expect(yield* fs.exists(folder)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('stops putting files back once another writer takes the lock over', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, folder, read } = yield* leftSwap();
+      const ownerFile = path.join(installDir, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE);
+      // Staging a backup is where this writer sleeps long enough to lose the lock.
+      const takenOverWhileStaging = Layer.effect(
+        FileSystem.FileSystem,
+        Effect.map(FileSystem.FileSystem, inner =>
+          FileSystem.FileSystem.of({
+            ...inner,
+            copyFile: (from, to) =>
+              inner
+                .copyFile(from, to)
+                .pipe(
+                  Effect.tap(() =>
+                    to.includes('.composio-atomic-replace-')
+                      ? Effect.orDie(
+                          inner.writeFileString(
+                            ownerFile,
+                            'token fresh\npid 5151\nhost elsewhere\n'
+                          )
+                        )
+                      : Effect.void
+                  )
+                ),
+          })
+        )
+      ).pipe(Layer.provide(BunServices.layer));
+      const error = yield* Effect.flip(
+        Effect.scoped(acquireInstallLock(installDir)).pipe(Effect.provide(takenOverWhileStaging))
+      );
+
+      expect(error).toBeInstanceOf(InstallLockHeld);
+      expect(yield* read('helper.mjs')).toBe('new-support');
+      expect(yield* fs.exists(folder)).toBe(true);
+      expect(yield* fs.readFileString(ownerFile)).toContain('token fresh');
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 });
