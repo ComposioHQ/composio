@@ -1,6 +1,6 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Context, Data, Effect, Option, Schema, Stream } from 'effect';
+import { Context, Data, Effect, Layer, Match, Option, Schema, Stream } from 'effect';
 import type { HttpClient } from 'effect/http';
 import semver from 'semver';
 import { CLI_SIGNING_FLOOR } from 'src/constants';
@@ -19,6 +19,7 @@ import {
   MANIFEST_ASSET,
   MAX_SIGNATURE_BYTES,
   MAX_SIGNED_TEXT_BYTES,
+  ReleaseKeys,
   SIGNATURE_SUFFIX,
   STABLE_INDEX_FILE,
   verifyKeyList,
@@ -84,11 +85,14 @@ export const readAtMost = <E>(
 ): Effect.Effect<Uint8Array, E> =>
   Effect.gen(function* () {
     const parts: Array<Uint8Array> = [];
+
     let received = 0;
 
     yield* Stream.runForEach(stream, chunk => {
       received += chunk.byteLength;
+
       if (received > maxBytes) return Effect.fail(tooLarge());
+
       parts.push(chunk);
       return Effect.void;
     });
@@ -99,6 +103,7 @@ export const readAtMost = <E>(
 /** The chunks joined into one array of `total` bytes. */
 export const concatChunks = (parts: ReadonlyArray<Uint8Array>, total: number): Uint8Array => {
   const bytes = new Uint8Array(total);
+
   let offset = 0;
 
   for (const part of parts) {
@@ -123,7 +128,9 @@ export const readSignedFileResponse = (
   Effect.gen(function* () {
     if (!isSuccessStatus(status)) {
       discard?.();
+
       if (status === 404) return Option.none();
+
       return yield* new SignedFileFetchError({ url, message: `HTTP ${status}` });
     }
 
@@ -294,6 +301,7 @@ const loadListedKeys = ({
     if (list.sequence > keyListSequence) {
       yield* raiseUpdateState(installDir, { keyListSequence: list.sequence });
     }
+
     return Option.some(list.keys);
   }).pipe(
     Effect.catch(error =>
@@ -304,10 +312,34 @@ const loadListedKeys = ({
     )
   );
 
-export const makeSignedReleaseVerifier = (
+const makeSignedReleaseVerifier = (
   params: Pick<SignedReleaseVerifier, 'keys' | 'fetch' | 'installDir'>
 ): Effect.Effect<SignedReleaseVerifier> =>
   Effect.map(Effect.cached(loadListedKeys(params)), listedKeys => ({ ...params, listedKeys }));
+
+export interface SignedReleaseVerifiersShape {
+  /** A verifier over the pinned release keys for the install in `installDir`. */
+  readonly forInstall: (
+    params: Pick<SignedReleaseVerifier, 'fetch' | 'installDir'>
+  ) => Effect.Effect<SignedReleaseVerifier>;
+}
+
+/** Opens a `SignedReleaseVerifier` for an install, over the keys `ReleaseKeys` provides. */
+export class SignedReleaseVerifiers extends Context.Service<
+  SignedReleaseVerifiers,
+  SignedReleaseVerifiersShape
+>()('services/SignedReleaseVerifiers') {
+  static readonly Default: Layer.Layer<SignedReleaseVerifiers, never, ReleaseKeys> = Layer.effect(
+    SignedReleaseVerifiers,
+    Effect.gen(function* () {
+      const keys = yield* ReleaseKeys;
+
+      return SignedReleaseVerifiers.of({
+        forInstall: params => makeSignedReleaseVerifier({ ...params, keys }),
+      });
+    })
+  );
+}
 
 /**
  * Runs `verify` with the pinned keys, and once more with the keys the key list adds when only
@@ -335,12 +367,22 @@ const INDEX_SUBJECT = 'the list of stable Composio CLI releases';
 const indexRefused = (error: ReleaseSignatureInvalid) =>
   new ReleaseVerificationError({
     cause: error,
-    message:
-      error.reason === 'signature'
-        ? `The signature on ${INDEX_SUBJECT} doesn't match the trusted release keys. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`
-        : error.reason === 'sequence'
-          ? `The list of stable Composio CLI releases is older than one this install already accepted, so it may be a replayed copy. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`
-          : `The list of stable Composio CLI releases is malformed: ${error.message} ${NOTHING_INSTALLED} Report this at ${REPORT_URL}.`,
+    message: Match.value(error.reason).pipe(
+      Match.when(
+        'signature',
+        () =>
+          `The signature on ${INDEX_SUBJECT} doesn't match the trusted release keys. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`
+      ),
+      Match.when(
+        'sequence',
+        () =>
+          `The list of stable Composio CLI releases is older than one this install already accepted, so it may be a replayed copy. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`
+      ),
+      Match.orElse(
+        () =>
+          `The list of stable Composio CLI releases is malformed: ${error.message} ${NOTHING_INSTALLED} Report this at ${REPORT_URL}.`
+      )
+    ),
   });
 
 /**
@@ -388,6 +430,7 @@ export const stableReleasesFromIndex = (
     if (index.sequence > indexSequence) {
       yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
     }
+
     yield* Effect.logDebug(`The signed stable index (sequence ${index.sequence}) names ${latest}`);
     return Option.some([latest, ...older] as const);
   });
@@ -407,8 +450,10 @@ export const manifestLocation = (
   buildDownloadUrl: boolean
 ): Option.Option<ManifestLocation> => {
   const signatureAsset = `${MANIFEST_ASSET}${SIGNATURE_SUFFIX}`;
+
   const listedUrl = (name: string) =>
     release.assets.find(asset => asset.name === name)?.browser_download_url;
+
   const listed = listedUrl(MANIFEST_ASSET);
 
   if (listed !== undefined) {
@@ -510,6 +555,7 @@ export const ensureLatestAtOrAboveFloor = (
     const floor = yield* SigningFloor;
 
     if (floor === undefined) return;
+
     if (semver.valid(version) !== null && semver.gte(version, floor)) return;
 
     return yield* new ReleaseVerificationError({

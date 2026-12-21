@@ -4,7 +4,8 @@
 // outside the CLI runtime (companion runtimes, scripts) provide their own platform layers.
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Data, Effect, Option, PlatformError, Schema, Stream } from 'effect';
+import type { PlatformError } from 'effect';
+import { Data, Effect, Option, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import semver from 'semver';
@@ -16,17 +17,16 @@ import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
 import { parseChecksumsText, publishedSha256, sha256Hex } from 'src/utils/checksums';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
-import { ReleaseKeys } from './release-signature';
 import {
   archiveLargerThanSigned,
   ensureUnsignedAllowed,
   fetchVerifiedManifest,
-  makeSignedReleaseVerifier,
   manifestLocation,
   readAtMost,
   readSignedFileResponse,
   signedArchive,
   SignedFileFetchError,
+  SignedReleaseVerifiers,
   verifySignedArchive,
   type FetchSignedFile,
 } from './signed-release';
@@ -682,7 +682,7 @@ export const repairMissingInstalledRunCompanionModules = ({
 }): Effect.Effect<
   { readonly repaired: false } | { readonly repaired: true; readonly releaseTag: string },
   RunCompanionRepairError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | ReleaseKeys | ChildProcessSpawner
+  FileSystem.FileSystem | Path.Path | SignedReleaseVerifiers | ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -751,8 +751,8 @@ export const repairMissingInstalledRunCompanionModules = ({
 
     const installDirectory = path.dirname(execPath);
     const version = normalizeCliReleaseVersion(releaseTag);
-    const verifier = yield* makeSignedReleaseVerifier({
-      keys: yield* ReleaseKeys,
+    const verifiers = yield* SignedReleaseVerifiers;
+    const verifier = yield* verifiers.forInstall({
       fetch: fetchSignedFileWithFetch(githubConfig.accessToken),
       installDir: installDirectory,
     });
@@ -959,7 +959,7 @@ export const loadInstalledCompanionModule = <M>(
 ): Effect.Effect<
   M,
   RunCompanionRepairError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | ReleaseKeys | ChildProcessSpawner
+  FileSystem.FileSystem | Path.Path | SignedReleaseVerifiers | ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const path = yield* Path.Path;

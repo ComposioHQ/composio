@@ -56,8 +56,7 @@ export const channelForVersion = (version: string): ReleaseChannel =>
   version.includes('-') ? 'beta' : 'stable';
 
 const KEY_ROLES: ReadonlyArray<KeyRole> = ['beta', 'stable', 'recovery'];
-const isKeyRole = (value: string): value is KeyRole =>
-  (KEY_ROLES as ReadonlyArray<string>).includes(value);
+const isKeyRole = (value: string): value is KeyRole => KEY_ROLES.some(role => role === value);
 
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
 
@@ -82,6 +81,7 @@ export const parsePinnedKeys = (pem: string): ReadonlyArray<PinnedKey> => {
 
     if (!isKeyRole(role) || !spki)
       throw new Error(`release-keys.pem has an invalid key for role "${role}"`);
+
     keys.push({ role, spki });
   }
 
@@ -139,6 +139,7 @@ export const verifySignature = (
 
     for (const key of keys) {
       if (!roles.includes(key.role)) continue;
+
       if (yield* verifyWithKey(key, data, signature)) return key.role;
     }
 
@@ -168,6 +169,7 @@ const readSignedLines = (
 
     if (text.includes('\r'))
       return yield* invalid('format', 'The signed file has CR line endings.');
+
     if (!text.endsWith('\n'))
       return yield* invalid('format', 'The signed file does not end with a newline.');
 
@@ -242,9 +244,11 @@ export const parseManifest = (
 
     if (!VERSION_PATTERN.test(version))
       return yield* invalid('format', `Invalid version "${version}".`);
+
     if (channel !== 'stable' && channel !== 'beta') {
       return yield* invalid('format', `Invalid channel "${channel}".`);
     }
+
     if (Number.isNaN(releasedAt.getTime())) {
       return yield* invalid('format', `Invalid released_at "${releasedAtText}".`);
     }
@@ -257,7 +261,9 @@ export const parseManifest = (
       if (!name || !sha256 || !sizeText || rest.length > 0 || !SHA256_PATTERN.test(sha256)) {
         return yield* invalid('format', `Malformed file line: "${value}"`);
       }
+
       if (files.has(name)) return yield* invalid('format', `Duplicate file line for ${name}.`);
+
       files.set(name, { sha256, size: yield* readCount(sizeText, 'file size') });
     }
 
@@ -293,12 +299,14 @@ export const verifyManifest = (
         `The manifest is for "${parsed.product}", not ${CLI_PRODUCT}.`
       );
     }
+
     if (parsed.version !== expected.version) {
       return yield* invalid(
         'version',
         `The manifest is for version ${parsed.version}, not ${expected.version}.`
       );
     }
+
     if (parsed.channel !== channel) {
       return yield* invalid(
         'channel',
@@ -351,6 +359,7 @@ export const verifyStableIndex = (
     if (Number.isNaN(signedAt.getTime())) {
       return yield* invalid('format', `Invalid signed_at "${signedAtText}".`);
     }
+
     if (
       releases.some(
         version => !VERSION_PATTERN.test(version) || channelForVersion(version) !== 'stable'
@@ -361,9 +370,11 @@ export const verifyStableIndex = (
         'The stable index lists a version that is not a stable release.'
       );
     }
+
     if (new Set(releases).size !== releases.length) {
       return yield* invalid('format', 'The stable index lists a version twice.');
     }
+
     if (sequence < minimumSequence) {
       return yield* invalid(
         'sequence',
@@ -404,6 +415,7 @@ export const verifyKeyList = (
       if (role === 'recovery' || !isKeyRole(role) || !spki || rest.length > 0) {
         return yield* invalid('format', `Malformed key line: "${value}"`);
       }
+
       listed.push({ role, spki });
     }
 

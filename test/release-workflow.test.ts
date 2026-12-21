@@ -1157,13 +1157,17 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     with?: Record<string, string>;
     steps?: WorkflowStep[];
   }
+  // SAFETY: GitHub Actions YAML; only the dispatch inputs and the job fields `WorkflowJob` names
+  // are read, and the assertions below check each value they read.
   const workflow = Bun.YAML.parse(buildCliWorkflow) as {
     on: { workflow_dispatch: { inputs: Record<string, { options?: string[] }> } };
     jobs: Record<string, WorkflowJob>;
   };
   const jobs = workflow.jobs;
+
   const environmentOf = (job: WorkflowJob) =>
     typeof job.environment === 'string' ? job.environment : job.environment?.name;
+
   const environmentJobs = Object.fromEntries(
     Object.entries(jobs)
       .filter(([, job]) => environmentOf(job))
@@ -1216,6 +1220,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
       .filter(([, job]) => JSON.stringify(job).includes(`secrets.${secret}`))
       .map(([name]) => name)
       .sort();
+
   const secretPlacement = {
     CLI_RELEASE_BETA_SIGNING_KEY: ['sign-beta'],
     CLI_RELEASE_STABLE_SIGNING_KEY: ['publish-stable', 'withdraw-stable'],
@@ -1310,6 +1315,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
 
   const stepIndex = (job: WorkflowJob, text: string) =>
     (job.steps ?? []).findIndex(step => JSON.stringify(step).includes(text));
+
   const inOrder = (jobName: string, texts: string[]) => {
     const indexes = texts.map(text => stepIndex(jobs[jobName], text));
 
@@ -2218,6 +2224,7 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
     { tagName: '@composio/cli@0.7.1', isPrerelease: true },
     { tagName: '@composio/cli@0.7.1-beta.40', isPrerelease: true },
   ];
+
   const betaEnv = (overrides = {}) => ({
     EVENT_NAME: 'workflow_dispatch',
     ACTION_INPUT: 'build-beta',
@@ -2228,6 +2235,7 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
     COMMIT_SHA: 'deadbeef',
     ...overrides,
   });
+
   const rolling = runResolver({ env: betaEnv(), releasesFixture: withdrawnFixture });
   const belowWithdrawn = runResolver({
     env: betaEnv({ VERSION_INPUT: '0.7.1' }),
@@ -2414,6 +2422,7 @@ for (const refused of refusedPromotions) {
     COMMIT_SHA: NEXT_SHA,
     ...overrides,
   });
+
   const r = runResolver({ env: withdrawEnv(), ghViewIsDraft: 'false' });
 
   if (
@@ -2454,6 +2463,7 @@ try {
       throw new Error(`openssl ${args.join(' ')} failed: ${result.stderr}`);
     }
   };
+
   const roles = ['beta', 'stable', 'recovery'] as const;
   const testKeys = Object.fromEntries(
     roles.map(role => {
@@ -2487,25 +2497,29 @@ try {
       ['dgst', '-sha256', '-verify', testKeys[role].publicPath, '-signature', `${file}.sig`, file],
       { encoding: 'utf8' }
     ).status === 0;
+
   const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+
   const releaseScript = (name: string) =>
     fileURLToPath(new URL(`../.github/scripts/cli-release/${name}`, import.meta.url));
-  const runReleaseScript = (name: string, env: Record<string, string>, fakeBin?: string) =>
-    spawnSync('bash', [releaseScript(name)], {
+
+  const runReleaseScript = (name: string, env: Record<string, string>, fakeBin?: string) => {
+    const scriptEnv = { ...process.env };
+
+    if (fakeBin) scriptEnv.PATH = `${fakeBin}:${process.env.PATH}`;
+
+    return spawnSync('bash', [releaseScript(name)], {
       encoding: 'utf8',
-      env: {
-        ...process.env,
-        ...(fakeBin ? { PATH: `${fakeBin}:${process.env.PATH}` } : {}),
-        PINNED_KEYS: pinnedKeysPath,
-        ...env,
-      },
+      env: { ...scriptEnv, PINNED_KEYS: pinnedKeysPath, ...env },
     });
+  };
 
   const archives = [
     { name: 'composio-darwin-aarch64.zip', bytes: 'darwin archive\n' },
     { name: 'composio-linux-x64.zip', bytes: 'linux archive\n' },
     { name: 'composio-skill.zip', bytes: 'skill archive\n' },
   ];
+
   const renderManifest = ({ version, channel, soakHours = 48, files = archives }) =>
     [
       'composio-cli release manifest v1',
@@ -2521,6 +2535,7 @@ try {
 
   // sign-release-manifest.sh: the signer checks the manifest against this run's release.
   let manifestCase = 0;
+
   const signManifest = ({ manifest, env }) => {
     const path = join(signingFixtureDir, `manifest-${manifestCase++}.txt`);
 
@@ -2664,17 +2679,20 @@ try {
     });
     const manifestBytes = readFileSync(signed.path);
     const signatureBytes = readFileSync(`${signed.path}.sig`);
+
     const asset = (name: string, bytes: string | Buffer) => ({
       name,
       digest: `sha256:${sha256(bytes)}`,
       size: Buffer.byteLength(bytes),
     });
+
     const draft = [
       ...archives.map(({ name, bytes }) => asset(name, bytes)),
       asset('checksums.txt', 'checksums\n'),
       asset('cli-release-manifest.txt', manifestBytes),
       asset('cli-release-manifest.txt.sig', signatureBytes),
     ];
+
     const check = (assets, manifestPath = signed.path) => {
       writeFileSync(assetsFixture, JSON.stringify({ assets }));
       return runReleaseScript(
@@ -2776,7 +2794,7 @@ try {
       );
     }
 
-    writeFileSync(signed.path, `${manifestBytes}# appended after signing\n`);
+    writeFileSync(signed.path, `${manifestBytes.toString('utf8')}# appended after signing\n`);
     const badSignature = check(draft);
 
     if (
@@ -2810,13 +2828,16 @@ try {
     chmodSync(join(fakeBin, 'git'), 0o755);
 
     let remoteCount = 0;
+
     const newRemote = () => {
       const remote = join(signingFixtureDir, `metadata-${remoteCount++}.git`);
       const init = spawnSync(realGit, ['init', '--bare', '-q', remote], { encoding: 'utf8' });
 
       if (init.status !== 0) throw new Error(`git init --bare failed: ${init.stderr}`);
+
       return remote;
     };
+
     const runMetadata = (remote: string, env: Record<string, string>) =>
       runReleaseScript(
         'update-release-metadata.sh',
@@ -2835,6 +2856,7 @@ try {
         },
         fakeBin
       );
+
     const readRemote = (remote: string, name: string) => {
       const res = spawnSync(
         realGit,
@@ -2846,14 +2868,17 @@ try {
 
       if (res.status !== 0)
         throw new Error(`failed to read cli-release-metadata:${name}: ${res.stderr}`);
+
       return res.stdout;
     };
+
     const countCommits = (remote: string) =>
       Number(
         spawnSync(realGit, ['--git-dir', remote, 'rev-list', '--count', 'cli-release-metadata'], {
           encoding: 'utf8',
         }).stdout.trim()
       );
+
     // Reads the index the way clients do: signature first, then the lines.
     const readIndex = (remote: string) => {
       const indexPath = join(signingFixtureDir, `index-${remoteCount}-${countCommits(remote)}.txt`);
@@ -2871,6 +2896,7 @@ try {
       }
 
       const lines = readFileSync(indexPath, 'utf8').trimEnd().split('\n');
+
       const value = (key: string) =>
         lines.find(line => line.startsWith(`${key} `))?.slice(key.length + 1);
 
@@ -2886,6 +2912,7 @@ try {
         releases: lines.filter(line => line.startsWith('release ')).map(line => line.slice(8)),
       };
     };
+
     const expectIndex = (remote: string, sequence: number, releases: string[], label: string) => {
       const index = readIndex(remote);
       const latest = readRemote(remote, 'latest.txt');
@@ -2911,6 +2938,7 @@ try {
     });
 
     if (first.status !== 0) throw new Error(`first metadata update failed:\n${first.stderr}`);
+
     expectIndex(remote, 1, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'the first index');
 
     const idempotent = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.11' });
@@ -2922,6 +2950,7 @@ try {
     const second = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.12' });
 
     if (second.status !== 0) throw new Error(`second metadata update failed:\n${second.stderr}`);
+
     expectIndex(
       remote,
       2,
@@ -2949,7 +2978,9 @@ try {
     const withdrawn = runMetadata(remote, { WITHDRAW_TAG: '@composio/cli@0.6.12' });
 
     if (withdrawn.status !== 0) throw new Error(`withdraw failed:\n${withdrawn.stderr}`);
+
     expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a withdrawn release');
+
     if (readRemote(remote, 'withdrawn.txt') !== '0.6.12\n') {
       throw new Error('a withdrawal must record the version in withdrawn.txt');
     }
@@ -2965,6 +2996,7 @@ try {
     ) {
       throw new Error(`a withdrawn release must not be listed again: ${relisted.stderr}`);
     }
+
     expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a refused re-listing');
 
     // A version the index already lists, even below the first, changes nothing.
@@ -2973,6 +3005,7 @@ try {
     if (listedAgain.status !== 0 || countCommits(remote) !== 3) {
       throw new Error(`re-adding a listed version must not push: ${listedAgain.stderr}`);
     }
+
     expectIndex(remote, 3, ['0.6.11', '0.6.10', '0.6.9', '0.6.3'], 'a listed version added again');
 
     // A writer that read the index before another run withdrew a release must fail rather
@@ -2987,12 +3020,15 @@ try {
     if (stale.status === 0 || !stale.stderr.includes('was rejected')) {
       throw new Error(`an index push based on a stale read must fail: ${stale.stderr}`);
     }
+
     expectIndex(remote, 4, ['0.6.11', '0.6.9', '0.6.3'], 'the concurrent withdrawal');
 
     const retried = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.13' });
 
     if (retried.status !== 0) throw new Error(`retried metadata update failed:\n${retried.stderr}`);
+
     expectIndex(remote, 5, ['0.6.13', '0.6.11', '0.6.9', '0.6.3'], 'the retried release');
+
     if (readRemote(remote, 'withdrawn.txt') !== '0.6.12\n0.6.10\n') {
       throw new Error('withdrawn.txt must keep every withdrawn version, newest first');
     }
@@ -3001,6 +3037,7 @@ try {
     const older = runMetadata(remote, { RELEASE_TAG: '@composio/cli@0.6.5' });
 
     if (older.status !== 0) throw new Error(`older metadata update failed:\n${older.stderr}`);
+
     expectIndex(
       remote,
       6,
@@ -3022,6 +3059,7 @@ try {
         `withdrawing an unlisted version must still block it: ${unlisted.stderr}${unlistedRelisted.stderr}`
       );
     }
+
     expectIndex(
       remote,
       6,
@@ -3042,6 +3080,7 @@ try {
         `withdrawing the only indexed release must fail clearly: ${onlyWithdrawn.stderr}`
       );
     }
+
     expectIndex(only, 1, ['1.0.0'], 'a refused withdrawal');
 
     const noIndex = runMetadata(newRemote(), { WITHDRAW_TAG: '@composio/cli@1.0.0' });
@@ -3058,6 +3097,7 @@ try {
     });
 
     if (capped.status !== 0) throw new Error(`capped metadata update failed:\n${capped.stderr}`);
+
     expectIndex(
       long,
       1,

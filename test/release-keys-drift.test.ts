@@ -10,7 +10,9 @@ type Roles = Record<string, string>;
 const PEM = String.raw`(-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+?\n-----END PUBLIC KEY-----)`;
 
 const pemRoles = (text: string): Roles =>
-  Object.fromEntries([...text.matchAll(new RegExp(`# role ([a-z]+)\\n${PEM}`, 'gu'))].map(m => [m[1], m[2]]));
+  Object.fromEntries(
+    [...text.matchAll(new RegExp(`# role ([a-z]+)\\n${PEM}`, 'gu'))].map(m => [m[1], m[2]])
+  );
 
 const shellRoles = (text: string): Roles =>
   Object.fromEntries(
@@ -30,9 +32,13 @@ const base64UrlToBase64 = (value: string) => {
 const rsaParameters = async (pem: string) => {
   const body = pem.replace(/-----[A-Z ]+-----/gu, '').replaceAll('\n', '');
   const der = Uint8Array.from(atob(body), char => char.charCodeAt(0));
-  const key = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, true, [
-    'verify',
-  ]);
+  const key = await crypto.subtle.importKey(
+    'spki',
+    der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    true,
+    ['verify']
+  );
   const jwk = await crypto.subtle.exportKey('jwk', key);
 
   return { modulus: base64UrlToBase64(jwk.n ?? ''), exponent: base64UrlToBase64(jwk.e ?? '') };
@@ -64,7 +70,9 @@ describe('pinned release keys', () => {
 
   it('matches install.ps1', async () => {
     const expected = Object.fromEntries(
-      await Promise.all(Object.entries(source).map(async ([role, pem]) => [role, await rsaParameters(pem)] as const))
+      await Promise.all(
+        Object.entries(source).map(async ([role, pem]) => [role, await rsaParameters(pem)] as const)
+      )
     );
 
     expect(powershellRoles(read('install.ps1'))).toEqual(expected);

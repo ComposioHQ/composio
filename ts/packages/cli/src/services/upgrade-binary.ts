@@ -1,12 +1,15 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { Data, Effect, Match, Option, Schedule, Scope, Stream, Context, Layer } from 'effect';
-import { HttpClient, HttpClientResponse } from 'effect/http';
+import type { Scope } from 'effect';
+import { Data, Effect, Match, Option, Schedule, Stream, Context, Layer } from 'effect';
+import type { HttpClientResponse } from 'effect/http';
+import { HttpClient } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { APP_VERSION } from '../constants';
 import { DEBUG_CONFIG, GITHUB_CONFIG, type GitHubConfig } from 'src/config';
 import { detectPlatform, type PlatformArch } from 'src/effects/detect-platform';
-import { CompareSemverError, semverComparator } from 'src/effects/compare-semver';
+import type { CompareSemverError } from 'src/effects/compare-semver';
+import { semverComparator } from 'src/effects/compare-semver';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import {
   fetchCliReleaseByTag,
@@ -39,27 +42,22 @@ import {
   writeInstalledReleaseTag,
   type ReleaseManifest,
 } from './run-companion-modules';
-import {
-  channelForVersion,
-  ReleaseKeys,
-  type ManifestFile,
-  type PinnedKey,
-  type ReleaseManifestV1,
-} from './release-signature';
+import { channelForVersion, type ManifestFile, type ReleaseManifestV1 } from './release-signature';
+import type { ReleaseVerificationError } from './signed-release';
 import {
   archiveLargerThanSigned,
   concatChunks,
-  ReleaseVerificationError,
   ensureLatestAtOrAboveFloor,
   ensureUnsignedAllowed,
   fetchSignedFileWith,
   fetchVerifiedManifest,
-  makeSignedReleaseVerifier,
   manifestLocation,
   signedArchive,
   stableReleasesFromIndex,
   verifySignedArchive,
+  SignedReleaseVerifiers,
   type SignedReleaseVerifier,
+  type SignedReleaseVerifiersShape,
 } from './signed-release';
 
 export class UpgradeBinaryError extends Data.TaggedError('services/UpgradeBinaryError')<{
@@ -112,7 +110,7 @@ interface UpgradeBinaryContext {
   readonly path: Path.Path;
   readonly githubConfig: GitHubConfig;
   readonly platform: NodeJS.Platform;
-  readonly keys: ReadonlyArray<PinnedKey>;
+  readonly verifiers: SignedReleaseVerifiersShape;
 }
 
 /**
@@ -237,6 +235,7 @@ const fetchNewestIndexedRelease = (
       const release = yield* fetchGitHubRelease(ctx, normalizeCliReleaseTag(version), platformArch);
 
       if (hasPlatformBinaryAsset(release, platformArch)) return release;
+
       yield* Effect.logDebug(`${release.tag_name} has no ${assetName}; trying an older release`);
     }
 
@@ -265,10 +264,12 @@ const fetchLatestRelease = (
             `No tag specified, resolving latest package-scoped CLI ${prerelease ? 'beta' : 'stable'} release`
           );
           // The signed stable index answers "latest" wherever it is published.
-          const indexed =
-            !prerelease && isOfficialReleaseSource(githubConfig)
-              ? yield* provideFsAndPath(ctx, stableReleasesFromIndex(verifier))
-              : Option.none<ReadonlyArray<string>>();
+          let indexed = Option.none<ReadonlyArray<string>>();
+
+          if (!prerelease && isOfficialReleaseSource(githubConfig)) {
+            indexed = yield* provideFsAndPath(ctx, stableReleasesFromIndex(verifier));
+          }
+
           const latest = yield* Option.match(indexed, {
             onSome: versions => fetchNewestIndexedRelease(ctx, versions, platformArch),
             onNone: () => fetchLatestUnindexedRelease(ctx, platformArch, prerelease),
@@ -942,8 +943,7 @@ const upgrade = (
       return undefined;
     }
 
-    const verifier = yield* makeSignedReleaseVerifier({
-      keys: ctx.keys,
+    const verifier = yield* ctx.verifiers.forInstall({
       fetch: fetchSignedFileWith(ctx.httpClient),
       installDir: ctx.path.dirname(currentPath),
     });
@@ -1049,7 +1049,7 @@ const makeUpgradeBinary = Effect.gen(function* () {
     path: yield* Path.Path,
     githubConfig: yield* GITHUB_CONFIG,
     platform: (yield* NodeOs).platform,
-    keys: yield* ReleaseKeys,
+    verifiers: yield* SignedReleaseVerifiers,
   };
 
   return {
@@ -1063,6 +1063,6 @@ export class UpgradeBinary extends Context.Service<UpgradeBinary, UpgradeBinaryS
   'services/UpgradeBinary'
 ) {
   static readonly Default = Layer.effect(UpgradeBinary, makeUpgradeBinary).pipe(
-    Layer.provide(BunPath.layer)
+    Layer.provide(Layer.mergeAll(BunPath.layer, SignedReleaseVerifiers.Default))
   );
 }

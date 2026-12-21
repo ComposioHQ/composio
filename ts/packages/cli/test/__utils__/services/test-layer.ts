@@ -50,6 +50,7 @@ import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { CliUserConfig } from 'src/models/cli-user-config';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 import { ReleaseKeys } from 'src/services/release-signature';
+import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { NodeOs } from 'src/services/node-os';
 import { TriggersRealtime } from 'src/services/triggers-realtime';
 import { ShutdownSignal } from 'src/services/shutdown-signal';
@@ -919,7 +920,7 @@ export const TestLayer = (input?: TestLiveInput) =>
       // errors, and `--version` identically to production.
       NodeProcessTest,
       UpgradeBinaryTest,
-      ReleaseKeys.Default,
+      SignedReleaseVerifiers.Default.pipe(Layer.provide(ReleaseKeys.Default)),
       ComposioCliUserConfigTest,
       ComposioUserContextTest,
       ComposioClientSingletonTest,

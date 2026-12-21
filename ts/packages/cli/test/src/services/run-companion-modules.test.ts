@@ -9,6 +9,7 @@ import * as BunPath from '@effect/platform-bun/BunPath';
 import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import { ReleaseKeys } from 'src/services/release-signature';
+import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { makeTestKey, manifestText, type TestSigningKey } from 'test/__utils__/release-signing';
 import {
   listMissingInstalledRunCompanionModules,
@@ -34,7 +35,10 @@ describe('Windows companion repair asset selection', () => {
 });
 
 // Release builds pin the real keys; a test that signs provides its own.
-const RepairServices = Layer.mergeAll(BunServices.layer, ReleaseKeys.Default);
+const RepairServices = Layer.mergeAll(
+  BunServices.layer,
+  SignedReleaseVerifiers.Default.pipe(Layer.provide(ReleaseKeys.Default))
+);
 
 const extractZipMock = vi.fn();
 await mock.module('extract-zip', () => ({ default: extractZipMock }));
@@ -120,7 +124,9 @@ const stubRepairFetch = ({
     }
 
     if (name in files) return new Response(files[name]);
+
     if (name.endsWith('.zip')) return new Response(TEST_ARCHIVE);
+
     if (name !== 'checksums.txt' || checksums === undefined) {
       return new Response(null, { status: 404 });
     }
@@ -686,6 +692,10 @@ const [betaKey, stableKey, recoveryKey] = await Promise.all([
   makeTestKey('recovery'),
 ]);
 const TEST_KEYS = [betaKey.pinned, stableKey.pinned, recoveryKey.pinned];
+// Fresh, so the verifiers `RepairServices` built over the real keys aren't reused.
+const TestKeyVerifiers = Layer.fresh(SignedReleaseVerifiers.Default).pipe(
+  Layer.provide(Layer.succeed(ReleaseKeys, TEST_KEYS))
+);
 const RUNNING_VERSION = TEST_RELEASE_TAG.slice('@composio/cli@'.length);
 
 /**
@@ -714,8 +724,10 @@ const makeInstall = ({
     appVersion: RUNNING_VERSION,
     isReleaseBuild: true,
   });
+
   const readTag = () =>
     fs.readFileSync(path.join(installDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME), 'utf8');
+
   const cleanUp = Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }));
 
   return { installDirectory, repair, readTag, cleanUp };
@@ -782,7 +794,7 @@ describe('run companion repair and the installed version', () => {
           expect(yield* install.repair).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
           expect(install.readTag()).toBe(`${TEST_RELEASE_TAG}\n`);
           expect(
-            fs.existsSync(path.join(install.installDirectory, RUN_COMPANION_MODULE_FILENAMES[0]!))
+            fs.existsSync(path.join(install.installDirectory, 'run-helpers-runtime.mjs'))
           ).toBe(true);
         }).pipe(Effect.ensuring(install.cleanUp));
       }
@@ -814,7 +826,7 @@ describe('run companion repair and the installed version', () => {
           });
 
           expect(yield* install.repair).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
-        }).pipe(Effect.provideService(ReleaseKeys, TEST_KEYS), Effect.ensuring(install.cleanUp));
+        }).pipe(Effect.provide(TestKeyVerifiers), Effect.ensuring(install.cleanUp));
       }
     );
 
@@ -851,7 +863,7 @@ describe('run companion repair and the installed version', () => {
           'composio',
           RUN_COMPANION_RELEASE_TAG_FILENAME,
         ]);
-      }).pipe(Effect.provideService(ReleaseKeys, TEST_KEYS), Effect.ensuring(install.cleanUp));
+      }).pipe(Effect.provide(TestKeyVerifiers), Effect.ensuring(install.cleanUp));
     });
   });
 });

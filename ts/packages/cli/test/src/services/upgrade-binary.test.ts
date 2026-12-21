@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigProvider, Effect, Exit, Layer, Option, Result } from 'effect';
+import { ConfigProvider, Effect, Exit, Layer, Option, Result, Schema } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientResponse } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -1456,15 +1456,25 @@ describe('UpgradeBinary signed releases', () => {
   type Body = string | Uint8Array<ArrayBuffer> | (() => ReadableStream<Uint8Array<ArrayBuffer>>);
   type Routes = Record<string, { readonly status: number; readonly body: Body }>;
 
+  /** `update-state.json`: the sequences it records, and any other field beside them. */
+  const UpdateStateJson = Schema.fromJsonString(
+    Schema.StructWithRest(
+      Schema.Struct({ indexSequence: Schema.Number, keyListSequence: Schema.Number }),
+      [Schema.Record(Schema.String, Schema.Unknown)]
+    )
+  );
+
   const tagOf = (version: string) => `@composio/cli@${version}`;
+
   const downloadUrl = (version: string, asset: string) =>
     `https://github.com/ComposioHQ/composio/releases/download/${encodeURIComponent(tagOf(version))}/${asset}`;
 
   /** A release on the download path whose checksums.txt names `checksum` for the ZIP. */
-  const release = (version: string, checksum = '0'.repeat(64), body: Body = zip): Routes => ({
-    [downloadUrl(version, 'checksums.txt')]: { status: 200, body: `${checksum}  ${BINARY}\n` },
-    [downloadUrl(version, BINARY)]: { status: 200, body },
-  });
+  const release = (version: string, checksum = '0'.repeat(64), body: Body = zip) =>
+    ({
+      [downloadUrl(version, 'checksums.txt')]: { status: 200, body: `${checksum}  ${BINARY}\n` },
+      [downloadUrl(version, BINARY)]: { status: 200, body },
+    }) satisfies Routes;
 
   const signed = (url: string, text: string, key: TestSigningKey) =>
     Effect.promise(async (): Promise<Routes> => ({
@@ -1512,12 +1522,14 @@ describe('UpgradeBinary signed releases', () => {
 
       yield* fs.writeFileString(execPath, 'old-binary');
       yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.6.0\n');
+
       if (state) {
         yield* fs.writeFileString(
           path.join(installDir, 'update-state.json'),
           JSON.stringify(state)
         );
       }
+
       stubValue(process, 'execPath', execPath);
 
       const requests: Array<string> = [];
@@ -1543,9 +1555,11 @@ describe('UpgradeBinary signed releases', () => {
         github,
         Layer.succeed(ReleaseKeys, keys)
       ).pipe(Effect.provideService(SigningFloor, floor), Effect.result);
+
       const read = (name: string) => fs.readFileString(path.join(installDir, name));
+
       const updateState = read('update-state.json').pipe(
-        Effect.map((text): unknown => JSON.parse(text)),
+        Effect.flatMap(Schema.decodeUnknownEffect(UpdateStateJson)),
         Effect.orElseSucceed(() => undefined)
       );
 
@@ -1792,6 +1806,7 @@ describe('UpgradeBinary signed releases', () => {
           start: controller => controller.enqueue(zip),
           pull: controller => controller.enqueue(new Uint8Array(1024)),
         });
+
       const { result, read } = yield* upgradeAgainst(
         { ...release('0.7.0', zipSha256, endless), ...(yield* manifest('0.7.0', stableKey)) },
         { options: { tag: tagOf('0.7.0') } }
@@ -1879,24 +1894,25 @@ describe('UpgradeBinary signed releases', () => {
       `https://api.github.com/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tagOf(version))}`;
 
     /** A release published without this platform's archive, on both the download path and API. */
-    const releaseWithoutBinary = (version: string): Routes => ({
-      [downloadUrl(version, 'checksums.txt')]: {
-        status: 200,
-        body: `${'0'.repeat(64)}  composio-linux-x64.zip\n`,
-      },
-      [releaseApiUrl(version)]: {
-        status: 200,
-        body: JSON.stringify({
-          tag_name: tagOf(version),
-          assets: [
-            {
-              name: 'composio-linux-x64.zip',
-              browser_download_url: downloadUrl(version, 'composio-linux-x64.zip'),
-            },
-          ],
-        }),
-      },
-    });
+    const releaseWithoutBinary = (version: string) =>
+      ({
+        [downloadUrl(version, 'checksums.txt')]: {
+          status: 200,
+          body: `${'0'.repeat(64)}  composio-linux-x64.zip\n`,
+        },
+        [releaseApiUrl(version)]: {
+          status: 200,
+          body: JSON.stringify({
+            tag_name: tagOf(version),
+            assets: [
+              {
+                name: 'composio-linux-x64.zip',
+                browser_download_url: downloadUrl(version, 'composio-linux-x64.zip'),
+              },
+            ],
+          }),
+        },
+      }) satisfies Routes;
 
     it.effect('installs the newest listed release that has it', () =>
       Effect.gen(function* () {
@@ -1939,6 +1955,7 @@ describe('UpgradeBinary signed releases', () => {
         prerelease: true,
         assets: [{ name: BINARY, browser_download_url: downloadUrl(version, BINARY) }],
       });
+
       const beta = '0.7.1-beta.3';
       const { result, requests } = yield* upgradeAgainst(
         {

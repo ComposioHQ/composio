@@ -25,6 +25,7 @@ import { CliUserConfigForParsing, ComposioCliUserConfigLive } from 'src/services
 import { ComposioUserContextLive as _ComposioUserContextLive } from 'src/services/user-context';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 import { ReleaseKeys } from 'src/services/release-signature';
+import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { TerminalUILive } from 'src/services/terminal-ui';
 import { TriggersRealtime } from 'src/services/triggers-realtime';
 import { ToolsExecutorLive as _ToolsExecutorLive } from 'src/services/tools-executor';
@@ -165,7 +166,7 @@ export const InvocationLive = Layer.mergeAll(
   NodeOs.Default,
   NodeProcess.Default,
   UpgradeBinaryLive,
-  ReleaseKeys.Default,
+  SignedReleaseVerifiers.Default.pipe(Layer.provide(ReleaseKeys.Default)),
   Layer.provide(
     CliUserConfigForParsing,
     Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)
