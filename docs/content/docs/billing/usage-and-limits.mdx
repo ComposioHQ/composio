@@ -1,0 +1,41 @@
+---
+title: Usage and limits
+description: Learn what counts toward your Composio plan, what happens when you reach a limit, and how to cap spending.
+keywords: [usage, tool calls, trigger events, plan limits, quota, overage, usage limit reached, spend limit, spend cap, spend alert, balance alert, billing cycle, how are tool calls counted]
+---
+
+Your plan includes a monthly allowance of tool calls. Platform plans also include trigger events. This page explains what counts, where to see your usage, and what happens when you reach a limit. For prices, see the [pricing page](https://composio.dev/pricing).
+
+## How usage is counted
+
+- **Tool calls.** Each tool call counts once, however it runs: through your own OAuth app, an API key, an MCP server, a custom tool or a Composio-managed app. Meta tools such as tool search are free.
+- **Trigger events.** Each event delivered to your webhook counts once. Polling doesn't count, only delivered events. Platform only.
+- **Instant tools.** Instant tools charge each tool's provider rate to your credit balance from the first call, on every plan. See [Instant tools](/docs/instant-tools).
+
+## For You
+
+The Free plan includes 10,000 app tool calls a month. Tool calls stop at that limit until the next month.
+
+Instant tools use your For You credit balance. When the balance is empty, Instant tools pause until an admin adds credits. The **Spending** section of the [**Wallet**](https://dashboard.composio.dev/~/org/connect/team/budget?utm_source=docs&utm_medium=content&utm_campaign=billing-usage-and-limits) page shows what Instant charged across your organization.
+
+## Platform
+
+Open [**Organization Settings > Usage**](https://dashboard.composio.dev/~/org/settings/usage?utm_source=docs&utm_medium=content&utm_campaign=billing-usage-and-limits) to see this billing cycle's usage for each meter against what your plan includes.
+
+| Plan | When you reach an included amount |
+| --- | --- |
+| Hobby | Usage pauses until the next month or until you upgrade. Hobby never produces a bill. |
+| Pro | Usage continues. It draws down your credit first, then bills at the rates on the [pricing page](https://composio.dev/pricing/platform). |
+| Enterprise | Your agreement sets the limits. |
+
+Composio also limits API requests per minute: 2,000 on Hobby and 10,000 on Pro. These limits are separate from your monthly allowance. See [Rate limits](/reference/rate-limits).
+
+### Cap spending on Pro
+
+Admins set these in [**Organization Settings > Billing**](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=billing-usage-and-limits):
+
+- **Spend limit.** Sets a maximum per billing cycle. At the limit, paid Instant calls and billable Pro tool calls stop until an admin resumes them.
+- **Spend alerts.** Email your team when spend in the cycle reaches an amount. Calls continue.
+- **Balance alerts.** Email your team when the credit balance runs low.
+
+To stop a single Session from spending, see [Limit Session spending](/docs/instant-tools#limit-session-spending).

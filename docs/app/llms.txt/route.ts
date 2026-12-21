@@ -86,6 +86,7 @@ Fetch these Markdown pages directly for exact call shapes; search-result summari
 - [Changelog](https://docs.composio.dev/docs/changelog.md): Find dated release notes and read what changed.
 
 - [Complete documentation index](https://docs.composio.dev/llms-index.txt): All guides, SDK references, endpoint groups, and toolkit pages, with legacy routes labeled.
+- [Plans and billing](https://docs.composio.dev/docs/billing.md): Plans, limits, credits, invoices and cancelling.
 - [Examples](https://docs.composio.dev/examples.md): Browse complete application examples.
 - [Full documentation](https://docs.composio.dev/llms-full.txt): Load all current page bodies when individual pages are insufficient.
 `, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
