@@ -168,23 +168,51 @@ composio setup skill codex
 composio upgrade
 ```
 
-This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to pin a release, or `--beta` for the latest prerelease.
+This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to install that release, or `--beta` for the latest prerelease.
 
 Before it replaces anything, `composio upgrade` verifies the release the same way the installers do. See [Release verification](#release-verification).
 
 ### Automatic updates
 
-The CLI checks for a new stable release at most once a day. When it finds one, it downloads and installs the release in the background while your command runs, and the next command uses the new version. Set `COMPOSIO_NO_AUTO_UPDATE=1` to turn this off. The CLI keeps checking and prints a notice when an update is available.
+The CLI checks for a new stable release at most once a day. When it finds one, it installs the release in the background while your command runs, and the next command uses the new version. The next command you run in a terminal then prints one line saying which version it installed, or why the update failed.
 
-The CLI verifies the download's checksum and runs the new executable once before replacing the installed one. If any step fails, your installed version stays in place and the CLI tries again after a few hours. Run `composio upgrade` to see the error.
+The background updater installs only releases signed with the Composio release key. It reads the signed list of stable releases and takes the newest one that:
+
+- was published at least 48 hours ago. A release marked urgent can install at once.
+- has a signed manifest that lists the archive for your platform
+- is newer than any release you went back from
+- didn't fail to install in the last 24 hours
+
+The CLI checks the archive against the signed manifest and runs the new executable once before replacing the installed one. If any step fails, your installed version stays in place. Run `composio upgrade` to see the error.
+
+Turn background updates off or back on for this install:
+
+```bash
+composio upgrade --auto off
+composio upgrade --auto on
+```
+
+The choice is saved in `update-policy.txt` next to the executable, and the installer keeps `off` when you reinstall. To turn updates off for one shell or script instead, set `COMPOSIO_NO_AUTO_UPDATE=1`. The CLI keeps checking and prints a notice when an update is available.
+
+To stay on one release, pin it with `composio upgrade 0.3.1 --pin`. Installing with `COMPOSIO_INSTALL_VERSION` or the installer's `version-tag` argument also pins. Run `composio upgrade` without a version to resume automatic updates.
+
+To go back to an older release, run `composio upgrade <older-version>`. Background updates stay on, but they skip the release you left and every release before it, and install the next newer one. The CLI saves that version in `update-skip.txt`. Running `composio upgrade` without a version, or the installer without one, clears it. Releases from before background updates existed can't update themselves, and the CLI warns when you install one.
 
 The CLI doesn't update itself when:
 
-- you pinned a release with `composio upgrade <version>`, `COMPOSIO_INSTALL_VERSION`, or the installer's `version-tag` argument. Run `composio upgrade` without a version to resume automatic updates.
+- you turned updates off with `composio upgrade --auto off` or `COMPOSIO_NO_AUTO_UPDATE=1`
+- you pinned a release
 - you use a beta release
 - `CI` is set, or the CLI runs in a container: `/.dockerenv` or `/run/.containerenv` exists, or `KUBERNETES_SERVICE_HOST` or `container` is set. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow updates there.
+- the command runs inside a `composio run` script, which keeps the version it started with
 - the current directory has a `.env` file that Bun loads, such as `.env` or `.env.local`. The CLI updates when you next run it from another directory.
 - the install directory is read-only, or you copied the CLI to a directory other than `~/.composio` without the installer
+
+### One update at a time
+
+The installers, `composio upgrade`, and the background updater take turns through a lock: the `.composio-update.lock` folder in the install directory. The background updater gives up when another update holds it. The installers and `composio upgrade` wait up to two minutes and name the process that holds it. A lock older than two minutes counts as abandoned, and the next update removes it.
+
+If an update fails while it replaces files, the CLI puts back the files it already replaced, so the install keeps one release. After an update, it removes what earlier updates left behind: executables set aside on Windows (`composio.exe.old-*`), unfinished downloads, and support files the installed release no longer lists.
 
 ### Upgrade requirements
 
@@ -225,6 +253,9 @@ rm -f \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
   "$install_dir/update-policy.txt" \
+  "$install_dir/update-skip.txt" \
+  "$install_dir/update-outcome.json" \
+  "$install_dir/update-state.json" \
   "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
@@ -236,7 +267,8 @@ rm -f \
 rm -rf \
   "$install_dir/services" \
   "$install_dir/acp-adapters" \
-  "$install_dir/local-tools-binaries"
+  "$install_dir/local-tools-binaries" \
+  "$install_dir/.composio-update.lock"
 
 for file in \
   "$HOME/.zshrc" \

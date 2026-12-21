@@ -118,6 +118,11 @@ for interpreter in "${interpreters[@]}"; do
   mkdir -p "$home_main/.composio/local-tools-binaries/peekaboo"
   printf 'sidecar\n' >"$home_main/.composio/local-tools-binaries/peekaboo/peekaboo"
   printf 'keep me\n' >"$home_main/.composio/user-data.json"
+  for update_file in update-policy.txt update-skip.txt update-outcome.json update-state.json; do
+    printf 'state\n' >"$home_main/.composio/$update_file"
+  done
+  mkdir -p "$home_main/.composio/.composio-update.lock"
+  printf 'owner\n' >"$home_main/.composio/.composio-update.lock/owner"
   ln -s "$home_main/.composio/composio" "$home_main/.local/bin/composio"
   cat >"$home_main/.zshrc" <<'EOF'
 # user zshrc top
@@ -168,6 +173,10 @@ EOF
   [[ ! -e "$home_main/.composio/composio" ]] || fail "$interpreter_name kept the installed binary"
   [[ ! -e "$home_main/.composio/services" ]] || fail "$interpreter_name kept the services directory"
   [[ ! -e "$home_main/.composio/local-tools-binaries" ]] || fail "$interpreter_name kept legacy sidecars"
+  for update_file in update-policy.txt update-skip.txt update-outcome.json update-state.json; do
+    [[ ! -e "$home_main/.composio/$update_file" ]] || fail "$interpreter_name kept $update_file"
+  done
+  [[ ! -e "$home_main/.composio/.composio-update.lock" ]] || fail "$interpreter_name kept the update lock"
   [[ -f "$home_main/.composio/user-data.json" ]] || fail "$interpreter_name deleted user state"
   assert_no_predictable_tmp "$home_main" "$interpreter_name main case"
 

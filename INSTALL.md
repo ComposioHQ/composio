@@ -127,6 +127,9 @@ rm -f \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
   "$install_dir/update-policy.txt" \
+  "$install_dir/update-skip.txt" \
+  "$install_dir/update-outcome.json" \
+  "$install_dir/update-state.json" \
   "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
@@ -138,7 +141,8 @@ rm -f \
 rm -rf \
   "$install_dir/services" \
   "$install_dir/acp-adapters" \
-  "$install_dir/local-tools-binaries"
+  "$install_dir/local-tools-binaries" \
+  "$install_dir/.composio-update.lock"
 ```
 
 Remove the managed `# Composio CLI` PATH block from `~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`, or `~/.config/fish/config.fish`. Blocks written by older installers contain an extra `export COMPOSIO_INSTALL_DIR=...` (or `set --export COMPOSIO_INSTALL_DIR ...`) line after the marker; remove that line too. If removing the block leaves `~/.bash_profile` with nothing but blank lines, delete the file: the installer creates it on bash systems that had no login startup file, and even an empty `~/.bash_profile` keeps bash from reading `~/.profile`. If you had a `~/.profile` at install time, that created file instead holds a passthrough sourcing it, starts with `# Created by the Composio CLI installer.`, and is left in place; delete it as well to restore bash's default startup-file selection.

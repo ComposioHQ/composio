@@ -64,7 +64,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio generate [-o, --output-dir <directory>] [--toolkits <toolkit>] [--type-tools] [--no-comments]`: Auto-detect the project language (Python or TypeScript) and generate type stubs for toolkits, tools, and triggers.
 - `composio generate py [-o, --output-dir <directory>] [--toolkits <toolkit>]`: Generate Python type stubs for toolkits, tools, and triggers from the Composio API.
 - `composio generate ts [-o, --output-dir <directory>] [--compact] [--transpiled] [--type-tools] [--no-comments] [--toolkits <toolkit>]`: Generate TypeScript types for toolkits, tools, and triggers from the Composio API. `--no-comments` leaves out the doc comments printed from tool and trigger schemas.
-- `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
+- `composio upgrade [<version>] [--beta] [--pin] [--auto on|off]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`. Pass a version to install it, add `--pin` to stay on it, and use `--auto off` or `--auto on` to turn background updates off or on for this install.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
 - `composio setup hooks [--target auto|claude|codex|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for detected agent hosts, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
 - `composio doctor [--host claude|codex]`: Check the CLI, login, skill, and agent hooks without changing anything. See [Check the setup with `composio doctor`](#check-the-setup-with-composio-doctor).
