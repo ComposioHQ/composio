@@ -54,10 +54,10 @@ import {
   ensureUnsignedAllowed,
   fetchSignedFileWith,
   fetchVerifiedManifest,
-  latestStableFromIndex,
   makeSignedReleaseVerifier,
   manifestLocation,
   signedArchive,
+  stableReleasesFromIndex,
   verifySignedArchive,
   type SignedReleaseVerifier,
 } from './signed-release';
@@ -220,6 +220,31 @@ const fetchLatestUnindexedRelease = (
     });
   });
 
+/**
+ * The newest release the signed stable index lists that ships this platform's archive. A
+ * release published without it, as when one platform's build failed verification, is passed
+ * over for the next listed one.
+ */
+const fetchNewestIndexedRelease = (
+  ctx: UpgradeBinaryContext,
+  versions: ReadonlyArray<string>,
+  platformArch: PlatformArch
+): Effect.Effect<GitHubRelease, UpgradeBinaryError> =>
+  Effect.gen(function* () {
+    const assetName = getBinaryAssetName(platformArch);
+
+    for (const version of versions) {
+      const release = yield* fetchGitHubRelease(ctx, normalizeCliReleaseTag(version), platformArch);
+
+      if (hasPlatformBinaryAsset(release, platformArch)) return release;
+      yield* Effect.logDebug(`${release.tag_name} has no ${assetName}; trying an older release`);
+    }
+
+    return yield* new UpgradeBinaryError({
+      message: `No release in the signed list of stable Composio CLI releases has ${assetName}. Nothing was installed. Report this at https://github.com/ComposioHQ/composio/issues.`,
+    });
+  });
+
 const fetchLatestRelease = (
   ctx: UpgradeBinaryContext,
   verifier: SignedReleaseVerifier,
@@ -242,11 +267,10 @@ const fetchLatestRelease = (
           // The signed stable index answers "latest" wherever it is published.
           const indexed =
             !prerelease && isOfficialReleaseSource(githubConfig)
-              ? yield* provideFsAndPath(ctx, latestStableFromIndex(verifier))
-              : Option.none<string>();
+              ? yield* provideFsAndPath(ctx, stableReleasesFromIndex(verifier))
+              : Option.none<ReadonlyArray<string>>();
           const latest = yield* Option.match(indexed, {
-            onSome: version =>
-              fetchGitHubRelease(ctx, normalizeCliReleaseTag(version), platformArch),
+            onSome: versions => fetchNewestIndexedRelease(ctx, versions, platformArch),
             onNone: () => fetchLatestUnindexedRelease(ctx, platformArch, prerelease),
           });
 

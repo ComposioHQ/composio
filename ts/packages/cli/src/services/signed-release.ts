@@ -1,6 +1,6 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Context, Data, Effect, Option, Result, Stream } from 'effect';
+import { Context, Data, Effect, Option, Schema, Stream } from 'effect';
 import type { HttpClient } from 'effect/http';
 import semver from 'semver';
 import { CLI_SIGNING_FLOOR } from 'src/constants';
@@ -13,7 +13,6 @@ import {
 } from 'src/effects/resolve-cli-release';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
 import { sha256Hex } from 'src/utils/checksums';
-import { parseJsonRecord } from 'src/utils/parse-json';
 import {
   KEY_LIST_FILE,
   manifestFile,
@@ -195,32 +194,44 @@ export interface UpdateState {
   readonly keyListSequence: number;
 }
 
-const sequenceOf = (value: unknown): number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+/** A stored sequence: a non-negative safe integer, or 0 when it is missing or malformed. */
+const StoredSequence = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(0)),
+  Schema.withDecodingDefaultType(Effect.succeed(0))
+);
 
-const readUpdateStateRecord = (
+/** `update-state.json`, keeping fields other writers added. */
+const UpdateStateFile = Schema.fromJsonString(
+  Schema.StructWithRest(
+    Schema.Struct({ indexSequence: StoredSequence, keyListSequence: StoredSequence }),
+    [Schema.Record(Schema.String, Schema.Unknown)]
+  )
+);
+type UpdateStateFile = typeof UpdateStateFile.Type;
+
+const decodeUpdateStateFile = Schema.decodeUnknownEffect(UpdateStateFile);
+const NOTHING_SEEN: UpdateStateFile = { indexSequence: 0, keyListSequence: 0 };
+
+const readUpdateStateFile = (
   installDir: string
-): Effect.Effect<Record<string, unknown>, never, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<UpdateStateFile, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const text = yield* fs
-      .readFileString(path.join(installDir, UPDATE_STATE_FILENAME))
-      .pipe(Effect.option);
 
-    return Option.match(text, {
-      onNone: () => ({}),
-      onSome: contents => Result.getOrElse(parseJsonRecord(contents), () => ({})),
-    });
+    return yield* fs.readFileString(path.join(installDir, UPDATE_STATE_FILENAME)).pipe(
+      Effect.flatMap(decodeUpdateStateFile),
+      Effect.orElseSucceed(() => NOTHING_SEEN)
+    );
   });
 
 /** Missing or unreadable state counts as nothing seen. */
 export const readUpdateState = (
   installDir: string
 ): Effect.Effect<UpdateState, never, FileSystem.FileSystem | Path.Path> =>
-  Effect.map(readUpdateStateRecord(installDir), record => ({
-    indexSequence: sequenceOf(record.indexSequence),
-    keyListSequence: sequenceOf(record.keyListSequence),
+  Effect.map(readUpdateStateFile(installDir), ({ indexSequence, keyListSequence }) => ({
+    indexSequence,
+    keyListSequence,
   }));
 
 /**
@@ -234,9 +245,9 @@ export const raiseUpdateState = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const record = yield* readUpdateStateRecord(installDir);
+    const record = yield* readUpdateStateFile(installDir);
     const raised = (['indexSequence', 'keyListSequence'] as const).filter(
-      key => (seen[key] ?? 0) > sequenceOf(record[key])
+      key => (seen[key] ?? 0) > record[key]
     );
 
     if (raised.length === 0) return;
@@ -333,17 +344,19 @@ const indexRefused = (error: ReleaseSignatureInvalid) =>
   });
 
 /**
- * The newest stable version the signed stable index names, refusing an index older than one
- * this install accepted. None when no index is published.
+ * The stable versions the signed stable index lists, newest first, refusing an index older than
+ * one this install accepted. None when no index is published and this install never accepted
+ * one; once it has, a missing index fails, so it can't be removed to reach an older release.
  */
-export const latestStableFromIndex = (
+export const stableReleasesFromIndex = (
   verifier: SignedReleaseVerifier
 ): Effect.Effect<
-  Option.Option<string>,
+  Option.Option<readonly [string, ...Array<string>]>,
   ReleaseVerificationError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
+    const { indexSequence } = yield* readUpdateState(verifier.installDir);
     const pair = yield* fetchSignedPair(
       verifier.fetch,
       STABLE_INDEX_URL,
@@ -351,15 +364,20 @@ export const latestStableFromIndex = (
     ).pipe(Effect.mapError(fetchFailed(INDEX_SUBJECT)));
 
     if (Option.isNone(pair)) {
+      if (indexSequence > 0) {
+        return yield* new ReleaseVerificationError({
+          message: `This install already accepted a signed list of stable Composio CLI releases, but none is published now. ${NOTHING_INSTALLED} ${RETRY_OR_REPORT}`,
+        });
+      }
+
       yield* Effect.logDebug('No signed stable index is published');
       return Option.none();
     }
 
-    const { indexSequence } = yield* readUpdateState(verifier.installDir);
     const index = yield* verifyWithListedKeys(verifier, keys =>
       verifyStableIndex(pair.value.body, pair.value.signature, keys, indexSequence)
     ).pipe(Effect.mapError(indexRefused));
-    const [latest] = index.releases;
+    const [latest, ...older] = index.releases;
 
     if (latest === undefined) {
       return yield* new ReleaseVerificationError({
@@ -371,7 +389,7 @@ export const latestStableFromIndex = (
       yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
     }
     yield* Effect.logDebug(`The signed stable index (sequence ${index.sequence}) names ${latest}`);
-    return Option.some(latest);
+    return Option.some([latest, ...older] as const);
   });
 
 export interface ManifestLocation {

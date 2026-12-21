@@ -1501,7 +1501,7 @@ describe('UpgradeBinary signed releases', () => {
       readonly options?: UpgradeOptions;
       readonly keys?: ReadonlyArray<PinnedKey>;
       readonly floor?: string;
-      readonly state?: Record<string, number>;
+      readonly state?: Record<string, unknown>;
     } = {}
   ) =>
     Effect.gen(function* () {
@@ -1565,7 +1565,7 @@ describe('UpgradeBinary signed releases', () => {
       expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
       expect(yield* read('composio')).toBe('new-binary');
       expect(yield* read('release-tag.txt')).toBe(`${tagOf('0.7.0')}\n`);
-      expect(yield* updateState).toEqual({ indexSequence: 3 });
+      expect(yield* updateState).toEqual({ indexSequence: 3, keyListSequence: 0 });
       expect(requests).not.toContain(LATEST_URL);
     })
   );
@@ -1834,6 +1834,126 @@ describe('UpgradeBinary signed releases', () => {
       expect(failureOf(result).message).toContain(
         "The signature on the list of stable Composio CLI releases doesn't match the trusted release keys."
       );
+    })
+  );
+
+  it.effect('refuses latest.txt once an index this install accepted is no longer published', () =>
+    Effect.gen(function* () {
+      const { result, requests, read, updateState } = yield* upgradeAgainst(
+        {
+          [LATEST_URL]: { status: 200, body: `${tagOf('0.7.0')}\n` },
+          ...release('0.7.0', zipSha256),
+          ...(yield* manifest('0.7.0', stableKey)),
+        },
+        { state: { indexSequence: 5, keyListSequence: 0 } }
+      );
+
+      expect(failureOf(result).message).toBe(
+        'This install already accepted a signed list of stable Composio CLI releases, but none is published now. Nothing was installed. Retry later, or report this at https://github.com/ComposioHQ/composio/issues.'
+      );
+      expect(requests).not.toContain(LATEST_URL);
+      expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      expect(yield* read('composio')).toBe('old-binary');
+      expect(yield* updateState).toEqual({ indexSequence: 5, keyListSequence: 0 });
+    })
+  );
+
+  it.effect('treats malformed stored sequences as none seen and keeps other fields', () =>
+    Effect.gen(function* () {
+      const { result, updateState } = yield* upgradeAgainst(
+        {
+          ...(yield* index(3, ['0.7.0'], stableKey)),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', stableKey)),
+        },
+        { state: { indexSequence: '9', keyListSequence: -1, note: 'kept' } }
+      );
+
+      expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+      expect(yield* updateState).toEqual({ indexSequence: 3, keyListSequence: 0, note: 'kept' });
+    })
+  );
+
+  describe('when a listed release lacks this platform archive', () => {
+    const releaseApiUrl = (version: string) =>
+      `https://api.github.com/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tagOf(version))}`;
+
+    /** A release published without this platform's archive, on both the download path and API. */
+    const releaseWithoutBinary = (version: string): Routes => ({
+      [downloadUrl(version, 'checksums.txt')]: {
+        status: 200,
+        body: `${'0'.repeat(64)}  composio-linux-x64.zip\n`,
+      },
+      [releaseApiUrl(version)]: {
+        status: 200,
+        body: JSON.stringify({
+          tag_name: tagOf(version),
+          assets: [
+            {
+              name: 'composio-linux-x64.zip',
+              browser_download_url: downloadUrl(version, 'composio-linux-x64.zip'),
+            },
+          ],
+        }),
+      },
+    });
+
+    it.effect('installs the newest listed release that has it', () =>
+      Effect.gen(function* () {
+        const { result, requests, read } = yield* upgradeAgainst({
+          ...(yield* index(6, ['0.7.1', '0.7.0', '0.6.0'], stableKey)),
+          ...releaseWithoutBinary('0.7.1'),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', stableKey)),
+        });
+
+        expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+        expect(yield* read('composio')).toBe('new-binary');
+        expect(requests).toContain(releaseApiUrl('0.7.1'));
+        expect(requests).not.toContain(downloadUrl('0.7.1', MANIFEST));
+        expect(requests).not.toContain(LATEST_URL);
+      })
+    );
+
+    it.effect('fails when no listed release has it', () =>
+      Effect.gen(function* () {
+        const { result, requests, read } = yield* upgradeAgainst({
+          ...(yield* index(6, ['0.7.1'], stableKey)),
+          ...releaseWithoutBinary('0.7.1'),
+        });
+
+        expect(failureOf(result).message).toBe(
+          `No release in the signed list of stable Composio CLI releases has ${BINARY}. Nothing was installed. Report this at https://github.com/ComposioHQ/composio/issues.`
+        );
+        expect(requests).not.toContain(LATEST_URL);
+        expect(requests).not.toContain(RELEASES_URL);
+        expect(yield* read('composio')).toBe('old-binary');
+      })
+    );
+  });
+
+  it.effect('resolves --beta to a beta, not a withdrawn stable flagged as a prerelease', () =>
+    Effect.gen(function* () {
+      const listed = (version: string) => ({
+        tag_name: tagOf(version),
+        prerelease: true,
+        assets: [{ name: BINARY, browser_download_url: downloadUrl(version, BINARY) }],
+      });
+      const beta = '0.7.1-beta.3';
+      const { result, requests } = yield* upgradeAgainst(
+        {
+          [RELEASES_URL]: { status: 200, body: JSON.stringify([listed('0.7.1'), listed(beta)]) },
+          ...release('0.7.1'),
+          ...(yield* manifest('0.7.1', stableKey)),
+          ...release(beta),
+          ...(yield* manifest(beta, betaKey)),
+        },
+        { options: { prerelease: true } }
+      );
+
+      expect(result).toEqual(Result.succeed(tagOf(beta)));
+      expect(requests).not.toContain(downloadUrl('0.7.1', MANIFEST));
+      expect(requests).not.toContain(downloadUrl('0.7.1', BINARY));
     })
   );
 });

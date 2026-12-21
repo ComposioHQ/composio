@@ -3,6 +3,7 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import { semverComparator } from 'src/effects/compare-semver';
 import { GITHUB_REPO, type CliReleaseChannel } from 'src/constants';
 import type { GitHubConfig } from 'src/config';
+import { channelForVersion } from 'src/services/release-signature';
 import { parseChecksumsText } from 'src/utils/checksums';
 
 export const GitHubReleaseAsset = Schema.Struct({
@@ -240,6 +241,9 @@ const releaseApiStatusError = ({
 
 export const CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+.*$/;
 
+/** The version a `@composio/cli@<version>` tag names. */
+const cliReleaseVersion = (tag: string): string => tag.slice(tag.lastIndexOf('@') + 1);
+
 // Lenient where a mirror may omit fields: only the assets are required.
 const GitHubReleaseByTag = Schema.Struct({
   tag_name: Schema.optional(Schema.NonEmptyString),
@@ -361,6 +365,8 @@ export const fetchLatestCliRelease = ({
         (release.prerelease === undefined
           ? prerelease === false
           : release.prerelease === prerelease) &&
+        // A stable release flagged prerelease, as a withdrawn one is, never answers the beta channel.
+        (!prerelease || channelForVersion(cliReleaseVersion(release.tag_name)) === 'beta') &&
         release.draft !== true &&
         CLI_RELEASE_TAG_PATTERN.test(release.tag_name) &&
         hasRequiredAsset(release)
