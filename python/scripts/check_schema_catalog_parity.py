@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
 import sys
 import typing as t
 from pathlib import Path
@@ -23,6 +24,28 @@ def _open_catalog(path: Path) -> t.TextIO:
     if path.suffix == ".gz":
         return gzip.open(path, "rt", encoding="utf-8")
     return path.open("r", encoding="utf-8")
+
+
+def _json_safe(value: t.Any) -> t.Any:
+    """Replace non-finite floats with ``None``, as ``JSON.stringify`` does.
+
+    Both SDKs accept ``1e400`` in a strict projection, so failing here instead
+    would report drift that does not exist.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _json_safe(child) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(child) for child in value]
+    return value
+
+
+def _is_same_file(out_path: Path, catalog_path: Path) -> bool:
+    if out_path.resolve() == catalog_path.resolve():
+        return True
+    # Hard links and case-insensitive names resolve to different paths.
+    return out_path.exists() and out_path.samefile(catalog_path)
 
 
 def _evaluate_policy(schema: t.Any) -> dict[str, t.Any]:
@@ -79,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     catalog_path = Path(args.catalog)
+    if args.out and _is_same_file(Path(args.out), catalog_path):
+        parser.error("--out must not be the same file as --catalog")
+
     seen: set[str] = set()
     index = 0
     written = 0
@@ -93,7 +119,10 @@ def main(argv: list[str] | None = None) -> int:
                 if not line:
                     continue
                 row = json.loads(line)
-                slug = str(row.get("slug", f"row-{index}"))
+                if not isinstance(row, dict):
+                    continue
+                raw_slug = row.get("slug")
+                slug = raw_slug if isinstance(raw_slug, str) else f"row-{index}"
                 if slug in seen:
                     continue
                 seen.add(slug)
@@ -109,7 +138,8 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 out_fh.write(
                     json.dumps(
-                        record,
+                        _json_safe(record),
+                        allow_nan=False,
                         sort_keys=True,
                         separators=(",", ":"),
                         ensure_ascii=False,

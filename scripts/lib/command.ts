@@ -1,4 +1,4 @@
-import { Data, Effect, Stream } from 'effect';
+import { Data, Effect, Fiber, Stream } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 export class CommandError extends Data.TaggedError('CommandError')<{
@@ -21,6 +21,9 @@ export interface CommandOptions {
 
 const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
+
+const commandFailure = (command: string, exitCode: number, output: string) =>
+  new CommandError({ message: `${command} failed: ${output || exitCode}`, exitCode });
 
 /** Runs a command to completion and reports its exit code without failing on it. */
 export const spawn = (command: string, args: ReadonlyArray<string>, options: CommandOptions = {}) =>
@@ -56,11 +59,39 @@ export const run = (command: string, args: ReadonlyArray<string>, options: Comma
     Effect.flatMap(result =>
       result.exitCode === 0
         ? Effect.succeed(result.stdout)
-        : Effect.fail(
-            new CommandError({
-              message: `${command} failed: ${result.stderr || result.stdout || result.exitCode}`,
-              exitCode: result.exitCode,
-            })
-          )
+        : Effect.fail(commandFailure(command, result.exitCode, result.stderr || result.stdout))
     )
+  );
+
+/**
+ * Streams a command's stdout without buffering it, failing with its stderr when it exits non-zero.
+ * Ending the stream early stops the command.
+ */
+export const streamStdout = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options: Pick<CommandOptions, 'cwd' | 'env'> = {}
+) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          cwd: options.cwd,
+          env: options.env,
+          extendEnv: true,
+          stdin: 'ignore',
+        })
+      );
+      const stderr = yield* Effect.forkScoped(text(handle.stderr));
+      const checkExit = Effect.gen(function* () {
+        const exitCode = Number(yield* handle.exitCode);
+
+        if (exitCode !== 0) {
+          return yield* commandFailure(command, exitCode, yield* Fiber.join(stderr));
+        }
+      });
+
+      return handle.stdout.pipe(Stream.concat(Stream.fromEffectDrain(checkExit)));
+    })
   );

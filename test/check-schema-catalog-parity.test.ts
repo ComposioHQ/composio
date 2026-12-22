@@ -1,15 +1,51 @@
-import { describe, expect, it } from 'bun:test';
-import { Effect, FileSystem, Path } from 'effect';
+import { describe, expect, it, setDefaultTimeout } from 'bun:test';
+import { Effect, FileSystem, Path, Stream } from 'effect';
 import {
   canonicalJson,
   compareToolRecord,
   evaluateTsRecord,
   runParityCheck,
+  splitBoundedLines,
   summarizeParity,
 } from '../scripts/check-schema-catalog-parity';
+import { spawn } from '../scripts/lib/command';
 import { runPromise } from '../scripts/lib/runtime';
 
-describe('check-schema-catalog-parity', () => {
+const checkCatalog = (
+  lines: ReadonlyArray<string>,
+  options: { readonly offset?: number; readonly limit?: number; readonly gzip?: boolean } = {}
+) =>
+  runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const catalog = pathService.join(dir, 'tools.jsonl');
+
+        yield* fs.writeFileString(catalog, lines.join('\n') + '\n');
+
+        if (options.gzip) yield* spawn('gzip', [catalog]);
+
+        return yield* runParityCheck({
+          catalog: options.gzip ? `${catalog}.gz` : catalog,
+          offset: options.offset ?? 0,
+          limit: options.limit ?? 0,
+          maxSamples: 5,
+          pythonBin: 'uv',
+          reportOnly: true,
+        });
+      })
+    )
+  );
+
+const toolLine = (slug: unknown) =>
+  JSON.stringify({ slug, input_parameters: { type: 'object', properties: {} } });
+
+// Most cases start the Python SDK through uv, which can take seconds on a cold cache.
+setDefaultTimeout(60_000);
+
+describe.concurrent('check-schema-catalog-parity', () => {
   it('serializes JSON with recursively sorted keys', () => {
     expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe('{"a":{"c":3,"d":2},"b":1}');
   });
@@ -96,30 +132,7 @@ describe('check-schema-catalog-parity', () => {
         },
       },
     ];
-    const summary = await runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped();
-          const catalog = pathService.join(dir, 'tools.jsonl');
-
-          yield* fs.writeFileString(
-            catalog,
-            rows.map(row => JSON.stringify(row)).join('\n') + '\n'
-          );
-
-          return yield* runParityCheck({
-            catalog,
-            offset: 0,
-            limit: 0,
-            maxSamples: 5,
-            pythonBin: 'uv',
-            reportOnly: true,
-          });
-        })
-      )
-    );
+    const summary = await checkCatalog(rows.map(row => JSON.stringify(row)));
 
     expect(summary.total).toBe(3);
     expect(summary.counts['strict.schema']).toBe(0);
@@ -128,4 +141,106 @@ describe('check-schema-catalog-parity', () => {
     expect(summary.counts['strict.plan']).toBe(0);
     expect(summary.counts['strict.error']).toBe(0);
   });
+
+  it('skips rows that are not objects on both sides', async () => {
+    const summary = await checkCatalog(['[1,2,3]', '"text"', 'null', '7', toolLine('TOOL_A')]);
+
+    expect(summary).toMatchObject({ total: 1, matched: 1 });
+  });
+
+  it('names rows without a string slug by position on both sides', async () => {
+    const summary = await checkCatalog([
+      toolLine('TOOL_A'),
+      toolLine(123),
+      toolLine(null),
+      toolLine(undefined),
+    ]);
+
+    expect(summary).toMatchObject({ total: 4, matched: 4 });
+  });
+
+  it('treats missing input_parameters as null on both sides', async () => {
+    const summary = await checkCatalog([
+      '{"slug":"MISSING"}',
+      '{"slug":"N","input_parameters":null}',
+    ]);
+
+    expect(summary).toMatchObject({ total: 2, matched: 2 });
+  });
+
+  it('compares schemas that hold non-finite numbers', async () => {
+    const summary = await checkCatalog([
+      '{"slug":"HUGE","input_parameters":{"type":"object","properties":{"x":{"type":"number","minimum":-1e400,"maximum":1e400}},"required":["x"]}}',
+    ]);
+
+    expect(summary).toMatchObject({ total: 1, matched: 1 });
+  });
+
+  it('stops reading a compressed catalog once offset and limit are reached', async () => {
+    const summary = await checkCatalog(
+      [toolLine('A'), toolLine('A'), toolLine('B'), toolLine('C'), 'not json'],
+      { offset: 1, limit: 2, gzip: true }
+    );
+
+    expect(summary).toMatchObject({ total: 2, matched: 2 });
+  });
+
+  it('rejects an unterminated line before buffering all of it', async () => {
+    let chunksRead = 0;
+
+    const endless = Stream.forever(Stream.make('aaaa')).pipe(
+      Stream.tap(() => Effect.sync(() => (chunksRead += 1)))
+    );
+    const error = await runPromise(
+      endless.pipe(splitBoundedLines(10), Stream.runDrain, Effect.flip)
+    );
+
+    expect(error.message).toBe('Catalog line exceeds 10 characters.');
+    expect(chunksRead).toBe(3);
+  });
+
+  it('accepts lines up to the limit across chunks', async () => {
+    const lines = await runPromise(
+      Stream.make('aaaa', 'aaaa\nbb', 'bb\n').pipe(splitBoundedLines(8), Stream.runCollect)
+    );
+
+    expect(lines).toEqual(['aaaaaaaa', 'bbbb']);
+  });
+
+  it.each(['same path', 'symlink', 'hard link'])(
+    'refuses to overwrite the catalog through --out: %s',
+    async kind => {
+      const { result, catalogAfter } = await runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const python = pathService.resolve(import.meta.dir, '../python');
+            const dir = yield* fs.makeTempDirectoryScoped();
+            const catalog = pathService.join(dir, 'tools.jsonl');
+            const link = pathService.join(dir, 'out.jsonl');
+
+            yield* fs.writeFileString(catalog, toolLine('TOOL_A'));
+
+            if (kind === 'symlink') yield* fs.symlink(catalog, link);
+
+            if (kind === 'hard link') yield* fs.link(catalog, link);
+
+            const out = kind === 'same path' ? catalog : link;
+            const script = 'scripts/check_schema_catalog_parity.py';
+            const args = ['run', '--python', '3.12', 'python', script];
+            const result = yield* spawn('uv', [...args, '--catalog', catalog, '--out', out], {
+              cwd: python,
+            });
+
+            return { result, catalogAfter: yield* fs.readFileString(catalog) };
+          })
+        )
+      );
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain('--out must not be the same file as --catalog');
+      expect(catalogAfter).toBe(toolLine('TOOL_A'));
+    }
+  );
 });

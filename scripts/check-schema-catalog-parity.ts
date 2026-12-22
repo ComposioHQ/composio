@@ -1,9 +1,9 @@
-import { Console, Effect, FileSystem, Path, Schema } from 'effect';
+import { Console, Effect, FileSystem, Path, Schema, Stream } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { toStrictJsonSchema } from '../ts/packages/core/src/utils/jsonSchema';
 import { prepareJsonSchemaObjectPolicy } from '../ts/packages/json-schema-to-zod/src/schema-policy';
-import { run } from './lib/command';
-import { ScriptError } from './lib/errors';
+import { streamStdout } from './lib/command';
+import { attempt, fail, ScriptError } from './lib/errors';
 import { runCommand } from './lib/runtime';
 
 export interface PolicyOutcome {
@@ -237,24 +237,90 @@ const ParityRecordSchema = Schema.Struct({
 
 const decodeParityRecord = Schema.decodeUnknownSync(ParityRecordSchema);
 
-const parsePythonRecord = (line: string): ParityRecord => {
-  try {
-    return decodeParityRecord(JSON.parse(line));
-  } catch {
-    throw new ScriptError({ message: `Malformed Python parity line: ${line.slice(0, 120)}` });
-  }
+const parsePythonRecord = (line: string) =>
+  attempt(() => decodeParityRecord(JSON.parse(line))).pipe(
+    Effect.mapError(
+      () => new ScriptError({ message: `Malformed Python parity line: ${line.slice(0, 120)}` })
+    )
+  );
+
+const parseCatalogRow = (line: string): Effect.Effect<unknown, ScriptError> =>
+  attempt(() => JSON.parse(line)).pipe(
+    Effect.mapError(
+      () => new ScriptError({ message: `Malformed catalog line: ${line.slice(0, 120)}` })
+    )
+  );
+
+const MAX_CATALOG_LINE_CHARS = 16 * 1024 * 1024;
+
+/** Splits text into lines, failing before it buffers an unterminated line past `maxChars`. */
+export const splitBoundedLines =
+  (maxChars: number) =>
+  <E, R>(text: Stream.Stream<string, E, R>) =>
+    text.pipe(
+      Stream.mapAccumEffect(
+        () => 0,
+        (pending, chunk) => {
+          const lastBreak = chunk.lastIndexOf('\n');
+          const next = lastBreak === -1 ? pending + chunk.length : chunk.length - lastBreak - 1;
+
+          return next > maxChars
+            ? Effect.fail(
+                new ScriptError({ message: `Catalog line exceeds ${maxChars} characters.` })
+              )
+            : Effect.succeed([next, [chunk]] as const);
+        }
+      ),
+      Stream.splitLines
+    );
+
+const readCatalogBytes = (catalogPath: string) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+
+      return catalogPath.endsWith('.gz')
+        ? streamStdout('gzip', ['-dc', catalogPath])
+        : fs.stream(catalogPath);
+    })
+  );
+
+interface CatalogTool {
+  readonly slug: string;
+  readonly schema: unknown;
+}
+
+/** Streams the selected unique tools. Row and slug rules must match the Python worker's. */
+const readCatalogTools = (options: {
+  readonly catalogPath: string;
+  readonly offset: number;
+  readonly limit: number;
+}) => {
+  const tools = readCatalogBytes(options.catalogPath).pipe(
+    Stream.decodeText(),
+    splitBoundedLines(MAX_CATALOG_LINE_CHARS),
+    // One line per chunk, so reaching the limit stops before the next line is parsed.
+    Stream.rechunk(1),
+    Stream.filter(line => line.trim() !== ''),
+    Stream.mapEffect(parseCatalogRow),
+    Stream.filter(isRecord),
+    Stream.mapAccum(
+      () => new Set<string>(),
+      (seen, row): readonly [Set<string>, ReadonlyArray<CatalogTool>] => {
+        const slug = typeof row.slug === 'string' ? row.slug : `row-${seen.size}`;
+
+        if (seen.has(slug)) return [seen, []];
+
+        seen.add(slug);
+
+        return [seen, [{ slug, schema: row.input_parameters ?? null }]];
+      }
+    ),
+    Stream.drop(options.offset)
+  );
+
+  return options.limit > 0 ? tools.pipe(Stream.take(options.limit)) : tools;
 };
-
-const readCatalogText = (catalogPath: string) =>
-  Effect.gen(function* () {
-    if (catalogPath.endsWith('.gz')) {
-      return yield* run('gzip', ['-dc', catalogPath]);
-    }
-
-    const fs = yield* FileSystem.FileSystem;
-
-    return yield* fs.readFileString(catalogPath);
-  });
 
 export const runParityCheck = Effect.fnUntraced(function* (options: {
   readonly catalog: string;
@@ -278,70 +344,45 @@ export const runParityCheck = Effect.fnUntraced(function* (options: {
     '--limit',
     String(options.limit),
   ];
-  const [catalogText, pythonOutput] = yield* Effect.all(
-    [
-      readCatalogText(catalogPath),
-      options.pythonBin === 'uv'
-        ? run('uv', ['run', '--python', '3.12', 'python', ...pythonArgs], { cwd: pythonCwd })
-        : run(options.pythonBin, pythonArgs, { cwd: pythonCwd }),
-    ],
-    { concurrency: 2 }
+  const [pythonCommand, pythonCommandArgs] =
+    options.pythonBin === 'uv'
+      ? ['uv', ['run', '--python', '3.12', 'python', ...pythonArgs]]
+      : [options.pythonBin, pythonArgs];
+  // Both sides emit the same tools in catalog order, so they pair up without buffering either one.
+  // The trailing null exposes a side that ends early, which zip would otherwise hide.
+  const tools = readCatalogTools({ ...options, catalogPath }).pipe(
+    Stream.concat(Stream.succeed(null))
   );
-  const pyRecords = new Map<string, ParityRecord>();
-
-  for (const rawLine of pythonOutput.split('\n')) {
-    const line = rawLine.trim();
-
-    if (!line) continue;
-
-    const record = parsePythonRecord(line);
-
-    pyRecords.set(record.slug, record);
-  }
-
-  const seen = new Set<string>();
+  const pyRecords = streamStdout(pythonCommand, pythonCommandArgs, { cwd: pythonCwd }).pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.filter(line => line.trim() !== ''),
+    Stream.mapEffect(parsePythonRecord),
+    Stream.concat(Stream.succeed(null))
+  );
   const mismatches: ParityMismatch[] = [];
 
-  let index = 0;
   let checked = 0;
 
-  for (const rawLine of catalogText.split('\n')) {
-    const line = rawLine.trim();
+  yield* Stream.zip(tools, pyRecords).pipe(
+    Stream.runForEach(([tool, pyRecord]) => {
+      if (tool?.slug !== pyRecord?.slug) {
+        return fail(
+          `Catalog readers disagree at tool ${checked}: TypeScript read ${JSON.stringify(tool?.slug ?? null)}, Python read ${JSON.stringify(pyRecord?.slug ?? null)}.`
+        );
+      }
 
-    if (!line) continue;
+      if (tool && pyRecord) {
+        const mismatch = compareToolRecord(evaluateTsRecord(tool.slug, tool.schema), pyRecord);
 
-    const row: unknown = JSON.parse(line);
+        if (mismatch) mismatches.push(mismatch);
 
-    if (!isRecord(row)) continue;
+        checked += 1;
+      }
 
-    const slug = typeof row.slug === 'string' ? row.slug : `row-${index}`;
-
-    if (seen.has(slug)) continue;
-
-    seen.add(slug);
-
-    if (index < options.offset) {
-      index += 1;
-      continue;
-    }
-
-    index += 1;
-
-    const pyRecord = pyRecords.get(slug);
-
-    if (!pyRecord) {
-      return yield* new ScriptError({ message: `Missing Python record for tool "${slug}"` });
-    }
-
-    const tsRecord = evaluateTsRecord(slug, row.input_parameters);
-    const mismatch = compareToolRecord(tsRecord, pyRecord);
-
-    if (mismatch) mismatches.push(mismatch);
-
-    checked += 1;
-
-    if (options.limit > 0 && checked >= options.limit) break;
-  }
+      return Effect.void;
+    })
+  );
 
   const summary = summarizeParity(checked, mismatches, options.maxSamples);
 
