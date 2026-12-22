@@ -940,7 +940,7 @@ describe('null acceptance', () => {
           },
         }
       )
-    ).toEqual({ v: {} });
+    ).toEqual({ v: { x: null } });
     expect(
       toStrictJsonSchema({
         type: 'object',
@@ -1030,6 +1030,35 @@ describe('null acceptance', () => {
       far: { x: null },
       near: {},
     });
+  });
+
+  it('preserves nulls when a sibling union branch contains an open nested composition', () => {
+    const anyOfOpen = {
+      type: 'object',
+      properties: {
+        payload: {
+          anyOf: [{ type: 'object', properties: { x: { type: 'string' } } }, { anyOf: [{}] }],
+        },
+        all: {
+          anyOf: [{ type: 'object', properties: { x: { type: 'string' } } }, { allOf: [{}] }],
+        },
+        closed: {
+          anyOf: [
+            { type: 'object', properties: { x: { type: 'string' } } },
+            { allOf: [{ type: 'string' }] },
+            false,
+          ],
+        },
+      },
+      required: ['payload', 'all', 'closed'],
+    };
+
+    expect(
+      omitNullToolArguments(
+        { payload: { x: null }, all: { x: null }, closed: { x: null } },
+        anyOfOpen
+      )
+    ).toEqual({ payload: { x: null }, all: { x: null }, closed: {} });
   });
 
   it('throws when a union branch has an ambiguous reference', () => {

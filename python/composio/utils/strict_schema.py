@@ -803,24 +803,54 @@ class _UnionReader:
                 declaring.extend(parents[identity])
         return known[id(start)]
 
-    def _is_open_to(self, branch: t.Any, kind: _StructuredKind) -> bool:
+    def _is_open_to(
+        self,
+        branch: t.Any,
+        kind: _StructuredKind,
+        seen: frozenset[int] = frozenset(),
+        depth: int = 0,
+    ) -> bool:
         """Whether a branch that does not declare ``kind`` can still hold such a
         value, as ``True`` does."""
-        node = branch
-        for _ in range(MAX_REF_CHAIN_DEPTH):
-            if not isinstance(node, dict):
-                break
-            ref = node.get("$ref")
-            if not isinstance(ref, str) or not self.references.ignores_siblings:
-                literals = [node["const"]] if "const" in node else node.get("enum")
-                if isinstance(literals, list):
-                    return any(_is_of_kind(literal, kind) for literal in literals)
-                if any(key in node for key in ("type", "anyOf", "oneOf", "allOf")):
+        if branch is False:
+            return False
+        if (
+            not isinstance(branch, dict)
+            or id(branch) in seen
+            or depth >= MAX_REF_CHAIN_DEPTH
+        ):
+            return True
+        next_seen = seen | {id(branch)}
+        ref = branch.get("$ref")
+        if not isinstance(ref, str) or not self.references.ignores_siblings:
+            literals = [branch["const"]] if "const" in branch else branch.get("enum")
+            if isinstance(literals, list) and not any(
+                _is_of_kind(literal, kind) for literal in literals
+            ):
+                return False
+            node_type = branch.get("type")
+            if isinstance(node_type, str) and node_type != kind:
+                return False
+            if isinstance(node_type, list) and kind not in node_type:
+                return False
+            all_of = branch.get("allOf")
+            if isinstance(all_of, list) and any(
+                not self._is_open_to(sub, kind, next_seen, depth + 1) for sub in all_of
+            ):
+                return False
+            for keyword in ("anyOf", "oneOf"):
+                sub_branches = branch.get(keyword)
+                if isinstance(sub_branches, list) and all(
+                    not self._is_open_to(sub, kind, next_seen, depth + 1)
+                    for sub in sub_branches
+                ):
                     return False
-            if not isinstance(ref, str):
-                return True
-            node = self.references.resolve(node, ref).value
-        return node is not False
+        if not isinstance(ref, str):
+            return True
+        resolved = self.references.resolve(branch, ref)
+        if not resolved.ok:
+            return True
+        return self._is_open_to(resolved.value, kind, next_seen, depth + 1)
 
 
 def omit_null_tool_arguments(

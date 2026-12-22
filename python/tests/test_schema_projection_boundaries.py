@@ -172,7 +172,7 @@ def test_union_structured_kind_check_reads_deep_chains_and_wide_unions():
                 }
             },
         },
-    ) == {"v": {}}
+    ) == {"v": {"x": None}}
     wide = {
         "type": "object",
         "properties": {
@@ -442,6 +442,37 @@ def test_union_branch_behind_too_many_references_may_own_the_null():
     assert omit_null_tool_arguments(
         {"far": {"x": None}, "near": {"x": None}}, schema
     ) == {"far": {"x": None}, "near": {}}
+
+
+def test_open_nested_composition_sibling_preserves_nulls():
+    schema = {
+        "type": "object",
+        "properties": {
+            "payload": {
+                "anyOf": [
+                    {"type": "object", "properties": {"x": {"type": "string"}}},
+                    {"anyOf": [{}]},
+                ]
+            },
+            "all": {
+                "anyOf": [
+                    {"type": "object", "properties": {"x": {"type": "string"}}},
+                    {"allOf": [{}]},
+                ]
+            },
+            "closed": {
+                "anyOf": [
+                    {"type": "object", "properties": {"x": {"type": "string"}}},
+                    {"allOf": [{"type": "string"}]},
+                    False,
+                ]
+            },
+        },
+        "required": ["payload", "all", "closed"],
+    }
+    assert omit_null_tool_arguments(
+        {"payload": {"x": None}, "all": {"x": None}, "closed": {"x": None}}, schema
+    ) == {"payload": {"x": None}, "all": {"x": None}, "closed": {}}
 
 
 def test_union_branch_with_an_ambiguous_reference_is_an_error():

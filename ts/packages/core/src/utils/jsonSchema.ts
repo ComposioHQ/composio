@@ -1528,26 +1528,54 @@ function createUnionReader(root: Record<string, unknown>) {
     );
 
   /** Whether a branch that does not declare `kind` can still hold such a value, as `true` does. */
-  const isOpenTo = (branch: unknown, kind: StructuredKind): boolean => {
-    let node = branch;
+  const isOpenTo = (
+    branch: unknown,
+    kind: StructuredKind,
+    seen: ReadonlySet<object> = new Set(),
+    depth = 0
+  ): boolean => {
+    if (branch === false) return false;
 
-    for (let hops = 0; hops < MAX_REF_CHAIN_DEPTH && isPlainObject(node); hops++) {
-      const ref = node.$ref;
+    if (!isPlainObject(branch) || seen.has(branch) || depth >= MAX_REF_CHAIN_DEPTH) return true;
 
-      if (typeof ref !== 'string' || !ignoresSiblings) {
-        const literals = 'const' in node ? [node.const] : node.enum;
+    const next = new Set(seen).add(branch);
+    const ref = branch.$ref;
 
-        if (Array.isArray(literals)) return literals.some(literal => isOfKind(literal, kind));
+    if (typeof ref !== 'string' || !ignoresSiblings) {
+      const literals = 'const' in branch ? [branch.const] : branch.enum;
 
-        if ('type' in node || 'anyOf' in node || 'oneOf' in node || 'allOf' in node) return false;
+      if (Array.isArray(literals) && !literals.some(literal => isOfKind(literal, kind))) {
+        return false;
       }
 
-      if (typeof ref !== 'string') return true;
+      if (typeof branch.type === 'string' && branch.type !== kind) return false;
 
-      node = resolver.resolve(node, ref);
+      if (Array.isArray(branch.type) && !branch.type.includes(kind)) return false;
+
+      if (
+        Array.isArray(branch.allOf) &&
+        branch.allOf.some(sub => !isOpenTo(sub, kind, next, depth + 1))
+      ) {
+        return false;
+      }
+
+      for (const keyword of ['anyOf', 'oneOf'] as const) {
+        const subBranches = branch[keyword];
+
+        if (
+          Array.isArray(subBranches) &&
+          subBranches.every(sub => !isOpenTo(sub, kind, next, depth + 1))
+        ) {
+          return false;
+        }
+      }
     }
 
-    return node !== false;
+    if (typeof ref !== 'string') return true;
+
+    const target = resolver.resolve(branch, ref);
+
+    return target === undefined ? true : isOpenTo(target, kind, next, depth + 1);
   };
 
   return {
