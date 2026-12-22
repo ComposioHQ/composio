@@ -1,6 +1,6 @@
 # Connect Clients Sync
 
-Syncs AI client definitions from the dashboard repo (`ComposioHQ/composio_dashboard`) to the Composio Connect docs page.
+Syncs AI client definitions from the dashboard repo (`ComposioHQ/dashboard`) to the Composio Connect client pages.
 
 ## When This Runs
 
@@ -10,8 +10,8 @@ Triggered by `repository_dispatch` from dashboard production deploys, or manuall
 
 The dashboard repo's client definitions file:
 ```
-ComposioHQ/composio_dashboard
-src/app/(connect)/[org]/~/connect/clients/_components/client-definitions.ts
+ComposioHQ/dashboard
+src/lib/client-instructions/client-definitions.ts
 ```
 
 This file contains the `ALL_CLIENTS` array with every client's:
@@ -19,22 +19,28 @@ This file contains the `ALL_CLIENTS` array with every client's:
 - `authMethods` with step-by-step setup instructions
 - Auth types: `oauth` and/or `api-key`
 
-## Target File
+## Target Files
 
-```
-docs/content/docs/composio-connect.mdx
-```
+Composio Connect is a folder. Each client belongs to exactly one page:
+
+| Dashboard client ids | Target file | Format |
+| --- | --- | --- |
+| `claude-desktop`, `claude-code` | `docs/content/docs/composio-connect/claude.mdx` | Plain `<Steps>` under the page's existing headings |
+| `chatgpt` | `docs/content/docs/composio-connect/chatgpt.mdx` | Plain `<Steps>` under the page's existing headings |
+| Every other client | `docs/content/docs/composio-connect/clients.mdx` | `<ConnectFlow>` picker, described below |
+
+Don't add a Claude or ChatGPT card to the `clients.mdx` picker. A new client goes to `clients.mdx` and its setup table. The overview (`index.mdx`), `troubleshooting.mdx`, and `limits.mdx` are maintained by hand.
 
 ## Process
 
 1. Fetch `client-definitions.ts` from `ComposioHQ/composio_dashboard` (main branch) using the GitHub API
-2. Read the current `docs/content/docs/composio-connect.mdx`
+2. Read the current target files listed above
 3. Compare the client list, categories, and setup steps
-4. If there are differences, update `composio-connect.mdx` to match the dashboard
+4. If there are differences, update the matching target file to match the dashboard
 
 ## MDX Structure
 
-The page uses `<ConnectFlow>` and `<ConnectClientOption>` components:
+`clients.mdx` uses `<ConnectFlow>` and `<ConnectClientOption>` components:
 
 ```mdx
 <ConnectFlow>
@@ -57,11 +63,7 @@ Step description.
 
 ### Category Mapping
 
-Only these 4 clients should have `category="popular"` (shown as tabs):
-- `claude-code`
-- `codex`
-- `openclaw`
-- `claude-desktop`
+Keep the `category="popular"` set already used in `clients.mdx` (shown as tabs). Claude and ChatGPT have their own pages, so they never appear in the picker.
 
 All other clients go in the dropdown:
 - Dashboard `IDEs` category → `category="ide"`
@@ -139,19 +141,19 @@ Client logos live in `docs/public/images/clients/`. The workflow downloads them 
 
 ### Client Order
 
-Popular tab clients come first (in the order listed above), then other clients in the order they appear in the dashboard's `ALL_CLIENTS` array.
+Popular tab clients come first, in their current order, then other clients in the order they appear in the dashboard's `ALL_CLIENTS` array.
 
 ## What NOT to Change
 
 - Do NOT modify the frontmatter (title, description) unless new clients need to be added to keywords
-- Do NOT modify the intro text ("Give any AI agent...")
-- Do NOT modify the "Connect your apps" section at the bottom
+- Do NOT modify the intro text or setup table at the top of `clients.mdx`, except to add a new client to the table
+- Do NOT modify the "After setup" section at the bottom of `clients.mdx`, or the prose outside the setup steps on `claude.mdx` and `chatgpt.mdx`
 - Do NOT modify `connect-flow.tsx` or other component files
 - Do NOT modify `source.ts` or `mdx-components.tsx`
 
 ## Rules
 
-- Only modify `docs/content/docs/composio-connect.mdx` and files in `docs/public/images/clients/`
+- Only modify `docs/content/docs/composio-connect/claude.mdx`, `chatgpt.mdx`, `clients.mdx`, and files in `docs/public/images/clients/`
 - Match the exact step text from the dashboard (resolve template variables like `${MCP_URL}` and `${token}`)
 - If a client has `comingSoon: true` in the dashboard, skip it
 - If no changes are needed, make no file changes

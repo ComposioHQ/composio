@@ -1,0 +1,57 @@
+---
+title: Claude
+description: Add Composio to Claude Cowork, Claude Desktop, or claude.ai as a custom connector, or to Claude Code with the Composio CLI.
+keywords: [claude, claude cowork, claude desktop, claude.ai, claude code, custom connector, composio connect, mcp]
+---
+
+Add Composio to Claude once and every chat can use your apps. Claude Cowork, Claude Desktop, and claude.ai share the same connector setup. Claude Code uses the Composio CLI instead.
+
+## Claude Cowork, Desktop, and claude.ai
+
+<Steps>
+<Step>
+<StepTitle>Open the Connectors menu</StepTitle>
+
+Open [Add custom connector with Composio prefilled](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Composio&connectorUrl=https%3A%2F%2Fconnect.composio.dev%2Fmcp). Or do it by hand: click the **+** button in the message box, then choose **Connectors > Add connector > Add custom connector**.
+
+<Video src="/videos/onboarding/claude-desktop-open-connectors.mp4" poster="/videos/onboarding/claude-desktop-open-connectors-poster.jpg" caption="Opening Claude's Connectors menu" />
+
+</Step>
+<Step>
+<StepTitle>Add the Composio MCP server</StepTitle>
+
+Name it **Composio**, paste `https://connect.composio.dev/mcp`, then click **Add**.
+
+<Video src="/videos/onboarding/claude-desktop-add-connector.mp4" poster="/videos/onboarding/claude-desktop-add-connector-poster.jpg" caption="Adding the Composio server" />
+
+</Step>
+<Step>
+<StepTitle>Authorize in your browser</StepTitle>
+
+Claude opens a browser window. Sign in to authorize Composio.
+
+<Video src="/videos/onboarding/claude-desktop-authorize.mp4" poster="/videos/onboarding/claude-desktop-authorize-poster.jpg" caption="Authorizing Composio" />
+
+</Step>
+</Steps>
+
+Check that it worked: open **Settings > Connectors**. Composio shows a `CUSTOM` badge. Then ask Claude to do something in one of your apps.
+
+## Claude Code
+
+Paste this prompt into Claude Code:
+
+```
+Install the Composio CLI: curl -fsSL https://composio.dev/install | sh, then run composio login.
+```
+
+The [Composio agent plugin](/docs/agent-plugins) does the same setup and teaches Claude Code how to use the CLI. To use MCP in Claude Code anyway, run `claude mcp add --transport http composio https://connect.composio.dev/mcp`, then run `/mcp` inside Claude Code to authenticate and confirm Composio is enabled.
+
+## What Claude can use
+
+On `https://connect.composio.dev/mcp`, Claude gets every Composio tool, with no marketplace restrictions. See [Limits](/docs/composio-connect/limits) for how this differs from ChatGPT.
+
+## If something goes wrong
+
+- Tools don't appear, or the connector won't load or times out: see [Tools don't appear in Claude](/docs/composio-connect/troubleshooting#tools-dont-appear-in-claude).
+- An app connection fails: see [Troubleshooting](/docs/composio-connect/troubleshooting).

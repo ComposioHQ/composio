@@ -1,0 +1,110 @@
+---
+title: Troubleshooting
+description: Fix Composio Connect errors by the message you see, in Claude, ChatGPT, Cursor, n8n, or any other MCP client.
+keywords: [composio connect, troubleshooting, mcp error, "401", authorization required, bearer token rejected, reconnect this app to composio, rate limit exceeded, failed to create mcp session, toolkit not found, toolkit unavailable, marketplace policy restriction, wallet balance is exhausted, does not have managed auth, claude connector, couldn't load, timeout, tools not appearing]
+---
+
+Find the message your client or agent shows, then follow its fix. Messages appear in three places:
+
+- **Your client's connection screen**, when it can't reach or sign in to Composio. These carry an HTTP status such as `401` or `502`.
+- **Your agent's reply**, when a tool call fails after the connection works.
+- **No message at all**, when tools don't appear. Start with [Client problems](#client-problems).
+
+| Message or symptom | Go to |
+| --- | --- |
+| Tools don't appear, or Claude's connector won't load or times out | [Tools don't appear in Claude](#tools-dont-appear-in-claude) |
+| Composio is missing from a ChatGPT chat | [Composio is missing in ChatGPT](#composio-is-missing-in-chatgpt) |
+| `401` `No Authorization: Bearer header on request` | [No credential sent](#401-no-credential-sent) |
+| `401` `Bearer token rejected` | [Credential rejected](#401-credential-rejected) |
+| `401` `Reconnect this app to Composio` | [Reconnect the client](#401-reconnect-this-app-to-composio) |
+| `404` `Toolkit not found`, `422` `Toolkit unavailable` | [Wrong MCP URL](#404-or-422-toolkit-errors) |
+| `429` `Rate limit exceeded` | [Rate limited](#429-rate-limit-exceeded) |
+| `502` `Failed to create MCP session`, or another `502` | [Temporary server error](#502-errors) |
+| `[Marketplace Policy Restriction] ... is blocked by ...` | [Tool blocked by policy](#marketplace-policy-restriction) |
+| `The '...' toolkit is not available in Composio For You` | [Retired toolkit](#toolkit-not-available-in-composio-for-you) |
+| `Composio does not have managed auth for '...'` | [App needs your own auth setup](#composio-does-not-have-managed-auth) |
+| `Your Composio Instant wallet is empty` | [Wallet empty](#instant-wallet-is-empty) |
+| The authorization link expired or didn't open | [Authorization link](#the-authorization-link-expired-or-didnt-open) |
+| An app action fails with an auth error | [App connection unhealthy](#an-app-action-fails-with-an-auth-error) |
+
+## Client problems
+
+### Tools don't appear in Claude
+
+1. Confirm the connector is connected. In Claude Desktop, open **Settings > Connectors** and check that Composio shows a `CUSTOM` badge. In Claude Code, run `/mcp` and confirm Composio is enabled.
+2. Start a new chat and try again. If the connector said it couldn't load or timed out, retry once before changing anything.
+3. Clear the connector cache. In Claude Desktop, click **⋮** next to Composio and select **Clear cache**.
+4. Remove and re-add the connector. In Claude Desktop, click **⋮ > Disconnect**, then **Remove**, and follow [Claude setup](/docs/composio-connect/claude) again. In Claude Code, re-run the setup prompt.
+
+Still failing? [Contact support](#still-need-help) with whether you use Claude on the web or Desktop, the connector URL, and when it failed.
+
+### Composio is missing in ChatGPT
+
+ChatGPT enables plugins per chat. In each new chat, click **+**, choose **More**, then select **Composio**. If Composio isn't listed, check that the plugin is installed and connected, then follow [ChatGPT setup](/docs/composio-connect/chatgpt) again.
+
+## Connection errors
+
+### 401: No credential sent
+
+`Authorization required` with the reason `No Authorization: Bearer header on request` means the request reached Composio with no credential.
+
+- OAuth clients (Claude, ChatGPT, Cursor) see this before you sign in, then open the sign-in window. If no window opens, remove and re-add Composio in the client.
+- API key clients (n8n, Antigravity, Agent Builder, a generic MCP config) must send your consumer API key in the `x-consumer-api-key` header, or as `Authorization: Bearer <key>`. Check the header name and that the key has no extra spaces. Copy the key from the AI Clients setup in the Composio dashboard.
+
+### 401: Credential rejected
+
+`Bearer token rejected: not a valid AuthKit JWT for this resource, or no matching Composio account` means Composio received a credential but can't match it to an account. The consumer API key may be wrong or replaced, or the client's sign-in expired. Copy the current key from the AI Clients setup, or remove and re-add Composio in an OAuth client to sign in again.
+
+### 401: Reconnect this app to Composio
+
+The client's OAuth registration isn't linked to a Composio organization. Remove Composio from the client, add it again, and complete the sign-in.
+
+### 404 or 422: toolkit errors
+
+`Toolkit not found` or `Toolkit unavailable` means the MCP URL has a path after `/mcp` that names a toolkit. Use `https://connect.composio.dev/mcp` exactly, with nothing after `/mcp`. If the `422` reason says the toolkit needs an auth config, open the link in that reason, finish the setup, then reconnect.
+
+### 429: Rate limit exceeded
+
+Composio is rate limiting new MCP sessions. Wait for the time in the `Retry-After` header or the reason, then reconnect once.
+
+### 502 errors
+
+`Failed to create MCP session`, `Failed to resolve the consumer`, and other `502` responses are server-side failures. Retry after a minute. If it keeps failing, [contact support](#still-need-help) with the `request_id` from the response.
+
+## Errors in your agent's reply
+
+### Marketplace policy restriction
+
+`[Marketplace Policy Restriction] '<TOOL>' is blocked by OpenAI's Developer Apps Terms` (or Anthropic's Software Directory Policy) means the tool falls under a marketplace policy Composio applies to your client. It isn't a problem with your account or connection, and retrying won't help. See [Limits](/docs/composio-connect/limits) for what's blocked and the alternatives.
+
+### Toolkit not available in Composio For You
+
+`The '<toolkit>' toolkit is not available in Composio For You` means Composio retired that toolkit for Composio Connect. Ask your agent for another toolkit that does the same job.
+
+### Composio does not have managed auth
+
+`Composio does not have managed auth for '<toolkit>'` means Composio has no managed OAuth app for that toolkit, so you set up its authentication before connecting. Open the **Set up** link your agent shows, finish the setup in the Composio dashboard, then ask your agent to connect the app again.
+
+### Instant wallet is empty
+
+`Your Composio Instant wallet is empty, so Instant tool calls are paused` means Instant tool calls stopped because your credit ran out. Open the **Add credits** link your agent shows, add credits, then retry. You can also connect your own account for that app instead. Your agent can't add credits for you.
+
+## App connection problems
+
+### The authorization link expired or didn't open
+
+Authorization links are short-lived. If the browser window doesn't open or the link expired, ask your agent to retry the action. Composio generates a fresh link.
+
+### An app action fails with an auth error
+
+1. Ask your agent to inspect the app connection.
+2. If the connection is unhealthy, disconnect and reconnect it when prompted.
+3. Retry the action.
+
+### I want to remove or reconnect an app
+
+Ask your agent to manage the connection. It can disconnect, delete, or re-authorize an app.
+
+## Still need help
+
+Email [support@composio.dev](mailto:support@composio.dev) or join the [Composio Discord](https://discord.com/invite/cNruWaAhQk). Include your client, the exact message, and the time it happened.

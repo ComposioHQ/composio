@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getAlgoliaSearchDocuments } from '@/lib/search-index';
 
 const DOCS_DIR = join(import.meta.dir, '../..');
-const CONNECT_PAGE = join(DOCS_DIR, 'content/docs/composio-connect.mdx');
+const CONNECT_DIR = join(DOCS_DIR, 'content/docs/composio-connect');
+const CONNECT_ROUTE = '/docs/composio-connect';
 const VIDEO_TAG = /<Video\b[^>]*\/>/g;
 const VIDEO_SRC = /\bsrc="([^"]+)"/;
 const VIDEO_POSTER = /\bposter="([^"]+)"/;
@@ -33,10 +34,19 @@ const PINNED_CLIENT_TERMS = [
   'Generic MCP URL',
 ];
 
+async function readConnectPages(): Promise<string> {
+  const files = (await readdir(CONNECT_DIR)).filter(file => file.endsWith('.mdx')).sort();
+  const sources = await Promise.all(files.map(file => readFile(join(CONNECT_DIR, file), 'utf8')));
+  return sources.join('\n');
+}
+
 describe('Composio For You client snapshot', () => {
-  test('makes every pinned client and alias searchable from Composio Connect', async () => {
+  test('makes every pinned client and alias searchable from the Composio Connect pages', async () => {
     const records = await getAlgoliaSearchDocuments();
-    const pageRecords = records.filter(record => record.canonical_url === '/docs/composio-connect');
+    const pageRecords = records.filter(
+      record =>
+        record.canonical_url === CONNECT_ROUTE || record.canonical_url.startsWith(`${CONNECT_ROUTE}/`)
+    );
     const searchableContent = pageRecords
       .map(record => [record.title, record.description, record.content].filter(Boolean).join('\n'))
       .join('\n');
@@ -48,7 +58,7 @@ describe('Composio For You client snapshot', () => {
   });
 
   test('contains no copied credentials, dashboard links, or account identifiers', async () => {
-    const source = await readFile(CONNECT_PAGE, 'utf8');
+    const source = await readConnectPages();
 
     expect(source).not.toMatch(/\b(?:ck|ak)_[A-Za-z0-9_-]+/);
     expect(source).not.toMatch(/\b(?:org|organization|session)_[A-Za-z0-9_-]+/i);
@@ -59,7 +69,7 @@ describe('Composio For You client snapshot', () => {
   });
 
   test('ships every optional onboarding video and poster referenced by the page', async () => {
-    const source = await readFile(CONNECT_PAGE, 'utf8');
+    const source = await readConnectPages();
     const videoTags = [...source.matchAll(VIDEO_TAG)].map(match => match[0]);
 
     expect(videoTags).toHaveLength(7);

@@ -1,108 +1,22 @@
 ---
-title: Composio Connect
-description: Connect Composio to an existing MCP client without using the SDK
-keywords: [composio connect, mcp, claude code, claude cowork, chatgpt, muse, openclaw, hermes, cursor, notion, codex, warp, grok, gemini cli, vscode, devin desktop, windsurf, antigravity, openai agent builder, n8n, atomic agent, atomic bot]
+title: Other clients
+description: Set up Composio Connect in Cursor, VS Code, Devin Desktop, Warp, Grok, Notion, Muse, n8n, Codex, Gemini CLI, and any other MCP client.
+keywords: [composio connect, mcp, muse, openclaw, hermes, cursor, notion, codex, warp, grok, gemini cli, vscode, devin desktop, windsurf, antigravity, openai agent builder, n8n, atomic agent, atomic bot, generic mcp url, consumer api key]
 ---
 
-Use Composio Connect when you already have an MCP-compatible client and want the shared Composio MCP URL, without creating an SDK session. Connect it to `https://connect.composio.dev/mcp`.
+Pick your client for its setup steps. Using Claude or ChatGPT? See [Claude](/docs/composio-connect/claude) or [ChatGPT](/docs/composio-connect/chatgpt).
 
-If you use Codex or Claude Code and did not explicitly choose MCP, install the native [Composio agent plugin](/docs/agent-plugins) instead. The plugin uses the Composio CLI and is the shortest path for those agents.
+Clients set up in one of three ways:
 
-If you are building an application, start with the [SDK Quickstart](/docs/quickstart) or create a [session MCP endpoint](/docs/sessions-via-mcp) instead.
+| Setup | Clients | What you need |
+| --- | --- | --- |
+| Marketplace install or MCP URL with OAuth | Cursor, VS Code, Devin Desktop, Warp, Grok, Notion | A browser to sign in to Composio |
+| MCP URL with a consumer API key | Muse, Antigravity, OpenAI Agent Builder, n8n, Generic MCP URL | Your consumer API key from the AI Clients setup in the Composio dashboard, sent in the `x-consumer-api-key` header |
+| Composio CLI | OpenClaw, Hermes, Codex, Gemini CLI | A terminal the agent can run commands in |
 
-## How Composio Connect works
-
-Composio Connect is an MCP server at `https://connect.composio.dev/mcp` that gives your AI agent access to %TOOLKIT_COUNT% apps, including Gmail, Notion, Slack, GitHub, Linear, HubSpot, and Strava, through a single connection.
-
-Rather than exposing every app tool directly, Composio exposes **7 meta-tools** that let the agent discover what's available, authorize apps on demand, and execute tools across apps in parallel. The first time your agent needs an app, Composio generates an OAuth link you approve in your browser; after that the connection persists across sessions. See [Available MCP tools](#available-mcp-tools) for the full list.
-
-To get started, pick your client below.
+Atomic Agent and Atomic Bot have their own Composio integration, described in their cards.
 
 <ConnectFlow>
-
-<ConnectClientOption id="claude-code" name="Claude Code" description="Terminal-based AI with MCP tools" icon="/images/clients/claude.svg" category="popular">
-<Steps>
-<Step>
-<StepTitle>Ask Claude Code to install Composio</StepTitle>
-
-Paste this prompt into Claude Code:
-
-```
-Install the Composio CLI: curl -fsSL https://composio.dev/install | sh, then run composio login.
-```
-
-</Step>
-</Steps>
-
-</ConnectClientOption>
-
-<ConnectClientOption id="claude-desktop" name="Claude Cowork (Claude Desktop)" description="Anthropic's desktop and web app" icon="/images/clients/claude.svg" category="popular">
-
-<Steps>
-<Step>
-<StepTitle>Open the Connectors menu</StepTitle>
-
-Click the **+** button in the message box, then choose **Connectors > Add connector > Add custom connector**.
-
-<Video src="/videos/onboarding/claude-desktop-open-connectors.mp4" poster="/videos/onboarding/claude-desktop-open-connectors-poster.jpg" caption="Opening Claude's Connectors menu" />
-
-</Step>
-<Step>
-<StepTitle>Add the Composio MCP server</StepTitle>
-
-Name it **Composio**, paste `https://connect.composio.dev/mcp`, then click **Add**.
-
-<Video src="/videos/onboarding/claude-desktop-add-connector.mp4" poster="/videos/onboarding/claude-desktop-add-connector-poster.jpg" caption="Adding the Composio server" />
-
-</Step>
-<Step>
-<StepTitle>Authorize in your browser</StepTitle>
-
-Claude opens a browser window. Sign in to authorize Composio.
-
-<Video src="/videos/onboarding/claude-desktop-authorize.mp4" poster="/videos/onboarding/claude-desktop-authorize-poster.jpg" caption="Authorizing Composio" />
-
-</Step>
-</Steps>
-
-</ConnectClientOption>
-
-<ConnectClientOption id="chatgpt" name="ChatGPT" description="OpenAI's AI assistant" icon="/images/clients/chatgpt.png" category="popular">
-
-<Steps>
-<Step>
-<StepTitle>Enable Developer mode</StepTitle>
-
-In ChatGPT, open **Settings > Security and login**, then turn on **Developer mode**. This requires ChatGPT Plus, Pro, Business, Enterprise, or Edu.
-
-<Video src="/videos/onboarding/chatgpt-developer-mode.mp4" poster="/videos/onboarding/chatgpt-developer-mode-poster.jpg" caption="Enabling Developer mode" />
-
-</Step>
-<Step>
-<StepTitle>Add the MCP server</StepTitle>
-
-On the **Plugins** page, click **+**, choose **New Plugin**, paste `https://connect.composio.dev/mcp` into **Server URL**, then click **Create**.
-
-<Video src="/videos/onboarding/chatgpt-create-connector.mp4" poster="/videos/onboarding/chatgpt-create-connector-poster.jpg" caption="Creating the Composio plugin" />
-
-</Step>
-<Step>
-<StepTitle>Authorize in your browser</StepTitle>
-
-Sign in in the browser window ChatGPT opens.
-
-<Video src="/videos/onboarding/chatgpt-authorize.mp4" poster="/videos/onboarding/chatgpt-authorize-poster.jpg" caption="Authorizing Composio" />
-
-</Step>
-<Step>
-<StepTitle>Enable Composio in a chat</StepTitle>
-
-For each new chat, click **+**, choose **More**, then select **Composio** to enable its tools.
-
-</Step>
-</Steps>
-
-</ConnectClientOption>
 
 <ConnectClientOption id="cursor" name="Cursor" description="AI-powered IDE" icon="/images/clients/cursor.svg" category="popular">
 
@@ -449,46 +363,6 @@ Use `https://connect.composio.dev/mcp` with streamable HTTP and this header:
 
 </ConnectFlow>
 
-## Connect your apps
+## After setup
 
-Your agent will prompt you to connect apps when needed. If you want to connect an app ahead of time, ask your agent to start the connection and complete the OAuth flow it opens.
-
-## Available MCP tools
-
-Composio Connect exposes 7 meta-tools that orchestrate access to all supported apps. Your agent uses these to discover, connect, and execute upstream tools — you don't need to call them directly.
-
-- **`COMPOSIO_SEARCH_TOOLS`** — Search the Composio catalog and return relevant tools for a user request, along with a suggested execution plan.
-- **`COMPOSIO_GET_TOOL_SCHEMAS`** — Fetch full input schemas for tool slugs returned by search.
-- **`COMPOSIO_MULTI_EXECUTE_TOOL`** — Execute one or more discovered tools in parallel across connected apps (up to 50 per call).
-- **`COMPOSIO_MANAGE_CONNECTIONS`** — Create, list, rename, or remove OAuth connections to upstream apps.
-- **`COMPOSIO_WAIT_FOR_CONNECTIONS`** — Wait for a user to complete an OAuth flow before the agent continues.
-- **`COMPOSIO_REMOTE_WORKBENCH`** — Run Python in a remote sandbox for bulk operations or processing large tool responses.
-- **`COMPOSIO_REMOTE_BASH_TOOL`** — Run bash in a remote sandbox for file processing and large data handling.
-
-## Troubleshooting
-
-### Tools aren't appearing in my agent
-
-1. Confirm the MCP server is connected. In Claude Desktop, go to **Settings > Connectors** and check that Composio shows a `CUSTOM` badge. In Claude Code, run `/mcp` and confirm Composio is enabled.
-2. Clear the connector cache. In Claude Desktop: click the **⋮** next to Composio and select **Clear cache**.
-3. If the issue persists, disconnect and re-add the connector:
-   - **Claude Desktop** — click **⋮ > Disconnect**, then **Remove**. Re-add via **Add custom connector**.
-   - **Claude Code** — re-run the setup command from the Claude Code section above.
-
-### The OAuth link expired or didn't open
-
-OAuth links are short-lived. If the browser window doesn't open or the link has expired, ask your agent to retry the action — Composio will generate a fresh link.
-
-### An app action is failing with an auth error
-
-1. Ask your agent to inspect the app connection.
-2. If the connection is unhealthy, disconnect and reconnect it when prompted.
-3. Retry the action.
-
-### I want to remove or reconnect an app
-
-Ask your agent to manage the connection. It can prompt you to disconnect, delete, or re-authorize an app.
-
-### I still need help
-
-Reach out at [support@composio.dev](mailto:support@composio.dev) or join the [Composio Discord](https://discord.com/invite/cNruWaAhQk).
+Ask your agent to do something in one of your apps. The first time, it gives you an authorization link for that app. If a step fails or tools don't appear, see [Troubleshooting](/docs/composio-connect/troubleshooting).

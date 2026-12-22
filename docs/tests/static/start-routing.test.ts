@@ -147,10 +147,24 @@ describe('getting-started routing policy', () => {
 
     // Same failure mode, pre-dating this folder: Get Started's pages sit after
     // the `providers` folder and used to read as SDKs-and-frameworks children.
-    for (const sibling of ['/docs/agent-plugins', '/docs/composio-connect']) {
-      expect(sectionOf(sibling)).toEqual({
+    expect(sectionOf('/docs/agent-plugins')).toEqual({
+      section: '## Get Started',
+      nearest: '## Get Started',
+    });
+
+    // Composio Connect is a folder index. Its client, troubleshooting, and
+    // limits pages must be filed under that folder in the agent-readable index.
+    for (const connectPage of [
+      '/docs/composio-connect',
+      '/docs/composio-connect/claude',
+      '/docs/composio-connect/chatgpt',
+      '/docs/composio-connect/clients',
+      '/docs/composio-connect/troubleshooting',
+      '/docs/composio-connect/limits',
+    ]) {
+      expect(sectionOf(connectPage)).toEqual({
         section: '## Get Started',
-        nearest: '## Get Started',
+        nearest: '### Composio Connect',
       });
     }
 
