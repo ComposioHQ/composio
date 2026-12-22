@@ -325,7 +325,7 @@ curl -X DELETE https://backend.composio.dev/api/v3.1/connected_accounts/ca_123 \
 </Tabs>
 
 <Callout type="warn">
-Deletion is permanent and cannot be undone.
+Deletion is permanent and cannot be undone. Deleting doesn't revoke the account's token at the provider. [Revoke the account](#revoke-accounts) first, or pass `revoke_on_delete=true` to the [delete endpoint](/reference/api-reference/connected-accounts/deleteConnectedAccountsByNanoid).
 </Callout>
 
 ## Credential masking
