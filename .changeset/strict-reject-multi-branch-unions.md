@@ -1,6 +1,11 @@
 ---
 '@composio/core': patch
+'@composio/eve': patch
+'@composio/mastra': patch
+'@composio/openai': patch
+'@composio/openai-agents': patch
+'@composio/vercel': patch
 '@composio/python-sdk': patch
 ---
 
-Report `anyOf` and `oneOf` unions with multiple object or array branches as unsupported in strict mode so providers send those tools without strict mode instead of guessing union branches during null-placeholder omission.
+Send tools whose parameters contain an `anyOf` or `oneOf` union with multiple object or array branches without strict mode, because a `null` inside such a union cannot be traced back to one branch. For the other strict tools, drop a `null` argument only where strict mode made an optional parameter required.

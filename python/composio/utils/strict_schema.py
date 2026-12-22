@@ -10,7 +10,8 @@ documents: the property stays, becomes required, and is widened to accept
 ``null`` (``"type": ["string", "null"]`` or an extra ``anyOf`` branch). Nothing
 is dropped, so the model keeps every parameter it could pass before; the strict
 provider drops a ``null`` the tool's own schema does not accept before
-executing the tool (see :func:`omit_null_tool_arguments`).
+executing the tool, at the positions the rewrite records in ``placeholders``
+(see :func:`omit_null_tool_arguments`).
 
 Local ``$ref`` pointers into ``$defs``/``definitions`` are kept (the API
 supports them, including recursion) and the definitions themselves are
@@ -31,7 +32,12 @@ from __future__ import annotations
 
 import typing as t
 
-from composio.utils.json_schema import MAX_REF_CHAIN_DEPTH, _try_resolve_pointer
+from composio.exceptions import InvalidSchemaError
+from composio.utils.json_schema import (
+    MAX_REF_CHAIN_DEPTH,
+    _Resolution,
+    _try_resolve_pointer,
+)
 from composio.utils.schema_contract_constants import (
     MAX_NODE_DEPTH,
     MAX_NULL_CHECK_DEPTH,
@@ -43,6 +49,10 @@ from composio.utils.schema_positions import (
     SCHEMA_MAP_KEYWORDS,
     SCHEMA_VALUE_KEYWORDS,
     ignores_ref_siblings,
+)
+from composio.utils.schema_references import (
+    AmbiguousSchemaReferenceError,
+    SchemaReferenceResolver,
 )
 
 MAX_CHANGES = 50
@@ -128,10 +138,21 @@ class StrictJsonSchemaResult(t.NamedTuple):
     changes: list[StrictSchemaChange]
     total_changes: int
     unsupported: list[StrictSchemaIncompatibility]
+    placeholders: dict[str, list[str]]
+    """Every optional property of ``source`` that ``schema`` requires and lets
+    be ``null`` although ``source`` rejects that ``null``. Keyed by the object
+    schema that declares them, as a local reference into ``source`` such as
+    ``#`` or ``#/properties/cfg``. Unlike ``changes``, the list is complete."""
 
 
 def _join_path(parent: str, key: str) -> str:
     return f"{parent}.{key}" if parent else key
+
+
+def _join_pointer(parent: str, key: str) -> str:
+    """Extend a ``#/...`` reference by one key, encoded as a URI fragment."""
+    token = key.replace("~", "~0").replace("/", "~1").replace("%", "%25")
+    return f"{parent}/{token}"
 
 
 def _admits_string(type_: t.Any) -> bool:
@@ -186,17 +207,24 @@ def _widen_to_nullable(
     return {**annotations, "anyOf": [rest, {"type": "null"}]}
 
 
-def _resolve_local_refs(node: t.Any, root: dict[str, t.Any]) -> t.Any:
-    """Follow local ``$ref`` pointers until a concrete node is reached."""
-    current = node
-    for _ in range(MAX_REF_CHAIN_DEPTH):
-        if not isinstance(current, dict) or not isinstance(current.get("$ref"), str):
-            return current
-        resolution = _try_resolve_pointer(root, current["$ref"])
-        if not resolution.ok:
-            return current
-        current = resolution.value
-    return current
+class _References:
+    """Resolves the references of one document, each in its resource scope."""
+
+    def __init__(self, root: dict[str, t.Any]) -> None:
+        self.root = root
+        self.ignores_siblings = ignores_ref_siblings(root)
+        self._resolver: SchemaReferenceResolver | None = None
+
+    def resolve(self, node: dict[str, t.Any], ref: str) -> _Resolution:
+        if self._resolver is None:
+            self._resolver = SchemaReferenceResolver(self.root)
+        try:
+            target = self._resolver.resolve(ref, node, require_schema=False)
+        except AmbiguousSchemaReferenceError:
+            raise
+        except InvalidSchemaError:
+            return _Resolution(ok=False)
+        return _Resolution(ok=True, value=target)
 
 
 # Markers for what an answer leans on, besides the depth of a node on the path.
@@ -235,11 +263,11 @@ class _NullCheck:
 
     def __init__(
         self,
-        root: dict[str, t.Any],
+        references: _References,
         strict_output: bool = False,
         follow_refs: bool = True,
     ) -> None:
-        self.root = root
+        self.references = references
         self.strict_output = strict_output
         self.follow_refs = follow_refs
         # id(node) -> (node, answer, what it leans on). Holding the node keeps
@@ -316,7 +344,16 @@ class _NullCheck:
             self.leans_on = _NOTHING
         return result
 
+    def _reference_accepts(self, node: dict[str, t.Any]) -> bool:
+        ref = node["$ref"]
+        if not self.follow_refs or not isinstance(ref, str):
+            return False
+        resolution = self.references.resolve(node, ref)
+        return resolution.ok and self.accepts(resolution.value)
+
     def _keywords_accept(self, node: dict[str, t.Any]) -> bool:
+        if self.references.ignores_siblings and isinstance(node.get("$ref"), str):
+            return self._reference_accepts(node)
         # OpenAPI ``nullable: true`` admits null whatever the other keywords
         # say, as the Zod conversion reads it.
         if node.get("nullable") is True:
@@ -337,17 +374,8 @@ class _NullCheck:
             return False
         if "const" in node and node["const"] is not None:
             return False
-        if "$ref" in node:
-            if not self.follow_refs:
-                return False
-            ref = node["$ref"]
-            resolution = (
-                _try_resolve_pointer(self.root, ref) if isinstance(ref, str) else None
-            )
-            if resolution is None or not resolution.ok:
-                return False
-            if not accepts(resolution.value):
-                return False
+        if "$ref" in node and not self._reference_accepts(node):
+            return False
         any_of, one_of, all_of = node.get("anyOf"), node.get("oneOf"), node.get("allOf")
         if isinstance(any_of, list) and not any(accepts(b) for b in any_of):
             return False
@@ -393,14 +421,14 @@ class _Walker:
         self.changes: list[StrictSchemaChange] = []
         self.total_changes = 0
         self.unsupported: list[StrictSchemaIncompatibility] = []
-        self.null_check = _NullCheck(root, strict_output=True)
+        self.placeholders: dict[str, list[str]] = {}
+        references = _References(root)
+        self.null_check = _NullCheck(references, strict_output=True)
         self.null_check_without_refs = _NullCheck(
-            root, strict_output=True, follow_refs=False
+            references, strict_output=True, follow_refs=False
         )
-        self.object_kind_memo: dict[int, bool] = {}
-        self.array_kind_memo: dict[int, bool] = {}
-        self.object_kind_unproven: set[int] = set()
-        self.array_kind_unproven: set[int] = set()
+        self.source_null_check = _NullCheck(references)
+        self.unions = _UnionReader(references)
         # Resolved references, re-checked against the rewritten schema.
         self.references: list[tuple[str, str]] = []
 
@@ -413,10 +441,19 @@ class _Walker:
         self.unsupported.append(StrictSchemaIncompatibility(path, keyword, detail))
 
     def walk_children(
-        self, node: dict[str, t.Any], mode: str, depth: int, path: str
+        self,
+        node: dict[str, t.Any],
+        mode: str,
+        depth: int,
+        path: str,
+        pointer: str,
+        converted_one_of: bool,
     ) -> dict[str, t.Any]:
         clone: dict[str, t.Any] = {}
         for key, child in node.items():
+            child_pointer = _join_pointer(
+                pointer, "oneOf" if converted_one_of and key == "anyOf" else key
+            )
             child_mode = "value"
             if mode == "schema" and key not in LITERAL_DATA_KEYWORDS:
                 if key in SCHEMA_MAP_KEYWORDS:
@@ -435,14 +472,19 @@ class _Walker:
                         "schema",
                         depth + 1,
                         _join_path(_join_path(path, key), name),
+                        _join_pointer(child_pointer, name),
                     )
                     for name, sub_schema in child.items()
                 }
                 continue
-            clone[key] = self.walk(child, child_mode, depth + 1, _join_path(path, key))
+            clone[key] = self.walk(
+                child, child_mode, depth + 1, _join_path(path, key), child_pointer
+            )
         return clone
 
-    def walk(self, value: t.Any, mode: str, depth: int, path: str) -> t.Any:
+    def walk(
+        self, value: t.Any, mode: str, depth: int, path: str, pointer: str
+    ) -> t.Any:
         if depth > MAX_NODE_DEPTH:
             raise ValueError(
                 f"JSON Schema exceeds maximum nesting depth of {MAX_NODE_DEPTH}"
@@ -450,7 +492,9 @@ class _Walker:
         if isinstance(value, list):
             item_mode = "schema" if mode == "schema-array" else "value"
             return [
-                self.walk(item, item_mode, depth + 1, f"{path}[{index}]")
+                self.walk(
+                    item, item_mode, depth + 1, f"{path}[{index}]", f"{pointer}/{index}"
+                )
                 for index, item in enumerate(value)
             ]
         if not isinstance(value, dict) or mode == "value":
@@ -486,20 +530,8 @@ class _Walker:
         if "oneOf" in node:
             self.reject(path, "oneOf", "oneOf beside anyOf cannot be merged")
         if isinstance(node.get("anyOf"), list) and (
-            _has_multiple_structured_branches(
-                node["anyOf"],
-                "object",
-                self.root,
-                self.object_kind_memo,
-                self.object_kind_unproven,
-            )
-            or _has_multiple_structured_branches(
-                node["anyOf"],
-                "array",
-                self.root,
-                self.array_kind_memo,
-                self.array_kind_unproven,
-            )
+            self.unions.is_ambiguous(node["anyOf"], "object")
+            or self.unions.is_ambiguous(node["anyOf"], "array")
         ):
             self.reject(
                 path,
@@ -513,7 +545,10 @@ class _Walker:
         if "properties" in node and not isinstance(node["properties"], dict):
             self.reject(path, "properties", "properties is not an object")
 
-        normalized = self.normalize_node(node, mode, depth, path)
+        children = self.walk_children(
+            node, mode, depth, path, pointer, converted_one_of
+        )
+        normalized = self.normalize_node(node, children, path, pointer)
         if "nullable" not in value:
             return normalized
         widened = (
@@ -530,10 +565,8 @@ class _Walker:
         return widened
 
     def normalize_node(
-        self, node: dict[str, t.Any], mode: str, depth: int, path: str
+        self, node: dict[str, t.Any], out: dict[str, t.Any], path: str, pointer: str
     ) -> dict[str, t.Any]:
-        out = self.walk_children(node, mode, depth, path)
-
         ref = node.get("$ref")
         if isinstance(ref, str):
             resolved = (ref == "#" or ref.startswith("#/")) and _try_resolve_pointer(
@@ -586,6 +619,7 @@ class _Walker:
             for entry in (required if isinstance(required, list) else [])
             if isinstance(entry, str)
         }
+        placeholders: list[str] = []
         for name, property_schema in properties.items():
             if isinstance(property_schema, bool):
                 self.reject(
@@ -597,11 +631,16 @@ class _Walker:
             if name in declared_required or not isinstance(property_schema, dict):
                 continue
             properties[name] = _widen_to_nullable(property_schema, self.null_check)
+            if not self.source_null_check.accepts(node["properties"][name]):
+                placeholders.append(name)
             self.record(
                 _join_path(path, f"properties.{name}"),
                 "optional-property-nullable",
                 f'property "{name}" is now required and accepts null',
             )
+
+        if placeholders:
+            self.placeholders[pointer] = placeholders
 
         additional = out.get("additionalProperties")
         accepts_dynamic_keys = additional is True or isinstance(additional, dict)
@@ -644,7 +683,7 @@ def to_strict_json_schema(schema: t.Any) -> StrictJsonSchemaResult:
     root: dict[str, t.Any] = schema if isinstance(schema, dict) else {}
     walker = _Walker(root)
     normalized = t.cast(
-        dict[str, t.Any], _dedupe_required(walker.walk(root, "schema", 0, ""))
+        dict[str, t.Any], _dedupe_required(walker.walk(root, "schema", 0, "", "#"))
     )
     # Wrapping a property in a null branch moves everything nested in it.
     for path, ref in walker.references:
@@ -658,284 +697,227 @@ def to_strict_json_schema(schema: t.Any) -> StrictJsonSchemaResult:
         changes=walker.changes,
         total_changes=walker.total_changes,
         unsupported=walker.unsupported,
+        placeholders=walker.placeholders,
     )
 
 
+_StructuredKind = t.Literal["object", "array"]
+
+
+def _is_of_kind(value: t.Any, kind: _StructuredKind) -> bool:
+    return isinstance(value, dict if kind == "object" else list)
+
+
+def _declares_kind(node: dict[str, t.Any], kind: _StructuredKind) -> bool:
+    """Whether a node declares ``kind`` itself, without its references or branches."""
+    node_type = node.get("type")
+    return (
+        (kind == "object" and isinstance(node.get("properties"), dict))
+        or (kind == "array" and "items" in node)
+        or node_type == kind
+        or (isinstance(node_type, list) and kind in node_type)
+    )
+
+
+class _UnionReader:
+    """Reads which union branches of one document declare objects or arrays.
+
+    The strict projection rejects a union that :meth:`is_ambiguous`, and
+    :func:`omit_null_tool_arguments` descends only into an
+    :meth:`owner_branch`, so both agree on which branch owns a placeholder.
+
+    Each node is read once per document, however many unions reach it.
+    """
+
+    def __init__(self, references: _References) -> None:
+        self.references = references
+        # id(node) -> whether the node can declare the kind.
+        self.answers: dict[_StructuredKind, dict[int, bool]] = {
+            "object": {},
+            "array": {},
+        }
+
+    def is_ambiguous(self, branches: list[t.Any], kind: _StructuredKind) -> bool:
+        return len(self._structured_branches(branches, kind)) > 1
+
+    def owner_branch(
+        self, branches: list[t.Any], kind: _StructuredKind
+    ) -> dict[str, t.Any] | None:
+        """The only branch that can hold a ``kind`` value, if there is exactly one."""
+        found = self._structured_branches(branches, kind)
+        if len(found) != 1:
+            return None
+        owner = found[0]
+        if any(b is not owner and self._is_open_to(b, kind) for b in branches):
+            return None
+        return owner
+
+    def _structured_branches(
+        self, branches: list[t.Any], kind: _StructuredKind
+    ) -> list[dict[str, t.Any]]:
+        return [
+            branch
+            for branch in branches
+            if isinstance(branch, dict) and self._reaches_kind(branch, kind)
+        ]
+
+    def _reaches_kind(self, start: dict[str, t.Any], kind: _StructuredKind) -> bool:
+        """Whether a node declares ``kind`` itself or through its references and
+        branches."""
+        known = self.answers[kind]
+        if id(start) in known:
+            return known[id(start)]
+        # Every node reached from ``start``, mapped to the nodes that lead to it.
+        parents: dict[int, list[int]] = {id(start): []}
+        declaring: list[int] = []
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            ref = node.get("$ref")
+            reads_siblings = not (
+                self.references.ignores_siblings and isinstance(ref, str)
+            )
+            if known.get(id(node)) or (reads_siblings and _declares_kind(node, kind)):
+                declaring.append(id(node))
+                continue
+            targets: list[t.Any] = []
+            if isinstance(ref, str):
+                targets.append(self.references.resolve(node, ref).value)
+            for keyword in ("anyOf", "oneOf", "allOf") if reads_siblings else ():
+                if isinstance(node.get(keyword), list):
+                    targets.extend(node[keyword])
+            for target in targets:
+                if not isinstance(target, dict) or known.get(id(target)) is False:
+                    continue
+                if id(target) not in parents:
+                    parents[id(target)] = []
+                    stack.append(target)
+                parents[id(target)].append(id(node))
+        # A cycle has no first node to settle, so answers spread from the nodes
+        # that declare the kind back to everything that leads to them.
+        known.update(dict.fromkeys(parents, False))
+        while declaring:
+            identity = declaring.pop()
+            if not known[identity]:
+                known[identity] = True
+                declaring.extend(parents[identity])
+        return known[id(start)]
+
+    def _is_open_to(self, branch: t.Any, kind: _StructuredKind) -> bool:
+        """Whether a branch that does not declare ``kind`` can still hold such a
+        value, as ``True`` does."""
+        node = branch
+        for _ in range(MAX_REF_CHAIN_DEPTH):
+            if not isinstance(node, dict):
+                break
+            ref = node.get("$ref")
+            if not isinstance(ref, str) or not self.references.ignores_siblings:
+                literals = [node["const"]] if "const" in node else node.get("enum")
+                if isinstance(literals, list):
+                    return any(_is_of_kind(literal, kind) for literal in literals)
+                if any(key in node for key in ("type", "anyOf", "oneOf", "allOf")):
+                    return False
+            if not isinstance(ref, str):
+                return True
+            node = self.references.resolve(node, ref).value
+        return node is not False
+
+
 def omit_null_tool_arguments(
-    arguments: dict[str, t.Any], schema: t.Any
+    arguments: dict[str, t.Any],
+    schema: t.Any,
+    placeholders: t.Mapping[str, t.Sequence[str]] | None = None,
 ) -> dict[str, t.Any]:
-    """Drop ``None``-valued arguments the tool's own schema does not accept.
+    """Drop the ``None``-valued arguments that stand for an omitted parameter.
 
     Strict structured outputs cannot express optional parameters, so
     :func:`to_strict_json_schema` makes every parameter required and nullable.
     The model then sends ``null`` for a parameter it would otherwise have
     omitted; forwarding it to the tool would fail validation against the
     tool's real schema, so it is treated as "omitted". A ``null`` the original
-    schema accepts is kept. ``schema`` is the tool schema the strict rewrite
-    was computed from (``StrictJsonSchemaResult.source``). The input is not
-    mutated.
+    schema accepts is kept, and so is one inside a union where more than one
+    branch could own it. The input is not mutated.
+
+    :param arguments: Normalized tool arguments.
+    :param schema: The tool schema the strict rewrite was computed from
+        (``StrictJsonSchemaResult.source``).
+    :param placeholders: The positions the projection of ``schema`` recorded
+        (``StrictJsonSchemaResult.placeholders``); only a ``null`` at one of
+        them is dropped. Without it, a ``null`` is dropped at every declared
+        property that rejects it, required ones included.
     """
     root: dict[str, t.Any] = schema if isinstance(schema, dict) else {}
-    return t.cast(
-        dict[str, t.Any], _omit_nulls(arguments, root, root, 0, _NullCheck(root))
-    )
+    return _NullOmission(root, placeholders).omit(arguments, [root], 0)
 
 
-def _has_multiple_structured_branches(
-    branches: list[t.Any],
-    kind: t.Literal["object", "array"],
-    root: dict[str, t.Any],
-    memo: dict[int, bool],
-    unproven: set[int],
-) -> bool:
-    budget = [MAX_NULL_CHECK_NODES]
-    matched_count = 0
-    for branch in branches:
-        if _branch_matches_structured_kind(branch, kind, root, memo, unproven, budget):
-            if budget[0] < 0:
-                return True
-            matched_count += 1
-            if matched_count > 1:
-                return True
-    return False
+class _NullOmission:
+    """Walks arguments beside the schema declarations that apply to them."""
 
+    def __init__(
+        self,
+        root: dict[str, t.Any],
+        placeholders: t.Mapping[str, t.Sequence[str]] | None,
+    ) -> None:
+        self.references = _References(root)
+        self.unions = _UnionReader(self.references)
+        self.null_check = _NullCheck(self.references)
+        # id(object schema) -> its placeholder names; ``None`` without a record.
+        self.recorded: dict[int, frozenset[str]] | None = None
+        if placeholders is not None:
+            self.recorded = {
+                id(_try_resolve_pointer(root, pointer).value): frozenset(names)
+                for pointer, names in placeholders.items()
+            }
 
-def _branch_matches_structured_kind(
-    start: t.Any,
-    kind: t.Literal["object", "array"],
-    root: dict[str, t.Any],
-    memo: dict[int, bool],
-    unproven: set[int],
-    budget: list[int],
-) -> bool:
-    if not isinstance(start, dict):
-        return False
-    start_id = id(start)
-    ignore_siblings = ignores_ref_siblings(root)
-    visited: set[int] = set()
-    stack: list[t.Any] = [start]
+    def is_placeholder(self, node: dict[str, t.Any], name: str) -> bool:
+        if self.recorded is None:
+            return not self.null_check.accepts(node["properties"][name])
+        return name in self.recorded.get(id(node), ())
 
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, dict):
-            continue
-        node_id = id(node)
-        if node_id in visited:
-            continue
-        if node_id in unproven:
-            unproven.add(start_id)
-            budget[0] = -1
-            return True
-        cached = memo.get(node_id)
-        if cached is True:
-            memo[start_id] = True
-            return True
-        if cached is False:
-            continue
-        budget[0] -= 1
-        if budget[0] < 0:
-            unproven.add(start_id)
-            return True
-        visited.add(node_id)
-
-        ref = node.get("$ref")
-        if isinstance(ref, str) and ignore_siblings:
-            resolution = _try_resolve_pointer(root, ref)
-            if resolution.ok:
-                stack.append(resolution.value)
-            continue
-
-        node_type = node.get("type")
-        is_direct_match = (
-            (
-                isinstance(node.get("properties"), dict)
-                or node_type == "object"
-                or (isinstance(node_type, list) and "object" in node_type)
-            )
-            if kind == "object"
-            else (
-                "items" in node
-                or node_type == "array"
-                or (isinstance(node_type, list) and "array" in node_type)
-            )
-        )
-        if is_direct_match:
-            memo[start_id] = True
-            memo[node_id] = True
-            return True
-
-        if isinstance(ref, str):
-            resolution = _try_resolve_pointer(root, ref)
-            if resolution.ok:
-                stack.append(resolution.value)
-
-        for keyword in ("anyOf", "oneOf", "allOf"):
-            sub_branches = node.get(keyword)
-            if isinstance(sub_branches, list):
-                stack.extend(sub_branches)
-
-    for node_id in visited:
-        memo[node_id] = False
-    return False
-
-
-def _excludes_structured_kind(
-    start: t.Any, wanted: str, root: dict[str, t.Any]
-) -> bool:
-    expected = "object" if wanted == "properties" else "array"
-    ignore_siblings = ignores_ref_siblings(root)
-    remaining = MAX_NULL_CHECK_NODES
-
-    def matches_kind(value: t.Any) -> bool:
-        return (
-            isinstance(value, dict) if expected == "object" else isinstance(value, list)
-        )
-
-    def excludes(node: t.Any, seen: frozenset[int], depth: int) -> bool:
-        nonlocal remaining
-        if node is False:
-            return True
-        if (
-            not isinstance(node, dict)
-            or id(node) in seen
-            or depth >= MAX_NULL_CHECK_DEPTH
-        ):
-            return False
-        remaining -= 1
-        if remaining < 0:
-            return False
-        next_seen = seen | {id(node)}
-
-        ref = node.get("$ref")
-        if isinstance(ref, str):
-            resolution = _try_resolve_pointer(root, ref)
-            if resolution.ok and excludes(resolution.value, next_seen, depth + 1):
-                return True
-            if ignore_siblings:
-                return False
-
-        node_type = node.get("type")
-        if isinstance(node_type, str) and node_type != expected:
-            return True
-        if isinstance(node_type, list) and expected not in node_type:
-            return True
-        if "const" in node and not matches_kind(node["const"]):
-            return True
-        enum_values = node.get("enum")
-        if isinstance(enum_values, list) and not any(
-            matches_kind(item) for item in enum_values
-        ):
-            return True
-
-        all_of = node.get("allOf")
-        if isinstance(all_of, list) and any(
-            excludes(sub, next_seen, depth + 1) for sub in all_of
-        ):
-            return True
-        for keyword in ("anyOf", "oneOf"):
-            branches = node.get(keyword)
-            if (
-                isinstance(branches, list)
-                and branches
-                and all(excludes(sub, next_seen, depth + 1) for sub in branches)
-            ):
-                return True
-        return False
-
-    return excludes(start, frozenset(), 0)
-
-
-def _select_branch_for(
-    schema: t.Any, value: t.Any, root: dict[str, t.Any]
-) -> dict[str, t.Any] | None:
-    """Collect applicable structural shapes without discarding a legitimate null."""
-    wanted = "items" if isinstance(value, list) else "properties"
-    remaining = MAX_NULL_CHECK_NODES
-
-    def combine(nodes: list[dict[str, t.Any]], keyword: str) -> dict[str, t.Any]:
-        if wanted == "items":
-            clauses = [
-                node[wanted]
-                for node in nodes
-                if isinstance(node.get(wanted), (dict, bool))
-            ]
-            return (
-                {wanted: clauses[0] if len(clauses) == 1 else {keyword: clauses}}
-                if clauses
-                else {}
-            )
-        names = dict.fromkeys(
-            name for node in nodes for name in node.get("properties", {})
-        )
-        result = {}
-        for name in names:
-            clauses = [node.get("properties", {}).get(name, True) for node in nodes]
-            result[name] = clauses[0] if len(clauses) == 1 else {keyword: clauses}
-        return {wanted: result} if names else {}
-
-    def find(node: t.Any, depth: int, active: frozenset[int]) -> dict[str, t.Any]:
-        nonlocal remaining
-        remaining -= 1
-        resolved = _resolve_local_refs(node, root)
-        if (
-            not isinstance(resolved, dict)
-            or depth >= MAX_NODE_DEPTH
-            or remaining < 0
-            or id(resolved) in active
-        ):
-            return {}
-        active = active | {id(resolved)}
-        conjuncts = [{wanted: resolved[wanted]}] if wanted in resolved else []
-        all_of = resolved.get("allOf")
-        if isinstance(all_of, list):
-            conjuncts.extend(find(branch, depth + 1, active) for branch in all_of)
-        for keyword in ("anyOf", "oneOf"):
-            branches = resolved.get(keyword)
-            if not isinstance(branches, list):
+    def declarations(
+        self, schemas: list[t.Any], kind: _StructuredKind
+    ) -> list[dict[str, t.Any]]:
+        """The nodes declaring ``properties`` or ``items`` for one value: those
+        reached through references, ``allOf``, and the owner branch of a union."""
+        keyword = "properties" if kind == "object" else "items"
+        found: list[dict[str, t.Any]] = []
+        visited: set[int] = set()
+        stack = list(schemas)
+        while stack:
+            node = stack.pop()
+            if not isinstance(node, dict) or id(node) in visited:
                 continue
-            candidates = [
-                branch
-                for branch in branches
-                if not _excludes_structured_kind(branch, wanted, root)
-            ]
-            if candidates:
-                conjuncts.append(
-                    combine(
-                        [find(branch, depth + 1, active) for branch in candidates],
-                        "anyOf",
-                    )
-                )
-        return combine(conjuncts, "allOf")
+            visited.add(id(node))
+            ref = node.get("$ref")
+            if isinstance(ref, str):
+                stack.append(self.references.resolve(node, ref).value)
+                if self.references.ignores_siblings:
+                    continue
+            if isinstance(node.get(keyword), dict):
+                found.append(node)
+            if isinstance(node.get("allOf"), list):
+                stack.extend(node["allOf"])
+            for branches in (node.get("anyOf"), node.get("oneOf")):
+                if isinstance(branches, list):
+                    stack.append(self.unions.owner_branch(branches, kind))
+        return found
 
-    selected = find(schema, 0, frozenset())
-    return None if remaining < 0 else (selected or None)
-
-
-def _omit_nulls(
-    value: t.Any,
-    schema: t.Any,
-    root: dict[str, t.Any],
-    depth: int,
-    null_check: _NullCheck,
-) -> t.Any:
-    if depth > MAX_NODE_DEPTH:
-        raise ValueError(
-            f"Tool arguments exceed maximum nesting depth of {MAX_NODE_DEPTH}"
-        )
-    node = _select_branch_for(schema, value, root) or {}
-    if isinstance(value, list):
-        items = node.get("items") if isinstance(node.get("items"), dict) else None
-        return [_omit_nulls(item, items, root, depth + 1, null_check) for item in value]
-    if not isinstance(value, dict):
-        return value
-    declared = node.get("properties")
-    properties: dict[str, t.Any] = declared if isinstance(declared, dict) else {}
-    clone: dict[str, t.Any] = {}
-    for key, child in value.items():
-        property_schema = properties.get(key)
-        if child is None:
-            if property_schema is None or null_check.accepts(property_schema):
-                clone[key] = child
-            continue
-        clone[key] = _omit_nulls(child, property_schema, root, depth + 1, null_check)
-    return clone
+    def omit(self, value: t.Any, schemas: list[t.Any], depth: int) -> t.Any:
+        if depth > MAX_NODE_DEPTH:
+            raise ValueError(
+                f"Tool arguments exceed maximum nesting depth of {MAX_NODE_DEPTH}"
+            )
+        if isinstance(value, list):
+            items = [node["items"] for node in self.declarations(schemas, "array")]
+            return [self.omit(item, items, depth + 1) for item in value]
+        if not isinstance(value, dict):
+            return value
+        nodes = self.declarations(schemas, "object")
+        clone: dict[str, t.Any] = {}
+        for key, child in value.items():
+            declaring = [node for node in nodes if key in node["properties"]]
+            if child is None and any(self.is_placeholder(n, key) for n in declaring):
+                continue
+            child_schemas = [node["properties"][key] for node in declaring]
+            clone[key] = self.omit(child, child_schemas, depth + 1)
+        return clone

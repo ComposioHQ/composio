@@ -11,6 +11,7 @@ import {
   omitNullToolArguments,
   toStrictJsonSchema,
   toolCallTargets,
+  type StrictJsonSchemaResult,
   type Tool,
   type ToolExecuteResponse,
 } from '@composio/core';
@@ -31,10 +32,9 @@ export type EveNeedsApproval = (
 // caller's credentials.
 const askCallerWhenSteered = steered<Record<string, unknown>>();
 
-const toEveInputSchema = (
-  tool: Tool,
-  strict?: boolean
-): { schema: JsonObject; source?: Record<string, unknown> } => {
+type EveInputContract = { schema: JsonObject; strictResult?: StrictJsonSchemaResult };
+
+const toEveInputSchema = (tool: Tool, strict?: boolean): EveInputContract => {
   const params = deduplicateJsonSchemaRequiredArrays(
     prepareJsonSchemaObjectPolicy(
       tool.inputParameters ?? { type: 'object', properties: {}, additionalProperties: false }
@@ -56,7 +56,8 @@ const toEveInputSchema = (
     return { schema: params as JsonObject };
   }
 
-  return { schema: result.schema as JsonObject, source: result.source };
+  // SAFETY: the strict rewrite of a JSON Schema is itself a JSON object.
+  return { schema: result.schema as JsonObject, strictResult: result };
 };
 
 /** Require approval for direct calls and matching entries inside a multi-execute call. */
@@ -118,11 +119,13 @@ export class EveProvider extends BaseAgenticProvider<
         applyHooks(
           hooks,
           tool.slug,
+          // SAFETY: the schema describes an object, so a value that passes it is a record.
           (await validator.parseAsync(
-            inputContract.source
+            inputContract.strictResult
               ? omitNullToolArguments(
                   normalizeToolArguments(input, tool.slug),
-                  inputContract.source
+                  inputContract.strictResult.source,
+                  inputContract.strictResult.placeholders
                 )
               : normalizeToolArguments(input, tool.slug)
           )) as Record<string, unknown>,

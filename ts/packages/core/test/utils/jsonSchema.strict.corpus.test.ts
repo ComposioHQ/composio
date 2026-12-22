@@ -87,8 +87,13 @@ describe('toStrictJsonSchema (shared corpus)', () => {
       );
       expect(result.totalChanges).toBe(result.changes.length);
 
-      for (const { input, output } of testCase.arguments ?? []) {
+      for (const { input, output, executeAccepted } of testCase.arguments ?? []) {
         expect(omitNullToolArguments(input, result.source)).toEqual(output);
+
+        // A rejected call may hold a null at a required property, which is no placeholder.
+        if (executeAccepted && result.unsupported.length === 0) {
+          expect(omitNullToolArguments(input, result.source, result.placeholders)).toEqual(output);
+        }
       }
     });
   }

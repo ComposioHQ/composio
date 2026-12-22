@@ -940,7 +940,7 @@ describe('null acceptance', () => {
           },
         }
       )
-    ).toEqual({ v: { x: null } });
+    ).toEqual({ v: {} });
     expect(
       toStrictJsonSchema({
         type: 'object',
@@ -950,5 +950,98 @@ describe('null acceptance', () => {
         required: ['a'],
       }).unsupported
     ).toHaveLength(1);
+  });
+
+  it('records only the placeholders the projection added', () => {
+    const nested = { type: 'object', properties: { x: { type: 'string' } } };
+    const source = {
+      type: 'object',
+      $defs: { Shared: nested },
+      properties: {
+        'a/b~c%d é': nested,
+        one: { oneOf: [{ type: 'string' }, nested] },
+        list: { type: 'array', items: { $ref: '#/$defs/Shared' } },
+        kept: { type: ['string', 'null'] },
+        needed: { type: 'string' },
+      },
+      required: ['a/b~c%d é', 'one', 'list', 'needed'],
+    };
+    const { placeholders, unsupported } = toStrictJsonSchema(source);
+
+    expect(unsupported).toEqual([]);
+    expect(placeholders).toEqual({
+      '#/$defs/Shared': ['x'],
+      '#/properties/a~1b~0c%25d é': ['x'],
+      '#/properties/one/oneOf/1': ['x'],
+    });
+
+    const args = {
+      'a/b~c%d é': { x: null },
+      one: { x: null },
+      list: [{ x: null }],
+      kept: null,
+      needed: null,
+    };
+    const omitted = { 'a/b~c%d é': {}, one: {}, list: [{}], kept: null };
+
+    expect(omitNullToolArguments(args, source, placeholders)).toEqual({ ...omitted, needed: null });
+    expect(omitNullToolArguments(args, source)).toEqual(omitted);
+    expect(omitNullToolArguments(args, source, { '#/gone': ['x'] })).toEqual(args);
+  });
+
+  it('ignores Draft 7 reference siblings when omitting nulls', () => {
+    const source = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      definitions: { Item: { type: 'object', properties: { a: { type: 'string' } } } },
+      properties: {
+        item: { $ref: '#/definitions/Item', properties: { b: { type: 'string' } } },
+        optional: { $ref: '#/definitions/Item', nullable: true },
+      },
+    };
+
+    expect(omitNullToolArguments({ item: { a: null, b: null }, optional: null }, source)).toEqual({
+      item: { b: null },
+    });
+  });
+
+  it('keeps a null that a union branch behind too many references may own', () => {
+    const $defs = {
+      ...Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [`A${i}`, { $ref: `#/$defs/A${i + 1}` }])
+      ),
+      A100: { type: 'string' },
+    };
+
+    const union = (start: string) => ({
+      anyOf: [
+        { $ref: `#/$defs/${start}` },
+        { type: 'object', properties: { x: { type: 'string' } } },
+      ],
+    });
+
+    const source = {
+      type: 'object',
+      $defs,
+      properties: { far: union('A0'), near: union('A2') },
+    };
+
+    expect(omitNullToolArguments({ far: { x: null }, near: { x: null } }, source)).toEqual({
+      far: { x: null },
+      near: {},
+    });
+  });
+
+  it('throws when a union branch has an ambiguous reference', () => {
+    expect(() =>
+      toStrictJsonSchema({
+        type: 'object',
+        $defs: {
+          A: { $anchor: 'same', type: 'string' },
+          B: { $anchor: 'same', type: 'object' },
+        },
+        properties: { v: { anyOf: [{ $ref: '#same' }, { type: 'object' }] } },
+      })
+    ).toThrow('Ambiguous JSON Schema resource');
   });
 });

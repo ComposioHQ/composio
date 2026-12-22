@@ -78,3 +78,12 @@ def test_strict_corpus_case(case):
         assert (
             omit_null_tool_arguments(arguments.input, result.source) == arguments.output
         )
+        # A rejected call may hold a null at a required property, which is no
+        # placeholder.
+        if arguments.execute_accepted and not result.unsupported:
+            assert (
+                omit_null_tool_arguments(
+                    arguments.input, result.source, result.placeholders
+                )
+                == arguments.output
+            )

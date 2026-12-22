@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from composio.exceptions import JSONSchemaRefResolutionError
+from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
 from composio.utils import json_schema, strict_schema
 from composio.utils.json_schema import dereference_json_schema
 from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
@@ -146,7 +146,7 @@ def test_argument_nesting_has_its_own_bounded_failure(monkeypatch):
     assert arguments == before
 
 
-def test_union_structured_kind_check_respects_budget_and_handles_deep_chains():
+def test_union_structured_kind_check_reads_deep_chains_and_wide_unions():
     defs: dict[str, dict[str, object]] = {
         f"A{i}": {"anyOf": [{"$ref": f"#/$defs/A{i + 1}"}]} for i in range(450)
     }
@@ -172,7 +172,7 @@ def test_union_structured_kind_check_respects_budget_and_handles_deep_chains():
                 }
             },
         },
-    ) == {"v": {"x": None}}
+    ) == {"v": {}}
     wide = {
         "type": "object",
         "properties": {
@@ -313,7 +313,7 @@ def test_null_omission_skips_ref_const_enum_and_nested_union_branches():
     ) == {"payload": {}, "arr": [{}]}
 
 
-def test_null_omission_skips_union_branches_excluding_object_kind(monkeypatch):
+def test_null_omission_skips_union_branches_excluding_object_kind():
     schema = {
         "anyOf": [
             False,
@@ -362,8 +362,96 @@ def test_null_omission_skips_union_branches_excluding_object_kind(monkeypatch):
         )
         == 1
     )
-    monkeypatch.setattr(strict_schema, "MAX_NULL_CHECK_NODES", 0)
-    assert (
-        strict_schema._excludes_structured_kind({"type": "string"}, "properties", {})
-        is False
-    )
+
+
+def test_placeholders_record_only_the_nulls_the_projection_added():
+    nested = {"type": "object", "properties": {"x": {"type": "string"}}}
+    schema = {
+        "type": "object",
+        "$defs": {"Shared": nested},
+        "properties": {
+            "a/b~c%d é": nested,
+            "one": {"oneOf": [{"type": "string"}, nested]},
+            "list": {"type": "array", "items": {"$ref": "#/$defs/Shared"}},
+            "kept": {"type": ["string", "null"]},
+            "needed": {"type": "string"},
+        },
+        "required": ["a/b~c%d é", "one", "list", "needed"],
+    }
+    result = to_strict_json_schema(schema)
+    assert result.unsupported == []
+    assert result.placeholders == {
+        "#/$defs/Shared": ["x"],
+        "#/properties/a~1b~0c%25d é": ["x"],
+        "#/properties/one/oneOf/1": ["x"],
+    }
+    arguments = {
+        "a/b~c%d é": {"x": None},
+        "one": {"x": None},
+        "list": [{"x": None}],
+        "kept": None,
+        "needed": None,
+    }
+    omitted = {"a/b~c%d é": {}, "one": {}, "list": [{}], "kept": None}
+    assert omit_null_tool_arguments(arguments, schema, result.placeholders) == {
+        **omitted,
+        "needed": None,
+    }
+    assert omit_null_tool_arguments(arguments, schema) == omitted
+    assert omit_null_tool_arguments(arguments, schema, {"#/gone": ["x"]}) == arguments
+
+
+def test_null_omission_ignores_draft_07_reference_siblings():
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "definitions": {
+            "Item": {"type": "object", "properties": {"a": {"type": "string"}}}
+        },
+        "properties": {
+            "item": {
+                "$ref": "#/definitions/Item",
+                "properties": {"b": {"type": "string"}},
+            },
+            "optional": {"$ref": "#/definitions/Item", "nullable": True},
+        },
+    }
+    assert omit_null_tool_arguments(
+        {"item": {"a": None, "b": None}, "optional": None}, schema
+    ) == {"item": {"b": None}}
+
+
+def test_union_branch_behind_too_many_references_may_own_the_null():
+    defs: dict[str, dict[str, object]] = {
+        f"A{i}": {"$ref": f"#/$defs/A{i + 1}"} for i in range(100)
+    }
+    defs["A100"] = {"type": "string"}
+    schema = {
+        "type": "object",
+        "$defs": defs,
+        "properties": {
+            name: {
+                "anyOf": [
+                    {"$ref": f"#/$defs/{start}"},
+                    {"type": "object", "properties": {"x": {"type": "string"}}},
+                ]
+            }
+            for name, start in (("far", "A0"), ("near", "A2"))
+        },
+    }
+    assert omit_null_tool_arguments(
+        {"far": {"x": None}, "near": {"x": None}}, schema
+    ) == {"far": {"x": None}, "near": {}}
+
+
+def test_union_branch_with_an_ambiguous_reference_is_an_error():
+    schema = {
+        "type": "object",
+        "$defs": {
+            "A": {"$anchor": "same", "type": "string"},
+            "B": {"$anchor": "same", "type": "object"},
+        },
+        "properties": {"v": {"anyOf": [{"$ref": "#same"}, {"type": "object"}]}},
+    }
+    with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
+        to_strict_json_schema(schema)

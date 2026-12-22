@@ -24,6 +24,7 @@ import {
   normalizeToolArguments,
   omitNullToolArguments,
 } from '@composio/core';
+import type { StrictJsonSchemaResult } from '@composio/core';
 import type { ToolSet as VercelToolSet, Tool as VercelTool } from 'ai';
 import { jsonSchema, tool } from 'ai';
 
@@ -147,7 +148,7 @@ export class VercelProvider extends BaseAgenticProvider<
     );
     // Under strict mode optional parameters are emitted as required-nullable,
     // so a `null` the tool's own schema does not accept means "omitted".
-    let strictSource: Record<string, unknown> | undefined;
+    let strictResult: StrictJsonSchemaResult | undefined;
 
     if (this.strict && inputParams) {
       // Structured outputs enforce their contract at every depth: all
@@ -175,7 +176,7 @@ export class VercelProvider extends BaseAgenticProvider<
         }
 
         parameters = strict.schema;
-        strictSource = strict.source;
+        strictResult = strict;
       }
     }
 
@@ -195,7 +196,9 @@ export class VercelProvider extends BaseAgenticProvider<
         return await executeTool(
           composioTool.slug,
           await sourceValidator.parseAsync(
-            strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+            strictResult
+              ? omitNullToolArguments(normalized, strictResult.source, strictResult.placeholders)
+              : normalized
           )
         );
       },

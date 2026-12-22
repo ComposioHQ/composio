@@ -22,6 +22,7 @@ import {
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
 } from '@composio/core';
+import type { StrictJsonSchemaResult } from '@composio/core';
 import { applyCompatLayer, type StandardSchemaWithJSON } from '@mastra/schema-compat';
 import { createTool } from '@mastra/core/tools';
 import { relaxOutputSchema } from './relax-output-schema';
@@ -124,7 +125,7 @@ export class MastraProvider extends BaseAgenticProvider<
     // strict mode cannot express keep their original schema.
     let parameters: Record<string, unknown> | undefined = inputParams as
       Record<string, unknown> | undefined;
-    let strictSource: Record<string, unknown> | undefined;
+    let strictResult: StrictJsonSchemaResult | undefined;
 
     if (this.strict && inputParams) {
       const strict = toStrictJsonSchema(tool.inputParameters!);
@@ -139,7 +140,7 @@ export class MastraProvider extends BaseAgenticProvider<
         );
       } else {
         parameters = strict.schema;
-        strictSource = strict.source;
+        strictResult = strict;
       }
     }
 
@@ -177,8 +178,11 @@ export class MastraProvider extends BaseAgenticProvider<
         // so a null the tool's own schema does not accept means "omitted".
         const result = await executeTool(
           tool.slug,
+          // SAFETY: the schema describes an object, so a value that passes it is a record.
           (await sourceValidator.parseAsync(
-            strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+            strictResult
+              ? omitNullToolArguments(normalized, strictResult.source, strictResult.placeholders)
+              : normalized
           )) as Record<string, unknown>
         );
 
@@ -193,7 +197,9 @@ export class MastraProvider extends BaseAgenticProvider<
       const normalized = normalizeToolArguments(input, tool.slug);
 
       await sourceValidator.parseAsync(
-        strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+        strictResult
+          ? omitNullToolArguments(normalized, strictResult.source, strictResult.placeholders)
+          : normalized
       );
       return invoke(input, context);
     };

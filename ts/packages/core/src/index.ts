@@ -21,6 +21,7 @@ export type {
   StrictSchemaChangeReason,
   StrictSchemaIncompatibility,
   StrictJsonSchemaResult,
+  StrictPlaceholders,
 } from './utils/jsonSchema';
 export { getExtensionFromMimeType } from './utils/mime';
 export { normalizeToolArguments } from './utils/toolArguments';

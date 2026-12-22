@@ -27,6 +27,7 @@ import {
   toStrictJsonSchema,
   logger,
 } from '@composio/core';
+import type { StrictJsonSchemaResult } from '@composio/core';
 
 export type OpenAiTool = OpenAI.Responses.FunctionTool;
 
@@ -50,8 +51,7 @@ type OpenAIResponsesSessionOptions = OpenAIResponsesToolOptions & {
   [Key in keyof ExecuteToolFnOptions]?: never;
 };
 
-type StrictInputSchema = {
-  source: Record<string, unknown>;
+type StrictInputSchema = Pick<StrictJsonSchemaResult, 'source' | 'placeholders'> & {
   validator: ReturnType<typeof jsonSchemaToZod>;
 };
 const AMBIGUOUS_BINDING = Symbol('ambiguous tool schema binding');
@@ -272,6 +272,8 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
 
     return this.bindTool(tool, strict.schema, {
       source: structuredClone(strict.source),
+      placeholders: strict.placeholders,
+      // SAFETY: a tool's input parameters are a JSON Schema object.
       validator: jsonSchemaToZod(source as JsonSchema),
     });
   }
@@ -376,7 +378,11 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     const arguments_ = strictSchema
       ? normalizeToolArguments(
           await strictSchema.validator.parseAsync(
-            omitNullToolArguments(normalizedArguments, strictSchema.source)
+            omitNullToolArguments(
+              normalizedArguments,
+              strictSchema.source,
+              strictSchema.placeholders
+            )
           ),
           tool.name
         )
