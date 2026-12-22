@@ -1328,8 +1328,11 @@ class TestStrictUnions:
         with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
             to_strict_json_schema(source)
 
-    def test_terminates_on_a_clause_that_contains_itself(self):
-        clause = {}
+    def test_terminates_on_a_clause_that_contains_itself(self, monkeypatch):
+        from composio.utils import strict_schema
+
+        monkeypatch.setattr(strict_schema, "MAX_NODE_DEPTH", 32)
+        clause: dict[str, object] = {}
         clause["allOf"] = [clause]
         with pytest.raises(ValueError, match="maximum nesting depth"):
             to_strict_json_schema(_union_tool({"anyOf": [clause]}))
