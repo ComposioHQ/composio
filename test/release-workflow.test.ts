@@ -1143,6 +1143,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
 // another run wrote, or leave git credentials on disk.
 {
   interface WorkflowStep {
+    if?: string;
     uses?: string;
     run?: string;
     env?: Record<string, string>;
@@ -1150,6 +1151,8 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   }
   interface WorkflowJob {
     if?: string;
+    needs?: string | string[];
+    strategy?: { matrix?: { include?: Array<Record<string, string>> } };
     environment?: string | { name: string };
     permissions?: Record<string, string>;
     concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
@@ -1486,6 +1489,91 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     stepIndex(jobs.draft, 'update-release-metadata.sh') !== -1
   ) {
     throw new Error('only the stable publish and withdraw jobs may write the stable index');
+  }
+
+  // The upgrade check runs a published release's binary, which this run did not build, so it
+  // runs in its own job that can't write to the repository or upload anything, and the draft
+  // waits for it.
+  const usesAction = (step: WorkflowStep, action: string) =>
+    String(step.uses ?? '').startsWith(`actions/${action}@`);
+
+  const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
+
+  const matrixArtifacts = (job: WorkflowJob) =>
+    (job.strategy?.matrix?.include ?? []).map(entry => entry.artifact).sort();
+
+  const upgradeCheck = jobs['upgrade-check'];
+
+  if (stepIndex(jobs.build, 'upgrade-from-release') !== -1) {
+    throw new Error('the build job must not run upgrade-from-release.ts or any published binary');
+  }
+
+  if (
+    !upgradeCheck ||
+    JSON.stringify(upgradeCheck.permissions) !== JSON.stringify({ contents: 'read' }) ||
+    stepIndex(upgradeCheck, 'bun scripts/upgrade-from-release.ts') === -1 ||
+    (upgradeCheck.steps ?? []).some(
+      step => usesAction(step, 'upload-artifact') || String(step.run ?? '').includes('gh ')
+    ) ||
+    (upgradeCheck.steps ?? []).some(
+      step => usesAction(step, 'download-artifact') && step.with?.name !== '${{ matrix.artifact }}'
+    )
+  ) {
+    throw new Error(
+      "upgrade-check must hold only contents: read, download only its platform's archives, upload nothing, and run upgrade-from-release.ts"
+    );
+  }
+
+  if (
+    JSON.stringify(matrixArtifacts(upgradeCheck)) !==
+    JSON.stringify(
+      matrixArtifacts(jobs.build).filter(artifact => artifact !== 'composio-linux-aarch64')
+    )
+  ) {
+    throw new Error('upgrade-check must cover every built platform except linux-aarch64');
+  }
+
+  if (
+    !needsOf(upgradeCheck).includes('build') ||
+    !needsOf(jobs.draft).includes('upgrade-check') ||
+    !String(jobs.draft.if).includes("needs.upgrade-check.result == 'success'")
+  ) {
+    throw new Error('the draft must wait for upgrade-check and run only when it passed');
+  }
+
+  // The draft uploads every file it downloads, so it downloads each archive it expects by name,
+  // and a Windows archive only when its native checks passed.
+  const draftDownloads = Object.fromEntries(
+    (jobs.draft.steps ?? [])
+      .filter(step => usesAction(step, 'download-artifact'))
+      .map(step => [step.with?.name, step.if ?? ''])
+  );
+  const expectedDraftDownloads = {
+    'composio-linux-x64': '',
+    'composio-linux-aarch64': '',
+    'composio-darwin-x64': '',
+    'composio-darwin-aarch64': '',
+    'composio-windows-x64': "needs.windows.result == 'success'",
+    'composio-windows-aarch64': "needs.windows_arm64.result == 'success'",
+  };
+
+  if (JSON.stringify(draftDownloads) !== JSON.stringify(expectedDraftDownloads)) {
+    throw new Error(
+      `the draft must download exactly the release archives by name, got ${JSON.stringify(draftDownloads)}`
+    );
+  }
+
+  for (const [name, job] of Object.entries(jobs)) {
+    for (const step of job.steps ?? []) {
+      if (
+        usesAction(step, 'download-artifact') &&
+        (typeof step.with?.name !== 'string' ||
+          step.with.pattern !== undefined ||
+          step.with['merge-multiple'] !== undefined)
+      ) {
+        throw new Error(`${name} must download each artifact by name`);
+      }
+    }
   }
 }
 
