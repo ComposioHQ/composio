@@ -1,7 +1,7 @@
 ---
 title: Managed vs custom auth
 description: Decide when to use Composio managed authentication and how to configure your own credentials
-keywords: [custom auth config, managed auth, oauth, auth config, white label, own developer credentials, decision]
+keywords: [custom auth config, managed auth, oauth, auth config, white label, own developer credentials, decision, composio connect, for you, own oauth app in mcp client]
 ---
 
 
@@ -9,6 +9,10 @@ Composio supports two ways to authenticate users with toolkits.
 
 - **[Composio-managed apps](/toolkits/managed-auth)**: Composio registers and maintains OAuth apps for popular toolkits such as GitHub, Gmail, and Slack. You don't register an OAuth app.
 - **Custom auth configs**: You provide your own OAuth app, API key, bearer token, or other credentials and tell Composio to use them for a toolkit.
+
+<Callout type="info" title="Using Composio Connect or For You?">
+Composio Connect doesn't use the auth configs on this page. It always uses Composio's managed app when a toolkit has one. To use your own OAuth app from an MCP client, see [Use your own OAuth app from an MCP client](#use-your-own-oauth-app-from-an-mcp-client).
+</Callout>
 
 A Composio-managed app works in production. Its OAuth app is shared with other Composio customers, so you may run into shared provider rate limits as your usage grows. When you're ready for higher volume, we recommend your own OAuth app.
 
@@ -214,6 +218,107 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
 ### Toolkits without managed auth
 
 Some OAuth toolkits do not have a Composio-managed OAuth app. Check [Managed OAuth apps](/toolkits/managed-auth) to find them. For API keys, instance details, and other authentication methods, check the individual pages in the [toolkit catalog](/toolkits).
+
+## Use your own OAuth app from an MCP client
+
+[Composio Connect](/docs/composio-connect) and the For You clients keep their connections in your organization's consumer project, not in a Developer Platform project. When a toolkit has a [Composio-managed OAuth app](/toolkits/managed-auth), Connect always uses it. You can't add your own client ID, change its scopes, or move its connections to your own provider quota. An auth config you create in a Developer Platform project doesn't change your Connect connections.
+
+For a toolkit with no managed app, open the app in Composio Connect and select **Manage Auth** to enter your own credentials.
+
+For any other toolkit, add a session MCP endpoint that uses your auth config to your client as a second MCP server.
+
+<Steps>
+<Step>
+<StepTitle>Create a custom auth config</StepTitle>
+
+In a Developer Platform project, follow [Create a custom auth config](#create-a-custom-auth-config) for the toolkit and copy its ID.
+</Step>
+
+<Step>
+<StepTitle>Create a session with your auth config and MCP</StepTitle>
+
+Pass the auth config ID and set `mcp` to `true`. Use one stable user ID for yourself. Sessions persist and don't expire, so you create this once.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            auth_configs={"youtube": "ac_your_youtube_config"},
+            mcp=True,
+        )
+        print(session.mcp.url)
+        print(session.mcp.headers)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+session = composio.sessions.create(
+    user_id="user_123",
+    auth_configs={"youtube": "ac_your_youtube_config"},
+    mcp=True,
+)
+print(session.mcp.url)
+print(session.mcp.headers)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio();
+const session = await composio.create("user_123", {
+  authConfigs: { youtube: "ac_your_youtube_config" },
+  mcp: true,
+});
+console.log(session.mcp.url);
+console.log(session.mcp.headers);
+```
+</Tab>
+<Tab value="API">
+```bash
+# The MCP endpoint takes the same x-api-key header as this request
+curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "user_123", "auth_configs": {"youtube": "ac_your_youtube_config"}}' | jq -r '.mcp.url'
+```
+</Tab>
+</Tabs>
+</Step>
+
+<Step>
+<StepTitle>Add the endpoint to your MCP client</StepTitle>
+
+Add a remote MCP server with the session's URL and every header it returns. Name it differently from Composio Connect so you can tell the two apart.
+
+Your client must let you set request headers on a remote MCP server. Claude custom connectors ([request headers](https://claude.com/docs/connectors/custom/add-unlisted#authenticate-with-request-headers)), Claude Code, and Cursor can. ChatGPT apps sign in with OAuth or no authentication, so ChatGPT can't send the header and can't use this endpoint.
+
+The header carries your project API key. Store it like any other secret. See [What the MCP headers carry](/docs/sessions-via-mcp#what-the-mcp-headers-carry).
+</Step>
+
+<Step>
+<StepTitle>Connect the account through the new server</StepTitle>
+
+Ask your agent to connect the app through the new server. The sign-in page it opens uses your OAuth app. Your Composio Connect server and its connections keep working.
+</Step>
+</Steps>
 
 ## Next
 

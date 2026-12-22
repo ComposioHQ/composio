@@ -6,7 +6,7 @@
 
 /** KB guide slug -> closest maintained page. */
 export const KB_GUIDE_REDIRECTS = {
-  'consumer-project-boundaries-and-auth-selection': '/docs/consumer-agents',
+  'consumer-project-boundaries-and-auth-selection': '/docs/composio-connect',
   'dashboard-account-deletion': '/docs/security/data-retention',
   'dashboard-auth-configs-navigation': '/docs/auth-configuration/custom-auth-configs',
   'dashboard-for-you-navigation': '/docs/consumer-agents',
