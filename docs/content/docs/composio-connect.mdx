@@ -491,9 +491,9 @@ Ask your agent to manage the connection. It can prompt you to disconnect, delete
 
 ### I want to use my own OAuth app with Connect
 
-Composio Connect always uses Composio-managed OAuth apps. You can't bring your own OAuth app, and connections you make with your own OAuth app in a Platform project aren't available in Connect.
+If Composio has a [managed OAuth app](/toolkits/managed-auth) for the toolkit, such as Gmail, Connect always uses it and you can't switch to your own. If it doesn't, such as Shopify or Xero, Connect asks you for your own credentials. Connections you make in a Platform project aren't available in Connect.
 
-If you need your own consent-screen branding, custom scopes, or dedicated provider quota, use a Platform session instead:
+To use your own OAuth app for a toolkit that has a managed app, use a Platform session instead:
 
 1. Create a [custom auth config](/docs/authentication/custom-app-vs-managed-app) with your OAuth app's credentials.
 2. Pass its ID to a session in `authConfigs`.
