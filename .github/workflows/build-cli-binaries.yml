@@ -241,6 +241,9 @@ jobs:
   upgrade-check:
     name: Upgrade check ${{ matrix.artifact }}
     needs: [prepare, build, draft]
+    # The draft ships without a failed Windows archive, but a failed Windows job would still make
+    # the implicit success() false here, so name the jobs this check needs.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' && needs.draft.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read

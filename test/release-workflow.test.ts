@@ -1543,6 +1543,16 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     throw new Error('upgrade-check must run after the draft, and the draft must not wait for it');
   }
 
+  // A failed optional Windows job must not skip the check through the implicit success().
+  if (
+    !String(upgradeCheck.if).includes('!cancelled()') ||
+    !String(upgradeCheck.if).includes("needs.draft.result == 'success'")
+  ) {
+    throw new Error(
+      'upgrade-check must run whenever the draft succeeded, even after a failed Windows job'
+    );
+  }
+
   const releasingJobs = Object.entries(jobs)
     .filter(([, job]) =>
       ['sign-release-manifest.sh', '--draft=false', 'update-release-metadata.sh'].some(
