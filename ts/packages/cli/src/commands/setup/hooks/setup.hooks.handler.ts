@@ -1,8 +1,15 @@
 import { Effect, Match } from 'effect';
-import { HOOK_HOST_PROFILES, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
+import { printWarning } from 'src/effects/print-warning';
+import {
+  COMPOSIO_AGENT_PLUGIN_ID,
+  HOOK_HOST_PROFILES,
+  HOOK_HOSTS,
+  type HookHost,
+} from 'src/services/agent-host';
 import { hasHostConfigDirectory } from 'src/services/agent-host-env';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { updateHookRegistration } from 'src/services/agent-hook-registration';
+import { detectCodexHookTrust, type CodexHookTrust } from 'src/services/codex-hook-trust';
 import { SetupCommandError, type SetupFailureReasonCode } from 'src/services/setup-command-error';
 import { TerminalUI } from 'src/services/terminal-ui';
 
@@ -25,29 +32,36 @@ const registrationMessage = (label: string, file: string, uninstall: boolean, ch
     Match.orElse(() => `The Composio hooks for ${label} are already registered.`)
   );
 
-export const showHookInstallInstructions = (
-  ui: typeof TerminalUI.Service,
-  host: HookHost,
-  legacy: boolean
-) => {
-  if (host === 'codex') {
-    const trust = 'In Codex, open `/hooks` and trust the two Composio CLI hooks';
+const pluginServesHooks = (host: HookHost) =>
+  `The ${COMPOSIO_AGENT_PLUGIN_ID} plugin is enabled for ${HOOK_HOST_PROFILES[host].label}, so its own hooks serve and the CLI hooks stand by.`;
 
-    return ui.error(
-      legacy
-        ? `${trust}. Then run \`codex plugin remove composio@composio\` to switch from the plugin hooks to the CLI hooks.`
-        : `${trust} before using them.`
-    );
-  }
+const TRUST_STEP = 'choose "Review hooks", or open `/hooks`, and trust the two Composio CLI hooks.';
 
-  if (legacy) {
-    return ui.log.warn(
-      'The Composio plugin is still enabled for Claude Code, so its own hooks keep running and the CLI hooks stay silent. Run `claude plugin uninstall composio@composio --scope user` to hand over to the CLI hooks.'
-    );
-  }
-
-  return Effect.void;
+const CODEX_TRUST_WARNINGS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, string>> = {
+  untrusted: `Codex runs the Composio CLI hooks only after you trust them. When Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
+  modified: `The Composio CLI hooks changed since you trusted them, so Codex stopped running them. When Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
+  unknown: `Composio could not tell whether Codex trusts the Composio CLI hooks. If Codex shows "Hooks need review" at startup, ${TRUST_STEP}`,
 };
+
+/**
+ * Says whether the plugin's hooks serve instead of the CLI hooks, warns about what keeps Codex
+ * from running the CLI hooks, and returns the fields that report both in the command's JSON output.
+ */
+export const reportHookReadiness = (host: HookHost) =>
+  Effect.gen(function* () {
+    const ui = yield* TerminalUI;
+    const legacy = yield* isLegacyPluginActive(host);
+
+    if (legacy) yield* ui.log.info(pluginServesHooks(host));
+
+    if (host === 'claude') return { legacy_plugin_active: legacy };
+
+    const trust = yield* detectCodexHookTrust;
+
+    if (trust !== 'trusted') yield* printWarning(ui, CODEX_TRUST_WARNINGS[trust]);
+
+    return { legacy_plugin_active: legacy, codex_trust: trust };
+  });
 
 const configureHost = (host: HookHost, uninstall: boolean) =>
   Effect.gen(function* () {
@@ -56,14 +70,21 @@ const configureHost = (host: HookHost, uninstall: boolean) =>
       host,
       uninstall ? 'uninstall' : 'install'
     );
-    const legacy = yield* isLegacyPluginActive(host);
     const message = registrationMessage(HOOK_HOST_PROFILES[host].label, file, uninstall, changed);
 
     yield* changed ? ui.log.success(message) : ui.log.info(message);
 
-    if (!uninstall) yield* showHookInstallInstructions(ui, host, legacy);
+    if (uninstall) {
+      return {
+        target: host,
+        file,
+        changed,
+        registered,
+        legacy_plugin_active: yield* isLegacyPluginActive(host),
+      };
+    }
 
-    return { target: host, file, changed, registered, legacy_plugin_active: legacy };
+    return { target: host, file, changed, registered, ...(yield* reportHookReadiness(host)) };
   });
 
 export const runSetupHooks = ({

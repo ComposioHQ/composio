@@ -964,23 +964,29 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
     })
   );
 
-  it.effect('[Given] the link request fails [Then] reports the cause and the browse hint', () =>
-    Effect.gen(function* () {
-      const terminal = redirectedTerminalUI();
-      const { layer } = linkHandlerTest({
-        toolRouterLink: () => Effect.fail(new Error('offline')),
-        terminal: terminal.layer,
-      });
-      const exit = yield* Effect.exit(
-        handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(Effect.provide(layer))
-      );
+  it.effect(
+    '[Given] the link error contains a newline [Then] escapes it and shows the browse hint',
+    () =>
+      Effect.gen(function* () {
+        const terminal = redirectedTerminalUI();
+        const { layer } = linkHandlerTest({
+          toolRouterLink: () => Effect.fail(new Error('Link request failed\nTry again')),
+          terminal: terminal.layer,
+        });
+        const exit = yield* Effect.exit(
+          handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(
+            Effect.provide(layer)
+          )
+        );
 
-      // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
-      // lines, so a script, CI or an agent reading a redirected stderr sees them.
-      expect(terminal.stderr()).toBe(`offline\n${BROWSE_TOOLKITS_HINT}\n`);
-      expect(terminal.stdout()).toBe('');
-      expect(exitCodeOf(exit)).toBe(1);
-    })
+        // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
+        // lines, so a script, CI or an agent reading a redirected stderr sees them.
+        expect(terminal.stderr()).toBe(
+          `Link request failed\\u000aTry again\n${BROWSE_TOOLKITS_HINT}\n`
+        );
+        expect(terminal.stdout()).toBe('');
+        expect(exitCodeOf(exit)).toBe(1);
+      })
   );
 
   it.effect('[Given] an incomplete link response [Then] reports it and exits 1', () =>

@@ -134,6 +134,36 @@ describe('CLI: composio link over the API client', () => {
     });
   });
 
+  describe.each([
+    ['gmial', 'Did you mean "gmail"?'],
+    ['Google_Sheets', 'Did you mean "googlesheets"?'],
+    ['googlecalender', 'Did you mean "googlecalendar"?'],
+    ['1_password', 'Did you mean "_1password"?'],
+    ['otion', 'Browse available toolkits:\n> composio dev toolkits list'],
+    ['google_calender', 'Browse available toolkits:\n> composio dev toolkits list'],
+  ])('link %s', (input, hint) => {
+    layer(testLayer)(it => {
+      it.effect('prints the hint without changing or retrying the link', () =>
+        Effect.gen(function* () {
+          const stub = stubClientResources(['toolRouter'], request =>
+            request.path.endsWith('/link')
+              ? rejection(404, `Unknown toolkit ${input}`, 'ToolRouterV2_ToolkitNotFound')
+              : Response.json({ session_id: 'trs_stub_session' })
+          );
+          const exit = yield* Effect.exit(cli(['link', input]).pipe(Effect.provide(stub.layer)));
+
+          expect(exitCodeOf(exit)).toBe(1);
+          expect(yield* MockConsole.getLines({ stripAnsi: true })).toEqual([
+            `Unknown toolkit ${input}`,
+            hint,
+          ]);
+          expect(stub.requests).toHaveLength(2);
+          expect(stub.requests.at(-1)?.body).toEqual({ toolkit: input });
+        })
+      );
+    });
+  });
+
   layer(testLayer)('[Given] the API rejects the link for a toolkit', it => {
     it.effect('[Then] the API message and the browse hint are printed', () =>
       Effect.gen(function* () {

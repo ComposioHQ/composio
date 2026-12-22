@@ -67,6 +67,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
 - `composio setup hooks [--target auto|claude|codex|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for detected agent hosts, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
+- `composio doctor [--host claude|codex]`: Check the CLI, login, skill, and agent hooks without changing anything. See [Check the setup with `composio doctor`](#check-the-setup-with-composio-doctor).
 
 Use `composio execute <slug> --get-schema` to print a tool's input schema as JSON.
 `composio execute <slug> --help` now shows command options and examples.
@@ -199,12 +200,29 @@ Setup and uninstall act on the configuration directory the host itself uses: `CL
 Run `composio setup hooks --yes` to register hooks for detected local hosts (`claude`, `codex`, or `all`). Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
 
 - **SessionStart**: injects session context with local login status and cached upgrade information, records compactions in `~/.composio/agent-compactions/<host>/<session_id>` (and exports `COMPOSIO_AGENT_HOST`/`COMPOSIO_AGENT_SESSION_ID` to `CLAUDE_ENV_FILE` for Claude Code), and refreshes the top-50 toolkit cache once every 24 hours when signed in.
-- **UserPromptSubmit**: reads cached toolkit names locally with zero network or credential access and injects a one-line nudge when a prompt names a cached toolkit.
-- **Telemetry opt-out**: stops session and compaction recording and `CLAUDE_ENV_FILE` export.
+- **UserPromptSubmit**: matches the prompt against cached toolkit names locally, without network or credentials, and injects a one-line nudge when it names a cached toolkit.
+- **Telemetry**: `SessionStart` tracks `CLI_AGENT_SESSION_STARTED` (host, session source, login state, legacy plugin, and the hook's own duration), and a nudge tracks `CLI_AGENT_HOOK_NUDGED` with how many cached toolkits the prompt named. Neither sends prompt text or toolkit names. Like any CLI event, both read the analytics identity and go through the detached analytics worker, so a hook spawns a process instead of waiting on the network.
+- **Telemetry opt-out**: stops these events, session and compaction recording, and `CLAUDE_ENV_FILE` export.
 
 Hosts call `composio internal hook <session-start|user-prompt-submit> --host <claude|codex>`. Later CLI versions keep accepting every event and host name that a release has written.
 
-In Codex, open `/hooks` and trust both definitions. While the user-level `composio@composio` plugin is enabled, the CLI hooks stay silent. To switch, run `claude plugin uninstall composio@composio --scope user` in Claude Code, or trust both CLI hooks and then run `codex plugin remove composio@composio` in Codex.
+Codex runs the hooks only after you trust both definitions in `/hooks`, and stops running one whose definition changed since. Setup asks Codex (`codex app-server`, method `hooks/list`) whether it trusts them and reports the answer as `codex_trust` in its JSON output: `trusted`, `untrusted`, `modified`, or `unknown` when Codex is missing or gives no answer within 5 seconds. It warns only when the hooks are not trusted, and never trusts them for you. While the user-level `composio@composio` plugin is enabled, its own hooks serve and the CLI hooks stay silent. Setup reports this as `legacy_plugin_active` and leaves the plugin in place.
+
+A plugin version that hands its hooks to the CLI runs `composio internal hook` itself with `COMPOSIO_HOOK_TRANSPORT=plugin` set and prints what the CLI prints. Run that way, the CLI answers even while the plugin is enabled, and prints `{}` when it has nothing to add. When the CLI prints nothing, fails, takes too long, or is missing, the plugin prints its own output instead.
+
+### Check the setup with `composio doctor`
+
+`composio doctor` reports each check as `{id, status, detail, fix?}`, where `status` is `ok`, `warn`, `fail`, or `skip` and `fix` names the command or step that fixes it. It prints a checklist on stderr and `{"ok": boolean, "checks": [...]}` on stdout when stdout is piped, and exits 1 when a check fails. It changes nothing and sends no request.
+
+- `cli.version`: the running version, and a newer stable release from the local release cache.
+- `auth`: whether an API key is stored. `composio whoami` checks it with Composio.
+- `skill.installed`: the managed `composio-cli` skill and its link for each host. A skill installed from a CLI release tag is a warning.
+- `hooks.<host>.registered`, `hooks.<host>.binary`: both Composio hooks in the host's configuration, the file and problem when it cannot be read, and an executable that is missing, not executable, or not the running CLI.
+- `hooks.codex.trust`: Codex's trust state for the hooks, as `composio setup hooks` reports it.
+- `hooks.<host>.owner`: who serves the hooks. While the user-level `composio@composio` plugin is enabled, its own hooks serve, the CLI hooks stand by, and this is the only hook check. Otherwise the registered CLI hooks serve.
+- `telemetry`: whether CLI events are sent, every reason they are not, and whether an install ID exists.
+
+Without `--host`, it checks each host whose configuration directory exists. It reports no lifecycle telemetry, so it never creates the install ID it reports.
 
 ### Agent compaction state
 

@@ -35,13 +35,13 @@ const TOOLS: Tools = [
  * The `TestLive` stack with the tool catalog above and a terminal whose stdout data lands in
  * `outputs`; `runToolsInfo` is called without argv.
  */
-const toolsInfoTest = () => {
+const toolsInfoTest = (tools: Tools = TOOLS) => {
   const outputs: Array<string> = [];
   const layer = TestLive({
     baseConfigProvider: ConfigProvider.fromEnv({
       env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
     }),
-    toolkitsData: { tools: TOOLS },
+    toolkitsData: { tools },
     terminalUI: TerminalUI.of({
       ...terminalUITestImpl,
       output: data =>
@@ -104,6 +104,32 @@ describe('runToolsInfo', () => {
         inputSchema: TOOLS[0]?.input_parameters,
       });
       expect(printed.schemaPath).toMatch(/\/tool_definitions\/GMAIL_SEND_EMAIL\.json$/);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('omits unsafe catalog text from copyable tool suggestions', () => {
+    const { layer } = toolsInfoTest(TOOLS.map(tool => ({ ...tool, slug: 'GMAIL_SEND_$DRAFT' })));
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(runToolsInfo({ slug: Option.some('GMAIL_SEND') }));
+      const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
+      expect(exitCodeOf(exit)).toBe(1);
+      expect(output).toContain(toolNotFoundMessage('GMAIL_SEND'));
+      expect(output).not.toContain('$DRAFT');
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('returns tool data without an execute hint for a nonstandard slug', () => {
+    const slug = 'GMAIL_SEND_$DRAFT';
+    const { layer, outputs } = toolsInfoTest(TOOLS.map(tool => ({ ...tool, slug })));
+
+    return Effect.gen(function* () {
+      yield* runToolsInfo({ slug: Option.some(slug) });
+      const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
+      expect(JSON.parse(outputs[0] ?? '{}')).toMatchObject({ slug });
+      expect(output).not.toContain('composio execute');
     }).pipe(Effect.provide(layer));
   });
 

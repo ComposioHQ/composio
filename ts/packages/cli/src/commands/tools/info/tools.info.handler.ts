@@ -18,7 +18,7 @@ import {
   inspectSchemaHint,
   toolInfoNoteTitle,
   toolNotFoundMessage,
-  toolSuggestion,
+  toolSuggestions,
 } from './tools.info.format';
 
 /** The arguments of `composio tools info`. */
@@ -50,9 +50,7 @@ const fetchTool = (slug: string) =>
             commandHintStep('Then list tools', 'root.tools.list'),
           ].join('\n'),
           searchForSuggestions: () =>
-            repo
-              .searchTools({ search: slug, limit: 3 })
-              .pipe(Effect.map(result => result.items.map(toolSuggestion))),
+            repo.getToolsAsEnums().pipe(Effect.map(slugs => toolSuggestions(slug, slugs))),
         })
       )
     );
@@ -62,10 +60,13 @@ const showTool = (slug: string, tool: ToolRetrieveResponse) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const definition = yield* getOrFetchToolInputDefinition(slug);
+    const executeHint = executeToolHint(tool);
 
     yield* ui.note(formatToolInfoSummary(tool, definition), toolInfoNoteTitle(tool));
     yield* ui.log.step(inspectSchemaHint(definition));
-    yield* ui.log.step(executeToolHint(tool));
+
+    if (executeHint) yield* ui.log.step(executeHint);
+
     yield* ui.output(
       formatToolInfoJson(tool, definition, normalizeFileUploadSchema(definition.schema))
     );

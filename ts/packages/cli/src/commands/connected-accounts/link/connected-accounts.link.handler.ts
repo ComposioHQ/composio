@@ -2,14 +2,16 @@ import { Effect, Match, Option, pipe } from 'effect';
 import { authorizationPollSchedule } from 'src/effects/authorization-poll';
 import type { ComposioClientShape } from '@composio/client/effect';
 import open from 'open';
+import { toolkitNotFoundHint } from 'src/commands/toolkits/format';
 import { commandInputError } from 'src/commands/errors';
 import { actingUser, CommandSurface, type CommandTree } from 'src/commands/surface';
 import { ComposioUserContext } from 'src/services/user-context';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { failedWith } from 'src/effects/request-error';
 import { reportFailure } from 'src/effects/report-failure';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
-import { extractApiErrorDetails, extractMessage } from 'src/utils/api-error-extraction';
+import { extractApiErrorDetails, extractTerminalMessage } from 'src/utils/api-error-extraction';
 import { ProjectContext } from 'src/services/project-context';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { getSessionInfoByUserApiKey } from 'src/services/composio-account';
@@ -499,7 +501,8 @@ export const handleLegacyAuthConfigLink = (params: ConnectedAccountsLinkParams) 
         Effect.catch(error =>
           reportFailure(
             ui,
-            extractMessage(error) || `Failed to create link for auth config "${authConfigId}".`,
+            extractTerminalMessage(error) ||
+              escapeTerminalText(`Failed to create link for auth config "${authConfigId}".`),
             BROWSE_AUTH_CONFIGS_HINT
           )
         )
@@ -596,7 +599,9 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
         Effect.asSome,
         Effect.catch(error =>
           Effect.gen(function* () {
-            if (extractApiErrorDetails(error)?.slug === 'ToolRouterV2_NoManagedAuth') {
+            const errorSlug = extractApiErrorDetails(error)?.slug;
+
+            if (errorSlug === 'ToolRouterV2_NoManagedAuth') {
               yield* handleNoManagedAuth(ui, toolkitSlug, params.noBrowser);
               return Option.none();
             }
@@ -604,8 +609,11 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
             yield* Effect.logDebug('Link error:', error);
             return yield* reportFailure(
               ui,
-              extractMessage(error) ?? `Failed to create link for toolkit "${toolkitSlug}".`,
-              BROWSE_TOOLKITS_HINT
+              extractTerminalMessage(error) ??
+                escapeTerminalText(`Failed to create link for toolkit "${toolkitSlug}".`),
+              errorSlug === 'ToolRouterV2_ToolkitNotFound'
+                ? (toolkitNotFoundHint(toolkitSlug) ?? BROWSE_TOOLKITS_HINT)
+                : BROWSE_TOOLKITS_HINT
             );
           })
         ),

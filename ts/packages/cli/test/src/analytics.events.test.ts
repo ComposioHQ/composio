@@ -14,6 +14,8 @@ import {
   CLI_EVENT_JOURNEY_STAGES,
   CLI_JOURNEY_STAGES,
   configureCliAnalyticsReleaseVersion,
+  getAgentHookNudgedEvent,
+  getAgentSessionStartedEvent,
   getPluginHintShownEvent,
   getPluginLifecycleFailedEvent,
   getPluginLifecycleSucceededEvent,
@@ -847,4 +849,41 @@ describe('CLI analytics journey taxonomy', () => {
       expect(variantScript).toContain('COMPOSIO_INSTALL_SHELL="$variant_shell"');
     }
   );
+});
+
+describe('CLI analytics agent hook events', () => {
+  // The agent session ID later commands derive for this Claude Code session (agent-session.test.ts).
+  const hostSessionId = '00000000-0000-4000-8000-000000000001';
+  const agentSessionId = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
+
+  it.each([
+    { hostSessionId, source: 'resume', reported: 'resume', agentSession: agentSessionId },
+    { hostSessionId: undefined, source: 'surprise', reported: 'other', agentSession: undefined },
+  ])(
+    'a started session reports $source as $reported with the agent session later commands derive',
+    ({ hostSessionId, source, reported, agentSession }) => {
+      const properties = getAgentSessionStartedEvent({
+        host: 'claude',
+        hostSessionId,
+        source,
+        loggedIn: true,
+        legacyPluginActive: false,
+        durationMs: 12,
+      })?.properties;
+
+      expect(properties?.session_source).toBe(reported);
+      expect(properties?.agent_session_id).toBe(agentSession);
+    }
+  );
+
+  it('a nudge counts the matched toolkits and names none of them', () => {
+    const properties = getAgentHookNudgedEvent({
+      host: 'codex',
+      hostSessionId,
+      toolkitCount: 2,
+    })?.properties;
+
+    expect(properties?.toolkit_count).toBe(2);
+    expect(properties).not.toHaveProperty('toolkits');
+  });
 });

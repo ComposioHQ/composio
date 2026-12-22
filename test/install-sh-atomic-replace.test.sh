@@ -43,6 +43,12 @@ case $platform in
 *) fail "unsupported test platform: $platform" ;;
 esac
 
+if command -v sha256sum >/dev/null 2>&1; then
+  archive_sha256=$(printf 'fixture archive\n' | sha256sum | awk '{ print $1 }')
+else
+  archive_sha256=$(printf 'fixture archive\n' | shasum -a 256 | awk '{ print $1 }')
+fi
+
 fake_bin="$suite_tmp/bin"
 mkdir -p "$fake_bin"
 
@@ -72,7 +78,7 @@ while (($# > 0)); do
 done
 
 case $url in
-*/checksums.txt) exit 22 ;;
+*/checksums.txt) printf '%s  composio-%s.zip\n' "$TEST_ARCHIVE_SHA256" "$TEST_TARGET" >"$output" ;;
 *) printf 'fixture archive\n' >"$output" ;;
 esac
 EOF
@@ -167,6 +173,7 @@ for interpreter in "${interpreters[@]}"; do
       COMPOSIO_GITHUB_OWNER=FakeOwner \
       COMPOSIO_GITHUB_REPO=fake-repo \
       TEST_TARGET="$target" \
+      TEST_ARCHIVE_SHA256="$archive_sha256" \
       TEST_ARCHIVE_MODE="$archive_mode" \
       TEST_FAIL_ASIDE_CLEANUP="$fail_aside_cleanup" \
       "$interpreter" "$repo_root/install.sh" "$version"

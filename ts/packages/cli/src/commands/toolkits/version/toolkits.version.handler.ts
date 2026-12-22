@@ -3,13 +3,14 @@ import { reportFailure } from 'src/effects/report-failure';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
 import { idempotent } from 'src/services/composio-request';
 import { TerminalUI } from 'src/services/terminal-ui';
-import { extractMessage } from 'src/utils/api-error-extraction';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
+import { extractTerminalMessage, isClientNotFoundError } from 'src/utils/api-error-extraction';
 import {
   formatToolkitVersions,
   formatToolkitVersionsJson,
   type ToolkitVersions,
 } from './toolkits.version.format';
-import { BROWSE_TOOLKITS_HINT } from '../format';
+import { BROWSE_TOOLKITS_HINT, toolkitNotFoundHint } from '../format';
 
 export type ToolkitsVersionParams = {
   readonly slug: string;
@@ -42,7 +43,7 @@ export const toolkitVersionsOf = (toolkit: VersionedToolkit): ToolkitVersions =>
 
 /**
  * Shows a toolkit's latest version and its last 20 available versions. A failed lookup prints the
- * error and a browse hint on stderr and exits 1.
+ * error and a hint on stderr and exits 1.
  */
 export const runToolkitsVersion = ({ slug }: ToolkitsVersionParams) =>
   Effect.gen(function* () {
@@ -61,8 +62,11 @@ export const runToolkitsVersion = ({ slug }: ToolkitsVersionParams) =>
             yield* Effect.logDebug('Toolkit version error:', error);
             return yield* reportFailure(
               ui,
-              extractMessage(error) ?? `Failed to fetch version info for toolkit "${slug}".`,
-              BROWSE_TOOLKITS_HINT
+              extractTerminalMessage(error) ??
+                escapeTerminalText(`Failed to fetch version info for toolkit "${slug}".`),
+              isClientNotFoundError(error)
+                ? (toolkitNotFoundHint(slug) ?? BROWSE_TOOLKITS_HINT)
+                : BROWSE_TOOLKITS_HINT
             );
           })
         )

@@ -11,6 +11,7 @@ import { getVersion } from 'src/effects/version';
 import { versionCmd } from './version.cmd';
 import { upgradeCmd } from './upgrade/upgrade.cmd';
 import { whoamiCmd } from './whoami.cmd';
+import { doctorCmd } from './doctor/doctor.cmd';
 import { loginCmd } from './login/login.cmd';
 import { signupCmd } from './signup/signup.cmd';
 import { setupCmd } from './setup.cmd';
@@ -88,6 +89,17 @@ const ROOT_COMMANDS = [
   // notice could only repeat or contradict it.
   tagged(upgradeCmd.pipe(hooks({ updateNotice: false, backgroundUpdateCheck: false }))),
   tagged(whoamiCmd),
+  // Read-only: its checks report what these notices would, telemetry would create the install ID
+  // it reports, and initializing state would write the login files the `auth` check reads.
+  tagged(
+    doctorCmd.pipe(
+      withCommandMeta({
+        lifecycleTelemetry: false,
+        hooks: { updateNotice: false, backgroundUpdateCheck: false, pluginHint: false },
+        initializeState: false,
+      })
+    )
+  ),
   tagged(loginCmd.pipe(family('login'))),
   tagged(signupCmd),
   // `composio setup` installs the plugin the hint asks for.
