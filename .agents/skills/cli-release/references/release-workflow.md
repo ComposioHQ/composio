@@ -116,7 +116,9 @@ A failed Windows architecture does not block the other platforms. Its archive is
 
 The promotion rebuilds the beta's commit, so the beta's own manifest isn't reused. A beta built before signing existed has no manifest; it can still be promoted, and the stable release gets one.
 
-The beta's commit must be on `next`: `prepare` refuses a beta whose commit is not an ancestor of `next`'s head, whose release is not a prerelease, or whose tag and release disagree about the commit.
+The beta's commit must be on `next`'s first-parent history from the dispatch commit: the line of commits `next` moved along, not the branches merged into it. Every beta built by a push to `next` qualifies. A commit inside a merged pull request branch is an ancestor of `next` but not on that history, so `prepare` refuses it. `prepare` also refuses a beta whose release is not a prerelease, or whose tag and release disagree about the commit. It reads the history from a full-history checkout and refuses to decide from a shallow one.
+
+The workflow sets `cache-mode: none`, so no job in it, nor the Windows workflow it calls, restores or saves a cache. A promotion runs code from the beta's commit, and a cache saved from that code would land in `next`'s scope.
 
 Find the beta workflow run by its target commit and require it to be green, including the reusable installation-test jobs:
 
@@ -320,7 +322,8 @@ Report the stable tag, promoted beta, target commit, workflow URL, approver, ass
 - **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`, and the old manifest is dropped so only a signature from the new run ships.
 - **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate. A re-run of **Sign and publish stable** after publication only updates the stable index, and refuses a release that was withdrawn since.
 - **`must be dispatched from next`:** re-dispatch with `--ref next` and the tag in the `tag` input.
-- **`is not an ancestor of next`:** the beta was built from a commit `next` never contained. Merge the change to `next` and promote the beta that merge builds.
+- **`is not on next's first-parent history`:** the beta was not built from a push to `next`: its commit is outside `next`, ahead of the dispatch commit, or inside a merged branch. Promote the beta that the push of the merge built.
+- **`the checkout is shallow or not a git repository`:** the `prepare` checkout lost its full history. Restore `fetch-depth: 0` on that checkout.
 - **`The signing key does not match the <role> key pinned`:** the environment secret and `ts/packages/cli/release-keys.pem` disagree, usually mid-rotation. Finish the steps in `references/release-signing.md`, then re-run the job.
 - **Sign job stuck waiting or failing on an empty key:** no reviewer approved, or the environment is missing or doesn't admit `next`. GitHub creates a missing environment on first use with no reviewer and no secrets, so a sign job then fails on an empty `SIGNING_KEY`. Check the environments with the verification commands in `references/release-signing.md`.
 - **The existing stable index doesn't verify, or is older than one the branch already held:** someone pushed `cli-release-metadata` without the stable key, or replayed an old index. Publish and withdraw stop without signing. Restore the last signed `stable-index.txt` and `.sig` from the branch history, check them with the commands in [Verify Completion](#verify-completion), and re-run the job.

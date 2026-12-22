@@ -1156,12 +1156,14 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     env?: Record<string, string>;
     with?: Record<string, string>;
     steps?: WorkflowStep[];
+    'cache-mode'?: string;
   }
   // SAFETY: GitHub Actions YAML; only the dispatch inputs and the job fields `WorkflowJob` names
   // are read, and the assertions below check each value they read.
   const workflow = Bun.YAML.parse(buildCliWorkflow) as {
     on: { workflow_dispatch: { inputs: Record<string, { options?: string[] }> } };
     concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+    'cache-mode'?: string;
     jobs: Record<string, WorkflowJob>;
   };
   const jobs = workflow.jobs;
@@ -1299,6 +1301,34 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     (cliWindowsWorkflow.match(/ref: \$\{\{ inputs\.ref \|\| github\.sha \}\}/g) ?? []).length !== 2
   ) {
     throw new Error('cli.windows.yml must build and test the commit its caller selects');
+  }
+
+  // A promotion builds a commit chosen by a tag; nothing it runs may restore or save a cache in
+  // next's scope. The workflow-level mode caps the reusable Windows workflow too, and a callee
+  // that asks for more than its caller allows fails to start.
+  if (workflow['cache-mode'] !== 'none') {
+    throw new Error('build-cli-binaries.yml must set cache-mode: none for the whole workflow');
+  }
+
+  const jobCacheModes = Object.entries(jobs).filter(([, job]) => job['cache-mode'] !== undefined);
+
+  if (jobCacheModes.length > 0) {
+    throw new Error(
+      `build-cli-binaries.yml jobs must not override cache-mode: ${jobCacheModes.map(([name]) => name).join(', ')}`
+    );
+  }
+
+  if (/^\s*cache-mode:/m.test(cliWindowsWorkflow)) {
+    throw new Error('cli.windows.yml must not declare a cache-mode: its callers set the cap');
+  }
+
+  // The resolver reads next's first-parent history from the prepare checkout.
+  const prepareCheckout = (jobs.prepare.steps ?? []).find(step =>
+    String(step.uses ?? '').startsWith('actions/checkout@')
+  );
+
+  if (prepareCheckout?.with?.['fetch-depth'] !== 0 || prepareCheckout?.with?.filter !== 'tree:0') {
+    throw new Error('prepare must check out full commit history (fetch-depth: 0, filter: tree:0)');
   }
 
   const dispatch = workflow.on.workflow_dispatch.inputs;
@@ -2037,20 +2067,69 @@ echo "unexpected gh invocation: \$*" >&2
 exit 1
 `;
 
-// Routes by URL: the release by tag, the commit a tag names, and the comparison with next.
+// Routes by URL: the release by tag and the commit a tag names.
 const FAKE_CURL = `#!/usr/bin/env bash
 set -euo pipefail
 url="\${@: -1}"
 case "\$url" in
   */releases/tags/*) cat "\$CURL_FIXTURE" ;;
   */commits/*) printf '{"sha":"%s"}\\n' "\$CURL_TAG_SHA" ;;
-  */compare/*) printf '{"status":"%s"}\\n' "\${CURL_COMPARE_STATUS:-ahead}" ;;
   *) echo "unexpected curl \$url" >&2; exit 1 ;;
 esac
 `;
 
-const BETA_SHA = 'a'.repeat(40);
-const NEXT_SHA = 'b'.repeat(40);
+// A promotion checks the beta's commit against next's git history, so the resolver runs in a
+// small repository shaped like next:
+//
+//   next:     c0 ── c1 ── merge ── c2          (later: c2 ── c3, not yet on next)
+//               \         /
+//   feature:    f1 ── f2                      (stray: c0 ── s1, never merged)
+const resolverRepo = mkdtempSync(join(tmpdir(), 'composio-resolver-repo-'));
+process.on('exit', () => rmSync(resolverRepo, { recursive: true, force: true }));
+
+function fixtureGit(...args) {
+  const result = spawnSync('git', args, {
+    cwd: resolverRepo,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.com',
+      GIT_COMMITTER_NAME: 'fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.com',
+    },
+  });
+
+  if (result.status !== 0) {
+    throw new Error(`git ${args.join(' ')} failed in the resolver fixture: ${result.stderr}`);
+  }
+
+  return result.stdout.trim();
+}
+
+function fixtureCommit(message) {
+  fixtureGit('commit', '-q', '--allow-empty', '-m', message);
+
+  return fixtureGit('rev-parse', 'HEAD');
+}
+
+fixtureGit('init', '-q', '-b', 'next');
+fixtureCommit('c0');
+fixtureGit('checkout', '-q', '-b', 'stray');
+const STRAY_SHA = fixtureCommit('s1');
+fixtureGit('checkout', '-q', '-b', 'feature', 'next');
+const FEATURE_SHA = fixtureCommit('f1');
+fixtureCommit('f2');
+fixtureGit('checkout', '-q', 'next');
+const BETA_SHA = fixtureCommit('c1');
+fixtureGit('merge', '-q', '--no-ff', '-m', 'merge feature', 'feature');
+const MERGE_SHA = fixtureGit('rev-parse', 'HEAD');
+const NEXT_SHA = fixtureCommit('c2');
+fixtureGit('checkout', '-q', '-b', 'later');
+const LATER_SHA = fixtureCommit('c3');
+fixtureGit('checkout', '-q', 'next');
 
 function parseOutputs(text) {
   const outputs = {};
@@ -2066,7 +2145,7 @@ function parseOutputs(text) {
   return outputs;
 }
 
-function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
+function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft, cwd = resolverRepo }) {
   const fakeBin = mkdtempSync(join(tmpdir(), 'composio-fakebin-'));
   const workdir = mkdtempSync(join(tmpdir(), 'composio-resolver-'));
 
@@ -2104,6 +2183,7 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
     if (ghViewIsDraft !== undefined) fixtures.GH_VIEW_ISDRAFT = ghViewIsDraft;
 
     const result = spawnSync('bash', [resolveTargetScriptPath], {
+      cwd,
       encoding: 'utf8',
       env: {
         ...process.env,
@@ -2476,15 +2556,28 @@ const refusedPromotions = [
   },
   {
     label: 'a beta commit that next does not contain',
-    env: { CURL_COMPARE_STATUS: 'diverged' },
-    curlFixture: { prerelease: true, target_commitish: BETA_SHA },
-    message: 'is not an ancestor of next',
+    env: { CURL_TAG_SHA: STRAY_SHA },
+    curlFixture: { prerelease: true, target_commitish: STRAY_SHA },
+    message: "is not on next's first-parent history",
   },
   {
     label: 'a beta commit ahead of next',
-    env: { CURL_COMPARE_STATUS: 'behind' },
+    env: { CURL_TAG_SHA: LATER_SHA },
+    curlFixture: { prerelease: true, target_commitish: LATER_SHA },
+    message: "is not on next's first-parent history",
+  },
+  // An ancestor of next that never was its tip: a commit inside a merged branch.
+  {
+    label: 'a beta commit from inside a merged branch',
+    env: { CURL_TAG_SHA: FEATURE_SHA },
+    curlFixture: { prerelease: true, target_commitish: FEATURE_SHA },
+    message: "is not on next's first-parent history",
+  },
+  {
+    label: 'a dispatch commit missing from the checkout',
+    env: { COMMIT_SHA: 'b'.repeat(40) },
     curlFixture: { prerelease: true, target_commitish: BETA_SHA },
-    message: 'is not an ancestor of next',
+    message: 'is not in the checkout',
   },
 ];
 
@@ -2493,6 +2586,56 @@ for (const refused of refusedPromotions) {
 
   if (r.status === 0 || !r.stderr.includes(refused.message) || r.outputs.build_sha) {
     throw new Error(`promote-stable must refuse ${refused.label}\nstderr:\n${r.stderr}`);
+  }
+}
+
+// A beta built from the push of a merge commit is on next's first-parent history.
+{
+  const r = runResolver({
+    env: promoteEnv({ CURL_TAG_SHA: MERGE_SHA }),
+    releasesFixture: [{ tagName: '@composio/cli@0.2.33', isPrerelease: false }],
+    curlFixture: { prerelease: true, target_commitish: MERGE_SHA },
+  });
+
+  if (r.status !== 0 || r.outputs.build_sha !== MERGE_SHA) {
+    throw new Error(
+      `promote-stable must accept a merge commit pushed to next\nstderr:\n${r.stderr}`
+    );
+  }
+}
+
+// A shallow clone hides history, so the check refuses it instead of reading a partial answer.
+{
+  const shallowDir = mkdtempSync(join(tmpdir(), 'composio-resolver-shallow-'));
+  const noRepoDir = mkdtempSync(join(tmpdir(), 'composio-resolver-norepo-'));
+
+  try {
+    const clone = spawnSync(
+      'git',
+      ['clone', '-q', '--depth', '1', '--branch', 'next', `file://${resolverRepo}`, shallowDir],
+      { encoding: 'utf8' }
+    );
+
+    if (clone.status !== 0) {
+      throw new Error(`could not make a shallow clone of the resolver fixture: ${clone.stderr}`);
+    }
+
+    for (const cwd of [shallowDir, noRepoDir]) {
+      const r = runResolver({
+        env: promoteEnv(),
+        curlFixture: { prerelease: true, target_commitish: BETA_SHA },
+        cwd,
+      });
+
+      if (r.status === 0 || !r.stderr.includes('is shallow or not a git repository')) {
+        throw new Error(
+          `promote-stable must refuse a checkout without full history\nstderr:\n${r.stderr}`
+        );
+      }
+    }
+  } finally {
+    rmSync(shallowDir, { recursive: true, force: true });
+    rmSync(noRepoDir, { recursive: true, force: true });
   }
 }
 

@@ -44,9 +44,14 @@ on:
 # Signing keys live in two environments that admit next only. `cli-release` holds the beta key;
 # `cli-release-stable` requires a reviewer and holds the stable key and the release App, whose
 # token alone may create stable tags and push cli-release-metadata. Jobs in either environment
-# run no pnpm install, restore no cache, and keep no git credentials.
+# run no pnpm install and keep no git credentials.
 permissions:
   contents: read
+
+# No job in this workflow, or in the workflows it calls, restores or saves a cache. A promotion
+# builds an older commit chosen by a tag, and a cache saved from that code in next's scope would
+# be restored later by jobs that hold write tokens or publish credentials.
+cache-mode: none
 
 # A promotion owns its stable tag from the draft until publication: a second promote-stable
 # dispatch waits for the first run to finish instead of replacing the draft's archives while the
@@ -76,10 +81,14 @@ jobs:
       soak_hours: ${{ steps.resolve.outputs.soak_hours }}
 
     steps:
+      # Full commit history, without trees or blobs, so the resolver can check that a promoted
+      # beta's commit is on next's first-parent history.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: tree:0
 
       - name: Resolve release target
         id: resolve

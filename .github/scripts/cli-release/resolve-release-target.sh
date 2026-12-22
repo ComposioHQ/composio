@@ -11,6 +11,9 @@
 # Every dispatch runs from `next`: only next can reach the signing environments, and a
 # dispatch at a tag would run the workflow file from that tag's commit.
 #
+# promote-stable also reads git history from the current directory, which must be a full-history
+# (unshallow) checkout of COMMIT_SHA.
+#
 # Inputs (env): EVENT_NAME, ACTION_INPUT, VERSION_INPUT, TAG_INPUT, URGENT_INPUT, REF_NAME,
 #               REF_TYPE, GITHUB_TOKEN, REPOSITORY, RUN_NUMBER, COMMIT_SHA
 # Output: key=value lines appended to $GITHUB_OUTPUT, including build_sha, the commit every
@@ -230,10 +233,22 @@ if [[ "$target_commitish" != "$tag_sha" ]]; then
   exit 1
 fi
 
-# "behind" or "diverged" means the beta was built from a commit next never contained.
-ancestry=$(github_api "compare/${tag_sha}...${COMMIT_SHA}" | jq -r '.status // empty')
-if [[ "$ancestry" != "ahead" && "$ancestry" != "identical" ]]; then
-  echo "${beta_tag} (${tag_sha}) is not an ancestor of next (${COMMIT_SHA}): compare status ${ancestry:-unknown}" >&2
+# Every beta is built from a push to next, so its commit is on next's first-parent history.
+# Being an ancestor is not enough: next takes merge commits, so a commit inside a merged branch
+# is an ancestor too, though it never was next's tip. The prepare checkout carries the full
+# commit history; a shallow clone would hide commits, so it is refused rather than trusted.
+if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != "false" ]]; then
+  echo "Cannot check ${beta_tag}: the checkout is shallow or not a git repository; check out next with fetch-depth: 0" >&2
+  exit 1
+fi
+if ! git cat-file -e "${COMMIT_SHA}^{commit}" 2>/dev/null; then
+  echo "Cannot check ${beta_tag}: next's commit ${COMMIT_SHA} is not in the checkout" >&2
+  exit 1
+fi
+# Captured first, so grep -q exiting early cannot fail git rev-list under pipefail.
+first_parent_history=$(git rev-list --first-parent "$COMMIT_SHA")
+if ! grep -Fqx "$tag_sha" <<<"$first_parent_history"; then
+  echo "${beta_tag} (${tag_sha}) is not on next's first-parent history from ${COMMIT_SHA}; promote a beta built from a push to next" >&2
   exit 1
 fi
 
