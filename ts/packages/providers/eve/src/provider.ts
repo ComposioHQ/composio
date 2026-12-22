@@ -10,6 +10,7 @@ import {
   normalizeToolArguments,
   omitNullToolArguments,
   toStrictJsonSchema,
+  type StrictJsonSchemaResult,
   toolCallTargets,
   type Tool,
   type ToolExecuteResponse,
@@ -31,10 +32,13 @@ export type EveNeedsApproval = (
 // caller's credentials.
 const askCallerWhenSteered = steered<Record<string, unknown>>();
 
-const toEveInputSchema = (
-  tool: Tool,
-  strict?: boolean
-): { schema: JsonObject; source?: Record<string, unknown> } => {
+type EveInputContract = {
+  schema: JsonObject;
+  /** Set when `schema` is a strict projection, whose null placeholders must be dropped. */
+  projection?: StrictJsonSchemaResult;
+};
+
+const toEveInputSchema = (tool: Tool, strict?: boolean): EveInputContract => {
   const params = deduplicateJsonSchemaRequiredArrays(
     prepareJsonSchemaObjectPolicy(
       tool.inputParameters ?? { type: 'object', properties: {}, additionalProperties: false }
@@ -56,7 +60,8 @@ const toEveInputSchema = (
     return { schema: params as JsonObject };
   }
 
-  return { schema: result.schema as JsonObject, source: result.source };
+  // SAFETY: the projection only rewrites the tool's JSON Schema, so it is still a JSON object.
+  return { schema: result.schema as JsonObject, projection: result };
 };
 
 /** Require approval for direct calls and matching entries inside a multi-execute call. */
@@ -118,11 +123,13 @@ export class EveProvider extends BaseAgenticProvider<
         applyHooks(
           hooks,
           tool.slug,
+          // SAFETY: the arguments are a record, and validation only fills in its defaults.
           (await validator.parseAsync(
-            inputContract.source
+            inputContract.projection
               ? omitNullToolArguments(
                   normalizeToolArguments(input, tool.slug),
-                  inputContract.source
+                  inputContract.projection.source,
+                  inputContract.projection.plan
                 )
               : normalizeToolArguments(input, tool.slug)
           )) as Record<string, unknown>,

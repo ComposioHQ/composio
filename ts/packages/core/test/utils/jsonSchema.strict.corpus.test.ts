@@ -87,8 +87,13 @@ describe('toStrictJsonSchema (shared corpus)', () => {
       );
       expect(result.totalChanges).toBe(result.changes.length);
 
-      for (const { input, output } of testCase.arguments ?? []) {
+      for (const { input, output, executeAccepted } of testCase.arguments ?? []) {
         expect(omitNullToolArguments(input, result.source)).toEqual(output);
+
+        // The other inputs hold a null for a required property, which is no
+        // placeholder: the plan keeps it for the source validator to reject.
+        if (!result.unsupported.length && executeAccepted)
+          expect(omitNullToolArguments(input, result.source, result.plan)).toEqual(output);
       }
     });
   }
