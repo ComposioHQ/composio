@@ -221,20 +221,6 @@ jobs:
           tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
           diff -qr "$scratch/zip" "$scratch/tar"
 
-      # Released clients check an upgrade archive before replacing themselves, so a
-      # change to what the archive contains can break `composio upgrade` for them.
-      # linux-arm64 is cross-compiled on an x64 runner and cannot run here.
-      - name: Upgrade the latest stable release to this archive
-        if: matrix.target != 'bun-linux-arm64'
-        working-directory: ts/packages/cli
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-        run: >-
-          bun scripts/upgrade-from-release.ts
-          --archive dist/binaries/${{ matrix.artifact }}.zip
-          --tar-xz dist/binaries/${{ matrix.artifact }}.tar.xz
-
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -243,6 +229,58 @@ jobs:
             ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
             ts/packages/cli/dist/binaries/${{ matrix.artifact }}.tar.xz
           retention-days: 7
+
+  # Released clients check an upgrade archive before replacing themselves, so a change to what
+  # the archive contains can break `composio upgrade` for them. This runs a published release's
+  # binary, which this run did not build, so it gets its own runner after the archives were
+  # uploaded: it holds a read-only token and uploads nothing, and the build job never executes a
+  # downloaded binary. upgrade-from-release.ts checks that release against the signed release
+  # metadata when it has any. linux-arm64 is cross-compiled on an x64 runner and has no leg here.
+  upgrade-check:
+    name: Upgrade check ${{ matrix.artifact }}
+    needs: [prepare, build]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: composio-linux-x64
+            runner: ubuntu-latest
+          - artifact: composio-darwin-x64
+            runner: macos-15-intel
+          - artifact: composio-darwin-aarch64
+            runner: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.build_sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download this platform's archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: ts/packages/cli/dist/binaries
+
+      - name: Upgrade the latest stable release to this archive
+        working-directory: ts/packages/cli
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: >-
+          bun scripts/upgrade-from-release.ts
+          --archive dist/binaries/${{ matrix.artifact }}.zip
+          --tar-xz dist/binaries/${{ matrix.artifact }}.tar.xz
 
   windows:
     name: Windows x64
@@ -265,14 +303,15 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [prepare, build, windows, windows_arm64]
+    needs: [prepare, build, upgrade-check, windows, windows_arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create/edit the draft GitHub Release and upload assets
-    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built.
+    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built, and
+    # the upgrade check passed on every platform that can run it.
     # Windows is experimental, so a failed Windows job does not block the release: it ships
     # without that architecture's archive instead.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.upgrade-check.result == 'success' }}
     # Serialize runs that target the SAME release tag (e.g. two quick pushes, or a re-run
     # racing the original) so they cannot interleave uploads. Keyed on the resolved tag so
     # unrelated beta builds are not serialized behind each other. Job-level concurrency may
@@ -302,25 +341,55 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Download all artifacts
+      # Every file in dist/binaries is uploaded to the release, so download each expected
+      # archive by name: an artifact any other job in this run uploads never ships.
+      - name: Download the linux-x64 archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: composio-linux-x64
           path: ts/packages/cli/dist/binaries
-          merge-multiple: true
+
+      - name: Download the linux-aarch64 archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: composio-linux-aarch64
+          path: ts/packages/cli/dist/binaries
+
+      - name: Download the darwin-x64 archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: composio-darwin-x64
+          path: ts/packages/cli/dist/binaries
+
+      - name: Download the darwin-aarch64 archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: composio-darwin-aarch64
+          path: ts/packages/cli/dist/binaries
 
       # The Windows build job uploads its archive before the native checks run, so a failed
-      # check leaves an unverified archive behind. Never publish that one.
-      - name: Drop unverified Windows archive
-        if: needs.windows.result != 'success'
-        run: |
-          echo "::warning::Windows x64 verification did not pass. Releasing without composio-windows-x64.zip."
-          rm -f ts/packages/cli/dist/binaries/composio-windows-x64.zip
+      # check leaves an unverified archive behind. Only a verified one is downloaded.
+      - name: Download the verified Windows x64 archive
+        if: needs.windows.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: composio-windows-x64
+          path: ts/packages/cli/dist/binaries
 
-      - name: Drop unverified Windows ARM64 archive
+      - name: Download the verified Windows ARM64 archive
+        if: needs.windows_arm64.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: composio-windows-aarch64
+          path: ts/packages/cli/dist/binaries
+
+      - name: Report an unverified Windows x64 archive
+        if: needs.windows.result != 'success'
+        run: echo "::warning::Windows x64 verification did not pass. Releasing without composio-windows-x64.zip."
+
+      - name: Report an unverified Windows ARM64 archive
         if: needs.windows_arm64.result != 'success'
-        run: |
-          echo "::warning::Windows ARM64 verification did not pass. Releasing without composio-windows-aarch64.zip."
-          rm -f ts/packages/cli/dist/binaries/composio-windows-aarch64.zip
+        run: echo "::warning::Windows ARM64 verification did not pass. Releasing without composio-windows-aarch64.zip."
 
       # Package skills BEFORE generating checksums so composio-skill.zip is included in
       # checksums.txt alongside the platform archives.
