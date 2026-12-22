@@ -2,7 +2,7 @@ import type { ToolRetrieveResponse } from '@composio/client/resources/tools';
 import { Effect, Option } from 'effect';
 import { commandInputError } from 'src/commands/errors';
 import { handleClientApiError } from 'src/effects/handle-http-error';
-import { suggestSlug } from 'src/utils/suggest-slug';
+import { suggestSlugs } from 'src/utils/suggest-slugs';
 import { commandHintStep } from 'src/services/command-hints';
 import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { CLIENT_API_ERROR_TAGS } from 'src/services/composio-errors';
@@ -51,19 +51,11 @@ const fetchTool = (slug: string) =>
             commandHintStep('Then list tools', 'root.tools.list'),
           ].join('\n'),
           searchForSuggestions: () =>
-            repo.getToolsAsEnums().pipe(
-              Effect.map(slugs => {
-                const query = slug.toUpperCase();
-                const match = suggestSlug(query, slugs);
-
-                if (match) return [toolSuggestion(match)];
-
-                return slugs
-                  .filter(s => s !== query && s.startsWith(query))
-                  .slice(0, 3)
-                  .map(toolSuggestion);
-              })
-            ),
+            repo
+              .getToolsAsEnums()
+              .pipe(
+                Effect.map(slugs => suggestSlugs(slug.toUpperCase(), slugs, 3).map(toolSuggestion))
+              ),
         })
       )
     );
