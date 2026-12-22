@@ -26,6 +26,10 @@ from composio.utils.schema_positions import (
 )
 
 
+class AmbiguousSchemaReferenceError(InvalidSchemaError):
+    """Raised when a reference names a resource or anchor declared twice."""
+
+
 class SchemaReferenceResolver:
     """Index resource identifiers and anchors for local references.
 
@@ -153,7 +157,7 @@ class SchemaReferenceResolver:
             absolute in self._ambiguous_resources
             or (absolute, anchor_name) in self._ambiguous_anchors
         ):
-            raise InvalidSchemaError(
+            raise AmbiguousSchemaReferenceError(
                 f"Ambiguous JSON Schema resource {json.dumps(reference)}."
             )
         if absolute not in self._resources or (

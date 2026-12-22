@@ -106,8 +106,7 @@ def test_unresolved_shape_retains_unknown_nested_values_for_source_validation():
     assert omit_null_tool_arguments(arguments, schema) == arguments
 
 
-def test_reference_chain_budget_avoids_looping_while_projecting_arguments(monkeypatch):
-    monkeypatch.setattr(strict_schema, "MAX_REF_CHAIN_DEPTH", 2)
+def test_reference_cycle_does_not_loop_while_projecting_arguments():
     schema = {
         "properties": {"payload": {"$ref": "#/$defs/A"}},
         "$defs": {"A": {"$ref": "#/$defs/B"}, "B": {"$ref": "#/$defs/A"}},
@@ -126,8 +125,7 @@ def test_union_selection_failure_preserves_nulls_instead_of_guessing():
     assert omit_null_tool_arguments({"value": None}, schema) == {"value": None}
 
 
-def test_selector_budget_exhaustion_preserves_unproven_nulls(monkeypatch):
-    monkeypatch.setattr(strict_schema, "MAX_NULL_CHECK_NODES", 2)
+def test_union_with_several_object_branches_preserves_nulls():
     schema = {
         "anyOf": [
             {"properties": {"value": {"type": "string"}}},

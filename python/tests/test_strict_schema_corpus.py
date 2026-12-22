@@ -78,3 +78,10 @@ def test_strict_corpus_case(case):
         assert (
             omit_null_tool_arguments(arguments.input, result.source) == arguments.output
         )
+        # The other inputs hold a null for a required property, which is no
+        # placeholder: the plan keeps it for the source validator to reject.
+        if not result.unsupported and arguments.execute_accepted:
+            assert (
+                omit_null_tool_arguments(arguments.input, result.source, result.plan)
+                == arguments.output
+            )

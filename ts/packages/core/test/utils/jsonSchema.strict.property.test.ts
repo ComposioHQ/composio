@@ -230,7 +230,7 @@ describe('strict-mode null semantics', () => {
         const strict = validatorFor(result.schema);
 
         expect(strict({ value: null })).toBe(true);
-        const sent = omitNullToolArguments({ value: null }, result.source);
+        const sent = omitNullToolArguments({ value: null }, result.source, result.plan);
 
         expect(original(sent)).toBe(true);
         expect(sent).toEqual(original({ value: null }) ? { value: null } : {});

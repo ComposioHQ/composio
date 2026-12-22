@@ -25,7 +25,11 @@ from composio.utils.shared import (
     normalize_tool_arguments,
     validate_and_serialize_tool_arguments,
 )
-from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
+from composio.utils.strict_schema import (
+    StrictOmissionPlan,
+    omit_null_tool_arguments,
+    to_strict_json_schema,
+)
 
 logger = get_logger(__name__)
 
@@ -44,6 +48,7 @@ _EMPTY_OBJECT_SCHEMA: dict[str, t.Any] = {
 
 class _StrictArguments(t.NamedTuple):
     schema: dict[str, t.Any]
+    plan: StrictOmissionPlan
     model: type[BaseModel]
     skip_defaults: bool
 
@@ -217,6 +222,7 @@ class OpenAIResponsesProvider(
         skip_defaults = self.skip_default
         binding = _StrictArguments(
             original,
+            strict.plan,
             json_schema_to_model(original, skip_default=skip_defaults),
             skip_defaults,
         )
@@ -244,7 +250,9 @@ class OpenAIResponsesProvider(
             # Under strict mode optional parameters are emitted as
             # required-nullable, so a ``null`` the tool's own schema does not
             # accept means "omitted".
-            arguments = omit_null_tool_arguments(arguments, binding.schema)
+            arguments = omit_null_tool_arguments(
+                arguments, binding.schema, binding.plan
+            )
             arguments = validate_and_serialize_tool_arguments(binding.model, arguments)
 
         return slug, arguments

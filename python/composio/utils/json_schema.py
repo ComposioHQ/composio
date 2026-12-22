@@ -83,6 +83,10 @@ def decode_pointer_segment(segment: str) -> str:
     return segment.replace("~1", "/").replace("~0", "~")
 
 
+def encode_pointer_segment(segment: str) -> str:
+    return segment.replace("~", "~0").replace("/", "~1")
+
+
 class _Resolution(t.NamedTuple):
     ok: bool
     value: t.Any = None
