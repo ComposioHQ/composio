@@ -136,7 +136,7 @@
   "license": "ISC",
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@types/semver": "^7.8.0",
     "ajv": "^8.20.0",
     "effect": "catalog:",
