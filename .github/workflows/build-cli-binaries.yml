@@ -232,13 +232,15 @@ jobs:
 
   # Released clients check an upgrade archive before replacing themselves, so a change to what
   # the archive contains can break `composio upgrade` for them. This runs a published release's
-  # binary, which this run did not build, so it gets its own runner after the archives were
-  # uploaded: it holds a read-only token and uploads nothing, and the build job never executes a
-  # downloaded binary. upgrade-from-release.ts checks that release against the signed release
-  # metadata when it has any. linux-arm64 is cross-compiled on an x64 runner and has no leg here.
+  # binary, which may be unauthenticated: a release from before signing has no manifest to check
+  # it against. So it runs only after the draft captured the archives, with a read-only token and
+  # no caches, and nothing it could replace ships: the signers take only the manifest whose hash
+  # the draft job recorded, and the publish jobs compare the signed manifest with the draft's own
+  # assets. Signing and publishing wait for every leg to pass. linux-arm64 is cross-compiled on an
+  # x64 runner and has no leg here.
   upgrade-check:
     name: Upgrade check ${{ matrix.artifact }}
-    needs: [prepare, build]
+    needs: [prepare, build, draft]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -260,17 +262,18 @@ jobs:
           ref: ${{ needs.prepare.outputs.build_sha }}
           persist-credentials: false
 
-      - name: Setup Node.js, pnpm, Bun
-        uses: ./.github/actions/setup-node-pnpm-bun
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Download this platform's archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.artifact }}
           path: ts/packages/cli/dist/binaries
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      # upgrade-from-release.ts needs no package's install script.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Upgrade the latest stable release to this archive
         working-directory: ts/packages/cli
@@ -303,15 +306,19 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [prepare, build, upgrade-check, windows, windows_arm64]
+    needs: [prepare, build, windows, windows_arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create/edit the draft GitHub Release and upload assets
-    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built, and
-    # the upgrade check passed on every platform that can run it.
+    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built.
     # Windows is experimental, so a failed Windows job does not block the release: it ships
-    # without that architecture's archive instead.
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.upgrade-check.result == 'success' }}
+    # without that architecture's archive instead. The upgrade check runs after this job and
+    # gates signing and publication, so a failed check leaves an unpublished draft.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # The manifest reaches the signers as an artifact, which code run later in this run (the
+    # upgrade check) could replace; a job output can't be, so the signers check its hash.
+    outputs:
+      manifest_sha256: ${{ steps.manifest.outputs.sha256 }}
     # Serialize runs that target the SAME release tag (e.g. two quick pushes, or a re-run
     # racing the original) so they cannot interleave uploads. Keyed on the resolved tag so
     # unrelated beta builds are not serialized behind each other. Job-level concurrency may
@@ -338,8 +345,9 @@ jobs:
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
 
+      # The skill, checksum and manifest scripts need no package's install script.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Every file in dist/binaries is uploaded to the release, so download each expected
       # archive by name: an artifact any other job in this run uploads never ships.
@@ -443,6 +451,7 @@ jobs:
       # every field against this run's release and stamps released_at at publication. The writer
       # runs from the workflow revision and resolves its packages from the beta's install.
       - name: Write the unsigned release manifest
+        id: manifest
         working-directory: ts/packages/cli
         env:
           SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
@@ -460,6 +469,7 @@ jobs:
             --released-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --soak-hours "$SOAK_HOURS"
           cat dist/binaries/cli-release-manifest.txt
+          echo "sha256=$(sha256sum dist/binaries/cli-release-manifest.txt | awk '{ print $1 }')" >> "$GITHUB_OUTPUT"
 
       - name: Upload the unsigned release manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -472,8 +482,8 @@ jobs:
 
   sign-beta:
     name: Sign beta manifest
-    needs: [prepare, draft]
-    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.prepare.outputs.mode == 'beta' && github.ref == 'refs/heads/next' }}
+    needs: [prepare, draft, upgrade-check]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.upgrade-check.result == 'success' && needs.prepare.outputs.mode == 'beta' && github.ref == 'refs/heads/next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: cli-release
@@ -500,6 +510,7 @@ jobs:
       - name: Sign the release manifest
         env:
           MANIFEST: signed/cli-release-manifest.txt
+          MANIFEST_SHA256: ${{ needs.draft.outputs.manifest_sha256 }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
           SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
           SIGNING_ROLE: beta
@@ -521,8 +532,8 @@ jobs:
   # holds the beta key.
   publish-beta:
     name: Publish beta
-    needs: [prepare, windows, windows_arm64, sign-beta]
-    if: ${{ !cancelled() && needs.sign-beta.result == 'success' }}
+    needs: [prepare, windows, windows_arm64, upgrade-check, sign-beta]
+    if: ${{ !cancelled() && needs.upgrade-check.result == 'success' && needs.sign-beta.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -545,6 +556,8 @@ jobs:
             ts/packages/cli/release-keys.pem
           sparse-checkout-cone-mode: false
 
+      # An artifact, so not trusted as is: check-signed-assets.sh verifies its signature and the
+      # draft's own digests before the release is published.
       - name: Download the signed release manifest
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -576,8 +589,8 @@ jobs:
   # index in one job, so released_at is the approved publication time.
   publish-stable:
     name: Sign and publish stable
-    needs: [prepare, windows, windows_arm64, draft]
-    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.prepare.outputs.mode == 'stable' && github.ref == 'refs/heads/next' }}
+    needs: [prepare, windows, windows_arm64, draft, upgrade-check]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.upgrade-check.result == 'success' && needs.prepare.outputs.mode == 'stable' && github.ref == 'refs/heads/next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cli-release-stable
@@ -643,6 +656,7 @@ jobs:
       - name: Sign the release manifest
         if: steps.state.outputs.published != 'true'
         env:
+          MANIFEST_SHA256: ${{ needs.draft.outputs.manifest_sha256 }}
           SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
           SIGNING_ROLE: stable
           SIGNING_KEY: ${{ secrets.CLI_RELEASE_STABLE_SIGNING_KEY }}
