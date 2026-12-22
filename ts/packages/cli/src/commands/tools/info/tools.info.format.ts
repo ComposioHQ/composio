@@ -19,9 +19,11 @@ export const fetchingToolMessage = (slug: string) => `Fetching tool "${slug}"...
 export const toolNotFoundMessage = (slug: string) => `Tool "${slug}" not found.`;
 
 /** Only put plain slug characters from the API into a copyable shell command. */
+const isCommandSlug = (slug: string) => /^\w[\w.-]*$/.test(slug);
+
 export const toolSuggestions = (input: string, slugs: ReadonlyArray<string>) =>
   suggestSlugs(input.toUpperCase(), slugs, 3)
-    .filter(slug => /^\w[\w.-]*$/.test(slug))
+    .filter(isCommandSlug)
     .map(slug => ({
       label: slug,
       command: `> ${commandHintExample('root.tools.info', { slug })}`,
@@ -44,7 +46,9 @@ export const inspectSchemaHint = (definition: ToolInfoDefinition) =>
   `Inspect schema with jq:\n> jq '{required: (.inputSchema.required // []), keys: (.inputSchema.properties | keys)}' "${definition.schemaPath}"`;
 
 export const executeToolHint = (tool: ToolRetrieveResponse) =>
-  `Then execute it:\n> ${commandHintExample('root.execute', { slug: tool.slug })} --dry-run`;
+  isCommandSlug(tool.slug)
+    ? `Then execute it:\n> ${commandHintExample('root.execute', { slug: tool.slug })} --dry-run`
+    : undefined;
 
 // --- stdout -----------------------------------------------------------------------------------
 

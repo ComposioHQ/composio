@@ -120,6 +120,19 @@ describe('runToolsInfo', () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect('returns tool data without an execute hint for a nonstandard slug', () => {
+    const slug = 'GMAIL_SEND_$DRAFT';
+    const { layer, outputs } = toolsInfoTest(TOOLS.map(tool => ({ ...tool, slug })));
+
+    return Effect.gen(function* () {
+      yield* runToolsInfo({ slug: Option.some(slug) });
+      const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
+      expect(JSON.parse(outputs[0] ?? '{}')).toMatchObject({ slug });
+      expect(output).not.toContain('composio execute');
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect(
     '[Given] an unknown slug [Then] reports it with suggestions, prints nothing, and exits 1',
     () => {

@@ -60,10 +60,13 @@ const showTool = (slug: string, tool: ToolRetrieveResponse) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const definition = yield* getOrFetchToolInputDefinition(slug);
+    const executeHint = executeToolHint(tool);
 
     yield* ui.note(formatToolInfoSummary(tool, definition), toolInfoNoteTitle(tool));
     yield* ui.log.step(inspectSchemaHint(definition));
-    yield* ui.log.step(executeToolHint(tool));
+
+    if (executeHint) yield* ui.log.step(executeHint);
+
     yield* ui.output(
       formatToolInfoJson(tool, definition, normalizeFileUploadSchema(definition.schema))
     );
