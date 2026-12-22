@@ -2,6 +2,7 @@ import { Effect, Match, Option, pipe } from 'effect';
 import { authorizationPollSchedule } from 'src/effects/authorization-poll';
 import type { ComposioClientShape } from '@composio/client/effect';
 import open from 'open';
+import { toolkitNotFoundHint } from 'src/commands/toolkits/format';
 import { commandInputError } from 'src/commands/errors';
 import { actingUser, CommandSurface, type CommandTree } from 'src/commands/surface';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -598,7 +599,9 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
         Effect.asSome,
         Effect.catch(error =>
           Effect.gen(function* () {
-            if (extractApiErrorDetails(error)?.slug === 'ToolRouterV2_NoManagedAuth') {
+            const errorSlug = extractApiErrorDetails(error)?.slug;
+
+            if (errorSlug === 'ToolRouterV2_NoManagedAuth') {
               yield* handleNoManagedAuth(ui, toolkitSlug, params.noBrowser);
               return Option.none();
             }
@@ -608,7 +611,9 @@ export const handleToolRouterLink = (params: ConnectedAccountsLinkParams) =>
               ui,
               extractTerminalMessage(error) ??
                 escapeTerminalText(`Failed to create link for toolkit "${toolkitSlug}".`),
-              BROWSE_TOOLKITS_HINT
+              errorSlug === 'ToolRouterV2_ToolkitNotFound'
+                ? (toolkitNotFoundHint(toolkitSlug) ?? BROWSE_TOOLKITS_HINT)
+                : BROWSE_TOOLKITS_HINT
             );
           })
         ),

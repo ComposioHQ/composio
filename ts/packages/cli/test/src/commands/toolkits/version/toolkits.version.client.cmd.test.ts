@@ -10,13 +10,13 @@ const testLayer = TestLive({
 
 describe('CLI: composio dev toolkits version over the API client', () => {
   layer(testLayer)('[Given] a toolkit the API does not know', it => {
-    it.effect('[Then] the API message and the browse hint are printed', () =>
+    it.effect('[Then] the API message and a spelling suggestion are printed', () =>
       Effect.gen(function* () {
         const stub = stubClientResources(['toolkits'], () =>
           Response.json(
             {
               error: {
-                message: 'Toolkit unknown not found',
+                message: 'Toolkit google-sheets not found',
                 code: 1803,
                 slug: 'Toolkit_NotFound',
                 status: 404,
@@ -26,17 +26,14 @@ describe('CLI: composio dev toolkits version over the API client', () => {
           )
         );
         const exit = yield* Effect.exit(
-          cli(['dev', 'toolkits', 'version', 'unknown']).pipe(Effect.provide(stub.layer))
+          cli(['dev', 'toolkits', 'version', 'google-sheets']).pipe(Effect.provide(stub.layer))
         );
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
-        expect(lines).toEqual([
-          'Toolkit unknown not found',
-          'Browse available toolkits:\n> composio dev toolkits list',
-        ]);
+        expect(lines).toEqual(['Toolkit google-sheets not found', 'Did you mean "googlesheets"?']);
         expect(exitCodeOf(exit)).toBe(1);
         expect<unknown>(stub.requests).toEqual([
-          { method: 'GET', path: '/api/v3.1/toolkits/unknown' },
+          { method: 'GET', path: '/api/v3.1/toolkits/google-sheets' },
         ]);
       })
     );

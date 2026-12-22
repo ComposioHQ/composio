@@ -1592,8 +1592,8 @@ importers:
         specifier: ^2.2.3
         version: 2.2.3
       knotkit:
-        specifier: 'catalog:'
-        version: 0.1.0
+        specifier: 0.4.0
+        version: 0.4.0
       mime:
         specifier: ^4.1.2
         version: 4.1.2
@@ -6689,6 +6689,10 @@ packages:
 
   knotkit@0.1.0:
     resolution: {integrity: sha512-JU4EkpSHiKF0LTrkrZ/QIy1zlg0HRbmUoNeaK0TkcacI2IyDB6/v3o0RVg/HLN+7T1Vb/3ng/nqGApwtE6cyKg==}
+    engines: {node: '>=22.12.0'}
+
+  knotkit@0.4.0:
+    resolution: {integrity: sha512-RhiYOoW57ONssqUaSfkooVZMVxAjv0ijEMTS+tDCmJaR4PEsWrMAP10mj4l/srx3rw1hMZ6nVf7kfZdoORk44w==}
     engines: {node: '>=22.12.0'}
 
   kuler@2.0.0:
@@ -12600,6 +12604,8 @@ snapshots:
   kleur@4.1.5: {}
 
   knotkit@0.1.0: {}
+
+  knotkit@0.4.0: {}
 
   kuler@2.0.0: {}
 

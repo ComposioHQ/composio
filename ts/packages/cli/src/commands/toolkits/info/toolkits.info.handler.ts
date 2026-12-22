@@ -5,11 +5,16 @@ import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { idempotent } from 'src/services/composio-request';
 import { failedWith } from 'src/effects/request-error';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
-import { extractTerminalMessage } from 'src/utils/api-error-extraction';
+import { extractTerminalMessage, isClientNotFoundError } from 'src/utils/api-error-extraction';
 import { reportFailure } from 'src/effects/report-failure';
 import { commandInputError } from 'src/commands/errors';
 import { resolveSurfaceProjectAndUserOption } from 'src/commands/surface';
-import { BROWSE_TOOLKITS_HINT, formatToolkitInfo, formatToolkitInfoJson } from '../format';
+import {
+  BROWSE_TOOLKITS_HINT,
+  formatToolkitInfo,
+  formatToolkitInfoJson,
+  toolkitNotFoundHint,
+} from '../format';
 import { ToolkitsInfoRequestError } from './toolkits.info.errors';
 
 export type ToolkitsInfoParams = {
@@ -58,7 +63,13 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
       .withSpinner(
         `Fetching toolkit "${slugValue}"...`,
         Effect.gen(function* () {
-          const detailedToolkitOpt = yield* repo.getToolkitDetailed(slugValue).pipe(Effect.option);
+          const detailedToolkitOpt = yield* repo.getToolkitDetailed(slugValue).pipe(
+            Effect.asSome,
+            Effect.catchIf(
+              error => Option.isSome(acting) || isClientNotFoundError(error),
+              () => Effect.succeed(Option.none())
+            )
+          );
 
           if (Option.isSome(acting)) {
             const client = yield* clientSingleton.getFor({
@@ -113,6 +124,11 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
     const detailedToolkit = Option.getOrUndefined(result.detailedToolkitOpt);
 
     if (!toolkit) {
+      const message = `Toolkit "${escapeTerminalText(slugValue)}" not found.`;
+      const localHint = !detailedToolkit && toolkitNotFoundHint(slugValue);
+
+      if (localHint) return yield* reportFailure(ui, message, localHint);
+
       // "Did you mean?" suggestions via legacy search
       const suggestions = yield* repo.searchToolkits({ search: slugValue, limit: 3 }).pipe(
         Effect.map(r =>
@@ -128,11 +144,7 @@ export const runToolkitsInfo = ({ slug, allDetails }: ToolkitsInfoParams) =>
         ? `Did you mean?\n${suggestions.map(s => `  ${escapeTerminalText(s.label)}`).join('\n')}\n\n${escapeTerminalText(first.command)}`
         : BROWSE_TOOLKITS_HINT;
 
-      return yield* reportFailure(
-        ui,
-        `Toolkit "${escapeTerminalText(slugValue)}" not found.`,
-        hint
-      );
+      return yield* reportFailure(ui, message, hint);
     }
 
     yield* ui.log.message(

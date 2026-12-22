@@ -1,5 +1,7 @@
 import type { Toolkit, ToolkitDetailed } from 'src/models/toolkits';
 import type { SessionToolkitsResponse } from '@composio/client/resources/tool-router';
+import { BAKED_TOOLKIT_SLUGS } from 'src/generated/toolkit-slugs';
+import { suggestSlugs } from 'src/utils/suggest-slugs';
 import { bold, gray, green, dim } from 'src/ui/colors';
 import { truncate } from 'src/ui/truncate';
 import { escapeTerminalText } from 'src/ui/escape-terminal-text';
@@ -8,6 +10,12 @@ type SessionToolkitItem = SessionToolkitsResponse['items'][number];
 
 /** The next-step hint the toolkit commands print when a toolkit cannot be found or fetched. */
 export const BROWSE_TOOLKITS_HINT = 'Browse available toolkits:\n> composio dev toolkits list';
+
+export const toolkitNotFoundHint = (slug: string) => {
+  const [match] = suggestSlugs(slug.toLowerCase(), BAKED_TOOLKIT_SLUGS);
+
+  return match && `Did you mean "${match}"?`;
+};
 
 const formatAuthConfigField = (field: {
   name: string;

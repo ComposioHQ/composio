@@ -177,8 +177,7 @@ export const lookupOperations = (client: Effect.Effect<ComposioClientShape, Clie
    * @param params - Search/filter parameters
    *
    * Not client-decoded: `tools list` prints the slug, name, and description of
-   * each item and `tools info` suggests slugs from them, so drift in any other
-   * field of a tool must not fail the listing.
+   * each item, so drift in any other field must not fail the listing.
    */
   searchTools: (params: {
     search?: string;
