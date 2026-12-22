@@ -2462,7 +2462,9 @@ class TestAsyncCallbackRejection:
             "composio.core.models.triggers._SubcriptionBuilder"
         ) as mock_builder_class:
             with pytest.raises(exceptions.ValidationError, match="on_error"):
-                Triggers(client=Mock()).subscribe(on_subscription_error=on_error)
+                Triggers(client=Mock()).subscribe(
+                    on_subscription_error=on_error  # ty: ignore[invalid-argument-type]
+                )
 
             mock_builder_class.assert_not_called()
 
