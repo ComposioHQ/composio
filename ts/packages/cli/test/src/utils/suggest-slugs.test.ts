@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import fc from 'fast-check';
+import { damerauLevenshtein } from 'knotkit/distance';
 import { BAKED_TOOLKIT_SLUGS as toolkits } from 'src/generated/toolkit-slugs';
 import { suggestSlugs } from 'src/utils/suggest-slugs';
 
@@ -54,6 +55,13 @@ describe('suggestSlugs', () => {
     expect(suggestSlugs('CAL_GET_EVENT', tools.toReversed(), 3)).toEqual([]);
   });
 
+  it('prefers one missing character over two even with a plural sibling', () => {
+    const tools = ['CAL_GET_EVENTS', 'CAL_GET_EVENT'];
+
+    expect(suggestSlugs('CAL_GET_EVEN', tools, 3)).toEqual(['CAL_GET_EVENT']);
+    expect(suggestSlugs('CAL_GET_EVNT', tools, 3)).toEqual(['CAL_GET_EVENT']);
+  });
+
   it('only completes tool prefixes when there is no spelling match', () => {
     const tools = ['GMAIL_SEND_EMAIL', 'GMAIL_SEND_DRAFT'];
 
@@ -95,7 +103,7 @@ describe('suggestSlugs', () => {
     );
   });
 
-  it('never mistakes two dropped characters for a different toolkit', () => {
+  it('only considers a single missing character when two omissions also fit', () => {
     const drop = (s: string, n: number) => {
       const i = n % s.length;
 
@@ -104,7 +112,15 @@ describe('suggestSlugs', () => {
 
     fc.assert(
       fc.property(fc.constantFrom(...toolkits), fc.nat(), fc.nat(), (slug, i, j) => {
-        expect(suggestSlugs(drop(drop(slug, i), j), toolkits)).toEqual([]);
+        const input = drop(drop(slug, i), j);
+        const near = toolkits.filter(
+          other =>
+            Math.abs(input.length - other.length) <= 1 && damerauLevenshtein(input, other) <= 1
+        );
+        const [first, second] = near;
+        const oneMissing = input.length >= 4 && first?.length === input.length + 1 && !second;
+
+        expect(suggestSlugs(input, toolkits)).toEqual(oneMissing ? near : []);
       }),
       { seed: 5917, numRuns: 200 }
     );

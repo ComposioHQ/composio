@@ -1,5 +1,6 @@
 import type { ToolRetrieveResponse } from '@composio/client/resources/tools';
 import { commandHintExample } from 'src/services/command-hints';
+import { suggestSlugs } from 'src/utils/suggest-slugs';
 import { bold } from 'src/ui/colors';
 
 /** The cached input definition `tools info` reports: where it lives and which version it is. */
@@ -17,11 +18,14 @@ export const MISSING_SLUG_HINT =
 export const fetchingToolMessage = (slug: string) => `Fetching tool "${slug}"...`;
 export const toolNotFoundMessage = (slug: string) => `Tool "${slug}" not found.`;
 
-/** One "did you mean" suggestion for a slug that was not found. */
-export const toolSuggestion = (slug: string) => ({
-  label: slug,
-  command: `> composio tools info "${slug}"`,
-});
+/** Only put plain slug characters from the API into a copyable shell command. */
+export const toolSuggestions = (input: string, slugs: ReadonlyArray<string>) =>
+  suggestSlugs(input.toUpperCase(), slugs, 3)
+    .filter(slug => /^\w[\w.-]*$/.test(slug))
+    .map(slug => ({
+      label: slug,
+      command: `> ${commandHintExample('root.tools.info', { slug })}`,
+    }));
 
 /** The note body: slug, name, toolkit, version, description, and the schema cache path. */
 export const formatToolInfoSummary = (tool: ToolRetrieveResponse, definition: ToolInfoDefinition) =>

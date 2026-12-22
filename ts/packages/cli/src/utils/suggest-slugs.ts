@@ -24,6 +24,9 @@ export const suggestSlugs = (input: string, slugs: ReadonlyArray<string>, prefix
 
   if (!match) return prefixes;
 
+  // One missing letter beats two, e.g. GET_EVEN → GET_EVENT even if GET_EVENTS exists.
+  if (match.length === input.length + 1) return [match];
+
   // "googleheet" is one edit from "googlemeet" but also "googlesheets" missing two letters.
   const missingTwo = slugs.some(
     slug => slug.length === input.length + 2 && boundedDamerauLevenshtein(input, slug, 2) === 2
