@@ -1592,8 +1592,8 @@ importers:
         specifier: ^2.2.3
         version: 2.2.3
       knotkit:
-        specifier: https://pkg.pr.new/jkomyno/knotkit/knotkit@6a403ef22a1a5948966401f09921da1c4262f678
-        version: https://pkg.pr.new/jkomyno/knotkit/knotkit@6a403ef22a1a5948966401f09921da1c4262f678
+        specifier: 0.4.0
+        version: 0.4.0
       mime:
         specifier: ^4.1.2
         version: 4.1.2
@@ -6691,9 +6691,8 @@ packages:
     resolution: {integrity: sha512-JU4EkpSHiKF0LTrkrZ/QIy1zlg0HRbmUoNeaK0TkcacI2IyDB6/v3o0RVg/HLN+7T1Vb/3ng/nqGApwtE6cyKg==}
     engines: {node: '>=22.12.0'}
 
-  knotkit@https://pkg.pr.new/jkomyno/knotkit/knotkit@6a403ef22a1a5948966401f09921da1c4262f678:
-    resolution: {integrity: sha512-82dPiGbHWvJG3PP7ABlwlXInP8u+0ThNroHBn4bFxbhXdwPG6ToOPNR37cO7EHXyzhsaWRM8pcCs5axhaw9s6g==, tarball: https://pkg.pr.new/jkomyno/knotkit/knotkit@6a403ef22a1a5948966401f09921da1c4262f678}
-    version: 0.4.0
+  knotkit@0.4.0:
+    resolution: {integrity: sha512-RhiYOoW57ONssqUaSfkooVZMVxAjv0ijEMTS+tDCmJaR4PEsWrMAP10mj4l/srx3rw1hMZ6nVf7kfZdoORk44w==}
     engines: {node: '>=22.12.0'}
 
   kuler@2.0.0:
@@ -12606,7 +12605,7 @@ snapshots:
 
   knotkit@0.1.0: {}
 
-  knotkit@https://pkg.pr.new/jkomyno/knotkit/knotkit@6a403ef22a1a5948966401f09921da1c4262f678: {}
+  knotkit@0.4.0: {}
 
   kuler@2.0.0: {}
 
