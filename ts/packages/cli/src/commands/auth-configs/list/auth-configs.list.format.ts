@@ -8,7 +8,6 @@ import { truncate } from 'src/ui/truncate';
  */
 export function formatAuthConfigsTable(items: ReadonlyArray<AuthConfigItem>): string {
   const header = `${bold('Name'.padEnd(24))} ${bold('Id'.padEnd(16))} ${bold('Toolkit'.padEnd(14))} ${bold('Auth Scheme'.padEnd(14))} ${bold('Type'.padEnd(10))} ${bold('Conns'.padEnd(7))} ${bold('Status')}`;
-
   const rows = items.map(item => {
     const name = truncate(item.name, 24).padEnd(24);
     const id = truncate(redact({ value: item.id, prefix: 'ac_' }), 16).padEnd(16);
@@ -17,6 +16,7 @@ export function formatAuthConfigsTable(items: ReadonlyArray<AuthConfigItem>): st
     const type = item.type.padEnd(10);
     const conns = String(item.no_of_connections).padEnd(7);
     const status = item.status === 'ENABLED' ? item.status : gray(item.status);
+
     return `${name} ${id} ${toolkit} ${authScheme} ${type} ${conns} ${status}`;
   });
 

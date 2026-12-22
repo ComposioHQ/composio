@@ -19,6 +19,7 @@ export class ObjectValue extends ValueBuilder {
     for (const item of items) {
       this.add(item);
     }
+
     return this;
   }
 

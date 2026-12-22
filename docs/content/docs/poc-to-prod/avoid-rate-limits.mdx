@@ -4,6 +4,7 @@ description: Tell Composio limits from provider quotas, retry with backoff, and 
 keywords: [rate limits, "429", retry, Retry-After, exponential backoff, jitter, provider quota, concurrency, idempotency, managed auth]
 ---
 
+
 A rate limit can come from Composio or from the app a tool calls. The two look different in your code and need different fixes. This guide shows how to tell them apart, retry the ones that clear on their own, and send traffic in a shape that hits fewer limits in the first place.
 
 For the limits themselves, the response headers, and the 429 body, see [Rate limits](/reference/rate-limits).
@@ -13,14 +14,42 @@ For the limits themselves, the response headers, and the 429 body, see [Rate lim
 | Limit | How it reaches your code | Retry? |
 | --- | --- | --- |
 | Composio API rate limit | The SDK call throws on an HTTP `429`, with a `Retry-After` header | Yes, after `Retry-After` |
+| Managed app rate limit | The SDK call throws on an HTTP `429` with error code `7800`, a `Retry-After` header, and `X-RateLimit-Scope: managed_app`. See [Managed app rate limits](/reference/rate-limits#managed-app-rate-limits) | Yes, after `Retry-After` |
 | Composio plan usage | Check your Composio usage and billing | No. Waiting a few seconds does not reset it |
 | Provider quota, short window | The call succeeds, but the tool result fails with the provider's error, such as a `429` or `rateLimitExceeded` | Yes, with backoff |
 | Provider quota, daily or monthly | The tool result fails with the provider's error, which names a daily or monthly quota | No. Wait for the reset or get more quota |
 
-Only the first row raises an exception in the SDK. For a provider limit, the request to Composio succeeds and the provider's rejection comes back inside the tool result, so check both places.
+Only the first two rows raise an exception in the SDK. For a provider limit, the request to Composio succeeds and the provider's rejection comes back inside the tool result, so check both places.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_client import RateLimitError
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(user_id="user_123")
+
+        try:
+            result = await session.execute("GMAIL_FETCH_EMAILS", arguments={"max_results": 10})
+        except RateLimitError as error:
+            # Composio's organization or managed app limit. The request was not run.
+            print("Composio 429, retry after", error.response.headers.get("retry-after"))
+        else:
+            if result.result_type == "failed":
+                # The tool ran and failed. A provider quota error lands here.
+                print("Tool failed:", result.error)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_client import RateLimitError
@@ -31,13 +60,15 @@ session = composio.create(user_id="user_123")
 try:
     result = session.execute("GMAIL_FETCH_EMAILS", arguments={"max_results": 10})
 except RateLimitError as error:
-    # Composio's organization limit. The request was not run.
+    # Composio's organization or managed app limit. The request was not run.
     print("Composio 429, retry after", error.response.headers.get("retry-after"))
 else:
     if result.result_type == "failed":
         # The tool ran and failed. A provider quota error lands here.
         print("Tool failed:", result.error)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -55,7 +86,7 @@ try {
 } catch (error) {
   // session.execute() rethrows the API client's error, which carries the HTTP status.
   if (error instanceof Error && 'status' in error && error.status === 429) {
-    console.log("Composio 429: Composio's organization limit");
+    console.log("Composio 429: Composio's organization or managed app limit");
   }
   throw error;
 }
@@ -84,7 +115,7 @@ If you call `composio.tools.execute()` in TypeScript, a Composio 429 throws `Com
 
 The SDKs send every tool execution exactly once. They do not retry `session.execute()`, `tools.execute()`, or proxy calls, because a retry after a timeout could repeat a side effect such as sending an email twice. See [Retry failed executions deliberately](/docs/production-readiness#retry-failed-executions-deliberately). Retrying an execution is your decision, so make it carefully:
 
-1. Honor `Retry-After` on a Composio 429. It tells you when the window resets.
+1. Honor `Retry-After` on a Composio 429. It tells you when you can send the next request.
 2. For a short provider limit, back off exponentially with random jitter, so many workers don't retry at the same moment. Cap the delay and the number of attempts.
 3. Don't retry an exhausted daily or monthly quota. Each retry spends a request and the quota stays empty.
 4. Retry a write only when repeating it is safe.
@@ -92,7 +123,7 @@ The SDKs send every tool execution exactly once. They do not retry `session.exec
 ```mermaid
 flowchart TD
     A["Execute the tool"] --> B{"SDK threw a 429?"}
-    B -- yes --> C["Composio organization limit"]
+    B -- yes --> C["Composio organization or managed app limit"]
     C --> D["Wait Retry-After seconds, or back off if it is missing"]
     B -- no --> E{"Result failed with a provider rate limit?"}
     E -- no --> F["Return the result"]
@@ -107,6 +138,79 @@ flowchart TD
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import random
+import time
+
+from composio import AsyncComposio
+from composio_client import RateLimitError
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(user_id="user_123")
+
+        MAX_ATTEMPTS = 5
+        BASE_DELAY_SECONDS = 1.0
+        MAX_DELAY_SECONDS = 30.0
+
+        # Adjust these to the error text your providers return.
+        PROVIDER_LIMIT_MARKERS = ("429", "rate limit", "ratelimitexceeded", "resource_exhausted", "throttle")
+        EXHAUSTED_QUOTA_MARKERS = ("daily", "per day", "dailylimitexceeded", "monthly")
+
+
+        def backoff_seconds(attempt: int) -> float:
+            """Exponential backoff with full jitter: a random wait up to the capped exponential delay."""
+            return random.uniform(0, min(MAX_DELAY_SECONDS, BASE_DELAY_SECONDS * 2**attempt))
+
+
+        def retry_after_seconds(error: RateLimitError, attempt: int) -> float:
+            value = error.response.headers.get("retry-after", "")
+            try:
+                return max(0.0, float(value))
+            except ValueError:
+                # Missing, or an HTTP date: fall back to backoff.
+                return backoff_seconds(attempt)
+
+
+        async def execute_with_retry(tool_slug: str, arguments: dict, *, safe_to_repeat: bool):
+            for attempt in range(MAX_ATTEMPTS):
+                last_attempt = attempt == MAX_ATTEMPTS - 1
+                try:
+                    result = await session.execute(tool_slug, arguments=arguments)
+                except RateLimitError as error:
+                    # Composio's organization or managed app limit.
+                    if last_attempt or not safe_to_repeat:
+                        raise
+                    await asyncio.sleep(retry_after_seconds(error, attempt))
+                    continue
+
+                error_text = (result.error or "").lower()
+                provider_limited = result.result_type == "failed" and any(
+                    marker in error_text for marker in PROVIDER_LIMIT_MARKERS
+                )
+                if not provider_limited:
+                    return result
+                if any(marker in error_text for marker in EXHAUSTED_QUOTA_MARKERS):
+                    return result  # The quota is gone until it resets. Don't spend more requests.
+                if last_attempt or not safe_to_repeat:
+                    return result
+                await asyncio.sleep(backoff_seconds(attempt))
+            raise RuntimeError("unreachable")
+
+
+        emails = await execute_with_retry(
+            "GMAIL_FETCH_EMAILS", {"max_results": 10}, safe_to_repeat=True
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import random
 import time
@@ -146,7 +250,7 @@ def execute_with_retry(tool_slug: str, arguments: dict, *, safe_to_repeat: bool)
         try:
             result = session.execute(tool_slug, arguments=arguments)
         except RateLimitError as error:
-            # Composio's organization limit.
+            # Composio's organization or managed app limit.
             if last_attempt or not safe_to_repeat:
                 raise
             time.sleep(retry_after_seconds(error, attempt))
@@ -170,6 +274,8 @@ emails = execute_with_retry(
     "GMAIL_FETCH_EMAILS", {"max_results": 10}, safe_to_repeat=True
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -291,6 +397,40 @@ Queue tool calls per user ID or connected account, and run only a few at a time 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from collections import defaultdict
+
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        MAX_CALLS_PER_USER = 2
+        _user_slots: defaultdict[str, asyncio.BoundedSemaphore] = defaultdict(
+            lambda: asyncio.BoundedSemaphore(MAX_CALLS_PER_USER)
+        )
+
+
+        async def execute_for_user(user_id: str, tool_slug: str, arguments: dict):
+            async with _user_slots[user_id]:  # Wait without blocking the event loop.
+                session = await composio.create(user_id=user_id)
+                return await session.execute(tool_slug, arguments=arguments)
+
+        # Calls for the same user wait for one of that user's two slots.
+        results = await asyncio.gather(*(
+            execute_for_user("user_123", "GMAIL_FETCH_EMAILS", {"max_results": 10})
+            for _ in range(4)
+        ))
+        print(results)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import threading
 from collections import defaultdict
@@ -313,6 +453,8 @@ def execute_for_user(user_id: str, tool_slug: str, arguments: dict):
         session = composio.create(user_id=user_id)
         return session.execute(tool_slug, arguments=arguments)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

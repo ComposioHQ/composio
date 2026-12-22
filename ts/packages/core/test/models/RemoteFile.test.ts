@@ -25,7 +25,6 @@ describe('RemoteFile', () => {
     sandboxMountPrefix: '/mnt/files',
     downloadUrl: 'https://s3.example.com/presigned-url',
   };
-
   const validSnakeCaseData = {
     expires_at: '2025-12-31T23:59:59.000Z',
     mount_relative_path: 'output/report.pdf',
@@ -48,6 +47,7 @@ describe('RemoteFile', () => {
   describe('constructor', () => {
     it('should create instance with valid camelCase data', () => {
       const file = new RemoteFile(validCamelCaseData);
+
       expect(file.expiresAt).toBe(validCamelCaseData.expiresAt);
       expect(file.mountRelativePath).toBe(validCamelCaseData.mountRelativePath);
       expect(file.sandboxMountPrefix).toBe(validCamelCaseData.sandboxMountPrefix);
@@ -58,6 +58,7 @@ describe('RemoteFile', () => {
   describe('parse', () => {
     it('should parse snake_case API response and return RemoteFile', () => {
       const file = RemoteFile.parse(validSnakeCaseData);
+
       expect(file).toBeInstanceOf(RemoteFile);
       expect(file.expiresAt).toBe(validSnakeCaseData.expires_at);
       expect(file.mountRelativePath).toBe(validSnakeCaseData.mount_relative_path);
@@ -74,6 +75,7 @@ describe('RemoteFile', () => {
   describe('filename', () => {
     it('should return basename of mount path', () => {
       const file = new RemoteFile(validCamelCaseData);
+
       expect(file.filename).toBe('report.pdf');
     });
 
@@ -82,6 +84,7 @@ describe('RemoteFile', () => {
         ...validCamelCaseData,
         mountRelativePath: 'output/subdir/data.json',
       });
+
       expect(file.filename).toBe('data.json');
     });
   });
@@ -89,6 +92,7 @@ describe('RemoteFile', () => {
   describe('buffer', () => {
     it('should fetch and return file content as Uint8Array', async () => {
       const content = new Uint8Array([1, 2, 3]);
+
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         arrayBuffer: () => Promise.resolve(content.buffer),
@@ -127,6 +131,7 @@ describe('RemoteFile', () => {
 
     it('should map a mid-stream transport failure and retain its cause', async () => {
       const cause = new TypeError('peer reset mid-stream');
+
       let pulls = 0;
       globalThis.fetch = vi.fn().mockResolvedValue(
         new Response(
@@ -143,6 +148,7 @@ describe('RemoteFile', () => {
       );
 
       const file = new RemoteFile(validCamelCaseData);
+
       await expect(file.buffer()).rejects.toMatchObject({
         name: 'RemoteFileDownloadError',
         cause,
@@ -151,9 +157,11 @@ describe('RemoteFile', () => {
 
     it('should map a transport failure before response headers arrive', async () => {
       const cause = new TypeError('connection refused');
+
       globalThis.fetch = vi.fn().mockRejectedValue(cause);
 
       const file = new RemoteFile(validCamelCaseData);
+
       await expect(file.buffer()).rejects.toMatchObject({
         name: 'RemoteFileDownloadError',
         cause,
@@ -168,6 +176,7 @@ describe('RemoteFile', () => {
       );
 
       const file = new RemoteFile(validCamelCaseData);
+
       await expect(file.buffer()).rejects.toMatchObject({
         name: 'RemoteFileDownloadError',
         cause: expect.objectContaining({
@@ -180,6 +189,7 @@ describe('RemoteFile', () => {
   describe('text', () => {
     it('should fetch and return file content as UTF-8 string', async () => {
       const content = 'Hello, World!';
+
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         arrayBuffer: () => Promise.resolve(new TextEncoder().encode(content).buffer),
@@ -195,6 +205,7 @@ describe('RemoteFile', () => {
   describe('blob', () => {
     it('should fetch and return file content as Blob', async () => {
       const blob = new Blob(['data'], { type: 'text/plain' });
+
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -265,6 +276,7 @@ describe('RemoteFile', () => {
   describe('save', () => {
     it('should save file to specified path when platform supports file system', async () => {
       const content = new Uint8Array([1, 2, 3]);
+
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         arrayBuffer: () => Promise.resolve(content.buffer),
@@ -275,12 +287,12 @@ describe('RemoteFile', () => {
       const { join } = await import('node:path');
       const { tmpdir } = await import('node:os');
       const savePath = join(tmpdir(), `composio-remote-file-test-${Date.now()}.pdf`);
-
       const result = await file.save(savePath);
 
       expect(result).toBe(savePath);
       expect(platform.existsSync(savePath)).toBe(true);
       const written = platform.readFileSync(savePath) as Uint8Array;
+
       expect(new Uint8Array(written)).toEqual(content);
     });
 
@@ -293,6 +305,7 @@ describe('RemoteFile', () => {
       const savePath = join(directory, 'report.pdf');
       const content = new Uint8Array([1, 2, 3]);
       const homedir = vi.spyOn(platform, 'homedir').mockReturnValue(null);
+
       globalThis.fetch = vi.fn().mockResolvedValue(new Response(content));
 
       try {
@@ -308,11 +321,13 @@ describe('RemoteFile', () => {
 
     it('should reject a default save without a home directory before downloading or writing', async () => {
       const { platform } = await import('../../src/platform/node');
+
       vi.spyOn(platform, 'homedir').mockReturnValue(null);
       const mkdir = vi.spyOn(platform, 'mkdirSync');
       const write = vi.spyOn(platform, 'writeFileSync');
       const writeExclusive = vi.spyOn(platform, 'writeFileExclusiveSync');
       const fetch = vi.fn();
+
       globalThis.fetch = fetch;
 
       try {
@@ -333,6 +348,7 @@ describe('RemoteFile', () => {
       // a server-controlled response field. These cover the SEC-316 guard the
       // Python SDK already applies; see `src/utils/safePath.ts`.
       const content = new Uint8Array([1, 2, 3]);
+
       let homeDir: string;
       let composioDir: string;
 
@@ -355,6 +371,7 @@ describe('RemoteFile', () => {
       afterEach(async () => {
         vi.restoreAllMocks();
         const { rmSync } = await import('node:fs');
+
         rmSync(homeDir, { recursive: true, force: true });
       });
 
@@ -374,7 +391,6 @@ describe('RemoteFile', () => {
           const { platform } = await import('../../src/platform/node');
           const { join } = await import('node:path');
           const file = new RemoteFile({ ...validCamelCaseData, mountRelativePath });
-
           const result = await file.save();
 
           expect(result).toBe(join(composioDir, 'files', expectedName));
@@ -385,6 +401,7 @@ describe('RemoteFile', () => {
       it('should not let files whose names normalize alike overwrite each other', async () => {
         const { platform } = await import('../../src/platform/node');
         const bodies = [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])];
+
         globalThis.fetch = vi
           .fn()
           .mockResolvedValueOnce({ ok: true, arrayBuffer: () => Promise.resolve(bodies[0].buffer) })
@@ -395,6 +412,7 @@ describe('RemoteFile', () => {
           });
 
         const paths = [];
+
         for (const mountRelativePath of ['report?.png', 'report*.png', 'report_.png']) {
           paths.push(await new RemoteFile({ ...validCamelCaseData, mountRelativePath }).save());
         }
@@ -411,6 +429,7 @@ describe('RemoteFile', () => {
       ])('should keep both downloads when %j and %j map to one name', async (first, second) => {
         const { platform } = await import('../../src/platform/node');
         const bodies = [new Uint8Array([1]), new Uint8Array([2])];
+
         globalThis.fetch = vi
           .fn()
           .mockResolvedValueOnce({ ok: true, arrayBuffer: () => Promise.resolve(bodies[0].buffer) })
@@ -420,6 +439,7 @@ describe('RemoteFile', () => {
           });
 
         const paths = [];
+
         for (const mountRelativePath of [first, second]) {
           paths.push(await new RemoteFile({ ...validCamelCaseData, mountRelativePath }).save());
         }
@@ -431,9 +451,11 @@ describe('RemoteFile', () => {
       it('should preserve concurrent default saves within the filename byte limit', async () => {
         const { platform } = await import('../../src/platform/node');
         const bodies = [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])];
+
         let nextBody = 0;
         globalThis.fetch = vi.fn().mockImplementation(() => {
           const body = bodies[nextBody++];
+
           return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(body.buffer) });
         });
         const files = bodies.map(
@@ -443,13 +465,14 @@ describe('RemoteFile', () => {
               mountRelativePath: `${'請'.repeat(41)}.pdf`,
             })
         );
-
         const paths = await Promise.all(files.map(file => file.save()));
 
         expect(new Set(paths).size).toBe(3);
         expect(paths.map(path => new Uint8Array(platform.readFileSync(path)))).toEqual(bodies);
+
         for (const path of paths) {
           const name = path.slice(path.lastIndexOf('/') + 1);
+
           expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(128);
           expect(name.endsWith('.pdf')).toBe(true);
         }
@@ -464,6 +487,7 @@ describe('RemoteFile', () => {
           const { platform } = await import('../../src/platform/node');
           const file = new RemoteFile({ ...validCamelCaseData, mountRelativePath });
           const fetchMock = vi.fn().mockRejectedValue(new Error('Download unavailable'));
+
           globalThis.fetch = fetchMock;
 
           await expect(file.save()).rejects.toThrow(ValidationError);

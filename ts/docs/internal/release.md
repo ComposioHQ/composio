@@ -48,7 +48,7 @@ The request issue always shows where the release is: one status comment that the
 | `waiting`     | Another release PR is open. Request again after it finishes.                                                  | closed |
 | `blocked`     | A release merged into `next` but was never tagged. See [Recover a failed release](#recover-a-failed-release). | closed |
 | `empty`       | No pending changesets for the selected languages.                                                             | closed |
-| `abandoned`   | The release PR closed without merging.                                                                        | closed |
+| `abandoned`   | The release PR closed without merging. No workflow runs on that, so close the request issue by hand.          | closed |
 | `refused`     | The release PR merged but failed the gate. See [Recover a failed release](#recover-a-failed-release).         | closed |
 
 ## Request
@@ -79,7 +79,7 @@ Do not push to the release branch. The tag step accepts only the bot's commit, s
 
 ## Merge and publish
 
-A person merges the approved, green release PR under normal `next` protection. On merge, the `tag` job checks that the head is the bot's commit, the approval, and the candidate checks (plus `SDK candidate reference`, and `SDK candidate docs` for a stable release), then tags the head `sdk-release/<id>`. If the gate refuses the release it creates no tag and comments on the PR; [Recover a failed release](#recover-a-failed-release) says what to do next. Closing the release PR without merging abandons the release.
+A person merges the approved, green release PR under normal `next` protection. When the merge lands on `next`, the push starts the `tag` job. It runs the gate as `next` had it before the merge, finds the release from the plan the merge committed, and checks that the head is the bot's commit, the approval, and the candidate checks (plus `SDK candidate reference`, and `SDK candidate docs` for a stable release), then tags the head `sdk-release/<id>`. If the gate refuses the release it creates no tag and comments on the PR; [Recover a failed release](#recover-a-failed-release) says what to do next. Closing the release PR without merging abandons the release; close its request issue too. The `tag` job used to start from `pull_request_target`, which GitHub blocks on public repositories by default since 2026-12-02.
 
 The tag run then:
 
@@ -87,13 +87,14 @@ The tag run then:
 2. Logs in to npm through trusted publishing for every planned package and prints npm's answer for each. If npm refuses any package, the job fails before uploading anything and names the package and npm's reason. See [npm trusted publishing](#npm-trusted-publishing).
 3. Uploads only the files npm and PyPI are missing. An existing file with identical bytes is accepted; different bytes stop the run with a conflict. npm versions are uploaded under a release-only dist-tag. npm scans each new version before serving it, which takes about 5 to 15 minutes, so the job polls with backoff for up to 20 minutes for each upload to become visible and for its provenance; a re-run during the scan does not upload again. Once every upload is visible and each tarball's provenance names `sdk.release.yml` at this release's tag and describes the reviewed bytes, the channel's tag (`latest` or `beta`) moves forward and the release-only tag is removed. A failed provenance check leaves the channel tag where it was.
 4. Checks what users get: `npm audit signatures` passes on a fresh install, each PyPI file is attested by `sdk.release.yml` in `pypi-release`, and `pypi-attestations` verifies the signature.
-5. For a stable release, opens a docs PR that pins the released npm versions in `docs/package.json` and `docs/bun.lock`. Merging that PR after its checks pass is what makes twoslash type-check the docs against the released types.
+5. For a stable release, creates a GitHub Release for each published package, once its registry job has verified it. TypeScript packages are tagged `<package>@<version>` and the Python train `py@<version>`, at the release tag's commit. Each body is the package's changelog section for that version. A release that already exists is left alone, and none becomes the repository's latest release, which stays the CLI's. A beta gets none. If this job fails, the request issue still says Published, with a note to re-run the failed jobs.
+6. For a stable release, opens a docs PR that pins the released npm versions in `docs/package.json` and `docs/bun.lock`. Merging that PR after its checks pass is what makes twoslash type-check the docs against the released types. The `docs-merge` job waits until every check on the bot's commit has passed and no new check has appeared for a minute, then approves the commit with the docs approver App and squash-merges it. It leaves the PR for a person to review if a check fails, the checks run past an hour, the PR changes files other than the pins and reference snapshots, or someone else pushes to it. If the merge still fails, the bot dismisses the automatic approval, or closes the PR when it cannot. Without the approver App (see [Owner setup](#owner-setup)), the PR waits for a person to approve and merge it.
 
 The last job of each stage shows the outcome on the request issue, including failed and cancelled jobs.
 
 ## Canaries
 
-`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
+`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` (except CLI notes) or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
 
 1. A build job with no credentials plans the canary versions in its checkout, builds the npm tarballs and the `composio` wheel and sdist, and installs them in a clean project like a user would. It commits nothing.
 2. The npm job publishes the tarballs with provenance under `canary` through the `npm-canary` environment. It checks that provenance names `sdk.release.canary.yml` on `refs/heads/next`, and fails if `latest` or `beta` moved.
@@ -164,7 +165,9 @@ One changeset can cover both languages:
 Describe the public behavior and any migration steps.
 ```
 
-Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, internal tooling, and CLI-only changes need no SDK note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
+A CLI change gets its own changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; see [Release CLI binaries](#release-cli-binaries).
+
+Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, and internal tooling changes need no note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
 
 ## Documentation
 
@@ -223,7 +226,8 @@ Complete these hosted prerequisites before the first release.
 4. Register trusted publishers for `.github/workflows/sdk.release.yml` with the `npm-release` environment on every npm package, and with `pypi-release` on every PyPI package. Always set the environment: PyPI treats a publisher without one as matching any environment. On npm, enable **Allow npm dist-tag**, because the publish jobs move `latest`, `beta` or `canary` and remove the release-only tag with `npm dist-tag`. Register within 2 days before the first release through this workflow, because npm drops a new trusted publisher that hasn't published within 2 days. **Allow npm dist-tag** can only be set on the npm website, not with the CLI. Confirm each package with `npm trust list <package>`.
 5. Register a second trusted publisher for `.github/workflows/sdk.release.canary.yml` with the `npm-canary` environment on every npm package, and with `pypi-canary` on the `composio` PyPI project. npm allows up to 10 trusted publishers per package. Add them with `npm trust github <package> --repo ComposioHQ/composio --file sdk.release.canary.yml --env npm-canary --allow-publish --yes` from an interactive terminal: npm runs its browser 2FA flow only when stdin and stdout are a terminal, so don't capture its output, and tick the 5-minute 2FA skip on the first approval. npm 11.19's help still says a package takes one publisher, but adding a second works. **Allow npm dist-tag** still needs the website. Then run **SDK release canary** on `next` within 2 days so every new publisher publishes once.
 6. Restrict pushes to `sdk-release/batch-*` branches to the App. The tag step refuses heads the App did not commit, so this only prevents confusion.
-7. Keep Actions artifact retention at 30 days or more.
+7. To merge docs promotion PRs automatically, install a second App with only repository Pull requests write; `next` needs an approval from someone other than the PR's author, the SDK release App. Set the `SDK_DOCS_APPROVER_CLIENT_ID` variable, and put `SDK_DOCS_APPROVER_PRIVATE_KEY` only in a `sdk-docs-approval` environment that deploys only from `sdk-release/*` tags. The `docs-merge` job is skipped while the variable is unset.
+8. Keep Actions artifact retention at 30 days or more.
 
 ### Retire a publisher
 
@@ -255,5 +259,6 @@ dispatch authorizes publication, with no separate approver or release credential
    `cli.changelog.yml` on `next`.
 5. After the bot PR merges and deploys, verify the entry on the docs site.
 
-`@composio/cli` stays excluded from Changesets. Add CLI release notes under
-`## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
+CLI release notes are `.changeset/cli-*.md` changesets that target only
+`@composio/cli`. The changelog PR files the ones a stable release shipped under its
+version and deletes them. Never edit `ts/packages/cli/CHANGELOG.md` by hand.

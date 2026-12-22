@@ -63,6 +63,7 @@ const buildSearchJsonPayload = (params: {
                   schema: searchSchema.input_schema,
                 })
               : yield* getOrFetchToolInputDefinition(slug, params.projectScope);
+
           return [slug, toHomeRelativePath(cacheDir, definition.schemaPath)] satisfies readonly [
             string,
             string,
@@ -106,14 +107,15 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { tree } = yield* CommandSurface;
-
     const clampedLimit = clampLimit(params.limit);
     const emitHuman = params.human;
     const emitJson = params.json || !emitHuman;
     const queries = params.query.map(q => q.trim()).filter(Boolean);
+
     if (queries.length === 0) {
       return yield* invalidSearchInput('At least one query is required.', '<query>');
     }
+
     const toolkitFilter = Option.getOrUndefined(params.toolkits);
     const toolkitList =
       toolkitFilter && toolkitFilter.trim().length > 0
@@ -122,7 +124,6 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
             .map(s => s.trim().toLowerCase())
             .filter(Boolean)
         : undefined;
-
     const runSearchRequest = Effect.gen(function* () {
       const { userId: resolvedUserId, project: resolvedProject } = yield* actingUser();
       const clientSingleton = yield* ComposioClientSingleton;
@@ -130,12 +131,14 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         orgId: resolvedProject.orgId,
         projectId: resolvedProject.projectId,
       });
+
       if (resolvedProject.projectType === 'CONSUMER') {
         yield* primeConsumerConnectedToolkitsCacheInBackground({
           orgId: resolvedProject.orgId,
           consumerUserId: resolvedUserId,
         });
       }
+
       const { sessionId } = yield* resolveToolRouterSession(client, resolvedUserId, {
         toolkits: toolkitList,
         cacheScope:
@@ -170,6 +173,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
                   message: 'Failed to fetch custom tool schemas.',
                   cause,
                 });
+
               // Fetching tool schemas is a read, so it is retried like one.
               const schemaResponse = yield* client.toolRouter.session
                 .executeMeta(
@@ -181,14 +185,17 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
                   idempotent
                 )
                 .pipe(Effect.mapError(schemasFailed));
+
               if (schemaResponse.result_type === 'input_required') {
                 return yield* schemasFailed(
                   toolInputRequiredError('COMPOSIO_GET_TOOL_SCHEMAS', schemaResponse)
                 );
               }
+
               if (schemaResponse.result_type === 'blocked') {
                 return yield* schemasFailed(new Error(schemaResponse.message));
               }
+
               if (schemaResponse.error) {
                 return yield* schemasFailed(new Error(schemaResponse.error));
               }
@@ -202,6 +209,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
                 tool_schemas: { ...searchResponse.tool_schemas, ...resolvedSchemas },
               };
             });
+
       return {
         searchResponse: hydratedSearchResponse,
         projectScope: {
@@ -218,7 +226,6 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
             : undefined,
       };
     });
-
     const searchResult = emitHuman
       ? yield* ui.withSpinner(
           queries.length === 1
@@ -228,9 +235,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         )
       : yield* runSearchRequest;
     const searchResponse = searchResult.searchResponse;
-
     const toolkitSet = toolkitList && toolkitList.length > 0 ? new Set(toolkitList) : undefined;
-
     const resultsWithTools = searchResponse.results.map(result => ({
       result,
       tools: collectToolsForResult({
@@ -240,17 +245,19 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         limit: clampedLimit,
       }),
     }));
-
     const totalToolCount = resultsWithTools.reduce((sum, item) => sum + item.tools.length, 0);
+
     if (totalToolCount === 0) {
       const description =
         queries.length === 1 ? `"${queries[0]}"` : `the provided ${queries.length} queries`;
+
       if (emitHuman) {
         yield* ui.log.warn(`No tools found matching ${description}. Try broadening your search.`);
       } else if (emitJson) {
         yield* ui.log.message('[]');
         yield* ui.output('[]');
       }
+
       return;
     }
 
@@ -273,7 +280,6 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
     const firstPayloadJson = JSON.stringify(firstPayload);
     const firstDataArg =
       Object.keys(firstPayload).length === 0 ? '-d "{}"' : `-d '${firstPayloadJson}'`;
-
     const nextSteps = buildSearchNextSteps({
       firstSlug,
       firstToolkit,
@@ -281,7 +287,6 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
       firstDataArg,
       tree,
     });
-
     const outputForJq = yield* buildSearchJsonPayload({
       searchResponse,
       cacheScope: {
@@ -321,6 +326,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
       });
     } else if (emitJson) {
       const outputJson = JSON.stringify(outputForJq, null, 2);
+
       yield* ui.log.message(outputJson);
       yield* ui.output(outputJson);
     }

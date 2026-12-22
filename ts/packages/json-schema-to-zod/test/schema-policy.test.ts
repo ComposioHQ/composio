@@ -32,6 +32,7 @@ describe('effective schema normalization', () => {
     'normalizes $id without mutation and is idempotent',
     testCase => {
       const { schema } = testCase;
+
       if ('constructionError' in testCase && testCase.constructionError) {
         expect(() => prepareJsonSchemaObjectPolicy(schema)).toThrow(
           {
@@ -43,8 +44,10 @@ describe('effective schema normalization', () => {
         );
         return;
       }
+
       const original = structuredClone(schema);
       const prepared = prepareJsonSchemaObjectPolicy(schema);
+
       expect(schema).toEqual(original);
       expect(prepareJsonSchemaObjectPolicy(prepared)).toEqual(prepared);
     }
@@ -60,6 +63,7 @@ describe('effective schema normalization', () => {
       const: literal,
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared.const).toEqual(literal);
     expect(prepared.properties.default.default).toEqual(literal);
     expect(prepared.properties.default).toHaveProperty('additionalProperties', false);
@@ -68,6 +72,7 @@ describe('effective schema normalization', () => {
   it('preserves prototype-shaped property names as data', () => {
     const source = JSON.parse('{"type":"object","properties":{"__proto__":{"type":"string"}}}');
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(Object.hasOwn(prepared.properties, '__proto__')).toBe(true);
     expect(Object.getPrototypeOf(prepared)).toBe(Object.prototype);
   });
@@ -81,6 +86,7 @@ describe('effective schema normalization', () => {
       },
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared.properties.direct.$ref).toBe('#/properties/payload/anyOf/0/properties/value');
     expect(prepareJsonSchemaObjectPolicy(prepared)).toEqual(prepared);
   });
@@ -94,12 +100,14 @@ describe('effective schema normalization', () => {
       },
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
+
     expect(prepared.properties.direct.$ref).toBe('#/properties/n/anyOf/0/properties/a%25b');
     expect(prepareJsonSchemaObjectPolicy(prepared)).toEqual(prepared);
   });
 
   it('rejects cyclic input data and bounded normalization overflow', () => {
     const cyclic: Record<string, unknown> = { type: 'object' };
+
     cyclic.default = cyclic;
     expect(() => prepareJsonSchemaObjectPolicy(cyclic)).toThrow('acyclic JSON data');
     expect(() =>
@@ -139,6 +147,7 @@ describe('deterministic format assertions', () => {
 
   it('restores interpreter format hooks when validation throws', () => {
     const previous = format.uri;
+
     expect(() =>
       withJsonSchemaFormats(() => {
         throw new Error('failed');
@@ -149,7 +158,9 @@ describe('deterministic format assertions', () => {
 
   it('restores an absent format hook without retaining global state', () => {
     const previous = format.time;
+
     delete format.time;
+
     try {
       withJsonSchemaFormats(() => expect(format.time('10:00:00Z')).toBe(true));
       expect(format.time).toBeUndefined();

@@ -56,8 +56,8 @@ ruff = [
 def fmt(session: Session):
     """Format code"""
     session.install("--group", "dev")
-    session.run("ruff", "check", "--select", "I", "--fix", *modules_for_ruff)
-    session.run("ruff", "format", *modules_for_ruff)
+    session.run(*ruff, "check", "--select", "I", "--fix", *modules_for_ruff)
+    session.run(*ruff, "format", *modules_for_ruff)
 
 
 @nox.session
@@ -65,6 +65,8 @@ def chk(session: Session):
     """Check for linter and type issues"""
     session.install(".", "--group", "dev", *type_stubs)
     session.run(*ruff, "check", *modules_for_ruff)
+    session.run(*ruff, "format", "--check", *modules_for_ruff)
+    session.run("python", "scripts/check_public_methods.py")
     session.run("ty", "check", *modules_for_ty, external=True)
 
 

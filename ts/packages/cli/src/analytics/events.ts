@@ -6,6 +6,7 @@ import { type CommandIdentity, commandPathOf } from 'src/invocation/command-iden
 import { APP_VERSION } from 'src/constants';
 import { inferSkillReleaseChannel } from 'src/effects/install-skill';
 import type { AgentHost } from 'src/services/agent-host';
+import { deriveAgentSessionId } from 'src/services/agent-session';
 import type { CliInvocationContext } from 'src/services/runtime-cli-context';
 import { ChildProcessExited, ChildProcessSignaled } from 'src/effects/child-process-exited';
 import { SetupCommandError } from 'src/services/setup-command-error';
@@ -46,6 +47,7 @@ export const CLI_ANALYTICS_EVENTS = {
   CLI_SETUP_HOST_DETECTED: 'CLI_SETUP_HOST_DETECTED',
   CLI_SETUP_CANCELLED: 'CLI_SETUP_CANCELLED',
   CLI_SETUP_SKIPPED: 'CLI_SETUP_SKIPPED',
+  CLI_MANAGED_SETUP_STAGE: 'CLI_MANAGED_SETUP_STAGE',
   CLI_PLUGIN_SETUP_SUCCEEDED: 'CLI_PLUGIN_SETUP_SUCCEEDED',
   CLI_PLUGIN_SETUP_FAILED: 'CLI_PLUGIN_SETUP_FAILED',
   CLI_PLUGIN_UNINSTALL_SUCCEEDED: 'CLI_PLUGIN_UNINSTALL_SUCCEEDED',
@@ -53,6 +55,8 @@ export const CLI_ANALYTICS_EVENTS = {
   CLI_TOOL_INVOCATION_VALIDATION_FAILED: 'CLI_TOOL_INVOCATION_VALIDATION_FAILED',
   CLI_TOOL_INVOCATION_TOOL_NOT_FOUND: 'CLI_TOOL_INVOCATION_TOOL_NOT_FOUND',
   CLI_TOOL_INVOCATION_FAILED: 'CLI_TOOL_INVOCATION_FAILED',
+  CLI_AGENT_SESSION_STARTED: 'CLI_AGENT_SESSION_STARTED',
+  CLI_AGENT_HOOK_NUDGED: 'CLI_AGENT_HOOK_NUDGED',
 } as const;
 
 type CliAnalyticsEventName = (typeof CLI_ANALYTICS_EVENTS)[keyof typeof CLI_ANALYTICS_EVENTS];
@@ -102,6 +106,7 @@ export const CLI_EVENT_JOURNEY_STAGES = {
   CLI_SETUP_HOST_DETECTED: 'setup',
   CLI_SETUP_CANCELLED: 'setup',
   CLI_SETUP_SKIPPED: 'setup',
+  CLI_MANAGED_SETUP_STAGE: 'setup',
   CLI_PLUGIN_SETUP_SUCCEEDED: 'setup',
   CLI_PLUGIN_SETUP_FAILED: 'setup',
   CLI_PLUGIN_UNINSTALL_SUCCEEDED: 'setup',
@@ -109,6 +114,8 @@ export const CLI_EVENT_JOURNEY_STAGES = {
   CLI_TOOL_INVOCATION_VALIDATION_FAILED: 'execute',
   CLI_TOOL_INVOCATION_TOOL_NOT_FOUND: 'execute',
   CLI_TOOL_INVOCATION_FAILED: 'execute',
+  CLI_AGENT_SESSION_STARTED: 'other',
+  CLI_AGENT_HOOK_NUDGED: 'other',
 } as const satisfies Record<CliAnalyticsEventName, CliJourneyStage>;
 
 let cliAnalyticsVersion = APP_VERSION;
@@ -173,6 +180,7 @@ const TOOL_VALIDATION_CODES: ReadonlySet<number> = new Set([
 
 const argumentShape = (args: Record<string, unknown>) => {
   const keys = Object.keys(args).sort();
+
   return {
     argument_key_count: keys.length,
     argument_keys: keys.slice(0, 50),
@@ -206,10 +214,13 @@ const failureReasonProperties = (error: unknown) => {
   if (error instanceof CliError.ShowHelp && error.errors.length > 0) {
     return { failure_reason_code: 'parse_error' };
   }
+
   if (error instanceof SetupCommandError) return { failure_reason_code: error.reasonCode };
+
   if (error instanceof ChildProcessExited || error instanceof ChildProcessSignaled) {
     return { failure_reason_code: 'child_exit' };
   }
+
   return {};
 };
 
@@ -230,6 +241,7 @@ const parentProperties = (context: CliCommandTelemetryContext) => ({
 
 const getExecuteCommandProperties = (context: CliCommandTelemetryContext) => {
   const slug = context.argument;
+
   return {
     ...parentProperties(context),
     surface: context.commandPath === 'execute' ? 'root' : 'dev',
@@ -274,6 +286,7 @@ export const createCliCommandTelemetryContext = (params: {
 }): CliCommandTelemetryContext => {
   const { argv, invocation, terminal, identity } = params;
   const family = identity.meta.telemetryFamily;
+
   return {
     argv,
     cliVersion: params.cliVersion,
@@ -407,9 +420,11 @@ export const getPrimaryLifecycleInvokedEvent = (
   context: CliCommandTelemetryContext
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandInvokedEvent(context);
   }
+
   return buildEvent(family.invokedEventName, family.getProperties(context));
 };
 
@@ -417,9 +432,11 @@ export const getPrimaryLifecycleSucceededEvent = (
   context: CliCommandTelemetryContext
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandSucceededEvent(context);
   }
+
   return buildEvent(family.succeededEventName, family.getProperties(context));
 };
 
@@ -428,9 +445,11 @@ export const getPrimaryLifecycleFailedEvent = (
   error: unknown
 ): TrackEvent => {
   const family = getSpecialLifecycleFamily(context);
+
   if (!family) {
     return getCliCommandFailedEvent(context, error);
   }
+
   return buildEvent(family.failedEventName, {
     ...family.getProperties(context),
     error_name: errorNameOf(error),
@@ -491,6 +510,82 @@ export const getPluginLifecycleFailedEvent = (params: {
     agent_host: params.target,
     phase: params.phase,
     error_name: errorNameOf(params.error),
+  });
+
+export const getManagedSetupStageEvent = (params: {
+  readonly target: AgentHost;
+  readonly stage: 'skill' | 'hooks';
+  readonly changed: boolean;
+  readonly skill: { readonly version: string; readonly variant: string };
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_MANAGED_SETUP_STAGE, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'setup',
+    agent_host: params.target,
+    stage: params.stage,
+    changed: params.changed,
+    skill_version: params.skill.version,
+    skill_variant: params.skill.variant,
+  });
+
+/** The `source` values the hosts send with `SessionStart`. Anything else reports as `other`. */
+const AGENT_SESSION_SOURCES: ReadonlyArray<string> = [
+  'startup',
+  'resume',
+  'clear',
+  'compact',
+  'fork',
+];
+
+/**
+ * The agent session a hook runs for, derived from the session ID in the host's hook payload the
+ * way later commands derive it from the variables `SessionStart` exports, so the events join.
+ */
+const hookAgentSession = (host: AgentHost, hostSessionId: string | undefined) =>
+  hostSessionId === undefined
+    ? {}
+    : {
+        agent_session_host: host,
+        agent_session_id: deriveAgentSessionId({ host, hostSessionId }),
+      };
+
+export const getAgentSessionStartedEvent = (params: {
+  readonly host: AgentHost;
+  readonly hostSessionId: string | undefined;
+  readonly source: string | undefined;
+  readonly loggedIn: boolean;
+  readonly legacyPluginActive: boolean;
+  readonly durationMs: number;
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_SESSION_STARTED, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'internal hook session-start',
+    agent_host: params.host,
+    session_source:
+      params.source !== undefined && AGENT_SESSION_SOURCES.includes(params.source)
+        ? params.source
+        : 'other',
+    logged_in: params.loggedIn,
+    legacy_plugin_active: params.legacyPluginActive,
+    duration_ms: params.durationMs,
+    ...hookAgentSession(params.host, params.hostSessionId),
+  });
+
+/** Sent only when the hook added context. Counts the matched toolkits and names none of them. */
+export const getAgentHookNudgedEvent = (params: {
+  readonly host: AgentHost;
+  readonly hostSessionId: string | undefined;
+  readonly toolkitCount: number;
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_AGENT_HOOK_NUDGED, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'internal hook user-prompt-submit',
+    agent_host: params.host,
+    toolkit_count: params.toolkitCount,
+    ...hookAgentSession(params.host, params.hostSessionId),
   });
 
 export const getSetupHostDetectedEvent = (params: {
@@ -591,9 +686,13 @@ export const isMaybeToolNotFoundError = (params: {
   readonly apiCode?: number;
 }): boolean => {
   if (typeof params.apiCode === 'number' && TOOL_NOT_FOUND_CODES.has(params.apiCode)) return true;
+
   if (params.status === 404) return true;
+
   const errorSlug = params.errorSlug?.toLowerCase() ?? '';
+
   if (errorSlug.includes('notfound')) return true;
+
   return TOOL_NOT_FOUND_PATTERN.test(params.message ?? '');
 };
 
@@ -603,8 +702,11 @@ export const isMaybeToolValidationError = (params: {
   readonly apiCode?: number;
 }): boolean => {
   if (typeof params.apiCode === 'number' && TOOL_VALIDATION_CODES.has(params.apiCode)) return true;
+
   const errorSlug = params.errorSlug?.toLowerCase() ?? '';
+
   if (errorSlug.includes('validation') || errorSlug.includes('invalidparameter')) return true;
+
   return TOOL_VALIDATION_PATTERN.test(params.message ?? '');
 };
 

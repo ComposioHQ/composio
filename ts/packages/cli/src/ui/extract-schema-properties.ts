@@ -11,6 +11,7 @@ export function extractSchemaProperties(
   schema: Record<string, unknown>
 ): ReadonlyArray<SchemaPropertyEntry> {
   const properties = schema['properties'] as Record<string, Record<string, unknown>> | undefined;
+
   if (!properties || Object.keys(properties).length === 0) {
     return [];
   }
@@ -24,6 +25,7 @@ export function extractSchemaProperties(
     const description = prop['description'] as string | undefined;
     const hasDefault = Object.prototype.hasOwnProperty.call(prop, 'default');
     const defaultValue = hasDefault ? prop['default'] : undefined;
+
     return {
       name,
       type,

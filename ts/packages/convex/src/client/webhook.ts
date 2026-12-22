@@ -106,7 +106,9 @@ const base64ToBytes = (value: string): Uint8Array<ArrayBuffer> | null => {
   try {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
+
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
     return bytes;
   } catch {
     return null;
@@ -137,24 +139,32 @@ export const verifyWebhookSignature = async (args: {
     ['verify']
   );
   const content = encoder.encode(`${args.webhookId}.${args.webhookTimestamp}.${args.rawBody}`);
+
   for (const entry of args.signatureHeader.split(' ')) {
     const [version, value] = entry.split(',', 2);
+
     if (version !== 'v1' || !value) continue;
+
     const signature = base64ToBytes(value);
+
     if (signature && (await crypto.subtle.verify('HMAC', key, signature, content))) return true;
   }
+
   return false;
 };
 
 const isFresh = (webhookTimestamp: string, toleranceSeconds: number): boolean => {
   if (!/^\d+$/.test(webhookTimestamp)) return false;
+
   const ageSeconds = Math.abs(Date.now() / 1000 - Number(webhookTimestamp));
+
   return ageSeconds <= toleranceSeconds;
 };
 
 const parseJson = (text: string): unknown => {
   try {
     const parsed: unknown = JSON.parse(text);
+
     return parsed;
   } catch {
     return undefined;
@@ -190,6 +200,7 @@ const eventColumns = (event: ComposioWebhookEvent) => {
       };
     default: {
       const unexpected: never = event;
+
       throw new Error(`Unexpected webhook event: ${JSON.stringify(unexpected)}`);
     }
   }
@@ -211,6 +222,7 @@ const runTypedHandler = async (
       return handlers?.[event.type]?.(ctx, event);
     default: {
       const unexpected: never = event;
+
       throw new Error(`Unexpected webhook event: ${JSON.stringify(unexpected)}`);
     }
   }
@@ -239,26 +251,32 @@ export const registerWebhookRoutes = (
   options: RegisterRoutesOptions = {}
 ) => {
   const tolerance = options.toleranceSeconds ?? DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
+
   http.route({
     path: options.path ?? '/composio/webhook',
     method: 'POST',
     handler: httpActionGeneric(async (ctx, request) => {
       const secret = resolveSecret();
+
       if (!secret) {
         // Convex logs the error and answers 500, so Composio retries once it is set.
         throw new Error(
           '@composio/convex: set the COMPOSIO_WEBHOOK_SECRET environment variable or pass `webhookSecret` to new Composio() to receive webhooks.'
         );
       }
+
       const webhookId = request.headers.get('webhook-id');
       const webhookTimestamp = request.headers.get('webhook-timestamp');
       const signatureHeader = request.headers.get('webhook-signature');
+
       if (!webhookId || !webhookTimestamp || !signatureHeader) {
         return json(401, { error: 'Missing webhook signature headers' });
       }
+
       if (!isFresh(webhookTimestamp, tolerance)) {
         return json(401, { error: 'Webhook timestamp is outside the tolerance window' });
       }
+
       const rawBody = await request.text();
       const verified = await verifyWebhookSignature({
         secret,
@@ -267,25 +285,29 @@ export const registerWebhookRoutes = (
         signatureHeader,
         rawBody,
       });
+
       if (!verified) return json(401, { error: 'Invalid webhook signature' });
 
       const parsedJson = parseJson(rawBody);
       const parsed = ComposioWebhookEventSchema.safeParse(parsedJson);
+
       if (!parsed.success) {
         const envelopeResult = SignedEventEnvelope.safeParse(parsedJson);
+
         if (
           envelopeResult.success &&
           !SUPPORTED_WEBHOOK_EVENT_TYPES.has(envelopeResult.data.type)
         ) {
           return json(202, { status: 'ignored' });
         }
+
         return json(400, { error: 'Unsupported or malformed webhook event' });
       }
+
       const event = parsed.data;
       const maxChars = clampChars(options.maxPayloadChars, DEFAULT_MAX_PAYLOAD_CHARS);
       const capped = capString(rawBody, maxChars);
       const eventTimestampMs = parseTimestamp(event.timestamp, Number.NaN);
-
       const recorded = await ctx.runMutation(component.webhooks.recordWebhookEvent, {
         webhookId,
         eventType: event.type,
@@ -296,6 +318,7 @@ export const registerWebhookRoutes = (
         ...(Number.isNaN(eventTimestampMs) ? {} : { eventTimestampMs }),
         ...(options.maxPayloadChars !== undefined && { maxPayloadChars: options.maxPayloadChars }),
       });
+
       if (recorded.status !== 'claimed') {
         switch (recorded.status) {
           case 'completed':
@@ -308,6 +331,7 @@ export const registerWebhookRoutes = (
       }
 
       const claim = { eventId: recorded.eventId, claimedAt: recorded.claimedAt };
+
       try {
         await runTypedHandler(options.events, ctx, event);
         await options.onEvent?.(ctx, event);
@@ -315,9 +339,11 @@ export const registerWebhookRoutes = (
         await ctx.runMutation(component.webhooks.releaseWebhookEvent, claim);
         throw error;
       }
+
       if (!(await ctx.runMutation(component.webhooks.completeWebhookEvent, claim))) {
         return json(503, { status: 'superseded' });
       }
+
       return json(202, { status: 'accepted' });
     }),
   });

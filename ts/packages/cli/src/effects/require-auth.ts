@@ -9,6 +9,7 @@ import { ComposioUserContext } from 'src/services/user-context';
  */
 export const assertLoggedIn = Effect.gen(function* () {
   const ctx = yield* ComposioUserContext;
+
   if (!ctx.isLoggedIn()) {
     return yield* notLoggedIn();
   }

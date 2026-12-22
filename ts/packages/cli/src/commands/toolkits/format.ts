@@ -1,12 +1,21 @@
 import type { Toolkit, ToolkitDetailed } from 'src/models/toolkits';
 import type { SessionToolkitsResponse } from '@composio/client/resources/tool-router';
+import { BAKED_TOOLKIT_SLUGS } from 'src/generated/toolkit-slugs';
+import { suggestSlugs } from 'src/utils/suggest-slugs';
 import { bold, gray, green, dim } from 'src/ui/colors';
 import { truncate } from 'src/ui/truncate';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 
 type SessionToolkitItem = SessionToolkitsResponse['items'][number];
 
 /** The next-step hint the toolkit commands print when a toolkit cannot be found or fetched. */
 export const BROWSE_TOOLKITS_HINT = 'Browse available toolkits:\n> composio dev toolkits list';
+
+export const toolkitNotFoundHint = (slug: string) => {
+  const [match] = suggestSlugs(slug.toLowerCase(), BAKED_TOOLKIT_SLUGS);
+
+  return match && `Did you mean "${match}"?`;
+};
 
 const formatAuthConfigField = (field: {
   name: string;
@@ -17,11 +26,11 @@ const formatAuthConfigField = (field: {
   default: string | null;
 }): string =>
   [
-    `    - ${field.name} (${field.type})`,
-    `      display: ${field.displayName}`,
+    `    - ${escapeTerminalText(field.name)} (${escapeTerminalText(field.type)})`,
+    `      display: ${escapeTerminalText(field.displayName)}`,
     `      required: ${field.required ? 'yes' : 'no'}`,
-    `      default: ${field.default ?? '-'}`,
-    `      description: ${field.description || '-'}`,
+    `      default: ${escapeTerminalText(field.default ?? '-')}`,
+    `      description: ${escapeTerminalText(field.description || '-')}`,
   ].join('\n');
 
 // ---------- Unified toolkit list format ----------
@@ -66,6 +75,7 @@ export function mergeToolkitData(
   sessionItems?: ReadonlyArray<SessionToolkitItem>
 ): UnifiedToolkit[] {
   const sessionBySlug = new Map<string, SessionToolkitItem>();
+
   if (sessionItems) {
     for (const s of sessionItems) {
       sessionBySlug.set(s.slug, s);
@@ -74,6 +84,7 @@ export function mergeToolkitData(
 
   return catalogItems.map(t => {
     const session = sessionBySlug.get(t.slug);
+
     return {
       name: t.name,
       slug: t.slug,
@@ -103,8 +114,11 @@ function connectionStatusParts(item: UnifiedToolkit): {
   color: (s: string) => string;
 } {
   if (item.is_no_auth) return { text: 'no auth', color: dim };
+
   if (item.connected?.status === 'ACTIVE') return { text: 'active', color: green };
+
   if (item.connected === null && item.enabled === null) return { text: '-', color: dim };
+
   return { text: 'not connected', color: dim };
 }
 
@@ -113,18 +127,23 @@ function connectionStatusParts(item: UnifiedToolkit): {
  */
 export function formatToolkitsTable(toolkits: ReadonlyArray<UnifiedToolkit>): string {
   const header = `${bold('Name'.padEnd(TOOLKITS_TABLE.name))} ${bold('Slug'.padEnd(TOOLKITS_TABLE.slug))} ${bold('Version'.padEnd(TOOLKITS_TABLE.version))} ${bold('Tools'.padEnd(TOOLKITS_TABLE.tools))} ${bold('Triggers'.padEnd(TOOLKITS_TABLE.triggers))} ${bold('Connected'.padEnd(TOOLKITS_TABLE.connected))} ${bold('Description')}`;
-
   const rows = toolkits.map(t => {
-    const name = truncate(t.name, TOOLKITS_TABLE.name).padEnd(TOOLKITS_TABLE.name);
-    const slug = truncate(t.slug, TOOLKITS_TABLE.slug).padEnd(TOOLKITS_TABLE.slug);
-    const version = truncate(t.latest_version ?? '-', TOOLKITS_TABLE.version).padEnd(
-      TOOLKITS_TABLE.version
+    const name = truncate(escapeTerminalText(t.name), TOOLKITS_TABLE.name).padEnd(
+      TOOLKITS_TABLE.name
     );
+    const slug = truncate(escapeTerminalText(t.slug), TOOLKITS_TABLE.slug).padEnd(
+      TOOLKITS_TABLE.slug
+    );
+    const version = truncate(
+      escapeTerminalText(t.latest_version ?? '-'),
+      TOOLKITS_TABLE.version
+    ).padEnd(TOOLKITS_TABLE.version);
     const tools = String(t.tools_count).padEnd(TOOLKITS_TABLE.tools);
     const triggers = String(t.triggers_count).padEnd(TOOLKITS_TABLE.triggers);
     const { text: statusText, color: statusColor } = connectionStatusParts(t);
     const status = statusColor(statusText.padEnd(TOOLKITS_TABLE.connected));
-    const desc = gray(truncate(t.description, TOOLKITS_TABLE.description));
+    const desc = gray(truncate(escapeTerminalText(t.description), TOOLKITS_TABLE.description));
+
     return `${name} ${slug} ${version} ${tools} ${triggers} ${status} ${desc}`;
   });
 
@@ -152,36 +171,39 @@ export function formatToolkitInfo(
   const latestVersion = availableVersions.at(-1);
   const authModes = detailed?.auth_config_details.map(detail => detail.mode) ?? [];
 
-  lines.push(`${bold('Name:')} ${toolkit.name}`);
-  lines.push(`${bold('Slug:')} ${toolkit.slug}`);
+  lines.push(`${bold('Name:')} ${escapeTerminalText(toolkit.name)}`);
+  lines.push(`${bold('Slug:')} ${escapeTerminalText(toolkit.slug)}`);
   lines.push(
-    `${bold('Description:')} ${detailedMeta?.description || toolkit.meta.description || '(none)'}`
+    `${bold('Description:')} ${escapeTerminalText(detailedMeta?.description || toolkit.meta.description || '(none)')}`
   );
-  lines.push(`${bold('Latest Version:')} ${latestVersion ?? '-'}`);
+  lines.push(`${bold('Latest Version:')} ${escapeTerminalText(latestVersion ?? '-')}`);
   lines.push(`${bold('Tools Count:')} ${detailedMeta?.tools_count ?? '-'}`);
   lines.push(`${bold('Triggers Count:')} ${detailedMeta?.triggers_count ?? '-'}`);
+
   if (authModes.length > 0) {
-    lines.push(`${bold('Auth Modes:')} ${authModes.join(', ')}`);
+    lines.push(`${bold('Auth Modes:')} ${escapeTerminalText(authModes.join(', '))}`);
   }
+
   if (showAllDetails && detailed) {
     lines.push(`${bold('No Auth:')} ${detailed.no_auth ? 'Yes' : 'No'}`);
     lines.push(`${bold('Is Local Toolkit:')} ${detailed.is_local_toolkit ? 'Yes' : 'No'}`);
-    lines.push(`${bold('Created At:')} ${String(detailed.meta.created_at)}`);
-    lines.push(`${bold('Updated At:')} ${String(detailed.meta.updated_at)}`);
+    lines.push(`${bold('Created At:')} ${escapeTerminalText(String(detailed.meta.created_at))}`);
+    lines.push(`${bold('Updated At:')} ${escapeTerminalText(String(detailed.meta.updated_at))}`);
     lines.push(
       `${bold('Composio Managed Auth Schemes:')} ${
         detailed.composio_managed_auth_schemes.length > 0
-          ? detailed.composio_managed_auth_schemes.join(', ')
+          ? escapeTerminalText(detailed.composio_managed_auth_schemes.join(', '))
           : '-'
       }`
     );
     lines.push('');
     lines.push(bold('Auth Config Details:'));
+
     if (detailed.auth_config_details.length === 0) {
       lines.push('  - none');
     } else {
       for (const detail of detailed.auth_config_details) {
-        lines.push(`  - ${detail.mode} (${detail.name})`);
+        lines.push(`  - ${escapeTerminalText(detail.mode)} (${escapeTerminalText(detail.name)})`);
         const creationRequired = detail.fields.auth_config_creation.required;
         const creationOptional = detail.fields.auth_config_creation.optional;
         const initiationRequired = detail.fields.connected_account_initiation.required;
@@ -219,25 +241,28 @@ export function formatToolkitInfo(
     lines.push(`${bold('Auth:')} No authentication required`);
   } else if (toolkit.composio_managed_auth_schemes.length > 0) {
     lines.push(
-      `${bold('Composio Managed Auth Schemes:')} ${toolkit.composio_managed_auth_schemes.join(', ')}`
+      `${bold('Composio Managed Auth Schemes:')} ${escapeTerminalText(toolkit.composio_managed_auth_schemes.join(', '))}`
     );
   }
 
   // Connection status — render the actual status, not a hardcoded label
   lines.push('');
+
   if (toolkit.connected_account) {
     const ca = toolkit.connected_account;
-    const statusDisplay = ca.status === 'ACTIVE' ? green(ca.status) : dim(ca.status);
+    const statusDisplay =
+      ca.status === 'ACTIVE' ? green('ACTIVE') : dim(escapeTerminalText(ca.status));
+
     lines.push(`${bold('Connection Status:')} ${statusDisplay}`);
-    lines.push(`${bold('Connected Account ID:')} ${ca.id}`);
-    lines.push(`${bold('Auth Scheme:')} ${ca.auth_config?.auth_scheme ?? '-'}`);
+    lines.push(`${bold('Connected Account ID:')} ${escapeTerminalText(ca.id)}`);
+    lines.push(`${bold('Auth Scheme:')} ${escapeTerminalText(ca.auth_config?.auth_scheme ?? '-')}`);
     lines.push(
       `${bold('Composio Managed:')} ${ca.auth_config?.is_composio_managed ? 'Yes' : 'No'}`
     );
   } else if (!toolkit.is_no_auth) {
     lines.push(`${bold('Connection Status:')} ${dim('Not connected')}`);
     lines.push(
-      `${bold('Tip:')} Link this toolkit:\n> composio dev connected-accounts link "${toolkit.slug}"`
+      `${bold('Tip:')} Link this toolkit:\n> composio dev connected-accounts link "${escapeTerminalText(toolkit.slug)}"`
     );
   }
 
@@ -255,6 +280,7 @@ export function formatToolkitInfoJson(
 ): string {
   const availableVersions = detailed?.meta.available_versions ?? [];
   const latestVersion = availableVersions.at(-1) ?? null;
+
   return JSON.stringify(
     {
       name: toolkit.name,

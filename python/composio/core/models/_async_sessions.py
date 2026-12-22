@@ -450,6 +450,21 @@ class AsyncToolRouter(
 class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     """An async session bound to one user, its provider tools and optional MCP endpoint."""
 
+    #: Unique session identifier.
+    session_id: str
+    #: Server-side session configuration (toolkit/tool allowlists, tags,
+    #: preload, sandbox, manage_connections) as returned by the API. Refreshed
+    #: in place by :meth:`update`.
+    config: ToolRouterSessionConfig
+    #: Experimental capabilities available on this session.
+    experimental: "AsyncToolRouterSessionExperimental"
+    #: Version of the server-side configuration this object last observed.
+    #: Refreshed in place by :meth:`update`. Pass it as ``expected_config_version``
+    #: to make an update conditional.
+    config_version: t.Optional[int]
+    #: Tools preloaded into this session.
+    preload: ToolRouterSessionPreloadConfig
+
     def __init__(
         self,
         *,
@@ -804,7 +819,9 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
     async def update(
         self,
         *,
-        toolkits: t.Union[t.Optional[session_patch_params.Toolkits], "Omit"] = omit,
+        toolkits: t.Union[
+            t.List[str], session_patch_params.Toolkits, None, "Omit"
+        ] = omit,
         instant: t.Union[t.Literal[False], ToolRouterInstantConfig, "Omit"] = omit,
         tools: t.Union[
             t.Optional[t.Dict[str, session_patch_params.Tools]], "Omit"
@@ -840,7 +857,13 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         ] = omit,
         expected_config_version: t.Union[int, None, t.Literal[False]] = None,
     ) -> ToolRouterSessionConfig:
-        """Partially update the session configuration."""
+        """Partially update the session configuration.
+
+        A toolkit list replaces the session's allowlist. For example,
+        ``toolkits=["github"]`` means ``toolkits={"enable": ["github"]}``.
+        An empty list sends an empty allowlist. Pass ``None`` to remove the
+        toolkit filter or omit ``toolkits`` to keep it unchanged.
+        """
         request, precondition = _session_patch_request(
             self.session_id,
             toolkits=toolkits,

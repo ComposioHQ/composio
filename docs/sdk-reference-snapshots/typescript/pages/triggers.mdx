@@ -3,7 +3,7 @@ title: "Triggers"
 description: "Trigger (Instance) class"
 ---
 
-> SDK version `0.33.0`. Install with `npm install @composio/core@0.33.0`.
+> SDK version `0.36.0`. Install with `npm install @composio/core@0.36.0`.
 
 ## Usage
 
@@ -333,7 +333,7 @@ async subscribe(fn: (_data: IncomingTriggerPayload) => void, filters?: TriggerSu
 
 | Name | Type | Description |
 |------|------|-------------|
-| `fn` | `(_data: IncomingTriggerPayload) => void` | The function to call when a trigger is received. It may be `async`. Errors thrown from — or promises rejected by — the function are contained and logged. |
+| `fn` | `(_data: IncomingTriggerPayload) => void` | The function to call when a trigger is received. It may be `async`. Errors thrown from — or promises rejected by — the function are contained and logged. A `composio.trigger.message` with missing or mistyped metadata is logged and skipped without calling the function. |
 | `filters?` | `TriggerSubscribeParams` | The filters to apply to the triggers |
 | `onSubscriptionError?` | `(data: Record<string, unknown>) => void` | Optional callback invoked with the raw Pusher payload when the underlying subscription fails (for example on auth or permission rejection). The subscribe promise still resolves; this is the only programmatic signal of the failure. Errors thrown from — or promises rejected by — the callback are contained and logged. |
 

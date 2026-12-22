@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from '@effect/vitest';
+import { setSystemTime, vi, test } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach } from '@voila.dev/effect-bun-test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -88,6 +89,7 @@ function makeDeferred<T>() {
     resolve = resolvePromise;
     reject = rejectPromise;
   });
+
   return { promise, resolve, reject };
 }
 
@@ -108,16 +110,19 @@ describe('parseLatestVersionFromReleases', () => {
       { tag_name: 'v1.0.0', assets: [{ name: binaryAssetName }] },
       { tag_name: '@composio/cli@0.2.0-beta.1', assets: [{ name: binaryAssetName }] },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBeUndefined();
   });
 
   it('returns the single matching version', () => {
     const releases = makeReleasesPayload(['0.2.1']);
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.2.1');
   });
 
   it('returns the highest semver, not the first element', () => {
     const releases = makeReleasesPayload(['0.1.0', '0.10.0', '0.9.0', '0.2.0']);
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.10.0');
   });
 
@@ -137,6 +142,7 @@ describe('parseLatestVersionFromReleases', () => {
         assets: [{ name: binaryAssetName }],
       },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.2.0');
   });
 
@@ -145,6 +151,7 @@ describe('parseLatestVersionFromReleases', () => {
       ...makeReleasesPayload(['0.4.0'], 'composio-linux-x64.zip'),
       ...makeReleasesPayload(['0.3.0']),
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.3.0');
   });
 
@@ -164,6 +171,7 @@ describe('parseLatestVersionFromReleases', () => {
       { tag_name: '@composio/cli@0.6.0', assets: [{ noName: true }] },
       { tag_name: '@composio/cli@0.7.0', assets: [{ name: binaryAssetName }] },
     ];
+
     expect(parseLatestVersionFromReleases(releases, binaryAssetName)).toBe('0.7.0');
   });
 });
@@ -190,6 +198,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version equals current version', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -202,6 +211,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version is older than current', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.3.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -214,6 +224,7 @@ describe('showUpdateNotice', () => {
   it.effect('prints upgrade hint when cached version is newer', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -229,6 +240,7 @@ describe('showUpdateNotice', () => {
   it.effect('does not print upgrade hint when stderr is captured', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -241,6 +253,7 @@ describe('showUpdateNotice', () => {
   it.effect('still prints upgrade hint when stdout is piped but stderr is a terminal', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -254,6 +267,7 @@ describe('showUpdateNotice', () => {
   it.effect('still prints upgrade hint when stdin is redirected', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -267,6 +281,7 @@ describe('showUpdateNotice', () => {
   it.effect('silently ignores corrupt state file', () =>
     Effect.gen(function* () {
       const config = makeConfig();
+
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'not-json!!!');
       const { showUpdateNotice } = createUpdateChecker(config);
@@ -280,6 +295,7 @@ describe('showUpdateNotice', () => {
   it.effect('does nothing when cached version is not valid semver', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.0' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: 'not-semver' });
       const { showUpdateNotice } = createUpdateChecker(config);
 
@@ -293,14 +309,17 @@ describe('showUpdateNotice', () => {
 // ── UpdateNotice (the service the invocation runs) ────────────────────────────
 
 describe('UpdateNotice', () => {
-  /** `UpdateNotice.Default` over a home directory in `tempDir` and a recording, decorating stderr. */
-  const noticeLayer = (output: string[]) =>
+  /** `UpdateNotice.Default` over a home directory in `tempDir` and a recording stderr. */
+  const noticeLayer = (output: string[], tty?: Parameters<typeof makeTerminal>[1]) =>
     Layer.provide(
       UpdateNotice.Default,
       Layer.mergeAll(
         PlatformLayers,
         Layer.succeed(NodeOs, defaultNodeOs({ homedir: tempDir })),
-        Layer.succeed(TerminalUI, TerminalUI.of({ ...terminalUITestImpl, ...makeTerminal(output) }))
+        Layer.succeed(
+          TerminalUI,
+          TerminalUI.of({ ...terminalUITestImpl, ...makeTerminal(output, tty) })
+        )
       )
     );
 
@@ -312,9 +331,11 @@ describe('UpdateNotice', () => {
   // `test/src/invocation/invocation-hooks.test.ts`.
   it.effect('[Given] a newer cached release [Then] prints the notice', () => {
     const output: string[] = [];
+
     writeCachedLatest('999.0.0');
     return Effect.gen(function* () {
       const notice = yield* UpdateNotice;
+
       yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
       expect(output.some(line => line.includes('999.0.0'))).toBe(true);
     }).pipe(Effect.provide(noticeLayer(output)));
@@ -322,12 +343,42 @@ describe('UpdateNotice', () => {
 
   it.effect('[Given] no cached release [Then] prints nothing', () => {
     const output: string[] = [];
+
     return Effect.gen(function* () {
       const notice = yield* UpdateNotice;
+
       yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
       expect(output).toEqual([]);
     }).pipe(Effect.provide(noticeLayer(output)));
   });
+
+  it.effect.each([
+    { path: ['version'], showsNotice: true },
+    { path: ['tools', 'list'], showsNotice: false },
+  ])(
+    '[Given] captured stderr [Then] $path shows a cached notice: $showsNotice',
+    ({ path, showsNotice }) => {
+      const output: string[] = [];
+
+      writeCachedLatest('999.0.0');
+      return Effect.fnUntraced(function* () {
+        const notice = yield* UpdateNotice;
+
+        yield* notice.run({ identity: commandIdentity(path) });
+        expect(output).toEqual(
+          showsNotice
+            ? [
+                expect.stringMatching(
+                  /^Update available: [\w.+-]+ -> 999\.0\.0\. Run composio upgrade to update\.$/
+                ),
+              ]
+            : []
+        );
+      })().pipe(
+        Effect.provide(noticeLayer(output, { stdin: false, stdout: false, stderr: false }))
+      );
+    }
+  );
 });
 
 // ── getUpdateStatus ─────────────────────────────────────────────────────
@@ -340,10 +391,9 @@ describe('getUpdateStatus', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -360,10 +410,9 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -381,12 +430,12 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const lastChecked = '2020-01-01T00:00:00.000Z';
+
       writeState(config, { lastChecked, latestVersion: '0.2.0' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -402,12 +451,12 @@ describe('getUpdateStatus', () => {
   it.effect('does not report a cached prerelease as latestStable', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: '0.2.32-beta.289' });
+
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.32-beta.289',
       });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status.latestStable).toBeNull();
@@ -421,11 +470,11 @@ describe('getUpdateStatus', () => {
       const fetchFn = vi.fn();
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.1' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(fetchFn).not.toHaveBeenCalled();
@@ -438,9 +487,9 @@ describe('getUpdateStatus', () => {
   it.effect('reports an unknown status for an invalid installed version', () =>
     Effect.gen(function* () {
       const config = makeConfig({ currentVersion: 'corrupt-tag' });
+
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.3.0' });
       const { getUpdateStatus } = createUpdateChecker(config);
-
       const status = yield* getUpdateStatus;
 
       expect(status).toEqual({
@@ -464,18 +513,14 @@ describe('checkForUpdate', () => {
   const staleLastChecked = '2025-12-30T23:00:00.000Z'; // 25 hours before pinnedNow
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(pinnedNow);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
+    setSystemTime(pinnedNow);
   });
 
   it.effect('skips fetch when cache is fresh', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn();
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
+
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.0',
@@ -495,15 +540,17 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
+
       writeState(config, { lastChecked: stale, latestVersion: '0.2.0' });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
-      expect(config.fetchFn).toHaveBeenCalledOnce();
+      expect(config.fetchFn).toHaveBeenCalledTimes(1);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.3.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -514,7 +561,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.4.0', '0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -522,6 +569,7 @@ describe('checkForUpdate', () => {
 
       expect(existsSync(config.stateFile)).toBe(true);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.4.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -532,8 +580,9 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.5.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
+
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'garbage');
       const { checkForUpdate } = createUpdateChecker(config);
@@ -541,6 +590,7 @@ describe('checkForUpdate', () => {
       yield* checkForUpdate;
 
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state.latestVersion).toBe('0.5.0');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -559,7 +609,7 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const { checkForUpdate } = createUpdateChecker(config);
 
@@ -567,6 +617,7 @@ describe('checkForUpdate', () => {
 
         expect(existsSync(config.stateFile)).toBe(true);
         const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
         expect(state.lastChecked).toBeDefined();
         // Falls back to currentVersion since no previous state and no matching releases found
         expect(state.latestVersion).toBe(config.currentVersion);
@@ -587,15 +638,17 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const stale = staleLastChecked;
+
         writeState(config, { lastChecked: stale, latestVersion: '0.3.0' });
         const { checkForUpdate } = createUpdateChecker(config);
 
         yield* checkForUpdate;
 
         const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
         expect(state.latestVersion).toBe('0.3.0');
         expect(new Date(state.lastChecked).getTime()).toBeGreaterThan(new Date(stale).getTime());
       }).pipe(Effect.provide(PlatformLayers))
@@ -607,7 +660,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: false,
           status: 500,
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -621,7 +674,7 @@ describe('checkForUpdate', () => {
   it.effect('does not create authoritative state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -634,13 +687,13 @@ describe('checkForUpdate', () => {
   it.effect('throttles repeated network errors without creating authoritative state', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn().mockRejectedValue(new Error('DNS failed'));
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       expect(existsSync(config.stateFile)).toBe(false);
       expect(existsSync(`${config.stateFile}.attempt`)).toBe(true);
     }).pipe(Effect.provide(PlatformLayers))
@@ -649,18 +702,20 @@ describe('checkForUpdate', () => {
   it.effect('preserves stale successful state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const previousState: UpdateCheckState = {
         lastChecked: staleLastChecked,
         latestVersion: '0.3.0',
       };
+
       writeState(config, previousState);
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
       expect(state).toEqual(previousState);
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -679,7 +734,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const failingFiber = yield* Effect.forkChild(
         createUpdateChecker(failingConfig).checkForUpdate
@@ -687,13 +742,15 @@ describe('checkForUpdate', () => {
 
       yield* Effect.promise(() => failedRequestStarted.promise);
       const successfulAt = new Date(pinnedNow.getTime() + 60_000);
-      yield* Effect.sync(() => vi.setSystemTime(successfulAt));
+
+      yield* Effect.sync(() => setSystemTime(successfulAt));
       yield* createUpdateChecker(successfulConfig).checkForUpdate;
-      yield* Effect.sync(() => vi.setSystemTime(new Date(successfulAt.getTime() + 60_000)));
+      yield* Effect.sync(() => setSystemTime(new Date(successfulAt.getTime() + 60_000)));
       yield* Effect.sync(() => failedResponse.reject(new Error('transient failure')));
       yield* Fiber.join(failingFiber);
 
       const state: UpdateCheckState = JSON.parse(readFileSync(failingConfig.stateFile, 'utf-8'));
+
       expect(state).toEqual({
         lastChecked: successfulAt.toISOString(),
         latestVersion: '0.3.0',
@@ -706,16 +763,17 @@ describe('checkForUpdate', () => {
         ok: true,
         json: () => Promise.resolve(makeReleasesPayload(['0.4.0'])),
       });
-      yield* Effect.sync(() =>
-        vi.setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
-      );
-      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch as unknown as typeof fetch }))
-        .checkForUpdate;
 
-      expect(recoveryFetch).toHaveBeenCalledOnce();
+      yield* Effect.sync(() =>
+        setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
+      );
+      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch })).checkForUpdate;
+
+      expect(recoveryFetch).toHaveBeenCalledTimes(1);
       const refreshedState: UpdateCheckState = JSON.parse(
         readFileSync(failingConfig.stateFile, 'utf-8')
       );
+
       expect(refreshedState.latestVersion).toBe('0.4.0');
       expect(existsSync(`${failingConfig.stateFile}.attempt`)).toBe(false);
     }).pipe(Effect.provide(PlatformLayers))
@@ -729,14 +787,15 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: 'ghp_secret123',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       const [, init] = fetchFn.mock.calls[0];
+
       expect(init.headers.Authorization).toBe('Bearer ghp_secret123');
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -749,13 +808,14 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: undefined,
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
       const [, init] = fetchFn.mock.calls[0];
+
       expect(init.headers.Authorization).toBeUndefined();
     }).pipe(Effect.provide(PlatformLayers))
   );
@@ -778,6 +838,7 @@ describe('checkForUpdate with real HTTP', () => {
           yield* checkForUpdate;
 
           const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
+
           expect(state.latestVersion).toBe('0.2.1');
         })
     ).pipe(Effect.provide(PlatformLayers))
@@ -821,11 +882,14 @@ describe('stable release metadata', () => {
   /** A fetch answering `METHOD url` keys from `routes` (404 otherwise), recording each call. */
   const routedFetch = (routes: Record<string, () => Response>) => {
     const calls: string[] = [];
+
     const fetchFn = (url: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${url}`;
+
       calls.push(key);
       return Promise.resolve(routes[key]?.() ?? new Response('Not Found', { status: 404 }));
     };
+
     return { calls, fetchFn };
   };
 
@@ -835,11 +899,7 @@ describe('stable release metadata', () => {
     (JSON.parse(readFileSync(config.stateFile, 'utf-8')) as UpdateCheckState).latestVersion;
 
   it('points the official source at the metadata branch and release download path', () => {
-    const official = stableReleaseMetadataFor({
-      apiBaseUrl: 'https://api.github.com',
-      owner: 'ComposioHQ',
-      repo: 'composio',
-    });
+    const official = stableReleaseMetadataFor({ apiBaseUrl: 'https://api.github.com' });
 
     expect(official?.latestTagUrl).toBe(
       'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
@@ -849,14 +909,10 @@ describe('stable release metadata', () => {
     );
   });
 
-  it.each([
-    [
-      'a mirror API',
-      { apiBaseUrl: 'https://github.example/api/v3', owner: 'ComposioHQ', repo: 'composio' },
-    ],
-    ['a fork', { apiBaseUrl: 'https://api.github.com', owner: 'someone', repo: 'composio' }],
-  ])('leaves %s on the releases API', (_label, github) => {
-    expect(stableReleaseMetadataFor(github)).toBeUndefined();
+  it('leaves a custom API on the releases API', () => {
+    expect(
+      stableReleaseMetadataFor({ apiBaseUrl: 'https://github.example/api/v3' })
+    ).toBeUndefined();
   });
 
   it.effect('reads the latest stable version from the metadata without the releases API', () =>

@@ -13,7 +13,9 @@ const selectOrganization = (params: {
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { organizations, currentOrgId } = params;
+
     if (organizations.length === 0) return undefined;
+
     if (organizations.length === 1) return organizations[0];
 
     const currentOrganization = currentOrgId
@@ -46,7 +48,6 @@ export const runOrgSelection = (params: {
     const ui = yield* TerminalUI;
     const { apiKey, explicitOrgId, currentOrgId, limit = DEFAULT_LIMIT } = params;
     const clampedLimit = clampLimit(limit);
-
     const selectedOrganization =
       explicitOrgId !== undefined
         ? ({ id: explicitOrgId, name: explicitOrgId } satisfies OrganizationSummary)
@@ -55,8 +56,11 @@ export const runOrgSelection = (params: {
               apiKey,
               limit: clampedLimit,
             });
+
             yield* ui.log.info(`Loaded ${organizations.data.length} orgs`);
+
             if (organizations.data.length === 0) return undefined;
+
             return yield* selectOrganization({
               organizations: organizations.data,
               currentOrgId,

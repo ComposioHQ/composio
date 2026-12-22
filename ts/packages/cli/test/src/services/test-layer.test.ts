@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Exit, Layer } from 'effect';
@@ -40,8 +41,7 @@ describe('TestLayer', () => {
 
   it.effect('serves account endpoints from the mock client without calling fetch', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
-
+      const fetchSpy = spyOnFetch();
       const [sessionInfo, consumerProject] = yield* Effect.all([
         getSessionInfoByUserApiKey({ userApiKey: 'uak_test', orgId: 'org_selected' }),
         resolveConsumerProject({ apiKey: 'uak_test', orgId: 'org_selected' }),
@@ -59,7 +59,6 @@ describe('TestLayer', () => {
       expect(sessionInfo.project.org.id).toBe('org_selected');
       expect(consumerProject.consumer_user_id).toBe('consumer-user-org_selected');
       expect(fetchSpy).not.toHaveBeenCalled();
-      vi.restoreAllMocks();
     })
   );
 
@@ -119,6 +118,7 @@ describe('ConnectedAccountsTest', () => {
     is_enabled_for_tool_router: true,
     created_at: '2026-01-01T00:00:00Z',
   });
+
   const connectedAccount: ConnectedAccountItem = {
     id: 'con_gmail',
     status: 'ACTIVE',
@@ -222,6 +222,7 @@ describe('SetupTest', () => {
       NodeOs.Default,
       TerminalUITest
     );
+
   const readyInstaller = SetupSkillInstaller.of({
     isClaudeSkillReady: Effect.succeed(true),
     hasManagedClaudeSkill: Effect.succeed(true),

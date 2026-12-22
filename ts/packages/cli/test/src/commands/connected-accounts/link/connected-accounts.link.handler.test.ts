@@ -1,7 +1,9 @@
+import { afterEach, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { Auth, make, type ComposioClientShape } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, Effect, Fiber, Layer, Option, Stream } from 'effect';
 import { HttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
@@ -44,15 +46,13 @@ import {
 } from 'test/__utils__/layers/connected-accounts';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeOrgProject } from 'test/__utils__/models/account';
+import { mockOpen } from 'test/__utils__/module-mocks';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import { TerminalUITest, terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import open from 'open';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -179,6 +179,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
   const connectedAccounts = mockConnectedAccountResources(
     resolveConnectedAccountsTestData({ items: [...(fixture.accounts ?? [])] })
   );
+
   let retrieveAttempts = 0;
   const connectedAccountsResources = {
     ...connectedAccounts,
@@ -199,8 +200,10 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
       },
     },
   };
+
   const record = (operation: LinkRequest['operation'], requestParams: unknown) =>
     Effect.sync(() => requests.push({ operation, params: requestParams }));
+
   const clientFor = (scope: MockRequestScope): ComposioClientShape =>
     // The shadows answer only the fields the handlers read, so they do not satisfy the
     // client's full response types; `test-layer.ts` shadows its mock client the same way.
@@ -262,6 +265,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
           testUserId: fixture.globalTestUserId ?? Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => true,
         logout: Effect.void,
         login: () => Effect.void,
@@ -294,6 +298,7 @@ const linkHandlerTest = (fixture: LinkFixture = {}) => {
     Layer.succeed(ComposioCliUserConfig, cliUserConfig),
     ConfigProvider.layer(hostOnlyEnvConfigProvider)
   );
+
   return { layer, requests, sessionUsers };
 };
 
@@ -303,6 +308,7 @@ const lines = MockConsole.getLines({ stripAnsi: true });
 const exitAndLines = <A, E, R>(handler: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(handler);
+
     return { exit, output: yield* lines };
   });
 
@@ -367,6 +373,7 @@ const runWithAdvancingClock = <A, E>(effect: Effect.Effect<A, E>) =>
       Effect.forever(Effect.andThen(Effect.yieldNow, () => TestClock.adjust('10 seconds')))
     );
     const result = yield* Fiber.join(run);
+
     yield* Fiber.interrupt(pump);
     return result;
   });
@@ -957,23 +964,29 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
     })
   );
 
-  it.effect('[Given] the link request fails [Then] reports the cause and the browse hint', () =>
-    Effect.gen(function* () {
-      const terminal = redirectedTerminalUI();
-      const { layer } = linkHandlerTest({
-        toolRouterLink: () => Effect.fail(new Error('offline')),
-        terminal: terminal.layer,
-      });
-      const exit = yield* Effect.exit(
-        handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(Effect.provide(layer))
-      );
+  it.effect(
+    '[Given] the link error contains a newline [Then] escapes it and shows the browse hint',
+    () =>
+      Effect.gen(function* () {
+        const terminal = redirectedTerminalUI();
+        const { layer } = linkHandlerTest({
+          toolRouterLink: () => Effect.fail(new Error('Link request failed\nTry again')),
+          terminal: terminal.layer,
+        });
+        const exit = yield* Effect.exit(
+          handleToolRouterLink(params({ toolkit: Option.some('gmail') })).pipe(
+            Effect.provide(layer)
+          )
+        );
 
-      // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
-      // lines, so a script, CI or an agent reading a redirected stderr sees them.
-      expect(terminal.stderr()).toBe(`offline\n${BROWSE_TOOLKITS_HINT}\n`);
-      expect(terminal.stdout()).toBe('');
-      expect(exitCodeOf(exit)).toBe(1);
-    })
+        // `failedWith` keeps the client error in `.cause`, and the message prefers it. Plain
+        // lines, so a script, CI or an agent reading a redirected stderr sees them.
+        expect(terminal.stderr()).toBe(
+          `Link request failed\\u000aTry again\n${BROWSE_TOOLKITS_HINT}\n`
+        );
+        expect(terminal.stdout()).toBe('');
+        expect(exitCodeOf(exit)).toBe(1);
+      })
   );
 
   it.effect('[Given] an incomplete link response [Then] reports it and exits 1', () =>
@@ -1054,13 +1067,13 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
           redirect_url: 'notaurl',
         }),
       ]);
-      expect(vi.mocked(open)).not.toHaveBeenCalled();
+      expect(mocked(open)).not.toHaveBeenCalled();
     })
   );
 
   it.effect('[Given] the browser fails to open [Then] points at the URL and still waits', () =>
     Effect.gen(function* () {
-      vi.mocked(open).mockRejectedValueOnce(new Error('no browser'));
+      mocked(open).mockRejectedValueOnce(new Error('no browser'));
       const { layer } = linkHandlerTest({
         accounts: [account({ id: 'con_new', user_id: 'poll-source', alias: null, word_id: null })],
         terminal: decoratingTerminal,
@@ -1069,7 +1082,7 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
         params({ toolkit: Option.some('gmail'), noWait: false, noBrowser: false })
       ).pipe(Effect.andThen(lines), Effect.provide(layer));
 
-      expect(vi.mocked(open)).toHaveBeenCalledWith(TOOL_ROUTER_LINK_TARGET.redirect_url, {
+      expect(mocked(open)).toHaveBeenCalledWith(TOOL_ROUTER_LINK_TARGET.redirect_url, {
         wait: false,
       });
       expect(output).toEqual([
@@ -1114,6 +1127,7 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
             handleToolRouterLink(params({ toolkit: Option.some('gmail'), noWait: false }))
           );
           const output = yield* lines;
+
           return { error, output };
         }).pipe(Effect.provide(layer))
       );
@@ -1174,6 +1188,7 @@ describe('connected-accounts link handler: waiting off a terminal', () => {
     ({ account: accountId, redirectUrl, surface, directoryProject, link }) =>
       Effect.gen(function* () {
         const terminal = redirectedTerminalUI();
+
         let stderrWhileWaiting: string | undefined;
         const { layer } = linkHandlerTest({
           ...(surface ? { surface } : {}),
@@ -1194,8 +1209,9 @@ describe('connected-accounts link handler: waiting off a terminal', () => {
           `${formatNonInteractiveAuthorizationInstructions(redirectUrl)}\n`
         );
         const stdout = terminal.stdout();
+
         expect(JSON.parse(stdout)).toMatchObject({ status: 'success', redirect_url: redirectUrl });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
   );
 

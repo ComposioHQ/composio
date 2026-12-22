@@ -4,7 +4,7 @@ import {
   DecodeError as ClientDecodeError,
   NotFoundError as ClientNotFoundError,
 } from '@composio/client/effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Data } from 'effect';
 import { extractErrorDetails } from 'src/effect-errors/logic/errors/extract-error-details';
 import { HttpDecodingError } from 'src/services/composio-errors';

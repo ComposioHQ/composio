@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Cause, Data, Effect, Option } from 'effect';
 import { extractSpanStackFrames } from 'src/effect-errors/logic/errors/span-annotation';
 
@@ -40,7 +40,6 @@ describe('extractSpanStackFrames', () => {
           Effect.sandbox,
           Effect.flip
         );
-
         const frames = extractSpanStackFrames(findFailReason(cause));
 
         expect(frames.map(frame => frame.name)).toEqual(['canary-span']);
@@ -54,7 +53,6 @@ describe('extractSpanStackFrames', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const frames = extractSpanStackFrames(findDieReason(cause));
 
       expect(frames.map(frame => frame.name)).toEqual(['defect-span']);
@@ -69,7 +67,6 @@ describe('extractSpanStackFrames', () => {
         Effect.sandbox,
         Effect.flip
       );
-
       const frames = extractSpanStackFrames(findFailReason(cause));
 
       expect(frames.map(frame => frame.name)).toEqual(['inner-span', 'outer-span']);

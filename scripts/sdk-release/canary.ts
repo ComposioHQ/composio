@@ -1,4 +1,5 @@
-import { Config, Console, Effect, Path, Schema, Stdio } from 'effect';
+import { Config, Console, Effect, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import {
   CANDIDATE_MANIFEST,
   CandidateManifest,
@@ -22,19 +23,18 @@ import {
   waitForRegistry,
 } from './registry';
 import { registryDeadline } from './registry-wait';
+import { requireSubcommand, runCommand } from '../lib/runtime';
 import {
   appendFile,
-  ensure,
-  fail,
   formatJson,
   parseJson,
   readFile,
   readJson,
-  runMain,
   sameJson,
   sha256Hex,
   writeFile,
-} from './runtime';
+} from '../lib/files';
+import { ensure, fail } from './runtime';
 import { batchLanguages } from './source';
 
 /** The build writes the plan and one directory of files per language here. */
@@ -65,23 +65,31 @@ const BuildEnvironment = Config.all({
 /** Plans this run's canary, applies it to the checkout and builds every language's files. */
 const build = Effect.gen(function* () {
   const env = yield* BuildEnvironment;
+
   yield* ensure(env.ref === 'refs/heads/next', `A canary publishes next, not ${env.ref}`);
   const path = yield* Path.Path;
   const cwd = path.resolve('.');
   const directory = path.resolve(BUILD_DIRECTORY);
   const plan = yield* createSdkReleasePlan(cwd, { channel: 'canary', run: env.run });
+
   yield* applySdkReleasePlan(cwd, plan);
   const pins: Record<string, string> = {};
+
   for (const language of batchLanguages({ plan })) {
     const files = path.join(directory, language);
+
     yield* buildCandidate(cwd, files, env, plan, language);
     pins[language] = yield* sha256Hex(yield* readFile(path.join(files, CANDIDATE_MANIFEST)));
   }
+
   const planFile = formatJson(plan);
+
   yield* writeFile(path.join(directory, PLAN_FILE), planFile);
   pins.plan = yield* sha256Hex(planFile);
+
   for (const release of plan.releases)
     yield* Console.log(`${release.name} ${REGISTRY_VERSION[release.language](release.newVersion)}`);
+
   yield* appendFile(
     env.output,
     `pins=${JSON.stringify(yield* Schema.decodeUnknownEffect(Pins)(pins))}\n`
@@ -93,6 +101,7 @@ const smoke = Effect.gen(function* () {
   const path = yield* Path.Path;
   const directory = path.resolve(BUILD_DIRECTORY);
   const plan = yield* readJson(SdkReleasePlan, path.join(directory, PLAN_FILE));
+
   for (const language of batchLanguages({ plan }))
     yield* verifyCandidateConsumers(path.resolve('.'), plan, path.join(directory, language));
 });
@@ -111,21 +120,26 @@ const pinnedDistributions = (env: PublishEnvironment, language: Language) =>
     const path = yield* Path.Path;
     const directory = path.resolve(PUBLICATION_DIRECTORY);
     const planFile = yield* readFile(path.join(directory, PLAN_FILE));
+
     yield* ensure(
       (yield* sha256Hex(planFile)) === env.pins.plan,
       'The canary plan differs from the one the build step pinned'
     );
     const plan = yield* parseJson(SdkReleasePlan, planFile);
     const run = plan.choices.run;
+
     if (plan.choices.channel !== 'canary' || run === undefined)
       return yield* fail('The pinned plan is not a canary');
+
     const files = path.join(directory, language);
     const manifestFile = yield* readFile(path.join(files, CANDIDATE_MANIFEST));
+
     yield* ensure(
       (yield* sha256Hex(manifestFile)) === env.pins[language],
       `The canary ${language} files differ from the ones the build step pinned`
     );
     const manifest = yield* parseJson(CandidateManifest, manifestFile);
+
     yield* ensure(
       manifest.sourceSha === env.sha &&
         manifest.producerRun === env.runId &&
@@ -133,6 +147,7 @@ const pinnedDistributions = (env: PublishEnvironment, language: Language) =>
       `The canary ${language} files were built from another commit or run`
     );
     const bytes = yield* readCandidateFiles(files);
+
     yield* verifyCandidateFiles(bytes, manifest.files);
     const distributions = yield* candidateDistributions({
       cwd: path.resolve('.'),
@@ -141,6 +156,7 @@ const pinnedDistributions = (env: PublishEnvironment, language: Language) =>
       manifest,
       bytes,
     });
+
     return { publication: { id: run, plan }, distributions };
   });
 
@@ -167,8 +183,10 @@ const publishTypescript = Effect.gen(function* () {
   const { publication, distributions } = yield* pinnedDistributions(env, 'typescript');
   const names = distributions.map(file => file.name);
   const before = yield* guardedTags(names);
+
   yield* publishNpm(cwd, publication, distributions).pipe(Effect.provide(NpmCli.layer(cwd)));
   const after = yield* guardedTags(names);
+
   yield* ensure(
     sameJson(before, after),
     `npm ${GUARDED_TAGS.join(' or ')} moved during the canary publication: ${before.filter(tag => !after.includes(tag)).join(', ')} became ${after.filter(tag => !before.includes(tag)).join(', ')}`
@@ -179,6 +197,7 @@ const publishTypescript = Effect.gen(function* () {
 const stagePython = Effect.gen(function* () {
   const env = yield* PublishEnvironment;
   const { distributions } = yield* pinnedDistributions(env, 'python');
+
   yield* stageMissingPython((yield* Path.Path).resolve('.'), distributions, env.output);
 });
 
@@ -187,15 +206,10 @@ const verifyPython = Effect.gen(function* () {
   const env = yield* PublishEnvironment;
   const { publication, distributions } = yield* pinnedDistributions(env, 'python');
   const deadline = yield* registryDeadline;
+
   yield* waitForRegistry(distributions, { channel: 'canary', deadline });
   yield* verifyPypiFiles(distributions, publisherOf(publication), deadline);
 });
-
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literals(['build', 'smoke'])]),
-  Schema.Tuple([Schema.Literal('publish'), Language]),
-  Schema.Tuple([Schema.Literal('verify'), Schema.Literal('python')]),
-]);
 
 /**
  * `canary.ts build` plans this run's canary and builds its files into sdk-canary/, `smoke`
@@ -203,12 +217,26 @@ const Arguments = Schema.Union([
  * stages the missing PyPI files for the upload action, and `verify python` checks what PyPI
  * serves. The publish modes read the build from sdk-publication/.
  */
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
-  if (args[0] === 'build') return yield* build;
-  if (args[0] === 'smoke') return yield* smoke;
-  if (args[0] === 'verify') return yield* verifyPython;
-  return yield* args[1] === 'typescript' ? publishTypescript : stagePython;
-});
+const command = Command.make('canary', {}, () => requireSubcommand('canary')).pipe(
+  Command.withDescription('Build, smoke-test and publish an SDK canary.'),
+  Command.withSubcommands([
+    Command.make('build', {}, () => build).pipe(
+      Command.withDescription("Plan this run's canary and build its files into sdk-canary/.")
+    ),
+    Command.make('smoke', {}, () => smoke).pipe(
+      Command.withDescription('Install the canary files the way a user would.')
+    ),
+    Command.make(
+      'publish',
+      { language: Argument.Literals('language', Language.literals) },
+      ({ language }) => (language === 'typescript' ? publishTypescript : stagePython)
+    ).pipe(Command.withDescription('Publish the npm files, or stage the missing PyPI files.')),
+    Command.make(
+      'verify',
+      { language: Argument.Literals('language', ['python']) },
+      () => verifyPython
+    ).pipe(Command.withDescription('Check what PyPI serves.')),
+  ])
+);
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runCommand(command, { annotate: false });

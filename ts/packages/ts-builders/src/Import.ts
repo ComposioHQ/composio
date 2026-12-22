@@ -18,9 +18,11 @@ export class NamespaceImport implements BasicBuilder {
 
   write(writer: Writer<undefined>): void {
     writer.write('import ');
+
     if (this.type) {
       writer.write('type ');
     }
+
     writer.write('* as ').write(this.alias).write(` from "${this.from}"`);
   }
 }
@@ -39,14 +41,17 @@ export class BindingsImport implements BasicBuilder {
     if (typeof namedImport === 'string') {
       namedImport = new NamedImport(namedImport);
     }
+
     this.namedImports.push(namedImport);
     return this;
   }
 
   write(writer: Writer): void {
     writer.write('import ');
+
     if (this.defaultImport) {
       writer.write(this.defaultImport);
+
       if (this.hasNamedImports()) {
         writer.write(', ');
       }
@@ -84,7 +89,9 @@ export class NamedImport implements BasicBuilder {
     if (this.type) {
       writer.write('type ');
     }
+
     writer.write(this.name);
+
     if (this.alias) {
       writer.write(' as ').write(this.alias);
     }

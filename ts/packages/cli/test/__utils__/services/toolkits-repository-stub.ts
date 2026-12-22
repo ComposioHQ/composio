@@ -131,6 +131,7 @@ export const recordRepositoryScopes = () => {
           const call = base[method] as (
             ...args: ReadonlyArray<unknown>
           ) => Effect.Effect<unknown, unknown>;
+
           return [
             method,
             (...args: ReadonlyArray<unknown>) =>
@@ -141,8 +142,10 @@ export const recordRepositoryScopes = () => {
           ];
         })
       ) as Partial<ComposioToolkitsRepositoryShape>;
+
       return ComposioToolkitsRepository.of({ ...base, ...recording });
     })
   );
+
   return { calls, layer };
 };

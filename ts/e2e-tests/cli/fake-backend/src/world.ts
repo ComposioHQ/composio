@@ -101,6 +101,8 @@ export interface CliLoginSession {
   readonly id: string;
   readonly code: string;
   status: 'pending' | 'linked';
+  /** The S256 challenge the CLI sent, if any; `get-session` then requires its verifier. */
+  readonly codeChallenge: string | null;
   /** Whether an answer has told a caller that the session is linked. */
   reportedLinked: boolean;
 }
@@ -320,6 +322,7 @@ export class World {
 
   constructor(options: { userApiKey?: string } = {}) {
     this.userApiKey = options.userApiKey ?? USER_API_KEY;
+
     // Each developer project starts with one Composio-managed auth config per
     // toolkit that needs auth, as a fresh project gets on first use.
     for (const project of this.projects.filter(p => p.kind === 'developer')) {
@@ -331,13 +334,16 @@ export class World {
 
   projectByLabel(label: string): SeededProject {
     const project = this.projects.find(p => p.label === label);
+
     if (!project) throw new Error(`No seeded project labelled ${label}`);
+
     return project;
   }
 
   /** A project by nano id, uuid, or name: the ids a request can carry. */
   findProject(reference: string | undefined): SeededProject | undefined {
     if (!reference) return undefined;
+
     return this.projects.find(
       p => p.nanoId === reference || p.uuid === reference || p.name === reference
     );
@@ -345,7 +351,9 @@ export class World {
 
   projectForApiKey(key: string): SeededProject | undefined {
     const minted = this.mintedProjectKeys.find(k => k.key === key);
+
     if (minted) return this.projectByLabel(minted.projectLabel);
+
     return this.projects.find(p => p.apiKey === key);
   }
 
@@ -361,7 +369,9 @@ export class World {
     const existing = this.authConfigs.find(
       a => a.projectLabel === projectLabel && a.toolkit === toolkit
     );
+
     if (existing) return existing;
+
     const ordinal = String(this.authConfigs.length + 1).padStart(4, '0');
     const created: AuthConfig = {
       id: `ac_e2e${ordinal}`,
@@ -370,6 +380,7 @@ export class World {
       toolkit,
       name: `${toolkit}-${projectLabel}`,
     };
+
     this.authConfigs.push(created);
     return created;
   }
@@ -391,7 +402,9 @@ export class World {
     toolkit: string
   ): Connection | undefined {
     const connection = this.activeConnection(projectLabel, userId, toolkit);
+
     if (connection) connection.reportedActive = true;
+
     return connection;
   }
 
@@ -416,6 +429,7 @@ export class World {
       approvedByPerson: false,
       reportedActive: false,
     };
+
     this.connections.push(connection);
     return connection;
   }
@@ -423,13 +437,16 @@ export class World {
   /** One status read of a pending connection, which may be the one that finds it authorized. */
   pollConnection(connection: Connection): void {
     if (connection.status === 'ACTIVE' || connection.pollsUntilActive === null) return;
+
     connection.pollsUntilActive -= 1;
+
     if (connection.pollsUntilActive <= 0) connection.status = 'ACTIVE';
   }
 
   /** Seeds an already-active connection, for journeys that start connected. */
   connect(projectLabel: string, userId: string, toolkit: string): Connection {
     const connection = this.beginConnection({ projectLabel, userId, toolkit });
+
     connection.status = 'ACTIVE';
     return connection;
   }
@@ -437,7 +454,9 @@ export class World {
   /** Stands in for the person approving one authorization; `false` when there is none pending under that id. */
   authorizeConnection(id: string): boolean {
     const connection = this.connections.find(c => c.id === id && c.status === 'INITIATED');
+
     if (!connection) return false;
+
     connection.status = 'ACTIVE';
     connection.approvedByPerson = true;
     return true;
@@ -458,14 +477,16 @@ export class World {
     ];
   }
 
-  createLoginSession(): CliLoginSession {
+  createLoginSession(codeChallenge: string | null = null): CliLoginSession {
     const ordinal = String(this.loginSessions.length + 1).padStart(4, '0');
     const session: CliLoginSession = {
       id: `00000000-0000-4000-8000-00000005${ordinal}`,
       code: `E2E${ordinal.slice(1)}`,
       status: 'pending',
+      codeChallenge,
       reportedLinked: false,
     };
+
     this.loginSessions.push(session);
     return session;
   }
@@ -475,7 +496,9 @@ export class World {
     const session = idOrCode
       ? this.loginSessions.find(s => s.id === idOrCode || s.code === idOrCode)
       : this.loginSessions.at(-1);
+
     if (!session) throw new Error('No CLI login session to link');
+
     session.status = 'linked';
     return session;
   }
@@ -483,6 +506,7 @@ export class World {
   createToolRouterSession(projectLabel: string, userId: string): ToolRouterSession {
     const ordinal = String(this.toolRouterSessions.length + 1).padStart(4, '0');
     const session: ToolRouterSession = { id: `trs_e2e${ordinal}`, projectLabel, userId };
+
     this.toolRouterSessions.push(session);
     return session;
   }
@@ -490,6 +514,7 @@ export class World {
   mintProjectKey(projectLabel: string, name: string): string {
     const ordinal = String(this.mintedProjectKeys.length + 1).padStart(4, '0');
     const key = `ak_e2e_minted_${projectLabel.replace(/[^a-z]/g, '')}_${ordinal}`;
+
     this.mintedProjectKeys.push({ key, projectLabel, name });
     return key;
   }

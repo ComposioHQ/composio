@@ -22,6 +22,7 @@ const sign = (timestamp: string, body: string | Uint8Array, withSecret = secret)
     .update(`${webhookId}.${timestamp}.`)
     .update(body)
     .digest('base64');
+
   return `v1,${digest}`;
 };
 
@@ -42,13 +43,13 @@ describe('SessionWebhooks.parse', () => {
 
   it('is reachable at composio.sessions.webhooks', () => {
     const sessions = new Sessions({} as unknown as ComposioClient);
+
     expect(sessions.webhooks).toBeInstanceOf(SessionWebhooks);
   });
 
   it.each(Object.entries(fixtures.events))('returns the signed %s event', async (_, event) => {
     const payload = { ...fixtures.envelope, ...event };
     const { body, headers } = signedBody(new TextEncoder().encode(JSON.stringify(payload)));
-
     const hook = await webhooks.parse({
       body,
       headers: new Headers(headers),
@@ -74,7 +75,6 @@ describe('SessionWebhooks.parse', () => {
       ...beforeToolCall,
       data: { ...beforeToolCall.data, tool_call: { ...toolCall, added_later: true } },
     };
-
     const hook = await webhooks.parse({ ...signed(payload), verifySecret: secret });
 
     expect(hook).toEqual(payload);
@@ -83,7 +83,6 @@ describe('SessionWebhooks.parse', () => {
   it('accepts an event from an API version that sends no tool_call_id', async () => {
     const { tool_call_id: _toolCallId, ...olderMetadata } = metadata;
     const payload = { ...beforeToolCall, metadata: olderMetadata };
-
     const hook = await webhooks.parse({ ...signed(payload), verifySecret: secret });
 
     expect(hook).toEqual(payload);
@@ -92,7 +91,6 @@ describe('SessionWebhooks.parse', () => {
   it('accepts a request when any one of several signatures matches', async () => {
     const timestamp = now();
     const body = JSON.stringify(beforeToolCall);
-
     const hook = await webhooks.parse({
       body,
       headers: {
@@ -142,6 +140,7 @@ describe('SessionWebhooks.parse', () => {
       verifySecret: secret,
       tolerance: 0,
     });
+
     expect(hook.id).toBe(webhookId);
   });
 
@@ -169,7 +168,6 @@ describe('SessionWebhooks.parse', () => {
         tool_call: { ...toolCall, arguments: 'a secret the agent typed' },
       },
     };
-
     const error = await webhooks
       .parse({ ...signed(payload), verifySecret: secret })
       .catch((thrown: unknown) => thrown);

@@ -42,6 +42,7 @@ describe('parseDeprecatedToolkitsHeader', () => {
 
   it('parses a two item list', () => {
     const entries = parseDeprecatedToolkitsHeader(`${FULL_ITEM}, ${BARE_ITEM}`);
+
     expect(entries.map(item => `${item.slug}@${item.version}`)).toEqual([
       'GMAIL@20250114_00',
       'STRAVA@20240902_00',
@@ -52,6 +53,7 @@ describe('parseDeprecatedToolkitsHeader', () => {
     const entries = parseDeprecatedToolkitsHeader(
       '"ODD\\"SLUG\\\\";version="20250101_00", "GMAIL";version="20250114_00"'
     );
+
     expect(entries.map(item => item.slug)).toEqual(['ODD"SLUG\\', 'GMAIL']);
   });
 
@@ -59,6 +61,7 @@ describe('parseDeprecatedToolkitsHeader', () => {
     const entries = parseDeprecatedToolkitsHeader(
       '  "GMAIL" ; version = "20250114_00" ; sunset = @1787788800  ,"STRAVA";version="20240902_00"  '
     );
+
     expect(entries).toEqual([
       { slug: 'GMAIL', version: '20250114_00', sunsetAt: new Date(1787788800 * 1000) },
       { slug: 'STRAVA', version: '20240902_00' },
@@ -117,6 +120,7 @@ describe('formatToolkitDeprecationWarnings', () => {
       parseDeprecatedToolkitsHeader(FULL_ITEM),
       DOCS_URL
     );
+
     expect(line).toBe(
       '[Deprecation] Toolkit GMAIL version 20250114_00 was deprecated on 2026-05-27 (lifecycle) ' +
         'and will stop working on 2026-08-27. ' +
@@ -130,6 +134,7 @@ describe('formatToolkitDeprecationWarnings', () => {
       [entry({ slug: 'STRAVA', version: '20240902_00' })],
       DOCS_URL
     );
+
     expect(line).toBe(
       '[Deprecation] Toolkit STRAVA version 20240902_00 was deprecated. ' +
         "Pin a newer version with toolkitVersions: { strava: '<version>' } or " +
@@ -142,12 +147,14 @@ describe('formatToolkitDeprecationWarnings', () => {
       [entry({ deprecatedAt: new Date(1779840000 * 1000), reason: 'security' })],
       DOCS_URL
     );
+
     expect(line).toContain('was deprecated on 2026-05-27 (security). Pin');
     expect(line).not.toContain('stop working');
   });
 
   it('defaults to the published docs anchor', () => {
     const [line] = formatToolkitDeprecationWarnings([entry()]);
+
     expect(line).toContain(`See ${TOOLKIT_DEPRECATION_DOCS_URL}.`);
     expect(TOOLKIT_DEPRECATION_DOCS_URL).toBe(
       'https://docs.composio.dev/docs/tools-direct/toolkit-versioning#deprecation-and-sunset'
@@ -162,6 +169,7 @@ describe('formatToolkitDeprecationWarnings', () => {
       })
     );
     const lines = formatToolkitDeprecationWarnings(entries, DOCS_URL);
+
     expect(lines).toHaveLength(1);
     expect(lines[0]).toBe(
       '[Deprecation] Toolkit GMAIL versions 20250101_00, 20250102_00, 20250103_00, 20250104_00, ' +
@@ -180,6 +188,7 @@ describe('formatToolkitDeprecationWarnings', () => {
       ],
       DOCS_URL
     );
+
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('Toolkit GMAIL versions 1, 2 are deprecated.');
     expect(lines[1]).toContain('Toolkit STRAVA version 1 was deprecated.');
@@ -211,7 +220,6 @@ describe('createToolkitDeprecationFetch', () => {
   it('warns once per toolkit version across calls and returns the response unchanged', async () => {
     const base = vi.fn(async () => response({ [TOOLKIT_DEPRECATION_HEADER]: FULL_ITEM }));
     const wrapped = createToolkitDeprecationFetch(base);
-
     const first = await wrapped('https://backend.composio.test/api/v3/toolkits/gmail');
     const second = await wrapped('https://backend.composio.test/api/v3/toolkits/gmail');
 
@@ -226,6 +234,7 @@ describe('createToolkitDeprecationFetch', () => {
     const wrapped = createToolkitDeprecationFetch(async () =>
       response({ 'Composio-Deprecated-Toolkits': BARE_ITEM })
     );
+
     await wrapped('https://backend.composio.test/api/v3/toolkits/strava');
     expect(warnSpy).toHaveBeenCalledTimes(1);
   });
@@ -234,12 +243,14 @@ describe('createToolkitDeprecationFetch', () => {
     const wrapped = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: `${FULL_ITEM}, ${BARE_ITEM}` })
     );
+
     await wrapped('https://backend.composio.test/a');
     expect(warnSpy).toHaveBeenCalledTimes(2);
 
     const next = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: '"GMAIL";version="20250201_00"' })
     );
+
     await next('https://backend.composio.test/b');
     expect(warnSpy).toHaveBeenCalledTimes(3);
   });
@@ -249,6 +260,7 @@ describe('createToolkitDeprecationFetch', () => {
     const garbage = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: '%%% nope' })
     );
+
     expect(await (await plain('https://backend.composio.test/a')).json()).toEqual({ ok: true });
     expect(await (await garbage('https://backend.composio.test/b')).json()).toEqual({ ok: true });
     expect(warnSpy).not.toHaveBeenCalled();
@@ -258,6 +270,7 @@ describe('createToolkitDeprecationFetch', () => {
     const wrapped = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: BARE_ITEM })
     );
+
     await wrapped('https://backend.composio.test/a');
     _resetToolkitDeprecationWarningsForTests();
     await wrapped('https://backend.composio.test/a');
@@ -267,9 +280,12 @@ describe('createToolkitDeprecationFetch', () => {
   it('resolves the global fetch per call when no base fetch is given', async () => {
     const wrapped = createToolkitDeprecationFetch();
     const stub = vi.fn(async () => response({ [TOOLKIT_DEPRECATION_HEADER]: BARE_ITEM }));
+
     vi.stubGlobal('fetch', stub);
+
     try {
       const result = await wrapped('https://backend.composio.test/a', { method: 'GET' });
+
       expect(stub).toHaveBeenCalledWith('https://backend.composio.test/a', { method: 'GET' });
       expect(result.status).toBe(200);
       expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -283,6 +299,7 @@ describe('createToolkitDeprecationFetch', () => {
     const wrapped = createToolkitDeprecationFetch(async () => {
       throw failure;
     });
+
     await expect(wrapped('https://backend.composio.test/a')).rejects.toBe(failure);
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -293,6 +310,7 @@ describe('createToolkitDeprecationFetch', () => {
       response({ [TOOLKIT_DEPRECATION_HEADER]: oversized })
     );
     const result = await wrapped('https://backend.composio.test/a');
+
     expect(await result.json()).toEqual({ ok: true });
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -302,6 +320,7 @@ describe('createToolkitDeprecationFetch', () => {
       response({ [TOOLKIT_DEPRECATION_HEADER]: '"GMAIL";version="1";reason="\u001b[2J"' })
     );
     const result = await wrapped('https://backend.composio.test/a');
+
     expect(await result.json()).toEqual({ ok: true });
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -311,33 +330,41 @@ describe('createToolkitDeprecationFetch', () => {
     const wrapped = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: `"GMAIL";version="${version}"` })
     );
+
     const send = async (next: number) => {
       version = next;
       await wrapped('https://backend.composio.test/a');
     };
 
     for (let next = 1; next <= 1024; next++) await send(next);
+
     expect(warnSpy).toHaveBeenCalledTimes(1024);
 
     await send(1025);
     expect(warnSpy).toHaveBeenCalledTimes(1024);
 
     for (let next = 1; next <= 1024; next++) await send(next);
+
     expect(warnSpy).toHaveBeenCalledTimes(1024);
   });
 
   it('still resolves when the logger sink throws from both warn and debug', async () => {
     vi.restoreAllMocks();
+
     const throwing = () => {
       throw new Error('sink is broken');
     };
+
     const sink = { error: vi.fn(), warn: vi.fn(throwing), info: vi.fn(), debug: vi.fn(throwing) };
+
     logger.configure({ level: 'debug', sink });
     const wrapped = createToolkitDeprecationFetch(async () =>
       response({ [TOOLKIT_DEPRECATION_HEADER]: BARE_ITEM })
     );
+
     try {
       const result = await wrapped('https://backend.composio.test/a');
+
       expect(await result.json()).toEqual({ ok: true });
       expect(sink.warn).toHaveBeenCalledTimes(1);
       expect(sink.debug).toHaveBeenCalledTimes(1);
@@ -348,6 +375,7 @@ describe('createToolkitDeprecationFetch', () => {
 
   it('logs at debug and still returns the response when inspecting the header throws', async () => {
     const broken = response({ [TOOLKIT_DEPRECATION_HEADER]: BARE_ITEM });
+
     Object.defineProperty(broken, 'headers', {
       get() {
         throw new Error('headers unavailable');
@@ -355,6 +383,7 @@ describe('createToolkitDeprecationFetch', () => {
     });
     const wrapped = createToolkitDeprecationFetch(async () => broken);
     const result = await wrapped('https://backend.composio.test/a');
+
     expect(result).toBe(broken);
     expect(debugSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).not.toHaveBeenCalled();

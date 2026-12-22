@@ -19,6 +19,9 @@ import {
 import { parseJsonRecord } from 'src/utils/parse-json';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import { resolveConnectedAccountForToolkit } from 'src/services/connected-account-selection';
+import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
+import type { BillingRefusalContext } from 'src/services/billing-workspace';
+import { findBillingRefusal, billingRecoveryText } from 'src/services/billing-refusal';
 import { ProxyRequestError, ReportedProxyCommandError } from './proxy.errors';
 import {
   formatProxyErrorOutput,
@@ -53,23 +56,28 @@ const SUPPORTED_PROXY_METHODS: ReadonlyArray<ProxyMethod> = [
 export const normalizeProxyMethod = (value: string): ProxyMethod => {
   const normalized = value.trim().toUpperCase();
   const supported = SUPPORTED_PROXY_METHODS.find(method => method === normalized);
+
   if (!supported) {
     throw new Error('Unsupported method. Use one of GET, POST, PUT, DELETE, PATCH.');
   }
+
   return supported;
 };
 
 export const parseProxyHeader = (value: string): { name: string; value: string } => {
   const idx = value.indexOf(':');
+
   if (idx <= 0) {
     throw new Error(`Invalid header "${value}". Use "Name: value".`);
   }
 
   const name = value.slice(0, idx).trim();
   const headerValue = value.slice(idx + 1).trim();
+
   if (!name) {
     throw new Error(`Invalid header "${value}". Missing header name.`);
   }
+
   return { name, value: headerValue };
 };
 
@@ -81,15 +89,35 @@ const handleProxyExecutionError = (params: {
   readonly error: unknown;
   readonly toolkit: string;
   readonly endpoint: string;
+  readonly billingContext: BillingRefusalContext;
 }) =>
   Effect.gen(function* () {
     const mapped = mapComposioError({
       error: params.error,
       toolkit: params.toolkit,
     });
-
     // The message can quote the upstream API; the stdout result keeps it as it is.
     const displayMessage = escapeTerminalText(mapped.message);
+    // A response from the proxied API is a result. Only Composio's refusal gets billing guidance.
+    const billingRefusal = findBillingRefusal(params.error);
+
+    if (Option.isSome(billingRefusal)) {
+      const recovery = yield* resolveBillingRecovery(billingRefusal.value, params.billingContext);
+
+      yield* params.ui.log.error(escapeTerminalText(recovery.headline));
+      yield* printBillingRecovery(params.ui, recovery);
+      yield* params.ui.output(
+        formatProxyErrorOutput({
+          error: billingRecoveryText(recovery),
+          toolkit: params.toolkit,
+          endpoint: params.endpoint,
+          slug: billingRefusal.value.details.slug,
+          action_url: recovery.url,
+        })
+      );
+      return yield* Effect.fail(mapped.normalized);
+    }
+
     if (mapped.normalized instanceof ComposioNoActiveConnectionError) {
       yield* params.ui.log.error(displayMessage);
       yield* params.ui.note(
@@ -102,12 +130,14 @@ const handleProxyExecutionError = (params: {
     } else {
       yield* params.ui.log.error(displayMessage);
     }
+
     const output = formatProxyErrorOutput({
       error: mapped.message,
       toolkit: params.toolkit,
       endpoint: params.endpoint,
       slug: mapped.slugValue,
     });
+
     yield* params.ui.output(output);
     return yield* Effect.fail(mapped.normalized);
   });
@@ -125,6 +155,7 @@ const runProxyConnectedToolkitFailFast = (params: {
 }) =>
   Effect.gen(function* () {
     if (params.skipConnectionCheck) return;
+
     if (params.resolvedProject.projectType !== 'CONSUMER') return;
 
     yield* refreshConsumerConnectedToolkitsCache({
@@ -143,6 +174,7 @@ const runProxyConnectedToolkitFailFast = (params: {
 
     if (Option.isSome(cachedToolkits) && !cachedToolkits.value.includes(params.toolkit)) {
       const message = `Toolkit "${params.toolkit}" is not connected for this user (cached within the last 5 minutes). If you just connected the account, use --skip-connection-check.`;
+
       yield* params.ui.log.error(message);
       yield* params.ui.note(
         [
@@ -187,6 +219,7 @@ export const runProxy = (params: ProxyParams) =>
     const headerParameters: NonNullable<SessionProxyExecuteParams['parameters']> = headers.map(
       header => {
         const parsed = parseProxyHeader(header);
+
         return {
           name: parsed.name,
           type: 'header',
@@ -197,6 +230,7 @@ export const runProxy = (params: ProxyParams) =>
     // Only `-d -` reads stdin: reading a pipe the caller left open would hang the request before
     // it is sent, and agents run with such pipes.
     const rawBody = yield* resolveExplicitTextInput(data, { command: 'proxy', flag: '--data' });
+
     if (rawBody === undefined && normalizedMethod !== 'GET' && !(yield* Stdin).isTTY()) {
       // A body piped in without `-d` used to be sent; say why it no longer is, without reading
       // stdin, which an agent harness may hold open. A GET stays quiet: it is the bodiless read
@@ -205,8 +239,8 @@ export const runProxy = (params: ProxyParams) =>
         'Sending the request without a body: composio proxy reads stdin only with -d -. Pass -d - to send piped input as the body.'
       );
     }
-    const parsedBody = rawBody === undefined ? undefined : parseProxyBody(rawBody);
 
+    const parsedBody = rawBody === undefined ? undefined : parseProxyBody(rawBody);
     const result = yield* ui.withSpinner(
       `Proxying ${normalizedMethod} ${endpoint} via ${normalizedToolkit}...`,
       Effect.gen(function* () {
@@ -280,6 +314,7 @@ export const runProxy = (params: ProxyParams) =>
                   )
                 );
               }
+
               // A session hook blocked the request: there is no HTTP
               // response to print, only the hook's message.
               if (response.result_type === 'blocked') {
@@ -290,6 +325,7 @@ export const runProxy = (params: ProxyParams) =>
                   })
                 );
               }
+
               return Effect.succeed(response);
             }),
             Effect.matchEffect({
@@ -299,15 +335,21 @@ export const runProxy = (params: ProxyParams) =>
                   error,
                   toolkit: normalizedToolkit,
                   endpoint,
+                  billingContext: {
+                    orgId: resolvedProject.orgId,
+                    projectMode:
+                      resolvedProject.projectType === 'CONSUMER' ? 'consumer' : 'developer',
+                  },
                 }),
               onSuccess: Effect.succeed,
             })
           );
       })
     );
-
     const output = formatProxyOutput(result);
+
     yield* ui.log.info(`Status: ${escapeTerminalText(String(result.status ?? 'unknown'))}`);
+
     if (output) {
       // The note shows the response on the terminal; redirected stdout gets the body as it is.
       yield* ui.note(escapeTerminalLines(output), 'Proxy Response');

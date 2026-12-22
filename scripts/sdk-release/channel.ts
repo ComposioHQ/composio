@@ -113,12 +113,14 @@ const PRERELEASES = Object.values(CHANNELS).flatMap(channel =>
 export const pythonVersion = (version: string) => {
   const [, release, tag, run] = /^(\d+\.\d+\.\d+)-([a-z]+)\.(\d+)$/.exec(version) ?? [];
   const prerelease = PRERELEASES.find(candidate => candidate.tag === tag);
+
   return prerelease ? `${release}${prerelease.pep440}${run}` : version;
 };
 
 /** The planning run a version of the channel ends with, if it is one. */
 const runOf = (channel: Channel, version: string) => {
   const [tag, run] = semver.prerelease(version) ?? [];
+
   return tag === CHANNELS[channel].prerelease?.tag && typeof run === 'number' ? run : undefined;
 };
 
@@ -129,5 +131,6 @@ const runOf = (channel: Channel, version: string) => {
  */
 export const supersedes = (channel: Channel, version: string, tagged: string) => {
   const [next, current] = [runOf(channel, version), runOf(channel, tagged)];
+
   return next !== undefined && current !== undefined ? next > current : semver.gt(version, tagged);
 };

@@ -1,6 +1,98 @@
-// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`generateTypeScriptToolkitSources > with a single emitted file > with banner > [Given] versionMap with toolkit version overrides > with type tools > [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 1`] = `
+exports[`generateTypeScriptToolkitSources with a single emitted file with banner [Given] versionMap with toolkit version overrides without type tools [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 1`] = `
+"/* @toolkit-version: 20250901_00 */
+
+
+// ------------------- //
+//    Trigger types    //
+// ------------------- //
+
+
+
+/**
+ * Map of Composio's GMAIL toolkit.
+ * @toolkit-version: 20250901_00
+ */
+export const GMAIL = {
+  slug: "gmail",
+  tools: {},
+  triggerTypes: {},
+}
+
+/**
+ * Type map of all available trigger payloads for toolkit "GMAIL".
+ */
+export type GMAIL_TRIGGER_PAYLOADS = {}
+
+/**
+ * Type map of all available trigger events for toolkit "GMAIL".
+ */
+export type GMAIL_TRIGGER_EVENTS = {}
+"
+`;
+
+exports[`generateTypeScriptToolkitSources with a single emitted file with banner [Given] versionMap with toolkit version overrides without type tools [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 2`] = `
+"/* @toolkit-version: 20250815_00 */
+
+
+// ------------------- //
+//    Trigger types    //
+// ------------------- //
+
+
+
+/**
+ * Map of Composio's SLACK toolkit.
+ * @toolkit-version: 20250815_00
+ */
+export const SLACK = {
+  slug: "slack",
+  tools: {},
+  triggerTypes: {},
+}
+
+/**
+ * Type map of all available trigger payloads for toolkit "SLACK".
+ */
+export type SLACK_TRIGGER_PAYLOADS = {}
+
+/**
+ * Type map of all available trigger events for toolkit "SLACK".
+ */
+export type SLACK_TRIGGER_EVENTS = {}
+"
+`;
+
+exports[`generateTypeScriptToolkitSources with a single emitted file with banner [Given] versionMap with toolkit version overrides without type tools [Given] only some toolkits with version override [Then] only those files include version comment 1`] = `
+"// ------------------- //
+//    Trigger types    //
+// ------------------- //
+
+
+
+/**
+ * Map of Composio's SLACK toolkit.
+ */
+export const SLACK = {
+  slug: "slack",
+  tools: {},
+  triggerTypes: {},
+}
+
+/**
+ * Type map of all available trigger payloads for toolkit "SLACK".
+ */
+export type SLACK_TRIGGER_PAYLOADS = {}
+
+/**
+ * Type map of all available trigger events for toolkit "SLACK".
+ */
+export type SLACK_TRIGGER_EVENTS = {}
+"
+`;
+
+exports[`generateTypeScriptToolkitSources with a single emitted file with banner [Given] versionMap with toolkit version overrides with type tools [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 1`] = `
 "/* @toolkit-version: 20250901_00 */
 
 
@@ -174,7 +266,7 @@ export type GMAIL_TRIGGER_EVENTS = {}
 "
 `;
 
-exports[`generateTypeScriptToolkitSources > with a single emitted file > with banner > [Given] versionMap with toolkit version overrides > with type tools > [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 2`] = `
+exports[`generateTypeScriptToolkitSources with a single emitted file with banner [Given] versionMap with toolkit version overrides with type tools [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 2`] = `
 "/* @toolkit-version: 20250815_00 */
 
 
@@ -325,97 +417,5 @@ export type GITHUB_TRIGGER_PAYLOADS = {}
  * Type map of all available trigger events for toolkit "GITHUB".
  */
 export type GITHUB_TRIGGER_EVENTS = {}
-"
-`;
-
-exports[`generateTypeScriptToolkitSources > with a single emitted file > with banner > [Given] versionMap with toolkit version overrides > without type tools > [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 1`] = `
-"/* @toolkit-version: 20250901_00 */
-
-
-// ------------------- //
-//    Trigger types    //
-// ------------------- //
-
-
-
-/**
- * Map of Composio's GMAIL toolkit.
- * @toolkit-version: 20250901_00
- */
-export const GMAIL = {
-  slug: "gmail",
-  tools: {},
-  triggerTypes: {},
-}
-
-/**
- * Type map of all available trigger payloads for toolkit "GMAIL".
- */
-export type GMAIL_TRIGGER_PAYLOADS = {}
-
-/**
- * Type map of all available trigger events for toolkit "GMAIL".
- */
-export type GMAIL_TRIGGER_EVENTS = {}
-"
-`;
-
-exports[`generateTypeScriptToolkitSources > with a single emitted file > with banner > [Given] versionMap with toolkit version overrides > without type tools > [Given] multiple toolkits with different version overrides [Then] each file includes its version comment 2`] = `
-"/* @toolkit-version: 20250815_00 */
-
-
-// ------------------- //
-//    Trigger types    //
-// ------------------- //
-
-
-
-/**
- * Map of Composio's SLACK toolkit.
- * @toolkit-version: 20250815_00
- */
-export const SLACK = {
-  slug: "slack",
-  tools: {},
-  triggerTypes: {},
-}
-
-/**
- * Type map of all available trigger payloads for toolkit "SLACK".
- */
-export type SLACK_TRIGGER_PAYLOADS = {}
-
-/**
- * Type map of all available trigger events for toolkit "SLACK".
- */
-export type SLACK_TRIGGER_EVENTS = {}
-"
-`;
-
-exports[`generateTypeScriptToolkitSources > with a single emitted file > with banner > [Given] versionMap with toolkit version overrides > without type tools > [Given] only some toolkits with version override [Then] only those files include version comment 1`] = `
-"// ------------------- //
-//    Trigger types    //
-// ------------------- //
-
-
-
-/**
- * Map of Composio's SLACK toolkit.
- */
-export const SLACK = {
-  slug: "slack",
-  tools: {},
-  triggerTypes: {},
-}
-
-/**
- * Type map of all available trigger payloads for toolkit "SLACK".
- */
-export type SLACK_TRIGGER_PAYLOADS = {}
-
-/**
- * Type map of all available trigger events for toolkit "SLACK".
- */
-export type SLACK_TRIGGER_EVENTS = {}
 "
 `;

@@ -8,3 +8,5 @@ description: Implement or modify Python SDK behavior under python/composio, incl
 Use this skill for Python SDK implementation work.
 
 Read `references/sdk-layout.md` before editing `python/composio`.
+
+Define every public method with `def` or `async def` that delegates to the client. Don't bind one in `__init__` or declare it as a `Callable` attribute; `scripts/check_public_methods.py` fails the lint check on both.

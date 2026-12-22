@@ -34,9 +34,11 @@ export const atomicReplaceFile = ({
     const stagedPath = path.join(stagingDirectory, path.basename(targetPath));
 
     yield* fs.copyFile(sourcePath, stagedPath);
+
     if (mode !== undefined) {
       yield* fs.chmod(stagedPath, mode);
     }
+
     if (backupPath === undefined || !(yield* fs.exists(targetPath))) {
       yield* fs.rename(stagedPath, targetPath);
       return;

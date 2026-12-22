@@ -5,11 +5,13 @@ import { ComposioInvalidToolArgumentsError } from '../../src/errors/ToolErrors';
 describe('normalizeToolArguments (issue #2406)', () => {
   it('returns a plain object unchanged', () => {
     const input = { to: 'a@b.com', subject: 'hi' };
+
     expect(normalizeToolArguments(input)).toBe(input);
   });
 
   it('parses a stringified JSON object into an object', () => {
     const params = { to: 'a@b.com', subject: 'hi', body: 'Hello' };
+
     expect(normalizeToolArguments(JSON.stringify(params))).toEqual(params);
   });
 
@@ -28,6 +30,7 @@ describe('normalizeToolArguments (issue #2406)', () => {
     expect(() => normalizeToolArguments('{"to": "a@b.com"', 'GMAIL_SEND')).toThrow(
       ComposioInvalidToolArgumentsError
     );
+
     try {
       normalizeToolArguments('not json at all', 'GMAIL_SEND');
     } catch (error) {

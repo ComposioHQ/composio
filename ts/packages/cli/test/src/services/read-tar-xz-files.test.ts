@@ -1,8 +1,9 @@
+import { describe, expect, it, mock, vi } from 'bun:test';
+import { stubValue } from 'test/__utils__/test-state';
 import { spawnSync } from 'node:child_process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readTarXzFiles } from 'src/services/read-tar-xz-files';
 
-vi.mock('xz-decompress', () => ({
+await mock.module('xz-decompress', () => ({
   XzReadableStream: class extends ReadableStream<Uint8Array> {
     constructor() {
       super({
@@ -10,6 +11,7 @@ vi.mock('xz-decompress', () => ({
           // Reuse the buffer so the test exercises the accumulated decoded size
           // without allocating a 256 MiB archive.
           const chunk = new Uint8Array(1024 * 1024);
+
           Array.from({ length: 256 }, () => chunk).forEach(bytes => controller.enqueue(bytes));
           controller.enqueue(new Uint8Array(1));
           controller.close();
@@ -21,7 +23,7 @@ vi.mock('xz-decompress', () => ({
 
 const ARCHIVE_ROOT = 'composio-darwin-aarch64';
 
-// Vitest uses Node. Run the path checks with Bun's tar reader and the real XZ
+// Run the path checks with Bun's tar reader and the real XZ
 // decoder. Each fixture contains a candidate binary followed by the invalid entry.
 const READ_ARCHIVE = `
   import { readTarXzFiles } from './src/services/read-tar-xz-files';
@@ -30,8 +32,6 @@ const READ_ARCHIVE = `
 `;
 
 describe('readTarXzFiles', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it.each([
     ['invalid-upgrade.tar.xz', 'unexpected-root/composio'],
     ['invalid-upgrade-parent-path.tar.xz', `${ARCHIVE_ROOT}/../sibling`],
@@ -47,12 +47,22 @@ describe('readTarXzFiles', () => {
   });
 
   it('rejects decoded data one byte above 256 MiB before parsing the archive', async () => {
-    const Archive = vi.fn();
-    vi.stubGlobal('Bun', { Archive });
+    const parseArchive = vi.fn();
 
-    await expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
+    stubValue(
+      Bun,
+      'Archive',
+      class extends Bun.Archive {
+        constructor(...args: ConstructorParameters<typeof Bun.Archive>) {
+          super(...args);
+          parseArchive();
+        }
+      }
+    );
+
+    expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
       'Decompressed release archive exceeds 256 MiB'
     );
-    expect(Archive).not.toHaveBeenCalled();
+    expect(parseArchive).not.toHaveBeenCalled();
   });
 });

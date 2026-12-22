@@ -790,10 +790,14 @@ class TestOpenAIResponsesProviderStrict:
         with pytest.raises(ValueError, match="exactly one"):
             provider.execute_tool_call(user_id="user", tool_call=call, tools=[])
         with pytest.raises(ValueError, match="original tool declaration"):
-            provider.execute_tool_call(user_id="user", tool_call=call, tools=[foreign])
+            provider.execute_tool_call(
+                user_id="user", tool_call=call, tools=[dict(original)]
+            )
         executor.assert_not_called()
+        # Declarations carry their own binding, so any instance's are accepted.
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=[foreign])
         provider.execute_tool_call(user_id="user", tool_call=call, tools=[original])
-        executor.assert_called_once()
+        assert executor.call_count == 2
 
         original["name"] = "RENAMED_TOOL"
         renamed = call.model_copy(update={"name": "RENAMED_TOOL"})
@@ -801,7 +805,7 @@ class TestOpenAIResponsesProviderStrict:
             provider.execute_tool_call(
                 user_id="user", tool_call=renamed, tools=[original]
             )
-        assert executor.call_count == 1
+        assert executor.call_count == 2
 
 
 NULL_BRANCH = {"type": "null"}

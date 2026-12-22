@@ -19,12 +19,14 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm-bun
         with:
           enable-caching: 'false'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Test runner offline
-        run: node --test test/context7-check.test.mjs
+        run: bun test ./test/context7-check.test.ts
       - name: Check public retrieval
         env:
           CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
-        run: node scripts/context7-check.mjs --output context7-baseline.json
+        run: bun scripts/context7-check.ts --output context7-baseline.json
       - name: Retain retrieval evidence even on failure
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

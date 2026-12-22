@@ -133,7 +133,7 @@ jobs:
             The updater verified the exact stable version on both
             [npm](https://www.npmjs.com/package/@composio/client/v/${{ needs.prepare.outputs.version }}) and
             [PyPI](https://pypi.org/project/composio-client/${{ needs.prepare.outputs.version }}/).
-            Includes the SDK patch changeset and CLI release note.
+            Includes the SDK patch changeset and the CLI changeset.
 
             [Preparation run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
           add-paths: |
@@ -143,4 +143,4 @@ jobs:
             python/setup.py
             uv.lock
             .changeset/composio-client-update.md
-            ts/packages/cli/CHANGELOG.md
+            .changeset/cli-composio-client-update.md

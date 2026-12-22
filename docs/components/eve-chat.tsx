@@ -6,6 +6,7 @@ import { useEveAgent } from 'eve/react';
 import { Send, X, Sparkles, Square, SquarePen } from 'lucide-react';
 import { AssistantMessage, EagerSourcePreview, ToolActivity, type EagerSource } from './eve-message';
 import { closeEveChat, useEveChatOpen } from './eve-chat-store';
+import { stopCopyEventsReachingReo } from '@/lib/reo-tracking';
 
 const SUGGESTIONS = [
   'How do I create a session?',
@@ -38,6 +39,13 @@ export function EveChat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Ask AI replies can contain a visitor's own code; keep copies of them out of Reo.
+  useEffect(() => {
+    if (!panelRef.current) return;
+    return stopCopyEventsReachingReo(panelRef.current);
+  }, []);
   const [eagerSources, setEagerSources] = useState<EagerSource[]>([]);
 
   useEffect(() => {
@@ -91,6 +99,7 @@ export function EveChat() {
         />
       )}
       <aside
+        ref={panelRef}
         aria-label="Ask AI"
         className={
           'fixed right-0 top-0 z-50 flex h-dvh w-full flex-col border-l border-fd-border bg-fd-background shadow-xl transition-transform duration-200 ease-out md:w-[400px] ' +

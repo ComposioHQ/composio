@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import {
   ConnectedAccountResolutionError,
@@ -84,13 +84,17 @@ describe('connected-account-selection', () => {
       slack: 'con_default_slack',
     });
 
-    expect(groupCachedConnectedAccountsByToolkit(items)).toMatchObject({
-      gmail: [
-        expect.objectContaining({ id: 'con_alt_gmail', alias: 'secondary', wordId: 'castle' }),
-        expect.objectContaining({ id: 'con_default_gmail', alias: 'default', wordId: null }),
-      ],
-      slack: [expect.objectContaining({ id: 'con_default_slack', alias: 'default', wordId: null })],
-    });
+    expect<unknown>(groupCachedConnectedAccountsByToolkit(items)).toEqual(
+      expect.objectContaining({
+        gmail: [
+          expect.objectContaining({ id: 'con_alt_gmail', alias: 'secondary', wordId: 'castle' }),
+          expect.objectContaining({ id: 'con_default_gmail', alias: 'default', wordId: null }),
+        ],
+        slack: [
+          expect.objectContaining({ id: 'con_default_slack', alias: 'default', wordId: null }),
+        ],
+      })
+    );
   });
 
   it('formats available account choices for CLI error messages', () => {
@@ -121,8 +125,10 @@ const page = (
 // A transport that answers each request with the next page, in order.
 const pagesInOrder = (...pages: ReadonlyArray<Response>) => {
   const queue = [...pages];
+
   return () => {
     const next = queue.shift();
+
     assert.ok(next, 'more requests than pages');
     return next;
   };
@@ -140,7 +146,6 @@ describe('listConnectedAccountsForToolkit', () => {
           page([makeAccount({ id: 'con_gmail' })])
         )
       );
-
       const accounts = yield* listConnectedAccountsForToolkit({
         client,
         userId: 'default',
@@ -162,7 +167,6 @@ describe('listConnectedAccountsForToolkit', () => {
           ])
         )
       );
-
       const accounts = yield* listConnectedAccountsForToolkit({
         client,
         userId: 'default',
@@ -187,7 +191,6 @@ describe('listConnectedAccountsForToolkit', () => {
           })
         )
       );
-
       const accounts = yield* listConnectedAccountsForToolkit({
         client,
         userId: 'default',
@@ -212,7 +215,6 @@ describe('listConnectedAccountsForToolkit', () => {
           page([makeAccount({ id: 'con_gmail', toolkit: { slug: 'gmail' } })])
         )
       );
-
       const accounts = yield* listConnectedAccountsForToolkit({
         client,
         userId: 'default',
@@ -221,7 +223,9 @@ describe('listConnectedAccountsForToolkit', () => {
 
       expect(accounts.map(item => item.id)).toEqual(['con_gmail']);
       expect(requests).toHaveLength(2);
+
       const query = (path: string) => new URL(path, 'https://stub.invalid').searchParams;
+
       expect(query(requests[0]!.path).get('limit')).toBe('50');
       expect(query(requests[1]!.path).get('cursor')).toBe('page-2');
       expect(requests.map(request => toolkitSlugsQuery(request.path))).toEqual([null, null]);
@@ -236,7 +240,6 @@ describe('resolveConnectedAccountForToolkit', () => {
         error: { message: 'Invalid user id', code: 301, slug: 'Invalid_UserId', status: 400 },
       };
       const { client } = stubComposioClient(() => Response.json(body, { status: 400 }));
-
       const failure = yield* resolveConnectedAccountForToolkit({
         client,
         toolkitSlug: 'gmail',
@@ -268,7 +271,6 @@ describe('resolveConnectedAccountForToolkit', () => {
             }),
           ])
         );
-
         const error = yield* resolveConnectedAccountForToolkit({
           client,
           toolkitSlug: 'gmail',
@@ -294,7 +296,6 @@ describe('resolveConnectedAccountForToolkit', () => {
             makeAccount({ id: 'con_main', alias: 'default', toolkit: { slug: 'gmail' } }),
           ])
         );
-
         const selected = yield* resolveConnectedAccountForToolkit({
           client,
           toolkitSlug: 'gmail',
@@ -311,7 +312,6 @@ describe('resolveConnectedAccountForToolkit', () => {
       const { client } = stubComposioClient(() =>
         page([makeAccount({ id: 'con_only', toolkit: { slug: 'gmail' } })])
       );
-
       const selected = yield* resolveConnectedAccountForToolkit({
         client,
         toolkitSlug: 'gmail',
@@ -333,7 +333,6 @@ describe('resolveConnectedAccountForToolkit', () => {
             makeAccount({ id: 'con_personal', alias: 'personal', toolkit: { slug: 'gmail' } }),
           ])
         );
-
         const selected = yield* resolveConnectedAccountForToolkit({
           client,
           toolkitSlug: 'gmail',
@@ -360,7 +359,6 @@ describe('resolveConnectedAccountForToolkit', () => {
             }),
           ])
         );
-
         const error = yield* resolveConnectedAccountForToolkit({
           client,
           toolkitSlug: 'gmail',

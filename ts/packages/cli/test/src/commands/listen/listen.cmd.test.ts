@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Fiber, Latch, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -27,6 +27,7 @@ const testConfigProvider = ConfigProvider.fromEnv({
 
 const enableListen = Effect.gen(function* () {
   const config = yield* ComposioCliUserConfig;
+
   yield* config.update({
     experimentalFeatures: {
       ...config.raw.experimentalFeatures,
@@ -73,6 +74,7 @@ const readSavedEvent = (stdoutLines: ReadonlyArray<string>) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const eventLine = stdoutLines.find(line => line.startsWith('event: '));
+
     expect(eventLine).toBeDefined();
     const payloadPath = (eventLine ?? '').slice('event: '.length);
     const payload: unknown = JSON.parse(yield* fs.readFileString(payloadPath));
@@ -80,6 +82,7 @@ const readSavedEvent = (stdoutLines: ReadonlyArray<string>) =>
       .trim()
       .split('\n')
       .map(line => JSON.parse(line) as { readonly file_path: string });
+
     return { payloadPath, payload, index };
   });
 
@@ -125,6 +128,7 @@ describe('CLI: composio listen', () => {
                 Effect.provideService(ShutdownSignal, shutdown.service)
               )
             );
+
             yield* connecting.await;
 
             expect(shutdown.offer('SIGINT')).toBe(false);
@@ -241,6 +245,7 @@ describe('CLI: composio listen', () => {
         Effect.gen(function* () {
           yield* enableListen;
           const terminal = redirectedTerminalUI();
+
           yield* cli([
             'listen',
             'composio.connected_account.expired',
@@ -252,8 +257,10 @@ describe('CLI: composio listen', () => {
           ]).pipe(Effect.provide(terminal.layer));
 
           const stdout = terminal.stdout();
+
           expect(stdout.endsWith('\n')).toBe(true);
           const lines = stdout.slice(0, -1).split('\n');
+
           expect(stdout).not.toMatch(dataControl);
           expect(lines.map(line => line.split(/[ :]/u)[0])).toEqual([
             'listening',
@@ -275,10 +282,12 @@ describe('CLI: composio listen', () => {
           // event.
           const previewPrefix = '[debug] raw event (truncated): ';
           const preview = lines.find(line => line.startsWith(previewPrefix)) ?? '';
+
           expect(preview).toContain('"label\\u007f":"value\\u0085"');
           expect(JSON.parse(preview.slice(previewPrefix.length))).toEqual(formattingEvent);
 
           const { payloadPath, payload, index } = yield* readSavedEvent(lines);
+
           expect(payload).toEqual(formattingEvent);
           // The index is appended across runs; this run's entry is the last one.
           expect(index.at(-1)?.file_path).toBe(payloadPath);
@@ -293,6 +302,7 @@ describe('CLI: composio listen', () => {
         Effect.gen(function* () {
           yield* enableListen;
           const terminal = redirectedTerminalUI({ decoratedStderr: true });
+
           yield* cli([
             'listen',
             'composio.connected_account.expired',
@@ -303,14 +313,17 @@ describe('CLI: composio listen', () => {
 
           const lines = terminal.stdout().slice(0, -1).split('\n');
           const streamLines = lines.filter(line => line.startsWith('stream: '));
+
           expect(streamLines).toHaveLength(1);
           const record = streamLines[0] ?? '';
+
           expect(record).not.toMatch(dataControl);
           expect(JSON.parse(record.slice('stream: '.length))).toEqual(formattingEvent);
 
           // Raw capture: the decoration renders, carries the same record on one line, and
           // writes no escape sequence other than styling.
           const stderr = terminal.stderr();
+
           expect(stderr).toContain('│');
           expect(stderr.replace(sgr, '')).not.toMatch(dataControl);
           expect(stderr.replace(sgr, '')).not.toContain('\u001b');
@@ -323,6 +336,7 @@ describe('CLI: composio listen', () => {
           expect(stderr).toContain('Stopped after receiving 1 event.');
 
           const { payload } = yield* readSavedEvent(lines);
+
           expect(payload).toEqual(formattingEvent);
         })
     );
@@ -371,6 +385,7 @@ describe('CLI: composio listen', () => {
             Effect.provideService(ShutdownSignal, shutdown.service)
           )
         );
+
         yield* writeFailed.await;
         return { fiber, terminal };
       });
@@ -380,6 +395,7 @@ describe('CLI: composio listen', () => {
       Effect.gen(function* () {
         yield* enableListen;
         const terminal = redirectedTerminalUI();
+
         yield* cli(['listen', 'composio.connected_account.expired', '--max-events', '1']).pipe(
           Effect.provide(Layer.merge(payloadWritesFail, terminal.layer))
         );
@@ -605,6 +621,7 @@ describe('CLI: composio listen', () => {
         ]);
 
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain('trigger_id=trg_gmail_new_gmail_message_con_work ');
         expect(output).toContain('Stopped after receiving 1 event. Temporary trigger disabled.');
       })
@@ -683,6 +700,7 @@ describe('CLI: composio listen', () => {
         const fs = yield* FileSystem.FileSystem;
         const cwd = (yield* NodeProcess).cwd;
         const paramsFile = yield* fs.makeTempFileScoped({ directory: cwd });
+
         yield* fs.writeFileString(paramsFile, '[]');
         const failure = yield* cli([
           'listen',
@@ -691,12 +709,14 @@ describe('CLI: composio listen', () => {
           `@${paramsFile}`,
         ]).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'listen',
-          option: '--params',
-          message: expect.stringContaining('Expected --params to be an object'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'listen',
+            option: '--params',
+            message: expect.stringContaining('Expected --params to be an object'),
+          })
+        );
       })
     );
 
@@ -709,6 +729,7 @@ describe('CLI: composio listen', () => {
           directory: (yield* NodeProcess).cwd,
         });
         const paramsFile = path.join(directory, '.env.fixture');
+
         yield* fs.writeFileString(paramsFile, '{}');
         const failure = yield* cli([
           'listen',
@@ -717,12 +738,14 @@ describe('CLI: composio listen', () => {
           `@${paramsFile}`,
         ]).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'listen',
-          option: '--params',
-          message: expect.stringContaining('looks like a credential'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'listen',
+            option: '--params',
+            message: expect.stringContaining('looks like a credential'),
+          })
+        );
       })
     );
 
@@ -759,12 +782,14 @@ describe('CLI: composio listen', () => {
         const failure = yield* cli(['listen', 'BOGUS_SLUG_XYZ']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(ListenCommandError);
-        expect(failure).toMatchObject({
-          reason: 'unknown_trigger',
-          slug: 'BOGUS_SLUG_XYZ',
-          toolkitSlug: 'bogus',
-          message: expect.stringContaining('Unknown trigger slug "BOGUS_SLUG_XYZ"'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            reason: 'unknown_trigger',
+            slug: 'BOGUS_SLUG_XYZ',
+            toolkitSlug: 'bogus',
+            message: expect.stringContaining('Unknown trigger slug "BOGUS_SLUG_XYZ"'),
+          })
+        );
         expect(failure).toHaveProperty(
           'message',
           expect.stringContaining('composio triggers list <toolkit>')
@@ -824,11 +849,13 @@ describe('CLI: composio listen', () => {
         const failure = yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESAGE']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(ListenCommandError);
-        expect(failure).toMatchObject({
-          reason: 'unknown_trigger',
-          slug: 'GMAIL_NEW_GMAIL_MESAGE',
-          message: expect.stringContaining('Unknown trigger slug "GMAIL_NEW_GMAIL_MESAGE"'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            reason: 'unknown_trigger',
+            slug: 'GMAIL_NEW_GMAIL_MESAGE',
+            message: expect.stringContaining('Unknown trigger slug "GMAIL_NEW_GMAIL_MESAGE"'),
+          })
+        );
       })
     );
   });
@@ -839,6 +866,7 @@ describe('CLI: composio listen', () => {
       it.effect('[Then] fails before subscribing with the missing-user error', () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           yield* enableListen;
           const failure = yield* cli([

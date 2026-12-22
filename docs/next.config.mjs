@@ -42,10 +42,9 @@ const config = {
   // manifest data, so relying on automatic tracing would make those bundles
   // fragile if their path construction changes.
   outputFileTracingIncludes: {
-    '/sitemap.xml': ['./.generated/content-freshness.json'],
     '/reference/**': [...OPENAPI_SPEC_FILES],
     '/reference/v3/**': [...OPENAPI_SPEC_FILES],
-    '/llms.mdx/**': [...OPENAPI_SPEC_FILES, './.generated/content-freshness.json'],
+    '/llms.mdx/**': [...OPENAPI_SPEC_FILES],
     '/llms-full.txt/**': [...OPENAPI_SPEC_FILES],
     '/llms.txt/**': [...OPENAPI_SPEC_FILES],
     '/llms-index.txt/**': [...OPENAPI_SPEC_FILES],
@@ -59,6 +58,16 @@ const config = {
     // Responsive breakpoints for srcset generation
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+  },
+  async headers() {
+    return [
+      {
+        // Some logos come from another repository. An SVG opened directly must
+        // not run script on this origin; <img> rendering is unaffected.
+        source: '/:path*.svg',
+        headers: [{ key: 'Content-Security-Policy', value: "script-src 'none'; sandbox" }],
+      },
+    ];
   },
   async rewrites() {
     return [

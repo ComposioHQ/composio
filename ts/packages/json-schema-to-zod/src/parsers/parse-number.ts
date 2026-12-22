@@ -13,6 +13,7 @@ const toDecimalInteger = (value: number): DecimalInteger => {
   const [coefficient, exponentText] = Math.abs(value).toString().toLowerCase().split('e');
   const exponent = exponentText === undefined ? 0 : Number(exponentText);
   const [whole, fraction = ''] = coefficient.split('.');
+
   let digits = `${whole}${fraction}`.replace(/^0+(?=\d)/, '');
   let scale = fraction.length - exponent;
 
@@ -22,16 +23,17 @@ const toDecimalInteger = (value: number): DecimalInteger => {
   }
 
   const integer = BigInt(`${negative ? '-' : ''}${digits}`);
+
   return { integer, scale };
 };
 
 const isJsonMultipleOf = (value: number, multiple: number): boolean => {
   const dividend = toDecimalInteger(value);
   const divisor = toDecimalInteger(multiple);
-
   const scale = Math.max(dividend.scale, divisor.scale);
   const scaledDividend = dividend.integer * 10n ** BigInt(scale - dividend.scale);
   const scaledDivisor = divisor.integer * 10n ** BigInt(scale - divisor.scale);
+
   return scaledDividend % scaledDivisor === 0n;
 };
 
@@ -51,6 +53,7 @@ export const parseNumber = (
       backend.bound(zs, 'gte', minimum, errorMsg)
     );
   }
+
   if (typeof jsonSchema.exclusiveMinimum === 'number') {
     zodSchema = extendSchemaWithMessage(
       zodSchema,
@@ -66,6 +69,7 @@ export const parseNumber = (
       backend.bound(zs, 'lte', maximum, errorMsg)
     );
   }
+
   if (typeof jsonSchema.exclusiveMaximum === 'number') {
     zodSchema = extendSchemaWithMessage(
       zodSchema,
@@ -81,9 +85,11 @@ export const parseNumber = (
     const errorMessage = (
       jsonSchema as JsonSchemaObject & { errorMessage?: Record<string, string> }
     ).errorMessage?.multipleOf;
+
     if (jsonSchema.multipleOf === 1) {
       return backend.integer(zodSchema, errorMessage);
     }
+
     return backend.refine<number>(
       zodSchema,
       value => isJsonMultipleOf(value, jsonSchema.multipleOf!),

@@ -1,4 +1,5 @@
-import { Config, Console, Effect, Option, Schema, Stdio, Stream } from 'effect';
+import { Config, Console, Effect, Option, Schema, Stream } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import semver from 'semver';
 import {
   GitHub,
@@ -11,7 +12,9 @@ import {
 } from './github';
 import { REGISTRY_VERSION } from './lanes';
 import { packageLabel } from './release-pr';
-import { appendFile, ensure, readJson, runMain } from './runtime';
+import { requireSubcommand, runCommand } from '../lib/runtime';
+import { appendFile, readJson } from '../lib/files';
+import { ensure } from './runtime';
 import { BATCH_PATH, ReleaseBatch, channelOf } from './source';
 import { DISPLAY, ReleaseState, STATUS_LABELS, Stage, describe, endsStage } from './state';
 
@@ -37,10 +40,16 @@ const Written = Schema.Unknown;
  * it, so a late or re-run earlier stage never replaces a later stage's result; nothing else is
  * read back.
  */
-export const showStatus = (issue: number, state: ReleaseState, run: string, stage: Stage) =>
+export const showStatus = (
+  issue: number,
+  state: ReleaseState,
+  run: string,
+  stage: Stage,
+  note = ''
+) =>
   Effect.gen(function* () {
     const display = DISPLAY[state._tag];
-    const body = `${marker(stage)}\n**SDK release: ${display.label.replace('sdk-release:', '')}**\n\n${describe(state)}\n\n<sub>Updated by ${runUrl(run)}</sub>`;
+    const body = `${marker(stage)}\n**SDK release: ${display.label.replace('sdk-release:', '')}**\n\n${describe(state)}${note}\n\n<sub>Updated by ${runUrl(run)}</sub>`;
     const issuePath = `${REPOSITORY_PATH}/issues/${issue}`;
     const existing = yield* paginateArray(`${issuePath}/comments`, IssueComment).pipe(
       Stream.filter(
@@ -56,19 +65,24 @@ export const showStatus = (issue: number, state: ReleaseState, run: string, stag
       shown,
       shownStage => STAGE_ORDER.indexOf(shownStage) > STAGE_ORDER.indexOf(stage)
     );
+
     if (Option.isSome(later))
       return yield* Console.log(`The ${later.value} stage already reported; keeping its status`);
+
     yield* Option.match(existing, {
       onSome: comment =>
         request('PATCH', `${REPOSITORY_PATH}/issues/comments/${comment.id}`, Written, { body }),
       onNone: () => request('POST', `${issuePath}/comments`, Written, { body }),
     });
     const labels = yield* Stream.runCollect(paginateArray(`${issuePath}/labels`, IssueLabel));
+
     for (const { name } of labels.filter(
       label => STATUS_LABELS.includes(label.name) && label.name !== display.label
     ))
       yield* request('DELETE', `${issuePath}/labels/${encodeURIComponent(name)}`, Written);
+
     yield* request('POST', `${issuePath}/labels`, Written, { labels: [display.label] });
+
     if (display.close)
       yield* request('PATCH', issuePath, Written, { state: 'closed', state_reason: display.close });
     // A release that can advance again, such as one re-gated after a refusal, reopens its issue.
@@ -99,6 +113,7 @@ export const stageOutcome = <E, R>(
     const state = failed.length
       ? ReleaseState.make({ _tag: 'Failed', stage, jobs: failed, run: runUrl(run) })
       : yield* Option.match(recorded, { onSome: Effect.succeed, onNone: () => published });
+
     yield* ensure(endsStage(stage, state), `The ${stage} stage cannot end in ${state._tag}`);
     return state;
   });
@@ -127,7 +142,17 @@ export const StatusEnvironment = Config.all({
   results: Config.schema(Schema.fromJsonString(Results), 'RESULTS'),
   outcome: Config.String('OUTCOME').pipe(Config.withDefault('')),
   issue: Config.String('ISSUE').pipe(Config.withDefault('')),
+  githubReleases: Config.schema(JobResult, 'GITHUB_RELEASES').pipe(Config.withDefault('skipped')),
 });
+
+/**
+ * GitHub Releases follow a publication without being part of it: the packages are installable
+ * either way, so a failure is a note under the outcome, not the outcome.
+ */
+export const githubReleasesNote = (result: typeof JobResult.Type) =>
+  result === 'failure' || result === 'cancelled'
+    ? '\n\nThe GitHub Releases for these versions were not all created. Open the run and choose "Re-run failed jobs"; a re-run creates only the missing ones.'
+    : '';
 
 /**
  * `report.ts status <stage>` runs last in every stage, even after a failure or cancellation. It
@@ -150,11 +175,15 @@ const statusMode = (stage: Stage) =>
       Effect.map(readJson(ReleaseBatch, BATCH_PATH), publishedState),
       env.runId
     );
-    yield* appendFile(env.summaryPath, `${describe(state)}\n`);
+    const note = githubReleasesNote(env.githubReleases);
+
+    yield* appendFile(env.summaryPath, `${describe(state)}${note}\n`);
     yield* Option.match(issue, {
       onNone: () => Console.log('No request issue to update'),
       onSome: issue =>
-        showStatus(issue, state, env.runId, stage).pipe(Effect.provide(GitHub.layer(env.token))),
+        showStatus(issue, state, env.runId, stage, note).pipe(
+          Effect.provide(GitHub.layer(env.token))
+        ),
     });
   });
 
@@ -169,6 +198,7 @@ export const docsPinSpecs = (
   Object.entries(released)
     .filter(([name, version]) => {
       const pinned = semver.minVersion(devDependencies[name] ?? '');
+
       return name in devDependencies && (pinned === null || semver.gt(version, pinned));
     })
     .map(([name, version]) => `${name}@${version}`);
@@ -190,17 +220,31 @@ const docsPinsMode = (manifestPath: string) =>
         .map(release => [release.name, release.newVersion])
     );
     const { devDependencies } = yield* readJson(DocsManifest, manifestPath);
+
     yield* Console.log(docsPinSpecs(released, devDependencies).join(' '));
   });
 
-const Arguments = Schema.Union([
-  Schema.Tuple([Schema.Literal('status'), Stage]),
-  Schema.Tuple([Schema.Literal('docs-pins'), Schema.String]),
-]);
+const statusCommand = Command.make(
+  'status',
+  { stage: Argument.Literals('stage', Stage.literals) },
+  ({ stage }) => statusMode(stage)
+).pipe(
+  Command.withDescription("Write a stage's outcome to the run summary and the request issue.")
+);
 
-const main = Effect.gen(function* () {
-  const args = yield* Schema.decodeUnknownEffect(Arguments)(yield* (yield* Stdio.Stdio).args);
-  yield* args[0] === 'status' ? statusMode(args[1]) : docsPinsMode(args[1]);
-});
+const docsPinsCommand = Command.make(
+  'docs-pins',
+  {
+    manifest: Argument.String('manifest').pipe(Argument.withDescription('The docs package.json.')),
+  },
+  ({ manifest }) => docsPinsMode(manifest)
+).pipe(
+  Command.withDescription("Print the bun add specs that move the docs to this tag's npm release.")
+);
 
-if (import.meta.main) runMain(main);
+const command = Command.make('report', {}, () => requireSubcommand('report')).pipe(
+  Command.withDescription('Report the state of an SDK release.'),
+  Command.withSubcommands([statusCommand, docsPinsCommand])
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

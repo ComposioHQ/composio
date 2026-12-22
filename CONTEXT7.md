@@ -5,7 +5,7 @@ Keep Context7's Composio index aligned with production documentation, then check
 Use the repository's pinned Node.js toolchain. After a completed refresh, capture a baseline from the repository root:
 
 ```bash
-node scripts/context7-check.mjs --output context7-baseline.json
+bun scripts/context7-check.ts --output context7-baseline.json
 ```
 
 Public retrieval can run without a key, subject to Context7's quota. If needed, supply `CONTEXT7_API_KEY` through your shell's secret manager or CI secrets. Never commit a key or put one in a command example.
@@ -74,10 +74,10 @@ A `200` response means the refresh **started**, not that indexing finished. Wait
 
 ```bash
 # Offline runner tests, with no Context7 requests.
-node --test test/context7-check.test.mjs
+bun test ./test/context7-check.test.ts
 
 # Live retrieval baseline, after indexing completes.
-node scripts/context7-check.mjs --output context7-baseline.json
+bun scripts/context7-check.ts --output context7-baseline.json
 ```
 
 The **Context7 Retrieval Check** GitHub Actions workflow (`.github/workflows/context7-check.yml`) is manually dispatched. It checks retrieval, not deployment success or refresh completion, and does not refresh the library.

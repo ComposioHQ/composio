@@ -10,8 +10,9 @@ import { ComposioClientSingleton, ComposioToolkitsRepository } from 'src/service
 import { idempotent } from 'src/services/composio-request';
 import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { clampLimit } from 'src/ui/clamp-limit';
-import { extractMessage } from 'src/utils/api-error-extraction';
+import { extractTerminalMessage } from 'src/utils/api-error-extraction';
 import {
   formatToolkitsJson,
   formatToolkitsTable,
@@ -43,6 +44,7 @@ export const applyConnectedFilter = (
   if (params.connectedOnly && params.sessionLoaded) {
     return { rows: rows.filter(row => row.connected?.status === 'ACTIVE'), filterSkipped: false };
   }
+
   return { rows, filterSkipped: params.connectedOnly && params.userResolved };
 };
 
@@ -62,7 +64,6 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
     const clientSingleton = yield* ComposioClientSingleton;
-
     const clampedLimit = clampLimit(limit);
     // Resolved outside the session lookup, whose failures only drop the connection status.
     const { project, user } = yield* resolveSurfaceProjectAndUserOption;
@@ -88,7 +89,6 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
       search: Option.getOrUndefined(query),
       limit: clampedLimit,
     });
-
     // The session is created alongside the catalog fetch (saves one round trip); its toolkits
     // call needs the session id, so it runs after.
     const sessionContextEffect = Option.match(user, {
@@ -100,6 +100,7 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
             projectId: resolved.project.projectId,
           });
           const { sessionId } = yield* resolveToolRouterSession(client, resolved.userId);
+
           return Option.some({ client, sessionId });
         }).pipe(
           Effect.catch(error =>
@@ -107,7 +108,6 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
           )
         ),
     });
-
     const [catalogResult, sessionContext] = yield* ui.withSpinner(
       'Fetching toolkits...',
       Effect.all([catalogEffect, sessionContextEffect], { concurrency: 'unbounded' })
@@ -144,7 +144,6 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
             Effect.map(Option.liftPredicate(Arr.isReadonlyArrayNonEmpty))
           ),
     });
-
     const { rows, filterSkipped } = applyConnectedFilter(
       mergeToolkitData(catalogResult.items, Option.getOrUndefined(sessionItems)),
       {
@@ -153,6 +152,7 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
         userResolved: Option.isSome(user),
       }
     );
+
     if (filterSkipped) {
       yield* warnOnStderr('`--connected` filter could not be applied — session data unavailable.');
     }
@@ -168,17 +168,21 @@ export const runToolkitsList = ({ query, limit, connected }: ToolkitsListParams)
     );
 
     const firstSlug = rows[0]?.slug;
+
     if (firstSlug) {
       yield* ui.log.step(
-        `To view details of a toolkit:\n> composio dev toolkits info "${firstSlug}"`
+        `To view details of a toolkit:\n> composio dev toolkits info "${escapeTerminalText(firstSlug)}"`
       );
     }
+
     yield* ui.output(formatToolkitsJson(rows));
   }).pipe(
     Effect.catch(error =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-        const message = extractMessage(error) ?? 'An error occurred while fetching toolkits.';
+        const message =
+          extractTerminalMessage(error) ?? 'An error occurred while fetching toolkits.';
+
         yield* printFailure(ui, message);
         yield* ui.output('[]');
         return yield* new ReportedFailure({ message });

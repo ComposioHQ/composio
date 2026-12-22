@@ -62,9 +62,11 @@ const UINT64_MASK = 0xffffffffffffffffn;
  */
 function fnv1a64Hex(value: string): string {
   let hash = FNV_OFFSET_BASIS_64;
+
   for (const byte of new TextEncoder().encode(value)) {
     hash = ((hash ^ BigInt(byte)) * FNV_PRIME_64) & UINT64_MASK;
   }
+
   return hash.toString(16).padStart(16, '0');
 }
 
@@ -91,10 +93,12 @@ const SURROUNDING_WHITESPACE = new RegExp(`^${PYTHON_WHITESPACE}+|${PYTHON_WHITE
  */
 export function untrustedBasename(value: string): string {
   const segments = value.replace(/^[a-z]:/i, '').split(/[/\\]+/);
+
   // Trailing separators name the same file: `a/b/` and `a/b` both basename to `b`.
   while (segments.length > 0 && segments[segments.length - 1] === '') {
     segments.pop();
   }
+
   return segments[segments.length - 1] ?? '';
 }
 
@@ -108,16 +112,20 @@ export function untrustedBasename(value: string): string {
 function hasLoneSurrogate(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
+
     if (code >= 0xd800 && code <= 0xdbff) {
       const next = value.charCodeAt(i + 1);
+
       if (!(next >= 0xdc00 && next <= 0xdfff)) {
         return true;
       }
+
       i++;
     } else if (code >= 0xdc00 && code <= 0xdfff) {
       return true;
     }
   }
+
   return false;
 }
 
@@ -125,13 +133,17 @@ function hasLoneSurrogate(value: string): boolean {
 function truncateToBytes(value: string, maxBytes: number): string {
   let truncated = '';
   let bytes = 0;
+
   for (const char of value) {
     bytes += utf8Length(char);
+
     if (bytes > maxBytes) {
       break;
     }
+
     truncated += char;
   }
+
   return truncated;
 }
 
@@ -139,6 +151,7 @@ function truncateToBytes(value: string, maxBytes: number): string {
 function splitExtension(name: string): [stem: string, extension: string] {
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot) : '';
+
   return extension && utf8Length(extension) <= MAX_PRESERVED_EXTENSION_BYTES
     ? [name.slice(0, dot), extension]
     : [name, ''];
@@ -152,7 +165,9 @@ function fitFilenameBytes(name: string, maxBytes: number = MAX_FILENAME_BYTES): 
   if (utf8Length(name) <= maxBytes) {
     return name;
   }
+
   const [stem, extension] = splitExtension(name);
+
   return truncateToBytes(stem, maxBytes - utf8Length(extension)) + extension;
 }
 
@@ -160,6 +175,7 @@ function fitFilenameBytes(name: string, maxBytes: number = MAX_FILENAME_BYTES): 
 export function numberedBasename(name: string, copy: number): string {
   const suffix = `-${copy}`;
   const [stem, extension] = splitExtension(name);
+
   return (
     truncateToBytes(stem, MAX_FILENAME_BYTES - utf8Length(extension) - suffix.length) +
     suffix +
@@ -178,6 +194,7 @@ function tagWithOriginal(portable: string, original: string): string {
   const [stem, extension] = splitExtension(
     fitFilenameBytes(portable, MAX_FILENAME_BYTES - tag.length)
   );
+
   return stem + tag + extension;
 }
 
@@ -224,6 +241,7 @@ export function safeBasename(name: string, label: string = 'filename'): string {
       `Refusing to write ${label} containing a NUL byte: ${JSON.stringify(name)}`
     );
   }
+
   if (hasLoneSurrogate(basename)) {
     throw new ValidationError(
       `Refusing to write ${label} containing invalid Unicode: ${JSON.stringify(name)}`
@@ -232,6 +250,7 @@ export function safeBasename(name: string, label: string = 'filename'): string {
 
   const fit = (value: string): string =>
     fitFilenameBytes(value).replace(TRAILING_SPACES_AND_DOTS, '');
+
   let portable = fit(basename.replace(WINDOWS_INVALID_CHARS, '_'));
   // Checked on the fitted name, because truncation and trailing-dot removal
   // can expose one (`NUL` followed by spaces and a long tail). Compare
@@ -239,6 +258,7 @@ export function safeBasename(name: string, label: string = 'filename'): string {
   // device just as `NUL` does, so extensions provide no protection. Fitting
   // again keeps the byte bound, and a `_`-prefixed name is never a device.
   const deviceName = portable.split('.', 1)[0].replace(/ +$/, '').toUpperCase();
+
   if (WINDOWS_RESERVED_NAMES.has(deviceName)) {
     portable = fit(`_${portable}`);
   }

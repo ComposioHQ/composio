@@ -4,6 +4,7 @@ description: How Composio protects provider credentials, scopes session account 
 keywords: [token custody, credential isolation, user isolation, multi-tenant, connected accounts, token redaction, OAuth, proxy execute, BYOC, customer-managed keys]
 ---
 
+
 This page answers two questions security reviews ask: how Composio protects the provider credentials it stores, and how one of your users is prevented from using another user's connected accounts.
 
 Composio stores provider credentials and uses them to execute requests on your behalf. With hosted authentication and managed execution, your application passes account identifiers and tool arguments. Composio resolves the credentials and authenticates the provider request server-side.
@@ -14,6 +15,28 @@ For example, after connecting a GitHub account, your backend can call GitHub thr
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        response = await composio.tools.proxy(
+            connected_account_id="ca_your_github_account",
+            endpoint="/user",
+            method="GET",
+        )
+
+        print(response)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -27,6 +50,8 @@ response = composio.tools.proxy(
 
 print(response)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -201,6 +226,6 @@ The [data-handling policy](/docs/security/data-retention#where-your-data-goes) d
 
 - [Tool execution and trigger event logs](/docs/security/data-retention#how-long-logs-are-retained) are retained for up to one year. Organization deletion removes execution logs, including request and response payloads, within 30 days.
 - [Staged files](/docs/security/data-retention#how-long-files-are-available) are deleted after 24 hours. Presigned URLs expire after one hour by default; URL expiry does not delete the file.
-- [ZDR coverage](/docs/security/zero-data-retention#what-zdr-covers) applies to new covered tool and proxy calls. Composio-managed OAuth apps are covered only on Enterprise. Triggers, sandbox state, files, search caching, and third-party retention have [separate limits](/docs/security/zero-data-retention#what-zdr-does-not-cover). Audit logs and telemetry [remain stored](/docs/security/zero-data-retention#always-stored).
+- [ZDR coverage](/docs/security/zero-data-retention#what-zdr-covers) applies to new covered tool and proxy calls. Composio-managed OAuth apps are covered only on Enterprise. ZDR also covers trigger events, and files in your own S3 bucket, [with conditions](/docs/security/zero-data-retention#what-zdr-covers). Sandbox state, search caching, and third-party retention have [separate limits](/docs/security/zero-data-retention#what-zdr-does-not-cover). Audit logs and telemetry [remain stored](/docs/security/zero-data-retention#always-stored).
 
 For compliance reports and the current sub-processor list, use the [Composio Trust Center](https://trust.composio.dev).

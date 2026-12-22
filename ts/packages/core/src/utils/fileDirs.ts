@@ -19,12 +19,17 @@ import { platform } from '#platform';
  */
 export function expandHomeAndResolve(p: string | undefined): string | undefined {
   if (!p) return p;
+
   let expanded = p;
+
   if (p === '~' || p.startsWith('~/') || p.startsWith('~\\')) {
     const home = platform.homedir();
+
     if (!home) return undefined;
+
     expanded = p === '~' ? home : platform.joinPath(home, p.slice(2));
   }
+
   return platform.resolvePath(expanded);
 }
 
@@ -38,13 +43,19 @@ export function expandHomeAndResolveMany(
   list: string[] | false | undefined
 ): string[] | false | undefined {
   if (list === undefined) return undefined;
+
   if (list === false) return false;
+
   const out: string[] = [];
+
   for (const raw of list) {
     if (typeof raw !== 'string' || raw.trim() === '') continue;
+
     const resolved = expandHomeAndResolve(raw);
+
     if (resolved) out.push(resolved);
   }
+
   return out;
 }
 
@@ -55,7 +66,9 @@ export function expandHomeAndResolveMany(
  */
 export function getDefaultUploadDir(): string | null {
   const home = platform.homedir();
+
   if (!home) return null;
+
   return platform.resolvePath(platform.joinPath(home, '.composio', 'temp'));
 }
 
@@ -73,9 +86,13 @@ export function getDefaultUploadDir(): string | null {
 export function resolveEffectiveUploadAllowlist(userDirs: string[] | false | undefined): string[] {
   if (userDirs === undefined) {
     const def = getDefaultUploadDir();
+
     return def ? [def] : [];
   }
+
   if (userDirs === false) return [];
+
   const resolved = expandHomeAndResolveMany(userDirs);
+
   return Array.isArray(resolved) ? resolved : [];
 }

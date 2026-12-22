@@ -34,6 +34,7 @@ export const formatProxyErrorOutput = (params: {
   readonly toolkit: string;
   readonly endpoint: string;
   readonly slug?: string;
+  readonly action_url?: string;
 }) =>
   JSON.stringify(
     {
@@ -42,6 +43,7 @@ export const formatProxyErrorOutput = (params: {
       toolkit: params.toolkit,
       endpoint: params.endpoint,
       slug: params.slug ?? null,
+      action_url: params.action_url,
     },
     null,
     2

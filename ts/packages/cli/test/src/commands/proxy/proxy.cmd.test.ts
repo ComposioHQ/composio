@@ -1,7 +1,7 @@
 import { BadRequestError, type RequestOptions } from '@composio/client/effect';
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Option } from 'effect';
-import { afterEach, vi } from 'vitest';
+import { vi } from 'bun:test';
 import { PassThrough } from 'node:stream';
 import type {
   SessionCreateParams,
@@ -31,10 +31,6 @@ const noActiveConnection = {
 };
 
 describe('CLI: composio proxy', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('parses curl-style header values', () => {
     expect(parseProxyHeader('content-type: application/json')).toEqual({
       name: 'content-type',
@@ -82,8 +78,10 @@ describe('CLI: composio proxy', () => {
             ...args,
           ]);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
           return lines.join('\n');
         }).pipe(Effect.provide(live));
+
         expect(sentParams).toBeDefined();
         return { body: sentParams?.body, output };
       });
@@ -93,6 +91,7 @@ describe('CLI: composio proxy', () => {
       () =>
         Effect.gen(function* () {
           const heldOpen = new PassThrough();
+
           heldOpen.write('{"never":"read"}');
 
           const { body, output } = yield* proxyBodyOver(heldOpen, []);
@@ -109,6 +108,7 @@ describe('CLI: composio proxy', () => {
       method =>
         Effect.gen(function* () {
           const piped = new PassThrough();
+
           piped.write('{"meant":"as body"}');
 
           const { body, output } = yield* proxyBodyOver(piped, ['-X', method]);
@@ -124,6 +124,7 @@ describe('CLI: composio proxy', () => {
     it.live('[When] -d - is passed [Then] the body is read from stdin', () =>
       Effect.gen(function* () {
         const piped = new PassThrough();
+
         setTimeout(() => piped.end('{"message":{"raw":"abc"}}'), 1500);
 
         const { body, output } = yield* proxyBodyOver(piped, ['-X', 'POST', '-d', '-']);
@@ -136,6 +137,7 @@ describe('CLI: composio proxy', () => {
     it.live('[When] -d @- is passed [Then] the body is read from stdin', () =>
       Effect.gen(function* () {
         const piped = new PassThrough();
+
         piped.end('plain text');
 
         const { body } = yield* proxyBodyOver(piped, ['-X', 'POST', '-d', '@-']);
@@ -244,11 +246,11 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const output = yield* Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const cwd = (yield* NodeProcess).cwd;
             const bodyFile = yield* fs.makeTempFileScoped({ directory: cwd });
+
             yield* fs.writeFileString(bodyFile, '{ "message": { "raw": "abc" } }');
             yield* cli([
               'proxy',
@@ -265,10 +267,11 @@ describe('CLI: composio proxy', () => {
               `@${bodyFile}`,
             ]);
             const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
             return lines.join('\n');
           }).pipe(Effect.provide(live));
 
-          expect(createParams).toEqual({
+          expect<unknown>(createParams).toEqual({
             user_id: 'consumer-user-org_test',
             connected_accounts: { gmail: 'con_gmail_work' },
             manage_connections: { enable: false },
@@ -305,6 +308,7 @@ describe('CLI: composio proxy', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const bodyFile = yield* fs.makeTempFileScoped();
+
           yield* fs.writeFileString(bodyFile, '{"message":{"raw":"fixture"}}');
           const failure = yield* cli([
             'proxy',
@@ -317,12 +321,15 @@ describe('CLI: composio proxy', () => {
             '-d',
             `@${bodyFile}`,
           ]).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'proxy',
-            option: '--data',
-            message: expect.stringContaining('outside the current working directory'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'proxy',
+              option: '--data',
+              message: expect.stringContaining('outside the current working directory'),
+            })
+          );
         })
       );
     }
@@ -400,7 +407,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const failure = yield* Effect.gen(function* () {
             return yield* cli([
               'proxy',
@@ -458,7 +464,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const { failure, output } = yield* Effect.gen(function* () {
             const failure = yield* cli([
               'proxy',
@@ -467,6 +472,7 @@ describe('CLI: composio proxy', () => {
               'gmail',
             ]).pipe(Effect.flip);
             const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
             return { failure, output: lines.join('\n') };
           }).pipe(Effect.provide(live));
 
@@ -506,7 +512,6 @@ describe('CLI: composio proxy', () => {
                 ),
             },
           });
-
           const { failure, output } = yield* Effect.gen(function* () {
             const failure = yield* cli([
               'proxy',
@@ -516,6 +521,7 @@ describe('CLI: composio proxy', () => {
               '--skip-connection-check',
             ]).pipe(Effect.flip);
             const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
             return { failure, output: lines.join('\n') };
           }).pipe(Effect.provide(live));
 
@@ -555,7 +561,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const { failure, output } = yield* Effect.gen(function* () {
             const failure = yield* cli([
               'proxy',
@@ -565,6 +570,7 @@ describe('CLI: composio proxy', () => {
               '--skip-connection-check',
             ]).pipe(Effect.flip);
             const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
             return { failure, output: lines.join('\n') };
           }).pipe(Effect.provide(live));
 
@@ -596,7 +602,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const { failure, output } = yield* Effect.gen(function* () {
             const failure = yield* cli([
               'proxy',
@@ -606,6 +611,7 @@ describe('CLI: composio proxy', () => {
               '--skip-connection-check',
             ]).pipe(Effect.flip);
             const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
             return { failure, output: lines.join('\n') };
           }).pipe(Effect.provide(live));
 
@@ -698,7 +704,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const failure = yield* cli([
             'proxy',
             'https://gmail.googleapis.com/gmail/v1/users/me/drafts',
@@ -708,7 +713,7 @@ describe('CLI: composio proxy', () => {
             'post',
           ]).pipe(Effect.flip, Effect.provide(live));
 
-          expect(createParams?.connected_accounts).toEqual({ gmail: 'con_gmail_work' });
+          expect<unknown>(createParams?.connected_accounts).toEqual({ gmail: 'con_gmail_work' });
           expect(failure).toBeInstanceOf(toolPermissions.ToolPermissionDeniedError);
           expect(failure).toMatchObject({ deniedBy: 'permissions', toolSlug: 'gmail' });
           expect(proxyCalled).toBe(false);
@@ -750,6 +755,7 @@ describe('CLI: composio proxy', () => {
 
           expect(terminal.stdout()).toBe(`${remoteText}\n`);
           const stderr = terminal.stderr();
+
           expect(stderr).toContain('Proxy Response');
           expect(stderr).toContain('first line');
           expect(stderr).toContain('second\tcol\\u0007 \\u007f end\\u000dover');
@@ -777,7 +783,6 @@ describe('CLI: composio proxy', () => {
                 }),
             },
           });
-
           const failure = yield* cli([
             'proxy',
             'https://gmail.googleapis.com/gmail/v1/users/me/profile',
@@ -788,10 +793,12 @@ describe('CLI: composio proxy', () => {
 
           expect(failure).toMatchObject({ _tag: 'commands/ProxyRequestError' });
           const result = JSON.parse(terminal.stdout()) as { readonly error: string };
+
           expect(result.error).toBe(
             `GET proxy call via "gmail" was blocked by session hook "policy": ${remoteText}`
           );
           const stderr = terminal.stderr();
+
           expect(stderr).toContain(
             'blocked by session hook "policy": first line\\u000d\\u000asecond\\u0009col\\u0007 \\u007f end\\u000dover'
           );

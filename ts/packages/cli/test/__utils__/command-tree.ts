@@ -44,5 +44,6 @@ export const registrationsOf = (
           walk(child, childIdentity(identity, child), unlisted || child.unlisted)
         )),
   ];
+
   return walk(root, ROOT_IDENTITY, false);
 };

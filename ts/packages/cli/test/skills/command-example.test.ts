@@ -1,15 +1,17 @@
-import { vi } from 'vitest';
+import * as example from './command-example.cmd';
+import { mock } from 'bun:test';
+
 import { Effect, Layer } from 'effect';
 import { ComposioClientSingleton, type ClientScope } from 'src/services/composio-clients';
-import { describe, expect, it } from '@effect/vitest';
-import { cliExit, MockConsole, recordedInvocationCalls, pkg, TestLive } from 'test/__utils__';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+
 import { stubClientResources } from 'test/__utils__/services/stub-composio-client';
 
 // The example enters the real root tree, registration and runInvocation. No production command changes.
-vi.mock(
-  'src/commands/connections/list/connections.list.cmd',
-  () => import('./command-example.cmd')
-);
+await mock.module('src/commands/connections/list/connections.list.cmd', () => example);
+
+const { cliExit, MockConsole, recordedInvocationCalls, pkg, TestLive } =
+  await import('test/__utils__');
 
 const invoke = (args: ReadonlyArray<string>, loggedIn = true) =>
   Effect.gen(function* () {
@@ -21,6 +23,7 @@ const invoke = (args: ReadonlyArray<string>, loggedIn = true) =>
       ComposioClientSingleton,
       Effect.gen(function* () {
         const base = yield* ComposioClientSingleton;
+
         return ComposioClientSingleton.of({
           ...base,
           getFor: params =>
@@ -43,6 +46,7 @@ const invoke = (args: ReadonlyArray<string>, loggedIn = true) =>
         ? [{ event: call.event, path: call.context.commandPath }]
         : []
     );
+
     return { exitCode, stdout, stderr, calls, lifecycle, requests: stub.requests, scopes };
   }).pipe(Effect.provide(TestLive(loggedIn ? { fixture: 'user-config-with-global-context' } : {})));
 
@@ -50,14 +54,17 @@ describe('CLI skill command example', () => {
   it.effect('maps an optional flag to a native Effect client request and prints only data', () =>
     Effect.gen(function* () {
       const result = yield* invoke(['connections', 'list', '--toolkit', 'github']);
+
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toEqual(['[]']);
       expect(result.stderr).toEqual([]);
       expect(result.requests).toHaveLength(1);
       expect(result.scopes.at(-1)).toEqual({ orgId: 'org_1', projectId: 'consumer_project_test' });
       const request = result.requests[0]!;
+
       expect(request.method).toBe('GET');
       const url = new URL(request.path, 'https://stub.invalid');
+
       expect(url.pathname).toBe('/api/v3.1/connected_accounts');
       expect(url.searchParams.get('toolkit_slugs')).toBe('github');
       expect(url.searchParams.get('user_ids')).toBe('consumer-user-org_1');
@@ -71,9 +78,11 @@ describe('CLI skill command example', () => {
   it.effect('omits the filter when absent', () =>
     Effect.gen(function* () {
       const result = yield* invoke(['connections', 'list']);
+
       expect(result.exitCode).toBe(0);
       expect(result.requests).toHaveLength(1);
       const url = new URL(result.requests[0]!.path, 'https://stub.invalid');
+
       expect(url.searchParams.has('toolkit_slugs')).toBe(false);
     })
   );
@@ -81,6 +90,7 @@ describe('CLI skill command example', () => {
   it.effect('enforces inherited login metadata before sending requests', () =>
     Effect.gen(function* () {
       const result = yield* invoke(['connections', 'list'], false);
+
       expect(result.exitCode).toBe(1);
       expect(result.requests).toEqual([]);
       expect(result.stdout).toEqual([]);
@@ -96,6 +106,7 @@ describe('CLI skill command example', () => {
   ])('handles $args without reaching the handler', ({ args, code, text }) =>
     Effect.gen(function* () {
       const result = yield* invoke(args, false);
+
       expect(result.exitCode).toBe(code);
       expect(result.requests).toEqual([]);
       expect([...result.stdout, ...result.stderr].join('\n')).toContain(text);

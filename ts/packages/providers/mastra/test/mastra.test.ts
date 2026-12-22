@@ -41,6 +41,7 @@ vi.mock('@mastra/core/tools', () => {
 // Mock the applyCompatLayer function from @mastra/schema-compat
 vi.mock('@mastra/schema-compat', async () => {
   const actual = await vi.importActual('@mastra/schema-compat');
+
   return {
     ...(actual as object),
     applyCompatLayer: vi.fn().mockImplementation(({ schema }) => {
@@ -170,7 +171,6 @@ describe('MastraProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutInputParams,
         mockExecuteToolFn
@@ -192,7 +192,6 @@ describe('MastraProvider', () => {
         ...mockTool,
         outputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutOutputParams,
         mockExecuteToolFn
@@ -214,7 +213,6 @@ describe('MastraProvider', () => {
         ...mockTool,
         description: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutDescription,
         mockExecuteToolFn
@@ -236,7 +234,6 @@ describe('MastraProvider', () => {
 
       // Extract the execute function from the call to createTool()
       const executeFunction = getCreatedToolExecute();
-
       // Test the execute function
       const inputData = { input: 'test-value' };
       const result = await executeFunction(inputData);
@@ -251,13 +248,14 @@ describe('MastraProvider', () => {
 
     it('should preserve and pass tool version information when executing', async () => {
       const toolWithVersion = { ...mockTool, version: '20250101_01' };
+
       provider.wrapTool(toolWithVersion, mockExecuteToolFn) as unknown as MockedMastraTool;
 
       // Extract the execute function from the call to createTool()
       const executeFunction = getCreatedToolExecute();
-
       // Test that the version is passed correctly
       const inputData = { input: 'version-test' };
+
       await executeFunction(inputData);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(toolWithVersion.slug, inputData);
@@ -265,13 +263,14 @@ describe('MastraProvider', () => {
 
     it('should handle tools without version information', async () => {
       const toolWithoutVersion = { ...mockTool, version: undefined };
+
       provider.wrapTool(toolWithoutVersion, mockExecuteToolFn) as unknown as MockedMastraTool;
 
       // Extract the execute function from the call to createTool()
       const executeFunction = getCreatedToolExecute();
-
       // Test that undefined version is passed correctly
       const inputData = { input: 'no-version-test' };
+
       await executeFunction(inputData);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(toolWithoutVersion.slug, inputData);
@@ -285,7 +284,6 @@ describe('MastraProvider', () => {
 
       // Extract the execute function from the call to createTool()
       const executeFunction = getCreatedToolExecute();
-
       // Test the execute function with empty input
       const result = await executeFunction({});
 
@@ -305,7 +303,6 @@ describe('MastraProvider', () => {
 
       // Extract the execute function from the call to createTool()
       const executeFunction = getCreatedToolExecute();
-
       // Test the execute function without any parameters: a missing payload is
       // normalized to an empty object rather than forwarded as undefined (issue #2406).
       const result = await executeFunction(undefined);
@@ -327,7 +324,6 @@ describe('MastraProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       // Verify the result has the expected properties
@@ -355,6 +351,7 @@ describe('MastraProvider', () => {
 
     it('should return an empty object for empty tools array', () => {
       const wrapped = provider.wrapTools([], mockExecuteToolFn);
+
       expect(wrapped).toEqual({});
       expect(createTool).not.toHaveBeenCalled();
     });
@@ -365,7 +362,6 @@ describe('MastraProvider', () => {
         { ...mockTool, slug: 'second-tool' },
         { ...mockTool, slug: 'third-tool' },
       ];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       expect(Object.keys(wrapped)).toEqual(['first-tool', 'second-tool', 'third-tool']);
@@ -379,7 +375,6 @@ describe('MastraProvider', () => {
         { ...mockTool, slug: 'duplicate-tool', name: 'First Tool' },
         { ...mockTool, slug: 'duplicate-tool', name: 'Second Tool' },
       ];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       expect(Object.keys(wrapped)).toHaveLength(1);
@@ -396,7 +391,6 @@ describe('MastraProvider', () => {
         description: 'A minimal tool',
         tags: [],
       };
-
       const wrapped = provider.wrapTool(
         minimalTool,
         mockExecuteToolFn
@@ -417,7 +411,6 @@ describe('MastraProvider', () => {
   describe('error handling', () => {
     it('should handle execution failures in wrapped tools', async () => {
       const errorExecuteToolFn = vi.fn().mockRejectedValue(new Error('Execution failed'));
-
       const wrapped = provider.wrapTool(
         mockTool,
         errorExecuteToolFn
@@ -443,7 +436,6 @@ describe('MastraProvider', () => {
   describe('strict mode', () => {
     it('should keep optional properties as required-nullable when strict mode is enabled', () => {
       const strictProvider = new MastraProvider({ strict: true });
-
       const toolWithOptionalProps: Tool = {
         ...mockTool,
         inputParameters: {
@@ -529,7 +521,6 @@ describe('MastraProvider', () => {
 
     it('should use all properties when strict mode is disabled', () => {
       const nonStrictProvider = new MastraProvider({ strict: false });
-
       const toolWithOptionalProps: Tool = {
         ...mockTool,
         inputParameters: {
@@ -562,7 +553,6 @@ describe('MastraProvider', () => {
 
     it('should handle non-object input parameters in strict mode', () => {
       const strictProvider = new MastraProvider({ strict: true });
-
       const toolWithNonObjectParams: Tool = {
         ...mockTool,
         inputParameters: {
@@ -585,7 +575,6 @@ describe('MastraProvider', () => {
 
     it('should handle undefined input parameters in strict mode', () => {
       const strictProvider = new MastraProvider({ strict: true });
-
       const toolWithoutInputParams: Tool = {
         ...mockTool,
         inputParameters: undefined,
@@ -605,7 +594,6 @@ describe('MastraProvider', () => {
 
     it('should work correctly with wrapTools in strict mode', () => {
       const strictProvider = new MastraProvider({ strict: true });
-
       const toolsWithOptionalProps: Tool[] = [
         {
           ...mockTool,
@@ -632,7 +620,6 @@ describe('MastraProvider', () => {
           },
         },
       ];
-
       const wrapped = strictProvider.wrapTools(toolsWithOptionalProps, mockExecuteToolFn);
 
       expect(Object.keys(wrapped)).toEqual(['tool1', 'tool2']);
@@ -665,7 +652,6 @@ describe('MastraProvider', () => {
           { name: 'server-2', url: 'https://mcp2.example.com' },
           { name: 'server-3', url: 'https://mcp3.example.com' },
         ];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(result).toEqual({
@@ -677,7 +663,6 @@ describe('MastraProvider', () => {
 
       it('should handle empty array', () => {
         const mcpResponse: Array<{ name: string; url: string }> = [];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(result).toEqual({});
@@ -689,7 +674,6 @@ describe('MastraProvider', () => {
           { name: 'duplicate', url: 'https://second.example.com' },
           { name: 'unique', url: 'https://unique.example.com' },
         ];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         // The second duplicate should overwrite the first
@@ -707,7 +691,6 @@ describe('MastraProvider', () => {
           { name: 'query-server', url: 'https://example.com?param=value' },
           { name: 'fragment-server', url: 'https://example.com#section' },
         ];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(result).toEqual({

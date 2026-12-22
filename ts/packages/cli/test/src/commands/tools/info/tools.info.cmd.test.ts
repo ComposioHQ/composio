@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
@@ -136,11 +137,13 @@ describe('CLI: composio tools info', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['tools', 'info']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '<slug>',
-            message: expect.stringContaining('Missing required argument: <slug>'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '<slug>',
+              message: expect.stringContaining('Missing required argument: <slug>'),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else.
           assert(isUsageFailure(failure));
           expect(yield* MockConsole.getLines()).toEqual([failure.message]);
@@ -152,13 +155,13 @@ describe('CLI: composio tools info', () => {
   layer(TestLive({ baseConfigProvider: testConfigProvider, toolkitsData }))(
     '[Given] invalid slug [Then] shows error and suggestions',
     it => {
-      it.effect('shows not found with suggestions', () =>
+      it.effect('suggests a tool when two letters are swapped', () =>
         Effect.gen(function* () {
-          yield* Effect.exit(cli(['tools', 'info', 'NONEXISTENT_TOOL']));
+          yield* Effect.exit(cli(['tools', 'info', 'GMAIL_SEND_EMIAL']));
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
 
-          expect(output).toContain('not found');
+          expect(output).toContain('> composio tools info "GMAIL_SEND_EMAIL"');
         })
       );
 
@@ -186,6 +189,7 @@ describe('CLI: composio tools info', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['tools', 'info', 'GMAIL_SEND_EMAIL']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

@@ -1,10 +1,11 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import { CommandInputError } from 'src/commands/errors';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, layer } from '@effect/vitest';
-import { assertDefined } from '@effect/vitest/utils';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { assertDefined } from '@voila.dev/effect-bun-test/utils';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as Path from 'effect/Path';
 import * as FileSystem from 'effect/FileSystem';
@@ -25,7 +26,7 @@ import {
 } from 'effect';
 import { TestClock } from 'effect/testing';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, beforeEach, it, vi } from 'vitest';
+import { afterEach, beforeEach, it, vi } from 'bun:test';
 import { buildRunHelpersSource, inferCliInvocationPrefix } from 'src/commands/run/run.handler';
 import {
   extractInlineExecuteToolSlugs,
@@ -67,6 +68,7 @@ const tempScript = Effect.acquireRelease(
   Effect.sync(() => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-test-'));
     const scriptPath = path.join(tempDir, 'script.ts');
+
     fs.writeFileSync(scriptPath, 'const value = 1 + 1;\nvalue * 2;\n', 'utf8');
     return { tempDir, scriptPath };
   }),
@@ -95,6 +97,9 @@ const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildPro
   ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(STUB_CHILD_PID),
     exitCode: Effect.suspend(() => commandRuns(command)),
+    exitStatus: Effect.suspend(() => commandRuns(command)).pipe(
+      Effect.map(code => ({ _tag: 'Exited' as const, code }))
+    ),
     isRunning: Effect.sync(() => childRunning()),
     kill: () => Effect.void,
     stdin: Sink.drain,
@@ -127,6 +132,7 @@ const inspectRunCommand = (command: ChildProcess.Command) => {
   if (!ChildProcess.isStandardCommand(command)) {
     throw new Error('Expected the run command to be a standard (non-piped) command.');
   }
+
   return {
     cmd: [
       command.command,
@@ -149,8 +155,6 @@ describe('CLI: composio run', () => {
       .mockReset()
       .mockImplementation(() => Effect.succeed(ChildProcessSpawner.ExitCode(0)));
     childRunning.mockReset().mockImplementation(() => false);
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   layer(RunTestLive())(it => {
@@ -176,6 +180,7 @@ describe('CLI: composio run', () => {
             invoked?.service === 'CommandLifecycleTelemetry' && invoked.event === 'invoked'
               ? invoked.context.runId
               : undefined;
+
           assertDefined(runId);
           expect(childRunId).toBe(runId);
         })
@@ -186,10 +191,13 @@ describe('CLI: composio run', () => {
     // The runner's controller for this run: the test delivers the CLI's signals through it.
     let controller: ShutdownController = makeShutdownController();
     const signalled: Array<readonly [number, string]> = [];
+
     // Completes once `process.kill` received each signal, so a test can wait for delivery.
     let delivered = new Map<string, Deferred.Deferred<void>>();
+
     const deliveryOf = (signal: string) => {
       const deferred = delivered.get(signal) ?? Deferred.makeUnsafe<void>();
+
       delivered.set(signal, deferred);
       return deferred;
     };
@@ -286,12 +294,14 @@ describe('CLI: composio run', () => {
           Effect.gen(function* () {
             childRunning.mockImplementation(() => true);
             const killed = deliveryOf('SIGKILL');
+
             childEndingAfter(
               'SIGINT',
               Deferred.await(killed).pipe(Effect.andThen(killedBy('SIGKILL')))
             );
 
             const fiber = yield* Effect.forkChild(runWithSignals);
+
             yield* Deferred.await(deliveryOf('SIGINT'));
             yield* TestClock.adjust('2 seconds');
             yield* Deferred.await(deliveryOf('SIGTERM'));
@@ -322,6 +332,7 @@ describe('CLI: composio run', () => {
             );
 
             const fiber = yield* Effect.forkChild(runWithSignals);
+
             yield* Deferred.await(deliveryOf('SIGINT'));
             yield* TestClock.adjust('2 seconds');
             const exit = yield* Fiber.join(fiber);
@@ -344,6 +355,7 @@ describe('CLI: composio run', () => {
         () =>
           Effect.gen(function* () {
             const forced = yield* Deferred.make<{ readonly reraise: boolean }>();
+
             commandRuns.mockImplementation(() =>
               Effect.sync(() => {
                 controller.offer('SIGINT');
@@ -376,6 +388,7 @@ describe('CLI: composio run', () => {
           expect(exitCodeOf(exit)).toBe(7);
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           expect(spawnConfig.cmd[0]).toBe(process.execPath);
           expect(spawnConfig.cmd[1]).toBe('--preload');
           expect(spawnConfig.cmd[2]).toMatch(/globals\.mjs$/);
@@ -395,6 +408,7 @@ describe('CLI: composio run', () => {
           const runLogPath = String(output.find(line => line.startsWith('RUN_LOG_FILE='))).slice(
             'RUN_LOG_FILE='.length
           );
+
           expect(fs.existsSync(runLogPath)).toBe(true);
           fs.rmSync(path.dirname(runLogPath), { recursive: true, force: true });
         })
@@ -430,11 +444,13 @@ describe('CLI: composio run', () => {
     it.effect('[Given] the run is interrupted [Then] the process exits 130', () =>
       Effect.gen(function* () {
         const started = yield* Deferred.make<void>();
+
         commandRuns.mockImplementation(() =>
           Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never))
         );
 
         const fiber = yield* Effect.forkChild(cli(['run', 'console.log("hi")']));
+
         yield* Deferred.await(started);
         yield* Fiber.interrupt(fiber);
 
@@ -474,6 +490,7 @@ describe('CLI: composio run', () => {
         const helpersRuntimeUrl = pathToFileURL(
           path.resolve(import.meta.dirname, '../../../../src/services/run-helpers-runtime.ts')
         ).href;
+
         expect(preloadSource).toContain(
           `import { installRunHelpers } from ${JSON.stringify(helpersRuntimeUrl)};`
         );
@@ -495,6 +512,7 @@ describe('CLI: composio run', () => {
           yield* cli(['run', 'console.log("hi")']);
 
           const command = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           expect(command.env).toEqual({
             BUN_BE_BUN: '1',
             COMPOSIO_CLI_PARENT_RUN_ID: expect.any(String),
@@ -521,6 +539,7 @@ describe('CLI: composio run', () => {
         yield* cli(['run', '--perf-debug=false', '--tool-debug=false', 'console.log("hi")']);
 
         const command = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
         expect(command.env).toMatchObject({
           COMPOSIO_PERF_DEBUG: '0',
           COMPOSIO_TOOL_DEBUG: '0',
@@ -583,7 +602,6 @@ describe('CLI: composio run', () => {
   // A made-up host session ID and the agent session ID it derives to for host `claude`.
   const CLAUDE_SESSION = '00000000-0000-4000-8000-000000000001';
   const CLAUDE_AGENT_SESSION_ID = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
-
   const FORWARDED_AGENT_SESSION = `"agentSessionHeaders":${JSON.stringify({
     'x-cli-agent-session-host': 'claude',
     'x-cli-agent-session-id': CLAUDE_AGENT_SESSION_ID,
@@ -600,7 +618,7 @@ describe('CLI: composio run', () => {
       CODEX_SESSION_ID: '',
       CODEX_THREAD_ID: '',
       ...overrides,
-    }).forEach(([name, value]) => vi.stubEnv(name, value));
+    }).forEach(([name, value]) => stubEnv(name, value));
 
   const agentSessionForwarding: ReadonlyArray<{
     readonly name: string;
@@ -662,6 +680,7 @@ describe('CLI: composio run', () => {
             'agent-compactions',
             'claude'
           );
+
           fs.mkdirSync(hostDir, { recursive: true });
           fs.writeFileSync(path.join(hostDir, CLAUDE_SESSION), 'auto\nmanual\n');
           let preloadSource = '';
@@ -692,6 +711,7 @@ describe('CLI: composio run', () => {
           yield* cli(['run', 'console.log("hi")']);
 
           const command = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           expect(command.env.COMPOSIO_CLI_TELEMETRY_DEBUG).toBe('1');
           expect(preloadSource).toContain('"telemetryDebug":true');
         })
@@ -715,6 +735,7 @@ describe('CLI: composio run', () => {
         expect(failure).toMatchObject({ _tag: 'ShowHelp' });
         expect(commandRuns).not.toHaveBeenCalled();
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain(`Unrecognized flag: ${name} in command composio run`);
       })
     );
@@ -722,6 +743,7 @@ describe('CLI: composio run', () => {
     it.effect('[Given] repeated invocations [Then] hidden flags do not leak', () =>
       Effect.gen(function* () {
         const preloadSources: string[] = [];
+
         commandRuns.mockImplementation(command => {
           preloadSources.push(readRunPreloadSource(inspectRunCommand(command).cmd));
           return Effect.succeed(ChildProcessSpawner.ExitCode(0));
@@ -756,10 +778,12 @@ describe('CLI: composio run', () => {
             console.log(JSON.stringify(issue));
             console.log(JSON.stringify(issue.data));
           `;
+
           yield* cli(['run', script]);
 
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           expect(spawnConfig.cmd[3]).toBe('--eval');
           expect(spawnConfig.cmd[4]).toContain('const issue = await execute(');
           expect(spawnConfig.cmd[4]).toContain('"Do not run terminal commands."');
@@ -776,10 +800,12 @@ describe('CLI: composio run', () => {
     it.effect('[Given] --file [Then] it forwards file execution to the embedded Bun runtime', () =>
       Effect.gen(function* () {
         const { scriptPath } = yield* tempScript;
+
         yield* cli(['run', '--file', scriptPath, '--', 'hello']);
 
         expect(commandRuns).toHaveBeenCalledTimes(1);
         const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
         expect(spawnConfig.cmd[0]).toBe(process.execPath);
         expect(spawnConfig.cmd[1]).toBe('--preload');
         expect(spawnConfig.cmd[2]).toMatch(/globals\.mjs$/);
@@ -803,11 +829,13 @@ describe('CLI: composio run', () => {
           const failure = yield* cli(['run']).pipe(Effect.flip);
 
           expect(failure).toBeInstanceOf(CommandInputError);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining(
-              'Provide inline code or use --file to run a script file.'
-            ),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining(
+                'Provide inline code or use --file to run a script file.'
+              ),
+            })
+          );
           // Nothing was set up before the check, so no child process was started.
           expect(commandRuns).not.toHaveBeenCalled();
         })
@@ -820,10 +848,12 @@ describe('CLI: composio run', () => {
       () =>
         Effect.gen(function* () {
           const { scriptPath } = yield* tempScript;
+
           yield* cli(['run', `--file=${scriptPath}`, '--dry-run']);
 
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           // `--file=...` must be recognized as a run flag: file mode compiles a
           // wrapper script (not `--eval` inline code), and `--dry-run` must not
           // leak into the forwarded script arguments.
@@ -844,6 +874,7 @@ describe('CLI: composio run', () => {
 
         expect(commandRuns).toHaveBeenCalledTimes(1);
         const spawned = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
         expect(spawned.cmd.slice(5)).toEqual(['--', ...SCRIPT_FLAGS]);
         expect(spawned.env).toMatchObject({
           COMPOSIO_PERF_DEBUG: '0',
@@ -863,6 +894,7 @@ describe('CLI: composio run', () => {
 
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           // First `--` is the run/script boundary; the second is a script
           // argument and must reach the script verbatim (v3 behavior).
           expect(spawnConfig.cmd.slice(5)).toEqual(['--', 'alpha', '--', 'beta']);
@@ -879,6 +911,7 @@ describe('CLI: composio run', () => {
 
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+
           expect(spawnConfig.cmd.slice(5)).toEqual(['--', '@@composio-run-raw@@literal']);
         })
     );
@@ -892,6 +925,7 @@ describe('CLI: composio run', () => {
           yield* cli(['run', '--help']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
+
           expect(output).toContain(
             'Run inline TS/JS code or a file with injected Composio helpers that behave like their CLI counterparts.'
           );
@@ -953,6 +987,7 @@ describe('inferCliInvocationPrefix', () => {
       entrypoint =>
         Effect.gen(function* () {
           const pathService = yield* Path.Path;
+
           expect(
             yield* inferCliInvocationPrefix(pathService, ['node', entrypoint]).pipe(
               Effect.provide(FileSystem.layerNoop({ exists: () => Effect.succeed(true) }))
@@ -973,6 +1008,7 @@ describe('resolveRunCompanionModulePath', () => {
           const callerPath = path.join(tempDir, 'commands-abc.mjs');
           const servicesDir = path.join(tempDir, 'services');
           const companionPath = path.join(servicesDir, 'run-helpers-runtime.mjs');
+
           fs.writeFileSync(callerPath, '', 'utf8');
           fs.mkdirSync(servicesDir);
           fs.writeFileSync(companionPath, '', 'utf8');
@@ -994,6 +1030,7 @@ describe('resolveRunCompanionModulePath', () => {
           const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-companion-bin-'));
           const execPath = path.join(tempDir, 'composio');
           const companionPath = path.join(tempDir, 'run-helpers-runtime.mjs');
+
           fs.writeFileSync(companionPath, '', 'utf8');
 
           expect(
@@ -1029,6 +1066,7 @@ describe('run companion install metadata', () => {
         Effect.gen(function* () {
           const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-missing-'));
           const execPath = path.join(tempDir, 'composio');
+
           fs.writeFileSync(path.join(tempDir, RUN_COMPANION_MODULE_FILENAMES[0]!), '', 'utf8');
 
           expect(yield* listMissingInstalledRunCompanionModules(execPath)).toEqual(
@@ -1044,6 +1082,7 @@ describe('run companion install metadata', () => {
           const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-missing-nested-'));
           const execPath = path.join(tempDir, 'composio');
           const servicesDir = path.join(tempDir, 'services');
+
           fs.mkdirSync(servicesDir, { recursive: true });
 
           fs.writeFileSync(
@@ -1081,6 +1120,7 @@ describe('run companion install metadata', () => {
           const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-missing-reexport-'));
           const execPath = path.join(tempDir, 'composio');
           const servicesDir = path.join(tempDir, 'services');
+
           fs.mkdirSync(servicesDir, { recursive: true });
 
           fs.writeFileSync(

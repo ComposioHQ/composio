@@ -1,4 +1,4 @@
-"""Generated from contract.json by generate-contract-constants.mjs. Do not edit."""
+"""Generated from contract.json by generate-contract-constants.ts. Do not edit."""
 
 from types import MappingProxyType
 

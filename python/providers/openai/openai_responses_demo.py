@@ -21,7 +21,7 @@ tools = composio.tools.get(user_id="default", tools=["HACKERNEWS_GET_USER"])
 
 # Get the first response from the LLM.
 response = openai_client.responses.create(
-    model="gpt-5",
+    model="gpt-6.2-sol",
     tools=tools,
     input=task,
 )
@@ -35,7 +35,7 @@ while True:
 
     results = composio.provider.handle_tool_calls(response=response, user_id="default")
     response = openai_client.responses.create(
-        model="gpt-5",
+        model="gpt-6.2-sol",
         tools=tools,
         previous_response_id=response.id,
         input=[

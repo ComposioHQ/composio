@@ -35,7 +35,9 @@ class ScriptedLlm extends BaseLlm {
   async *generateContentAsync(request: LlmRequest): AsyncGenerator<LlmResponse, void> {
     this.requests.push(request);
     const reply = this.replies[this.requests.length - 1];
+
     if (!reply) throw new Error(`no scripted reply for turn ${this.requests.length}`);
+
     yield reply;
   }
 
@@ -51,6 +53,7 @@ async function runAgent(agent: LlmAgent, text: string): Promise<Event[]> {
     userId: 'user_1',
   });
   const events: Event[] = [];
+
   for await (const event of runner.runAsync({
     userId: 'user_1',
     sessionId: session.id,
@@ -58,6 +61,7 @@ async function runAgent(agent: LlmAgent, text: string): Promise<Event[]> {
   })) {
     events.push(event);
   }
+
   return events;
 }
 
@@ -79,7 +83,6 @@ describe('@google/adk agent loop', () => {
       instruction: 'Use the tools.',
       tools: new GoogleAdkProvider().wrapTools([getWeather], execute),
     });
-
     const events = await runAgent(agent, 'What is the weather in Rome?');
 
     expect(model.requests[0]?.config?.tools).toContainEqual({
@@ -97,6 +100,7 @@ describe('@google/adk agent loop', () => {
         part.functionResponse ? [part.functionResponse] : []
       )
     );
+
     expect(responses).toEqual([
       expect.objectContaining({ name: 'GET_WEATHER', response: weather }),
     ]);
@@ -133,7 +137,6 @@ describe.skipIf(!process.env.GEMINI_API_KEY)('live Gemini through ADK', () => {
       instruction: 'Answer weather questions with the GET_WEATHER tool.',
       tools: new GoogleAdkProvider().wrapTools([getWeather, searchIssues], execute),
     });
-
     const events = await runAgent(agent, 'What is the weather in Rome? Use the tool.');
 
     expect(events.flatMap(event => (event.errorMessage ? [event.errorMessage] : []))).toEqual([]);

@@ -317,9 +317,10 @@ JSON
   printf 'fake archive\n' >"$output"
   ;;
 *"/releases/download/"*"/checksums.txt")
-  case ${TEST_CHECKSUM_MODE:-missing} in
+  case ${TEST_CHECKSUM_MODE:-valid} in
   missing) exit 22 ;;
   valid) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'a' >"$output" ;;
+  crlf) printf '%s  %s\r\n' "$(printf '%064d' 0 | tr '0' 'a')" "$TEST_ARCHIVE_NAME" >"$output" ;;
   mismatch) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'b' >"$output" ;;
   malformed) printf 'not-a-hash  %s\n' "$TEST_ARCHIVE_NAME" >"$output" ;;
   absent-entry) printf '%064d  %s\n' 0 'some-other-asset.zip' | tr '0' 'a' >"$output" ;;
@@ -469,7 +470,7 @@ EOF
       COMPOSIO_GITHUB_API_BASE_URL="${CASE_API_BASE-$api_base}"
       COMPOSIO_GITHUB_OWNER="${CASE_GITHUB_OWNER:-FakeOwner}"
       COMPOSIO_GITHUB_REPO="${CASE_GITHUB_REPO:-fake-repo}"
-      TEST_CHECKSUM_MODE="${CASE_CHECKSUM_MODE:-missing}"
+      TEST_CHECKSUM_MODE="${CASE_CHECKSUM_MODE:-valid}"
       TEST_SHELL_CAPABILITY="${CASE_SHELL_CAPABILITY:-supported}"
       TEST_INSTALL_EXIT="${CASE_INSTALL_EXIT:-0}"
       TEST_CURL_DELAY_URL="${CASE_CURL_DELAY_URL:-}"
@@ -623,6 +624,11 @@ EOF
   CASE_CHECKSUM_MODE=valid
   run_installer "$case_root/checksum-home" "$case_root/checksum-install" "$case_root/checksum-bin" "$stable_tag" >/dev/null 2>&1
 
+  reset_case
+  CASE_CHECKSUM_MODE=crlf
+  run_installer "$case_root/crlf-home" "$case_root/crlf-install" "$case_root/crlf-bin" "$stable_tag" >/dev/null 2>&1 ||
+    fail "$interpreter_name checksums.txt with CRLF line endings must install"
+
   for checksum_mode in mismatch malformed; do
     reset_case
     CASE_CHECKSUM_MODE=$checksum_mode
@@ -632,25 +638,6 @@ EOF
     grep -qi 'checksum' <<<"$checksum_output" || fail "$interpreter_name $checksum_mode checksum error"
   done
 
-  # Overridden sources (mirrors, test hosts) keep the lenient behavior: a
-  # missing checksums.txt or a manifest without an entry for the archive warns
-  # and the install proceeds.
-  reset_case
-  CASE_CHECKSUM_MODE=missing
-  lenient_output=$(run_installer "$case_root/lenient-home" "$case_root/lenient-install" "$case_root/lenient-bin" "$stable_tag" 2>&1) ||
-    fail "$interpreter_name overridden source with missing checksums.txt must proceed"
-  assert_contains "$lenient_output" 'No checksums.txt in this release; continuing without verification' \
-    "$interpreter_name overridden-source missing manifest warning"
-  [[ -x "$case_root/lenient-install/composio" ]] || fail "$interpreter_name overridden-source missing manifest must still install"
-
-  reset_case
-  CASE_CHECKSUM_MODE=absent-entry
-  entry_lenient_output=$(run_installer "$case_root/entry-lenient-home" "$case_root/entry-lenient-install" "$case_root/entry-lenient-bin" "$stable_tag" 2>&1) ||
-    fail "$interpreter_name overridden source with no checksum entry must proceed"
-  assert_contains "$entry_lenient_output" 'No checksum entry found' "$interpreter_name overridden-source absent entry warning"
-
-  # The official ComposioHQ source always publishes complete checksums, so the
-  # installer must hard-fail there when the manifest or the entry is missing.
   # The env triple below matches the installer defaults exactly; the pinned
   # version tag keeps the release API (and its overridden base) out of play.
   official_env() {
@@ -715,23 +702,42 @@ EOF
     fail "$interpreter_name official source with a valid checksum must install"
   [[ -x "$case_root/official-valid-install/composio" ]] || fail "$interpreter_name official-source valid checksum install"
 
-  reset_case
-  official_env
-  CASE_CHECKSUM_MODE=missing
-  if official_missing_output=$(run_installer "$case_root/official-missing-home" "$case_root/official-missing-install" "$case_root/official-missing-bin" "$stable_tag" 2>&1); then
-    fail "$interpreter_name official source with a missing checksums.txt must fail"
-  fi
-  assert_contains "$official_missing_output" 'Failed to download checksums.txt' "$interpreter_name official missing manifest error"
-  [[ ! -e "$case_root/official-missing-install/composio" ]] || fail "$interpreter_name official missing manifest must not install"
+  # No source may skip verification, whether it is the official one or an override.
+  for checksum_source in official overridden; do
+    for checksum_mode in missing absent-entry; do
+      case $checksum_mode in
+      missing) unverified_error='Failed to download checksums.txt' ;;
+      absent-entry) unverified_error='checksums.txt has no entry for' ;;
+      esac
+      reset_case
+      [[ $checksum_source == overridden ]] || official_env
+      CASE_CHECKSUM_MODE=$checksum_mode
+      unverified_case="$checksum_source-$checksum_mode"
+      if unverified_output=$(run_installer "$case_root/$unverified_case-home" "$case_root/$unverified_case-install" "$case_root/$unverified_case-bin" "$stable_tag" 2>&1); then
+        fail "$interpreter_name $unverified_case checksums.txt must fail"
+      fi
+      assert_contains "$unverified_output" "$unverified_error" "$interpreter_name $unverified_case error"
+      [[ ! -e "$case_root/$unverified_case-install/composio" ]] || fail "$interpreter_name $unverified_case must not install"
+    done
+  done
 
+  # Without a SHA-256 utility the archive cannot be verified either.
   reset_case
-  official_env
-  CASE_CHECKSUM_MODE=absent-entry
-  if official_entry_output=$(run_installer "$case_root/official-entry-home" "$case_root/official-entry-install" "$case_root/official-entry-bin" "$stable_tag" 2>&1); then
-    fail "$interpreter_name official source with no checksum entry must fail"
+  no_sha_tools="$case_root/no-sha-tools"
+  mkdir -p "$no_sha_tools"
+  ln -sf /usr/bin/* "$no_sha_tools"
+  ln -sf /bin/* "$no_sha_tools"
+  ln -sf "$fake_bin"/* "$no_sha_tools"
+  rm -f "$no_sha_tools/sha256sum" "$no_sha_tools/shasum"
+  if no_sha_output=$(
+    fake_bin=$no_sha_tools
+    ambient_path=$no_sha_tools
+    run_installer "$case_root/no-sha-home" "$case_root/no-sha-install" "$case_root/no-sha-bin" "$stable_tag" 2>&1
+  ); then
+    fail "$interpreter_name install without a SHA-256 utility must fail"
   fi
-  assert_contains "$official_entry_output" 'checksums.txt has no entry for' "$interpreter_name official absent entry error"
-  [[ ! -e "$case_root/official-entry-install/composio" ]] || fail "$interpreter_name official absent entry must not install"
+  assert_contains "$no_sha_output" 'No SHA-256 utility' "$interpreter_name missing SHA-256 utility error"
+  [[ ! -e "$case_root/no-sha-install/composio" ]] || fail "$interpreter_name missing SHA-256 utility must not install"
 
   reset_case
   CASE_UNSET_PLUGINS=1

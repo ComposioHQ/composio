@@ -19,6 +19,7 @@ import {
   PLAYGROUND_EXECUTE_SLACK,
   readStoredLogin,
   RIG_TIMEOUT_MS,
+  routesOf,
   SEARCH_SLACK,
   TEST_TIMEOUT_MS,
   writeDebugLog,
@@ -51,6 +52,7 @@ describe('auth faults: no key', () => {
       `\`${command.split(' -d ')[0]}\` names \`composio login\` and sends nothing`,
       async () => {
         const result = await rig.run(command);
+
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe('');
         expect(clean(result.stderr)).toBe(NOT_LOGGED_IN);
@@ -64,6 +66,7 @@ describe('auth faults: no key', () => {
     'a key from COMPOSIO_USER_API_KEY alone has no org: the command says how to get one',
     async () => {
       const result = await rig.run(`COMPOSIO_USER_API_KEY=${USER_API_KEY} ${SEARCH_SLACK}`);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(
@@ -107,6 +110,7 @@ describe('auth faults: a stored key the backend stops accepting', () => {
       async () => {
         reject();
         const result = await rig.run(command);
+
         expect(result.exitCode).toBe(1);
         expect(`${clean(result.stdout)}\n${clean(result.stderr)}`).toContain('Invalid API key');
         expect(commandRequests(result).length).toBeGreaterThan(0);
@@ -122,6 +126,7 @@ describe('auth faults: a stored key the backend stops accepting', () => {
     async () => {
       reject();
       const result = await rig.run(SEARCH_SLACK);
+
       expect(clean(result.stderr)).toContain('composio login');
     },
     TEST_TIMEOUT_MS
@@ -132,8 +137,47 @@ describe('auth faults: a stored key the backend stops accepting', () => {
     async () => {
       reject();
       const result = await rig.run('composio whoami');
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    '`login` replaces a revoked key through `--poll` on the backend that issued it',
+    async () => {
+      const restore = rig.fake.faults.inject({
+        route: 'auth.session.retrieveInfo',
+        fault: {
+          kind: 'status',
+          status: 401,
+          slug: 'UserApiKey_Unauthorized',
+          message: 'Invalid or revoked user API key',
+        },
+      });
+      // Without these, only the stored login can lead the CLI to the fake backend.
+      const unset = 'unset COMPOSIO_BASE_URL COMPOSIO_WEB_URL;';
+      const result = await rig.run(`${unset} composio login`);
+
+      expect(result.exitCode).toBe(0);
+      expect(routesOf(result)).toEqual([
+        'auth.session.retrieveInfo',
+        '_internal.cli.createSession',
+      ]);
+      expect(clean(result.stderr)).toContain('Your saved login is no longer valid');
+      expect(clean(result.stdout)).toContain('composio login --poll');
+
+      restore();
+      rig.fake.world.linkLoginSession();
+      const completed = await rig.run(`${unset} composio login --poll --no-skill-install`);
+
+      expect(completed.exitCode).toBe(0);
+      expect(await readStoredLogin(rig)).toMatchObject({
+        api_key: USER_API_KEY,
+        base_url: rig.fake.docker.http,
+      });
+      expect((await rig.run(`${unset} composio whoami`)).exitCode).toBe(0);
     },
     TEST_TIMEOUT_MS
   );
@@ -161,6 +205,7 @@ describe('auth faults: a key sent to another backend', () => {
     async () => {
       const result = await rig.run(`COMPOSIO_BASE_URL=${elsewhere.docker.http} composio whoami`);
       const stderr = clean(result.stderr);
+
       expect(stderr).toContain(
         `COMPOSIO_BASE_URL sends your stored API key to ${elsewhere.docker.http}, but it was issued by ${rig.fake.docker.http}.`
       );
@@ -168,6 +213,7 @@ describe('auth faults: a key sent to another backend', () => {
       expect(result.stdout).not.toContain('COMPOSIO_BASE_URL');
       // The stored key did go to the other backend, which rejected it; nothing went to the issuer.
       const received = elsewhere.journal.entries().filter(entry => entry.role === 'backend');
+
       expect(received.length).toBeGreaterThan(0);
       expect(received.every(entry => entry.keyClass === 'user' && !entry.keyKnown)).toBe(true);
       expect(received.every(entry => entry.status === 401)).toBe(true);
@@ -181,9 +227,11 @@ describe('auth faults: a key sent to another backend', () => {
     'a command that needs the backend fails there with the rejection on stderr',
     async () => {
       const result = await rig.run(`COMPOSIO_BASE_URL=${elsewhere.docker.http} ${SEARCH_SLACK}`);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       const stderr = clean(result.stderr);
+
       expect(stderr).toContain('COMPOSIO_BASE_URL sends your stored API key');
       expect(stderr).toContain('Invalid API key');
       expect(commandRequests(result)).toEqual([]);
@@ -212,6 +260,7 @@ describe('auth faults: a key of the wrong class', () => {
         `COMPOSIO_USER_API_KEY=${DEVELOPER_PROJECT.apiKey} composio whoami`
       );
       const sent = commandRequests(result);
+
       expect(sent.length).toBeGreaterThan(0);
       // The journal classifies by prefix: an `ak_` key arrived where a `uk_` key belongs.
       expect(sent.every(entry => entry.keyClass === 'project')).toBe(true);

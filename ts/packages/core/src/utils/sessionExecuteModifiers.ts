@@ -16,7 +16,6 @@ export async function executeWithSessionModifiers(
   const modifiedParams = modifiers?.beforeExecute
     ? await modifiers.beforeExecute({ ...context, params })
     : params;
-
   const result = await execute(modifiedParams);
 
   return modifiers?.afterExecute ? await modifiers.afterExecute({ ...context, result }) : result;

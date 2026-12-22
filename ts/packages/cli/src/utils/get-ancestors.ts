@@ -8,11 +8,14 @@ export const getAncestors = (cwd: string): Effect.Effect<string[], never, Path.P
   Effect.map(Path.Path, path => {
     const resolved = path.resolve(cwd);
     const dirs = [resolved];
+
     let current = resolved;
 
     while (true) {
       const parent = path.dirname(current);
+
       if (parent === current) break;
+
       dirs.push(parent);
       current = parent;
     }

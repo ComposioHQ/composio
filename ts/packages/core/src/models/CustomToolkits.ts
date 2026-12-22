@@ -100,16 +100,19 @@ export class CustomToolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<CustomToolkitCreateResponse> {
     const parsedParams = CustomToolkitCreateParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse custom toolkit create params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformCustomToolkitCreateParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.custom.createToolkit(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformCustomToolkitCreateResponse(result);
   }
 
@@ -139,16 +142,19 @@ export class CustomToolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<CustomToolkitUpdateResponse> {
     const parsedParams = CustomToolkitUpdateParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse custom toolkit update params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformCustomToolkitUpdateParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.custom.updateToolkits(slug, body, requestOptions),
       requestOptions?.signal
     );
+
     return transformCustomToolkitUpdateResponse(result);
   }
 
@@ -190,17 +196,21 @@ export class CustomToolkits {
       _upsertDeprecationWarned = true;
       logger.warn(UPSERT_DEPRECATION);
     }
+
     const parsedParams = CustomToolkitUpsertParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse custom toolkit upsert params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformCustomToolkitUpsertParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.custom.upsert(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformCustomToolkitUpsertResponse(result);
   }
 
@@ -227,16 +237,19 @@ export class CustomToolkits {
     requestOptions?: ComposioRequestOptions
   ): Promise<CustomToolkitSyncResponse> {
     const parsedParams = CustomToolkitSyncParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse custom toolkit sync params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformCustomToolkitSyncParams(slug, parsedParams.data);
     const result = await withCancellation(
       () => this.client.custom.sync(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformCustomToolkitSyncResponse(result);
   }
 
@@ -264,6 +277,7 @@ export class CustomToolkits {
       () => this.client.custom.deleteToolkit(slug, {}, requestOptions),
       requestOptions?.signal
     );
+
     return transformCustomToolkitDeleteResponse(result);
   }
 }

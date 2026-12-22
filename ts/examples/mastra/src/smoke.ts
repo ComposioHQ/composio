@@ -48,6 +48,7 @@ const composio = new Composio({
 const wrapped = await composio.tools.get(USER_ID, { toolkits: [TOOLKIT] });
 const wrappedSlugs = Object.keys(wrapped);
 assert(wrappedSlugs.length > 0, `mastra direct wrapping returned 0 tools for ${TOOLKIT}`);
+
 for (const [slug, tool] of Object.entries(wrapped)) {
   assert(
     (tool as { inputSchema?: unknown }).inputSchema != null,
@@ -56,6 +57,7 @@ for (const [slug, tool] of Object.entries(wrapped)) {
   // Serializing the wrapped schema must not throw (guards the crash-on-serialize path).
   JSON.stringify((tool as { inputSchema?: unknown }).inputSchema);
 }
+
 console.log(`  ✓ direct wrapping: ${wrappedSlugs.length} tools`);
 
 // 2. Tool Router: the v1-canonical session path must return router tools.

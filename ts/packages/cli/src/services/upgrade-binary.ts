@@ -17,7 +17,8 @@ import {
   type GitHubRelease,
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
+import { verifyCertificates } from 'src/effects/verify-certificates';
+import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
@@ -92,7 +93,7 @@ const fetchOfficialReleaseFromDownloadPath = (
   platformArch: PlatformArch
 ): Effect.Effect<Option.Option<GitHubRelease>> =>
   isOfficialReleaseSource(githubConfig)
-    ? fetchReleaseFromDownloadPath({ githubConfig, httpClient, tag }).pipe(
+    ? fetchReleaseFromDownloadPath({ httpClient, tag }).pipe(
         Effect.map(Option.filter(release => hasPlatformBinaryAsset(release, platformArch)))
       )
     : Effect.succeedNone;
@@ -109,6 +110,7 @@ const fetchGitHubRelease = (
   Effect.gen(function* () {
     const { githubConfig, httpClient } = ctx;
     const direct = yield* fetchOfficialReleaseFromDownloadPath(ctx, tag, platformArch);
+
     return yield* Option.match(direct, {
       onSome: Effect.succeed,
       onNone: () =>
@@ -192,10 +194,12 @@ const fetchLatestRelease = (
           });
 
           yield* Effect.logDebug(`Resolved latest CLI release tag: ${latest.tag_name}`);
+
           // Only an unpinned stable lookup answers what the update-check cache stores.
           if (!prerelease) {
             yield* provideFsAndPath(ctx, recordLatestStableRelease(latest.tag_name));
           }
+
           return latest;
         }),
         onSome: Effect.fn(function* (tag) {
@@ -206,6 +210,7 @@ const fetchLatestRelease = (
         }),
       })
     );
+
     return release;
   });
 
@@ -231,7 +236,9 @@ const isUpdateAvailable = (
   Effect.gen(function* () {
     // Current version is older than latest
     const isVersionOutdated = (comparison: number) => comparison < 0;
+
     const comparison = yield* semverComparator(currentReleaseIdentifier, release.tag_name);
+
     return isVersionOutdated(comparison);
   });
 
@@ -259,6 +266,7 @@ export const formatDownloadProgress = ({ receivedBytes, totalBytes }: DownloadPr
   }
 
   const percent = Math.min(100, Math.floor((receivedBytes / totalBytes) * 100));
+
   return `Downloading... ${percent}% (${formatMegabytes(receivedBytes)} / ${formatMegabytes(totalBytes)})`;
 };
 
@@ -272,6 +280,7 @@ const resolveDownloadTotalBytes = (
 
   const header = response.headers['content-length'];
   const parsed = header === undefined ? Number.NaN : Number.parseInt(header, 10);
+
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
 
@@ -296,6 +305,7 @@ const downloadBinary = (
             })
         )
       );
+
       if (resp.status < 200 || resp.status >= 300) {
         return yield* Effect.fail(
           new UpgradeBinaryError({
@@ -304,15 +314,15 @@ const downloadBinary = (
           })
         );
       }
+
       return resp;
     });
-
     // Streamed rather than buffered so the transfer can be reported as it runs:
     // these archives are hundreds of megabytes, and a silent multi-minute wait
     // is indistinguishable from a hung command.
     const totalBytes = resolveDownloadTotalBytes(asset, response);
-
     const parts: Array<Uint8Array> = [];
+
     let receivedBytes = 0;
     let lastReportedAt = 0;
 
@@ -322,9 +332,11 @@ const downloadBinary = (
         receivedBytes += chunk.length;
 
         const now = Date.now();
+
         if (now - lastReportedAt < DOWNLOAD_PROGRESS_INTERVAL_MILLIS) {
           return Effect.void;
         }
+
         lastReportedAt = now;
         return onProgress({ receivedBytes, totalBytes });
       }),
@@ -340,7 +352,9 @@ const downloadBinary = (
     yield* onProgress({ receivedBytes, totalBytes: totalBytes ?? receivedBytes });
 
     const data = new Uint8Array(receivedBytes);
+
     let offset = 0;
+
     for (const part of parts) {
       data.set(part, offset);
       offset += part.length;
@@ -359,6 +373,7 @@ const fetchChecksums = (
 ): Effect.Effect<Option.Option<Map<string, string>>, never, never> =>
   Effect.gen(function* () {
     const checksumsAsset = release.assets.find(a => a.name === 'checksums.txt');
+
     if (!checksumsAsset) {
       yield* Effect.logDebug('No checksums.txt found in release assets');
       return Option.none();
@@ -436,12 +451,14 @@ const extractBinary = (
         try: () => readTarXzFiles(data, path.basename(packageDir)),
         catch: archiveError('Failed to read tar.xz archive'),
       });
+
       yield* Effect.forEach(
         files,
         ([name, file]) =>
           Effect.gen(function* () {
             const output = path.join(extractDir, name);
             const bytes = yield* Effect.tryPromise(() => file.arrayBuffer());
+
             yield* fs.makeDirectory(path.dirname(output), { recursive: true });
             yield* fs.writeFile(output, new Uint8Array(bytes));
           }),
@@ -492,7 +509,6 @@ const extractBinary = (
 const getCurrentExecutablePath = Effect.fn(function* () {
   // E.g., ~/.composio/composio
   const currentPath = process.execPath;
-
   const runtimesPaths: Array<string | null> = [Bun.which('bun'), Bun.which('node')];
 
   if (runtimesPaths.includes(currentPath)) {
@@ -528,6 +544,7 @@ const ensureUpgradeAllowedFrom = (
         `Running version unknown; not checking the archive's minimum of ${minimumUpgradeFrom}`
       );
     }
+
     const current = currentVersion.value;
     const comparison = yield* semverComparator(current, minimumUpgradeFrom).pipe(
       Effect.mapError(
@@ -538,6 +555,7 @@ const ensureUpgradeAllowedFrom = (
           })
       )
     );
+
     if (comparison < 0) {
       return yield* new UpgradeBelowMinimumError({
         currentVersion: current,
@@ -558,6 +576,7 @@ const syncInstalledReleaseManifest = (
   targetDirectory: string
 ) => {
   const installedManifestPath = ctx.path.join(targetDirectory, RELEASE_MANIFEST_FILENAME);
+
   if (ArchiveCompanions.$is('CompiledNames')(archiveCompanions)) {
     return ctx.fs.remove(installedManifestPath, { force: true }).pipe(
       Effect.mapError(
@@ -569,6 +588,7 @@ const syncInstalledReleaseManifest = (
       )
     );
   }
+
   return provideFsAndPath(
     ctx,
     atomicReplaceFile({
@@ -589,6 +609,7 @@ const replaceBinary = (
 ): Effect.Effect<void, UpgradeBinaryError | UpgradeBelowMinimumError, Scope.Scope> =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
+
     yield* Effect.logDebug(`Replacing binary: ${sourcePath} -> ${targetPath}`);
 
     const sourceDirectory = path.dirname(sourcePath);
@@ -605,6 +626,7 @@ const replaceBinary = (
           })
       )
     );
+
     if (ArchiveCompanions.$is('Manifest')(archiveCompanions)) {
       yield* ensureUpgradeAllowedFrom(
         archiveCompanions.manifest,
@@ -659,6 +681,7 @@ const replaceBinary = (
 
     const releaseTag = options.releaseTag;
     const stagedReleaseTagPath = path.join(sourceDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
     if (releaseTag) {
       yield* provideFsAndPath(ctx, writeInstalledReleaseTag(sourceDirectory, releaseTag)).pipe(
         Effect.mapError(
@@ -677,6 +700,7 @@ const replaceBinary = (
         sourcePath: sourceCompanion,
         targetPath: targetCompanion,
       } = replacement;
+
       yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
         Effect.mapError(
           cause =>
@@ -720,6 +744,7 @@ const replaceBinary = (
     ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
+
     yield* fs
       .remove(legacyLocalToolsPath, { recursive: true, force: true })
       .pipe(
@@ -750,6 +775,7 @@ const upgrade = (
       ctx,
       resolveRecordedRunningCliVersion(currentPath, APP_VERSION)
     );
+
     yield* Effect.logDebug(`Current executable path: ${currentPath}`);
     yield* Effect.logDebug(`Current release identifier: ${currentReleaseIdentifier}`);
 
@@ -773,8 +799,10 @@ const upgrade = (
           prerelease,
           tag: explicitTag,
         });
+
         if (!explicitTag) {
           const updateAvailable = yield* isUpdateAvailable(release, currentReleaseIdentifier);
+
           if (!updateAvailable) {
             yield* spinner.stop('You are already running the latest version!');
             return false;
@@ -798,6 +826,7 @@ const upgrade = (
             ? release.assets.find(asset => asset.name === tarName)
             : undefined;
         const asset = tarAsset ?? release.assets.find(asset => asset.name === zipName);
+
         if (!asset) {
           return yield* new UpgradeBinaryError({
             cause: `Binary not found: ${zipName}`,
@@ -805,11 +834,8 @@ const upgrade = (
           });
         }
 
-        // The manifest identifies the assets approved for this release. GitHub
-        // supplies asset digests for older releases that shipped without it.
-        const expectedHash = manifest
-          ? readSha256(manifest.get(asset.name))
-          : /^sha256:([a-f0-9]{64})$/iu.exec(asset.digest ?? '')?.[1]?.toLowerCase();
+        const expectedHash = publishedSha256(asset, manifest);
+
         if (!expectedHash) {
           return yield* new UpgradeBinaryError({
             message: `No valid SHA-256 checksum for ${asset.name} in ${release.tag_name}. Retry the upgrade or choose another release.`,
@@ -837,8 +863,8 @@ const upgrade = (
                 })
             )
           );
-
         const extractedBinary = yield* extractBinary(ctx, { name: asset.name, data }, tmpDir);
+
         yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
           releaseTag: release.tag_name,
           currentVersion,
@@ -859,7 +885,7 @@ const upgrade = (
 // Service to manage CLI binary upgrades
 const makeUpgradeBinary = Effect.gen(function* () {
   const ctx: UpgradeBinaryContext = {
-    httpClient: yield* HttpClient.HttpClient,
+    httpClient: verifyCertificates(yield* HttpClient.HttpClient),
     fs: yield* FileSystem.FileSystem,
     path: yield* Path.Path,
     githubConfig: yield* GITHUB_CONFIG,

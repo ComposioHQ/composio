@@ -17,6 +17,7 @@ beforeEach(() => {
   delete process.env.GITHUB_ACTIONS;
   process.env.CLI_IMAGE_TEST_DIR = directory;
   const docker = join(directory, 'docker');
+
   writeFileSync(
     docker,
     `#!/bin/sh
@@ -40,8 +41,10 @@ cat "$CLI_IMAGE_TEST_DIR/source" > "$CLI_IMAGE_TEST_DIR/built-source"
 afterEach(() => {
   if (previousPath === undefined) delete process.env.PATH;
   else process.env.PATH = previousPath;
+
   if (previousActions === undefined) delete process.env.GITHUB_ACTIONS;
   else process.env.GITHUB_ACTIONS = previousActions;
+
   delete process.env.CLI_IMAGE_TEST_DIR;
   rmSync(directory, { recursive: true, force: true });
 });

@@ -85,14 +85,17 @@ const scalarSchema: fc.Arbitrary<SchemaRecord> = fc
     if (parts.types) {
       schema.type = parts.types.length === 1 && parts.collapseSingle ? parts.types[0] : parts.types;
     }
+
     if (parts.literalKind === 'enum' || parts.literalKind === 'both')
       schema.enum = parts.enumValues;
+
     if (parts.literalKind === 'const' || parts.literalKind === 'both')
       schema.const = parts.constValue;
 
     // Constraints attach independently of the declared type (or its absence):
     // Draft 7 scopes every scalar keyword to matching instance types anyway.
     void declared;
+
     for (const key of [
       'minLength',
       'maxLength',
@@ -105,26 +108,35 @@ const scalarSchema: fc.Arbitrary<SchemaRecord> = fc
     ] as const) {
       if (parts[key] !== undefined) schema[key] = parts[key];
     }
+
     if (
       typeof schema.pattern === 'string' &&
       createPatternMatcher(schema.pattern)?.kind === 'backtracking' &&
       schema.maxLength === undefined
     )
       schema.maxLength = MAX_BACKTRACKING_INPUT_LENGTH;
+
     return schema;
   });
 
 const schemaAndInstance: fc.Arbitrary<{ schema: SchemaRecord; value: Serializable }> =
   scalarSchema.chain(schema => {
     const interesting: Serializable[] = [];
+
     if (Array.isArray(schema.enum)) interesting.push(...(schema.enum as Serializable[]));
+
     if ('const' in schema) interesting.push(schema.const as Serializable);
+
     for (const key of ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'] as const) {
       const bound = schema[key];
+
       if (typeof bound === 'number') interesting.push(bound, bound + 1, bound - 1);
     }
+
     const pools = [scalarValue];
+
     if (interesting.length > 0) pools.push(fc.constantFrom(...interesting));
+
     return fc.oneof(...pools).map(value => ({ schema, value }));
   });
 
@@ -148,9 +160,9 @@ describe.each(builders)('scalar conversion matches the Draft 7 oracle ($name)', 
           additionalProperties: false,
         };
         const instance = { value };
-
         const oracleScalar = ajv.compile(schema)(value);
         const zodScalar = builder.convert(schema as JsonSchema).safeParse(value).success;
+
         expect(
           zodScalar,
           `standalone schema=${JSON.stringify(schema)} value=${JSON.stringify(value)}`
@@ -158,6 +170,7 @@ describe.each(builders)('scalar conversion matches the Draft 7 oracle ($name)', 
 
         const oracleObject = ajv.compile(objectSchema)(instance);
         const zodObject = builder.convert(objectSchema as JsonSchema).safeParse(instance).success;
+
         expect(
           zodObject,
           `wrapped schema=${JSON.stringify(schema)} value=${JSON.stringify(value)}`
