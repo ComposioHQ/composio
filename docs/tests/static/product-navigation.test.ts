@@ -175,6 +175,7 @@ describe('Docs product navigation', () => {
 
     const securityUrls = [
       '/docs/security/overview',
+      '/docs/organization',
       '/docs/security/vendor-security-review',
       'https://trust.composio.dev',
       '/docs/security/data-retention',
@@ -207,13 +208,14 @@ describe('Docs product navigation', () => {
     );
     expect(securityPages).toMatchObject([
       { type: 'page', url: '/docs/security/overview' },
+      { type: 'page', url: '/docs/organization' },
       { type: 'folder', name: 'Compliance' },
       { type: 'folder', name: 'Data privacy' },
       { type: 'folder', name: 'Security controls' },
     ]);
     expect(pageTreeUrls({ children: securityPages })).toEqual(securityUrls);
-    expect(securityPages.slice(1).map(node => node.type)).toEqual(['folder', 'folder', 'folder']);
-    const compliance = securityPages[1];
+    expect(securityPages.slice(2).map(node => node.type)).toEqual(['folder', 'folder', 'folder']);
+    const compliance = securityPages[2];
     if (compliance.type !== 'folder') throw new Error('Compliance group missing');
     expect(compliance.index?.url).toBe('/docs/security/vendor-security-review');
     expect(compliance.children).toContainEqual(expect.objectContaining({
