@@ -63,7 +63,7 @@ export const KB_TOOLKIT_GUIDE_SLUGS = {
 
 /** KB topic hub -> closest maintained page. */
 export const KB_TOPIC_REDIRECTS = {
-  'account-billing-and-security': '/docs/security/overview',
+  'account-billing-and-security': '/docs/billing',
   'authentication-and-connected-accounts': '/docs/authentication',
   'sdk-api-and-mcp': '/reference',
   'tools-actions-and-execution': '/docs/tools-direct/executing-tools',

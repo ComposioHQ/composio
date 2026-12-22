@@ -46,6 +46,8 @@
     "security/byob",
     "security/audit-logs",
     "security/outbound-ips",
+    "---Plans and billing---",
+    "billing",
     "---Migration---",
     "migration-guide"
   ]

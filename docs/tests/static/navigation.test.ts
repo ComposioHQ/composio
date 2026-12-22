@@ -68,6 +68,7 @@ describe("Navigation - meta.json validity", () => {
       "---Guides---",
       "---Direct execution (legacy)---",
       "---Security and Compliance---",
+      "---Plans and billing---",
       "---Migration---",
     ]);
 
