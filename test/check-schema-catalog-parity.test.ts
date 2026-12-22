@@ -243,4 +243,39 @@ describe.concurrent('check-schema-catalog-parity', () => {
       expect(catalogAfter).toBe(toolLine('TOOL_A'));
     }
   );
+
+  it('rejects an overlong catalog line in the Python worker', async () => {
+    const result = await runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const python = pathService.resolve(import.meta.dir, '../python');
+          const dir = yield* fs.makeTempDirectoryScoped();
+          const catalog = pathService.join(dir, 'tools.jsonl');
+
+          yield* fs.writeFileString(catalog, `${'a'.repeat(20)}\n`);
+
+          return yield* spawn(
+            'uv',
+            [
+              'run',
+              '--python',
+              '3.12',
+              'python',
+              'scripts/check_schema_catalog_parity.py',
+              '--catalog',
+              catalog,
+              '--max-line-chars',
+              '10',
+            ],
+            { cwd: python }
+          );
+        })
+      )
+    );
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Catalog line exceeds 10 characters.');
+  });
 });

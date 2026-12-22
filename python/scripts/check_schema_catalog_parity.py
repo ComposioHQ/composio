@@ -19,6 +19,8 @@ from pathlib import Path
 from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.strict_schema import to_strict_json_schema
 
+MAX_CATALOG_LINE_CHARS = 16 * 1024 * 1024
+
 
 def _open_catalog(path: Path) -> t.TextIO:
     if path.suffix == ".gz":
@@ -98,8 +100,17 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="Maximum unique tools to evaluate (0 = all)",
     )
+    parser.add_argument(
+        "--max-line-chars",
+        type=int,
+        default=MAX_CATALOG_LINE_CHARS,
+        help="Maximum characters allowed per catalog line",
+    )
     parser.add_argument("--out", default="", help="Optional output file path")
     args = parser.parse_args(argv)
+
+    if args.max_line_chars <= 0:
+        parser.error("--max-line-chars must be positive")
 
     catalog_path = Path(args.catalog)
     if args.out and _is_same_file(Path(args.out), catalog_path):
@@ -114,7 +125,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         with _open_catalog(catalog_path) as fh:
-            for raw_line in fh:
+            while True:
+                raw_line = fh.readline(args.max_line_chars + 1)
+                if not raw_line:
+                    break
+                if len(raw_line) > args.max_line_chars and not raw_line.endswith("\n"):
+                    sys.stderr.write(
+                        f"Catalog line exceeds {args.max_line_chars} characters.\n"
+                    )
+                    return 1
                 line = raw_line.strip()
                 if not line:
                     continue
