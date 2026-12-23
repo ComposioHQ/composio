@@ -169,6 +169,109 @@ script_url='https://installer.example.test/install.sh'
 case_a_tail=$'composio is ready.\n\n  composio login'
 case_b_tail=$'Open a new terminal, then run:\n\n  composio login'
 
+# install.sh pins the release keys, whose private halves never leave the release
+# environments. The suite signs with throwaway keys and runs a copy of install.sh
+# that pins them instead; every other byte of the copy is the real installer.
+command -v openssl >/dev/null 2>&1 || fail 'openssl is required to sign the test fixtures'
+signing_dir="$suite_tmp/signing"
+mkdir -p "$signing_dir"
+for role in beta stable recovery unpinned; do
+  openssl genrsa -out "$signing_dir/$role.key" 2048 >/dev/null 2>&1 || fail "could not generate the $role test key"
+  openssl rsa -in "$signing_dir/$role.key" -pubout -out "$signing_dir/$role.pem" >/dev/null 2>&1 ||
+    fail "could not export the $role test key"
+done
+
+installer="$suite_tmp/install.sh"
+TEST_KEY_BETA=$(<"$signing_dir/beta.pem") TEST_KEY_STABLE=$(<"$signing_dir/stable.pem") \
+  TEST_KEY_RECOVERY=$(<"$signing_dir/recovery.pem") awk '
+    replacing { if ($0 ~ /^-----END PUBLIC KEY-----/) replacing = 0; next }
+    /^COMPOSIO_RELEASE_KEY_[A-Z]+=/ {
+      role = $0
+      sub(/^COMPOSIO_RELEASE_KEY_/, "", role)
+      sub(/=.*$/, "", role)
+      printf "COMPOSIO_RELEASE_KEY_%s=%c%s%c\n", role, 39, ENVIRON["TEST_KEY_" role], 39
+      replacing = 1
+      next
+    }
+    { print }
+  ' "$repo_root/install.sh" >"$installer"
+[[ $(grep -c '^COMPOSIO_RELEASE_KEY_[A-Z]*=' "$installer") -eq 3 ]] || fail 'the test installer must pin three keys'
+for role in beta stable recovery; do
+  grep -Fq "$(sed -n 2p "$signing_dir/$role.pem")" "$installer" || fail "the test installer must pin the $role test key"
+done
+while read -r pinned_line; do
+  case $pinned_line in '#'* | -----*) continue ;; esac
+  if grep -Fq -- "$pinned_line" "$installer"; then
+    fail 'the test installer must not pin the release keys'
+  fi
+done <"$repo_root/ts/packages/cli/release-keys.pem"
+strip_keys() { sed '/^COMPOSIO_RELEASE_KEY_/,/^-----END PUBLIC KEY-----/d' "$1"; }
+diff <(strip_keys "$repo_root/install.sh") <(strip_keys "$installer") >/dev/null ||
+  fail 'the test installer may differ from install.sh only in its keys'
+
+fixtures="$suite_tmp/fixtures"
+fake_archive_sha256=$(printf '%064d' 0 | tr '0' 'a')
+fake_archive_size=$(printf 'fake archive\n' | wc -c | tr -d '[:space:]')
+
+sign_fixture() {
+  openssl dgst -sha256 -sign "$signing_dir/$2.key" -out "$1.sig" "$1" || fail "could not sign $1"
+}
+
+# write_manifest NAME SIGNER VERSION CHANNEL [SHA256] [SIZE]
+write_manifest() {
+  local dir="$fixtures/$1"
+  mkdir -p "$dir"
+  {
+    printf '%s\n' 'composio-cli release manifest v1' 'product composio-cli' "version $3" "channel $4" \
+      'released_at 2026-12-01T00:00:00Z' 'soak_hours 48'
+    printf 'file composio-other.zip %s 1\n' "$(printf '%064d' 0 | tr '0' 'c')"
+    printf 'file %s %s %s\n' "$archive_name" "${5:-$fake_archive_sha256}" "${6:-$fake_archive_size}"
+  } >"$dir/cli-release-manifest.txt"
+  sign_fixture "$dir/cli-release-manifest.txt" "$2"
+}
+
+stable_version=${stable_tag#@composio/cli@}
+beta_version=${beta_tag#@composio/cli@}
+write_manifest stable-signed stable "$stable_version" stable
+write_manifest stable-recovery-signed recovery "$stable_version" stable
+write_manifest beta-signed beta "$beta_version" beta
+write_manifest beta-recovery-signed recovery "$beta_version" beta
+write_manifest tampered-sha stable "$stable_version" stable "$(printf '%064d' 0 | tr '0' 'b')"
+write_manifest tampered-size stable "$stable_version" stable "$fake_archive_sha256" $((fake_archive_size + 1))
+write_manifest unpinned unpinned "$stable_version" stable
+write_manifest stable-by-beta beta "$stable_version" stable
+write_manifest plain-says-beta recovery "$stable_version" beta
+write_manifest edited stable "$stable_version" stable
+printf '%s\n' 'note edited after signing' >>"$fixtures/edited/cli-release-manifest.txt"
+write_manifest unsigned stable "$stable_version" stable
+rm "$fixtures/unsigned/cli-release-manifest.txt.sig"
+write_manifest crlf stable "$stable_version" stable
+sed 's/$/\r/' "$fixtures/crlf/cli-release-manifest.txt" >"$fixtures/crlf/manifest.tmp"
+mv "$fixtures/crlf/manifest.tmp" "$fixtures/crlf/cli-release-manifest.txt"
+sign_fixture "$fixtures/crlf/cli-release-manifest.txt" stable
+write_manifest duplicate stable "$stable_version" stable
+printf 'version %s\n' "$stable_version" >>"$fixtures/duplicate/cli-release-manifest.txt"
+sign_fixture "$fixtures/duplicate/cli-release-manifest.txt" stable
+write_manifest oversized stable "$stable_version" stable
+printf 'padding %s\n' "$(head -c 70000 /dev/zero | tr '\0' 'x')" >>"$fixtures/oversized/cli-release-manifest.txt"
+sign_fixture "$fixtures/oversized/cli-release-manifest.txt" stable
+
+index_latest_tag='@composio/cli@100.13.0'
+index_latest_url="https://github.com/ComposioHQ/composio/releases/download/$index_latest_tag/$archive_name"
+# write_index NAME SIGNER
+write_index() {
+  local dir="$fixtures/$1"
+  mkdir -p "$dir"
+  printf '%s\n' 'composio-cli stable index v1' 'sequence 7' 'signed_at 2026-12-01T00:00:00Z' \
+    "release ${index_latest_tag#@composio/cli@}" 'release 100.12.10' >"$dir/stable-index.txt"
+  sign_fixture "$dir/stable-index.txt" "$2"
+}
+write_index index-stable-signed stable
+write_index index-recovery-signed recovery
+write_index index-beta-signed beta
+write_index index-edited stable
+printf '%s\n' 'release 100.14.0' >>"$fixtures/index-edited/stable-index.txt"
+
 interpreters=("$(command -v sh)")
 if command -v dash >/dev/null 2>&1 && [[ $(command -v dash) != "${interpreters[0]}" ]]; then
   interpreters+=("$(command -v dash)")
@@ -211,13 +314,23 @@ all_args=$*
 output=
 url=
 head=0
+write_out=
+max_filesize=
 while (($# > 0)); do
   case $1 in
   --output|-o)
     output=$2
     shift 2
     ;;
-  --proto|--proto-redir|--write-out)
+  --write-out)
+    write_out=$2
+    shift 2
+    ;;
+  --max-filesize)
+    max_filesize=$2
+    shift 2
+    ;;
+  --proto|--proto-redir)
     shift 2
     ;;
   --head)
@@ -247,14 +360,63 @@ http://*)
 esac
 
 if [[ $head == 1 ]]; then
-  [[ $url == "$TEST_METADATA_LATEST_URL" ]] || exit 94
-  if [[ ${TEST_RELEASE_CASE:-} == head-404 ]]; then
+  [[ $url == "$TEST_METADATA_LATEST_URL" || $url == "$TEST_INDEX_LATEST_URL" ]] || exit 94
+  if [[ ${TEST_RELEASE_CASE:-} == head-404 ||
+    (${TEST_RELEASE_CASE:-} == index-newest-404 && $url == "$TEST_INDEX_LATEST_URL") ]]; then
     printf 404
     exit 22
+  fi
+  if [[ $url == "$TEST_INDEX_LATEST_URL" ]]; then
+    case ${TEST_RELEASE_CASE:-} in
+    index-newest-503)
+      printf 503
+      exit 22
+      ;;
+    index-newest-timeout)
+      printf 000
+      exit 28
+      ;;
+    esac
   fi
   printf 200
   exit 0
 fi
+
+# Signed files answer with their HTTP status, as the installer tells a missing
+# file (404) from a failed fetch. They must be fetched under their size caps.
+serve_signed() {
+  local source=$1
+  local cap=$2
+  [[ $write_out == '%{http_code}' && $max_filesize == "$cap" && -n $output ]] || exit 98
+  if [[ -n $source && -f $source ]]; then
+    cp "$source" "$output"
+    printf 200
+  else
+    printf 'Not Found\n' >"$output"
+    printf 404
+  fi
+  exit 0
+}
+
+case $url in
+*"/releases/download/"*"/cli-release-manifest.txt")
+  if [[ -n ${TEST_MANIFEST_STATUS:-} ]]; then
+    printf 'Server Error\n' >"$output"
+    printf '%s' "$TEST_MANIFEST_STATUS"
+    exit 0
+  fi
+  serve_signed "${TEST_MANIFEST_DIR:+$TEST_MANIFEST_DIR/cli-release-manifest.txt}" 65536
+  ;;
+*"/releases/download/"*"/cli-release-manifest.txt.sig")
+  serve_signed "${TEST_MANIFEST_DIR:+$TEST_MANIFEST_DIR/cli-release-manifest.txt.sig}" 1024
+  ;;
+"$TEST_INDEX_URL")
+  serve_signed "${TEST_INDEX_DIR:+$TEST_INDEX_DIR/stable-index.txt}" 65536
+  ;;
+"$TEST_INDEX_URL.sig")
+  serve_signed "${TEST_INDEX_DIR:+$TEST_INDEX_DIR/stable-index.txt.sig}" 1024
+  ;;
+esac
 
 if [[ $url == "$TEST_METADATA_URL" ]]; then
   case ${TEST_RELEASE_CASE:-metadata-success} in
@@ -292,7 +454,7 @@ if [[ $url == "$TEST_SCRIPT_URL" ]]; then
   case ${TEST_BASE_MODE:-ok} in
   fail) exit 22 ;;
   empty) : >"$output" ;;
-  ok) cp "$TEST_REPO_ROOT/install.sh" "$output" ;;
+  ok) cp "$TEST_INSTALLER" "$output" ;;
   esac
   exit 0
 fi
@@ -430,7 +592,9 @@ BIN
 EOF
   chmod +x "$fake_bin/unzip"
 
-  export TEST_REPO_ROOT="$repo_root"
+  export TEST_INSTALLER="$installer"
+  export TEST_INDEX_URL='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/stable-index.txt'
+  export TEST_INDEX_LATEST_URL="$index_latest_url"
   export TEST_TARGET="$target"
   export TEST_ARCHIVE_NAME="$archive_name"
   export TEST_STABLE_TAG="$stable_tag"
@@ -449,6 +613,7 @@ EOF
     unset CASE_ALLOW_HTTP_HOST CASE_CHECKSUM_MODE CASE_API_ASSET_URL CASE_BASE_MODE CASE_REDIRECT_DOWNGRADE
     unset CASE_SHELL_CAPABILITY CASE_INSTALL_EXIT CASE_SETUP_EXIT CASE_VERSION_EXIT CASE_PATH_PREFIX CASE_UNSET_SHELL
     unset CASE_CURL_DELAY_URL CASE_CURL_DELAY_SECONDS CASE_SHELL_VALUE CASE_INSTALL_HINT
+    unset CASE_MANIFEST_DIR CASE_MANIFEST_STATUS CASE_INDEX_DIR
     rm -f "$case_root/curl-parent.pid"
     : >"$curl_log"
     : >"$composio_log"
@@ -476,6 +641,9 @@ EOF
       TEST_CURL_DELAY_URL="${CASE_CURL_DELAY_URL:-}"
       TEST_CURL_DELAY_SECONDS="${CASE_CURL_DELAY_SECONDS:-1}"
       TEST_CURL_PARENT_PID_FILE="$case_root/curl-parent.pid"
+      TEST_MANIFEST_DIR="${CASE_MANIFEST_DIR:-}"
+      TEST_MANIFEST_STATUS="${CASE_MANIFEST_STATUS:-}"
+      TEST_INDEX_DIR="${CASE_INDEX_DIR:-}"
     )
     if [[ ${CASE_UNSET_PLUGINS:-0} != 1 ]]; then
       common_env_args+=(COMPOSIO_INSTALL_PLUGINS="${CASE_PLUGINS:-0}")
@@ -488,9 +656,9 @@ EOF
     local bin_dir=$3
     shift 3
     mkdir -p "$home" "$install_dir" "$bin_dir"
-    local -a installer_command=("$interpreter" "$repo_root/install.sh")
+    local -a installer_command=("$interpreter" "$installer")
     if [[ ${CASE_UNSET_SHELL:-0} == 1 ]]; then
-      installer_command=("$interpreter" -c 'unset SHELL; script=$1; shift; . "$script"' unset-shell "$repo_root/install.sh")
+      installer_command=("$interpreter" -c 'unset SHELL; script=$1; shift; . "$script"' unset-shell "$installer")
     fi
     common_env "$home" "$install_dir" "$bin_dir"
     env -u COMPOSIO_INSTALL_PLUGINS \
@@ -674,8 +842,13 @@ EOF
     curl_calls=$(wc -l <"$curl_log")
     head_calls=$(grep -Ec '(^| )--head( |$)' "$curl_log" || :)
     api_calls=$(grep -Fc 'releases?per_page=' "$curl_log" || :)
+    index_calls=$(grep -Fc -- " $TEST_INDEX_URL" "$curl_log" || :)
+    manifest_calls=$(grep -Fc -- '/cli-release-manifest.txt' "$curl_log" || :)
+    # Every case asks for the signed index (absent here) first, then the
+    # release's manifest (absent), the archive and checksums.txt.
     [[ $metadata_calls -eq $expected_metadata && $head_calls -eq $expected_head && $api_calls -eq $expected_api &&
-      $curl_calls -eq $((2 + expected_metadata + expected_head + expected_api)) ]] ||
+      $index_calls -eq 1 && $manifest_calls -eq 1 &&
+      $curl_calls -eq $((4 + expected_metadata + expected_head + expected_api)) ]] ||
       fail "$interpreter_name $release_case unexpected requests: $(cat "$curl_log")"
     if [[ $release_case == metadata-success ]]; then
       [[ $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 2 ]] ||
@@ -738,6 +911,196 @@ EOF
   fi
   assert_contains "$no_sha_output" 'No SHA-256 utility' "$interpreter_name missing SHA-256 utility error"
   [[ ! -e "$case_root/no-sha-install/composio" ]] || fail "$interpreter_name missing SHA-256 utility must not install"
+
+  # --- Signed releases: a published manifest must verify, and replaces checksums.txt ---
+
+  # Runs an install that must be refused before anything is written.
+  assert_refused() {
+    local label=$1
+    local expected=$2
+    shift 2
+    local refused_output
+    if refused_output=$(run_installer "$case_root/$label-home" "$case_root/$label-install" "$case_root/$label-bin" "$@" 2>&1); then
+      fail "$interpreter_name $label must be refused"
+    fi
+    assert_contains "$refused_output" "$expected" "$interpreter_name $label error"
+    [[ ! -e "$case_root/$label-install/composio" && ! -e "$case_root/$label-bin/composio" ]] ||
+      fail "$interpreter_name $label must not install"
+  }
+
+  # The archive must not even be downloaded when the manifest is refused.
+  assert_archive_not_downloaded() {
+    if grep -Fq -- "/$archive_name" "$curl_log"; then
+      fail "$interpreter_name $1 must not download the archive: $(cat "$curl_log")"
+    fi
+  }
+
+  while read -r signed_fixture signed_tag; do
+    reset_case
+    CASE_MANIFEST_DIR="$fixtures/$signed_fixture"
+    # checksums.txt disagrees with the archive, so an install proves the manifest decided.
+    CASE_CHECKSUM_MODE=mismatch
+    signed_install="$case_root/$signed_fixture-install"
+    signed_output=$(run_installer "$case_root/$signed_fixture-home" "$signed_install" "$case_root/$signed_fixture-bin" "$signed_tag" 2>&1) ||
+      fail "$interpreter_name $signed_fixture must install: $signed_output"
+    [[ $(<"$signed_install/release-tag.txt") == "$signed_tag" ]] || fail "$interpreter_name $signed_fixture installed tag"
+    assert_contains "$signed_output" 'Release signature verified' "$interpreter_name $signed_fixture reports the signature"
+    assert_contains "$signed_output" 'Checksum verified' "$interpreter_name $signed_fixture reports the checksum"
+    ! grep -Fq '/checksums.txt' "$curl_log" || fail "$interpreter_name $signed_fixture must not fetch checksums.txt"
+    archive_requests=$(grep -F -- "/$archive_name" "$curl_log")
+    assert_contains "$archive_requests" "--max-filesize $fake_archive_size" \
+      "$interpreter_name $signed_fixture must cap the archive download at its signed size"
+    [[ $(grep -Fc '/cli-release-manifest.txt' "$curl_log") -eq 2 ]] ||
+      fail "$interpreter_name $signed_fixture must fetch the manifest and its signature"
+  done <<EOF
+stable-signed $stable_tag
+stable-recovery-signed $stable_tag
+beta-signed $beta_tag
+EOF
+
+  # An exact version with no manifest still installs on checksums.txt.
+  reset_case
+  unsigned_output=$(run_installer "$case_root/no-manifest-home" "$case_root/no-manifest-install" "$case_root/no-manifest-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name release without a manifest must install: $unsigned_output"
+  assert_not_contains "$unsigned_output" 'Release signature verified' "$interpreter_name release without a manifest"
+  grep -Fq '/checksums.txt' "$curl_log" || fail "$interpreter_name release without a manifest must verify checksums.txt"
+
+  while read -r refused_fixture refused_tag refused_error; do
+    reset_case
+    CASE_MANIFEST_DIR="$fixtures/$refused_fixture"
+    assert_refused "refused-$refused_fixture" "$refused_error" "$refused_tag"
+    case $refused_fixture in
+    tampered-*) ;;
+    *) assert_archive_not_downloaded "$refused_fixture" ;;
+    esac
+  done <<EOF
+tampered-sha $stable_tag Checksum mismatch for $archive_name (the signed manifest lists bbbb
+tampered-size $stable_tag Size mismatch for $archive_name (the signed manifest lists $((fake_archive_size + 1)) bytes
+unpinned $stable_tag does not verify with a pinned stable or recovery key
+stable-by-beta $stable_tag does not verify with a pinned stable or recovery key
+edited $stable_tag does not verify with a pinned stable or recovery key
+unsigned $stable_tag The release manifest for $stable_tag has no signature
+plain-says-beta $stable_tag The signed manifest is for the beta channel, not stable.
+crlf $stable_tag is not LF-terminated text
+duplicate $stable_tag The signed manifest has two "version" lines.
+oversized $stable_tag is larger than 65536 bytes
+EOF
+
+  # A beta's manifest served for the stable release that latest resolved to.
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/beta-signed"
+  assert_refused latest-beta-key 'does not verify with a pinned stable or recovery key'
+  assert_contains "$(cat "$curl_log")" 'releases?per_page=' "$interpreter_name latest-beta-key resolves latest first"
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/beta-recovery-signed"
+  assert_refused latest-beta-manifest "The signed manifest is for version $beta_version, not $stable_version."
+
+  # Only a missing manifest falls back to checksums.txt; a failed fetch refuses.
+  reset_case
+  CASE_MANIFEST_STATUS=500
+  assert_refused manifest-server-error 'HTTP 500' "$stable_tag"
+  assert_archive_not_downloaded manifest-server-error
+
+  # Without openssl a signed release can't be checked: say how to get it, and
+  # how to retry this exact version, before downloading anything.
+  no_openssl_tools="$case_root/no-openssl-tools"
+  mkdir -p "$no_openssl_tools"
+  ln -sf /usr/bin/* "$no_openssl_tools"
+  ln -sf /bin/* "$no_openssl_tools"
+  ln -sf "$fake_bin"/* "$no_openssl_tools"
+  rm -f "$no_openssl_tools/openssl"
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/stable-signed"
+  if no_openssl_output=$(
+    fake_bin=$no_openssl_tools
+    ambient_path=$no_openssl_tools
+    run_installer "$case_root/no-openssl-home" "$case_root/no-openssl-install" "$case_root/no-openssl-bin" "$stable_tag" 2>&1
+  ); then
+    fail "$interpreter_name signed release without openssl must be refused"
+  fi
+  assert_contains "$no_openssl_output" 'needs openssl, which is not installed' "$interpreter_name no-openssl error"
+  assert_contains "$no_openssl_output" 'apt-get install openssl' "$interpreter_name no-openssl install hint"
+  assert_contains "$no_openssl_output" "curl -fsSL https://composio.dev/install | sh -s -- $stable_version" \
+    "$interpreter_name no-openssl retry command"
+  assert_archive_not_downloaded no-openssl
+  [[ ! -e "$case_root/no-openssl-install/composio" ]] || fail "$interpreter_name no-openssl must not install"
+
+  # openssl is needed only when the release is signed.
+  reset_case
+  (
+    fake_bin=$no_openssl_tools
+    ambient_path=$no_openssl_tools
+    run_installer "$case_root/no-openssl-unsigned-home" "$case_root/no-openssl-unsigned-install" "$case_root/no-openssl-unsigned-bin" "$stable_tag" >/dev/null 2>&1
+  ) || fail "$interpreter_name unsigned release must install without openssl"
+
+  # --- The signed stable index names latest on the official source ---
+
+  for index_fixture in index-stable-signed index-recovery-signed; do
+    reset_case
+    official_env
+    CASE_INSTALL_SHELL=none
+    CASE_INDEX_DIR="$fixtures/$index_fixture"
+    index_install="$case_root/$index_fixture-install"
+    index_output=$(run_installer "$case_root/$index_fixture-home" "$index_install" "$case_root/$index_fixture-bin" 2>&1) ||
+      fail "$interpreter_name $index_fixture install failed: $index_output"
+    assert_contains "$index_output" "Found latest version: $index_latest_tag" "$interpreter_name $index_fixture resolved tag"
+    [[ $(<"$index_install/release-tag.txt") == "$index_latest_tag" ]] || fail "$interpreter_name $index_fixture installed tag"
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name $index_fixture must not read latest.txt"
+    ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name $index_fixture must not query the releases API"
+    [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 2 ]] ||
+      fail "$interpreter_name $index_fixture must probe and download the archive the index names"
+  done
+
+  # A release whose build for this platform failed verification has no archive, so the
+  # installer takes the next release the index lists, as `composio upgrade` does.
+  reset_case
+  official_env
+  CASE_INSTALL_SHELL=none
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  older_install="$case_root/index-older-install"
+  older_output=$(TEST_RELEASE_CASE=index-newest-404 run_installer "$case_root/index-older-home" "$older_install" "$case_root/index-older-bin" 2>&1) ||
+    fail "$interpreter_name index fallback install failed: $older_output"
+  assert_contains "$older_output" "Found latest version: $metadata_latest_tag" "$interpreter_name index fallback resolved tag"
+  [[ $(<"$older_install/release-tag.txt") == "$metadata_latest_tag" ]] || fail "$interpreter_name index fallback installed tag"
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 2 ]] ||
+    fail "$interpreter_name index fallback must probe the newest release, then probe and download the next: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index fallback must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index fallback must not query the releases API"
+
+  # Only a 404 skips a release. A server error or a timeout on the newest release stops the
+  # install instead of installing an older one.
+  for probe_case in index-newest-503:503 index-newest-timeout:000; do
+    reset_case
+    official_env
+    CASE_INDEX_DIR="$fixtures/index-stable-signed"
+    TEST_RELEASE_CASE=${probe_case%%:*} assert_refused "${probe_case%%:*}" \
+      "Could not check the $archive_name download of $index_latest_tag (HTTP status ${probe_case#*:})"
+    [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 ]] ||
+      fail "$interpreter_name ${probe_case%%:*} must probe the newest release once: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_latest_url" "$curl_log" ||
+      fail "$interpreter_name ${probe_case%%:*} must not probe an older release: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not read latest.txt"
+    ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not query the releases API"
+  done
+
+  # No listed release has the archive: refuse instead of falling back to unsigned lookups.
+  reset_case
+  official_env
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  TEST_RELEASE_CASE=head-404 assert_refused index-no-archive 'No release in the signed stable release index has a'
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 1 ]] ||
+    fail "$interpreter_name index without the archive must probe every listed release: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index without the archive must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index without the archive must not query the releases API"
+
+  for index_fixture in index-beta-signed index-edited; do
+    reset_case
+    official_env
+    CASE_INDEX_DIR="$fixtures/$index_fixture"
+    assert_refused "refused-$index_fixture" 'The stable release index does not verify with a pinned stable or recovery key'
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name $index_fixture must not fall back to latest.txt"
+    assert_archive_not_downloaded "$index_fixture"
+  done
 
   reset_case
   CASE_UNSET_PLUGINS=1

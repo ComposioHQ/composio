@@ -8,14 +8,20 @@
 - [Inspect Candidates](#inspect-candidates)
 - [Build A Manual Beta](#build-a-manual-beta)
 - [Promote A Beta To Stable](#promote-a-beta-to-stable)
+- [Approve A Stable Run](#approve-a-stable-run)
+- [Urgent Promotion](#urgent-promotion)
+- [Withdraw A Stable Release](#withdraw-a-stable-release)
 - [Verify Completion](#verify-completion)
 - [Failure Recovery](#failure-recovery)
 
 ## Sources Of Truth
 
-- `.github/workflows/build-cli-binaries.yml` owns beta and stable GitHub Releases.
-- `.github/scripts/cli-release/resolve-release-target.sh` decides the tag and source commit.
+- `.github/workflows/build-cli-binaries.yml` owns beta and stable GitHub Releases, their signed manifests, and the withdraw action.
+- `.github/scripts/cli-release/resolve-release-target.sh` decides the tag, the source commit (`build_sha`) and the soak.
 - `.github/scripts/cli-release/verify-assets.sh` defines the required asset set.
+- `.github/scripts/cli-release/sign-release-manifest.sh` checks and signs `cli-release-manifest.txt`; `check-signed-assets.sh` compares the draft's assets with it before publishing.
+- `.github/scripts/cli-release/update-release-metadata.sh` writes `stable-index.txt`, its signature and `latest.txt` on the `cli-release-metadata` branch.
+- `ts/packages/cli/release-keys.pem` pins the beta, stable and recovery public keys. `references/release-signing.md` covers the environments, keys, App and rulesets behind them.
 - `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new ZIP. Add `--tar-xz <archive>` to verify that the candidate also upgrades from the checksummed Unix pilot asset. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
 - `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
@@ -23,14 +29,27 @@
 
 `sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`. CLI binary releases use their own workflow.
 
+Every dispatch runs from `next`. `prepare` refuses any other ref, because only `next` can reach the signing environments:
+
+| Job                        | Environment          | Holds                                      |
+| -------------------------- | -------------------- | ------------------------------------------ |
+| `Sign beta manifest`       | `cli-release`        | `CLI_RELEASE_BETA_SIGNING_KEY`             |
+| `Sign and publish stable`  | `cli-release-stable` | the stable key and the release App         |
+| `Withdraw stable release`  | `cli-release-stable` | the stable key and the release App         |
+| `Publish beta`, all others | none                 | `GITHUB_TOKEN`, which never signs anything |
+
 ## Choose The Path
 
-| Goal                        | Path                                                           | Result                                                                  |
-| --------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Ship an ordinary CLI change | Merge the reviewed PR to `next`                                | The push builds a rolling beta automatically.                           |
-| Build a beta from a branch  | Dispatch `build-beta` at that branch                           | A prerelease is built from the branch commit.                           |
-| Publish a stable CLI        | Dispatch promotion at an existing tested beta tag              | The beta's source commit is rebuilt and published under the stable tag. |
-| Resume a failed promotion   | Re-run or re-dispatch the same beta after inspecting the draft | An unpublished draft can be resumed and its assets replaced.            |
+| Goal                         | Path                                                                  | Result                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Ship an ordinary CLI change  | Merge the reviewed PR to `next`                                       | The push builds and signs a rolling beta automatically.                                       |
+| Build a beta with a version  | Dispatch `build-beta` from `next` with `version`                      | A signed prerelease is built from `next`'s head commit.                                       |
+| Publish a stable CLI         | Dispatch `promote-stable` from `next` with `tag` set to a tested beta | After a reviewer approves, the beta's commit is rebuilt, signed and published as stable.      |
+| Ship a fix for a bad release | The same promotion with `urgent=true`                                 | The manifest waives the 48-hour soak, so background updaters take it at once.                 |
+| Stop a bad stable release    | Dispatch `withdraw-stable` from `next` with `tag` set to the stable   | After a reviewer approves, the signed index drops it and `latest.txt` names the previous one. |
+| Resume a failed promotion    | Re-run or re-dispatch the same beta after inspecting the draft        | An unpublished draft can be resumed and its assets replaced.                                  |
+
+A beta can't be built from a feature branch: it could not be signed, so every client would refuse it. Merge the change to `next` first.
 
 The private CLI `package.json` uses a development sentinel and never selects a
 binary version. If a release owner needs an intentional minor or major version,
@@ -91,8 +110,15 @@ The beta must have `isDraft: false`, `isPrerelease: true`, and the following ass
 - `composio-windows-aarch64.zip` (experimental: included when the `Windows ARM64` job passed)
 - `composio-skill.zip`
 - `checksums.txt`
+- `cli-release-manifest.txt` and `cli-release-manifest.txt.sig`
 
 A failed Windows architecture does not block the other platforms. Its archive is omitted before checksum generation and removed from a resumed draft. Older betas may have no ARM64 archive. Confirm the per-architecture native job results rather than assuming both exist.
+
+The promotion rebuilds the beta's commit, so the beta's own manifest isn't reused. A beta built before signing existed has no manifest; it can still be promoted, and the stable release gets one.
+
+The beta's commit must be on `next`'s first-parent history from the dispatch commit: the line of commits `next` moved along, not the branches merged into it. Every beta built by a push to `next` qualifies. A commit inside a merged pull request branch is an ancestor of `next` but not on that history, so `prepare` refuses it. `prepare` also refuses a beta whose release is not a prerelease, or whose tag and release disagree about the commit. It reads the history from a full-history checkout and refuses to decide from a shallow one.
+
+The workflow sets `cache-mode: none`, so no job in it, nor the Windows workflow it calls, restores or saves a cache. A promotion runs code from the beta's commit, and a cache saved from that code would land in `next`'s scope.
 
 Find the beta workflow run by its target commit and require it to be green, including the reusable installation-test jobs:
 
@@ -110,18 +136,15 @@ If the user asked for a stable release without naming a beta, show the candidate
 
 ## Build A Manual Beta
 
-Use this only when an explicit beta build is requested. The selected ref
-supplies both the workflow definition and source commit. Omit `version` for the
-normal next-patch beta, or provide an exact `major.minor.patch` base for an
-intentional minor or major release.
+Use this only when an explicit beta build is requested. It builds `next`'s head
+commit. Omit `version` for the normal next-patch beta, or provide an exact
+`major.minor.patch` base for an intentional minor or major release.
 
 ```bash
-SOURCE_BRANCH='replace-with-branch'
-
 gh workflow run build-cli-binaries.yml \
   --repo "$REPOSITORY" \
-  --ref "$SOURCE_BRANCH" \
-  --raw-field action=build-beta
+  --ref next \
+  -f action=build-beta
 ```
 
 For an intentional minor or major, add a version newer than the latest stable:
@@ -129,12 +152,12 @@ For an intentional minor or major, add a version newer than the latest stable:
 ```bash
 gh workflow run build-cli-binaries.yml \
   --repo "$REPOSITORY" \
-  --ref "$SOURCE_BRANCH" \
-  --raw-field action=build-beta \
-  --raw-field version=0.3.0
+  --ref next \
+  -f action=build-beta \
+  -f version=0.3.0
 ```
 
-Watch the returned run through publication and installation tests. A beta is not a stable release.
+Watch the returned run through signing, publication and installation tests. A beta is not a stable release.
 
 ## Promote A Beta To Stable
 
@@ -150,27 +173,101 @@ gh release view "$STABLE_TAG" --repo "$REPOSITORY" --json tagName,isDraft,isPrer
 - If it is a draft, the promotion can resume it.
 - If it is already published, stop. Never overwrite a published release.
 
-Dispatch the workflow at the beta tag. The selected ref supplies the immutable source commit, and the workflow verifies that it matches the beta release before rebuilding:
+Dispatch from `next` and name the beta in the `tag` input. `prepare` resolves the beta's commit and every build job checks out that commit, not `next`'s head:
 
 ```bash
 gh workflow run build-cli-binaries.yml \
   --repo "$REPOSITORY" \
-  --ref "$BETA_TAG" \
-  --raw-field action=promote-stable
+  --ref next \
+  -f action=promote-stable \
+  -f tag="$BETA_TAG"
 ```
 
-Use the returned URL when available. Otherwise identify the new dispatch, verify its creation time and actor, then watch it:
+Use the returned URL when available. Otherwise identify the new dispatch on `next`, verify its creation time and actor, then watch it:
 
 ```bash
 gh run list \
   --repo "$REPOSITORY" \
   --workflow build-cli-binaries.yml \
   --event workflow_dispatch \
-  --commit "$TARGET_COMMIT" \
+  --branch next \
+  --user "$(gh api user --jq .login)" \
   --limit 5
 
 gh run watch RUN_ID --repo "$REPOSITORY" --compact --exit-status
 ```
+
+The run builds and drafts the release, then waits at **Sign and publish stable** for a reviewer. That job signs the manifest with the stable key, checks every draft asset against it, publishes the release with the release App's token (which creates the stable tag), and signs a new `stable-index.txt` that lists the release first. The manifest says `soak_hours 48`, so background updaters wait two days before taking it. `composio upgrade` and fresh installs take it at once.
+
+Promotions run one at a time: every `promote-stable` run shares one concurrency group, so a second dispatch waits until the first is published or rejected. GitHub keeps only one waiting run per group, so a third dispatch cancels the second while it waits.
+
+## Approve A Stable Run
+
+A person listed as a reviewer of `cli-release-stable` approves the run on its page (**Review deployments**), or with the API. Check the run's inputs and the beta first. An agent stops at this point and reports the run URL; it never approves.
+
+```bash
+ENV_ID=$(gh api "repos/$REPOSITORY/environments/cli-release-stable" --jq .id)
+
+gh api "repos/$REPOSITORY/actions/runs/RUN_ID/pending_deployments" \
+  --jq '.[] | {environment: .environment.name, current_user_can_approve}'
+
+gh api -X POST "repos/$REPOSITORY/actions/runs/RUN_ID/pending_deployments" \
+  -F "environment_ids[]=$ENV_ID" \
+  -f state=approved \
+  -f comment="Promote $BETA_TAG"
+```
+
+Reject with `-f state=rejected` to stop the run before anything is signed. A rejected promotion leaves an unpublished draft, which the next promotion of the same beta resumes.
+
+## Urgent Promotion
+
+Use `urgent=true` for a release that fixes a bad or withdrawn stable, or a security fix. The manifest then says `soak_hours 0`, so background updaters take the release on their next check instead of two days later. Everything else matches a normal promotion, including the reviewer's approval.
+
+```bash
+gh workflow run build-cli-binaries.yml \
+  --repo "$REPOSITORY" \
+  --ref next \
+  -f action=promote-stable \
+  -f tag="$BETA_TAG" \
+  -f urgent=true
+```
+
+`urgent` is refused with any other action. Check the signed manifest says `soak_hours 0` after publication (see [Verify Completion](#verify-completion)).
+
+## Withdraw A Stable Release
+
+Withdraw a published stable release that must not reach more machines. Confirm the exact tag with the user first.
+
+```bash
+WITHDRAW_TAG='@composio/cli@0.0.0'
+
+gh workflow run build-cli-binaries.yml \
+  --repo "$REPOSITORY" \
+  --ref next \
+  -f action=withdraw-stable \
+  -f tag="$WITHDRAW_TAG"
+```
+
+After a reviewer approves, **Withdraw stable release**:
+
+1. signs a new `stable-index.txt` without the tag, at a higher `sequence`, so background updaters, `composio upgrade` and fresh installs stop resolving it as latest
+2. points `latest.txt` at the next stable release in the index, for clients that predate the index
+3. adds the version to `withdrawn.txt` on `cli-release-metadata` in the same commit, so a re-run of its promotion fails instead of listing it again
+4. marks the GitHub release as a prerelease; immutable releases may refuse this, which the job reports as a warning, and the first two steps already stop every lookup of "latest". Betas cut afterwards are still numbered above the withdrawn version.
+
+It refuses to withdraw the only release in the index. It shares a concurrency group with stable publication, so the two never write the index at once.
+
+Machines that already installed the withdrawn release keep it, because the background updater only moves forward. Fix forward: merge the fix, then promote its beta with `urgent=true`. Until then, users can run `composio upgrade <previous version>`.
+
+Verify the withdrawal (raw.githubusercontent.com may serve the old copy for a few minutes):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/stable-index.txt
+curl -fsSL https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt
+gh release view "$WITHDRAW_TAG" --repo "$REPOSITORY" --json isPrerelease
+```
+
+The index must no longer list the version and its `sequence` must have grown.
 
 ## Verify Completion
 
@@ -178,9 +275,11 @@ Do not call the release complete until all of these are true:
 
 1. `Build CLI Binaries` completed successfully.
 2. The stable release is published with `isDraft: false` and `isPrerelease: false`.
-3. The four Linux/macOS archives, skill bundle and checksums are uploaded, plus each independently verified Windows archive. There are six to eight assets.
-4. The workflow's installation-test matrix passed.
-5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs, which also deletes the consumed `.changeset/cli-*.md` files. After the PR merges and deploys, verify the public entry on the docs site.
+3. The eight Linux/macOS archives (ZIP and `tar.xz`), skill bundle, checksums, manifest and manifest signature are uploaded, plus each independently verified Windows archive. There are 12 to 14 assets.
+4. The manifest verifies with the pinned key for its channel, names the release's version and channel, and has the expected `soak_hours`.
+5. For a stable release, `stable-index.txt` lists it first, its signature verifies, and `latest.txt` names it.
+6. The workflow's installation-test matrix passed.
+7. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs, which also deletes the consumed `.changeset/cli-*.md` files. After the PR merges and deploys, verify the public entry on the docs site.
 
 ```bash
 gh release view "$STABLE_TAG" \
@@ -189,12 +288,47 @@ gh release view "$STABLE_TAG" \
   --jq '{tagName,isDraft,isPrerelease,publishedAt,targetCommitish,assets:[.assets[] | {name,state}]}'
 ```
 
-Report the stable tag, promoted beta, target commit, workflow URL, asset count and state, and installation result.
+Check the signatures from a checkout of `next`, against the pinned keys. Use `ROLE=beta` for a beta:
+
+```bash
+ROLE=stable
+work=$(mktemp -d)
+awk -v role="$ROLE" '$0 == "# role " role { grab = 1; next } grab { print } grab && /^-----END/ { exit }' \
+  ts/packages/cli/release-keys.pem >"$work/key.pem"
+
+gh release download "$STABLE_TAG" --repo "$REPOSITORY" --dir "$work" \
+  --pattern cli-release-manifest.txt --pattern cli-release-manifest.txt.sig
+openssl dgst -sha256 -verify "$work/key.pem" \
+  -signature "$work/cli-release-manifest.txt.sig" "$work/cli-release-manifest.txt"
+cat "$work/cli-release-manifest.txt"
+
+metadata=https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata
+curl -fsSL "$metadata/stable-index.txt" -o "$work/stable-index.txt"
+curl -fsSL "$metadata/stable-index.txt.sig" -o "$work/stable-index.txt.sig"
+openssl dgst -sha256 -verify "$work/key.pem" \
+  -signature "$work/stable-index.txt.sig" "$work/stable-index.txt"
+cat "$work/stable-index.txt"
+curl -fsSL "$metadata/latest.txt"
+rm -rf "$work"
+```
+
+Each `openssl` call must print `Verified OK`. A release or index signed with the offline recovery key verifies with `ROLE=recovery` instead.
+
+Report the stable tag, promoted beta, target commit, workflow URL, approver, asset count and state, signature result, `soak_hours`, and installation result.
 
 ## Failure Recovery
 
 - **Build matrix failed:** no release should publish. Fix the source, produce a new beta, and promote that candidate.
-- **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`.
-- **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate.
-- **Installation failed after publication:** do not mutate the published tag. Fix forward through a new beta and the next stable patch.
+- **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`, and the old manifest is dropped so only a signature from the new run ships.
+- **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate. A re-run of **Sign and publish stable** after publication only updates the stable index, and refuses a release that was withdrawn since.
+- **`must be dispatched from next`:** re-dispatch with `--ref next` and the tag in the `tag` input.
+- **`is not on next's first-parent history`:** the beta was not built from a push to `next`: its commit is outside `next`, ahead of the dispatch commit, or inside a merged branch. Promote the beta that the push of the merge built.
+- **`the checkout is shallow or not a git repository`:** the `prepare` checkout lost its full history. Restore `fetch-depth: 0` on that checkout.
+- **`The signing key does not match the <role> key pinned`:** the environment secret and `ts/packages/cli/release-keys.pem` disagree, usually mid-rotation. Finish the steps in `references/release-signing.md`, then re-run the job.
+- **Sign job stuck waiting or failing on an empty key:** no reviewer approved, or the environment is missing or doesn't admit `next`. GitHub creates a missing environment on first use with no reviewer and no secrets, so a sign job then fails on an empty `SIGNING_KEY`. Check the environments with the verification commands in `references/release-signing.md`.
+- **The existing stable index doesn't verify, or is older than one the branch already held:** someone pushed `cli-release-metadata` without the stable key, or replayed an old index. Publish and withdraw stop without signing. Restore the last signed `stable-index.txt` and `.sig` from the branch history, check them with the commands in [Verify Completion](#verify-completion), and re-run the job.
+- **`Push to cli-release-metadata was rejected`:** another run changed the index after this one read it. Re-run the failed job; it reads the new index and applies its change on top.
+- **`Refusing to withdraw ... the only release in the stable index`:** publish a fixed stable first, then withdraw.
+- **`... was withdrawn, so it is not listed in the stable index again`:** a re-run of a withdrawn release's publish job. Stop unless the release must deliberately come back; then an admin deletes its line from `withdrawn.txt` on `cli-release-metadata` and re-runs the job.
+- **Installation failed after publication:** do not mutate the published tag. Withdraw the release if machines must not take it, then fix forward through a new beta and an urgent promotion.
 - **SDK release says `@composio/cli` is not an SDK release target:** a changeset targets the CLI and an SDK package together. Split it into an SDK changeset and a `.changeset/cli-*.md` one, then run `pnpm validate:changesets`.

@@ -235,10 +235,12 @@ A trusted publisher stays able to publish as long as its workflow file can run i
 
 ## Release CLI binaries
 
-Anyone with write access to `ComposioHQ/composio` can authorize a stable CLI
-release on demand. Dispatch **Build CLI Binaries** on the exact tested beta tag.
-GitHub checks your repository access when you dispatch the workflow. The
-dispatch authorizes publication, with no separate approver or release credential.
+Anyone with write access to `ComposioHQ/composio` can request a stable CLI
+release on demand. Dispatch **Build CLI Binaries** from `next` and name the
+exact tested beta tag. The run signs and publishes only after a reviewer of the
+`cli-release-stable` environment approves it. The signing keys, environments
+and withdraw action are described in the
+[CLI release signing runbook](../../../.agents/skills/cli-release/references/release-signing.md).
 
 1. Choose a published beta whose build and installation checks passed. Confirm
    that its corresponding stable tag is still unpublished. See the
@@ -248,11 +250,13 @@ dispatch authorizes publication, with no separate approver or release credential
 
    ```sh
    gh workflow run build-cli-binaries.yml --repo ComposioHQ/composio \
-     --ref '<tested-beta-tag>' --raw-field action=promote-stable
+     --ref next -f action=promote-stable -f tag='<tested-beta-tag>'
    ```
 
-3. Watch the run through publication and installation tests. Verify the stable
-   GitHub Release and its uploaded assets.
+3. Ask a reviewer of `cli-release-stable` to approve the waiting
+   **Sign and publish stable** job. Watch the run through publication and
+   installation tests. Verify the stable GitHub Release, its uploaded assets and
+   its signed manifest.
 4. Confirm **Update CLI Changelog** opened or updated one PR for both
    `ts/packages/cli/CHANGELOG.md` and the public release entry in
    `docs/content/changelog/`. If the run was missed, dispatch

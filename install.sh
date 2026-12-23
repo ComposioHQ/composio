@@ -125,6 +125,7 @@ curl_download() {
     curl_download_url=$1
     curl_download_output=$2
     curl_download_quiet=${3:-0}
+    curl_download_max_bytes=${4:-}
     validate_url "$curl_download_url" || error "Refusing unsafe URL \"$curl_download_url\""
     debug "curl GET $curl_download_url -> $curl_download_output"
 
@@ -134,8 +135,15 @@ curl_download() {
         curl_download_ui=--progress-bar
     fi
 
-    curl --fail --location "$curl_download_ui" --proto "$(curl_proto_flags "$curl_download_url")" \
-        --proto-redir '=https' --output "$curl_download_output" "$curl_download_url"
+    # A signed size stops an oversized download early; the size is checked again after it.
+    if [ -n "$curl_download_max_bytes" ]; then
+        curl --fail --location "$curl_download_ui" --proto "$(curl_proto_flags "$curl_download_url")" \
+            --proto-redir '=https' --max-filesize "$curl_download_max_bytes" \
+            --output "$curl_download_output" "$curl_download_url"
+    else
+        curl --fail --location "$curl_download_ui" --proto "$(curl_proto_flags "$curl_download_url")" \
+            --proto-redir '=https' --output "$curl_download_output" "$curl_download_url"
+    fi
 }
 
 normalize_version() {
@@ -154,6 +162,62 @@ normalize_version() {
 
 CLI_RELEASE_METADATA_URL='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
 
+# Public keys that sign releases, copied from ts/packages/cli/release-keys.pem.
+COMPOSIO_RELEASE_KEY_BETA='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAk5McoSQaQDBaW6n+LeYk
+7WfLsW6/kZODyNZvHC0z/bkrGW9utJhzCxCsgeZc8lxiK1TEaGxHuUyWWvt6Hu1E
+RzzTvfbsldqRlu6QfkmDDEngFUkmGIwfzFeF/BQJKdLEtAD50ohpp5aggbEFpN6N
+57yIr9XkreoDOqbowWe7hCTsoSuESyvm9seFsfHS0qbYYJzNE2VoLhwuRAIzjAG5
+Xv+zjAyjBwqp13rmAr36ZwUcwUX4lPOL55J8WJLzP92Q7Q+amyEL2B716qMVe3Qw
+0juYYX7vxpb7kn80Vvb2UIznqa3ZPthoYdYFyEP9j3iGPH3N+NSiw2/+ybwLNcrn
+1C+1kUnmB278dzfAHam/Pl21uDOVbNaTTf7RHLLg6pvrllNkU1JFlUSktlOgr+lI
+4dbOaHcYHrWt+5NcI2K2vQ69hsjG2E4oyQrhe2iP1eK4nGrfcZFrEdotA+3R4IOB
+L3qQ/WW9xt+PY9wsYsE4rgIfZUhOjTNu0MDl+j/UxR7XAgMBAAE=
+-----END PUBLIC KEY-----'
+COMPOSIO_RELEASE_KEY_STABLE='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt2XVPnU/tbp0B+DjkE0e
+ZkLp8lkjDw567vAEdkALqtKNJ7bdFpSqBGfmzTcVkY3oTP29tENo8s7m5CD4tJJK
+tPPMt7rbK3OW5k3jwDqUtLaNYYdaTf+J2ZIMX9+VtMvkqbbayl/D6rkZRuS/CIzk
+Z3EFwYpXc7y08ctq+9rfD362S9yVARLQbqf80R1Sf7hPHpmdN8JxSDWi6Hx2skz7
+WhFFHuZ7wrEQQR6+EfspD2n24IX662l3EyN0B4mnjwdH5VlgwY5VXHKbMb4ieakj
+hpIyEbVRja2FjDTeNyCd9a4NB/uUn6W3G9W6ee5i3LrCIGvT7MxHfHle4nkLiIa3
+mnY9p3AeeY6wdD6VkB01CWljOvOruTzMhXSTyJ9rXBasEv1W6UVgf5RDT9ZFE0fk
+DaWr9/H3Na8mRRdv4jzx0cPTUyyvJ1RcGLrDd+Wle1nY8lVHQsofcyK1ey5Oqag/
+IYkEgIRiwpUILGOtwTdetYlmm9avjZTdfeFbkJVUvEXZAgMBAAE=
+-----END PUBLIC KEY-----'
+COMPOSIO_RELEASE_KEY_RECOVERY='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtbgjy2qGk5ELN7uLW6Yi
+buihjaOhk+9UkCmI0rj4pfzq7TBw6jMfNZ53fcPM8sypCi1CrD3b+tguvYgCmdvN
+RPzupuSdARkcfgDP3y30YiLGIRj1O6pt33Utj7LB6y/6iasFP9tnDdp+hvZRdjsw
+qrlyeSbXPAuIa5t8pNRmu+OXrx/iBxJnzZbQqf7iwcTtvs7OiP6c+OLOCkg89sJ3
+jyNxaEjcV8MjSciOXn2jzd+UrsrMs02w94G6s7cdZhJpCeRo28h/KbWFsqNABw13
+euMJdSc8JXhPOPagebvbKQ6qqPYqHDJlCJ5+4luM3/iypokY+MC33JPS86hd9lsj
+MtdDjG+gdJGiMgmejIn3pvx2qbwpFHB2LEn6u8evYdb2dd1qul4FX6PXRucrErkC
+oD5N8a+D9HxhFmAXdLBjpZopor/9nYFdHbsWytpyo8EAKfBy74YOSyIbAs37fAfp
+qO+cKFrr0UaGLxhkCqXc0KxtbTxvve28k0ChA+i4fyP3AgMBAAE=
+-----END PUBLIC KEY-----'
+CLI_STABLE_INDEX_URL='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/stable-index.txt'
+CLI_RELEASE_MANIFEST_ASSET=cli-release-manifest.txt
+SIGNED_TEXT_MAX_BYTES=65536
+SIGNATURE_MAX_BYTES=1024
+
+# Returns 0 when the archive exists and 1 when the server answers 404, so it was never
+# published. Any other answer, a timeout or a failed connection returns 2, and leaves the
+# HTTP status (000 when none came back) in release_archive_status.
+release_archive_exists() {
+    release_archive_url=$1
+    debug "curl HEAD $release_archive_url"
+    release_archive_exit=0
+    release_archive_status=$(curl --fail --silent --location --head --proto '=https' \
+        --proto-redir '=https' --output /dev/null --write-out '%{http_code}' "$release_archive_url") ||
+        release_archive_exit=$?
+    case $release_archive_exit:$release_archive_status in
+        0:2[0-9][0-9]) return 0 ;;
+        *:404) return 1 ;;
+        *) return 2 ;;
+    esac
+}
+
 resolve_latest_cli_release_from_metadata() {
     metadata_body=$(curl_fetch "$CLI_RELEASE_METADATA_URL") || return 1
     metadata_version=$(printf '%s' "$metadata_body" | tr -d '\r')
@@ -164,13 +228,254 @@ resolve_latest_cli_release_from_metadata() {
     printf '%s\n' "$metadata_version" | grep -Eq '^@composio/cli@[0-9]+\.[0-9]+\.[0-9]+$' || return 1
 
     metadata_archive_url=$github_repo/releases/download/$metadata_version/$archive_name
-    debug "curl HEAD $metadata_archive_url"
-    metadata_archive_status=$(curl --fail --silent --location --head --proto '=https' \
-        --proto-redir '=https' --output /dev/null --write-out '%{http_code}' "$metadata_archive_url") || return 1
-    case $metadata_archive_status in
-        2[0-9][0-9]) printf '%s\n' "$metadata_version" "$metadata_archive_url" ;;
+    release_archive_exists "$metadata_archive_url" || return 1
+    printf '%s\n' "$metadata_version" "$metadata_archive_url"
+}
+
+# Downloads a signed text or its signature, refusing anything over the size cap.
+# Sets signed_file_found to 1 on HTTP 200 and 0 on 404. Any other answer is an
+# error, so a failed fetch never passes for a release that publishes no signature.
+fetch_signed_file() {
+    signed_file_url=$1
+    signed_file_output=$2
+    signed_file_max_bytes=$3
+    validate_url "$signed_file_url" || error "Refusing unsafe URL \"$signed_file_url\""
+    debug "curl GET $signed_file_url -> $signed_file_output"
+    signed_file_status=$(curl --silent --location --proto "$(curl_proto_flags "$signed_file_url")" \
+        --proto-redir '=https' --max-filesize "$signed_file_max_bytes" --output "$signed_file_output" \
+        --write-out '%{http_code}' "$signed_file_url") ||
+        error "Failed to download \"$signed_file_url\". Refusing to install."
+    case $signed_file_status in
+        200) ;;
+        404)
+            signed_file_found=0
+            return 0
+            ;;
+        *) error "Failed to download \"$signed_file_url\" (HTTP $signed_file_status). Refusing to install." ;;
+    esac
+
+    signed_file_size=$(wc -c <"$signed_file_output" | tr -d '[:space:]')
+    [ "$signed_file_size" -le "$signed_file_max_bytes" ] ||
+        error "\"$signed_file_url\" is larger than $signed_file_max_bytes bytes. Refusing to install."
+    signed_file_found=1
+}
+
+release_key_pem() {
+    case $1 in
+        beta) printf '%s\n' "$COMPOSIO_RELEASE_KEY_BETA" ;;
+        stable) printf '%s\n' "$COMPOSIO_RELEASE_KEY_STABLE" ;;
+        recovery) printf '%s\n' "$COMPOSIO_RELEASE_KEY_RECOVERY" ;;
         *) return 1 ;;
     esac
+}
+
+# Succeeds when a pinned key of one of the given roles signed the file.
+verify_release_signature() {
+    signature_data=$1
+    signature_file=$2
+    shift 2
+    for signature_role in "$@"; do
+        signature_key=$tmpdir/release-key-$signature_role.pem
+        release_key_pem "$signature_role" >"$signature_key" || return 1
+        if openssl dgst -sha256 -verify "$signature_key" -signature "$signature_file" "$signature_data" >/dev/null 2>&1; then
+            debug "$signature_data verified with the $signature_role key"
+            return 0
+        fi
+    done
+    return 1
+}
+
+require_openssl() {
+    command -v openssl >/dev/null 2>&1 && return 0
+    error "$1 is signed, and checking its signature needs openssl, which is not installed.
+Install openssl with your package manager (for example \`apt-get install openssl\`, \`dnf install openssl\`, \`apk add openssl\` or \`brew install openssl\`), then retry:
+
+  $2"
+}
+
+# Signed texts are LF-only and end with a newline, so the signed bytes have one reading.
+is_signed_text_layout() {
+    [ -s "$1" ] || return 1
+    if LC_ALL=C grep -q "$(printf '\r')" "$1"; then
+        return 1
+    fi
+    [ -z "$(tail -c 1 "$1")" ]
+}
+
+# Reads a manifest whose signature verified. Prints "ok <sha256> <size>" for the
+# archive, or "error <reason>". Keys other than file may appear once; unknown keys are skipped.
+read_release_manifest() {
+    LC_ALL=C awk -v version="$1" -v channel="$2" -v asset="$3" '
+        function fail(reason) {
+            if (!failed) print "error " reason
+            failed = 1
+            exit
+        }
+        NR == 1 {
+            if ($0 != "composio-cli release manifest v1") fail("The signed manifest does not start with its header.")
+            next
+        }
+        {
+            split_at = index($0, " ")
+            if (split_at <= 1) fail("The signed manifest has a malformed line.")
+            key = substr($0, 1, split_at - 1)
+            value = substr($0, split_at + 1)
+            if (key == "file") {
+                name = value
+                sub(/ .*$/, "", name)
+                rest = substr(value, length(name) + 2)
+                sha = rest
+                sub(/ .*$/, "", sha)
+                size = substr(rest, length(sha) + 2)
+                if (name == "" || length(sha) != 64 || sha !~ /^[0-9a-f]+$/ ||
+                    size !~ /^(0|[1-9][0-9]*)$/ || length(size) > 16)
+                    fail("The signed manifest has a malformed file line.")
+                if (name in files) fail("The signed manifest lists " name " twice.")
+                files[name] = sha " " size
+                next
+            }
+            if (key in fields) fail("The signed manifest has two \"" key "\" lines.")
+            fields[key] = value
+        }
+        END {
+            if (failed) exit
+            if (NR == 0) fail("The signed manifest is empty.")
+            split("product version channel released_at soak_hours", required, " ")
+            for (i = 1; i <= 5; i++)
+                if (!(required[i] in fields)) fail("The signed manifest has no \"" required[i] "\" line.")
+            if (fields["soak_hours"] !~ /^(0|[1-9][0-9]*)$/) fail("The signed manifest has a malformed soak_hours line.")
+            if (fields["product"] != "composio-cli")
+                fail("The signed manifest is for \"" fields["product"] "\", not composio-cli.")
+            if (fields["version"] != version)
+                fail("The signed manifest is for version " fields["version"] ", not " version ".")
+            if (fields["channel"] != channel)
+                fail("The signed manifest is for the " fields["channel"] " channel, not " channel ".")
+            if (!(asset in files)) fail("The signed manifest for " version " does not list " asset ".")
+            print "ok " files[asset]
+        }
+    ' "$4"
+}
+
+# Reads a stable index whose signature verified. Prints "ok" and the listed versions, newest
+# first, on one line, or "error <reason>".
+read_stable_index() {
+    LC_ALL=C awk '
+        function fail(reason) {
+            if (!failed) print "error " reason
+            failed = 1
+            exit
+        }
+        NR == 1 {
+            if ($0 != "composio-cli stable index v1") fail("The stable release index does not start with its header.")
+            next
+        }
+        {
+            split_at = index($0, " ")
+            if (split_at <= 1) fail("The stable release index has a malformed line.")
+            key = substr($0, 1, split_at - 1)
+            value = substr($0, split_at + 1)
+            if (key == "release") {
+                if (value !~ /^[0-9]+\.[0-9]+\.[0-9]+$/) fail("The stable release index lists a version that is not a stable release.")
+                if (value in releases) fail("The stable release index lists " value " twice.")
+                releases[value] = 1
+                listed = listed " " value
+                next
+            }
+            if (key in fields) fail("The stable release index has two \"" key "\" lines.")
+            fields[key] = value
+        }
+        END {
+            if (failed) exit
+            if (NR == 0) fail("The stable release index is empty.")
+            if (fields["sequence"] !~ /^(0|[1-9][0-9]*)$/ || length(fields["sequence"]) > 16)
+                fail("The stable release index has no valid sequence line.")
+            if (!("signed_at" in fields)) fail("The stable release index has no signed_at line.")
+            if (listed == "") fail("The stable release index lists no releases.")
+            print "ok" listed
+        }
+    ' "$1"
+}
+
+# The signed index on the metadata branch names latest for the official source.
+# Leaves latest_release empty when no index is published, so the unsigned
+# lookups still apply; an index that is present must verify.
+resolve_latest_cli_release_from_stable_index() {
+    latest_release=
+    stable_index=$tmpdir/stable-index.txt
+    fetch_signed_file "$CLI_STABLE_INDEX_URL" "$stable_index" "$SIGNED_TEXT_MAX_BYTES"
+    [ "$signed_file_found" = 1 ] || return 0
+
+    require_openssl 'The stable release index' 'curl -fsSL https://composio.dev/install | sh'
+    fetch_signed_file "$CLI_STABLE_INDEX_URL.sig" "$stable_index.sig" "$SIGNATURE_MAX_BYTES"
+    [ "$signed_file_found" = 1 ] ||
+        error 'The stable release index has no signature. Refusing to install.'
+    verify_release_signature "$stable_index" "$stable_index.sig" stable recovery ||
+        error 'The stable release index does not verify with a pinned stable or recovery key. Refusing to install.'
+    is_signed_text_layout "$stable_index" ||
+        error 'The stable release index is not LF-terminated text. Refusing to install.'
+
+    stable_index_result=$(read_stable_index "$stable_index")
+    case $stable_index_result in
+        'ok '*) stable_index_versions=${stable_index_result#ok } ;;
+        *) error "${stable_index_result#error } Refusing to install." ;;
+    esac
+
+    # A release whose build for this platform failed verification ships without its
+    # archive, so take the newest listed release that has one, as `composio upgrade` does.
+    # Only a 404 skips a release: any other failed check stops, so a failed request never
+    # installs an older release than the index names.
+    # read_stable_index admits only digits and dots, so splitting the list is safe.
+    # shellcheck disable=SC2086
+    for stable_index_candidate in $stable_index_versions; do
+        stable_index_version=@composio/cli@$stable_index_candidate
+        stable_index_archive_url=$github_repo/releases/download/$stable_index_version/$archive_name
+        stable_index_probe=0
+        release_archive_exists "$stable_index_archive_url" || stable_index_probe=$?
+        case $stable_index_probe in
+            0)
+                latest_release="$stable_index_version
+$stable_index_archive_url"
+                return 0
+                ;;
+            1) debug "$stable_index_version has no $archive_name download; trying an older release" ;;
+            *) error "Could not check the $archive_name download of $stable_index_version (HTTP status $release_archive_status). Refusing to install an older release instead. Try again, or specify a version manually." ;;
+        esac
+    done
+    error "No release in the signed stable release index has a $archive_name download. Specify a version manually."
+}
+
+# Verifies the release's signed manifest when it publishes one. Sets
+# manifest_found, and the archive's signed sha256 and size when found.
+verify_release_manifest() {
+    manifest_version=${version#@composio/cli@}
+    case $manifest_version in
+        *-*) manifest_channel=beta ;;
+        *) manifest_channel=stable ;;
+    esac
+    manifest=$tmpdir/$CLI_RELEASE_MANIFEST_ASSET
+    manifest_url=$github_repo/releases/download/$version/$CLI_RELEASE_MANIFEST_ASSET
+    manifest_found=0
+    fetch_signed_file "$manifest_url" "$manifest" "$SIGNED_TEXT_MAX_BYTES"
+    [ "$signed_file_found" = 1 ] || return 0
+
+    require_openssl "Composio CLI $manifest_version" "curl -fsSL https://composio.dev/install | sh -s -- $manifest_version"
+    fetch_signed_file "$manifest_url.sig" "$manifest.sig" "$SIGNATURE_MAX_BYTES"
+    [ "$signed_file_found" = 1 ] ||
+        error "The release manifest for $version has no signature. Refusing to install."
+    verify_release_signature "$manifest" "$manifest.sig" "$manifest_channel" recovery ||
+        error "The release manifest for $version does not verify with a pinned $manifest_channel or recovery key. Refusing to install."
+    is_signed_text_layout "$manifest" ||
+        error "The release manifest for $version is not LF-terminated text. Refusing to install."
+
+    manifest_result=$(read_release_manifest "$manifest_version" "$manifest_channel" "$archive_name" "$manifest")
+    case $manifest_result in
+        'ok '*) manifest_entry=${manifest_result#ok } ;;
+        *) error "${manifest_result#error } Refusing to install." ;;
+    esac
+    manifest_archive_sha256=${manifest_entry%% *}
+    manifest_archive_size=${manifest_entry#* }
+    manifest_found=1
+    info 'Release signature verified'
 }
 
 resolve_latest_cli_release() {
@@ -237,6 +542,16 @@ detect_target() {
     fi
 }
 
+compute_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256_value=$(sha256sum "$1" | awk '{ print $1 }')
+    elif command -v shasum >/dev/null 2>&1; then
+        sha256_value=$(shasum -a 256 "$1" | awk '{ print $1 }')
+    else
+        error 'No SHA-256 utility (sha256sum or shasum) is available, so the download cannot be verified. Install one and retry.'
+    fi
+}
+
 verify_checksum() {
     checksum_archive=$1
     checksum_manifest=$2
@@ -248,16 +563,22 @@ verify_checksum() {
     printf '%s\n' "$checksum_expected" | grep -Eq '^[0-9a-fA-F]{64}$' ||
         error "Malformed checksum for $checksum_name"
 
-    if command -v sha256sum >/dev/null 2>&1; then
-        checksum_actual=$(sha256sum "$checksum_archive" | awk '{ print $1 }')
-    elif command -v shasum >/dev/null 2>&1; then
-        checksum_actual=$(shasum -a 256 "$checksum_archive" | awk '{ print $1 }')
-    else
-        error 'No SHA-256 utility (sha256sum or shasum) is available, so the download cannot be verified. Install one and retry.'
-    fi
+    compute_sha256 "$checksum_archive"
+    checksum_actual=$sha256_value
 
     [ "$checksum_expected" = "$checksum_actual" ] ||
         error "Checksum mismatch for $checksum_name (expected $checksum_expected, got $checksum_actual)"
+    info 'Checksum verified'
+}
+
+verify_signed_archive() {
+    signed_archive=$1
+    signed_archive_size=$(wc -c <"$signed_archive" | tr -d '[:space:]')
+    [ "$signed_archive_size" = "$manifest_archive_size" ] ||
+        error "Size mismatch for $archive_name (the signed manifest lists $manifest_archive_size bytes, got $signed_archive_size)"
+    compute_sha256 "$signed_archive"
+    [ "$sha256_value" = "$manifest_archive_sha256" ] ||
+        error "Checksum mismatch for $archive_name (the signed manifest lists $manifest_archive_sha256, got $sha256_value)"
     info 'Checksum verified'
 }
 
@@ -669,6 +990,14 @@ main() {
         official_release_source=1
     fi
 
+    tmpdir=$(mktemp -d) || error 'Failed to create a temporary directory'
+    trap cleanup 0
+    trap 'cleanup_on_signal 1' 1
+    trap 'cleanup_on_signal 2' 2
+    trap 'cleanup_on_signal 3' 3
+    trap 'cleanup_on_signal 15' 15
+    debug "temporary directory: $tmpdir"
+
     requested_version=$version_arg
     if [ -z "$requested_version" ]; then
         requested_version=${COMPOSIO_INSTALL_VERSION:-}
@@ -679,9 +1008,15 @@ main() {
         archive_url=$github_repo/releases/download/$version/$archive_name
     else
         info 'Finding latest stable CLI release...'
-        if [ "$official_release_source" != 1 ] || ! latest_release=$(resolve_latest_cli_release_from_metadata); then
-            latest_release=$(resolve_latest_cli_release) ||
-                error "Failed to determine the latest CLI release with a $archive_name asset. Specify a version manually."
+        latest_release=
+        if [ "$official_release_source" = 1 ]; then
+            resolve_latest_cli_release_from_stable_index
+        fi
+        if [ -z "$latest_release" ]; then
+            if [ "$official_release_source" != 1 ] || ! latest_release=$(resolve_latest_cli_release_from_metadata); then
+                latest_release=$(resolve_latest_cli_release) ||
+                    error "Failed to determine the latest CLI release with a $archive_name asset. Specify a version manually."
+            fi
         fi
         version=$(printf '%s\n' "$latest_release" | sed -n '1p')
         archive_url=$(printf '%s\n' "$latest_release" | sed -n '2p')
@@ -695,21 +1030,21 @@ main() {
     checksums_url=$github_repo/releases/download/$version/checksums.txt
     validate_url "$checksums_url" || error "Refusing unsafe checksum URL \"$checksums_url\""
 
-    tmpdir=$(mktemp -d) || error 'Failed to create a temporary directory'
-    trap cleanup 0
-    trap 'cleanup_on_signal 1' 1
-    trap 'cleanup_on_signal 2' 2
-    trap 'cleanup_on_signal 3' 3
-    trap 'cleanup_on_signal 15' 15
-    debug "temporary directory: $tmpdir"
+    verify_release_manifest
 
     info "Installing Composio CLI $version for $target"
-    curl_download "$archive_url" "$tmpdir/$archive_name" 0 ||
+    archive_max_bytes=
+    [ "$manifest_found" != 1 ] || archive_max_bytes=$manifest_archive_size
+    curl_download "$archive_url" "$tmpdir/$archive_name" 0 "$archive_max_bytes" ||
         error "Failed to download from \"$archive_url\""
 
-    curl_download "$checksums_url" "$tmpdir/checksums.txt" 1 ||
-        error "Failed to download checksums.txt from \"$checksums_url\", so this release cannot be verified. Refusing to install."
-    verify_checksum "$tmpdir/$archive_name" "$tmpdir/checksums.txt" "$archive_name"
+    if [ "$manifest_found" = 1 ]; then
+        verify_signed_archive "$tmpdir/$archive_name"
+    else
+        curl_download "$checksums_url" "$tmpdir/checksums.txt" 1 ||
+            error "Failed to download checksums.txt from \"$checksums_url\", so this release cannot be verified. Refusing to install."
+        verify_checksum "$tmpdir/$archive_name" "$tmpdir/checksums.txt" "$archive_name"
+    fi
 
     info 'Extracting bundle...'
     unzip -oqd "$tmpdir" "$tmpdir/$archive_name" || error 'Failed to extract archive'

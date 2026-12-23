@@ -1,8 +1,10 @@
 import { Data, Effect, Option, Schema } from 'effect';
-import { HttpClient, HttpClientResponse } from 'effect/http';
+import type { HttpClient } from 'effect/http';
+import { HttpClientResponse } from 'effect/http';
 import { semverComparator } from 'src/effects/compare-semver';
 import { GITHUB_REPO, type CliReleaseChannel } from 'src/constants';
 import type { GitHubConfig } from 'src/config';
+import { channelForVersion } from 'src/services/release-signature';
 import { parseChecksumsText } from 'src/utils/checksums';
 
 export const GitHubReleaseAsset = Schema.Struct({
@@ -70,11 +72,16 @@ export const releaseAssetDownloadUrl = ({
   `https://github.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
 
 /**
- * The latest stable CLI tag, kept on the `cli-release-metadata` branch by the stable release
- * workflow (`.github/scripts/cli-release/update-release-metadata.sh`). Beta releases never
- * move it. Served by raw.githubusercontent.com, outside the REST API's rate limit.
+ * The `cli-release-metadata` branch, written only by the stable release workflow. Served by
+ * raw.githubusercontent.com, outside the REST API's rate limit.
  */
-export const CLI_RELEASE_METADATA_URL = `https://raw.githubusercontent.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/cli-release-metadata/latest.txt`;
+export const CLI_RELEASE_METADATA_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/cli-release-metadata/`;
+
+/**
+ * The latest stable CLI tag, kept on the metadata branch by
+ * `.github/scripts/cli-release/update-release-metadata.sh`. Beta releases never move it.
+ */
+export const CLI_RELEASE_METADATA_URL = `${CLI_RELEASE_METADATA_BASE_URL}latest.txt`;
 
 const STABLE_CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+$/u;
 
@@ -90,7 +97,7 @@ export const parseLatestStableReleaseMetadata = (body: string): Option.Option<st
     : Option.none();
 };
 
-const isSuccessStatus = (status: number) => status >= 200 && status < 300;
+export const isSuccessStatus = (status: number) => status >= 200 && status < 300;
 
 /**
  * The latest stable tag from `latest.txt`, for the official source only (callers check
@@ -235,6 +242,9 @@ const releaseApiStatusError = ({
 
 export const CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+.*$/;
 
+/** The version a `@composio/cli@<version>` tag names. */
+const cliReleaseVersion = (tag: string): string => tag.slice(tag.lastIndexOf('@') + 1);
+
 // Lenient where a mirror may omit fields: only the assets are required.
 const GitHubReleaseByTag = Schema.Struct({
   tag_name: Schema.optional(Schema.NonEmptyString),
@@ -356,6 +366,8 @@ export const fetchLatestCliRelease = ({
         (release.prerelease === undefined
           ? prerelease === false
           : release.prerelease === prerelease) &&
+        // A stable release flagged prerelease, as a withdrawn one is, never answers the beta channel.
+        (!prerelease || channelForVersion(cliReleaseVersion(release.tag_name)) === 'beta') &&
         release.draft !== true &&
         CLI_RELEASE_TAG_PATTERN.test(release.tag_name) &&
         hasRequiredAsset(release)
