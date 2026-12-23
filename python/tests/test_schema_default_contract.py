@@ -5,10 +5,7 @@ import typing as t
 
 import pytest
 from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
-from composio.utils.schema_converter import (
-    _materialized_value_to_python,
-    json_schema_to_pydantic_type,
-)
+from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.schema_extensions import suppress_schema_defaults
 from composio.utils.shared import (
     json_schema_from_pydantic_type,
@@ -18,6 +15,13 @@ from composio.utils.shared import (
 from pydantic import TypeAdapter, ValidationError
 
 from tests.fixtures.json_schema_conversion_corpus import load_default_mode_cases
+
+
+def _validated_payload(adapter, value):
+    """What a caller would send: validated input, without unset optional fields."""
+    return adapter.dump_python(
+        adapter.validate_python(value), by_alias=True, exclude_unset=True
+    )
 
 
 def _boundary(source, entry_point, profile="preserve"):
@@ -31,7 +35,7 @@ def _boundary(source, entry_point, profile="preserve"):
     annotation = json_schema_to_pydantic_type(effective)
     adapter = TypeAdapter(annotation)
     return (
-        lambda value: _materialized_value_to_python(adapter.validate_python(value)),
+        lambda value: _validated_payload(adapter, value),
         json_schema_from_pydantic_type(annotation),
     )
 
@@ -376,7 +380,7 @@ def test_scoped_legacy_reference_conjunctions_use_the_full_default_document():
         {"$schema": root["$schema"], "$ref": "#/$defs/A"}, root_schema=root
     )
     adapter = TypeAdapter(annotation)
-    assert _materialized_value_to_python(adapter.validate_python({})) == {"n": 3}
+    assert _validated_payload(adapter, {}) == {"n": 3}
     assert root == original
 
 

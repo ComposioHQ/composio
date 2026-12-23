@@ -6,7 +6,6 @@ import typing as t
 import pytest
 from composio.exceptions import InvalidParams, InvalidSchemaError
 from composio.utils.schema_converter import (
-    _UnsatisfiableSchema,
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
 )
@@ -145,20 +144,6 @@ def test_nested_export_keeps_the_document_dialect():
             adapter.validate_python(["x"])
 
 
-def test_unsatisfiable_reference_markers_skip_inactive_keywords():
-    from composio.utils.schema_converter import _resolve_unsatisfiable_references
-
-    inactive = {"prefixItems": [{"$ref": "#/$defs/Never"}]}
-    schema = {
-        "$defs": {"Never": _UnsatisfiableSchema},
-        "properties": {"never": {"$ref": "#/$defs/Never"}},
-        **inactive,
-    }
-    resolved = _resolve_unsatisfiable_references(schema)
-    assert resolved["properties"]["never"] is _UnsatisfiableSchema
-    assert resolved["prefixItems"] == inactive["prefixItems"]
-
-
 def test_owned_model_rejects_invalid_defaults_and_can_suppress_annotations():
     source = {
         "type": "object",
@@ -192,6 +177,10 @@ def test_derived_model_export_rejects_structural_edits_precisely():
         Derived.model_json_schema()
     with pytest.raises(InvalidSchemaError, match="edit the JSON Schema and reconvert"):
         json_schema_from_pydantic_type(Derived)
+    # Pydantic's own export still describes the edited model, field by field.
+    exported = TypeAdapter(Derived).json_schema()
+    assert set(exported["properties"]) == {"value", "extra"}
+    assert exported["additionalProperties"] is False
 
 
 def test_serialization_preserves_nested_defaults_omission_aliases_and_dynamic_values():
@@ -776,6 +765,23 @@ def test_draft7_reference_siblings_stay_ignored_by_object_closure():
         **schema,
         "definitions": {"A": {**_A, "additionalProperties": False}},
     }
+
+
+@pytest.mark.parametrize("closed", [True, False])
+def test_pydantic_export_of_a_model_with_references_keeps_its_object_policy(closed):
+    source = {
+        "type": "object",
+        "$defs": {"Name": {"type": "string"}},
+        "properties": {"name": {"$ref": "#/$defs/Name"}},
+        "additionalProperties": not closed,
+    }
+    model = json_schema_to_model(source)
+    # Pydantic owns `$ref` resolution in its own export, so the source document
+    # cannot be embedded there and the native field listing stands in for it.
+    exported = TypeAdapter(model).json_schema()
+    assert list(exported["properties"]) == ["name"]
+    assert (exported["additionalProperties"] is False) is closed
+    assert model.model_json_schema()["properties"] == source["properties"]
 
 
 def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():

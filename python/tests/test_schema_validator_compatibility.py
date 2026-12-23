@@ -2,8 +2,9 @@
 
 import pytest
 from composio.utils import schema_converter
+from composio.utils.shared import json_schema_to_model
 from jsonschema import Draft202012Validator, validators
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 
 def test_safe_validator_rejects_unbounded_key_patterns_without_matching():
@@ -50,25 +51,26 @@ def test_unevaluated_pattern_bridge_fails_closed_without_preflight():
         list(safe(schema).iter_errors({"a": 1}))
 
 
-def test_dynamic_policy_public_wrapper_rejects_extras_and_validates_patterns():
-    class Native(BaseModel):
-        fixed: str = "default"
-
-    closed = schema_converter.apply_object_policy(
-        {"properties": {"fixed": {}}, "additionalProperties": False}, Native
+def test_closed_and_dynamic_object_policies_validate_extras():
+    closed = json_schema_to_model(
+        {
+            "type": "object",
+            "properties": {"fixed": {"type": "string", "default": "default"}},
+            "additionalProperties": False,
+        }
     )
     assert closed.model_validate({}).model_dump()["fixed"] == "default"
-    with pytest.raises(ValidationError, match="Unrecognized key"):
+    with pytest.raises(ValidationError, match="Additional properties are not allowed"):
         closed.model_validate({"extra": 2})
     with pytest.raises(ValidationError):
         closed.model_validate("not object")
-    dynamic = schema_converter.apply_object_policy(
+    dynamic = json_schema_to_model(
         {
-            "properties": {"fixed": {}},
+            "type": "object",
+            "properties": {"fixed": {"type": "string", "default": "default"}},
             "patternProperties": {"^x": {"type": "integer"}},
             "additionalProperties": {"type": "string"},
-        },
-        Native,
+        }
     )
     assert dynamic.model_validate({"x1": 3, "extra": "ok"}).model_dump() == {
         "fixed": "default",
@@ -81,30 +83,12 @@ def test_dynamic_policy_public_wrapper_rejects_extras_and_validates_patterns():
         dynamic.model_validate({"extra": 2})
 
 
-def test_source_annotation_falls_back_when_native_materializer_cannot_represent_valid_value():
-    annotation = schema_converter._with_exact_validation_annotation(
-        int, {"type": "string"}, {"type": "string"}
-    )
-    adapter = TypeAdapter(annotation)
-    assert adapter.validate_python("kept") == "kept"
-    with pytest.raises(ValidationError):
-        adapter.validate_python(4)
-
-
 def test_safe_validator_factory_is_idempotent_for_already_owned_class():
     safe = schema_converter._with_safe_regex_keywords(Draft202012Validator)
     assert schema_converter._with_safe_regex_keywords(safe) is safe
 
 
-def test_missing_native_dynamic_field_does_not_drop_valid_source_property(monkeypatch):
-    class PartialNative(BaseModel):
-        fixed: str = "default"
-
-    monkeypatch.setattr(
-        schema_converter,
-        "create_model_from_schema",
-        lambda *args, **kwargs: PartialNative,
-    )
+def test_nested_dynamic_object_keeps_its_values_and_assertions():
     source = {
         "type": "object",
         "properties": {
@@ -120,49 +104,28 @@ def test_missing_native_dynamic_field_does_not_drop_valid_source_property(monkey
         adapter.validate_python({"mapping": {"a": "bad"}})
 
 
-def test_public_object_policy_infers_closed_named_fields_when_policy_omitted():
-    class Native(BaseModel):
-        fixed: str
-
-    model = schema_converter.apply_object_policy(
-        {"properties": {"fixed": {"type": "string"}}}, Native
+def test_object_policy_infers_closed_named_fields_when_policy_omitted():
+    model = json_schema_to_model(
+        {"type": "object", "properties": {"fixed": {"type": "string"}}}
     )
     assert model.model_json_schema()["additionalProperties"] is False
-    with pytest.raises(ValidationError, match="Unrecognized key"):
+    with pytest.raises(ValidationError, match="Additional properties are not allowed"):
         model.model_validate({"fixed": "ok", "extra": 2})
 
 
-def test_dynamic_default_materialization_preserves_valid_source_when_native_projection_fails(
-    monkeypatch,
-):
-    class IncompleteNative(BaseModel):
-        upstream_required: int
-
-    class Arguments(BaseModel):
-        pass
-
-    monkeypatch.setattr(
-        schema_converter,
-        "create_model_from_schema",
-        lambda *args, **kwargs: IncompleteNative,
-    )
+def test_dynamic_property_defaults_are_inserted():
     source = {
+        "type": "object",
         "additionalProperties": {
             "type": "object",
             "properties": {"count": {"type": "integer", "default": 3}},
-        }
+        },
     }
-    model = schema_converter.apply_object_policy(source, Arguments)
-    assert model.model_validate({"entry": {}}).model_dump() == {"entry": {}}
+    model = json_schema_to_model(source)
+    assert model.model_validate({"entry": {}}).model_dump() == {"entry": {"count": 3}}
 
 
-def test_native_tuple_projection_retains_dynamic_element_assertions(monkeypatch):
-    class NativeRows(BaseModel):
-        rows: list
-
-    monkeypatch.setattr(
-        schema_converter, "create_model_from_schema", lambda *args, **kwargs: NativeRows
-    )
+def test_tuple_items_retain_dynamic_element_assertions():
     source = {
         "type": "object",
         "properties": {

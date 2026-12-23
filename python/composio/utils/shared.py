@@ -11,22 +11,21 @@ import typing as t
 import uuid
 from inspect import Parameter
 
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field
 from pydantic.fields import FieldInfo
 
 from composio.exceptions import InvalidParams, InvalidSchemaError
 from composio.utils.json_schema import MAX_NODE_DEPTH
 from composio.utils.logging import get as get_logger
 from composio.utils.schema_converter import (
-    _ASSERTION_KEYWORDS,
     CONTAINER_TYPE,
     FALLBACK_VALUES,
     PYDANTIC_TYPE_TO_PYTHON_TYPE,
     _compile_pattern_property,
     _iter_reachable_schemas,
+    _model_field,
+    _source_model,
     _validate_json_schema,
-    _with_exact_validation,
-    apply_object_policy,
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
     prepare_json_schema_object_policy,
@@ -75,7 +74,47 @@ _ARR_MARKER = "-_array_-"
 _ITEMS_MARKER = "-_items_-"
 _TUPLE_MARKER = "-_tuple_-"
 _MAX_PROVIDER_ALIAS_LENGTH = 64
-_MISSING_ARGUMENT = object()
+
+# Keywords that constrain which instances a schema accepts. A schema whose keys
+# are all outside this set (title, description, default, examples, ...) is pure
+# annotation and accepts every value, exactly like the empty schema.
+_ASSERTION_KEYWORDS = frozenset(
+    {
+        "type",
+        "enum",
+        "const",
+        "anyOf",
+        "allOf",
+        "oneOf",
+        "not",
+        "if",
+        "then",
+        "else",
+        "$ref",
+        "properties",
+        "patternProperties",
+        "additionalProperties",
+        "propertyNames",
+        "required",
+        "dependencies",
+        "minProperties",
+        "maxProperties",
+        "items",
+        "additionalItems",
+        "contains",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+    }
+)
 
 
 def normalize_tool_arguments(arguments: t.Any) -> t.Dict[str, t.Any]:
@@ -130,105 +169,14 @@ def validate_and_serialize_tool_arguments(
 ) -> t.Dict[str, t.Any]:
     """Validate provider arguments and serialize only values the backend should see.
 
-    Pydantic models use ``None`` for optional fields that were not supplied, so a
-    plain ``model_dump()`` changes omission into an explicit null. Conversely,
-    ``exclude_unset=True`` also drops defaults declared by the source JSON Schema.
-    The source default plan supplies valid defaults before parsing, so each
-    selected model's ``model_fields_set`` preserves aliases, explicit nulls,
-    defaults, and validated dynamic extras.
+    An omitted optional field reads ``None``, so ``exclude_unset`` keeps that null
+    out of the payload. Defaults the schema declares are inserted before parsing,
+    which makes them count as set. ``round_trip`` leaves out computed fields.
     """
     validated = args_schema.model_validate(arguments)
-    return t.cast(
-        t.Dict[str, t.Any],
-        _serialize_present_arguments(
-            validated,
-            validated.model_dump(mode="python", by_alias=True),
-            arguments,
-        ),
+    return validated.model_dump(
+        mode="python", by_alias=True, exclude_unset=True, round_trip=True
     )
-
-
-def _model_field_aliases(
-    model: t.Type[BaseModel],
-) -> t.Dict[str, t.Tuple[str, FieldInfo]]:
-    fields = {}
-    for name, field in model.model_fields.items():
-        alias = field.serialization_alias or field.alias
-        fields[alias if isinstance(alias, str) else name] = (name, field)
-    return fields
-
-
-def _serialize_present_arguments(
-    validated: t.Any,
-    serialized: t.Any,
-    supplied: t.Any,
-) -> t.Any:
-    """Recursively remove values Pydantic added for omitted optional fields."""
-    if supplied is _MISSING_ARGUMENT:
-        return serialized
-
-    if isinstance(validated, BaseModel) and isinstance(serialized, dict):
-        fields = _model_field_aliases(type(validated))
-        included_fields = set(validated.model_fields_set)
-        supplied_values = supplied if isinstance(supplied, dict) else {}
-        result: t.Dict[str, t.Any] = {}
-        for key, value in serialized.items():
-            field = fields.get(key)
-            if field is not None:
-                name, _ = field
-                if name not in included_fields:
-                    continue
-                child_validated = getattr(validated, name)
-                if key in supplied_values:
-                    child_supplied = supplied_values[key]
-                elif name in supplied_values:
-                    child_supplied = supplied_values[name]
-                else:
-                    child_supplied = _MISSING_ARGUMENT
-            else:
-                extra = validated.model_extra
-                if extra is None or key not in extra:
-                    continue
-                child_validated = extra[key]
-                child_supplied = supplied_values.get(key, _MISSING_ARGUMENT)
-            result[key] = _serialize_present_arguments(
-                child_validated,
-                value,
-                child_supplied,
-            )
-        return result
-
-    if isinstance(serialized, dict):
-        supplied_values = supplied if isinstance(supplied, dict) else {}
-        validated_values = validated if isinstance(validated, dict) else {}
-        return {
-            key: _serialize_present_arguments(
-                validated_values.get(key, _MISSING_ARGUMENT),
-                value,
-                supplied_values.get(key, _MISSING_ARGUMENT),
-            )
-            for key, value in serialized.items()
-            if key in supplied_values or key in validated_values
-        }
-
-    if isinstance(serialized, (list, tuple)):
-        supplied_items = supplied if isinstance(supplied, (list, tuple)) else ()
-        validated_items = validated if isinstance(validated, (list, tuple)) else ()
-        items = [
-            _serialize_present_arguments(
-                validated_items[index]
-                if index < len(validated_items)
-                else _MISSING_ARGUMENT,
-                value,
-                supplied_items[index]
-                if index < len(supplied_items)
-                else _MISSING_ARGUMENT,
-            )
-            for index, value in enumerate(serialized)
-        ]
-        return tuple(items) if isinstance(serialized, tuple) else items
-
-    return serialized
 
 
 def _make_safe_name(name: str) -> str:
@@ -813,56 +761,19 @@ def json_schema_to_pydantic_field(
     :param root_schema: Full schema document used to resolve local references.
     :return: A Pydantic field definition.
     """
-    # A property schema may be the literal `true`/`false` (JSON Schema
-    # draft-06+); those carry no metadata, so read annotations from an empty
-    # object and let `json_schema_to_pydantic_type` decide the type.
     if skip_default:
         json_schema = suppress_schema_defaults(json_schema)
         if root_schema is not None:
             root_schema = suppress_schema_defaults(root_schema)
-    schema_object = json_schema if isinstance(json_schema, dict) else {}
-    description = schema_object.get("description")
-    if "oneOf" in schema_object:
-        description = " | ".join(
-            [
-                option.get("description", "") if isinstance(option, dict) else ""
-                for option in schema_object["oneOf"]
-            ]
-        )
-        description = f"Any of the following options(separated by |): {description}"
-
-    examples = schema_object.get("examples", [])
-    default = schema_object.get("default")
-
-    # Check if the field name is a reserved Pydantic name
-    original_name = name
-    if name in reserved_names or name.startswith("_"):
-        name = f"field_{name.lstrip('_')}" if name.startswith("_") else f"{name}_"
-        taken = (root_schema or {}).get("properties", {})
-        while name in taken or name in reserved_names:
-            name += "_"
-        alias = original_name
-    else:
-        alias = None
-
-    field = {
-        "description": description,
-        "examples": examples,
-        "alias": alias,
-    }
-    field["default"] = ... if original_name in required else default
-
-    return (
+    field_name, (annotation, field) = _model_field(
         name,
-        t.cast(
-            t.Type,
-            json_schema_to_pydantic_type(
-                json_schema=json_schema,
-                root_schema=root_schema,
-            ),
-        ),
-        Field(**field),  # type: ignore
+        json_schema,
+        required,
+        json_schema.get("default") if isinstance(json_schema, dict) else None,
+        root_schema,
+        (root_schema or {}).get("properties", {}),
     )
+    return field_name, annotation, field
 
 
 def json_schema_to_fields_dict(json_schema: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
@@ -909,37 +820,9 @@ def json_schema_to_model(
         json_schema = prepare_json_schema_object_policy(
             suppress_schema_defaults(json_schema)
         )
-    model_name = json_schema.get("title")
-    if model_name is None:
-        model_name = "GeneratedModel"
-    field_definitions = {}
-    for name, prop in json_schema.get("properties", {}).items():
-        updated_name, pydantic_type, pydantic_field = json_schema_to_pydantic_field(
-            name,
-            prop,
-            json_schema.get("required", []),
-            skip_default=False,
-            root_schema=json_schema,
-        )
-        if not pydantic_field.is_required():
-            # Keep the public field helper's native default, while owned
-            # models let the source plan insert defaults before parsing.
-            pydantic_field = FieldInfo.merge_field_infos(pydantic_field, default=None)  # ty: ignore[deprecated]
-        field_definitions[updated_name] = (pydantic_type, pydantic_field)
-    # The dynamic-key policy is shared with `json_schema_to_pydantic_type` so the
-    # two entry points cannot disagree about which arguments survive conversion.
-    base_model = create_model(model_name, **field_definitions)  # type: ignore
-    # Exact acceptance is shared with `json_schema_to_pydantic_type` so every
-    # Python entry point agrees with the Zod and Effect converters about which
-    # inputs a schema admits.
-    return _with_exact_validation(
-        apply_object_policy(
-            json_schema,
-            base_model,
-            model_name=model_name,
-        ),
-        json_schema,
-        json_schema,
+    title = json_schema.get("title")
+    return _source_model(
+        "GeneratedModel" if title is None else title, json_schema, json_schema
     )
 
 
@@ -1012,12 +895,9 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
         # validation and permissive materialization as the other entry points.
         return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
 
-    model = create_model(  # type: ignore
-        param_title,
-        **required_fields,
-        **optional_fields,
+    return _source_model(
+        param_title, param_schema, param_schema, {**required_fields, **optional_fields}
     )
-    return _with_exact_validation(model, param_schema, param_schema)
 
 
 def get_signature_format_from_schema_params(
