@@ -354,6 +354,40 @@ def prepare_json_schema_object_policy(
         collect(node)
         return names, patterns, infer, open_scope
 
+    def requires_object(root_node: dict) -> bool:
+        """Whether ``root_node`` rejects every non-object instance.
+
+        ``_reject_nonproductive_reference_cycles`` has already rejected cycles
+        through ``$ref`` and compositions, so ``check`` walks a DAG.
+        """
+        answers: t.Dict[int, bool] = {}
+
+        def check(node: t.Any) -> bool:
+            if not isinstance(node, dict):
+                return False
+            if id(node) not in answers:
+                answers[id(node)] = asserts_object(node)
+            return answers[id(node)]
+
+        def asserts_object(node: dict) -> bool:
+            reference = node.get("$ref")
+            if isinstance(reference, str):
+                if check(resolve(reference, node)):
+                    return True
+                if not root_conjoins:
+                    return False
+            return (
+                node.get("type") == "object"
+                or any(check(branch) for branch in node.get("allOf", ()))
+                or any(
+                    all(check(branch) for branch in node[keyword])
+                    for keyword in ("anyOf", "oneOf")
+                    if keyword in node
+                )
+            )
+
+        return check(root_node)
+
     def walk(value: t.Any, position: SchemaPosition, depth: int, state: _Walk) -> t.Any:
         nonlocal visited
         if (
@@ -439,6 +473,7 @@ def prepare_json_schema_object_policy(
             position == "schema"
             and not state.in_composition
             and not state.predicate
+            and "$ref" not in value
             and (
                 "properties" in value
                 or (_COMPOSITIONS | _SAME_LOCATION).intersection(value)
@@ -463,6 +498,12 @@ def prepare_json_schema_object_policy(
                     for pattern in patterns:
                         declared_patterns.setdefault(pattern, True)
                 result["additionalProperties"] = False
+                if (
+                    "type" not in value
+                    and _COMPOSITIONS.intersection(value)
+                    and requires_object(value)
+                ):
+                    result["type"] = "object"
             elif (
                 open_scope
                 and value.get("properties")
