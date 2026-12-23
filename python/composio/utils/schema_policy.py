@@ -354,7 +354,7 @@ def prepare_json_schema_object_policy(
         collect(node)
         return names, patterns, infer, open_scope
 
-    object_answers: t.Dict[int, bool] = {}
+    object_answers: t.Dict[int, t.Tuple[dict, bool]] = {}
 
     def requires_object(root_node: dict) -> bool:
         """Whether ``root_node`` rejects every non-object instance.
@@ -362,6 +362,8 @@ def prepare_json_schema_object_policy(
         ``_reject_nonproductive_reference_cycles`` has already rejected cycles
         through ``$ref`` and compositions, so this iterative postorder walk
         traverses a DAG and shares ``object_answers`` across the document.
+        Storing the node alongside its boolean keeps temporary rewrite dicts
+        alive so Python cannot recycle their ``id()`` during the pass.
         """
         stack: list[tuple[dict, bool]] = [(root_node, False)]
         while stack:
@@ -370,7 +372,7 @@ def prepare_json_schema_object_policy(
             if node_id in object_answers:
                 continue
             if node.get("nullable") is True:
-                object_answers[node_id] = False
+                object_answers[node_id] = (node, False)
                 continue
             reference = node.get("$ref")
             ref_target = (
@@ -392,28 +394,29 @@ def prepare_json_schema_object_policy(
                             ):
                                 stack.append((branch, False))
                 continue
-            if isinstance(ref_target, dict) and object_answers[id(ref_target)]:
-                object_answers[node_id] = True
+            if isinstance(ref_target, dict) and object_answers[id(ref_target)][1]:
+                object_answers[node_id] = (node, True)
                 continue
             if isinstance(reference, str) and not root_conjoins:
-                object_answers[node_id] = False
+                object_answers[node_id] = (node, False)
                 continue
             object_answers[node_id] = (
+                node,
                 node.get("type") == "object"
                 or any(
-                    isinstance(branch, dict) and object_answers[id(branch)]
+                    isinstance(branch, dict) and object_answers[id(branch)][1]
                     for branch in node.get("allOf", ())
                 )
                 or any(
                     all(
-                        isinstance(branch, dict) and object_answers[id(branch)]
+                        isinstance(branch, dict) and object_answers[id(branch)][1]
                         for branch in node[keyword]
                     )
                     for keyword in ("anyOf", "oneOf")
                     if keyword in node
-                )
+                ),
             )
-        return object_answers[id(root_node)]
+        return object_answers[id(root_node)][1]
 
     def walk(value: t.Any, position: SchemaPosition, depth: int, state: _Walk) -> t.Any:
         nonlocal visited
