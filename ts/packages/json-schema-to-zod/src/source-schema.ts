@@ -1,3 +1,4 @@
+import { MAX_DEREFERENCED_NODES } from './contract-constants';
 import type { JsonSchema } from './types';
 import {
   createJsonSchemaReferenceResolver,
@@ -56,13 +57,31 @@ export const exportFragment = (root: JsonSchema, node: JsonSchema): JsonSchema =
   const resolver = createJsonSchemaReferenceResolver(root);
   const ignoresSiblings = ignoresJsonSchemaReferenceSiblings(root);
 
+  let visited = 0;
+
   /** Inlining keeps the kind of value at each position: a schema stays a schema. */
   const visit = <T>(value: T, position: SchemaPosition, active: Set<unknown>): T => {
+    if (++visited > MAX_DEREFERENCED_NODES)
+      throw new Error('JSON Schema property export exceeds expansion limit.');
+
     if (!isObject(value) || position === 'value') return structuredClone(value);
 
     if (Array.isArray(value)) {
       // SAFETY: a list of schemas stays a list of schemas.
       return value.map(item => visit(item, 'schema', active)) as T;
+    }
+
+    if (position === 'schema' && typeof value.$ref === 'string' && ignoresSiblings) {
+      // SAFETY: preparing the document checked that every reference names a schema.
+      const target = resolver.resolve(value, value.$ref) as JsonSchema;
+
+      if (active.has(target))
+        throw new Error(
+          'Cannot export a recursive JSON Schema property on its own. Export the model of the complete schema instead.'
+        );
+
+      // SAFETY: a value that holds a `$ref` at a schema position is a schema.
+      return visit(target, 'schema', new Set(active).add(target)) as T;
     }
 
     const copy = Object.fromEntries(
@@ -90,7 +109,7 @@ export const exportFragment = (root: JsonSchema, node: JsonSchema): JsonSchema =
 
     // The object policy leaves only annotations beside a conjunctive reference.
     // SAFETY: a value that holds a `$ref` at a schema position is a schema.
-    return (ignoresSiblings ? inlined : { ...schemaObjectOf(inlined), ...copy }) as T;
+    return { ...schemaObjectOf(inlined), ...copy } as T;
   };
 
   return visit(node, 'schema', new Set([node]));

@@ -41,8 +41,12 @@ const copyJson = <T>(value: T, copies = new Map<unknown, unknown>()): T => {
     if (Array.isArray(value)) {
       const copy: unknown[] = [];
 
+      copy.length = value.length;
       copies.set(value, copy);
-      value.forEach(item => copy.push(copyJson(item, copies)));
+
+      for (let index = 0; index < value.length; index++) {
+        if (index in value) copy[index] = copyJson(value[index], copies);
+      }
     } else if (z.core.util.isPlainObject(value)) {
       const copy = {};
 
