@@ -700,7 +700,8 @@ entry_inode() {
 }
 
 # Renames the staged entry onto its target after a fresh lock check. A directory made at the target
-# after that check would take the entry inside it instead; that copy is removed and the install stops.
+# after that check would take the entry inside it instead; that copy is removed and the install stops,
+# keeping any entry it set aside in the staging directory since the target is no longer its own.
 move_staged_entry() {
     move_inode=$(entry_inode "$publish_source")
     install_lock_fence
@@ -709,6 +710,10 @@ move_staged_entry() {
     if [ -n "$move_inode" ] && [ "$(entry_inode "$publish_target")" != "$move_inode" ] &&
         [ "$(entry_inode "$move_nested")" = "$move_inode" ]; then
         rm -rf "$move_nested"
+        if [ -n "$publish_aside" ]; then
+            preserve_stage=1
+            warn "Previous contents of $publish_target retained at $publish_aside"
+        fi
         install_lock_fence
         error "Another process created $publish_target while the install was publishing it; the install stopped."
     fi
@@ -726,6 +731,7 @@ publish_staged_entry() {
     publish_source=$1
     publish_name=${publish_source##*/}
     publish_target=$resolved_install_dir/$publish_name
+    publish_aside=
 
     if [ -d "$publish_source" ] && [ ! -L "$publish_source" ] &&
         { [ -e "$publish_target" ] || [ -L "$publish_target" ]; }; then

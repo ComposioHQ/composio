@@ -420,8 +420,9 @@ EOF
 
   # Another writer takes the lock over and makes a directory again between the installer's lock
   # check and its rename, so the staged directory lands inside the new one: the installer removes
-  # that nested copy and stops.
+  # that nested copy, keeps the previous contents it set aside, and stops.
   mkdir -p "$install_dir/acp-adapters"
+  printf '%s\n' previous-adapter >"$install_dir/acp-adapters/current.txt"
   if take_over_output=$(TEST_LOCK_TAKE_OVER=recreate run_installer complete 2>&1); then
     fail "$interpreter_name install that published into a recreated directory succeeded"
   fi
@@ -435,7 +436,12 @@ EOF
     fail "$interpreter_name install into a recreated directory changed the executable"
   [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
     fail "$interpreter_name install into a recreated directory removed the other writer's lock"
-  rm -rf "$lock_dir"
+  retained_stage=$(find "$install_dir" -maxdepth 1 -type d -name '.composio-install.*' -print -quit)
+  [[ -n $retained_stage && $(<"$retained_stage/.composio-aside.acp-adapters/current.txt") == previous-adapter ]] ||
+    fail "$interpreter_name install into a recreated directory did not keep the previous contents"
+  grep -Fq "/${retained_stage##*/}/.composio-aside.acp-adapters" <<<"$take_over_output" ||
+    fail "$interpreter_name install into a recreated directory did not name the kept contents: $take_over_output"
+  rm -rf "$lock_dir" "$retained_stage"
   assert_no_residue "$install_dir"
 
   # A contender breaks a stale lock and takes it just before this installer renames it aside: the
