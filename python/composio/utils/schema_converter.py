@@ -78,7 +78,13 @@ class _SourceJsonSchema:
 
     def _validate_leaf(self, value: t.Any) -> t.Any:
         value = self.validate(value)
-        if self.schema.get("type") == "integer" and isinstance(value, float):
+        schema_type = self.schema.get("type")
+        is_integer_only = schema_type == "integer" or (
+            isinstance(schema_type, list)
+            and "integer" in schema_type
+            and "number" not in schema_type
+        )
+        if is_integer_only and isinstance(value, float):
             return _integer_from_float(value)
         return value
 
@@ -322,7 +328,7 @@ def _is_object_model(schema: t.Dict[str, t.Any]) -> bool:
     """
     if "const" in schema or "enum" in schema:
         return False
-    if schema.get("type") == "object":
+    if schema.get("type") in ("object", ["object"]):
         return (
             bool(schema.get("properties") or schema.get("patternProperties"))
             or schema.get("additionalProperties", True) is not True

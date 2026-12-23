@@ -79,10 +79,6 @@ def _linear_pattern_matcher(pattern: str) -> t.Optional[t.Callable[[str], bool]]
     return match_with_pydantic
 
 
-def _pattern_supported_by_pydantic(pattern: str) -> bool:
-    return _linear_pattern_matcher(pattern) is not None
-
-
 def _load_regex_parser() -> t.Tuple[t.Any, t.Any]:
     return (
         importlib.import_module("re._parser"),
