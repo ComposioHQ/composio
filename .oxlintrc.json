@@ -507,16 +507,14 @@
       }
     },
     {
-      // The JSON Schema semantics of the Zod converter live in its parsers,
-      // which build schemas through the backend. Only the backend and the
-      // entry module speak Zod.
-      "files": [
-        "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
-        "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
+      // The JSON Schema semantics of the Zod converter do not depend on Zod.
+      // Only the converter, the carrier, and the entry modules speak Zod.
+      "files": ["ts/packages/json-schema-to-zod/src/**/*.ts"],
+      "excludeFiles": [
+        "ts/packages/json-schema-to-zod/src/carrier.ts",
         "ts/packages/json-schema-to-zod/src/convert.ts",
-        "ts/packages/json-schema-to-zod/src/context.ts",
-        "ts/packages/json-schema-to-zod/src/annotations.ts",
-        "ts/packages/json-schema-to-zod/src/whole-schema-validation.ts"
+        "ts/packages/json-schema-to-zod/src/index.ts",
+        "ts/packages/json-schema-to-zod/src/v4.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -529,13 +527,13 @@
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
               {
                 "name": "zod",
-                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
+                "message": "JSON Schema semantics must not depend on Zod; only src/carrier.ts and src/convert.ts build Zod models."
               }
             ],
             "patterns": [
               {
                 "group": ["zod/*"],
-                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
+                "message": "JSON Schema semantics must not depend on Zod; only src/carrier.ts and src/convert.ts build Zod models."
               }
             ]
           }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 import { version } from 'zod/v4/core';
 
-import { ZOD_FLOOR, meetsZodFloor } from '../../src/backend/zod-floor';
+import { ZOD_FLOOR, meetsZodFloor } from '../../src/zod-floor';
 
 describe('v4 registry', () => {
   it('shares the global registry through globalThis', () => {

@@ -6,10 +6,11 @@ import * as z from 'zod/v4';
 
 import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
+import { objectModel } from './object-model';
 
 export type Issue = {
   readonly code: string;
-  readonly path: ReadonlyArray<string | number>;
+  readonly path: ReadonlyArray<PropertyKey>;
   readonly message: string;
 };
 
@@ -26,44 +27,35 @@ export interface RuntimeSchema {
 export type ConvertOptions = {
   readonly withoutDefaults?: boolean;
   readonly withoutDescribes?: boolean;
-  readonly depth?: number;
 };
-
-export type SchemaKind = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array' | 'other';
 
 export interface Builder {
   readonly name: 'zod';
   convert(schema: JsonSchema, options?: ConvertOptions): RuntimeSchema;
   convertShape(schema: JsonSchema, options?: ConvertOptions): Record<string, RuntimeSchema>;
   objectFromShape(shape: Record<string, RuntimeSchema>): RuntimeSchema;
-  kind(schema: RuntimeSchema): SchemaKind;
   shape(schema: RuntimeSchema): Record<string, RuntimeSchema>;
   description(schema: RuntimeSchema): string | undefined;
   toJsonSchema(schema: RuntimeSchema): Record<string, unknown>;
 }
 
-const KINDS: Record<string, SchemaKind> = {
-  string: 'string',
-  number: 'number',
-  boolean: 'boolean',
-  null: 'null',
-  object: 'object',
-  array: 'array',
+const asZod = (schema: unknown): z.ZodType => {
+  if (!(schema instanceof z.ZodType)) throw new TypeError('Expected a Zod schema.');
+
+  return schema;
 };
 
-const asZod = (schema: RuntimeSchema): z.ZodType => schema as unknown as z.ZodType;
+const mapValues = <In, Out>(record: Readonly<Record<string, In>>, map: (value: In) => Out) =>
+  Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]));
 
 export const zod: Builder = {
   name: 'zod',
-  convert: (schema, options) => jsonSchemaToZod(schema, options) as unknown as RuntimeSchema,
-  convertShape: (schema, options) =>
-    jsonSchemaToZodShape(schema, options) as unknown as Record<string, RuntimeSchema>,
-  objectFromShape: shape =>
-    z.object(shape as unknown as Record<string, z.ZodType>) as unknown as RuntimeSchema,
-  kind: schema => KINDS[asZod(schema).def.type] ?? 'other',
-  shape: schema => (asZod(schema) as z.ZodObject).shape as unknown as Record<string, RuntimeSchema>,
+  convert: jsonSchemaToZod,
+  convertShape: jsonSchemaToZodShape,
+  objectFromShape: shape => z.object(mapValues(shape, asZod)),
+  shape: schema => mapValues(objectModel(schema).shape, asZod),
   description: schema => asZod(schema).description,
-  toJsonSchema: schema => z.toJSONSchema(asZod(schema), { io: 'input' }) as Record<string, unknown>,
+  toJsonSchema: schema => ({ ...z.toJSONSchema(asZod(schema), { io: 'input' }) }),
 };
 
 export const builders: ReadonlyArray<Builder> = [zod];

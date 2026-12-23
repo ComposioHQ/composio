@@ -1,6 +1,6 @@
 # Json-Schema-to-Zod
 
-Convert the supported Composio JSON Schema input profile into native Zod schemas at runtime.
+Convert the supported Composio JSON Schema input profile into Zod schemas at runtime.
 
 ## Installation
 
@@ -25,7 +25,7 @@ const jsonSchema = {
 const zodSchema = jsonSchemaToZod(jsonSchema);
 ```
 
-The converter builds classic Zod 4 schemas (`zod/v4`). Zod 3 is not supported. The `/v4` subpath is a deprecated alias of the package entry point.
+The converter builds classic Zod 4 schemas (`zod/v4`) that validate against the JSON Schema document itself instead of translating it into Zod checks. An object schema (`type: 'object'`) becomes a `ZodObject`; any other schema becomes an opaque Zod schema, so read its keywords with `getJsonSchemaSource()` rather than from the Zod definition. Zod 3 is not supported. The `/v4` subpath is a deprecated alias of the package entry point.
 
 ### Object-level keywords and `jsonSchemaToZodShape`
 
@@ -33,7 +33,7 @@ The converter builds classic Zod 4 schemas (`zod/v4`). Zod 3 is not supported. T
 
 ### Source declarations
 
-Native models validate against the effective JSON Schema and materialize supported defaults.
+Converted models validate against the effective JSON Schema and materialize supported defaults.
 Use `getJsonSchemaSource(model)` to retrieve a fresh copy of the effective declaration, including references and composition assertions:
 
 ```typescript
@@ -43,7 +43,7 @@ const model = jsonSchemaToZod(jsonSchema);
 const declaration = getJsonSchemaSource(model);
 ```
 
-Converted models also supply the declaration to native `z.toJSONSchema()`.
+Converted models also supply the declaration to native `z.toJSONSchema()`. A property model from `jsonSchemaToZodShape` states its tuples with the keywords of the dialect you export to. Zod releases that do not pass the target to a schema get a spelling that Draft 2020-12 enforces and Draft 7 ignores.
 
 `withoutDefaults` removes schema defaults before validation and materialization. `withoutDescribes` removes descriptions, titles, and examples. `withoutAnnotations` removes unasserted format and content annotations. Assertion formats and integer types remain in the declaration.
 Literal values inside `const`, `enum`, defaults, and examples remain data.
@@ -81,19 +81,16 @@ Validation does not generate code or evaluate schema expressions.
 Defaults never make required input optional. Invalid authored defaults and conflicting `allOf` defaults fail at construction in the default-preserving profile.
 Recursive default expansion must terminate.
 If materialized defaults would violate an enclosing assertion, parsing returns the original valid input unchanged.
-Default values are copied for every parse.
+Default values are copied for every parse. Encoding (`z.encode()`) leaves absent values absent.
+`readOnly` objects and arrays are returned frozen, with or without defaults. Class instances such as `Date` are returned as they are.
 
-Models guarded by whole-source assertions reject structural edits such as `.partial()`, `.extend()`, or `.strict()`.
+Object models reject structural edits such as `.partial()`, `.extend()`, or `.strict()` when the schema asserts something about the object as a whole, such as `maxProperties` or `oneOf`.
 Edit the JSON Schema source and convert it again. Annotation-only `.describe()` and `.meta()` clones retain the declaration.
-Ordinary unguarded native models retain native editing behavior; structural edits invalidate their retained source declaration.
+Other object models accept structural edits: the result keeps its property assertions, but no longer has a source declaration.
 
 The `/schema-policy` entry exposes normalization and reference preflight without loading Zod.
 The `/validation` entry exposes `createJsonSchemaValidator()`, `createJsonSchemaValidatorAt()`, and `assertJsonSchemaDefaults()` without loading Zod.
 Scoped validators use local JSON pointers while retaining the complete document's reference context.
-
-### Overriding a parser
-
-You can pass a function to the `parserOverride` option, which represents a function that receives the current schema node and the reference object, and should return a zod object when it wants to replace a default output. If the default output should be used for the node just return undefined.
 
 ## Acknowledgements
 
