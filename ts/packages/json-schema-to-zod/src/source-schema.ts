@@ -48,16 +48,68 @@ const DOCUMENT_KEYWORDS = new Set([
 ]);
 
 /**
- * One schema of a document as a declaration that stands on its own, with its
- * references inlined. Recursion has no finite spelling, so it is rejected
- * rather than replaced with a permissive schema.
+ * The keywords that state the leading items of a tuple and the rest. The array
+ * form of `items` is invalid in Draft 2020-12, whose own `items` applies to
+ * every position in Draft 7. `portable` is for exporters that do not say which
+ * one they target: Draft 2020-12 enforces it, and Draft 7 ignores it rather
+ * than reject a valid value.
  */
-export const exportFragment = (root: JsonSchema, node: JsonSchema): JsonSchema => {
+const TUPLE_KEYWORDS = {
+  '7': ['items', 'additionalItems'],
+  '2020-12': ['prefixItems', 'items'],
+  portable: ['prefixItems', 'unevaluatedItems'],
+} as const;
+
+export type TupleSpelling = keyof typeof TUPLE_KEYWORDS;
+
+/** Restates a tuple written in `draft`, in place. */
+const spellTuple = (
+  schema: Record<string, unknown>,
+  draft: '7' | '2020-12',
+  spelling: TupleSpelling
+): void => {
+  const [prefixKeyword, restKeyword] = TUPLE_KEYWORDS[draft];
+  const prefix = schema[prefixKeyword];
+  const rest = schema[restKeyword];
+
+  if (!Array.isArray(prefix)) return;
+
+  for (const keyword of ['items', 'additionalItems', 'prefixItems']) delete schema[keyword];
+
+  // Neither dialect allows an empty prefix. Without one, `items` is the rest in both.
+  if (prefix.length > 0) schema[TUPLE_KEYWORDS[spelling][0]] = prefix;
+
+  if (rest !== undefined) schema[prefix.length > 0 ? TUPLE_KEYWORDS[spelling][1] : 'items'] = rest;
+};
+
+/**
+ * One schema of a document as a declaration that stands on its own, with its
+ * references inlined and its tuples as authored unless `tuples` restates them.
+ * Recursion has no finite spelling, so it is rejected rather than replaced with
+ * a permissive schema.
+ */
+export const exportFragment = (
+  root: JsonSchema,
+  node: JsonSchema,
+  tuples?: TupleSpelling
+): JsonSchema => {
   const draft = jsonSchemaDraft(root);
   const resolver = createJsonSchemaReferenceResolver(root);
   const ignoresSiblings = ignoresJsonSchemaReferenceSiblings(root);
 
   let visited = 0;
+
+  const inline = (value: unknown, reference: string, active: Set<unknown>): JsonSchema => {
+    // SAFETY: preparing the document checked that every reference names a schema.
+    const target = resolver.resolve(value, reference) as JsonSchema;
+
+    if (active.has(target))
+      throw new Error(
+        'Cannot export a recursive JSON Schema property on its own. Export the model of the complete schema instead.'
+      );
+
+    return visit(target, 'schema', new Set(active).add(target));
+  };
 
   /** Inlining keeps the kind of value at each position: a schema stays a schema. */
   const visit = <T>(value: T, position: SchemaPosition, active: Set<unknown>): T => {
@@ -71,18 +123,12 @@ export const exportFragment = (root: JsonSchema, node: JsonSchema): JsonSchema =
       return value.map(item => visit(item, 'schema', active)) as T;
     }
 
-    if (position === 'schema' && typeof value.$ref === 'string' && ignoresSiblings) {
-      // SAFETY: preparing the document checked that every reference names a schema.
-      const target = resolver.resolve(value, value.$ref) as JsonSchema;
+    const reference =
+      position === 'schema' && typeof value.$ref === 'string' ? value.$ref : undefined;
 
-      if (active.has(target))
-        throw new Error(
-          'Cannot export a recursive JSON Schema property on its own. Export the model of the complete schema instead.'
-        );
-
+    if (reference !== undefined && ignoresSiblings)
       // SAFETY: a value that holds a `$ref` at a schema position is a schema.
-      return visit(target, 'schema', new Set(active).add(target)) as T;
-    }
+      return inline(value, reference, active) as T;
 
     const copy = Object.fromEntries(
       Object.entries(value)
@@ -93,23 +139,15 @@ export const exportFragment = (root: JsonSchema, node: JsonSchema): JsonSchema =
         ])
     );
 
-    if (position !== 'schema' || typeof value.$ref !== 'string')
+    if (position === 'schema' && tuples) spellTuple(copy, draft, tuples);
+
+    if (reference === undefined)
       // SAFETY: the copy holds the members of `value`, each of its own kind.
       return copy as T;
 
-    // SAFETY: preparing the document checked that every reference names a schema.
-    const target = resolver.resolve(value, value.$ref) as JsonSchema;
-
-    if (active.has(target))
-      throw new Error(
-        'Cannot export a recursive JSON Schema property on its own. Export the model of the complete schema instead.'
-      );
-
-    const inlined = visit(target, 'schema', new Set(active).add(target));
-
     // The object policy leaves only annotations beside a conjunctive reference.
     // SAFETY: a value that holds a `$ref` at a schema position is a schema.
-    return { ...schemaObjectOf(inlined), ...copy } as T;
+    return { ...schemaObjectOf(inline(value, reference, active)), ...copy } as T;
   };
 
   return visit(node, 'schema', new Set([node]));

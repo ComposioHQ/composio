@@ -22,7 +22,7 @@ export type SimpleZodRawShape = Record<string, z.ZodType>;
 type Path = ReadonlyArray<string | number>;
 
 /** An effective source document, with the plan that fills in its defaults. */
-type Document = { readonly root: JsonSchema; readonly materialize: DefaultPlan };
+type Document = { readonly root: JsonSchema; readonly plan: DefaultPlan };
 
 /** Object assertions that Zod models of the single properties cannot state. */
 const WHOLE_OBJECT_KEYWORDS = [
@@ -49,9 +49,8 @@ const prepareDocument = (schema: JsonSchema, options: JsonSchemaToZodOptions): D
     options.withoutDefaults || options.withoutDescribes || options.withoutAnnotations
       ? projectJsonSchemaAnnotations(schema, options)
       : prepareJsonSchemaObjectPolicy(schema);
-  const plan = options.withoutDefaults ? undefined : assertJsonSchemaDefaults(root);
 
-  return { root, materialize: plan ?? (value => value) };
+  return { root, plan: assertJsonSchemaDefaults(root) };
 };
 
 /** Third-party schemas can carry a malformed `required`, which asserts nothing. */
@@ -65,15 +64,13 @@ const modelAt = (
   path: Path,
   required = false
 ): z.ZodType => {
-  const { root } = document;
-
-  const materialize = (value: unknown) => document.materialize(value, schema);
-
+  const { root, plan } = document;
   const carrier: Carrier = {
-    declaration: () => (schema === root ? exportDocument(root) : exportFragment(root, schema)),
+    declaration: tuples =>
+      schema === root ? exportDocument(root) : exportFragment(root, schema, tuples),
     guard: createWholeSchemaGuard(guardSchemaAt(schema, { root, path })),
-    materialize,
-    optional: !required && materialize(undefined) !== undefined,
+    fallback: () => (required ? undefined : plan.defaultOf(schema)),
+    materialize: value => plan.materialize(value, schema),
   };
 
   if (typeof schema === 'boolean') return carryValue(carrier);

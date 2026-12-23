@@ -1,3 +1,5 @@
+import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/v4';
 
@@ -57,6 +59,58 @@ describe('parsing through the source document', () => {
     expect(model.safeParse(null).success).toBe(false);
   });
 
+  it('parses an absent value as the authored default', () => {
+    const closed = jsonSchemaToZod({
+      type: 'object',
+      default: {},
+      maxProperties: 0,
+      properties: { flag: { type: 'boolean', default: true } },
+    });
+    const open = jsonSchemaToZod({
+      type: 'object',
+      default: {},
+      properties: { flag: { type: 'boolean', default: true } },
+    });
+
+    for (const input of [undefined, {}]) {
+      expect(closed.parse(input)).toEqual({});
+      expect(open.parse(input)).toEqual({ flag: true });
+    }
+  });
+
+  it('fills in defaults when parsing but not when encoding', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: { page: { type: 'integer', default: 1 }, tag: { type: 'string' } },
+      default: {},
+    };
+    const model = jsonSchemaToZod(schema);
+    const object = z.object(jsonSchemaToZodShape(schema));
+
+    for (const codec of [model, object]) {
+      expect(z.decode(codec, {})).toStrictEqual({ page: 1 });
+      expect(z.encode(codec, {})).toStrictEqual({});
+      expect(z.encode(codec, { page: 2 })).toStrictEqual({ page: 2 });
+      expect(z.safeEncode(codec, { page: 'x' }).success).toBe(false);
+    }
+
+    expect(z.encode(model, undefined)).toBeUndefined();
+    expect(z.safeEncode(jsonSchemaToZod({ type: 'string' }), undefined).success).toBe(false);
+  });
+
+  it('keeps the holes of a sparse array', () => {
+    const input: unknown[] = [1];
+
+    input[2] = 3;
+
+    // SAFETY: the schema accepts arrays only and parsing returns what it accepts.
+    const output = jsonSchemaToZod({ type: 'array' }).parse(input) as unknown[];
+
+    expect(output).toStrictEqual(input);
+    expect(output).not.toBe(input);
+    expect(1 in output).toBe(false);
+  });
+
   it('returns containers the caller does not share, keeping cycles and class instances', () => {
     const model = jsonSchemaToZod({ type: 'object', additionalProperties: true });
     const at = new Date(0);
@@ -81,6 +135,50 @@ describe('parsing through the source document', () => {
     });
 
     expect(model.safeParse({}).success).toBe(true);
+  });
+});
+
+describe('read-only output', () => {
+  class Money {
+    constructor(readonly amount: number) {}
+  }
+
+  it.each([new Date(0), new Map([['a', 1]]), new Money(1)])(
+    'returns an accepted class instance as it is (%o)',
+    instance => {
+      expect(jsonSchemaToZod({ readOnly: true }).parse(instance)).toBe(instance);
+      expect(Object.isFrozen(instance)).toBe(false);
+
+      const output = jsonSchemaToZod({
+        type: 'object',
+        properties: { value: { readOnly: true }, page: { type: 'integer', default: 1 } },
+        additionalProperties: true,
+      }).parse({ value: instance, other: [instance] });
+
+      expect(output).toStrictEqual({ value: instance, other: [instance], page: 1 });
+      expect(output).toHaveProperty('value', instance);
+    }
+  );
+
+  it.each([{}, { withoutDefaults: true }])('freezes containers with options %o', options => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: { list: { type: 'array', readOnly: true }, open: { type: 'array' } },
+      readOnly: true,
+    };
+    const input = { list: [1], open: [1] };
+    // SAFETY: the schema accepts only objects of this shape.
+    const output = jsonSchemaToZod(schema, options).parse(input) as typeof input;
+    const property = jsonSchemaToZodShape(schema, options).list?.parse([1]);
+
+    expect(output).toStrictEqual(input);
+    expect([output, output.list, output.open, property].map(Object.isFrozen)).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+    expect(Object.isFrozen(input)).toBe(false);
   });
 });
 
@@ -172,7 +270,7 @@ describe('raw shapes', () => {
     ).toEqual({
       plain: $defs.name,
       described: { type: 'string', minLength: 2, description: 'Name' },
-      list: { type: 'array', items: [$defs.name, {}] },
+      list: { type: 'array', prefixItems: [$defs.name, {}] },
     });
   });
 
@@ -187,17 +285,164 @@ describe('raw shapes', () => {
     ).toEqual({ value: { type: 'string' } });
   });
 
-  it('refuses to export a recursive property but still validates it', () => {
-    const schema: JsonSchema = {
-      type: 'object',
-      properties: { tree: { $ref: '#/$defs/node' } },
-      $defs: { node: { type: 'object', properties: { next: { $ref: '#/$defs/node' } } } },
-    };
-    const object = z.object(jsonSchemaToZodShape(schema));
+  it.each([{}, { $schema: 'http://json-schema.org/draft-07/schema#' }])(
+    'refuses to export a recursive property but still validates it (%j)',
+    dialect => {
+      const schema: JsonSchema = {
+        ...dialect,
+        type: 'object',
+        properties: { tree: { $ref: '#/$defs/node' } },
+        $defs: { node: { type: 'object', properties: { next: { $ref: '#/$defs/node' } } } },
+      };
+      const object = z.object(jsonSchemaToZodShape(schema));
 
-    expect(object.safeParse({ tree: { next: { next: {} } } }).success).toBe(true);
-    expect(object.safeParse({ tree: { next: 1 } }).success).toBe(false);
+      expect(object.safeParse({ tree: { next: { next: {} } } }).success).toBe(true);
+      expect(object.safeParse({ tree: { next: 1 } }).success).toBe(false);
+      expect(() => render(schema)).toThrow('Cannot export a recursive JSON Schema property');
+      expect(z.toJSONSchema(jsonSchemaToZod(schema))).toMatchObject({ $defs: schema.$defs });
+    }
+  );
+
+  it('treats an empty Draft 7 reference as the document itself', () => {
+    const schema: JsonSchema = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      properties: { self: { $ref: '' } },
+    };
+
     expect(() => render(schema)).toThrow('Cannot export a recursive JSON Schema property');
-    expect(z.toJSONSchema(jsonSchemaToZod(schema))).toMatchObject({ $defs: schema.$defs });
+  });
+
+  it('refuses to export a property whose references expand without bound', () => {
+    const $defs = Object.fromEntries(
+      Array.from({ length: 18 }, (_, index): [string, JsonSchema] => {
+        const half = { $ref: `#/$defs/n${index - 1}` };
+
+        return [
+          `n${index}`,
+          index === 0
+            ? { type: 'string' }
+            : { type: 'object', properties: { left: half, right: half } },
+        ];
+      })
+    );
+
+    expect(() =>
+      render({ type: 'object', properties: { value: { $ref: '#/$defs/n17' } }, $defs })
+    ).toThrow('JSON Schema property export exceeds expansion limit.');
+  });
+});
+
+describe('tuples of a raw shape', () => {
+  /** Older Zod does not tell a schema which dialect it is exported to. */
+  const knowsTarget = z.string()._zod.processJSONSchema !== undefined;
+  const readers = [
+    { target: 'draft-2020-12', reader: new Ajv2020({ strict: false }), exact: true },
+    { target: 'draft-7', reader: new Ajv({ strict: false }), exact: knowsTarget },
+  ] as const;
+  const cases: ReadonlyArray<{
+    name: string;
+    dialect?: { $schema: string };
+    tuple: JsonSchema;
+    accepted: unknown[];
+    rejected: unknown[];
+  }> = [
+    {
+      name: 'a closed Draft 7 tuple',
+      tuple: { type: 'array', items: [{ type: 'string' }], additionalItems: false },
+      accepted: [[], ['x']],
+      rejected: [[1], ['x', 'y']],
+    },
+    {
+      name: 'a Draft 7 tuple with a typed rest',
+      tuple: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'integer' } },
+      accepted: [['x'], ['x', 1, 2]],
+      rejected: [[1], ['x', 'y']],
+    },
+    {
+      name: 'an open Draft 7 tuple',
+      tuple: { type: 'array', items: [{ type: 'string' }] },
+      accepted: [['x', 1, null]],
+      rejected: [[1]],
+    },
+    {
+      name: 'an empty Draft 7 tuple with a typed rest',
+      tuple: { type: 'array', items: [], additionalItems: { type: 'integer' } },
+      accepted: [[], [1]],
+      rejected: [['x']],
+    },
+    {
+      name: 'a nested, referenced Draft 7 tuple',
+      tuple: { type: 'array', items: [{ $ref: '#/$defs/pair' }], additionalItems: false },
+      accepted: [[['x', 1]]],
+      rejected: [[['x', 'y']], [['x', 1, 2]]],
+    },
+    {
+      name: 'a closed Draft 2020-12 tuple',
+      dialect: { $schema: 'https://json-schema.org/draft/2020-12/schema' },
+      tuple: { type: 'array', prefixItems: [{ type: 'string' }], items: false },
+      accepted: [[], ['x']],
+      rejected: [[1], ['x', 'y']],
+    },
+  ];
+
+  describe.each(readers)('exported to $target', ({ target, reader, exact }) => {
+    it.each(cases)('states $name', ({ dialect, tuple, accepted, rejected }) => {
+      const object = z.object(
+        jsonSchemaToZodShape({
+          ...dialect,
+          type: 'object',
+          properties: { value: tuple },
+          required: ['value'],
+          $defs: {
+            pair: {
+              type: 'array',
+              items: [{ type: 'string' }, { type: 'integer' }],
+              additionalItems: false,
+            },
+          },
+        })
+      );
+      const validate = reader.compile(z.toJSONSchema(object, { target, io: 'input' }));
+
+      for (const value of accepted) {
+        expect(object.safeParse({ value }).success).toBe(true);
+        expect(validate({ value }), JSON.stringify(value)).toBe(true);
+      }
+
+      for (const value of rejected) {
+        expect(object.safeParse({ value }).success).toBe(false);
+
+        if (exact) expect(validate({ value }), JSON.stringify(value)).toBe(false);
+      }
+    });
+  });
+
+  it('keeps the authored keywords in the source of the property', () => {
+    const tuple = { type: 'array', items: [{ type: 'string' }], additionalItems: false } as const;
+    const { value } = jsonSchemaToZodShape({
+      type: 'object',
+      properties: { value: { ...tuple, items: [...tuple.items], default: [] } },
+    });
+
+    expect(getJsonSchemaSource(value)).toEqual({ ...tuple, default: [] });
+  });
+
+  it('exports a described tuple property with its new description', () => {
+    const shape = jsonSchemaToZodShape({
+      type: 'object',
+      properties: { value: { type: 'array', items: [{ type: 'string' }], default: ['x'] } },
+    });
+
+    expect(
+      z.toJSONSchema(z.object({ value: shape.value?.describe('Pair') ?? z.never() })).properties
+    ).toEqual({
+      value: {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+        default: ['x'],
+        description: 'Pair',
+      },
+    });
   });
 });

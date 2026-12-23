@@ -13,4 +13,7 @@ it('caps the work spent checking conjunction defaults', () => {
   expect(() => assertJsonSchemaDefaults({ allOf: [member, { ...member }] })).toThrow(
     'JSON Schema default checking exceeds the supported work budget.'
   );
+  expect(() =>
+    assertJsonSchemaDefaults({ allOf: Array.from({ length: 9 }, () => ({ readOnly: true })) })
+  ).not.toThrow();
 });

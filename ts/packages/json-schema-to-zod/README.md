@@ -43,7 +43,7 @@ const model = jsonSchemaToZod(jsonSchema);
 const declaration = getJsonSchemaSource(model);
 ```
 
-Converted models also supply the declaration to native `z.toJSONSchema()`.
+Converted models also supply the declaration to native `z.toJSONSchema()`. A property model from `jsonSchemaToZodShape` states its tuples with the keywords of the dialect you export to. Zod releases that do not pass the target to a schema get a spelling that Draft 2020-12 enforces and Draft 7 ignores.
 
 `withoutDefaults` removes schema defaults before validation and materialization. `withoutDescribes` removes descriptions, titles, and examples. `withoutAnnotations` removes unasserted format and content annotations. Assertion formats and integer types remain in the declaration.
 Literal values inside `const`, `enum`, defaults, and examples remain data.
@@ -81,7 +81,8 @@ Validation does not generate code or evaluate schema expressions.
 Defaults never make required input optional. Invalid authored defaults and conflicting `allOf` defaults fail at construction in the default-preserving profile.
 Recursive default expansion must terminate.
 If materialized defaults would violate an enclosing assertion, parsing returns the original valid input unchanged.
-Default values are copied for every parse.
+Default values are copied for every parse. Encoding (`z.encode()`) leaves absent values absent.
+`readOnly` objects and arrays are returned frozen, with or without defaults. Class instances such as `Date` are returned as they are.
 
 Object models reject structural edits such as `.partial()`, `.extend()`, or `.strict()` when the schema asserts something about the object as a whole, such as `maxProperties` or `oneOf`.
 Edit the JSON Schema source and convert it again. Annotation-only `.describe()` and `.meta()` clones retain the declaration.

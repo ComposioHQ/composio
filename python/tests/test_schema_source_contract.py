@@ -782,3 +782,38 @@ def test_pydantic_export_of_a_model_with_references_keeps_its_object_policy(clos
     assert list(exported["properties"]) == ["name"]
     assert (exported["additionalProperties"] is False) is closed
     assert model.model_json_schema()["properties"] == source["properties"]
+
+
+def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():
+    nullable_union = {
+        "anyOf": [{**_A, "nullable": True}, _B],
+    }
+    prepared = prepare_json_schema_object_policy(nullable_union)
+    assert "type" not in prepared
+    assert (
+        TypeAdapter(json_schema_to_pydantic_type(nullable_union)).validate_python(None)
+        is None
+    )
+    open_union = {"allOf": [_A, _B], "additionalProperties": True}
+    assert TypeAdapter(json_schema_to_pydantic_type(open_union)).validate_python(
+        {"a": "ok", "b": 1}
+    ).model_dump() == {"a": "ok", "b": 1}
+
+    shared = {
+        "type": "object",
+        "properties": {
+            "x": {"anyOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/A"}]},
+            "y": {"anyOf": [{"$ref": "#/$defs/A"}, _B]},
+        },
+        "$defs": {"A": _A},
+    }
+    prepared_shared = prepare_json_schema_object_policy(shared)
+    assert prepared_shared["properties"]["x"]["type"] == "object"
+    assert prepared_shared["properties"]["y"]["type"] == "object"
+
+    defs: dict[str, dict[str, object]] = {
+        f"D{i}": {"anyOf": [{"$ref": f"#/$defs/D{i + 1}"}]} for i in range(140)
+    }
+    defs["D140"] = _A
+    deep = {"anyOf": [{"$ref": "#/$defs/D0"}, _B], "$defs": defs}
+    assert prepare_json_schema_object_policy(deep)["type"] == "object"
