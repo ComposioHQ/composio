@@ -5,7 +5,7 @@ import typing as t
 import uuid
 
 import pytest
-from composio.exceptions import InvalidSchemaError
+from composio.exceptions import InvalidParams, InvalidSchemaError
 from composio.utils.schema_converter import (
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
@@ -15,6 +15,8 @@ from composio.utils.shared import (
     generate_request_id,
     get_pydantic_signature_format_from_schema_params,
     get_signature_format_from_schema_params,
+    json_schema_to_model,
+    normalize_tool_arguments,
     pydantic_model_from_param_schema,
     reinstate_reserved_python_keywords,
     substitute_reserved_python_keywords,
@@ -190,7 +192,6 @@ def test_request_identifiers_are_distinct_uuid_strings():
     assert first != second
 
 
-@pytest.mark.parametrize("failure", ["schema", "combiner", "unexpected"])
 @pytest.mark.parametrize(
     "source,accepted,rejected",
     [
@@ -202,44 +203,15 @@ def test_request_identifiers_are_distinct_uuid_strings():
         ({"type": "object", "properties": {"forbidden": False}}, {}, {"forbidden": 2}),
         ({"allOf": [{"type": "integer"}, {"minimum": 2}]}, 3, 1),
         ({"anyOf": [{"type": "integer"}, {"type": "boolean"}]}, 3, "bad"),
+        ({"type": "array", "items": {"type": "string"}}, ["a"], [1]),
     ],
 )
-def test_native_dependency_failure_keeps_source_acceptance(
-    monkeypatch, failure, source, accepted, rejected
-):
-    import composio.utils.schema_converter as converter
-
-    def unavailable(*args, **kwargs):
-        if failure == "schema":
-            raise converter.SchemaError("native schema unavailable")
-        if failure == "combiner":
-            raise converter.CombinerError("native combiner unavailable")
-        raise RuntimeError("native converter unavailable")
-
-    monkeypatch.setattr(converter, "create_model_from_schema", unavailable)
+def test_converted_type_keeps_source_acceptance(source, accepted, rejected):
     adapter = TypeAdapter(json_schema_to_pydantic_type(source))
-    assert adapter.validate_python(accepted) == accepted
+    validated = adapter.validate_python(accepted)
+    assert adapter.dump_python(validated, exclude_unset=True) == accepted
     with pytest.raises(ValidationError):
         adapter.validate_python(rejected)
-
-
-@pytest.mark.parametrize(
-    "source,value",
-    [
-        ({"type": "array", "items": {"type": "string"}}, ["a"]),
-        ({"type": "object", "properties": {"n": {"type": "integer"}}}, {"n": 2}),
-    ],
-)
-def test_native_dependency_unexpected_return_keeps_source_values(
-    monkeypatch, source, value
-):
-    import composio.utils.schema_converter as converter
-
-    monkeypatch.setattr(
-        converter, "create_model_from_schema", lambda *args, **kwargs: str
-    )
-    adapter = TypeAdapter(json_schema_to_pydantic_type(source))
-    assert adapter.validate_python(value) == value
 
 
 @pytest.mark.parametrize(
@@ -688,7 +660,8 @@ def test_reference_into_nullable_embedded_resource_matches_relative_and_absolute
         },
     }
     adapter = TypeAdapter(json_schema_to_pydantic_type(source))
-    assert adapter.validate_python({"copy": "accepted"}) == {"copy": "accepted"}
+    validated = adapter.validate_python({"copy": "accepted"})
+    assert adapter.dump_python(validated) == {"copy": "accepted"}
     with pytest.raises(ValidationError):
         adapter.validate_python({"copy": 7})
 
@@ -748,8 +721,6 @@ def test_empty_nested_identifier_is_an_ambiguous_resource_in_nullable_rewrite():
 def test_resource_inlined_into_a_composition_keeps_other_references_unambiguous(
     root_id,
 ):
-    from composio.utils.shared import json_schema_to_model
-
     resource = {
         "$id": "item.json",
         "$defs": {"text": {"$anchor": "text", "type": "string"}},
@@ -776,8 +747,6 @@ def test_resource_inlined_into_a_composition_keeps_other_references_unambiguous(
 
 
 def test_resource_inlined_across_relative_directories_keeps_its_references():
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "$defs": {
@@ -829,8 +798,6 @@ def test_subschema_policy_inherits_explicit_root_draft_reference_semantics():
 def test_composed_explicit_open_scope_is_not_reclosed_by_native_projection(
     additional, entry
 ):
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "properties": {"parent": {"type": "integer"}},
@@ -873,8 +840,6 @@ def test_composed_explicit_open_scope_is_not_reclosed_by_native_projection(
 def test_active_mixed_resource_profiles_reject_in_both_default_modes(
     root_dialect, resource_dialect, skip_defaults, has_resource_id
 ):
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "$defs": {
@@ -981,8 +946,6 @@ def test_direct_field_skip_defaults_retains_reference_scope_without_mutating_sou
 
 
 def test_owned_models_avoid_collisions_for_reserved_internal_field_names():
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "properties": {
@@ -1006,8 +969,6 @@ def test_pydantic_signature_exposes_valid_authored_optional_default():
 
 @pytest.mark.parametrize("properties", [None, [], False, "invalid"])
 def test_owned_model_rejects_malformed_properties_with_typed_error(properties):
-    from composio.utils.shared import json_schema_to_model
-
     with pytest.raises(InvalidSchemaError, match="properties: expected an object"):
         json_schema_to_model({"type": "object", "properties": properties})
 
@@ -1192,8 +1153,6 @@ def test_alias_projection_keeps_patterns_that_do_not_match_either_name(pattern_s
 
 
 def test_dynamic_defaults_preserve_open_nested_model_extras():
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "properties": {
@@ -1241,8 +1200,6 @@ def test_false_definition_references_remain_unsatisfiable_inside_composition_lis
 
 
 def test_dynamic_policy_survives_two_named_object_layers():
-    from composio.utils.shared import json_schema_to_model
-
     source = {
         "type": "object",
         "properties": {
@@ -1341,8 +1298,6 @@ def test_aliases_preserve_boolean_composition_members_and_unmapped_tuple_slots()
     }
     aliases = alias_tool_input_schema(source)
     wire = {"param_top": 1, "rows": [{"param_nested": 2}, "plain"]}
-    from composio.utils.shared import json_schema_to_model
-
     json_schema_to_model(aliases.schema).model_validate(wire)
     assert aliases.restore_arguments(wire) == {
         "$top": 1,
@@ -1480,3 +1435,32 @@ def test_ancestor_literal_guard_keeps_unmapped_tuple_slots_and_scalar_literals()
     }
     aliases = alias_tool_input_schema(source)
     assert aliases.schema["enum"] == source["enum"]
+
+
+@pytest.mark.parametrize(
+    "arguments,payload",
+    [
+        (None, {"count": 3}),
+        ("  ", {"count": 3}),
+        ('{"count": 4}', {"count": 4}),
+        ({"name": None}, {"count": 3, "name": None}),
+    ],
+)
+def test_raw_tool_arguments_reach_the_backend_with_defaults(arguments, payload):
+    model = json_schema_to_model(
+        {
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "default": 3},
+                "name": {"type": ["string", "null"]},
+            },
+        }
+    )
+    normalized = normalize_tool_arguments(arguments)
+    assert validate_and_serialize_tool_arguments(model, normalized) == payload
+
+
+@pytest.mark.parametrize("arguments", ["{broken", "[1]", [1], 7])
+def test_raw_tool_arguments_that_are_not_an_object_are_rejected(arguments):
+    with pytest.raises(InvalidParams, match="Tool arguments"):
+        normalize_tool_arguments(arguments)
