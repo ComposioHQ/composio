@@ -9,24 +9,17 @@ import {
   type SchemaPosition,
 } from './schema-policy';
 import { compilePattern } from './utils/compile-pattern';
+import { isPlainObject } from './utils/is-plain-object';
 import { createWholeSchemaGuard, guardSchemaAt } from './whole-schema-validation';
 
 type Node = Record<string, unknown>;
-const object = (value: unknown): value is Node =>
+const object = <T>(value: T): value is T & Node =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/**
- * Fills in the defaults a value of `node` (the whole document unless given)
- * leaves out, and freezes read-only output. An absent value (`undefined`)
- * becomes the node's own default, if it has one.
- */
-export type DefaultPlan = NonNullable<ReturnType<typeof assertJsonSchemaDefaults>>;
+/** How a document's schemas complete a value. */
+export type DefaultPlan = ReturnType<typeof assertJsonSchemaDefaults>;
 
-/** Defaults are materialization annotations, so incompatible values fail once. */
-export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
-  const draft = jsonSchemaDraft(schema);
-  const resolver = createJsonSchemaReferenceResolver(schema);
-  const oldRefs = ignoresJsonSchemaReferenceSiblings(schema);
+const indexSchemaLocations = (schema: JsonSchema): WeakMap<object, Array<string | number>> => {
   const locations = new WeakMap<object, Array<string | number>>();
   const indexed = new WeakSet<object>();
 
@@ -41,6 +34,15 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
   };
 
   index(schema, []);
+  return locations;
+};
+
+/** Defaults are materialization annotations, so incompatible values fail once. */
+export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
+  const draft = jsonSchemaDraft(schema);
+  const resolver = createJsonSchemaReferenceResolver(schema);
+  const oldRefs = ignoresJsonSchemaReferenceSiblings(schema);
+  const locations = indexSchemaLocations(schema);
   const guards = new WeakMap<object, ReturnType<typeof createWholeSchemaGuard>>();
 
   const accepts = (node: unknown, value: unknown): boolean => {
@@ -85,13 +87,14 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
 
   const patterns = new WeakMap<object, Array<[RegExp, unknown]>>();
 
-  const apply = (
+  /** Completing a value keeps its kind: an object stays an object. */
+  const apply = <T>(
     node: unknown,
-    value: unknown,
+    value: T,
     active: Set<object>,
     budget: { nodes: number; exceeded: boolean },
     depth = 0
-  ): unknown => {
+  ): T => {
     if (--budget.nodes < 0 || depth >= 512) {
       budget.exceeded = true;
       return value;
@@ -101,7 +104,7 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
 
     const original = value;
 
-    const descend = (child: unknown, input: unknown): unknown =>
+    const descend = <U>(child: unknown, input: U): U =>
       apply(child, input, active, budget, depth + 1);
 
     if (typeof node.$ref === 'string') {
@@ -122,7 +125,8 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
     if (Object.hasOwn(node, 'if'))
       value = descend(node[accepts(node.if, original) ? 'then' : 'else'], value);
 
-    if (object(value)) {
+    // Class instances are kept as they are: a copy would lose what they hold.
+    if (isPlainObject(value)) {
       const result = { ...value };
 
       const set = (key: string, input: unknown): void => {
@@ -197,17 +201,17 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
     if (Array.isArray(value)) {
       const { prefix, rest } = arrayLayout(node);
 
-      value = value.map((input, index) =>
+      // SAFETY: each item is replaced by its completed self, so the array keeps its type.
+      value = value.map((input: unknown, index) =>
         descend(index < prefix.length ? prefix[index] : rest, input)
-      );
+      ) as T;
     }
 
-    return node.readOnly && typeof value === 'object' && value !== null
-      ? Object.freeze(value)
-      : value;
+    if (node.readOnly && (Array.isArray(value) || isPlainObject(value))) Object.freeze(value);
+
+    return value;
   };
 
-  let materializes = false;
   // A path step is a property name or the array positions [start, end) it covers.
   type Step = string | { start: number; end?: number };
 
@@ -285,6 +289,8 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
     collect(root, [], new Set());
   };
 
+  /** The evaluated schemas, each before the ones it contains. */
+  const nodes: Node[] = [];
   const visited = new WeakSet<object>();
 
   const visit = (value: unknown, position: SchemaPosition): void => {
@@ -299,25 +305,7 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
         return;
       }
 
-      if (Array.isArray(value.allOf)) conflicts(value);
-
-      if (value.default !== undefined || value.readOnly) materializes = true;
-
-      if (value.default !== undefined) {
-        if (!accepts(value, value.default))
-          throw new Error(
-            `Invalid JSON Schema default at ${locations.get(value)!.join('.') || '<root>'}: value does not satisfy its schema.`
-          );
-
-        const budget = { nodes: 100_000, exceeded: false };
-
-        apply(value, value.default, new Set([value]), budget);
-
-        if (budget.exceeded)
-          throw new RangeError(
-            'JSON Schema default expansion exceeds the supported node or depth budget.'
-          );
-      }
+      nodes.push(value);
 
       if (typeof value.$ref === 'string') visit(resolver.resolve(value, value.$ref), 'schema');
     }
@@ -329,16 +317,46 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
 
   visit(schema, 'schema');
 
-  const materialize = (value: unknown, node: unknown = schema) => {
-    const input = value === undefined ? structuredClone(inheritedDefault(node)?.default) : value;
+  const declaresDefault = nodes.some(node => node.default !== undefined);
 
-    if (input === undefined) return undefined;
+  // Without defaults there is nothing to check, whatever the document's size.
+  for (const node of declaresDefault ? nodes : []) {
+    if (Array.isArray(node.allOf)) conflicts(node);
+
+    if (node.default === undefined) continue;
+
+    if (!accepts(node, node.default))
+      throw new Error(
+        `Invalid JSON Schema default at ${locations.get(node)?.join('.') || '<root>'}: value does not satisfy its schema.`
+      );
 
     const budget = { nodes: 100_000, exceeded: false };
-    const materialized = apply(node, input, new Set(), budget);
 
-    return budget.exceeded ? input : materialized;
+    apply(node, node.default, new Set([node]), budget);
+
+    if (budget.exceeded)
+      throw new RangeError(
+        'JSON Schema default expansion exceeds the supported node or depth budget.'
+      );
+  }
+
+  const materializes = declaresDefault || nodes.some(node => node.readOnly);
+
+  return {
+    /** A fresh copy of the default `node` declares or inherits, as authored. */
+    defaultOf: (node: JsonSchema) => {
+      const owner = inheritedDefault(node);
+
+      return owner && structuredClone(owner.default);
+    },
+    /** Fills in the defaults a value of `node` leaves out, and freezes read-only output. */
+    materialize: (value: unknown, node: JsonSchema = schema) => {
+      if (!materializes) return value;
+
+      const budget = { nodes: 100_000, exceeded: false };
+      const materialized = apply(node, value, new Set(), budget);
+
+      return budget.exceeded ? value : materialized;
+    },
   };
-
-  return materializes ? materialize : undefined;
 };

@@ -1,8 +1,11 @@
+import { dequal } from 'dequal/lite';
 import * as z from 'zod/v4';
 
 import type { DefaultPlan } from './schema-defaults';
 import { schemaObjectOf } from './schema-policy';
+import type { TupleSpelling } from './source-schema';
 import type { JsonSchema } from './types';
+import { isPlainObject } from './utils/is-plain-object';
 import type { WholeSchemaGuard } from './whole-schema-validation';
 
 export type ZodRawShape = Readonly<Record<string, z.ZodType>>;
@@ -12,12 +15,17 @@ export type ZodRawShape = Readonly<Record<string, z.ZodType>>;
  * definition, so `.describe()`, `.meta()`, and refinements keep the source.
  */
 export type Carrier = {
-  /** A fresh copy of the declaration the model exports. */
-  readonly declaration: () => JsonSchema;
+  /**
+   * A fresh copy of the declaration the model exports. `tuples` restates the
+   * tuples of a single property; a complete document always keeps its own,
+   * because its references can point into them.
+   */
+  readonly declaration: (tuples?: TupleSpelling) => JsonSchema;
   readonly guard: WholeSchemaGuard;
-  readonly materialize: DefaultPlan;
-  /** Whether an absent value is legal because the schema has a default. */
-  readonly optional: boolean;
+  /** A fresh copy of the default an absent value takes; `undefined` if it may not be absent. */
+  readonly fallback: () => ReturnType<DefaultPlan['defaultOf']>;
+  /** Fills in the defaults an accepted value leaves out, and freezes read-only output. */
+  readonly materialize: DefaultPlan['materialize'];
 };
 
 export type ObjectCarrier = Carrier & {
@@ -47,7 +55,7 @@ const copyJson = <T>(value: T, copies = new Map<unknown, unknown>()): T => {
       for (let index = 0; index < value.length; index++) {
         if (index in value) copy[index] = copyJson(value[index], copies);
       }
-    } else if (z.core.util.isPlainObject(value)) {
+    } else if (isPlainObject(value)) {
       const copy = {};
 
       copies.set(value, copy);
@@ -72,8 +80,12 @@ const ANNOTATIONS = [
 ] as const;
 
 /** The carried declaration with the annotations edited on the model since. */
-const declarationOf = (model: z.core.$ZodType, carrier: Carrier): JsonSchema => {
-  const source = carrier.declaration();
+const declarationOf = (
+  model: z.core.$ZodType,
+  carrier: Carrier,
+  tuples?: TupleSpelling
+): JsonSchema => {
+  const source = carrier.declaration(tuples);
   const metadata = z.globalRegistry.get(model) ?? {};
   const edited = ANNOTATIONS.filter(key => Object.hasOwn(metadata, key));
 
@@ -93,9 +105,9 @@ const declarationOf = (model: z.core.$ZodType, carrier: Carrier): JsonSchema => 
 const carry = (inst: z.ZodType, carrier: Carrier): void => {
   const zod = inst._zod;
 
-  if (carrier.optional) zod.optin = 'optional';
+  if (carrier.fallback() !== undefined) zod.optin = 'optional';
 
-  zod.toJSONSchema = () => {
+  const exportAs = (tuples?: TupleSpelling) => {
     // Exporters do not visit the annotation parent of a schema that supplies
     // its own document, but still follow the link when they finish. Copy the
     // inherited metadata and detach it.
@@ -107,12 +119,33 @@ const carry = (inst: z.ZodType, carrier: Carrier): void => {
       delete zod.parent;
     }
 
-    return schemaObjectOf(declarationOf(inst, carrier));
+    return schemaObjectOf(declarationOf(inst, carrier, tuples));
+  };
+
+  // Exporters try `toJSONSchema` first, which is not told the target dialect.
+  // Current ones then call `processJSONSchema`, which is, so leave them the
+  // declarations whose tuples depend on it. Older Zod has only the first hook.
+  const knowsTarget = zod.processJSONSchema !== undefined;
+
+  zod.toJSONSchema = () => {
+    const portable = exportAs('portable');
+
+    return knowsTarget && !dequal(portable, exportAs()) ? undefined : portable;
+  };
+
+  zod.processJSONSchema = ({ target }, json) => {
+    Object.assign(json, exportAs(target === 'draft-2020-12' ? '2020-12' : '7'));
   };
 
   zod.parse = (payload, ctx) => {
+    const backward = ctx.direction === 'backward';
     const input = copyJson(payload.value);
-    const value = input === undefined && carrier.optional ? carrier.materialize(input) : input;
+    const fallback = input === undefined ? carrier.fallback() : undefined;
+
+    // Only parsing fills in a default: encoding leaves an absent value absent.
+    if (backward && fallback !== undefined) return payload;
+
+    const value = input === undefined ? fallback : input;
     const issues =
       value === undefined
         ? [{ code: 'required', message: 'Required', path: [] }]
@@ -132,7 +165,7 @@ const carry = (inst: z.ZodType, carrier: Carrier): void => {
     if (issues.length > 0) return payload;
 
     // A default that breaks an enclosing assertion leaves the valid input as it is.
-    const materialized = ctx.direction === 'backward' ? value : carrier.materialize(value);
+    const materialized = backward ? value : carrier.materialize(value);
 
     payload.value =
       materialized === value || carrier.guard(materialized).length === 0 ? materialized : value;
