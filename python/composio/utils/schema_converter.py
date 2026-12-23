@@ -345,10 +345,14 @@ def _source_model(
         properties = schema.get("properties", {})
         required = schema.get("required", [])
         # The source document inserts defaults, so an absent field reads None.
-        fields = dict(
-            _model_field(prop_name, prop, required, None, root_schema, properties)
-            for prop_name, prop in properties.items()
-        )
+        taken = set(properties)
+        fields = {}
+        for prop_name, prop in properties.items():
+            field_name, field_def = _model_field(
+                prop_name, prop, required, None, root_schema, taken
+            )
+            taken.add(field_name)
+            fields[field_name] = field_def
     model = create_model(name, __base__=_SourceModel, **fields)
     setattr(model, _SOURCE_SCHEMA_ATTRIBUTE, source)
     return model
