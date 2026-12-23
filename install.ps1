@@ -454,13 +454,16 @@
                 Assert-InstallLock $lock
                 Move-Item -LiteralPath $stagedExe -Destination $exe
             } catch {
-                # Once another update took the lock over, the install is its own: the previous
-                # executable stays set aside rather than replacing what that update put in place.
+                $failure = $_
+                # Without -Force the rename fails when composio.exe exists, so the previous
+                # executable comes back only to an empty path: an update that took the lock over and
+                # put its own executable in place keeps it, and one that put none there leaves the
+                # CLI in place rather than missing.
                 if ($hadExe) {
-                    Assert-InstallLock $lock
-                    Move-Item -LiteralPath $previousExe -Destination $exe -Force
+                    try { Move-Item -LiteralPath $previousExe -Destination $exe -ErrorAction Stop } catch { }
                 }
-                throw
+                Assert-InstallLock $lock
+                throw $failure
             }
             # Read by the CLI's background updater: a requested version stays installed, and
             # `composio upgrade --auto off` stays off.
