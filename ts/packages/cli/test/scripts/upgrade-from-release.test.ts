@@ -206,5 +206,16 @@ describe('chooseFromRelease', () => {
         expect(error.message).toContain('has no signed manifest');
       }).pipe(Effect.provideService(SigningFloor, '0.7.0'))
     );
+
+    it.effect("refuses GitHub's latest when it is older than the signing floor", () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          choose({ files: [], releases: [], githubLatest: release('0.6.8') })
+        );
+
+        expect(error).toBeInstanceOf(ReleaseVerificationError);
+        expect(error.message).toContain('older than 0.7.0');
+      }).pipe(Effect.provideService(SigningFloor, '0.7.0'))
+    );
   });
 });
