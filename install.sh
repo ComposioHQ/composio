@@ -588,22 +588,164 @@ resolve_directory() {
     (cd "$resolve_directory_value" && pwd -P)
 }
 
+# The lock every writer of an install takes for its renames: this installer, install.ps1 and the
+# CLI (composio upgrade, its background updater and its support-file repair). A lock whose owner
+# file is more than 2 minutes old was left by a writer that died, and is broken.
+read_install_lock_token() {
+    install_lock_token=
+    IFS= read -r install_lock_token 2>/dev/null <"${1:-$install_lock_dir}/owner" || :
+    install_lock_token=${install_lock_token#token }
+}
+
+# Whether the lock at $1 is stale: its owner file, or the directory itself while it has none, is
+# more than 2 minutes old.
+install_lock_is_stale() {
+    install_lock_stamped=$1/owner
+    [ -f "$install_lock_stamped" ] || install_lock_stamped=$1
+    [ -n "$(find "$install_lock_stamped" -prune -mmin +2 2>/dev/null)" ]
+}
+
+install_lock_holder() {
+    printf 'process %s on %s' \
+        "$(sed -n 's/^pid //p' "$install_lock_dir/owner" 2>/dev/null || :)" \
+        "$(sed -n 's/^host //p' "$install_lock_dir/owner" 2>/dev/null || :)"
+}
+
+# A random number, so the tokens and aside names of two writers that start in the same second differ.
+install_lock_nonce() {
+    od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' \n' || :
+}
+
+# Breaks the stale lock just inspected. Another writer can break it and take the lock between that
+# inspection and the rename, so the lock is renamed aside and checked there: only the stale lock
+# it inspected is removed. A fresh holder renamed aside by mistake gets its lock back while the
+# path is still free; once a third writer took the path, that holder stops at its next fence.
+break_stale_install_lock() {
+    read_install_lock_token
+    stale_lock_token=$install_lock_token
+    stale_lock_aside=$install_lock_dir.stale-$$-$(install_lock_nonce)
+    mv "$install_lock_dir" "$stale_lock_aside" 2>/dev/null || return 0
+    read_install_lock_token "$stale_lock_aside"
+    if [ "$install_lock_token" = "$stale_lock_token" ] && install_lock_is_stale "$stale_lock_aside"; then
+        rm -rf "$stale_lock_aside"
+        return 0
+    fi
+    debug "another writer took the update lock before it was broken; giving it back"
+    if [ ! -e "$install_lock_dir" ] && [ ! -L "$install_lock_dir" ] &&
+        mv "$stale_lock_aside" "$install_lock_dir" 2>/dev/null; then
+        # A writer that made the lock after that check had the aside moved inside its lock; it
+        # keeps the lock, and the aside goes.
+        stale_lock_nested=$install_lock_dir/${stale_lock_aside##*/}
+        [ ! -e "$stale_lock_nested" ] || rm -rf "$stale_lock_nested"
+        return 0
+    fi
+    rm -rf "$stale_lock_aside"
+}
+
+acquire_install_lock() {
+    install_lock_dir=$resolved_install_dir/.composio-update.lock
+    install_lock_waited=0
+    install_lock_broken=0
+    until mkdir "$install_lock_dir" 2>/dev/null; do
+        if [ "$install_lock_broken" = 0 ] && install_lock_is_stale "$install_lock_dir"; then
+            install_lock_broken=1
+            debug "breaking the stale update lock $install_lock_dir"
+            break_stale_install_lock
+            continue
+        fi
+        if [ "$install_lock_waited" -ge 120 ]; then
+            error "Another Composio CLI update ($(install_lock_holder)) is changing \"$resolved_install_dir\". Try again once it finishes."
+        fi
+        [ "$install_lock_waited" != 0 ] ||
+            info "Waiting up to 2 minutes for another Composio CLI update ($(install_lock_holder)) to finish..."
+        sleep 1
+        install_lock_waited=$((install_lock_waited + 1))
+    done
+    install_lock_held=1
+    install_lock_value=install-sh-$$-$(date +%s)-$(install_lock_nonce)
+    # noclobber: an owner file already there belongs to a writer that took the lock over.
+    (
+        set -C
+        printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
+            "$install_lock_value" "$$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            >"$install_lock_dir/owner"
+    ) 2>/dev/null || error "Failed to lock \"$resolved_install_dir\" for the install"
+}
+
+install_lock_lost() {
+    read_install_lock_token
+    [ "$install_lock_token" != "$install_lock_value" ]
+}
+
+# Fails once another writer took the lock over; called before every rename into the install.
+install_lock_fence() {
+    if install_lock_lost; then
+        install_lock_held=0
+        error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
+    fi
+}
+
+# Once another writer took the lock over, the install is its own: the entry set aside stays in the
+# staging directory rather than going back over what that writer put in place.
+keep_aside_if_lock_lost() {
+    install_lock_lost || return 0
+    preserve_stage=1
+    warn "Previous contents of $publish_target retained at $publish_aside"
+    install_lock_fence
+}
+
+entry_inode() {
+    # shellcheck disable=SC2012 # one path's inode; find has no portable way to print it
+    ls -di "$1" 2>/dev/null | awk '{ print $1 }'
+}
+
+# Renames the staged entry onto its target after a fresh lock check. A directory made at the target
+# after that check would take the entry inside it instead; that copy is removed and the install stops,
+# keeping any entry it set aside in the staging directory since the target is no longer its own.
+move_staged_entry() {
+    move_inode=$(entry_inode "$publish_source")
+    install_lock_fence
+    mv "$publish_source" "$publish_target" || return 1
+    move_nested=$publish_target/$publish_name
+    if [ -n "$move_inode" ] && [ "$(entry_inode "$publish_target")" != "$move_inode" ] &&
+        [ "$(entry_inode "$move_nested")" = "$move_inode" ]; then
+        rm -rf "$move_nested"
+        if [ -n "$publish_aside" ]; then
+            preserve_stage=1
+            warn "Previous contents of $publish_target retained at $publish_aside"
+        fi
+        install_lock_fence
+        error "Another process created $publish_target while the install was publishing it; the install stopped."
+    fi
+}
+
+release_install_lock() {
+    [ "${install_lock_held:-0}" = 1 ] || return 0
+    install_lock_held=0
+    read_install_lock_token
+    [ "$install_lock_token" != "$install_lock_value" ] || rm -rf "$install_lock_dir"
+}
+
 publish_staged_entry() {
+    install_lock_fence
     publish_source=$1
     publish_name=${publish_source##*/}
     publish_target=$resolved_install_dir/$publish_name
+    publish_aside=
 
     if [ -d "$publish_source" ] && [ ! -L "$publish_source" ] &&
         { [ -e "$publish_target" ] || [ -L "$publish_target" ]; }; then
         publish_aside=$stage/.composio-aside.$publish_name
         mv "$publish_target" "$publish_aside" ||
             error "Failed to move existing install entry aside: $publish_target"
-        if mv "$publish_source" "$publish_target"; then
+        keep_aside_if_lock_lost
+        if move_staged_entry; then
             rm -rf "$publish_aside" ||
                 warn "Published install entry; previous contents retained at $publish_aside"
             return 0
         fi
 
+        keep_aside_if_lock_lost
         if mv "$publish_aside" "$publish_target"; then
             error "Failed to publish install entry: $publish_target"
         fi
@@ -612,7 +754,7 @@ publish_staged_entry() {
         error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
     fi
 
-    mv "$publish_source" "$publish_target" || error "Failed to publish install entry: $publish_target"
+    move_staged_entry || error "Failed to publish install entry: $publish_target"
 }
 
 install_bundle() {
@@ -633,25 +775,53 @@ install_bundle() {
         error "Failed to create staging directory in \"$resolved_install_dir\""
     debug "install staging directory: $stage"
 
-    # Staging briefly holds a second copy of the bundle until the binary is published last.
+    # Staging briefly holds a second copy of the bundle until the binary is published.
     cp -Rp "$install_bundle_dir"/. "$stage/" ||
         error "Failed to stage the CLI bundle in \"$resolved_install_dir\""
     chmod +x "$stage/composio" || error 'Failed to set permissions on staged executable'
     printf '%s\n' "$version" >"$stage/release-tag.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
 
+    acquire_install_lock
+    # Read by the CLI's background updater: a requested version stays installed, and
+    # `composio upgrade --auto off` stays off. Read under the lock, which that command takes too.
+    current_policy=$(tr -d '[:space:]' <"$resolved_install_dir/update-policy.txt" 2>/dev/null || :)
+    if [ "$current_policy" = off ]; then
+        update_policy=off
+    elif [ -n "$requested_version" ]; then
+        update_policy=pinned
+    else
+        update_policy=auto
+    fi
+    printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
+        error "Failed to stage install metadata in \"$resolved_install_dir\""
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         if [ ! -e "$staged_entry" ] && [ ! -L "$staged_entry" ]; then
             continue
         fi
         case ${staged_entry##*/} in
-            composio | release-tag.txt) continue ;;
+            composio | release-tag.txt | update-policy.txt) continue ;;
         esac
         publish_staged_entry "$staged_entry"
     done
 
     publish_staged_entry "$stage/release-tag.txt"
     publish_staged_entry "$stage/composio"
+    # Last, so a failed install leaves the previous executable with its own policy.
+    publish_staged_entry "$stage/update-policy.txt"
+    # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+    if [ -z "$requested_version" ]; then
+        install_lock_fence
+        rm -f "$resolved_install_dir/update-skip.txt" ||
+            warn "Could not remove $resolved_install_dir/update-skip.txt"
+    fi
+    # A full install replaces every file, so records of earlier updates that stopped partway
+    # are obsolete; removing them lets the CLI update again.
+    install_lock_fence
+    for leftover_swap in "$resolved_install_dir"/.composio-upgrade-??????; do
+        [ -d "$leftover_swap" ] || continue
+        rm -rf "$leftover_swap" || warn "Could not remove $leftover_swap"
+    done
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
     stage=
 
@@ -660,6 +830,7 @@ install_bundle() {
         rm -rf "$resolved_install_dir/local-tools-binaries" ||
             warn "Could not remove obsolete $resolved_install_dir/local-tools-binaries"
     fi
+    release_install_lock
 }
 
 install_entry_point() {
@@ -877,6 +1048,7 @@ print_setup_failure_ending() {
 }
 
 cleanup() {
+    release_install_lock || :
     if [ -n "${tmpdir:-}" ] && [ -d "$tmpdir" ]; then
         rm -rf "$tmpdir"
     fi

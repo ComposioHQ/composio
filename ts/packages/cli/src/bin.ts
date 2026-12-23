@@ -5,6 +5,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import { isBackgroundWorkerInvocation, runBackgroundWorkerFromArgv } from 'src/analytics/dispatch';
+import { AUTO_UPDATE_WORKER_FLAG } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
 import { TerminalUILive } from 'src/services/terminal-ui';
 import { readTelemetryDebugOverride, telemetryDebugModeLayer } from 'src/services/runtime-flags';
@@ -28,6 +29,24 @@ if (argv.length === 3 && argv[2] === SKILL_REFRESH_WORKER_FLAG) {
         disableErrorReporting: true,
         teardown: (_exit, onExit) => onExit(0),
       })
+    )
+  );
+} else if (argv.length === 3 && argv[2] === AUTO_UPDATE_WORKER_FLAG) {
+  void Promise.all([
+    import('./services/auto-update-worker'),
+    import('./services/upgrade-binary'),
+    import('./services/release-signature'),
+    import('@effect/platform-bun/BunServices'),
+  ]).then(([{ runAutoUpdate }, { UpgradeBinary }, { ReleaseKeys }, BunServices]) =>
+    runAutoUpdate().pipe(
+      Effect.provide(UpgradeBinary.Default),
+      Effect.provide(ReleaseKeys.Default),
+      Effect.provide(Layer.merge(workerLayers, BunServices.layer)),
+      effect =>
+        BunRuntime.runMain(effect, {
+          disableErrorReporting: true,
+          teardown: (_exit, onExit) => onExit(0),
+        })
     )
   );
 } else if (isBackgroundWorkerInvocation(argv)) {

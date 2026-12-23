@@ -17,7 +17,9 @@ import {
 } from 'src/effects/resolve-cli-release';
 import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
-import { commandPathOf } from 'src/invocation/command-identity';
+import { queueAutoUpdate, runningInstallation } from './auto-update';
+import { showOutcomeNotice } from './auto-update-outcome';
+import { type CommandIdentity, commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
 import { resolveBinaryAssetName, resolveRunningCliVersion } from './run-companion-modules';
@@ -31,7 +33,7 @@ import { TerminalUI } from './terminal-ui';
  * block or fail. A command opts out of either in its `CommandMeta` (`src/commands/index.ts`):
  *
  *   UpdateNotice             — reads a tiny cached JSON file (~1 ms)
- *   BackgroundUpdateCheck    — fire-and-forget fetch, no await
+ *   BackgroundUpdateCheck    — fire-and-forget fetch, then the detached updater when behind
  *
  * Strategy:
  *   Only considers stable @composio/cli releases that include the binary asset for the
@@ -444,7 +446,8 @@ const DefaultConfigLayers = Layer.mergeAll(BunPath.layer, NodeOs.Default, BunFil
 export type UpdateNoticeShape = InvocationHookShape;
 
 /**
- * Prints the upgrade hint to stderr if a newer version is cached. Reads the cache under the home
+ * Prints, once, what the background updater last did, when stderr is a terminal. Then prints the
+ * upgrade hint to stderr if a newer version is cached. Reads the cache under the home
  * directory `NodeOs` reports; never fetches. `composio upgrade` turns it off: it resolves the
  * latest release live, so a cached hint could only repeat that answer or contradict it.
  */
@@ -464,6 +467,10 @@ export class UpdateNotice extends Context.Service<UpdateNotice, UpdateNoticeShap
       return UpdateNotice.of({
         run: ({ identity }) =>
           Effect.gen(function* () {
+            const path = yield* Path.Path;
+
+            yield* showOutcomeNotice(path.dirname(runningInstallation().execPath), terminal);
+
             const stateFile = yield* defaultStateFile;
             const config = yield* defaultConfig(stateFile);
 
@@ -489,12 +496,52 @@ const refreshReleaseCache = Effect.gen(function* () {
   yield* createUpdateChecker(config).checkForUpdate;
 }).pipe(Effect.provide(DefaultConfigLayers));
 
+const updateFromReleaseCache = Effect.gen(function* () {
+  const current = yield* resolveRunningCliVersion(process.execPath, APP_VERSION);
+
+  if (Option.isSome(yield* readCachedStableUpgrade(current))) yield* queueAutoUpdate();
+}).pipe(Effect.provide(DefaultConfigLayers));
+
 export type BackgroundUpdateCheckShape = InvocationHookShape;
 
+export interface BackgroundUpdateSteps {
+  readonly refreshReleaseCache: Effect.Effect<void>;
+  readonly updateFromReleaseCache: Effect.Effect<void>;
+  readonly refreshSkills: Effect.Effect<void>;
+}
+
+const BACKGROUND_UPDATE_STEPS: BackgroundUpdateSteps = {
+  refreshReleaseCache,
+  updateFromReleaseCache,
+  refreshSkills: queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers)),
+};
+
 /**
- * Starts refreshing the release cache in the background (at most once per check interval) and
- * returns at once. `composio upgrade` and `composio version --check` turn it off: they resolve
- * releases themselves.
+ * What `BackgroundUpdateCheck` starts for a command: the release-cache refresh, then the automatic
+ * update, and the skill refresh for the commands that use skills.
+ */
+export const backgroundUpdateWork = (
+  identity: CommandIdentity,
+  steps: BackgroundUpdateSteps = BACKGROUND_UPDATE_STEPS
+) =>
+  Effect.all(
+    [
+      // A script keeps the version it started with: `composio run` itself and the commands its
+      // script calls skip the update.
+      steps.refreshReleaseCache.pipe(
+        Effect.andThen(
+          commandPathOf(identity) === 'run' ? Effect.void : steps.updateFromReleaseCache
+        )
+      ),
+      isSkillRefreshInvocation(identity.path) ? steps.refreshSkills : Effect.void,
+    ],
+    { concurrency: 'unbounded', discard: true }
+  );
+
+/**
+ * Starts refreshing the release cache in the background (at most once per check interval), then
+ * the automatic update (`./auto-update.ts`) if this install is behind, and returns at once.
+ * `composio upgrade` and `composio version --check` turn it off: they resolve releases themselves.
  */
 export class BackgroundUpdateCheck extends Context.Service<
   BackgroundUpdateCheck,
@@ -503,18 +550,7 @@ export class BackgroundUpdateCheck extends Context.Service<
   static readonly Default: Layer.Layer<BackgroundUpdateCheck> = Layer.succeed(
     BackgroundUpdateCheck,
     BackgroundUpdateCheck.of({
-      run: ({ identity }) =>
-        Effect.forkDetach(
-          Effect.all(
-            [
-              refreshReleaseCache,
-              isSkillRefreshInvocation(identity.path)
-                ? queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers))
-                : Effect.void,
-            ],
-            { concurrency: 'unbounded', discard: true }
-          )
-        ).pipe(Effect.asVoid),
+      run: ({ identity }) => Effect.forkDetach(backgroundUpdateWork(identity)).pipe(Effect.asVoid),
     })
   );
 }

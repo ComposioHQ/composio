@@ -4,7 +4,7 @@
 // outside the CLI runtime (companion runtimes, scripts) provide their own platform layers.
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import type { PlatformError } from 'effect';
+import type { PlatformError, Duration } from 'effect';
 import { Data, Effect, Option, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -30,6 +30,7 @@ import {
   verifySignedArchive,
   type FetchSignedFile,
 } from './signed-release';
+import { acquireInstallLock, waitingForWriterMessage } from './install-lock';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
 // executable) instead of into the executable itself. The first one is what
@@ -565,22 +566,45 @@ const resolveRepairReleaseTag = ({
     ? resolveRunningCliReleaseTag(execPath, appVersion, isReleaseBuild)
     : Effect.succeed(pinnedTag);
 
-/** The version the executable at `execPath` reports, or None when it doesn't answer. */
-const readExecutableVersion = (
-  execPath: string
-): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
+/**
+ * Runs `<execPath> --version` with telemetry off and returns its exit code and stdout. Fails when
+ * it cannot start or does not finish within `timeout`.
+ */
+export const probeExecutableVersion = (execPath: string, timeout: Duration.Input) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner;
-    const output = yield* spawner
-      .string(ChildProcess.make(execPath, ['--version']))
-      .pipe(Effect.timeoutOption('10 seconds'), Effect.orElseSucceed(Option.none<string>));
+    const probe = yield* spawner.spawn(
+      ChildProcess.make(execPath, ['--version'], {
+        env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
+        extendEnv: true,
+      })
+    );
 
-    return Option.flatMap(output, text => {
-      const version = normalizeCliReleaseVersion(text);
+    return yield* Effect.all(
+      {
+        exitCode: probe.exitCode,
+        stdout: Stream.mkString(
+          Stream.decodeText(probe.stdout.pipe(Stream.drainFork(probe.stderr)))
+        ),
+      },
+      { concurrency: 'unbounded' }
+    );
+  }).pipe(Effect.scoped, Effect.timeout(timeout));
 
-      return semver.valid(version) === null ? Option.none() : Option.some(version);
-    });
-  });
+/** The version the executable at `execPath` reports, or None when it doesn't answer. */
+export const readExecutableVersion = (
+  execPath: string
+): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
+  probeExecutableVersion(execPath, '10 seconds').pipe(
+    Effect.option,
+    Effect.map(
+      Option.flatMap(({ stdout }) => {
+        const version = normalizeCliReleaseVersion(stdout);
+
+        return semver.valid(version) === null ? Option.none() : Option.some(version);
+      })
+    )
+  );
 
 /**
  * Refuses to repair an install whose tag names another version than the running one: another
@@ -853,6 +877,18 @@ export const repairMissingInstalledRunCompanionModules = ({
         const restoredRelativePaths = ArchiveCompanions.$is('Manifest')(archiveCompanions)
           ? [...archiveCompanions.relativePaths, RELEASE_MANIFEST_FILENAME]
           : archiveCompanions.relativePaths;
+        const lock = yield* acquireInstallLock(installDirectory, {
+          wait: {
+            onWait: holder =>
+              Effect.logWarning(
+                waitingForWriterMessage(holder, " before restoring the CLI's support files")
+              ),
+          },
+        }).pipe(Effect.mapError(toRepairError));
+        const fence = lock.fence.pipe(Effect.mapError(toRepairError));
+
+        // Another writer may have replaced the install while this process waited or downloaded.
+        yield* ensureInstallRunsThisVersion({ execPath, appVersion, isReleaseBuild });
 
         for (const relativePath of restoredRelativePaths) {
           const sourcePath = path.join(packageDirectory, relativePath);
@@ -869,21 +905,25 @@ export const repairMissingInstalledRunCompanionModules = ({
           const targetPath = path.join(installDirectory, relativePath);
 
           yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
-          yield* atomicReplaceFile({ sourcePath, targetPath }).pipe(
-            Effect.mapError(
-              error =>
-                new RunCompanionRepairError({
-                  message: [
-                    `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
-                    error.message,
-                    `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
-                  ].join('\n'),
-                  cause: error.cause,
-                })
+          yield* fence;
+          // Fenced again once the copy is staged: copying takes long enough to lose the lock.
+          yield* atomicReplaceFile({ sourcePath, targetPath, fence }).pipe(
+            Effect.mapError(error =>
+              error instanceof RunCompanionRepairError
+                ? error
+                : new RunCompanionRepairError({
+                    message: [
+                      `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
+                      error.message,
+                      `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
+                    ].join('\n'),
+                    cause: error.cause,
+                  })
             )
           );
         }
 
+        yield* fence;
         yield* writeInstalledReleaseTag(installDirectory, release.tag_name);
         return {
           repaired: true as const,

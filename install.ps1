@@ -186,6 +186,80 @@
         return $releases
     }
 
+    # The lock every writer of an install takes for its renames: this installer, install.sh and the
+    # CLI (composio upgrade, its background updater and its support-file repair). A lock whose
+    # owner file is more than 2 minutes old was left by a writer that died, and is broken.
+    function Read-InstallLockOwner([string]$LockDir) {
+        $fields = @{}
+        foreach ($line in @(Get-Content -LiteralPath (Join-Path $LockDir 'owner') -ErrorAction SilentlyContinue)) {
+            $space = $line.IndexOf(' ')
+            if ($space -gt 0) { $fields[$line.Substring(0, $space)] = $line.Substring($space + 1) }
+        }
+        return $fields
+    }
+
+    function Enter-InstallLock([string]$Dir) {
+        $lockDir = Join-Path $Dir '.composio-update.lock'
+        $broken = $false
+        $waited = 0
+        while ($true) {
+            # Creating a directory is atomic, so exactly one writer gets it.
+            try { New-Item -ItemType Directory -Path $lockDir -ErrorAction Stop | Out-Null; break } catch {
+                if (-not (Test-Path -LiteralPath $lockDir)) { if ($waited -ge 120) { throw }; $waited++; continue }
+            }
+            $ownerFile = Join-Path $lockDir 'owner'
+            $stampedItem = if (Test-Path -LiteralPath $ownerFile) { $ownerFile } else { $lockDir }
+            $stamp = (Get-Item -LiteralPath $stampedItem -ErrorAction SilentlyContinue).LastWriteTimeUtc
+            if (-not $broken -and $stamp -and ([DateTime]::UtcNow - $stamp).TotalMinutes -gt 2) {
+                $broken = $true
+                # Another writer can break the lock and take it between this check and the rename,
+                # so the lock is renamed aside and checked there: only the stale lock inspected here
+                # is removed. A fresh holder renamed aside by mistake gets its lock back while the
+                # path is still free; once a third writer took the path, that holder stops at its
+                # next fence. Rename-Item never moves into a directory that took the path meanwhile.
+                $staleToken = (Read-InstallLockOwner $lockDir)['token']
+                $asideName = ".composio-update.lock.stale-$PID-$([Guid]::NewGuid())"
+                $aside = Join-Path $Dir $asideName
+                try { Rename-Item -LiteralPath $lockDir -NewName $asideName -ErrorAction Stop } catch { continue }
+                $asideOwner = Join-Path $aside 'owner'
+                $asideStampedItem = if (Test-Path -LiteralPath $asideOwner) { $asideOwner } else { $aside }
+                $asideStamp = (Get-Item -LiteralPath $asideStampedItem -ErrorAction SilentlyContinue).LastWriteTimeUtc
+                $isInspected = ((Read-InstallLockOwner $aside)['token'] -ceq $staleToken) -and $asideStamp -and
+                    ([DateTime]::UtcNow - $asideStamp).TotalMinutes -gt 2
+                if (-not $isInspected) {
+                    try { Rename-Item -LiteralPath $aside -NewName '.composio-update.lock' -ErrorAction Stop; continue } catch { }
+                }
+                Remove-Item -LiteralPath $aside -Recurse -Force -ErrorAction SilentlyContinue
+                continue
+            }
+            $owner = Read-InstallLockOwner $lockDir
+            $holder = "process $($owner['pid']) on $($owner['host'])"
+            if ($waited -ge 120) { throw "Another Composio CLI update ($holder) is changing $Dir. Try again once it finishes." }
+            if ($waited -eq 0) { Write-Host "Waiting up to 2 minutes for another Composio CLI update ($holder) to finish..." }
+            Start-Sleep -Seconds 1
+            $waited++
+        }
+        $token = "install-ps1-$PID-$([Guid]::NewGuid())"
+        $owner = @("token $token", "pid $PID", "host $env:COMPUTERNAME", "started_at $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))")
+        # Without -Force, New-Item fails when an owner file exists: another writer took the lock over.
+        $null = New-Item -ItemType File -Path (Join-Path $lockDir 'owner') -ErrorAction Stop
+        Set-Content -LiteralPath (Join-Path $lockDir 'owner') -Value $owner -Encoding Ascii
+        return @{ Dir = $lockDir; Token = $token }
+    }
+
+    # Fails once another writer took the lock over; called before every rename into the install.
+    function Assert-InstallLock($Lock) {
+        if ((Read-InstallLockOwner $Lock.Dir)['token'] -cne $Lock.Token) {
+            throw "Another Composio CLI update took over $installDir; the install stopped without changing anything more."
+        }
+    }
+
+    function Exit-InstallLock($Lock) {
+        if ($Lock -and (Read-InstallLockOwner $Lock.Dir)['token'] -ceq $Lock.Token) {
+            Remove-Item -LiteralPath $Lock.Dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     $artifactName = "composio-windows-$target"
     $archiveName = "$artifactName.zip"
     $installDir = if ($env:COMPOSIO_INSTALL_DIR) { $env:COMPOSIO_INSTALL_DIR } else { Join-Path $HOME '.composio' }
@@ -350,27 +424,71 @@
         # (credentials, configuration) stays untouched.
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
         $exe = Join-Path $installDir 'composio.exe'
-        $stagedExe = "$exe.new"
-        $previousExe = "$exe.old"
+        # A name of its own, so an earlier set-aside executable still in use can't block this install.
+        $previousExe = "$exe.old-$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+        # Support files are staged next to the install before the lock is taken, then each is renamed
+        # into place right after a fresh ownership check: an installer that pauses while copying
+        # can't overwrite the files of an update that took the lock over meanwhile.
+        $stage = (New-Item -ItemType Directory -Path (Join-Path $installDir ".composio-install.$([Guid]::NewGuid().ToString('N').Substring(0, 6))")).FullName
+        # Inside this run's own staging folder: an installer that takes the lock over after this one
+        # paused while copying can't write over the same staged executable.
+        $stagedExe = Join-Path $stage 'composio.exe'
+        $lock = $null
         try {
-            if (Test-Path -LiteralPath $previousExe) { Remove-Item -LiteralPath $previousExe -Force }
-        } catch {
-            throw "Could not remove $previousExe. Close other Composio processes and retry. $($_.Exception.Message)"
-        }
-        Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
-        Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
-            Copy-Item -Destination $installDir -Recurse -Force
+            foreach ($entry in @(Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' })) {
+                Copy-Item -LiteralPath $entry.FullName -Destination $stage -Recurse -Force
+            }
+            $lock = Enter-InstallLock $installDir
+            Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
+            foreach ($staged in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File | Where-Object { $_.FullName -ne $stagedExe })) {
+                $target = Join-Path $installDir $staged.FullName.Substring($stage.Length + 1)
+                New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+                Assert-InstallLock $lock
+                Move-Item -LiteralPath $staged.FullName -Destination $target -Force
+            }
 
-        $hadExe = Test-Path -LiteralPath $exe
-        if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
-        try {
-            Move-Item -LiteralPath $stagedExe -Destination $exe
-        } catch {
-            if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
-            throw
+            Assert-InstallLock $lock
+            $hadExe = Test-Path -LiteralPath $exe
+            if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
+            try {
+                Assert-InstallLock $lock
+                Move-Item -LiteralPath $stagedExe -Destination $exe
+            } catch {
+                $failure = $_
+                # Without -Force the rename fails when composio.exe exists, so the previous
+                # executable comes back only to an empty path: an update that took the lock over and
+                # put its own executable in place keeps it, and one that put none there leaves the
+                # CLI in place rather than missing.
+                if ($hadExe) {
+                    try { Move-Item -LiteralPath $previousExe -Destination $exe -ErrorAction Stop } catch { }
+                }
+                Assert-InstallLock $lock
+                throw $failure
+            }
+            # Read by the CLI's background updater: a requested version stays installed, and
+            # `composio upgrade --auto off` stays off.
+            Assert-InstallLock $lock
+            $policyFile = Join-Path $installDir 'update-policy.txt'
+            $currentPolicy = "$(Get-Content -LiteralPath $policyFile -TotalCount 1 -ErrorAction SilentlyContinue)".Trim()
+            $updatePolicy = if ($currentPolicy -ceq 'off') { 'off' } elseif ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
+            Set-Content -LiteralPath $policyFile -Value $updatePolicy -Encoding Ascii
+            # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+            if (-not $env:COMPOSIO_INSTALL_VERSION) {
+                Remove-Item -LiteralPath (Join-Path $installDir 'update-skip.txt') -Force -ErrorAction SilentlyContinue
+            }
+            # Set-aside executables still running stay; the next install or CLI upgrade removes them.
+            Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old*' |
+                Where-Object { -not $_.PSIsContainer -and $_.Name -cmatch '^composio\.exe\.old(-[0-9]+-[0-9a-f]{8})?$' } |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+            # A full install replaces every file, so records of earlier updates that stopped partway
+            # are obsolete; removing them lets the CLI update again.
+            Get-ChildItem -LiteralPath $installDir -Force -Directory -Filter '.composio-upgrade-*' |
+                Where-Object { $_.Name -cmatch '^\.composio-upgrade-[A-Za-z0-9]{6}$' } |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        } finally {
+            Exit-InstallLock $lock
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         }
-        # Fails only while the previous executable is still running; the next install removes it.
-        Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
     } finally {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     }

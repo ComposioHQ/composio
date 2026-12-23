@@ -30,6 +30,7 @@ import {
   type PinnedKey,
   type ReleaseManifestV1,
   type ReleaseSignatureInvalid,
+  type StableIndex,
 } from './release-signature';
 
 /**
@@ -386,14 +387,13 @@ const indexRefused = (error: ReleaseSignatureInvalid) =>
   });
 
 /**
- * The stable versions the signed stable index lists, newest first, refusing an index older than
- * one this install accepted. None when no index is published and this install never accepted
- * one; once it has, a missing index fails, so it can't be removed to reach an older release.
+ * The signed stable index, verified, refusing an index older than one this install accepted and
+ * storing a newer one's sequence. None when no index is published.
  */
-export const stableReleasesFromIndex = (
+export const fetchStableIndex = (
   verifier: SignedReleaseVerifier
 ): Effect.Effect<
-  Option.Option<readonly [string, ...Array<string>]>,
+  Option.Option<StableIndex>,
   ReleaseVerificationError,
   FileSystem.FileSystem | Path.Path
 > =>
@@ -419,16 +419,38 @@ export const stableReleasesFromIndex = (
     const index = yield* verifyWithListedKeys(verifier, keys =>
       verifyStableIndex(pair.value.body, pair.value.signature, keys, indexSequence)
     ).pipe(Effect.mapError(indexRefused));
+
+    if (index.sequence > indexSequence) {
+      yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
+    }
+
+    return Option.some(index);
+  });
+
+/**
+ * The stable versions the signed stable index lists, newest first, refusing an index older than
+ * one this install accepted. None when no index is published and this install never accepted
+ * one; once it has, a missing index fails, so it can't be removed to reach an older release.
+ */
+export const stableReleasesFromIndex = (
+  verifier: SignedReleaseVerifier
+): Effect.Effect<
+  Option.Option<readonly [string, ...Array<string>]>,
+  ReleaseVerificationError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const found = yield* fetchStableIndex(verifier);
+
+    if (Option.isNone(found)) return Option.none();
+
+    const index = found.value;
     const [latest, ...older] = index.releases;
 
     if (latest === undefined) {
       return yield* new ReleaseVerificationError({
         message: `The list of stable Composio CLI releases names no release. ${NOTHING_INSTALLED} Report this at ${REPORT_URL}.`,
       });
-    }
-
-    if (index.sequence > indexSequence) {
-      yield* raiseUpdateState(verifier.installDir, { indexSequence: index.sequence });
     }
 
     yield* Effect.logDebug(`The signed stable index (sequence ${index.sequence}) names ${latest}`);
@@ -439,6 +461,12 @@ export interface ManifestLocation {
   readonly manifestUrl: string;
   readonly signatureUrl: string;
 }
+
+/** Where the official download path serves `tag`'s signed manifest. */
+export const officialManifestLocation = (tag: string): ManifestLocation => ({
+  manifestUrl: releaseAssetDownloadUrl({ assetName: MANIFEST_ASSET, tag }),
+  signatureUrl: releaseAssetDownloadUrl({ assetName: `${MANIFEST_ASSET}${SIGNATURE_SUFFIX}`, tag }),
+});
 
 /**
  * Where a release's signed manifest would be: its listed asset, or with `buildDownloadUrl` the
@@ -463,12 +491,7 @@ export const manifestLocation = (
     });
   }
 
-  return buildDownloadUrl
-    ? Option.some({
-        manifestUrl: releaseAssetDownloadUrl({ assetName: MANIFEST_ASSET, tag: release.tag_name }),
-        signatureUrl: releaseAssetDownloadUrl({ assetName: signatureAsset, tag: release.tag_name }),
-      })
-    : Option.none();
+  return buildDownloadUrl ? Option.some(officialManifestLocation(release.tag_name)) : Option.none();
 };
 
 const manifestRefused = (version: string) => (error: ReleaseSignatureInvalid) =>

@@ -1,11 +1,13 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
 import type { Scope } from 'effect';
-import { Data, Effect, Match, Option, Schedule, Stream, Context, Layer } from 'effect';
+import { Clock, Data, Effect, Match, Option, Stream, Context, Layer } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { HttpClient } from 'effect/http';
+import { ChildProcessSpawner } from 'effect/process';
+import semver from 'semver';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { APP_VERSION } from '../constants';
+import { APP_VERSION, CLI_FIRST_AUTO_UPDATE_RELEASE } from '../constants';
 import { DEBUG_CONFIG, GITHUB_CONFIG, type GitHubConfig } from 'src/config';
 import { detectPlatform, type PlatformArch } from 'src/effects/detect-platform';
 import type { CompareSemverError } from 'src/effects/compare-semver';
@@ -22,11 +24,38 @@ import {
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
 import { verifyCertificates } from 'src/effects/verify-certificates';
+import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
 import { parseChecksumsText, publishedSha256, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
+import { atomicWriteFileString } from 'src/utils/atomic-write';
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
+import {
+  clearSkipThrough,
+  raiseSkipThrough,
+  resumeUpdatePolicy,
+  writeUpdatePolicy,
+} from './auto-update';
+import {
+  CandidateChoice,
+  chooseCandidate,
+  type FailedAttempt,
+  ManifestCheck,
+} from './auto-update-candidate';
+import {
+  acquireInstallLock,
+  type AcquireOptions,
+  fileIdentity,
+  InstallLockError,
+  type InstallLock,
+  InstallLockLost,
+  restoreSwap,
+  SWAP_JOURNAL_FILENAME,
+  type SwapJournal,
+  waitingForWriterMessage,
+} from './install-lock';
+import { sweepInstall } from './install-sweep';
 import { TerminalUI } from './terminal-ui';
 import { NodeOs } from './node-os';
 import { recordLatestStableRelease } from './update-check';
@@ -36,6 +65,7 @@ import {
   RUN_COMPANION_RELEASE_TAG_FILENAME,
   normalizeCliReleaseTag,
   normalizeCliReleaseVersion,
+  readExecutableVersion,
   resolveArchiveCompanions,
   resolveRecordedRunningCliVersion,
   resolveRunningCliReleaseTag,
@@ -43,15 +73,17 @@ import {
   type ReleaseManifest,
 } from './run-companion-modules';
 import { channelForVersion, type ManifestFile, type ReleaseManifestV1 } from './release-signature';
-import type { ReleaseVerificationError } from './signed-release';
 import {
   archiveLargerThanSigned,
   concatChunks,
   ensureLatestAtOrAboveFloor,
   ensureUnsignedAllowed,
   fetchSignedFileWith,
+  fetchStableIndex,
   fetchVerifiedManifest,
   manifestLocation,
+  officialManifestLocation,
+  ReleaseVerificationError,
   signedArchive,
   stableReleasesFromIndex,
   verifySignedArchive,
@@ -75,6 +107,29 @@ export class UpgradeBelowMinimumError extends Data.TaggedError(
   get [ExpectedFailure]() {
     return true;
   }
+}
+
+/** A downloaded release, verified and unpacked, that has not replaced the installed one yet. */
+export interface UpgradeCandidate {
+  readonly binaryPath: string;
+  readonly releaseTag: string;
+}
+
+interface UpgradeOptions {
+  readonly prerelease?: boolean;
+  readonly tag?: string;
+  /** Keep `tag` installed: the background updater leaves a pinned install alone. */
+  readonly pin?: boolean;
+  /** Set by the background updater, which no one watches. */
+  readonly unattended?: {
+    /** Checks the staged release before the install lock is taken. Failing it changes nothing. */
+    readonly probe: (candidate: UpgradeCandidate) => Effect.Effect<void, UpgradeBinaryError>;
+    /**
+     * Checked under the install lock, before the first rename: whether the install still takes
+     * automatic updates. The user may have turned them off during the download.
+     */
+    readonly stillWanted: Effect.Effect<boolean>;
+  };
 }
 
 const reinstallCommand = (platform: NodeJS.Platform) =>
@@ -111,6 +166,8 @@ interface UpgradeBinaryContext {
   readonly githubConfig: GitHubConfig;
   readonly platform: NodeJS.Platform;
   readonly verifiers: SignedReleaseVerifiersShape;
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'];
+  readonly nodeOs: NodeOs['Service'];
 }
 
 /**
@@ -684,6 +741,12 @@ const mapAtomicReplaceError = (message: string) => (error: AtomicReplaceError) =
     message: `${message}: ${error.message}`,
   });
 
+/** `mapAtomicReplaceError` for a fenced replacement, whose `InstallLockLost` passes through. */
+const mapFencedReplaceError =
+  (message: string) =>
+  (error: AtomicReplaceError | InstallLockLost): UpgradeBinaryError | InstallLockLost =>
+    error instanceof InstallLockLost ? error : mapAtomicReplaceError(message)(error);
+
 const ensureUpgradeAllowedFrom = (
   { minimumUpgradeFrom }: ReleaseManifest,
   currentVersion: Option.Option<string>,
@@ -724,7 +787,8 @@ const syncInstalledReleaseManifest = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
   archiveCompanions: ArchiveCompanions,
   sourceDirectory: string,
-  targetDirectory: string
+  targetDirectory: string,
+  fence: InstallLock['fence']
 ) => {
   const installedManifestPath = ctx.path.join(targetDirectory, RELEASE_MANIFEST_FILENAME);
 
@@ -745,9 +809,142 @@ const syncInstalledReleaseManifest = (
     atomicReplaceFile({
       sourcePath: ctx.path.join(sourceDirectory, RELEASE_MANIFEST_FILENAME),
       targetPath: installedManifestPath,
+      fence,
     })
-  ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release manifest')));
+  ).pipe(Effect.mapError(mapFencedReplaceError('Failed to update installed release manifest')));
 };
+
+/**
+ * Saves each install file before a swap replaces it, and puts them back. Backups and the journal
+ * that lists them (`SWAP_JOURNAL_FILENAME`) live in a `.composio-upgrade-*` folder next to the
+ * files. The journal is written before each rename, so a swap that stops partway, because its
+ * writer lost the lock, died or was killed, leaves a record the next lock holder restores. The
+ * scope removes the folder unless such a record is left.
+ */
+const makeSwapJournal = (
+  ctx: Pick<UpgradeBinaryContext, 'fs' | 'path'>,
+  options: {
+    readonly directory: string;
+    readonly executable: string;
+    readonly token: string;
+    readonly fence: InstallLock['fence'];
+  }
+) =>
+  Effect.gen(function* () {
+    const { fs, path } = ctx;
+    const { directory } = options;
+    const entries: Array<{ readonly target: string; readonly backup: string | null }> = [];
+
+    // Set once the journal on disk lists a file about to be renamed; cleared once nothing is left
+    // for another writer to restore.
+    let pending = false;
+    const backupDirectory = yield* Effect.acquireRelease(
+      fs.makeTempDirectory({ directory, prefix: '.composio-upgrade-' }),
+      folder =>
+        pending
+          ? Effect.logDebug(`Left the unfinished swap in ${folder} for the next writer to restore`)
+          : fs.remove(folder, { recursive: true, force: true }).pipe(Effect.ignore)
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new UpgradeBinaryError({
+            cause,
+            message: `Failed to create a backup folder in ${directory}`,
+          })
+      )
+    );
+    const executableBefore = Option.getOrNull(
+      yield* fileIdentity(fs, options.executable).pipe(Effect.option)
+    );
+
+    let executableAside: string | undefined;
+    const writeJournal = Effect.suspend(() =>
+      atomicWriteFileString({
+        fs,
+        target: path.join(backupDirectory, SWAP_JOURNAL_FILENAME),
+        contents: `${JSON.stringify({
+          token: options.token,
+          executable: path.relative(directory, options.executable),
+          executableBefore,
+          entries,
+          executableAside,
+        } satisfies SwapJournal)}\n`,
+      })
+    );
+
+    const save = (target: string) =>
+      Effect.gen(function* () {
+        const relative = path.relative(directory, target);
+
+        if (entries.some(entry => entry.target === relative)) return;
+
+        if (!(yield* fs.exists(target))) {
+          entries.push({ target: relative, backup: null });
+        } else {
+          const backup = String(entries.length);
+
+          yield* fs.copyFile(target, path.join(backupDirectory, backup));
+          entries.push({ target: relative, backup });
+        }
+
+        yield* writeJournal;
+        pending = true;
+      }).pipe(
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message: `Failed to save ${target} before replacing it`,
+            })
+        )
+      );
+
+    /**
+     * Records the name the executable is about to be set aside under (Windows), so a writer that
+     * dies between that rename and the next leaves a journal that puts the executable back.
+     */
+    const setAside = (backupPath: string) =>
+      Effect.gen(function* () {
+        executableAside = path.relative(directory, backupPath);
+        yield* writeJournal;
+        pending = true;
+      }).pipe(
+        Effect.mapError(
+          cause =>
+            new UpgradeBinaryError({
+              cause,
+              message: `Failed to record that ${options.executable} is set aside`,
+            })
+        )
+      );
+
+    /** Newest first; a file that did not exist before is removed. */
+    const restore = Effect.suspend(() =>
+      pending
+        ? restoreSwap(directory, backupDirectory, options.fence).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+            Effect.catch(cause =>
+              Effect.as(
+                Effect.logDebug(
+                  `Could not restore the swap in ${backupDirectory}: ${String(cause)}`
+                ),
+                false
+              )
+            ),
+            Effect.map(restored => {
+              pending = !restored;
+            })
+          )
+        : Effect.void
+    );
+    /** The executable is in place: the swap is done, and nothing is left to restore. */
+    const commit = Effect.sync(() => {
+      pending = false;
+    });
+
+    return { save, setAside, restore, commit };
+  });
 
 const replaceBinary = (
   ctx: Pick<UpgradeBinaryContext, 'fs' | 'path' | 'platform'>,
@@ -756,10 +953,17 @@ const replaceBinary = (
   options: {
     releaseTag?: string;
     currentVersion: Option.Option<string>;
+    /** The install lock this swap runs under, checked before every rename. */
+    lock: InstallLock;
   }
-): Effect.Effect<void, UpgradeBinaryError | UpgradeBelowMinimumError, Scope.Scope> =>
+): Effect.Effect<
+  void,
+  UpgradeBinaryError | UpgradeBelowMinimumError | InstallLockLost,
+  Scope.Scope
+> =>
   Effect.gen(function* () {
     const { fs, path } = ctx;
+    const { fence } = options.lock;
 
     yield* Effect.logDebug(`Replacing binary: ${sourcePath} -> ${targetPath}`);
 
@@ -814,22 +1018,6 @@ const replaceBinary = (
       });
     }
 
-    if (ctx.platform === 'win32') {
-      // Windows keeps the previous executable locked until its process has fully exited,
-      // which can be a moment after an upgrade that just ran returns.
-      yield* fs.remove(`${targetPath}.old`, { force: true }).pipe(
-        Effect.retry({ times: 10, schedule: Schedule.spaced('200 millis') }),
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({
-              cause,
-              message:
-                'Could not remove the previous executable backup. Close other Composio processes and retry.',
-            })
-        )
-      );
-    }
-
     const releaseTag = options.releaseTag;
     const stagedReleaseTagPath = path.join(sourceDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
 
@@ -845,54 +1033,98 @@ const replaceBinary = (
       );
     }
 
-    for (const replacement of companionReplacements) {
-      const {
-        relativePath,
-        sourcePath: sourceCompanion,
-        targetPath: targetCompanion,
-      } = replacement;
+    // What each rename replaces is saved first. A swap that fails partway puts it back, so the
+    // install keeps one release's files; one that lost the lock leaves its journal, and the new
+    // holder restores it before doing anything else.
+    const journal = yield* makeSwapJournal(ctx, {
+      directory: targetDirectory,
+      executable: targetPath,
+      token: options.lock.token,
+      fence,
+    });
 
-      yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
-        Effect.mapError(
-          cause =>
-            new UpgradeBinaryError({
-              cause,
-              message: `Failed to create companion module directory: ${relativePath}`,
-            })
-        )
+    yield* Effect.gen(function* () {
+      for (const replacement of companionReplacements) {
+        const {
+          relativePath,
+          sourcePath: sourceCompanion,
+          targetPath: targetCompanion,
+        } = replacement;
+
+        yield* fs.makeDirectory(path.dirname(targetCompanion), { recursive: true }).pipe(
+          Effect.mapError(
+            cause =>
+              new UpgradeBinaryError({
+                cause,
+                message: `Failed to create companion module directory: ${relativePath}`,
+              })
+          )
+        );
+
+        yield* fence;
+        yield* journal.save(targetCompanion);
+        yield* provideFsAndPath(
+          ctx,
+          atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion, fence })
+        ).pipe(
+          Effect.mapError(
+            mapFencedReplaceError(`Failed to replace companion module: ${relativePath}`)
+          )
+        );
+      }
+
+      yield* fence;
+      yield* journal.save(path.join(targetDirectory, RELEASE_MANIFEST_FILENAME));
+      yield* syncInstalledReleaseManifest(
+        ctx,
+        archiveCompanions,
+        sourceDirectory,
+        targetDirectory,
+        fence
       );
 
+      if (releaseTag) {
+        const installedTagPath = path.join(targetDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
+        yield* fence;
+        yield* journal.save(installedTagPath);
+        yield* provideFsAndPath(
+          ctx,
+          atomicReplaceFile({
+            sourcePath: stagedReleaseTagPath,
+            targetPath: installedTagPath,
+            fence,
+          })
+        ).pipe(
+          Effect.mapError(mapFencedReplaceError('Failed to update installed release metadata'))
+        );
+      }
+
+      // A name of its own: one still locked from an earlier upgrade can't block this one.
+      const backupPath =
+        ctx.platform === 'win32'
+          ? `${targetPath}.old-${yield* Clock.currentTimeMillis}-${crypto.randomUUID().slice(0, 8)}`
+          : undefined;
+
+      yield* fence;
+
+      if (backupPath !== undefined) yield* journal.setAside(backupPath);
+
+      // Fenced again once the executable is staged: copying it takes long enough for this writer
+      // to lose the lock meanwhile.
       yield* provideFsAndPath(
         ctx,
-        atomicReplaceFile({ sourcePath: sourceCompanion, targetPath: targetCompanion })
-      ).pipe(
-        Effect.mapError(
-          mapAtomicReplaceError(`Failed to replace companion module: ${relativePath}`)
-        )
-      );
-    }
-
-    yield* syncInstalledReleaseManifest(ctx, archiveCompanions, sourceDirectory, targetDirectory);
-
-    if (releaseTag) {
-      yield* provideFsAndPath(
-        ctx,
-        atomicReplaceFile({
-          sourcePath: stagedReleaseTagPath,
-          targetPath: path.join(targetDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME),
-        })
-      ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to update installed release metadata')));
-    }
-
-    yield* provideFsAndPath(
-      ctx,
-      atomicReplaceFile({
-        sourcePath,
-        targetPath,
-        mode: 0o755,
-        backupPath: ctx.platform === 'win32' ? `${targetPath}.old` : undefined,
-      })
-    ).pipe(Effect.mapError(mapAtomicReplaceError('Failed to replace binary')));
+        atomicReplaceFile({ sourcePath, targetPath, mode: 0o755, backupPath, fence })
+      ).pipe(Effect.mapError(mapFencedReplaceError('Failed to replace binary')));
+      yield* journal.commit;
+    }).pipe(
+      Effect.tapError(error =>
+        error instanceof InstallLockLost ? Effect.void : Effect.andThen(fence, journal.restore)
+      ),
+      // An interruption, such as the background updater's time limit, waits for the swap to end:
+      // stopping between two renames would leave files from two releases.
+      Effect.uninterruptible
+    );
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
 
@@ -905,22 +1137,171 @@ const replaceBinary = (
       );
   });
 
-/**
- * Main upgrade function
- */
-const upgrade = (
+const provideLockServices = <A, E, R>(
   ctx: UpgradeBinaryContext,
-  options: {
-    prerelease?: boolean;
-    tag?: string;
-  } = {}
-) =>
+  effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | NodeOs | R>
+) => provideFsAndPath(ctx, effect).pipe(Effect.provideService(NodeOs, ctx.nodeOs));
+
+/**
+ * Takes the install lock for the rest of the scope. `composio upgrade` waits for another writer
+ * with a message; the background updater (no `wait`) gives up at once.
+ */
+const lockInstall = (ctx: UpgradeBinaryContext, installDir: string, options: AcquireOptions) =>
+  provideLockServices(ctx, acquireInstallLock(installDir, options)).pipe(
+    Effect.mapError(error =>
+      error instanceof InstallLockError
+        ? new UpgradeBinaryError({ cause: error.cause, message: error.message })
+        : error
+    )
+  );
+
+const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string) =>
+  readExecutableVersion(execPath).pipe(
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner)
+  );
+
+/**
+ * Records `--pin` under the swap's own lock, before it is released, so no background update can
+ * replace the release between the swap and the pin.
+ */
+const recordPin = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
+  lock.fence.pipe(
+    Effect.andThen(provideFsAndPath(ctx, writeUpdatePolicy(lock.installDir, 'pinned'))),
+    Effect.as(true),
+    Effect.catch(cause =>
+      Effect.as(Effect.logDebug(`Could not record the pin: ${String(cause)}`), false)
+    )
+  );
+
+/**
+ * Records a plain `composio upgrade`: it lifts a pin and forgets the versions a go-back skipped.
+ * Run under the swap's own lock, so a version another command chose meanwhile comes after it.
+ */
+const resumeAutoUpdates = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
+  lock.fence.pipe(
+    Effect.andThen(
+      provideFsAndPath(
+        ctx,
+        Effect.andThen(resumeUpdatePolicy(lock.installDir), clearSkipThrough(lock.installDir))
+      )
+    ),
+    Effect.as(true),
+    Effect.catch(cause =>
+      Effect.as(Effect.logDebug(`Could not resume automatic updates: ${String(cause)}`), false)
+    )
+  );
+
+const reportPinned = (tag: string, recorded: boolean) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
+    yield* recorded
+      ? ui.log.info(
+          `Pinned to ${tag}. Run \`composio upgrade\` without a version to resume automatic updates.`
+        )
+      : ui.log.warn(`Could not pin ${tag}. Set COMPOSIO_NO_AUTO_UPDATE=1 to keep this release.`);
+  });
+
+interface CandidateInput {
+  readonly skipThrough: Option.Option<string>;
+  readonly failed: ReadonlyArray<FailedAttempt>;
+}
+
+/**
+ * The release the background updater should install, from the signed stable index. Only the
+ * manifests the walk reaches are fetched; one that is missing or does not verify is passed over.
+ * Fails when the index itself does not verify, or is older than one this install accepted.
+ */
+const autoUpdateCandidate = (ctx: UpgradeBinaryContext, input: CandidateInput) =>
+  Effect.gen(function* () {
+    const currentPath = yield* getCurrentExecutablePath();
+    const installed = yield* provideFsAndPath(
+      ctx,
+      resolveRecordedRunningCliVersion(currentPath, APP_VERSION)
+    );
+
+    if (Option.isNone(installed) || semver.valid(installed.value) === null) {
+      yield* Effect.logDebug('The installed version is unknown; not choosing an update');
+      return CandidateChoice.None({ reason: 'up-to-date' });
+    }
+
+    const verifier = yield* ctx.verifiers.forInstall({
+      fetch: fetchSignedFileWith(ctx.httpClient),
+      installDir: ctx.path.dirname(currentPath),
+    });
+    const index = yield* provideFsAndPath(ctx, fetchStableIndex(verifier));
+
+    if (Option.isNone(index)) return CandidateChoice.None({ reason: 'unverified' });
+
+    const assetName = getBinaryAssetName(yield* detectPlatform);
+    const now = new Date(yield* Clock.currentTimeMillis);
+
+    const checkManifest = (version: string) =>
+      provideFsAndPath(
+        ctx,
+        fetchVerifiedManifest(
+          verifier,
+          Option.some(officialManifestLocation(`${CLI_RELEASE_TAG_PREFIX}${version}`)),
+          { version, channel: 'stable' }
+        )
+      ).pipe(
+        Effect.map(
+          Option.match({
+            onNone: () => ManifestCheck.Unsigned(),
+            onSome: manifest => ManifestCheck.Verified({ manifest }),
+          })
+        ),
+        Effect.catch(error =>
+          Effect.as(
+            Effect.logDebug(`Passing over composio ${version}: ${error.message}`),
+            ManifestCheck.Refused({ reason: error.message })
+          )
+        )
+      );
+
+    return yield* chooseCandidate(
+      {
+        releases: index.value.releases,
+        installed: installed.value,
+        skipThrough: input.skipThrough,
+        failed: input.failed,
+        now,
+        assetNames: [assetName],
+      },
+      checkManifest
+    );
+  });
+
+export const FirstAutoUpdateRelease = Context.Reference<string | undefined>(
+  'services/FirstAutoUpdateRelease',
+  { defaultValue: () => CLI_FIRST_AUTO_UPDATE_RELEASE }
+);
+
+const warnIfBeforeAutoUpdates = (tag: string) =>
+  Effect.gen(function* () {
+    const first = yield* FirstAutoUpdateRelease;
+    const version = normalizeCliReleaseVersion(tag);
+
+    if (first === undefined || semver.valid(version) === null || semver.gte(version, first)) return;
+
+    yield* (yield* TerminalUI).log.warn(
+      `composio ${version} predates automatic updates and won't update itself. Run \`composio upgrade\` to get the latest release.`
+    );
+  });
+
+const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
+  Effect.gen(function* () {
+    const ui = yield* TerminalUI;
+    const { unattended } = options;
+    const attended = unattended === undefined;
+    const waitWithMessage: AcquireOptions = {
+      wait: { onWait: holder => ui.log.info(waitingForWriterMessage(holder)) },
+    };
     const upgradeTarget = yield* DEBUG_CONFIG.UPGRADE_TARGET;
     const currentPath = yield* getCurrentExecutablePath();
     const prerelease = options.prerelease ?? false;
     const explicitTag = options.tag;
+    const installDir = ctx.path.dirname(currentPath);
     const currentReleaseIdentifier = yield* resolveCurrentReleaseIdentifier(ctx, currentPath);
     const currentVersion = yield* provideFsAndPath(
       ctx,
@@ -935,18 +1316,32 @@ const upgrade = (
     // If local binary path is provided (for testing), use it directly
     if (upgradeTarget !== undefined) {
       yield* ui.log.info(`New local version available (current: ${currentReleaseIdentifier})`);
-      yield* replaceBinary(ctx, upgradeTarget, currentPath, {
-        releaseTag: explicitTag,
-        currentVersion,
-      });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const lock = yield* lockInstall(ctx, installDir, waitWithMessage);
+
+          yield* replaceBinary(ctx, upgradeTarget, currentPath, {
+            releaseTag: explicitTag,
+            currentVersion,
+            lock,
+          });
+        })
+      );
       yield* ui.outro('Upgrade completed');
       return undefined;
     }
 
     const verifier = yield* ctx.verifiers.forInstall({
       fetch: fetchSignedFileWith(ctx.httpClient),
-      installDir: ctx.path.dirname(currentPath),
+      installDir,
     });
+    const pinning = attended && explicitTag !== undefined && options.pin === true;
+    // An automatic update, a named version and `--beta` leave the policy as it was.
+    const resuming = attended && explicitTag === undefined && !prerelease;
+
+    let pinRecorded = false;
+    // Whether the lock that checked for, or made, the swap also resumed automatic updates.
+    let resumed = Option.none<boolean>();
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
       Effect.gen(function* () {
         const platformArch = yield* detectPlatform;
@@ -989,10 +1384,16 @@ const upgrade = (
         const selected = yield* Option.match(signedManifest, {
           onSome: manifest => selectSignedArchive(ctx, release, manifest, platformArch),
           onNone: () =>
-            Effect.andThen(
-              ensureUnsignedAllowed(version),
-              selectChecksummedArchive(ctx, release, platformArch)
-            ),
+            attended
+              ? Effect.andThen(
+                  ensureUnsignedAllowed(version),
+                  selectChecksummedArchive(ctx, release, platformArch)
+                )
+              : Effect.fail(
+                  new ReleaseVerificationError({
+                    message: `composio ${version} has no signed manifest, and automatic updates install only signed releases.`,
+                  })
+                ),
         });
         const { asset, signed } = selected;
         const data = yield* downloadBinary(
@@ -1010,9 +1411,13 @@ const upgrade = (
 
         yield* spinner.message('Extracting...');
 
-        // The temporary directory is automatically cleaned up
+        // Staged next to the executable: its --version probe works where /tmp is mounted noexec,
+        // and the swap is a rename on one volume. A staging folder left by a crash is swept.
         const tmpDir = yield* ctx.fs
-          .makeTempDirectoryScoped({ prefix: `${CLI_BINARY_NAME}-upgrade` })
+          .makeTempDirectoryScoped({
+            directory: installDir,
+            prefix: '.composio-upgrade-',
+          })
           .pipe(
             Effect.mapError(
               cause =>
@@ -1024,15 +1429,120 @@ const upgrade = (
           );
         const extractedBinary = yield* extractBinary(ctx, { name: asset.name, data }, tmpDir);
 
-        yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
-          releaseTag: release.tag_name,
-          currentVersion,
-        });
+        if (unattended !== undefined) {
+          yield* unattended.probe({
+            binaryPath: extractedBinary.binaryPath,
+            releaseTag: release.tag_name,
+          });
+        }
+
+        const swapped = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const lock = yield* lockInstall(
+              ctx,
+              installDir,
+              attended
+                ? { wait: { onWait: holder => spinner.message(waitingForWriterMessage(holder)) } }
+                : {}
+            );
+            // The executable is the truth: a swap that stopped halfway left a tag that differs
+            // from it, and this swap redoes it.
+            const onDisk = yield* installedExecutableVersion(ctx, currentPath);
+            const target = normalizeCliReleaseVersion(release.tag_name);
+            const alreadyInstalled = Option.exists(
+              onDisk,
+              version => semver.valid(target) !== null && semver.gte(version, target)
+            );
+
+            // Another writer installed this release, or a newer one, while this one downloaded.
+            // A requested version is installed again as asked.
+            if (alreadyInstalled && (explicitTag === undefined || !attended)) {
+              if (resuming) resumed = Option.some(yield* resumeAutoUpdates(ctx, lock));
+
+              return false;
+            }
+
+            if (unattended !== undefined && !(yield* unattended.stillWanted)) return false;
+
+            const left = Option.orElse(onDisk, () => currentVersion);
+            const leaving = Option.filter(
+              left,
+              version =>
+                semver.valid(target) !== null &&
+                semver.valid(version) !== null &&
+                semver.lt(target, version)
+            );
+
+            // Going back: the updater must not bring back the version left, so the skip is
+            // written before the swap, and a swap that fails leaves it in place.
+            if (attended && options.pin !== true && Option.isSome(leaving)) {
+              yield* lock.fence;
+              yield* provideFsAndPath(ctx, raiseSkipThrough(installDir, leaving.value)).pipe(
+                Effect.mapError(
+                  cause =>
+                    new UpgradeBinaryError({
+                      cause,
+                      message: `Could not record that automatic updates should skip ${leaving.value}`,
+                    })
+                )
+              );
+            }
+
+            // The policy is written under the swap's lock and in its uninterruptible step: an
+            // interruption can't keep the release without its policy, and a version another
+            // command chooses meanwhile waits for both.
+            yield* Effect.uninterruptible(
+              Effect.gen(function* () {
+                yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
+                  releaseTag: release.tag_name,
+                  currentVersion: left,
+                  lock,
+                });
+
+                if (pinning) pinRecorded = yield* recordPin(ctx, lock);
+
+                if (resuming) resumed = Option.some(yield* resumeAutoUpdates(ctx, lock));
+              })
+            );
+
+            yield* sweepInstall(lock, ctx.path.join(ctx.nodeOs.homedir, '.composio')).pipe(
+              Effect.provideService(FileSystem.FileSystem, ctx.fs),
+              Effect.provideService(Path.Path, ctx.path)
+            );
+            return true;
+          })
+        );
+
+        if (!swapped) {
+          yield* spinner.stop(`${release.tag_name} is already installed.`);
+          return false;
+        }
 
         yield* spinner.stop('Upgrade completed!');
         return release.tag_name;
       })
     );
+
+    if (pinning) {
+      yield* reportPinned(explicitTag, pinRecorded);
+    } else if (resuming) {
+      // Already the latest release, so no swap took the lock.
+      const lifted = yield* Option.match(resumed, {
+        onSome: Effect.succeed,
+        onNone: () =>
+          Effect.scoped(
+            Effect.flatMap(lockInstall(ctx, installDir, waitWithMessage), lock =>
+              resumeAutoUpdates(ctx, lock)
+            )
+          ).pipe(Effect.orElseSucceed(() => false)),
+      });
+
+      if (!lifted) yield* ui.log.warn(`Could not resume automatic updates in ${installDir}.`);
+    }
+
+    if (attended && explicitTag !== undefined && didUpgrade !== false) {
+      yield* warnIfBeforeAutoUpdates(explicitTag);
+    }
 
     yield* ui.outro(
       didUpgrade ? 'Restart your terminal to use the new version.' : 'No upgrade needed.'
@@ -1050,10 +1560,13 @@ const makeUpgradeBinary = Effect.gen(function* () {
     githubConfig: yield* GITHUB_CONFIG,
     platform: (yield* NodeOs).platform,
     verifiers: yield* SignedReleaseVerifiers,
+    spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+    nodeOs: yield* NodeOs,
   };
 
   return {
-    upgrade: (options: { prerelease?: boolean; tag?: string } = {}) => upgrade(ctx, options),
+    upgrade: (options: UpgradeOptions = {}) => upgrade(ctx, options),
+    autoUpdateCandidate: (input: CandidateInput) => autoUpdateCandidate(ctx, input),
   } as const;
 });
 

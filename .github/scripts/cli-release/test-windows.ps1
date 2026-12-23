@@ -254,6 +254,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Invoke-Installer | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'Windows PowerShell installation failed.'
     Assert ((Invoke-Cli @('--version')) -eq $ExpectedVersion) 'Unexpected baked CLI version.'
+    Assert ((Get-Content -LiteralPath (Join-Path $installDir 'update-policy.txt')) -eq 'pinned') 'A requested version was not pinned.'
     Invoke-Cli @('--help') | Out-Host
     Assert ((Invoke-Cli @('run', 'console.log(process.arch)')) -eq $ExpectedArch) 'The installed CLI is not native to the expected architecture.'
     Assert ((Invoke-Cli @('run', 'console.log("windows-inline-ok")')) -eq 'windows-inline-ok') 'Inline companion execution failed.'
@@ -342,7 +343,16 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
         Assert ($LASTEXITCODE -eq 0) "Default installation failed: $output"
         Assert (($output -join "`n") -like '*Installed @composio/cli@1.2.3*') 'The installer did not pick the latest stable release.'
         Assert ($output[-1].Trim() -eq $ExpectedVersion) 'composio was not on PATH after installation.'
+        Assert ((Get-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt')) -eq 'auto') 'A default installation was pinned.'
     }
+    # `composio upgrade --auto off` survives a reinstall, and a default install forgets the
+    # versions a go-back skipped.
+    Set-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt') -Value 'off' -Encoding Ascii
+    Set-Content -LiteralPath (Join-Path $latestDir 'update-skip.txt') -Value '0.0.9' -Encoding Ascii
+    Invoke-Installer | Out-Host
+    Assert ($LASTEXITCODE -eq 0) 'Reinstalling over automatic updates turned off failed.'
+    Assert ((Get-Content -LiteralPath (Join-Path $latestDir 'update-policy.txt')) -eq 'off') 'A reinstall turned automatic updates back on.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $latestDir 'update-skip.txt'))) 'A default install kept the skipped versions.'
     $userPathEntries = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     Assert (@($userPathEntries | Where-Object { $_ -eq $latestDir }).Count -eq 1) 'The User PATH entry is missing or duplicated.'
 
@@ -382,6 +392,100 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Invoke-Installer | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'Reinstallation after a corrupt download failed.'
     Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'Reinstallation did not restore the executable.'
+
+    # Another update holds the install lock: the installer waits for it (Start-Sleep is a no-op
+    # here, so the wait is instant), then refuses. A lock its owner left 3 minutes ago is broken.
+    $lockDir = Join-Path $corruptInstallDir '.composio-update.lock'
+    New-Item -ItemType Directory -Path $lockDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $lockDir 'owner') -Value @('token theirs', 'pid 4242', 'host elsewhere') -Encoding Ascii
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the lock was taken'
+    $output = & powershell -NoProfile -Command "function Start-Sleep {}; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update (process 4242 on elsewhere) is changing*')) "Expected a live lock to refuse the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the lock was taken') 'An install over a live lock modified the executable.'
+    (Get-Item -LiteralPath (Join-Path $lockDir 'owner')).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-3)
+    Invoke-Installer | Out-Host
+    Assert ($LASTEXITCODE -eq 0) 'An install over a stale lock failed.'
+    Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'An install over a stale lock did not install.'
+    Assert (-not (Test-Path -LiteralPath $lockDir)) 'An install left its lock behind.'
+
+    # Another update takes the lock over while the installer copies files: the installer stops
+    # before it replaces the executable and leaves that update's lock alone.
+    $lockOwner = Join-Path $lockDir 'owner'
+    $quotedLockOwner = "'$($lockOwner.Replace("'", "''"))'"
+    $takeOver = "function Copy-Item { if (Test-Path -LiteralPath $quotedLockOwner) { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii }; Microsoft.PowerShell.Management\Copy-Item @args }"
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the take-over'
+    $output = & powershell -NoProfile -Command "$takeOver; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install after a lock take-over modified the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install after a lock take-over removed the other update's lock."
+    Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    # Another update takes the lock over once the installer starts moving its staged support files
+    # into place: each move follows a fresh check, so the installer stops at the next one and never
+    # reaches the executable.
+    $takeOverWhilePublishing = "function Move-Item { if (Test-Path -LiteralPath $quotedLockOwner) { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii }; Microsoft.PowerShell.Management\Move-Item @args }"
+    $output = & powershell -NoProfile -Command "$takeOverWhilePublishing; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over while publishing to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost its lock while publishing support files replaced the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock while publishing removed the other update's lock."
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-install.*')) 'An install that lost its lock left its staged support files behind.'
+    Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue
+
+    # A contender breaks a stale lock and takes it just before the installer renames it aside: the
+    # installer gives the contender its lock back and waits for it instead of breaking it.
+    New-Item -ItemType Directory -Path $lockDir | Out-Null
+    Set-Content -LiteralPath $lockOwner -Value @('token theirs', 'pid 4242', 'host elsewhere') -Encoding Ascii
+    (Get-Item -LiteralPath $lockOwner).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-3)
+    $race = "function Rename-Item { if ((Get-Content -LiteralPath $quotedLockOwner -TotalCount 1 -ErrorAction SilentlyContinue) -ceq 'token theirs') { Set-Content -LiteralPath $quotedLockOwner -Value 'token racer', 'pid 777', 'host racer' -Encoding Ascii }; Microsoft.PowerShell.Management\Rename-Item @args }"
+    $output = & powershell -NoProfile -Command "function Start-Sleep {}; $race; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update (process 777 on racer) is changing*')) "Expected the installer to wait for the contender's lock, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost a stale-lock race modified the executable.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token racer') "An install that lost a stale-lock race removed the contender's lock."
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-update.lock.stale-*')) 'An install that lost a stale-lock race left the lock aside.'
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
+
+    # Another installer is still copying its executable to composio.exe.new, the name installers
+    # once shared: this install stages its executable under a name of its own, so it neither waits
+    # on that copy nor writes over it.
+    $sharedStagedExe = "$corruptBinary.new"
+    Set-Content -LiteralPath $sharedStagedExe -Value 'another installer is copying'
+    $otherCopy = [IO.File]::Open($sharedStagedExe, 'Open', 'Read', 'None')
+    try {
+        Invoke-Installer | Out-Host
+        Assert ($LASTEXITCODE -eq 0) "An install failed while another installer was copying to composio.exe.new."
+    } finally {
+        $otherCopy.Dispose()
+    }
+    Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'An install next to another installer''s copy did not install.'
+    Assert ((Get-Content -LiteralPath $sharedStagedExe) -eq 'another installer is copying') 'An install wrote over another installer''s staged executable.'
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter '.composio-install.*')) 'An install left its staged executable behind.'
+    Remove-Item -LiteralPath $sharedStagedExe -Force
+
+    # Another update takes the lock over and installs its own executable right after the installer
+    # sets the current one aside: the installer stops without putting the previous executable back
+    # over that update's, and the previous one stays set aside.
+    $quotedBinary = "'$($corruptBinary.Replace("'", "''"))'"
+    $takeOverAfterAside = "function Move-Item { Microsoft.PowerShell.Management\Move-Item @args; if (`$args[-1] -like '*\composio.exe.old-*') { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii; Set-Content -LiteralPath $quotedBinary -Value 'installed by the other update' } }"
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the take-over'
+    $output = & powershell -NoProfile -Command "$takeOverAfterAside; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over after the executable was set aside to stop the install, got: $output"
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed by the other update') 'An install that lost its lock put the previous executable back over the other update''s.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock after setting the executable aside removed the other update's lock."
+    $setAside = @(Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter 'composio.exe.old-*' | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 1) -eq 'installed before the take-over' })
+    Assert ($setAside.Count -eq 1) 'An install that lost its lock did not keep the previous executable set aside.'
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
+    $setAside | Remove-Item -Force
+
+    # Another update takes the lock over right after the installer sets the current executable
+    # aside but installs none of its own: the installer stops and puts the previous executable back.
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the take-over'
+    $takeOverAfterAsideWithoutExe = "function Move-Item { Microsoft.PowerShell.Management\Move-Item @args; if (`$args[-1] -like '*\composio.exe.old-*') { Set-Content -LiteralPath $quotedLockOwner -Value 'token theirs', 'pid 4242', 'host elsewhere' -Encoding Ascii } }"
+    $output = & powershell -NoProfile -Command "$takeOverAfterAsideWithoutExe; irm $baseUrl/install.ps1 | iex" 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and (Test-OutputLike $output '*Another Composio CLI update took over*')) "Expected a lock take-over after the executable was set aside to stop the install, got: $output"
+    Assert ((Test-Path -LiteralPath $corruptBinary) -and (Get-Content -LiteralPath $corruptBinary) -eq 'installed before the take-over') 'An install that lost its lock left no executable when the other update installed none.'
+    Assert (-not (Get-ChildItem -LiteralPath $corruptInstallDir -Force -Filter 'composio.exe.old-*')) 'An install that put the previous executable back also left a copy set aside.'
+    Assert ((Get-Content -LiteralPath $lockOwner -TotalCount 1) -ceq 'token theirs') "An install that lost its lock after setting the executable aside removed the other update's lock."
+    Remove-Item -LiteralPath $lockDir -Recurse -Force
     $env:COMPOSIO_INSTALL_DIR = $installDir
 
     # From here the CLI itself downloads releases, through the proxy.
@@ -390,50 +494,47 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
 
     # `composio upgrade` resolves the Windows asset, verifies it, and replaces the executable
-    # that is currently running, keeping the previous one as composio.exe.old.
+    # that is currently running, setting the previous one aside as composio.exe.old-<stamp>.
     foreach ($upgrade in 1..2) {
         Invoke-Cli @('upgrade', $ExpectedVersion) | Out-Host
         Assert ((Invoke-Cli @('--version')) -eq $ExpectedVersion) "CLI failed after upgrade $upgrade."
-        Assert ((Get-Sha256 "$binary.old") -eq $expectedBinaryHash) "Upgrade $upgrade did not replace the running executable."
-        if ($upgrade -eq 1) {
-            # The replaced executable stays locked until its process has fully exited.
-            for ($attempt = 0; $attempt -lt 50; $attempt++) {
-                try { Set-Content -LiteralPath "$binary.old" -Value 'stale backup'; break } catch {
-                    if ($attempt -eq 0) {
-                        Write-Host 'composio.exe.old is locked. Processes running from the install directory:'
-                        Get-Process | Where-Object { $_.Path -like "$installDir*" } | Format-Table Id, ProcessName, StartTime, Path | Out-Host
-                    }
-                    Start-Sleep -Milliseconds 200
-                }
-            }
-            Write-Host "composio.exe.old became writable after $attempt retries."
-        }
+        $setAside = @(Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old-*')
+        Assert (@($setAside | Where-Object { (Get-Sha256 $_.FullName) -eq $expectedBinaryHash }).Count -ge 1) "Upgrade $upgrade did not replace the running executable."
     }
 
-    # While another process holds composio.exe.old, neither upgrade path may modify the installation.
+    # An earlier set-aside executable still in use no longer blocks either upgrade path: each
+    # sets the running executable aside under a new name and leaves the locked one for later.
     $companionPath = Join-Path $installDir 'run-helpers-runtime.mjs'
     $tagPath = Join-Path $installDir 'release-tag.txt'
     $originalCompanion = [IO.File]::ReadAllText($companionPath)
     $originalTag = [IO.File]::ReadAllText($tagPath)
-    $markerCompanion = $originalCompanion + "`n// retained while backup is locked`n"
-    $markerTag = '@composio/cli@0.0.0-beta.999999'
-    [IO.File]::WriteAllText($companionPath, $markerCompanion)
-    [IO.File]::WriteAllText($tagPath, $markerTag)
-    $lockedBackup = [IO.File]::Open("$binary.old", 'Open', 'Read', 'Read')
+    $lockedLeftover = Join-Path $installDir 'composio.exe.old-1-0000beef'
+    Copy-Item -LiteralPath $binary -Destination $lockedLeftover
+    $lockedBackup = [IO.File]::Open($lockedLeftover, 'Open', 'Read', 'Read')
     try {
         foreach ($action in @({ & $binary upgrade $ExpectedVersion }, { $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl; Invoke-Installer })) {
+            [IO.File]::WriteAllText($companionPath, $originalCompanion + "`n// replaced by the upgrade`n")
+            [IO.File]::WriteAllText($tagPath, '@composio/cli@0.0.0-beta.999999')
             & $action 2>&1 | Out-Host
-            Assert ($LASTEXITCODE -ne 0) 'Expected a locked backup to block replacement.'
-            Assert ([IO.File]::ReadAllText($companionPath) -eq $markerCompanion) 'A blocked upgrade modified the support files.'
-            Assert ([IO.File]::ReadAllText($tagPath) -eq $markerTag) 'A blocked upgrade modified the release metadata.'
-            Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A blocked upgrade modified the executable.'
+            Assert ($LASTEXITCODE -eq 0) 'A locked set-aside executable blocked an upgrade.'
+            Assert ([IO.File]::ReadAllText($companionPath) -eq $originalCompanion) 'The upgrade did not replace the support files.'
+            Assert ([IO.File]::ReadAllText($tagPath).Trim() -eq $originalTag.Trim()) 'The upgrade did not replace the release metadata.'
+            Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'The upgrade did not install the executable.'
+            Assert (Test-Path -LiteralPath $lockedLeftover) 'The locked set-aside executable was removed while in use.'
         }
     } finally {
         $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
         $lockedBackup.Dispose()
-        [IO.File]::WriteAllText($companionPath, $originalCompanion)
-        [IO.File]::WriteAllText($tagPath, $originalTag)
     }
+
+    # Once nothing runs from them, the installer removes every set-aside executable, and no
+    # staging folder is left behind.
+    $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl
+    Invoke-Installer | Out-Host
+    $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
+    Assert ($LASTEXITCODE -eq 0) 'Reinstalling after the upgrades failed.'
+    $leftovers = @(Get-ChildItem -LiteralPath $installDir -Force | Where-Object { $_.Name -like 'composio.exe.old*' -or $_.Name -like '.composio-upgrade-*' -or $_.Name -like '.composio-atomic-replace-*' })
+    Assert ($leftovers.Count -eq 0) "Leftovers remain after the upgrades: $($leftovers.Name -join ', ')"
 
     # A missing companion module is downloaded again on demand.
     $companion = Join-Path $installDir 'services/generation-runtime.mjs'

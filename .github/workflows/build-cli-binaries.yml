@@ -221,6 +221,17 @@ jobs:
           tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
           diff -qr "$scratch/zip" "$scratch/tar"
 
+      # A stable release is signed only once this commit has updated itself in the background:
+      # the check builds it trusting a throwaway key, serves it the next patch signed with that
+      # key, and waits for the updater to install it. The draft, and so the signing job, needs
+      # every build leg to pass.
+      - name: Check that this build updates itself in the background
+        if: matrix.target == 'bun-linux-x64' && needs.prepare.outputs.mode == 'stable'
+        working-directory: ts/packages/cli
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: bun scripts/self-update-check.ts
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
