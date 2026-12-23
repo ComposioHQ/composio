@@ -48,8 +48,8 @@
   "author": "Composio",
   "license": "ISC",
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "bun-types": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "bun-types": "^1.5.0",
     "effect": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
