@@ -1,12 +1,16 @@
 import { version } from 'zod/v4/core';
 
-import { ZOD_FLOOR, formatZodVersion, meetsZodFloor } from './backend/zod-floor';
+import { ZOD_FLOOR, formatZodVersion, meetsZodFloor } from './zod-floor';
 
 export type * from './types';
-export type { JsonSchemaToZodOptions, ParserOverride, ParserSelector, Refs } from './context';
-export { jsonSchemaToZod, jsonSchemaToZodShape, type SimpleZodRawShape } from './convert';
+export {
+  jsonSchemaToZod,
+  jsonSchemaToZodShape,
+  type JsonSchemaToZodOptions,
+  type SimpleZodRawShape,
+} from './convert';
 export { InvalidPatternError, type InvalidPatternReason } from './utils/compile-pattern';
-export { getJsonSchemaSource } from './source-schema';
+export { getJsonSchemaSource } from './carrier';
 export {
   prepareJsonSchemaObjectPolicy,
   schemaChildPosition,

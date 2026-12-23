@@ -10,12 +10,12 @@ import {
 } from '@cfworker/json-schema';
 import type { Schema as InterpreterSchema, ValidationResult } from '@cfworker/json-schema';
 
-import type { WholeSchemaGuard } from './backend/types';
-import type { JsonSchema, JsonSchemaObject } from './types';
+import type { JsonSchema } from './types';
 import { compilePattern } from './utils/compile-pattern';
 import { patternMatches, type PatternMatcher } from './utils/linear-pattern';
 import { toUnicodePattern } from './utils/unicode-pattern';
 import { withJsonSchemaFormats } from './formats';
+import { validationIssues, type JsonSchemaValidationIssue } from './validation-issues';
 import {
   createJsonSchemaReferenceResolver,
   decodeJsonPointer,
@@ -25,53 +25,6 @@ import {
   schemaObjectOf,
   type SchemaPosition,
 } from './schema-policy';
-
-const REQUIRES_WHOLE_SCHEMA_VALIDATION = new Set([
-  '$ref',
-  '$dynamicRef',
-  'dependentRequired',
-  'dependentSchemas',
-  'prefixItems',
-  'unevaluatedItems',
-  'unevaluatedProperties',
-  'additionalItems',
-  'allOf',
-  'anyOf',
-  'contains',
-  'dependencies',
-  'else',
-  'if',
-  'maxProperties',
-  'minProperties',
-  'not',
-  'oneOf',
-  'propertyNames',
-  'then',
-  'uniqueItems',
-]);
-
-const TYPELESS_TYPE_SCOPED_KEYWORDS = new Set([
-  'format',
-  'properties',
-  'patternProperties',
-  'additionalProperties',
-  'propertyNames',
-  'required',
-  'dependencies',
-  'dependentRequired',
-  'dependentSchemas',
-  'prefixItems',
-  'unevaluatedItems',
-  'unevaluatedProperties',
-  'minProperties',
-  'maxProperties',
-  'items',
-  'additionalItems',
-  'contains',
-  'minItems',
-  'maxItems',
-  'uniqueItems',
-]);
 
 // The interpreter's keyword families, which decide how it registers and
 // addresses schemas. `dependencies` also holds schemas beside its string
@@ -234,88 +187,6 @@ const bridgeAnnotationReferences = (document: JsonSchema): JsonSchema => {
   annotationAliases.set(bridged, targets);
   return bridged as JsonSchema;
 };
-
-const hasRequiredDefault = (schema: JsonSchemaObject): boolean => {
-  if (!Array.isArray(schema.required) || !isObject(schema.properties)) {
-    return false;
-  }
-
-  return schema.required.some(name => {
-    const property = schema.properties?.[name];
-
-    return isObject(property) && property.default !== undefined;
-  });
-};
-
-const hasUnparsedRequiredProperty = (schema: JsonSchemaObject): boolean => {
-  if (!Array.isArray(schema.required)) {
-    return false;
-  }
-
-  const declared = new Set(Object.keys(schema.properties ?? {}));
-
-  return schema.required.some(name => !declared.has(name));
-};
-
-/**
- * The native parsers preserve useful Zod structure and materialize defaults,
- * but some JSON Schema assertions cannot be represented by their first-match
- * dispatch. Only those schemas receive an authoritative Draft 7 guard.
- */
-export const requiresWholeSchemaValidation = (
-  schema: JsonSchema,
-  seen: WeakSet<object> = new WeakSet()
-): boolean => {
-  if (!isObject(schema) || seen.has(schema)) {
-    return false;
-  }
-
-  seen.add(schema);
-
-  if (
-    Object.keys(schema).some(key => REQUIRES_WHOLE_SCHEMA_VALIDATION.has(key)) ||
-    (schema.type === undefined &&
-      Object.keys(schema).some(key => TYPELESS_TYPE_SCOPED_KEYWORDS.has(key))) ||
-    hasUnparsedRequiredProperty(schema) ||
-    hasRequiredDefault(schema)
-  ) {
-    return true;
-  }
-
-  for (const [key, child] of Object.entries(schema)) {
-    if (SCHEMA_MAP_KEYWORDS.has(key) && isObject(child)) {
-      if (
-        Object.values(child).some(value => requiresWholeSchemaValidation(value as JsonSchema, seen))
-      ) {
-        return true;
-      }
-    } else if (SCHEMA_VALUE_KEYWORDS.has(key)) {
-      const values = Array.isArray(child) ? child : [child];
-
-      if (values.some(value => requiresWholeSchemaValidation(value as JsonSchema, seen))) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-};
-
-/**
- * Some schemas are valid for JSON instance types that the native parser does
- * not materialize. Such a node is parsed as `z.any()` so the Draft 7 guard
- * that every one of these keywords also activates (see
- * `requiresWholeSchemaValidation`) stays the acceptance authority without
- * piping into a narrower Zod schema. The check is deliberately local: a
- * permissive descendant must not widen its enclosing parser, or sibling
- * defaults would stop materializing.
- */
-export const requiresPermissiveMaterialization = (schema: JsonSchema): boolean =>
-  isObject(schema) &&
-  ('$ref' in schema ||
-    (schema.type === undefined &&
-      (Object.keys(schema).some(key => TYPELESS_TYPE_SCOPED_KEYWORDS.has(key)) ||
-        ['if', 'then', 'else', 'not'].some(key => key in schema))));
 
 /** Addresses a nested guard within its enclosing document. */
 type NestedGuard = { root: Record<string, unknown>; id: string; pointer: string };
@@ -843,7 +714,7 @@ const scopedValidators = new WeakMap<
   Map<ReturnType<typeof jsonSchemaDraft>, ValidatorAt>
 >();
 
-/** Validate source values before native parsers apply defaults or transforms. */
+/** Validates source values before defaults are applied. */
 export const createJsonSchemaValidator = (
   jsonSchema: JsonSchema,
   schemaDraftOverride?: ReturnType<typeof jsonSchemaDraft>
@@ -871,23 +742,20 @@ export const createJsonSchemaValidator = (
   return validatorAt(nested.pointer);
 };
 
-/** Validates before the native model materializes defaults and annotations. */
+/** The issues a value raises against a schema: none when it is valid. */
+export type WholeSchemaGuard = (value: unknown) => ReadonlyArray<JsonSchemaValidationIssue>;
+
 export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
   const validate = createJsonSchemaValidator(jsonSchema);
 
   return value => {
-    let result: ValidationResult;
-
     try {
-      result = validate(value);
+      // A `$ref` error only says that the errors after it came through a reference.
+      return validationIssues(validate(value).errors.filter(({ keyword }) => keyword !== '$ref'));
     } catch (cause) {
-      return `JSON Schema validation failed: ${String(cause)}`;
-    }
+      const message = `JSON Schema validation failed: ${String(cause)}`;
 
-    if (!result.valid) {
-      return result.errors[0]!.error;
+      return [{ code: 'unsupported-input', message, path: [] }];
     }
-
-    return undefined;
   };
 };

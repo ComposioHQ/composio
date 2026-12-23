@@ -12,7 +12,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       };
       const zodSchema = builder.convert(schema);
 
-      expect(builder.kind(zodSchema)).toBe('string');
       expect(zodSchema.parse('test')).toBe('test');
       expect(() => zodSchema.parse(123)).toThrow();
     });
@@ -23,7 +22,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       };
       const zodSchema = builder.convert(schema);
 
-      expect(builder.kind(zodSchema)).toBe('number');
       expect(zodSchema.parse(123)).toBe(123);
       expect(() => zodSchema.parse('123')).toThrow();
     });
@@ -44,7 +42,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       };
       const zodSchema = builder.convert(schema);
 
-      expect(builder.kind(zodSchema)).toBe('boolean');
       expect(zodSchema.parse(true)).toBe(true);
       expect(() => zodSchema.parse('true')).toThrow();
     });
@@ -55,7 +52,6 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       };
       const zodSchema = builder.convert(schema);
 
-      expect(builder.kind(zodSchema)).toBe('null');
       expect(zodSchema.parse(null)).toBe(null);
       expect(() => zodSchema.parse(undefined)).toThrow();
     });
@@ -1603,7 +1599,7 @@ describe.each(builders)('issue paths ($name)', builder => {
     expect(issuePaths(schema, { x: { zzz: 1 } })).toEqual([['unrecognized_keys', ['x']]]);
   });
 
-  it('reports a complete-schema base64 failure once', () => {
+  it('reports a failed alternative and its branches at the property', () => {
     const schema: JsonSchema = {
       type: 'object',
       properties: {
@@ -1616,7 +1612,11 @@ describe.each(builders)('issue paths ($name)', builder => {
       },
     };
 
-    expect(issuePaths(schema, { x: '!!!' })).toEqual([['custom', []]]);
+    expect(issuePaths(schema, { x: '!!!' })).toEqual([
+      ['custom', ['x']],
+      ['custom', ['x']],
+      ['custom', ['x']],
+    ]);
   });
 });
 

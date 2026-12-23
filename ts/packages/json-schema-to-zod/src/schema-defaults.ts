@@ -15,10 +15,15 @@ type Node = Record<string, unknown>;
 const object = (value: unknown): value is Node =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * Fills in the defaults a value of `node` (the whole document unless given)
+ * leaves out, and freezes read-only output. An absent value (`undefined`)
+ * becomes the node's own default, if it has one.
+ */
+export type DefaultPlan = NonNullable<ReturnType<typeof assertJsonSchemaDefaults>>;
+
 /** Defaults are materialization annotations, so incompatible values fail once. */
-export const assertJsonSchemaDefaults = (
-  schema: JsonSchema
-): ((value: unknown) => unknown) | undefined => {
+export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
   const draft = jsonSchemaDraft(schema);
   const resolver = createJsonSchemaReferenceResolver(schema);
   const oldRefs = ignoresJsonSchemaReferenceSiblings(schema);
@@ -53,7 +58,7 @@ export const assertJsonSchemaDefaults = (
       guards.set(schemaNode, guard);
     }
 
-    return guard(value) === undefined;
+    return guard(value).length === 0;
   };
 
   const inheritedDefault = (node: unknown): Node | undefined => {
@@ -202,7 +207,7 @@ export const assertJsonSchemaDefaults = (
       : value;
   };
 
-  let defaultsPresent = false;
+  let materializes = false;
   // A path step is a property name or the array positions [start, end) it covers.
   type Step = string | { start: number; end?: number };
 
@@ -296,9 +301,9 @@ export const assertJsonSchemaDefaults = (
 
       if (Array.isArray(value.allOf)) conflicts(value);
 
-      if (value.default !== undefined) {
-        defaultsPresent = true;
+      if (value.default !== undefined || value.readOnly) materializes = true;
 
+      if (value.default !== undefined) {
         if (!accepts(value, value.default))
           throw new Error(
             `Invalid JSON Schema default at ${locations.get(value)!.join('.') || '<root>'}: value does not satisfy its schema.`
@@ -323,12 +328,17 @@ export const assertJsonSchemaDefaults = (
   };
 
   visit(schema, 'schema');
-  return defaultsPresent
-    ? value => {
-        const budget = { nodes: 100_000, exceeded: false };
-        const materialized = apply(schema, value, new Set(), budget);
 
-        return budget.exceeded ? value : materialized;
-      }
-    : undefined;
+  const materialize = (value: unknown, node: unknown = schema) => {
+    const input = value === undefined ? structuredClone(inheritedDefault(node)?.default) : value;
+
+    if (input === undefined) return undefined;
+
+    const budget = { nodes: 100_000, exceeded: false };
+    const materialized = apply(node, input, new Set(), budget);
+
+    return budget.exceeded ? input : materialized;
+  };
+
+  return materializes ? materialize : undefined;
 };
