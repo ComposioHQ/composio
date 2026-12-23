@@ -35,6 +35,7 @@ import {
   type ManifestFile,
 } from '../src/services/release-signature';
 import {
+  ensureLatestAtOrAboveFloor,
   ensureUnsignedAllowed,
   fetchSignedFileWith,
   fetchVerifiedManifest,
@@ -185,6 +186,10 @@ const latestStableRelease = <E, R>(verifier: SignedReleaseVerifier, lookup: Rele
     const latest = yield* lookup.latestStable;
 
     if (Option.isNone(latest)) return yield* fail('no stable CLI release found');
+
+    // Below the floor a release needs no manifest, so an older "latest" from GitHub is refused,
+    // as `composio upgrade` refuses it.
+    yield* ensureLatestAtOrAboveFloor(latest.value.tag_name.slice(CLI_RELEASE_TAG_PREFIX.length));
 
     return latest.value;
   });
