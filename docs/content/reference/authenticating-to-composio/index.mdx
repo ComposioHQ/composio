@@ -4,6 +4,7 @@ description: Authenticate requests to the Composio API with an API key
 keywords: [API authentication, API key, x-api-key, x-org-api-key, x-user-api-key, user api key, scoped api key, consumer project, Composio authentication, authorization]
 ---
 
+
 Every Composio API request authenticates with an API key. Send the key in a request header and Composio resolves it to your project or organization.
 
 Composio has four kinds of API key. They share the same authentication flow and differ in what they can reach.
@@ -23,14 +24,52 @@ A project API key authenticates to one project with full access. Use it for most
 
 Get it from the dashboard: sign in to [composio.dev](https://composio.dev), open **Settings → Project Settings**, and copy the key from the **API Keys** section.
 
-For an unattended coding agent with no human available to log in, use the [agent authentication guide](/docs/agent-setup/unattended-authentication) to provision a Composio account with `composio login --agent`, configure a project API key, and verify a live tool call.
+If your agent already has access to a project API key, follow the [agent authentication guide](/docs/agent-setup/unattended-authentication) to configure it and verify a live tool call without a browser.
 
 Send it in the `x-api-key` header:
 
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        print(await composio.client.tools.list())
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+print(composio.client.tools.list())
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio();
+console.log(await composio.getClient().get<unknown>('/api/v3.1/tools'));
+```
+</Tab>
+<Tab value="API">
 ```bash
-curl https://backend.composio.dev/api/v3.1/tools \
+curl -X GET https://backend.composio.dev/api/v3.1/tools \
   -H "x-api-key: $COMPOSIO_API_KEY"
 ```
+</Tab>
+</Tabs>
 
 ## Organization API key
 
@@ -40,10 +79,56 @@ Get it from the dashboard: open **Organization Settings → General Settings** a
 
 Send it in the `x-org-api-key` header:
 
+The Python SDK also requires `COMPOSIO_API_KEY` to initialize; the generated organization endpoint selects `COMPOSIO_ORG_API_KEY` for this request.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(org_api_key=os.environ["COMPOSIO_ORG_API_KEY"]) as composio:
+        print(await composio.client.org.owner.project.list())
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+import os
+from composio import Composio
+
+composio = Composio(org_api_key=os.environ["COMPOSIO_ORG_API_KEY"])
+print(composio.client.org.owner.project.list())
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio({
+  apiKey: null,
+  userApiKey: null,
+  orgApiKey: process.env.COMPOSIO_ORG_API_KEY,
+});
+console.log(await composio.getClient().get<unknown>('/api/v3.1/org/owner/project/list'));
+```
+</Tab>
+<Tab value="API">
 ```bash
-curl https://backend.composio.dev/api/v3.1/org/projects \
+curl -X GET https://backend.composio.dev/api/v3.1/org/owner/project/list \
   -H "x-org-api-key: $COMPOSIO_ORG_API_KEY"
 ```
+</Tab>
+</Tabs>
 
 ## Scoped project API key
 
@@ -51,12 +136,67 @@ A scoped project API key authenticates to a single project but reaches only the 
 
 Scope a key to the least it needs, then send it like any project key:
 
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key=os.environ["COMPOSIO_SCOPED_API_KEY"]) as composio:
+        result = await composio.client.post(
+            "/api/v3.1/tools/execute/HACKERNEWS_GET_USER",
+            cast_to=object,
+            body={"arguments": {"username": "pg"}},
+        )
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+import os
+from composio import Composio
+
+composio = Composio(api_key=os.environ["COMPOSIO_SCOPED_API_KEY"])
+result = composio.client.post(
+    "/api/v3.1/tools/execute/HACKERNEWS_GET_USER",
+    cast_to=object,
+    body={"arguments": {"username": "pg"}},
+)
+print(result)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const scopedApiKey = process.env.COMPOSIO_SCOPED_API_KEY;
+if (!scopedApiKey) throw new Error('Set COMPOSIO_SCOPED_API_KEY to a least-privilege project key');
+const composio = new Composio({ apiKey: scopedApiKey });
+const result = await composio.getClient().post<unknown>('/api/v3.1/tools/execute/HACKERNEWS_GET_USER', {
+  body: { arguments: { username: 'pg' } },
+});
+console.log(result);
+```
+</Tab>
+<Tab value="API">
 ```bash
-curl https://backend.composio.dev/api/v3.1/tools/execute/HACKERNEWS_GET_USER \
+curl -X POST https://backend.composio.dev/api/v3.1/tools/execute/HACKERNEWS_GET_USER \
   -H "x-api-key: $COMPOSIO_SCOPED_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"arguments": {"username": "pg"}}'
 ```
+</Tab>
+</Tabs>
 
 See [Scoped project API keys](/reference/authenticating-to-composio/project-api-key-permissions) for the permission areas, access levels, and the routes each one covers.
 
@@ -66,12 +206,65 @@ A user API key authenticates you as a member of your organization instead of as 
 
 Every session route accepts a user API key as an alternative to a project key: create, retrieve, update, delete, attach, link, search, execute, tools, toolkits, mounts, and config history. Without a scope header the key addresses your developer project:
 
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(
+        disable_api_key=True,
+        user_api_key=os.environ["COMPOSIO_USER_API_KEY"],
+    ) as composio:
+        session = await composio.create(user_id="user_123", toolkits=["gmail"])
+        print(session)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+import os
+from composio import Composio
+
+composio = Composio(
+    disable_api_key=True,
+    user_api_key=os.environ["COMPOSIO_USER_API_KEY"],
+)
+session = composio.create(user_id="user_123", toolkits=["gmail"])
+print(session)
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio({
+  apiKey: null,
+  userApiKey: process.env.COMPOSIO_USER_API_KEY,
+});
+const session = await composio.create('user_123', { toolkits: ['gmail'] });
+console.log(session);
+```
+</Tab>
+<Tab value="API">
+{/* code-example: unchecked-api rule="api-key-header" operation="POST /api/v3.1/tool_router/session" field="x-api-key" reason="session routes accept x-user-api-key but OpenAPI lists only the project API-key alternative" */}
 ```bash
 curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
   -H "x-user-api-key: $COMPOSIO_USER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"user_id": "user_123", "toolkits": {"enable": ["gmail"]}}'
 ```
+</Tab>
+</Tabs>
 
 To act in your organization's consumer project, add `x-org-id` and `x-project-id`, always together and always as nano IDs (`org_...` and `proj_...`, never UUIDs). The [consumer agent guide](/docs/consumer-agents#run-sessions-in-your-organizations-consumer-project) shows how to resolve those IDs first.
 
@@ -98,8 +291,38 @@ The SDKs resolve the project API key by intent, so an unexpected key never gets 
 
 A user-only instance sends `x-user-api-key` on every request and no `x-api-key`. Only `x-user-api-key` in `defaultHeaders` counts as a credential; every other default header passes through untouched. Clones made with `createSession()` keep the credentials they were resolved with instead of re-reading the environment.
 
+{/* code-example: no-api reason="SDK constructor options choosing which key header the client sends" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+# Project key: pass it, or omit api_key to fall back to COMPOSIO_API_KEY.
+
+
+async def main():
+    async with AsyncComposio(api_key=os.environ["COMPOSIO_API_KEY"]) as project_client:
+        # Use project_client for your project-scoped calls.
+        pass
+
+    # User key only: turn the project key off and use the user key alone.
+    async with AsyncComposio(
+        disable_api_key=True,
+        user_api_key=os.environ["COMPOSIO_USER_API_KEY"],
+    ) as user_client:
+        # Use user_client for calls authenticated by the user key.
+        pass
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 
@@ -115,9 +338,10 @@ composio = Composio(
 )
 ```
 </Tab>
+</Tabs>
+</Tab>
 <Tab value="TypeScript">
 ```typescript
-// @noErrors
 import { Composio } from "@composio/core";
 
 // Project key: pass it, or omit apiKey to fall back to COMPOSIO_API_KEY.

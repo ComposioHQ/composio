@@ -36,6 +36,7 @@ vi.mock('os', () => ({
 // Mock path module (keep resolve/join for sensitive path checks; basename stays mocked for fileUtils)
 vi.mock('path', async importOriginal => {
   const actual = await importOriginal<typeof import('node:path')>();
+
   return {
     ...actual,
     default: actual,
@@ -72,13 +73,11 @@ const downloadedFileResponse = (body: Uint8Array = new Uint8Array(10)) =>
 
 describe('fileUtils', () => {
   let mockClient: ComposioClient;
+  let createPresignedURL: Mock<ComposioClient['files']['createPresignedURL']>;
 
   beforeEach(() => {
-    mockClient = {
-      files: {
-        createPresignedURL: vi.fn(),
-      },
-    } as unknown as ComposioClient;
+    createPresignedURL = vi.fn<ComposioClient['files']['createPresignedURL']>();
+    mockClient = { files: { createPresignedURL } } as unknown as ComposioClient;
 
     vi.clearAllMocks();
 
@@ -107,6 +106,7 @@ describe('fileUtils', () => {
         if (options?.method === 'PUT') {
           return Promise.resolve({ ok: true });
         }
+
         // For the initial file fetch
         return Promise.resolve(fetchedFileResponse());
       });
@@ -115,7 +115,6 @@ describe('fileUtils', () => {
     it('should handle URLs with query parameters correctly', async () => {
       const urlWithQuery =
         'https://example.com/document.pdf?param1=value1&param2=value2&token=abc123';
-
       const result = await getFileDataAfterUploadingToS3(urlWithQuery, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -132,7 +131,6 @@ describe('fileUtils', () => {
 
     it('should generate filename when URL has no filename', async () => {
       const urlWithoutFilename = 'https://example.com/?download=true&format=pdf';
-
       const result = await getFileDataAfterUploadingToS3(urlWithoutFilename, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -144,7 +142,6 @@ describe('fileUtils', () => {
 
     it('should generate filename when URL path ends with slash', async () => {
       const urlEndingWithSlash = 'https://example.com/folder/?type=document';
-
       const result = await getFileDataAfterUploadingToS3(urlEndingWithSlash, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -156,7 +153,6 @@ describe('fileUtils', () => {
 
     it('should add extension to filename without extension based on MIME type', async () => {
       const urlWithoutExtension = 'https://example.com/document?format=pdf';
-
       const result = await getFileDataAfterUploadingToS3(urlWithoutExtension, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -186,7 +182,7 @@ describe('fileUtils', () => {
         })
       ).rejects.toThrow('exceeds maximum allowed size');
 
-      expect(mockClient.files.createPresignedURL).not.toHaveBeenCalled();
+      expect(createPresignedURL).not.toHaveBeenCalled();
     });
   });
 
@@ -423,6 +419,7 @@ describe('fileUtils', () => {
 
     it('downloads a body within the limit', async () => {
       const body = new Uint8Array(512).fill(7);
+
       mockFetch.mockResolvedValue(downloadedFileResponse(body));
 
       const result = await downloadFileFromS3({
@@ -454,7 +451,6 @@ describe('fileUtils', () => {
 
       const fileContent = 'test file content';
       const file = new File([fileContent], 'test.txt', { type: 'text/plain' });
-
       const result = await getFileDataAfterUploadingToS3(file, {
         toolSlug: 'test-tool',
         toolkitSlug: 'test-toolkit',
@@ -500,6 +496,7 @@ describe('fileUtils', () => {
         status: 500,
         statusText: 'Internal Server Error',
       });
+
       mockFetch.mockResolvedValue(response);
 
       await expect(
@@ -568,7 +565,7 @@ describe('fileUtils', () => {
     });
 
     it('should block an upload whose presigned URL resolves internally', async () => {
-      vi.mocked(mockClient.files.createPresignedURL).mockResolvedValue({
+      createPresignedURL.mockResolvedValue({
         key: 'test-key',
         type: 'new',
         new_presigned_url: 'http://127.0.0.1:9000/upload',

@@ -1,8 +1,6 @@
 import ComposioClient, { APIError } from '@composio/client';
-import {
-  TriggersTypeRetrieveEnumResponse,
-  type TriggerInstanceUpsertParams as ClientTriggerInstanceUpsertParams,
-} from '@composio/client/resources/index';
+import type { TriggerInstanceUpsertParams as ClientTriggerInstanceUpsertParams } from '@composio/client/resources/trigger-instances';
+import { TriggersTypeRetrieveEnumResponse } from '@composio/client/resources/triggers-types';
 import {
   TriggerInstanceUpsertResponse,
   TriggerInstanceUpsertParamsSchema,
@@ -36,6 +34,8 @@ import {
   SetWebhookSubscriptionParams,
   WebhookSubscription,
 } from '../types/triggers.types';
+import type { WebhookPayloadV1, WebhookPayloadV2, WebhookPayloadV3 } from '../types/triggers.types';
+import { WebhookEventTypes } from '../types/webhookEvents.types';
 import { upsertWebhookSubscription } from './Webhooks';
 import logger from '../utils/logger';
 import { telemetry } from '../telemetry/Telemetry';
@@ -44,7 +44,6 @@ import { PusherService } from '../services/pusher/Pusher';
 import {
   ComposioTriggerTypeNotFoundError,
   ComposioWebhookPayloadError,
-  ComposioWebhookSignatureVerificationError,
 } from '../errors/TriggerErrors';
 import { transform } from '../utils/transform';
 import {
@@ -56,94 +55,27 @@ import {
 import { ToolkitVersionParam } from '../types/tool.types';
 import type { ComposioConfig } from '../composio';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
-import { hmacSha256Base64, timingSafeEqual } from '../utils/crypto';
+import {
+  WEBHOOK_HEADERS,
+  getHeader,
+  assertWebhookBodySize,
+  readWebhookRequest,
+  validateWebhookTimestamp,
+  verifyWebhookSignature,
+} from '../utils/webhookVerification';
 import { CONFIG_DEFAULTS } from '../utils/config-defaults';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
 import { invokeUserCallback } from '../utils/userCallback';
 
 /**
- * Safely converts a value to a string, returning the default if the value is null, undefined, or empty.
- * This prevents runtime crashes when calling string methods like `.toLowerCase()` on non-string values.
+ * Normalizes string and numeric identifiers, falling back for empty or malformed values.
  * @private
  */
 const toStringOrDefault = (value: unknown, defaultValue: string): string => {
-  if (value === null || value === undefined) {
-    return defaultValue;
-  }
-  const str = String(value);
+  const str = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+
   return str.length > 0 ? str : defaultValue;
-};
-
-/**
- * The signature header names Composio sends with every webhook delivery.
- * @private
- */
-const WEBHOOK_HEADERS = {
-  id: 'webhook-id',
-  timestamp: 'webhook-timestamp',
-  signature: 'webhook-signature',
-} as const;
-
-/**
- * Returns true if the value is a Fetch API `Request`.
- * @private
- */
-const isFetchRequest = (request: WebhookRequestLike): request is Request =>
-  typeof Request !== 'undefined' && request instanceof Request;
-
-/**
- * Reads a single header value case-insensitively from either a `Headers`
- * instance or a plain record (where values may be `string | string[]`).
- * Returns `undefined` when the header is missing.
- * @private
- */
-const getHeader = (headers: unknown, name: string): string | undefined => {
-  if (typeof Headers !== 'undefined' && headers instanceof Headers) {
-    return headers.get(name) ?? undefined;
-  }
-
-  if (headers === null || typeof headers !== 'object') {
-    return undefined;
-  }
-
-  // Plain record: match the header name case-insensitively.
-  const target = name.toLowerCase();
-  for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
-    if (key.toLowerCase() !== target) {
-      continue;
-    }
-    if (Array.isArray(value)) {
-      const first = value.find((item): item is string => typeof item === 'string');
-      return first;
-    }
-    return typeof value === 'string' ? value : undefined;
-  }
-  return undefined;
-};
-
-/**
- * Coerces an object request body (string, Buffer/Uint8Array, or already-parsed
- * value) into the raw string form expected by signature verification.
- * @private
- */
-const bodyToString = (body: unknown): string => {
-  if (typeof body === 'string') {
-    return body;
-  }
-  if (body instanceof Uint8Array) {
-    return new TextDecoder().decode(body);
-  }
-  if (body === null || body === undefined) {
-    return '';
-  }
-  // Already-parsed object (e.g. Next.js Pages Router with the JSON body parser).
-  // Note: re-stringifying cannot reproduce the exact bytes Composio signed, so
-  // signature verification on a pre-parsed body is best-effort only.
-  if (typeof body === 'object') {
-    return JSON.stringify(body);
-  }
-  return String(body);
 };
 
 /**
@@ -176,6 +108,8 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    *
    * @example
    * ```ts
+   * const APP_URL = 'https://your-app.com';
+   *
    * await composio.triggers.setWebhookSubscription({
    *   webhookUrl: `${APP_URL}/webhooks/composio`,
    * });
@@ -196,7 +130,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    *
    * @example
    * ```ts
-   * const triggers = await triggers.listActive({
+   * const activeTriggers = await composio.triggers.listActive({
    *   authConfigIds: ['123'],
    *   connectedAccountIds: ['456'],
    * });
@@ -231,6 +165,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggerInstances.listActive(listParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformTriggerInstanceListActiveResponse(result);
   }
 
@@ -238,10 +173,14 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * Create a new trigger instance for a user
    * If the connected account id is not provided, the first connected account for the user and toolkit will be used
    *
+   * For a trigger that supports both webhook and polling, `body.type` picks one; omit it to let Composio choose.
+   * `body.pollingInterval` sets the minutes between polls and wins over `triggerConfig.interval`.
+   *
    * @param {string} userId - The user id of the trigger instance
    * @param {string} slug - The slug of the trigger instance
    * @param {TriggerInstanceUpsertParams} body - The parameters to create the trigger instance
-   * @returns {Promise<TriggerInstanceUpsertResponse>} The created trigger instance
+   * @returns {Promise<TriggerInstanceUpsertResponse>} The trigger instance, with the type it uses, why it polls
+   * when it fell back from a webhook, and its polling interval
    */
   async create(
     userId: string,
@@ -277,6 +216,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
           ],
         });
       }
+
       throw error;
     }
 
@@ -288,6 +228,8 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     const upsertParams: ClientTriggerInstanceUpsertParams = {
       connected_account_id: parsedBody.data.connectedAccountId,
       trigger_config: parsedBody.data.triggerConfig,
+      type: parsedBody.data.type,
+      polling_interval: parsedBody.data.pollingInterval,
       toolkit_versions: this.toolkitVersions,
       user_id: userId,
     };
@@ -298,6 +240,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     return {
       triggerId: result.trigger_id,
+      type: result.type,
+      fallbackReason: result.fallback_reason,
+      pollingInterval: result.polling_interval,
     };
   }
 
@@ -333,6 +278,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggerInstances.manage.delete(triggerId, requestOptions),
       requestOptions?.signal
     );
+
     return {
       triggerId: result.trigger_id,
     };
@@ -346,6 +292,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    */
   async disable(triggerId: string, requestOptions?: ComposioRequestOptions) {
     const body = { status: 'disable' as const };
+
     return withCancellation(
       () => this.client.triggerInstances.manage.update(triggerId, body, requestOptions),
       requestOptions?.signal
@@ -360,6 +307,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    */
   async enable(triggerId: string, requestOptions?: ComposioRequestOptions) {
     const body = { status: 'enable' as const };
+
     return withCancellation(
       () => this.client.triggerInstances.manage.update(triggerId, body, requestOptions),
       requestOptions?.signal
@@ -383,7 +331,6 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     const parsedQuery = transform(query ?? {})
       .with(TriggersTypeListParamsSchema)
       .using(raw => raw);
-
     const listParams = {
       cursor: parsedQuery.cursor,
       limit: parsedQuery.limit,
@@ -417,6 +364,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       () => this.client.triggersTypes.retrieve(slug, retrieveParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformTriggerTypeRetrieveResponse(result);
   }
 
@@ -444,12 +392,19 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     filters: TriggerSubscribeParams,
     data: IncomingTriggerPayload
   ): boolean {
-    // Check if toolkits filter is provided and matches
+    // Check if toolkits filter is provided and matches.
+    // V3 trigger messages carry `toolkit_slug`. Older payloads don't, so there
+    // `data.toolkitSlug` is the trigger slug's first `_` segment, which is wrong for toolkits
+    // whose slug contains an underscore (`ONE_DRIVE_FILE_CREATED_TRIGGER` gives `ONE`).
+    // Trigger slugs start with `<TOOLKIT>_`, so a filter also matches on that prefix.
+    const toolkitSlug = data.toolkitSlug.toLowerCase();
+    const triggerSlug = data.triggerSlug.toLowerCase();
+
     if (
       filters.toolkits?.length &&
       !filters.toolkits
         .map(toolkit => toolkit.toLowerCase())
-        .includes(data.toolkitSlug.toLowerCase())
+        .some(toolkit => toolkit === toolkitSlug || triggerSlug.startsWith(`${toolkit}_`))
     ) {
       logger.debug(
         'Trigger does not match toolkits filter',
@@ -532,7 +487,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * Subscribe to all the triggers
    *
    * @param fn - The function to call when a trigger is received. It may be `async`. Errors
-   * thrown from — or promises rejected by — the function are contained and logged.
+   * thrown from — or promises rejected by — the function are contained and logged. A
+   * `composio.trigger.message` with missing or mistyped metadata is logged and skipped
+   * without calling the function.
    * @param filters - The filters to apply to the triggers
    * @param onSubscriptionError - Optional callback invoked with the raw Pusher payload when
    * the underlying subscription fails (for example on auth or permission rejection). The
@@ -541,10 +498,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    *
    * @example
    * ```ts
-   *
-   * triggers.subscribe((data) => {
+   * await composio.triggers.subscribe((data) => {
    *   console.log(data);
-   * }, );
+   * });
    * ```
    */
   async subscribe(
@@ -567,7 +523,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       logger.debug('Received raw trigger data', JSON.stringify(_data, null, 2));
 
       // Parse using unified method that handles V1/V2/V3 and legacy formats
-      const parsedData = this.parsePusherPayload(_data);
+      const parsedData = this.tryParsePusherPayload(_data);
+
+      if (!parsedData) return;
 
       if (this.shouldSendTriggerAfterFilters(parsedFilters.data, parsedData)) {
         invokeUserCallback('❌ Error in trigger callback:', () => fn(parsedData));
@@ -598,6 +556,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       } {
     // Try V3 first (has 'composio.trigger.message' type)
     const v3Result = WebhookPayloadV3Schema.safeParse(data);
+
     if (v3Result.success) {
       return {
         ok: true,
@@ -609,6 +568,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V2 (has 'type', 'timestamp', 'log_id', and 'data')
     const v2Result = WebhookPayloadV2Schema.safeParse(data);
+
     if (v2Result.success) {
       return {
         ok: true,
@@ -620,6 +580,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V1 (has 'trigger_name', 'connection_id', 'trigger_id', 'payload', 'log_id')
     const v1Result = WebhookPayloadV1Schema.safeParse(data);
+
     if (v1Result.success) {
       return {
         ok: true,
@@ -638,12 +599,29 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
   }
 
   /**
+   * Parses a Pusher payload, logging and skipping a malformed trigger message.
+   * @private
+   */
+  private tryParsePusherPayload(data: Record<string, unknown>): IncomingTriggerPayload | undefined {
+    try {
+      return this.parsePusherPayload(data);
+    } catch (error) {
+      if (!(error instanceof ComposioWebhookPayloadError)) throw error;
+
+      logger.warn(`Skipped a malformed composio.trigger.message. ${error.message}`);
+
+      return undefined;
+    }
+  }
+
+  /**
    * Parses incoming Pusher payload, supporting V1, V2, V3, and legacy TriggerData formats.
    * @private
    */
   private parsePusherPayload(data: Record<string, unknown>): IncomingTriggerPayload {
     // Try V1/V2/V3 formats
     const versionedResult = this.tryParseVersionedPayload(data);
+
     if (versionedResult.ok) {
       logger.debug(`Parsed Pusher payload as ${versionedResult.version} format`);
       return versionedResult.normalizedPayload;
@@ -651,6 +629,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try legacy TriggerData format (for backwards compatibility)
     const legacyData = data as TriggerData;
+
     if (legacyData.metadata?.nanoId && legacyData.appName) {
       logger.debug('Parsed Pusher payload as legacy TriggerData format');
       return transformIncomingTriggerPayload(legacyData);
@@ -711,11 +690,11 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    *
    * @example
    * ```ts
-   * composio.trigger.subscribe((data) => {
+   * await composio.triggers.subscribe((data) => {
    *   console.log(data);
    * });
    *
-   * await triggers.unsubscribe();
+   * await composio.triggers.unsubscribe();
    * ```
    */
   async unsubscribe() {
@@ -735,18 +714,23 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * Next.js Pages Router `req`). The signature headers (`webhook-id`,
    * `webhook-timestamp`, `webhook-signature`) are read case-insensitively.
    *
+   * Configure a request body limit in your server or framework as well,
+   * especially if it buffers the body before calling this method.
+   *
    * @param {WebhookRequestLike} request - The incoming webhook HTTP request
    * @param {ParseWebhookOptions} [options] - Parse options
    * @param {string} [options.verifySecret] - Webhook secret; when set, the signature is verified
    * @param {number} [options.tolerance=300] - Max webhook age in seconds (only used when verifying)
+   * @param {number} [options.maxBodyBytes=10485760] - Max request body size in bytes (10 MiB)
    * @returns {Promise<VerifyWebhookResult>} The parsed (and optionally verified) webhook payload
    *
    * @throws {ValidationError} If `verifySecret` is set but the signature headers are missing
    * @throws {ComposioWebhookSignatureVerificationError} If signature verification fails
-   * @throws {ComposioWebhookPayloadError} If the payload cannot be parsed
+   * @throws {ComposioWebhookPayloadError} If the payload exceeds the limit, cannot be parsed, or is
+   * a `composio.trigger.message` with missing or mistyped metadata
    *
    * @example
-   * ```ts
+   * ```ts nocheck="Express route handler; the checker has no express types"
    * // Express with express.raw (verify the signature)
    * app.post('/webhooks/composio', express.raw({ type: 'application/json' }), async (req, res) => {
    *   try {
@@ -784,7 +768,10 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    *     return new Response('Unauthorized', { status: 401 });
    *   }
    * }
+   * ```
    *
+   * @example
+   * ```ts
    * // Next.js App Router — parse only (no verification)
    * export async function POST(request: Request) {
    *   const result = await composio.triggers.parse(request);
@@ -798,18 +785,8 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     options?: ParseWebhookOptions
   ): Promise<VerifyWebhookResult> {
     // Extract the raw body and signature headers from either request shape.
-    let body: string;
-    let headers: unknown;
-    if (isFetchRequest(request)) {
-      body = await request.text();
-      headers = request.headers;
-    } else {
-      body = bodyToString(request.body);
-      headers = request.headers;
-    }
-
+    const { body, headers } = await readWebhookRequest(request, options?.maxBodyBytes);
     const verifySecret = options?.verifySecret;
-
     // Distinguish "caller omitted verifySecret" (explicit opt-out) from
     // "caller passed verifySecret but it resolved to empty" (almost always an
     // unset COMPOSIO_WEBHOOK_SECRET). The latter must fail loudly rather than
@@ -819,6 +796,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     if (optedOutOfVerification) {
       // No secret requested: parse without verifying the signature.
       const { version, rawPayload, normalizedPayload } = this.parseWebhookPayload(body);
+
       return {
         version,
         payload: normalizedPayload,
@@ -874,6 +852,9 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * The signature is computed as: `HMAC-SHA256(${webhookId}.${webhookTimestamp}.${payload}, secret)`
    * and is expected in the format: `v1,base64EncodedSignature`
    *
+   * For a Fetch API `Request`, use {@link parse} to enforce a limit while reading
+   * the body. Set a server request limit if you buffer the payload yourself.
+   *
    * @param {VerifyWebhookParams} params - The verification parameters
    * @param {string} params.payload - The raw webhook payload as a string (request body)
    * @param {string} params.signature - The signature from the 'webhook-signature' header
@@ -881,39 +862,42 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * @param {string} params.webhookId - The webhook ID from the 'webhook-id' header
    * @param {string} params.webhookTimestamp - The timestamp from the 'webhook-timestamp' header (Unix seconds)
    * @param {number} [params.tolerance=300] - Maximum allowed age of the webhook in seconds (default: 5 minutes). Set to 0 to disable timestamp validation.
+   * @param {number} [params.maxBodyBytes] - Max UTF-8 size of the supplied payload
    * @returns {VerifyWebhookResult} The verified and parsed webhook payload with version information
    *
    * @throws {ValidationError} If the parameters are invalid
    * @throws {ComposioWebhookSignatureVerificationError} If the signature verification fails
-   * @throws {ComposioWebhookPayloadError} If the payload cannot be parsed or is invalid
+   * @throws {ComposioWebhookPayloadError} If the payload cannot be parsed or is invalid, including a
+   * `composio.trigger.message` with missing or mistyped metadata
    *
    * @example
    * ```ts
-   * // In an Express.js webhook handler
-   * app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+   * // In a webhook route that receives a Fetch API Request (Next.js App Router, Hono, Remix)
+   * export async function POST(request: Request) {
    *   try {
    *     const result = await composio.triggers.verifyWebhook({
-   *       payload: req.body.toString(),
-   *       signature: req.headers['webhook-signature'] as string,
-   *       webhookId: req.headers['webhook-id'] as string,
-   *       webhookTimestamp: req.headers['webhook-timestamp'] as string,
+   *       payload: await request.text(),
+   *       signature: request.headers.get('webhook-signature') ?? '',
+   *       id: request.headers.get('webhook-id') ?? '',
+   *       timestamp: request.headers.get('webhook-timestamp') ?? '',
    *       secret: process.env.COMPOSIO_WEBHOOK_SECRET!,
    *     });
    *
    *     // Process the verified payload
    *     console.log('Webhook version:', result.version);
    *     console.log('Received trigger:', result.payload.triggerSlug);
-   *     res.status(200).send('OK');
+   *     return new Response('OK', { status: 200 });
    *   } catch (error) {
    *     console.error('Webhook verification failed:', error);
-   *     res.status(401).send('Unauthorized');
+   *     return new Response('Unauthorized', { status: 401 });
    *   }
-   * });
+   * }
    * ```
    */
   async verifyWebhook(params: VerifyWebhookParams): Promise<VerifyWebhookResult> {
     // Validate input parameters
     const parsedParams = VerifyWebhookParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       // Extract missing required parameters for a more helpful error message
       const missingParams = parsedParams.error.issues
@@ -926,6 +910,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
             signature: 'webhook-signature',
           };
           const headerName = headerMap[paramName];
+
           return headerName ? `'${paramName}' (from '${headerName}' header)` : `'${paramName}'`;
         });
 
@@ -949,15 +934,20 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       id: webhookId,
       timestamp: webhookTimestamp,
       tolerance,
+      maxBodyBytes,
     } = parsedParams.data;
+
+    if (maxBodyBytes !== undefined) {
+      assertWebhookBodySize(payload, maxBodyBytes);
+    }
 
     // Validate timestamp if tolerance is set
     if (tolerance > 0) {
-      this.validateWebhookTimestamp(webhookTimestamp, tolerance);
+      validateWebhookTimestamp(webhookTimestamp, tolerance);
     }
 
     // Verify signature using the correct format: msgId.timestamp.payload
-    await this.verifyWebhookSignature(webhookId, webhookTimestamp, payload, signature, secret);
+    await verifyWebhookSignature(webhookId, webhookTimestamp, payload, signature, secret);
 
     // Parse the payload and detect version
     const { version, rawPayload, normalizedPayload } = this.parseWebhookPayload(payload);
@@ -979,6 +969,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
     normalizedPayload: IncomingTriggerPayload;
   } {
     let jsonPayload: unknown;
+
     try {
       jsonPayload = JSON.parse(payload);
     } catch (error) {
@@ -989,8 +980,10 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     // Try V1/V2/V3 formats using shared parsing logic
     const result = this.tryParseVersionedPayload(jsonPayload);
+
     if (result.ok) {
-      const { ok, ...rest } = result;
+      const { ok: _ok, ...rest } = result;
+
       return rest;
     }
 
@@ -1014,9 +1007,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * Normalizes a V1 webhook payload to IncomingTriggerPayload format
    * @private
    */
-  private normalizeV1Payload(
-    payload: import('../types/triggers.types').WebhookPayloadV1
-  ): IncomingTriggerPayload {
+  private normalizeV1Payload(payload: WebhookPayloadV1): IncomingTriggerPayload {
     // V1 has limited information, so we use what's available
     // and mark unknown fields appropriately
     const triggerName = payload.trigger_name;
@@ -1052,22 +1043,20 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
    * Normalizes a V2 webhook payload to IncomingTriggerPayload format
    * @private
    */
-  private normalizeV2Payload(
-    payload: import('../types/triggers.types').WebhookPayloadV2
-  ): IncomingTriggerPayload {
+  private normalizeV2Payload(payload: WebhookPayloadV2): IncomingTriggerPayload {
     const triggerSlug = payload.type.toUpperCase();
     const toolkitSlug = triggerSlug.split('_')[0] || 'UNKNOWN';
-
     // Extract data fields
     const { connection_id, connection_nano_id, trigger_nano_id, trigger_id, user_id, ...restData } =
       payload.data;
+    const userId = user_id ?? '';
 
     return {
       id: trigger_nano_id,
       uuid: trigger_id,
       triggerSlug,
       toolkitSlug,
-      userId: user_id,
+      userId,
       payload: restData,
       originalPayload: restData,
       metadata: {
@@ -1081,7 +1070,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
           uuid: connection_id,
           authConfigId: '',
           authConfigUUID: '',
-          userId: user_id,
+          userId,
           status: 'ACTIVE',
         },
       },
@@ -1090,23 +1079,35 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
   /**
    * Normalizes a V3 webhook payload to IncomingTriggerPayload format
+   * @throws {ComposioWebhookPayloadError} If a trigger message has missing or mistyped metadata
    * @private
    */
-  private normalizeV3Payload(
-    payload: import('../types/triggers.types').WebhookPayloadV3
-  ): IncomingTriggerPayload {
-    // Check if this is a trigger event with trigger-specific metadata
-    const triggerResult = WebhookTriggerPayloadV3Schema.safeParse(payload);
-    if (triggerResult.success) {
+  private normalizeV3Payload(payload: WebhookPayloadV3): IncomingTriggerPayload {
+    if (payload.type === WebhookEventTypes.TRIGGER_MESSAGE) {
+      const triggerResult = WebhookTriggerPayloadV3Schema.safeParse(payload);
+
+      if (!triggerResult.success) {
+        const paths = triggerResult.error.issues.map(issue => issue.path.join('.')).join(', ');
+
+        throw new ComposioWebhookPayloadError(
+          `Invalid ${payload.type} webhook payload: missing or invalid ${paths}`,
+          { cause: triggerResult.error }
+        );
+      }
+
       const triggerSlug = triggerResult.data.metadata.trigger_slug;
-      const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN';
+      const userId = triggerResult.data.metadata.user_id ?? '';
+      // Payloads sent before `toolkit_slug` existed only carry the trigger slug.
+      const toolkitSlug =
+        triggerResult.data.metadata.toolkit_slug?.toUpperCase() ??
+        (triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN');
 
       return {
         id: triggerResult.data.metadata.trigger_id,
         uuid: triggerResult.data.metadata.trigger_id,
         triggerSlug,
         toolkitSlug,
-        userId: triggerResult.data.metadata.user_id,
+        userId,
         payload: payload.data,
         originalPayload: payload.data,
         metadata: {
@@ -1120,16 +1121,16 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
             uuid: triggerResult.data.metadata.connected_account_id,
             authConfigId: triggerResult.data.metadata.auth_config_id,
             authConfigUUID: triggerResult.data.metadata.auth_config_id,
-            userId: triggerResult.data.metadata.user_id,
+            userId,
             status: 'ACTIVE',
           },
         },
       };
     }
 
-    // Non-trigger V3 event (e.g., connection expired)
-    // Return a minimal payload; callers should use specific schemas
-    // (e.g., ConnectionExpiredEventSchema) on rawPayload for type-safe access
+    // Non-trigger V3 event (e.g., connection expired or trigger disabled)
+    // Return a minimal payload; callers should parse rawPayload with
+    // WebhookEventSchema for type-safe access
     return {
       id: payload.id,
       uuid: payload.id,
@@ -1154,110 +1155,5 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
         },
       },
     };
-  }
-
-  /**
-   * Verifies the HMAC-SHA256 signature of a webhook payload.
-   * The signature format used by Composio is: `v1,base64EncodedSignature`
-   * The signing input is: `${msgId}.${timestamp}.${payload}`
-   * @private
-   */
-  private async verifyWebhookSignature(
-    webhookId: string,
-    webhookTimestamp: string,
-    payload: string,
-    signature: string,
-    secret: string
-  ): Promise<void> {
-    if (payload.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError('No webhook payload was provided.');
-    }
-
-    if (signature.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError(
-        "No signature header value was provided. Please pass the value of the 'webhook-signature' header."
-      );
-    }
-
-    if (secret.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError(
-        'No webhook secret was provided. You can find your webhook secret in your Composio dashboard.'
-      );
-    }
-
-    if (webhookId.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError(
-        "No webhook ID was provided. Please pass the value of the 'webhook-id' header."
-      );
-    }
-
-    if (webhookTimestamp.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError(
-        "No webhook timestamp was provided. Please pass the value of the 'webhook-timestamp' header."
-      );
-    }
-
-    // Parse signature - may have multiple signatures prefixed with version (e.g., "v1,base64sig")
-    const signatures = signature.split(' ');
-    const v1Signatures: string[] = [];
-
-    for (const sig of signatures) {
-      const [version, value] = sig.split(',');
-      if (version === 'v1' && value) {
-        v1Signatures.push(value);
-      }
-    }
-
-    if (v1Signatures.length === 0) {
-      throw new ComposioWebhookSignatureVerificationError(
-        'No valid v1 signature found in the webhook-signature header. ' +
-          "Expected format: 'v1,base64EncodedSignature'"
-      );
-    }
-
-    // Compute expected signature: HMAC-SHA256(msgId.timestamp.payload, secret) -> base64
-    const toSign = `${webhookId}.${webhookTimestamp}.${payload}`;
-    const expectedSignature = await hmacSha256Base64(secret, toSign);
-
-    // Check if any of the provided signatures match
-    let isValid = false;
-    for (const providedSignature of v1Signatures) {
-      if (timingSafeEqual(providedSignature, expectedSignature)) {
-        isValid = true;
-        break;
-      }
-    }
-
-    if (!isValid) {
-      throw new ComposioWebhookSignatureVerificationError(
-        'The signature provided is invalid. Please ensure you are using the correct webhook secret.'
-      );
-    }
-  }
-
-  /**
-   * Validates that the webhook timestamp is within the allowed tolerance
-   * @private
-   */
-  private validateWebhookTimestamp(webhookTimestamp: string, tolerance: number): void {
-    const timestampSeconds = parseInt(webhookTimestamp, 10);
-
-    if (Number.isNaN(timestampSeconds)) {
-      throw new ComposioWebhookPayloadError(
-        `Invalid webhook timestamp: ${webhookTimestamp}. Expected Unix timestamp in seconds.`
-      );
-    }
-
-    const webhookTimeMs = timestampSeconds * 1000;
-    const currentTime = Date.now();
-    const timeDifference = Math.abs(currentTime - webhookTimeMs);
-
-    if (timeDifference > tolerance * 1000) {
-      throw new ComposioWebhookSignatureVerificationError(
-        `The webhook timestamp is outside the allowed tolerance. ` +
-          `The webhook was sent ${Math.round(timeDifference / 1000)} seconds ago, ` +
-          `but the maximum allowed age is ${tolerance} seconds.`
-      );
-    }
   }
 }

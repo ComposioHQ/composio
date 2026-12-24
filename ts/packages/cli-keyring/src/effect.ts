@@ -127,6 +127,7 @@ export function makeKeyringService(store: CredentialStore): KeyringServiceShape 
       const probeService = '__composio_cli_keyring_probe__';
       const probeUser = '__probe__';
       const probe = unsafe(() => new Entry(probeService, probeUser, {}, store).getSecret());
+
       return yield* probe.pipe(
         Effect.match({
           onSuccess: () => true,
@@ -175,6 +176,7 @@ function buildKeyringService(options?: { macOSBackend?: MacOSBackend }) {
   return Effect.tryPromise({
     try: async () => {
       const store = await createDefaultStore(options);
+
       setDefaultStore(store);
       return makeKeyringService(store);
     },

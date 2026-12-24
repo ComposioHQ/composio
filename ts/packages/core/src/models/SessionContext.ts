@@ -17,6 +17,7 @@ import {
   ToolRouterSessionExecuteResponseSchema,
 } from '../types/toolRouter.types';
 import { ValidationError } from '../errors';
+import { handleToolExecutionError } from '../errors/ToolErrors';
 import { transformProxyParams } from './proxyParamsTransform';
 import {
   assertUnambiguousCustomToolSlug,
@@ -24,11 +25,10 @@ import {
   executeCustomTool,
 } from './customToolExecution';
 import {
-  assertNotInputRequired,
   transformExecuteResponse,
+  transformProxyExecuteResponse,
 } from '../utils/transformers/toolRouterResponseTransform';
-import type { SessionExecuteParams } from '@composio/client/resources/tool-router/session/session.mjs';
-import { inlineCustomToolsExperimental } from './inlineCustomToolsPayload';
+import type { SessionExecuteParams } from '@composio/client/resources/tool-router/session';
 import { withCancellation } from '../utils/cancellation';
 import { withoutRetries } from '../utils/retries';
 
@@ -80,10 +80,11 @@ export class SessionContextImpl implements SessionContext {
   ): Promise<ToolRouterSessionExecuteResponse> {
     const signal = this.signal;
     const requestOptions = signal ? { signal } : undefined;
-
     const entry = findCustomTool(this.customToolsMap, toolSlug);
+
     if (entry) {
       const result = await executeCustomTool(entry, arguments_, this, { signal });
+
       return ToolRouterSessionExecuteResponseSchema.parse({
         data: result.data,
         error: result.error,
@@ -91,17 +92,16 @@ export class SessionContextImpl implements SessionContext {
         resultType: result.successful ? 'completed' : 'failed',
       });
     }
+
     assertUnambiguousCustomToolSlug(this.customToolsMap, toolSlug);
 
     const executeParams: SessionExecuteParams = {
       tool_slug: toolSlug,
       arguments: arguments_,
     };
-    const experimental = inlineCustomToolsExperimental<SessionExecuteParams.Experimental>(
-      this.inlineCustomToolsPayload
-    );
-    if (experimental) {
-      executeParams.experimental = experimental;
+
+    if (this.inlineCustomToolsPayload) {
+      executeParams.experimental = this.inlineCustomToolsPayload;
     }
 
     const response = await withCancellation(
@@ -112,7 +112,10 @@ export class SessionContextImpl implements SessionContext {
           withoutRetries(requestOptions)
         ),
       requestOptions?.signal
-    );
+    ).catch((error: unknown) => {
+      throw handleToolExecutionError(toolSlug, error as Error);
+    });
+
     return ToolRouterSessionExecuteResponseSchema.parse(
       transformExecuteResponse(response, toolSlug)
     );
@@ -126,13 +129,13 @@ export class SessionContextImpl implements SessionContext {
     params: SessionProxyExecuteParams
   ): Promise<ToolRouterSessionProxyExecuteResponse> {
     const validated = SessionProxyExecuteParamsSchema.safeParse(params);
+
     if (!validated.success) {
       throw new ValidationError('Invalid proxy execute parameters', { cause: validated.error });
     }
 
     const signal = this.signal;
     const requestOptions = signal ? { signal } : undefined;
-
     const clientParams = transformProxyParams(validated.data);
     const response = await withCancellation(
       () =>
@@ -144,24 +147,9 @@ export class SessionContextImpl implements SessionContext {
       requestOptions?.signal
     );
 
-    assertNotInputRequired(
+    return transformProxyExecuteResponse(
       response,
       `${validated.data.method} proxy call for toolkit ${validated.data.toolkit}`
     );
-    return {
-      status: response.status,
-      data: response.data,
-      headers: response.headers,
-      ...(response.binary_data
-        ? {
-            binaryData: {
-              contentType: response.binary_data.content_type,
-              size: response.binary_data.size,
-              url: response.binary_data.url,
-              expiresAt: response.binary_data.expires_at,
-            },
-          }
-        : {}),
-    };
   }
 }

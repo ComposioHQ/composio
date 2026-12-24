@@ -103,11 +103,6 @@ for script in "$repo_root/install.sh" "$repo_root"/install/*.sh; do
   fi
 done
 
-# Concurrent installer runs must not share one rc rewrite tmp file, so the
-# tmp suffix embeds the process id.
-grep -Fq '.composio.tmp.$$' "$repo_root/install.sh" ||
-  fail 'install.sh rc rewrites must use a per-process tmp suffix'
-
 # The shell variants are served as standalone scripts, so their shared logic
 # (including the URL-validation security checks) is intentionally copied.
 # Enforce that they stay byte-identical except for the shell each hardcodes in
@@ -148,7 +143,7 @@ for interpreter in "$(command -v sh)"; do
   if windows_output=$(env PATH="$windows_bin:$PATH" HOME="$windows_home" "$interpreter" "$repo_root/install.sh" 2>&1); then
     fail 'Windows-like platforms must fail'
   fi
-  assert_contains "$windows_output" 'Windows is not supported. Use WSL' 'Windows guidance'
+  assert_contains "$windows_output" 'Run this installer inside WSL' 'Windows guidance'
 done
 
 platform=$(uname -ms)
@@ -174,6 +169,109 @@ script_url='https://installer.example.test/install.sh'
 case_a_tail=$'composio is ready.\n\n  composio login'
 case_b_tail=$'Open a new terminal, then run:\n\n  composio login'
 
+# install.sh pins the release keys, whose private halves never leave the release
+# environments. The suite signs with throwaway keys and runs a copy of install.sh
+# that pins them instead; every other byte of the copy is the real installer.
+command -v openssl >/dev/null 2>&1 || fail 'openssl is required to sign the test fixtures'
+signing_dir="$suite_tmp/signing"
+mkdir -p "$signing_dir"
+for role in beta stable recovery unpinned; do
+  openssl genrsa -out "$signing_dir/$role.key" 2048 >/dev/null 2>&1 || fail "could not generate the $role test key"
+  openssl rsa -in "$signing_dir/$role.key" -pubout -out "$signing_dir/$role.pem" >/dev/null 2>&1 ||
+    fail "could not export the $role test key"
+done
+
+installer="$suite_tmp/install.sh"
+TEST_KEY_BETA=$(<"$signing_dir/beta.pem") TEST_KEY_STABLE=$(<"$signing_dir/stable.pem") \
+  TEST_KEY_RECOVERY=$(<"$signing_dir/recovery.pem") awk '
+    replacing { if ($0 ~ /^-----END PUBLIC KEY-----/) replacing = 0; next }
+    /^COMPOSIO_RELEASE_KEY_[A-Z]+=/ {
+      role = $0
+      sub(/^COMPOSIO_RELEASE_KEY_/, "", role)
+      sub(/=.*$/, "", role)
+      printf "COMPOSIO_RELEASE_KEY_%s=%c%s%c\n", role, 39, ENVIRON["TEST_KEY_" role], 39
+      replacing = 1
+      next
+    }
+    { print }
+  ' "$repo_root/install.sh" >"$installer"
+[[ $(grep -c '^COMPOSIO_RELEASE_KEY_[A-Z]*=' "$installer") -eq 3 ]] || fail 'the test installer must pin three keys'
+for role in beta stable recovery; do
+  grep -Fq "$(sed -n 2p "$signing_dir/$role.pem")" "$installer" || fail "the test installer must pin the $role test key"
+done
+while read -r pinned_line; do
+  case $pinned_line in '#'* | -----*) continue ;; esac
+  if grep -Fq -- "$pinned_line" "$installer"; then
+    fail 'the test installer must not pin the release keys'
+  fi
+done <"$repo_root/ts/packages/cli/release-keys.pem"
+strip_keys() { sed '/^COMPOSIO_RELEASE_KEY_/,/^-----END PUBLIC KEY-----/d' "$1"; }
+diff <(strip_keys "$repo_root/install.sh") <(strip_keys "$installer") >/dev/null ||
+  fail 'the test installer may differ from install.sh only in its keys'
+
+fixtures="$suite_tmp/fixtures"
+fake_archive_sha256=$(printf '%064d' 0 | tr '0' 'a')
+fake_archive_size=$(printf 'fake archive\n' | wc -c | tr -d '[:space:]')
+
+sign_fixture() {
+  openssl dgst -sha256 -sign "$signing_dir/$2.key" -out "$1.sig" "$1" || fail "could not sign $1"
+}
+
+# write_manifest NAME SIGNER VERSION CHANNEL [SHA256] [SIZE]
+write_manifest() {
+  local dir="$fixtures/$1"
+  mkdir -p "$dir"
+  {
+    printf '%s\n' 'composio-cli release manifest v1' 'product composio-cli' "version $3" "channel $4" \
+      'released_at 2026-12-01T00:00:00Z' 'soak_hours 48'
+    printf 'file composio-other.zip %s 1\n' "$(printf '%064d' 0 | tr '0' 'c')"
+    printf 'file %s %s %s\n' "$archive_name" "${5:-$fake_archive_sha256}" "${6:-$fake_archive_size}"
+  } >"$dir/cli-release-manifest.txt"
+  sign_fixture "$dir/cli-release-manifest.txt" "$2"
+}
+
+stable_version=${stable_tag#@composio/cli@}
+beta_version=${beta_tag#@composio/cli@}
+write_manifest stable-signed stable "$stable_version" stable
+write_manifest stable-recovery-signed recovery "$stable_version" stable
+write_manifest beta-signed beta "$beta_version" beta
+write_manifest beta-recovery-signed recovery "$beta_version" beta
+write_manifest tampered-sha stable "$stable_version" stable "$(printf '%064d' 0 | tr '0' 'b')"
+write_manifest tampered-size stable "$stable_version" stable "$fake_archive_sha256" $((fake_archive_size + 1))
+write_manifest unpinned unpinned "$stable_version" stable
+write_manifest stable-by-beta beta "$stable_version" stable
+write_manifest plain-says-beta recovery "$stable_version" beta
+write_manifest edited stable "$stable_version" stable
+printf '%s\n' 'note edited after signing' >>"$fixtures/edited/cli-release-manifest.txt"
+write_manifest unsigned stable "$stable_version" stable
+rm "$fixtures/unsigned/cli-release-manifest.txt.sig"
+write_manifest crlf stable "$stable_version" stable
+sed 's/$/\r/' "$fixtures/crlf/cli-release-manifest.txt" >"$fixtures/crlf/manifest.tmp"
+mv "$fixtures/crlf/manifest.tmp" "$fixtures/crlf/cli-release-manifest.txt"
+sign_fixture "$fixtures/crlf/cli-release-manifest.txt" stable
+write_manifest duplicate stable "$stable_version" stable
+printf 'version %s\n' "$stable_version" >>"$fixtures/duplicate/cli-release-manifest.txt"
+sign_fixture "$fixtures/duplicate/cli-release-manifest.txt" stable
+write_manifest oversized stable "$stable_version" stable
+printf 'padding %s\n' "$(head -c 70000 /dev/zero | tr '\0' 'x')" >>"$fixtures/oversized/cli-release-manifest.txt"
+sign_fixture "$fixtures/oversized/cli-release-manifest.txt" stable
+
+index_latest_tag='@composio/cli@100.13.0'
+index_latest_url="https://github.com/ComposioHQ/composio/releases/download/$index_latest_tag/$archive_name"
+# write_index NAME SIGNER
+write_index() {
+  local dir="$fixtures/$1"
+  mkdir -p "$dir"
+  printf '%s\n' 'composio-cli stable index v1' 'sequence 7' 'signed_at 2026-12-01T00:00:00Z' \
+    "release ${index_latest_tag#@composio/cli@}" 'release 100.12.10' >"$dir/stable-index.txt"
+  sign_fixture "$dir/stable-index.txt" "$2"
+}
+write_index index-stable-signed stable
+write_index index-recovery-signed recovery
+write_index index-beta-signed beta
+write_index index-edited stable
+printf '%s\n' 'release 100.14.0' >>"$fixtures/index-edited/stable-index.txt"
+
 interpreters=("$(command -v sh)")
 if command -v dash >/dev/null 2>&1 && [[ $(command -v dash) != "${interpreters[0]}" ]]; then
   interpreters+=("$(command -v dash)")
@@ -194,55 +292,15 @@ sanitize_path() {
 }
 ambient_path=$(sanitize_path "$PATH")
 
-# TS/sh managed-block contract conformance: the fixtures under
-# test/managed-block-fixtures also drive the CLI's reconciler
-# (ts/packages/cli/test/src/install-managed-block-conformance.test.ts), so an
-# edit to either implementation fails one of the two suites until the other
-# side produces byte-identical output again.
-conformance_fixtures="$repo_root/test/managed-block-fixtures"
-conformance_functions="$suite_tmp/install-sh-functions.sh"
-# The entry-point guard above pins install.sh to end with exactly one
-# `main "$@"` line, so dropping the final line leaves only definitions.
-sed '$d' "$repo_root/install.sh" >"$conformance_functions"
-conformance_driver="$suite_tmp/conformance-driver.sh"
-cat >"$conformance_driver" <<'EOF'
-#!/bin/sh
-set -eu
-functions_file=$1
-rc_file=$2
-shell_name=$3
-bin_dir=$4
-. "$functions_file"
-rendered=$(render_bin_dir "$bin_dir")
-write_path_block "$rc_file" "$shell_name" "$rendered"
-EOF
-[[ -d $conformance_fixtures ]] || fail 'managed-block fixtures directory is missing'
-for interpreter in "${interpreters[@]}"; do
-  interpreter_name=$(basename "$interpreter")
-  for fixture_dir in "$conformance_fixtures"/*/; do
-    fixture_name=$(basename "$fixture_dir")
-    fixture_home="$suite_tmp/conformance-$interpreter_name/$fixture_name"
-    mkdir -p "$fixture_home"
-    cp "$fixture_dir/before" "$fixture_home/rcfile"
-    fixture_bin_dir=$(sed "s|__HOME__|$fixture_home|" "$fixture_dir/bin-dir")
-    fixture_shell=$(<"$fixture_dir/shell")
-    env HOME="$fixture_home" COMPOSIO_QUIET=1 \
-      "$interpreter" "$conformance_driver" "$conformance_functions" \
-      "$fixture_home/rcfile" "$fixture_shell" "$fixture_bin_dir" ||
-      fail "$interpreter_name managed-block conformance: $fixture_name (driver failed)"
-    cmp -s "$fixture_dir/after" "$fixture_home/rcfile" || {
-      diff -u "$fixture_dir/after" "$fixture_home/rcfile" >&2 || :
-      fail "$interpreter_name managed-block conformance: $fixture_name (output drifted)"
-    }
-  done
-done
-
 for interpreter in "${interpreters[@]}"; do
   interpreter_name=$(basename "$interpreter")
   case_root="$suite_tmp/$interpreter_name"
   fake_bin="$case_root/bin"
   curl_log="$case_root/curl.log"
   composio_log="$case_root/composio.log"
+  metadata_url='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
+  metadata_latest_tag='@composio/cli@100.12.10'
+  metadata_latest_url="https://github.com/ComposioHQ/composio/releases/download/$metadata_latest_tag/$archive_name"
   mkdir -p "$fake_bin"
   : >"$curl_log"
   : >"$composio_log"
@@ -255,14 +313,29 @@ printf '%s\n' "$*" >>"$TEST_CURL_LOG"
 all_args=$*
 output=
 url=
+head=0
+write_out=
+max_filesize=
 while (($# > 0)); do
   case $1 in
   --output|-o)
     output=$2
     shift 2
     ;;
+  --write-out)
+    write_out=$2
+    shift 2
+    ;;
+  --max-filesize)
+    max_filesize=$2
+    shift 2
+    ;;
   --proto|--proto-redir)
     shift 2
+    ;;
+  --head)
+    head=1
+    shift
     ;;
   --fail|--silent|--show-error|--location|--progress-bar)
     shift
@@ -286,6 +359,92 @@ http://*)
   ;;
 esac
 
+if [[ $head == 1 ]]; then
+  [[ $url == "$TEST_METADATA_LATEST_URL" || $url == "$TEST_INDEX_LATEST_URL" ]] || exit 94
+  if [[ ${TEST_RELEASE_CASE:-} == head-404 ||
+    (${TEST_RELEASE_CASE:-} == index-newest-404 && $url == "$TEST_INDEX_LATEST_URL") ]]; then
+    printf 404
+    exit 22
+  fi
+  if [[ $url == "$TEST_INDEX_LATEST_URL" ]]; then
+    case ${TEST_RELEASE_CASE:-} in
+    index-newest-503)
+      printf 503
+      exit 22
+      ;;
+    index-newest-timeout)
+      printf 000
+      exit 28
+      ;;
+    esac
+  fi
+  printf 200
+  exit 0
+fi
+
+# Signed files answer with their HTTP status, as the installer tells a missing
+# file (404) from a failed fetch. They must be fetched under their size caps.
+serve_signed() {
+  local source=$1
+  local cap=$2
+  [[ $write_out == '%{http_code}' && $max_filesize == "$cap" && -n $output ]] || exit 98
+  if [[ -n $source && -f $source ]]; then
+    cp "$source" "$output"
+    printf 200
+  else
+    printf 'Not Found\n' >"$output"
+    printf 404
+  fi
+  exit 0
+}
+
+case $url in
+*"/releases/download/"*"/cli-release-manifest.txt")
+  if [[ -n ${TEST_MANIFEST_STATUS:-} ]]; then
+    printf 'Server Error\n' >"$output"
+    printf '%s' "$TEST_MANIFEST_STATUS"
+    exit 0
+  fi
+  serve_signed "${TEST_MANIFEST_DIR:+$TEST_MANIFEST_DIR/cli-release-manifest.txt}" 65536
+  ;;
+*"/releases/download/"*"/cli-release-manifest.txt.sig")
+  serve_signed "${TEST_MANIFEST_DIR:+$TEST_MANIFEST_DIR/cli-release-manifest.txt.sig}" 1024
+  ;;
+"$TEST_INDEX_URL")
+  serve_signed "${TEST_INDEX_DIR:+$TEST_INDEX_DIR/stable-index.txt}" 65536
+  ;;
+"$TEST_INDEX_URL.sig")
+  serve_signed "${TEST_INDEX_DIR:+$TEST_INDEX_DIR/stable-index.txt.sig}" 1024
+  ;;
+esac
+
+if [[ $url == "$TEST_METADATA_URL" ]]; then
+  case ${TEST_RELEASE_CASE:-metadata-success} in
+  metadata-success|head-404)
+    printf '%s\n' "$TEST_METADATA_LATEST_TAG"
+    exit 0
+    ;;
+  metadata-404)
+    exit 22
+    ;;
+  metadata-beta)
+    printf '%s\n' '@composio/cli@101.0.0-beta.1'
+    exit 0
+    ;;
+  metadata-multiline)
+    printf '%s\n%s\n' "$TEST_METADATA_LATEST_TAG" 'extra-line'
+    exit 0
+    ;;
+  metadata-html)
+    printf '<html><body>%s</body></html>\n' "$TEST_METADATA_LATEST_TAG"
+    exit 0
+    ;;
+  *)
+    exit 22
+    ;;
+  esac
+fi
+
 if [[ -n ${TEST_CURL_DELAY_URL:-} && $url == "$TEST_CURL_DELAY_URL" ]]; then
   printf '%s\n' "$PPID" >"$TEST_CURL_PARENT_PID_FILE"
   sleep "${TEST_CURL_DELAY_SECONDS:-1}"
@@ -295,13 +454,14 @@ if [[ $url == "$TEST_SCRIPT_URL" ]]; then
   case ${TEST_BASE_MODE:-ok} in
   fail) exit 22 ;;
   empty) : >"$output" ;;
-  ok) cp "$TEST_REPO_ROOT/install.sh" "$output" ;;
+  ok) cp "$TEST_INSTALLER" "$output" ;;
   esac
   exit 0
 fi
 
 case $url in
-"$TEST_API_BASE/repos/$COMPOSIO_GITHUB_OWNER/$COMPOSIO_GITHUB_REPO/releases?per_page=100&page=1")
+"$TEST_API_BASE/repos/$COMPOSIO_GITHUB_OWNER/$COMPOSIO_GITHUB_REPO/releases?per_page=100&page=1"|\
+'https://api.github.com/repos/ComposioHQ/composio/releases?per_page=100&page=1')
   asset_url=${TEST_API_ASSET_URL:-$TEST_ARCHIVE_URL}
   cat <<JSON
 [
@@ -319,9 +479,10 @@ JSON
   printf 'fake archive\n' >"$output"
   ;;
 *"/releases/download/"*"/checksums.txt")
-  case ${TEST_CHECKSUM_MODE:-missing} in
+  case ${TEST_CHECKSUM_MODE:-valid} in
   missing) exit 22 ;;
   valid) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'a' >"$output" ;;
+  crlf) printf '%s  %s\r\n' "$(printf '%064d' 0 | tr '0' 'a')" "$TEST_ARCHIVE_NAME" >"$output" ;;
   mismatch) printf '%064d  %s\n' 0 "$TEST_ARCHIVE_NAME" | tr '0' 'b' >"$output" ;;
   malformed) printf 'not-a-hash  %s\n' "$TEST_ARCHIVE_NAME" >"$output" ;;
   absent-entry) printf '%064d  %s\n' 0 'some-other-asset.zip' | tr '0' 'a' >"$output" ;;
@@ -390,10 +551,8 @@ install)
     if [ "${TEST_INSTALL_HINT:-0}" = 1 ]; then
       printf '%s\n' '│ Restart your shell so composio is on PATH │'
     fi
-    # Mirror the reconciling CLI: write the managed block to the same startup
-    # files the installer verifies. TEST_INSTALL_RECONCILE=0 models stable
-    # CLIs that exit 0 without reconciling (they skip marker-bearing files).
-    if [ "${TEST_INSTALL_EXIT:-0}" = 0 ] && [ "${TEST_INSTALL_RECONCILE:-1}" = 1 ]; then
+    # Mirror the CLI: write the managed block to the target startup files on exit 0.
+    if [ "${TEST_INSTALL_EXIT:-0}" = 0 ]; then
       write_block() {
         if [ -f "$1" ] && grep -Fq "$2" "$1"; then
           return 0
@@ -433,7 +592,9 @@ BIN
 EOF
   chmod +x "$fake_bin/unzip"
 
-  export TEST_REPO_ROOT="$repo_root"
+  export TEST_INSTALLER="$installer"
+  export TEST_INDEX_URL='https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/stable-index.txt'
+  export TEST_INDEX_LATEST_URL="$index_latest_url"
   export TEST_TARGET="$target"
   export TEST_ARCHIVE_NAME="$archive_name"
   export TEST_STABLE_TAG="$stable_tag"
@@ -442,13 +603,17 @@ EOF
   export TEST_API_BASE="$api_base"
   export TEST_SCRIPT_URL="$script_url"
   export TEST_CURL_LOG="$curl_log"
+  export TEST_METADATA_URL="$metadata_url"
+  export TEST_METADATA_LATEST_TAG="$metadata_latest_tag"
+  export TEST_METADATA_LATEST_URL="$metadata_latest_url"
   export TEST_COMPOSIO_LOG="$composio_log"
 
   reset_case() {
     unset CASE_UNSET_PLUGINS CASE_GITHUB_URL CASE_GITHUB_OWNER CASE_GITHUB_REPO CASE_API_BASE CASE_INSTALL_VERSION CASE_INSTALL_SHELL CASE_PLUGINS CASE_QUIET CASE_DEBUG CASE_HELP
     unset CASE_ALLOW_HTTP_HOST CASE_CHECKSUM_MODE CASE_API_ASSET_URL CASE_BASE_MODE CASE_REDIRECT_DOWNGRADE
     unset CASE_SHELL_CAPABILITY CASE_INSTALL_EXIT CASE_SETUP_EXIT CASE_VERSION_EXIT CASE_PATH_PREFIX CASE_UNSET_SHELL
-    unset CASE_CURL_DELAY_URL CASE_CURL_DELAY_SECONDS CASE_SHELL_VALUE CASE_INSTALL_HINT CASE_INSTALL_RECONCILE
+    unset CASE_CURL_DELAY_URL CASE_CURL_DELAY_SECONDS CASE_SHELL_VALUE CASE_INSTALL_HINT
+    unset CASE_MANIFEST_DIR CASE_MANIFEST_STATUS CASE_INDEX_DIR
     rm -f "$case_root/curl-parent.pid"
     : >"$curl_log"
     : >"$composio_log"
@@ -470,12 +635,15 @@ EOF
       COMPOSIO_GITHUB_API_BASE_URL="${CASE_API_BASE-$api_base}"
       COMPOSIO_GITHUB_OWNER="${CASE_GITHUB_OWNER:-FakeOwner}"
       COMPOSIO_GITHUB_REPO="${CASE_GITHUB_REPO:-fake-repo}"
-      TEST_CHECKSUM_MODE="${CASE_CHECKSUM_MODE:-missing}"
+      TEST_CHECKSUM_MODE="${CASE_CHECKSUM_MODE:-valid}"
       TEST_SHELL_CAPABILITY="${CASE_SHELL_CAPABILITY:-supported}"
       TEST_INSTALL_EXIT="${CASE_INSTALL_EXIT:-0}"
       TEST_CURL_DELAY_URL="${CASE_CURL_DELAY_URL:-}"
       TEST_CURL_DELAY_SECONDS="${CASE_CURL_DELAY_SECONDS:-1}"
       TEST_CURL_PARENT_PID_FILE="$case_root/curl-parent.pid"
+      TEST_MANIFEST_DIR="${CASE_MANIFEST_DIR:-}"
+      TEST_MANIFEST_STATUS="${CASE_MANIFEST_STATUS:-}"
+      TEST_INDEX_DIR="${CASE_INDEX_DIR:-}"
     )
     if [[ ${CASE_UNSET_PLUGINS:-0} != 1 ]]; then
       common_env_args+=(COMPOSIO_INSTALL_PLUGINS="${CASE_PLUGINS:-0}")
@@ -488,9 +656,9 @@ EOF
     local bin_dir=$3
     shift 3
     mkdir -p "$home" "$install_dir" "$bin_dir"
-    local -a installer_command=("$interpreter" "$repo_root/install.sh")
+    local -a installer_command=("$interpreter" "$installer")
     if [[ ${CASE_UNSET_SHELL:-0} == 1 ]]; then
-      installer_command=("$interpreter" -c 'unset SHELL; script=$1; shift; . "$script"' unset-shell "$repo_root/install.sh")
+      installer_command=("$interpreter" -c 'unset SHELL; script=$1; shift; . "$script"' unset-shell "$installer")
     fi
     common_env "$home" "$install_dir" "$bin_dir"
     env -u COMPOSIO_INSTALL_PLUGINS \
@@ -506,7 +674,6 @@ EOF
       TEST_API_ASSET_URL="${CASE_API_ASSET_URL:-}" \
       TEST_REDIRECT_DOWNGRADE="${CASE_REDIRECT_DOWNGRADE:-0}" \
       TEST_INSTALL_HINT="${CASE_INSTALL_HINT:-0}" \
-      TEST_INSTALL_RECONCILE="${CASE_INSTALL_RECONCILE:-1}" \
       TEST_SETUP_EXIT="${CASE_SETUP_EXIT:-0}" \
       TEST_VERSION_EXIT="${CASE_VERSION_EXIT:-0}" \
       "${installer_command[@]}" "$@"
@@ -526,7 +693,6 @@ EOF
       "${common_env_args[@]}" \
       COMPOSIO_INSTALL_SCRIPT_URL="$script_url" \
       TEST_BASE_MODE="${CASE_BASE_MODE:-ok}" \
-      TEST_INSTALL_RECONCILE="${CASE_INSTALL_RECONCILE:-1}" \
       "$interpreter" "$repo_root/install/$shell_name.sh" "$@"
   }
 
@@ -626,6 +792,11 @@ EOF
   CASE_CHECKSUM_MODE=valid
   run_installer "$case_root/checksum-home" "$case_root/checksum-install" "$case_root/checksum-bin" "$stable_tag" >/dev/null 2>&1
 
+  reset_case
+  CASE_CHECKSUM_MODE=crlf
+  run_installer "$case_root/crlf-home" "$case_root/crlf-install" "$case_root/crlf-bin" "$stable_tag" >/dev/null 2>&1 ||
+    fail "$interpreter_name checksums.txt with CRLF line endings must install"
+
   for checksum_mode in mismatch malformed; do
     reset_case
     CASE_CHECKSUM_MODE=$checksum_mode
@@ -635,25 +806,6 @@ EOF
     grep -qi 'checksum' <<<"$checksum_output" || fail "$interpreter_name $checksum_mode checksum error"
   done
 
-  # Overridden sources (mirrors, test hosts) keep the lenient behavior: a
-  # missing checksums.txt or a manifest without an entry for the archive warns
-  # and the install proceeds.
-  reset_case
-  CASE_CHECKSUM_MODE=missing
-  lenient_output=$(run_installer "$case_root/lenient-home" "$case_root/lenient-install" "$case_root/lenient-bin" "$stable_tag" 2>&1) ||
-    fail "$interpreter_name overridden source with missing checksums.txt must proceed"
-  assert_contains "$lenient_output" 'No checksums.txt in this release; continuing without verification' \
-    "$interpreter_name overridden-source missing manifest warning"
-  [[ -x "$case_root/lenient-install/composio" ]] || fail "$interpreter_name overridden-source missing manifest must still install"
-
-  reset_case
-  CASE_CHECKSUM_MODE=absent-entry
-  entry_lenient_output=$(run_installer "$case_root/entry-lenient-home" "$case_root/entry-lenient-install" "$case_root/entry-lenient-bin" "$stable_tag" 2>&1) ||
-    fail "$interpreter_name overridden source with no checksum entry must proceed"
-  assert_contains "$entry_lenient_output" 'No checksum entry found' "$interpreter_name overridden-source absent entry warning"
-
-  # The official ComposioHQ source always publishes complete checksums, so the
-  # installer must hard-fail there when the manifest or the entry is missing.
   # The env triple below matches the installer defaults exactly; the pinned
   # version tag keeps the release API (and its overridden base) out of play.
   official_env() {
@@ -663,6 +815,59 @@ EOF
     CASE_API_BASE=
   }
 
+  # Custom/mirror sources must not query the official ComposioHQ release metadata branch.
+  reset_case
+  CASE_INSTALL_SHELL=none
+  custom_output=$(run_installer "$case_root/custom-source-home" "$case_root/custom-source-install" "$case_root/custom-source-bin" 2>&1) ||
+    fail "$interpreter_name custom source install failed: $custom_output"
+  ! grep -Fq "$metadata_url" "$curl_log" ||
+    fail "$interpreter_name custom source must not fetch official release metadata"
+
+  while read -r release_case expected_metadata expected_head expected_api; do
+    reset_case
+    official_env
+    CASE_CHECKSUM_MODE=valid
+    CASE_INSTALL_SHELL=none
+    expected_tag=$stable_tag
+    [[ $release_case != metadata-success ]] || expected_tag=$metadata_latest_tag
+    release_install="$case_root/$release_case-install"
+    release_output=$(TEST_RELEASE_CASE="$release_case" run_installer \
+      "$case_root/$release_case-home" "$release_install" "$case_root/$release_case-bin" 2>&1) ||
+      fail "$interpreter_name $release_case install failed: $release_output"
+    [[ -x "$release_install/composio" ]] ||
+      fail "$interpreter_name $release_case must install composio"
+    assert_contains "$release_output" "Found latest version: $expected_tag" \
+      "$interpreter_name $release_case resolved tag"
+    metadata_calls=$(grep -Fc -- " $metadata_url" "$curl_log" || :)
+    curl_calls=$(wc -l <"$curl_log")
+    head_calls=$(grep -Ec '(^| )--head( |$)' "$curl_log" || :)
+    api_calls=$(grep -Fc 'releases?per_page=' "$curl_log" || :)
+    index_calls=$(grep -Fc -- " $TEST_INDEX_URL" "$curl_log" || :)
+    manifest_calls=$(grep -Fc -- '/cli-release-manifest.txt' "$curl_log" || :)
+    # Every case asks for the signed index (absent here) first, then the
+    # release's manifest (absent), the archive and checksums.txt.
+    [[ $metadata_calls -eq $expected_metadata && $head_calls -eq $expected_head && $api_calls -eq $expected_api &&
+      $index_calls -eq 1 && $manifest_calls -eq 1 &&
+      $curl_calls -eq $((4 + expected_metadata + expected_head + expected_api)) ]] ||
+      fail "$interpreter_name $release_case unexpected requests: $(cat "$curl_log")"
+    if [[ $release_case == metadata-success ]]; then
+      [[ $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 2 ]] ||
+        fail "$interpreter_name $release_case must probe and download the archive from metadata"
+    else
+      grep -Fq -- " $archive_url" "$curl_log" ||
+        fail "$interpreter_name $release_case must download the archive selected by the API"
+    fi
+    printf '%s %s: metadata=%d curl=%d HEAD=%d API=%d\n' \
+      "$interpreter_name" "$release_case" "$metadata_calls" "$curl_calls" "$head_calls" "$api_calls"
+  done <<'EOF'
+metadata-success 1 1 0
+metadata-404 1 0 1
+metadata-beta 1 0 1
+metadata-multiline 1 0 1
+metadata-html 1 0 1
+head-404 1 1 1
+EOF
+
   reset_case
   official_env
   CASE_CHECKSUM_MODE=valid
@@ -670,23 +875,232 @@ EOF
     fail "$interpreter_name official source with a valid checksum must install"
   [[ -x "$case_root/official-valid-install/composio" ]] || fail "$interpreter_name official-source valid checksum install"
 
-  reset_case
-  official_env
-  CASE_CHECKSUM_MODE=missing
-  if official_missing_output=$(run_installer "$case_root/official-missing-home" "$case_root/official-missing-install" "$case_root/official-missing-bin" "$stable_tag" 2>&1); then
-    fail "$interpreter_name official source with a missing checksums.txt must fail"
-  fi
-  assert_contains "$official_missing_output" 'Failed to download checksums.txt' "$interpreter_name official missing manifest error"
-  [[ ! -e "$case_root/official-missing-install/composio" ]] || fail "$interpreter_name official missing manifest must not install"
+  # No source may skip verification, whether it is the official one or an override.
+  for checksum_source in official overridden; do
+    for checksum_mode in missing absent-entry; do
+      case $checksum_mode in
+      missing) unverified_error='Failed to download checksums.txt' ;;
+      absent-entry) unverified_error='checksums.txt has no entry for' ;;
+      esac
+      reset_case
+      [[ $checksum_source == overridden ]] || official_env
+      CASE_CHECKSUM_MODE=$checksum_mode
+      unverified_case="$checksum_source-$checksum_mode"
+      if unverified_output=$(run_installer "$case_root/$unverified_case-home" "$case_root/$unverified_case-install" "$case_root/$unverified_case-bin" "$stable_tag" 2>&1); then
+        fail "$interpreter_name $unverified_case checksums.txt must fail"
+      fi
+      assert_contains "$unverified_output" "$unverified_error" "$interpreter_name $unverified_case error"
+      [[ ! -e "$case_root/$unverified_case-install/composio" ]] || fail "$interpreter_name $unverified_case must not install"
+    done
+  done
 
+  # Without a SHA-256 utility the archive cannot be verified either.
+  reset_case
+  no_sha_tools="$case_root/no-sha-tools"
+  mkdir -p "$no_sha_tools"
+  ln -sf /usr/bin/* "$no_sha_tools"
+  ln -sf /bin/* "$no_sha_tools"
+  ln -sf "$fake_bin"/* "$no_sha_tools"
+  rm -f "$no_sha_tools/sha256sum" "$no_sha_tools/shasum"
+  if no_sha_output=$(
+    fake_bin=$no_sha_tools
+    ambient_path=$no_sha_tools
+    run_installer "$case_root/no-sha-home" "$case_root/no-sha-install" "$case_root/no-sha-bin" "$stable_tag" 2>&1
+  ); then
+    fail "$interpreter_name install without a SHA-256 utility must fail"
+  fi
+  assert_contains "$no_sha_output" 'No SHA-256 utility' "$interpreter_name missing SHA-256 utility error"
+  [[ ! -e "$case_root/no-sha-install/composio" ]] || fail "$interpreter_name missing SHA-256 utility must not install"
+
+  # --- Signed releases: a published manifest must verify, and replaces checksums.txt ---
+
+  # Runs an install that must be refused before anything is written.
+  assert_refused() {
+    local label=$1
+    local expected=$2
+    shift 2
+    local refused_output
+    if refused_output=$(run_installer "$case_root/$label-home" "$case_root/$label-install" "$case_root/$label-bin" "$@" 2>&1); then
+      fail "$interpreter_name $label must be refused"
+    fi
+    assert_contains "$refused_output" "$expected" "$interpreter_name $label error"
+    [[ ! -e "$case_root/$label-install/composio" && ! -e "$case_root/$label-bin/composio" ]] ||
+      fail "$interpreter_name $label must not install"
+  }
+
+  # The archive must not even be downloaded when the manifest is refused.
+  assert_archive_not_downloaded() {
+    if grep -Fq -- "/$archive_name" "$curl_log"; then
+      fail "$interpreter_name $1 must not download the archive: $(cat "$curl_log")"
+    fi
+  }
+
+  while read -r signed_fixture signed_tag; do
+    reset_case
+    CASE_MANIFEST_DIR="$fixtures/$signed_fixture"
+    # checksums.txt disagrees with the archive, so an install proves the manifest decided.
+    CASE_CHECKSUM_MODE=mismatch
+    signed_install="$case_root/$signed_fixture-install"
+    signed_output=$(run_installer "$case_root/$signed_fixture-home" "$signed_install" "$case_root/$signed_fixture-bin" "$signed_tag" 2>&1) ||
+      fail "$interpreter_name $signed_fixture must install: $signed_output"
+    [[ $(<"$signed_install/release-tag.txt") == "$signed_tag" ]] || fail "$interpreter_name $signed_fixture installed tag"
+    assert_contains "$signed_output" 'Release signature verified' "$interpreter_name $signed_fixture reports the signature"
+    assert_contains "$signed_output" 'Checksum verified' "$interpreter_name $signed_fixture reports the checksum"
+    ! grep -Fq '/checksums.txt' "$curl_log" || fail "$interpreter_name $signed_fixture must not fetch checksums.txt"
+    archive_requests=$(grep -F -- "/$archive_name" "$curl_log")
+    assert_contains "$archive_requests" "--max-filesize $fake_archive_size" \
+      "$interpreter_name $signed_fixture must cap the archive download at its signed size"
+    [[ $(grep -Fc '/cli-release-manifest.txt' "$curl_log") -eq 2 ]] ||
+      fail "$interpreter_name $signed_fixture must fetch the manifest and its signature"
+  done <<EOF
+stable-signed $stable_tag
+stable-recovery-signed $stable_tag
+beta-signed $beta_tag
+EOF
+
+  # An exact version with no manifest still installs on checksums.txt.
+  reset_case
+  unsigned_output=$(run_installer "$case_root/no-manifest-home" "$case_root/no-manifest-install" "$case_root/no-manifest-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name release without a manifest must install: $unsigned_output"
+  assert_not_contains "$unsigned_output" 'Release signature verified' "$interpreter_name release without a manifest"
+  grep -Fq '/checksums.txt' "$curl_log" || fail "$interpreter_name release without a manifest must verify checksums.txt"
+
+  while read -r refused_fixture refused_tag refused_error; do
+    reset_case
+    CASE_MANIFEST_DIR="$fixtures/$refused_fixture"
+    assert_refused "refused-$refused_fixture" "$refused_error" "$refused_tag"
+    case $refused_fixture in
+    tampered-*) ;;
+    *) assert_archive_not_downloaded "$refused_fixture" ;;
+    esac
+  done <<EOF
+tampered-sha $stable_tag Checksum mismatch for $archive_name (the signed manifest lists bbbb
+tampered-size $stable_tag Size mismatch for $archive_name (the signed manifest lists $((fake_archive_size + 1)) bytes
+unpinned $stable_tag does not verify with a pinned stable or recovery key
+stable-by-beta $stable_tag does not verify with a pinned stable or recovery key
+edited $stable_tag does not verify with a pinned stable or recovery key
+unsigned $stable_tag The release manifest for $stable_tag has no signature
+plain-says-beta $stable_tag The signed manifest is for the beta channel, not stable.
+crlf $stable_tag is not LF-terminated text
+duplicate $stable_tag The signed manifest has two "version" lines.
+oversized $stable_tag is larger than 65536 bytes
+EOF
+
+  # A beta's manifest served for the stable release that latest resolved to.
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/beta-signed"
+  assert_refused latest-beta-key 'does not verify with a pinned stable or recovery key'
+  assert_contains "$(cat "$curl_log")" 'releases?per_page=' "$interpreter_name latest-beta-key resolves latest first"
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/beta-recovery-signed"
+  assert_refused latest-beta-manifest "The signed manifest is for version $beta_version, not $stable_version."
+
+  # Only a missing manifest falls back to checksums.txt; a failed fetch refuses.
+  reset_case
+  CASE_MANIFEST_STATUS=500
+  assert_refused manifest-server-error 'HTTP 500' "$stable_tag"
+  assert_archive_not_downloaded manifest-server-error
+
+  # Without openssl a signed release can't be checked: say how to get it, and
+  # how to retry this exact version, before downloading anything.
+  no_openssl_tools="$case_root/no-openssl-tools"
+  mkdir -p "$no_openssl_tools"
+  ln -sf /usr/bin/* "$no_openssl_tools"
+  ln -sf /bin/* "$no_openssl_tools"
+  ln -sf "$fake_bin"/* "$no_openssl_tools"
+  rm -f "$no_openssl_tools/openssl"
+  reset_case
+  CASE_MANIFEST_DIR="$fixtures/stable-signed"
+  if no_openssl_output=$(
+    fake_bin=$no_openssl_tools
+    ambient_path=$no_openssl_tools
+    run_installer "$case_root/no-openssl-home" "$case_root/no-openssl-install" "$case_root/no-openssl-bin" "$stable_tag" 2>&1
+  ); then
+    fail "$interpreter_name signed release without openssl must be refused"
+  fi
+  assert_contains "$no_openssl_output" 'needs openssl, which is not installed' "$interpreter_name no-openssl error"
+  assert_contains "$no_openssl_output" 'apt-get install openssl' "$interpreter_name no-openssl install hint"
+  assert_contains "$no_openssl_output" "curl -fsSL https://composio.dev/install | sh -s -- $stable_version" \
+    "$interpreter_name no-openssl retry command"
+  assert_archive_not_downloaded no-openssl
+  [[ ! -e "$case_root/no-openssl-install/composio" ]] || fail "$interpreter_name no-openssl must not install"
+
+  # openssl is needed only when the release is signed.
+  reset_case
+  (
+    fake_bin=$no_openssl_tools
+    ambient_path=$no_openssl_tools
+    run_installer "$case_root/no-openssl-unsigned-home" "$case_root/no-openssl-unsigned-install" "$case_root/no-openssl-unsigned-bin" "$stable_tag" >/dev/null 2>&1
+  ) || fail "$interpreter_name unsigned release must install without openssl"
+
+  # --- The signed stable index names latest on the official source ---
+
+  for index_fixture in index-stable-signed index-recovery-signed; do
+    reset_case
+    official_env
+    CASE_INSTALL_SHELL=none
+    CASE_INDEX_DIR="$fixtures/$index_fixture"
+    index_install="$case_root/$index_fixture-install"
+    index_output=$(run_installer "$case_root/$index_fixture-home" "$index_install" "$case_root/$index_fixture-bin" 2>&1) ||
+      fail "$interpreter_name $index_fixture install failed: $index_output"
+    assert_contains "$index_output" "Found latest version: $index_latest_tag" "$interpreter_name $index_fixture resolved tag"
+    [[ $(<"$index_install/release-tag.txt") == "$index_latest_tag" ]] || fail "$interpreter_name $index_fixture installed tag"
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name $index_fixture must not read latest.txt"
+    ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name $index_fixture must not query the releases API"
+    [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 2 ]] ||
+      fail "$interpreter_name $index_fixture must probe and download the archive the index names"
+  done
+
+  # A release whose build for this platform failed verification has no archive, so the
+  # installer takes the next release the index lists, as `composio upgrade` does.
   reset_case
   official_env
-  CASE_CHECKSUM_MODE=absent-entry
-  if official_entry_output=$(run_installer "$case_root/official-entry-home" "$case_root/official-entry-install" "$case_root/official-entry-bin" "$stable_tag" 2>&1); then
-    fail "$interpreter_name official source with no checksum entry must fail"
-  fi
-  assert_contains "$official_entry_output" 'checksums.txt has no entry for' "$interpreter_name official absent entry error"
-  [[ ! -e "$case_root/official-entry-install/composio" ]] || fail "$interpreter_name official absent entry must not install"
+  CASE_INSTALL_SHELL=none
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  older_install="$case_root/index-older-install"
+  older_output=$(TEST_RELEASE_CASE=index-newest-404 run_installer "$case_root/index-older-home" "$older_install" "$case_root/index-older-bin" 2>&1) ||
+    fail "$interpreter_name index fallback install failed: $older_output"
+  assert_contains "$older_output" "Found latest version: $metadata_latest_tag" "$interpreter_name index fallback resolved tag"
+  [[ $(<"$older_install/release-tag.txt") == "$metadata_latest_tag" ]] || fail "$interpreter_name index fallback installed tag"
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 2 ]] ||
+    fail "$interpreter_name index fallback must probe the newest release, then probe and download the next: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index fallback must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index fallback must not query the releases API"
+
+  # Only a 404 skips a release. A server error or a timeout on the newest release stops the
+  # install instead of installing an older one.
+  for probe_case in index-newest-503:503 index-newest-timeout:000; do
+    reset_case
+    official_env
+    CASE_INDEX_DIR="$fixtures/index-stable-signed"
+    TEST_RELEASE_CASE=${probe_case%%:*} assert_refused "${probe_case%%:*}" \
+      "Could not check the $archive_name download of $index_latest_tag (HTTP status ${probe_case#*:})"
+    [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 ]] ||
+      fail "$interpreter_name ${probe_case%%:*} must probe the newest release once: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_latest_url" "$curl_log" ||
+      fail "$interpreter_name ${probe_case%%:*} must not probe an older release: $(cat "$curl_log")"
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not read latest.txt"
+    ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name ${probe_case%%:*} must not query the releases API"
+  done
+
+  # No listed release has the archive: refuse instead of falling back to unsigned lookups.
+  reset_case
+  official_env
+  CASE_INDEX_DIR="$fixtures/index-stable-signed"
+  TEST_RELEASE_CASE=head-404 assert_refused index-no-archive 'No release in the signed stable release index has a'
+  [[ $(grep -Fc -- " $index_latest_url" "$curl_log") -eq 1 && $(grep -Fc -- " $metadata_latest_url" "$curl_log") -eq 1 ]] ||
+    fail "$interpreter_name index without the archive must probe every listed release: $(cat "$curl_log")"
+  ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name index without the archive must not read latest.txt"
+  ! grep -Fq 'releases?per_page=' "$curl_log" || fail "$interpreter_name index without the archive must not query the releases API"
+
+  for index_fixture in index-beta-signed index-edited; do
+    reset_case
+    official_env
+    CASE_INDEX_DIR="$fixtures/$index_fixture"
+    assert_refused "refused-$index_fixture" 'The stable release index does not verify with a pinned stable or recovery key'
+    ! grep -Fq -- " $metadata_url" "$curl_log" || fail "$interpreter_name $index_fixture must not fall back to latest.txt"
+    assert_archive_not_downloaded "$index_fixture"
+  done
 
   reset_case
   CASE_UNSET_PLUGINS=1
@@ -862,29 +1276,25 @@ EOF
   reset_case
   CASE_INSTALL_SHELL=zsh
   CASE_SHELL_CAPABILITY=unsupported
-  relative_fallback_work="$case_root/relative-fallback-work"
-  relative_fallback_home="$case_root/relative-fallback-home"
-  relative_fallback_install="$case_root/relative-fallback-install"
-  mkdir -p "$relative_fallback_work"
-  (cd "$relative_fallback_work" && run_installer "$relative_fallback_home" "$relative_fallback_install" relative-bin "$stable_tag" >/dev/null 2>&1)
-  expected_relative_fallback_bin=$(cd "$relative_fallback_work/relative-bin" && pwd -P)
-  grep -Fq "export PATH=\"$expected_relative_fallback_bin:\$PATH\"" "$relative_fallback_home/.zshrc" ||
-    fail "$interpreter_name relative COMPOSIO_BIN_DIR fallback must persist the resolved absolute path"
-
-  reset_case
-  CASE_INSTALL_SHELL=zsh
-  CASE_SHELL_CAPABILITY=unsupported
-  direct_fallback_home="$case_root/direct-fallback-home"
-  direct_fallback_output=$(run_installer "$direct_fallback_home" "$case_root/direct-fallback-install" "$case_root/direct-fallback-bin" "$stable_tag" 2>&1)
-  grep -Fqx '# Composio CLI' "$direct_fallback_home/.zshrc" || fail "$interpreter_name COMPOSIO_INSTALL_SHELL unsupported CLI fallback"
-  assert_contains "$direct_fallback_output" "$(configured_line zsh)" "$interpreter_name COMPOSIO_INSTALL_SHELL fallback confirmation"
+  direct_unsupported_home="$case_root/direct-unsupported-home"
+  direct_unsupported_install="$case_root/direct-unsupported-install"
+  direct_unsupported_output=$(run_installer "$direct_unsupported_home" "$direct_unsupported_install" "$case_root/direct-unsupported-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name unsupported CLI --shell must keep the install successful"
+  [[ -x "$direct_unsupported_install/composio" ]] || fail "$interpreter_name unsupported CLI must retain the binary"
+  [[ ! -e "$direct_unsupported_home/.zshrc" ]] || fail "$interpreter_name unsupported CLI must not edit rc files inline"
+  assert_contains "$direct_unsupported_output" 'warning: Automatic PATH setup for zsh failed' "$interpreter_name unsupported CLI warning"
+  assert_tail "$direct_unsupported_output" "$(recovery_tail later "$direct_unsupported_install/composio")" "$interpreter_name unsupported CLI recovery tail"
 
   reset_case
   CASE_INSTALL_SHELL=fish
   CASE_INSTALL_EXIT=23
   direct_failed_home="$case_root/direct-failed-home"
-  run_installer "$direct_failed_home" "$case_root/direct-failed-install" "$case_root/direct-failed-bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fqx '# Composio CLI' "$direct_failed_home/.config/fish/config.fish" || fail "$interpreter_name COMPOSIO_INSTALL_SHELL failed delegation fallback"
+  direct_failed_install="$case_root/direct-failed-install"
+  direct_failed_output=$(run_installer "$direct_failed_home" "$direct_failed_install" "$case_root/direct-failed-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name failed delegation must keep the install successful"
+  [[ -x "$direct_failed_install/composio" ]] || fail "$interpreter_name failed delegation must retain the binary"
+  assert_contains "$direct_failed_output" 'warning: Automatic PATH setup for fish failed' "$interpreter_name failed delegation warning"
+  assert_tail "$direct_failed_output" "$(recovery_tail later "$direct_failed_install/composio")" "$interpreter_name failed delegation recovery tail"
 
   reset_case
   CASE_INSTALL_SHELL=tcsh
@@ -896,41 +1306,40 @@ EOF
 
   reset_case
   CASE_SHELL_CAPABILITY=unsupported
-  fallback_home="$case_root/fallback-home"
-  run_variant zsh "$fallback_home" "$case_root/fallback-install" "$case_root/fallback-bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fqx '# Composio CLI' "$fallback_home/.zshrc" || fail "$interpreter_name unsupported CLI fallback"
+  unsupported_variant_home="$case_root/unsupported-variant-home"
+  unsupported_variant_install="$case_root/unsupported-variant-install"
+  unsupported_variant_output=$(run_variant zsh "$unsupported_variant_home" "$unsupported_variant_install" "$case_root/unsupported-variant-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name unsupported variant CLI must keep the install successful"
+  [[ -x "$unsupported_variant_install/composio" ]] || fail "$interpreter_name unsupported variant must retain the binary"
+  [[ ! -e "$unsupported_variant_home/.zshrc" ]] || fail "$interpreter_name unsupported variant must not edit rc files inline"
+  assert_contains "$unsupported_variant_output" 'warning: Automatic PATH setup for zsh failed' "$interpreter_name unsupported variant warning"
+  assert_tail "$unsupported_variant_output" "$(recovery_tail later "$unsupported_variant_install/composio")" "$interpreter_name unsupported variant recovery tail"
 
   reset_case
   CASE_INSTALL_EXIT=23
-  failed_install_home="$case_root/failed-install-home"
-  run_variant zsh "$failed_install_home" "$case_root/failed-install-dir" "$case_root/failed-install-bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fqx '# Composio CLI' "$failed_install_home/.zshrc" || fail "$interpreter_name failed --shell fallback"
+  failed_variant_home="$case_root/failed-variant-home"
+  failed_variant_install="$case_root/failed-variant-install"
+  failed_variant_output=$(run_variant zsh "$failed_variant_home" "$failed_variant_install" "$case_root/failed-variant-bin" "$stable_tag" 2>&1) ||
+    fail "$interpreter_name failed variant delegation must keep the install successful"
+  [[ -x "$failed_variant_install/composio" ]] || fail "$interpreter_name failed variant must retain the binary"
+  assert_contains "$failed_variant_output" 'warning: Automatic PATH setup for zsh failed' "$interpreter_name failed variant warning"
+  assert_tail "$failed_variant_output" "$(recovery_tail later "$failed_variant_install/composio")" "$interpreter_name failed variant recovery tail"
 
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  bash_fallback_home="$case_root/bash-fallback-home"
-  mkdir -p "$bash_fallback_home"
-  : >"$bash_fallback_home/.bash_profile"
-  run_variant bash "$bash_fallback_home" "$case_root/bash-fallback-install" "$case_root/bash-fallback-bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fqx '# Composio CLI' "$bash_fallback_home/.bashrc" || fail "$interpreter_name bash fallback bashrc"
-  grep -Fqx '# Composio CLI' "$bash_fallback_home/.bash_profile" || fail "$interpreter_name bash fallback login override"
-
-  # The inline fallback embeds the resolved bin dir in an rc line, so a dir
-  # holding a character double quotes still expand -- `$`, a backtick, `"`, `\`
-  # -- or a structural `:` is refused outright, on the same set
-  # `composio install` refuses. A dir the CLI rejects must not slip into an rc
-  # file just because the CLI could not run.
+  # Unsafe bin dirs containing double-quote-expanded characters (`$`, `` ` ``,
+  # `"`, `\`) or a structural `:` are rejected before delegating to `composio install`.
   injection_marker="$case_root/injection-marker"
   unsafe_case=0
   for unsafe_bin in "inject-\$(touch $injection_marker)" 'inject-`id`' 'inject-"quote"' 'inject\backslash' 'inject:colon'; do
     reset_case
-    CASE_SHELL_CAPABILITY=unsupported
     unsafe_case=$((unsafe_case + 1))
     unsafe_home="$case_root/unsafe-$unsafe_case-variant-home"
     unsafe_install="$case_root/unsafe-$unsafe_case-variant-install"
     unsafe_bin_dir="$case_root/$unsafe_bin"
     unsafe_variant_output=$(run_variant zsh "$unsafe_home" "$unsafe_install" "$unsafe_bin_dir" "$stable_tag" 2>&1) ||
       fail "$interpreter_name unsafe variant bin dir must keep the install successful: $unsafe_bin"
+    if grep -Fq 'install --shell' "$composio_log"; then
+      fail "$interpreter_name unsafe variant must be rejected before delegation: $unsafe_bin"
+    fi
     [[ ! -e "$unsafe_home/.zshrc" ]] || fail "$interpreter_name unsafe variant must not write rc file: $unsafe_bin"
     [[ -x "$unsafe_install/composio" ]] || fail "$interpreter_name unsafe variant must retain the binary: $unsafe_bin"
     assert_contains "$unsafe_variant_output" 'warning:' "$interpreter_name unsafe variant warning: $unsafe_bin"
@@ -940,15 +1349,14 @@ EOF
   [[ ! -e "$injection_marker" ]] || fail "$interpreter_name command substitution in the bin dir must never run"
 
   # The denylist stops at what double quotes actually expand: characters that
-  # are literal there stay legal and are written verbatim.
+  # are literal there stay legal and are delegated to `composio install --shell`.
   reset_case
-  CASE_SHELL_CAPABILITY=unsupported
   literal_home="$case_root/literal-variant-home"
   literal_bin="$case_root/o'brien;bin"
   run_variant zsh "$literal_home" "$case_root/literal-variant-install" "$literal_bin" "$stable_tag" >/dev/null 2>&1
   expected_literal_bin=$(cd "$literal_bin" && pwd -P)
-  grep -Fq "export PATH=\"$expected_literal_bin:\$PATH\"" "$literal_home/.zshrc" ||
-    fail "$interpreter_name apostrophe bin dir must be written verbatim"
+  grep -Fq "|installer|$expected_literal_bin|install --shell zsh" "$composio_log" ||
+    fail "$interpreter_name apostrophe bin dir must be delegated cleanly"
 
   for base_mode in fail empty; do
     reset_case
@@ -1061,27 +1469,21 @@ EOF
   assert_contains "$shadow_output" "$shadow_dir/composio" "$interpreter_name shadow ending names the shadowing command"
   assert_tail "$shadow_output" $'To use the newly installed CLI, run:\n\n  '"$shadow_install/composio login" "$interpreter_name shadow tail avoids the shadowed bare command"
 
-  # Pinned old CLI: supports --shell but ignores the invocation-origin hint,
-  # prints its own boxed restart hint, and exits 0 without reconciling. A
-  # relative COMPOSIO_BIN_DIR must never reach setup raw; the installer must
-  # detect the unreconciled startup file and repair it inline. The delegated
-  # command's own presentation never reaches the user: the installer owns its
-  # output and its plain final block is the only ending.
+  # Delegated CLI presentation: a relative COMPOSIO_BIN_DIR must reach setup as
+  # a resolved absolute path, and the delegated command's own boxed restart hint
+  # must stay suppressed so the installer's plain final block is the only ending.
   reset_case
   CASE_INSTALL_HINT=1
-  CASE_INSTALL_RECONCILE=0
   oldcli_home="$case_root/oldcli-home"
   oldcli_work="$case_root/oldcli-work"
   oldcli_install="$case_root/oldcli-install"
   mkdir -p "$oldcli_work"
   oldcli_output=$(cd "$oldcli_work" && run_installer "$oldcli_home" "$oldcli_install" "rel-bin" "$stable_tag" 2>&1)
   grep -Fq "|installer|$oldcli_work/rel-bin|install --shell bash" "$composio_log" ||
-    fail "$interpreter_name old-CLI setup must receive the resolved absolute bin dir"
-  grep -Fq "export PATH=\"$oldcli_work/rel-bin:\$PATH\"" "$oldcli_home/.bashrc" ||
-    fail "$interpreter_name old-CLI delegation must be reconciled inline with the absolute bin dir"
-  assert_contains "$oldcli_output" "$(configured_line bash)" "$interpreter_name old-CLI reconciliation disclosure"
+    fail "$interpreter_name delegated setup must receive the resolved absolute bin dir"
+  assert_contains "$oldcli_output" "$(configured_line bash)" "$interpreter_name delegated setup disclosure"
   assert_not_contains "$oldcli_output" '│ Restart your shell so composio is on PATH │' "$interpreter_name delegated CLI output must not leak"
-  assert_tail "$oldcli_output" "$case_b_tail" "$interpreter_name old-CLI hint superseded by the installer tail"
+  assert_tail "$oldcli_output" "$case_b_tail" "$interpreter_name delegated hint superseded by the installer tail"
 
   # The suppressed delegated output stays available for troubleshooting.
   reset_case
@@ -1090,211 +1492,22 @@ EOF
   delegated_debug_output=$(run_installer "$case_root/delegated-debug-home" "$case_root/delegated-debug-install" "$case_root/delegated-debug-bin" "$stable_tag" 2>&1)
   assert_contains "$delegated_debug_output" 'delegated shell setup exited 0' "$interpreter_name debug reports the delegated exit status"
   assert_contains "$delegated_debug_output" '│ Restart your shell so composio is on PATH │' "$interpreter_name debug replays the captured delegated output"
-  assert_contains "$delegated_debug_output" '+ shell setup source: cli' "$interpreter_name debug keeps the setup-source distinction"
 
-  # --- Login-shell reachability for bash (macOS Terminal.app) ---
+  # --- Setup failures stay non-fatal: the binary stays installed and the ending stays truthful ---
 
-  # Inline path, virgin home: ~/.bashrc alone is unreachable from a login bash,
-  # so the installer must also create a login-mode startup file.
+  # Delegated CLI --shell fails: warning and recovery tail reach the user even
+  # when COMPOSIO_QUIET=1 and COMPOSIO_INSTALL_HELP=0 suppress optional output.
   reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/bash
-  bash_login_home="$case_root/bash-login-home"
-  bash_login_bin="$case_root/bash-login-bin"
-  bash_login_output=$(run_installer "$bash_login_home" "$case_root/bash-login-install" "$bash_login_bin" "$stable_tag" 2>&1)
-  grep -Fq "export PATH=\"$bash_login_bin:\$PATH\"" "$bash_login_home/.bashrc" ||
-    fail "$interpreter_name inline bash setup must configure .bashrc"
-  grep -Fq "export PATH=\"$bash_login_bin:\$PATH\"" "$bash_login_home/.bash_profile" ||
-    fail "$interpreter_name inline bash setup must configure a login-mode startup file"
-  assert_login_bash_path "$bash_login_home" "$bash_login_bin" "$interpreter_name inline bash login shell"
-  assert_contains "$bash_login_output" "$(configured_line bash)" "$interpreter_name inline bash names both startup files"
-  [[ ! -e "$bash_login_home/.profile" ]] || fail "$interpreter_name inline bash setup must not create ~/.profile"
-
-  # A created ~/.bash_profile shadows an existing ~/.profile, so it must keep
-  # sourcing it — and must never rewrite ~/.profile itself.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/bash
-  bash_profile_home="$case_root/bash-profile-home"
-  bash_profile_bin="$case_root/bash-profile-bin"
-  mkdir -p "$bash_profile_home"
-  printf '%s\n' 'export DISTRO_PROFILE=1' >"$bash_profile_home/.profile"
-  run_installer "$bash_profile_home" "$case_root/bash-profile-install" "$bash_profile_bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fq '. "$HOME/.profile"' "$bash_profile_home/.bash_profile" ||
-    fail "$interpreter_name a created .bash_profile must keep sourcing ~/.profile"
-  [[ $(<"$bash_profile_home/.profile") == 'export DISTRO_PROFILE=1' ]] ||
-    fail "$interpreter_name ~/.profile must not be modified"
-  assert_login_bash_path "$bash_profile_home" "$bash_profile_bin" "$interpreter_name shadowed profile login shell"
-  shadowed_profile_value=$(env -i HOME="$bash_profile_home" PATH=/usr/bin:/bin bash -lc 'printf %s "${DISTRO_PROFILE:-}"')
-  [[ $shadowed_profile_value == 1 ]] ||
-    fail "$interpreter_name a created .bash_profile must not shadow ~/.profile content"
-
-  # An existing ~/.bash_login is the login file bash reads, so it is reused and
-  # no ~/.bash_profile is invented in front of it.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/bash
-  bash_login_only_home="$case_root/bash-login-only-home"
-  bash_login_only_bin="$case_root/bash-login-only-bin"
-  mkdir -p "$bash_login_only_home"
-  printf '%s\n' 'export LOGIN_OVERRIDE=1' >"$bash_login_only_home/.bash_login"
-  bash_login_only_output=$(run_installer "$bash_login_only_home" "$case_root/bash-login-only-install" "$bash_login_only_bin" "$stable_tag" 2>&1)
-  grep -Fq "export PATH=\"$bash_login_only_bin:\$PATH\"" "$bash_login_only_home/.bash_login" ||
-    fail "$interpreter_name existing .bash_login must receive the managed block"
-  [[ ! -e "$bash_login_only_home/.bash_profile" ]] ||
-    fail "$interpreter_name an existing .bash_login must not be shadowed by a new .bash_profile"
-  assert_contains "$bash_login_only_output" 'Configured bash shell setup in ~/.bashrc and ~/.bash_login.' "$interpreter_name .bash_login disclosure"
-  assert_login_bash_path "$bash_login_only_home" "$bash_login_only_bin" "$interpreter_name .bash_login login shell"
-
-  # --- Setup write failures stay non-fatal: the binary stays installed and the ending stays truthful ---
-
-  # Delegated path: CLI --shell fails, inline fallback also fails.
-  reset_case
-  CASE_SHELL_VALUE=/bin/zsh
   CASE_INSTALL_EXIT=23
+  CASE_QUIET=1
+  CASE_HELP=0
   wf_delegated_home="$case_root/write-failure-delegated-home"
   wf_delegated_install="$case_root/write-failure-delegated-install"
-  mkdir -p "$wf_delegated_home/.zshrc"
   wf_delegated_output=$(run_installer "$wf_delegated_home" "$wf_delegated_install" "$case_root/write-failure-delegated-bin" "$stable_tag" 2>&1) ||
     fail "$interpreter_name delegated setup failure must keep the install successful"
   [[ -x "$wf_delegated_install/composio" ]] || fail "$interpreter_name delegated setup failure must retain the binary"
-  assert_contains "$wf_delegated_output" 'warning: Automatic PATH setup for zsh failed' "$interpreter_name delegated setup failure warning"
-  assert_contains "$wf_delegated_output" 'COMPOSIO_DEBUG=1' "$interpreter_name delegated setup failure points at the captured output"
+  assert_contains "$wf_delegated_output" 'warning: Automatic PATH setup for bash failed' "$interpreter_name delegated setup failure warning"
   assert_tail "$wf_delegated_output" "$(recovery_tail later "$wf_delegated_install/composio")" "$interpreter_name delegated setup failure recovery tail"
-
-  # Inline path: helper failure inside a conditional must propagate explicitly.
-  # COMPOSIO_QUIET=1 and COMPOSIO_INSTALL_HELP=0 are set on purpose: both only
-  # gate the normal-success final block, so this one case also proves they are
-  # no-ops on the setup-failure path — the warning and the recovery tail reach
-  # the user even with all optional output suppressed.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_QUIET=1
-  CASE_HELP=0
-  wf_inline_home="$case_root/write-failure-inline-home"
-  wf_inline_install="$case_root/write-failure-inline-install"
-  mkdir -p "$wf_inline_home/.bashrc"
-  wf_inline_output=$(run_installer "$wf_inline_home" "$wf_inline_install" "$case_root/write-failure-inline-bin" "$stable_tag" 2>&1) ||
-    fail "$interpreter_name inline setup failure must keep the install successful"
-  [[ -x "$wf_inline_install/composio" ]] || fail "$interpreter_name inline setup failure must retain the binary"
-  assert_contains "$wf_inline_output" 'warning: Automatic PATH setup for bash failed' "$interpreter_name inline setup failure warning"
-  assert_tail "$wf_inline_output" "$(recovery_tail later "$wf_inline_install/composio")" "$interpreter_name inline setup failure recovery tail"
-
-  # --- Managed-block reconciliation: a rerun replaces stale blocks instead of stacking duplicates ---
-
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/zsh
-  reconcile_home="$case_root/reconcile-home"
-  reconcile_install="$case_root/reconcile-install"
-  reconcile_bin_a="$case_root/reconcile-bin-a"
-  reconcile_bin_b="$case_root/reconcile-bin-b"
-  mkdir -p "$reconcile_home"
-  printf '%s\n' 'alias reconcile-before=1' >"$reconcile_home/.zshrc"
-  reconcile_first=$(run_installer "$reconcile_home" "$reconcile_install" "$reconcile_bin_a" "$stable_tag" 2>&1)
-  assert_contains "$reconcile_first" 'Updated ~/.zshrc' "$interpreter_name inline setup update disclosure"
-  grep -Fq "export PATH=\"$reconcile_bin_a:\$PATH\"" "$reconcile_home/.zshrc" || fail "$interpreter_name first managed block"
-  printf '%s\n' 'alias reconcile-after=1' >>"$reconcile_home/.zshrc"
-  reconcile_second=$(run_installer "$reconcile_home" "$reconcile_install" "$reconcile_bin_a" "$stable_tag" 2>&1)
-  assert_contains "$reconcile_second" 'already' "$interpreter_name inline setup already-current disclosure"
-  [[ $(grep -Fc '# Composio CLI' "$reconcile_home/.zshrc") -eq 1 ]] || fail "$interpreter_name idempotent rerun keeps one marker block"
-  reconcile_third=$(run_installer "$reconcile_home" "$reconcile_install" "$reconcile_bin_b" "$stable_tag" 2>&1)
-  assert_contains "$reconcile_third" 'Updated ~/.zshrc' "$interpreter_name reconcile update disclosure"
-  [[ $(grep -Fc '# Composio CLI' "$reconcile_home/.zshrc") -eq 1 ]] || fail "$interpreter_name reconcile keeps exactly one marker block"
-  grep -Fq "export PATH=\"$reconcile_bin_b:\$PATH\"" "$reconcile_home/.zshrc" || fail "$interpreter_name reconciled managed block"
-  if grep -Fq "$reconcile_bin_a" "$reconcile_home/.zshrc"; then
-    fail "$interpreter_name stale managed path must be replaced"
-  fi
-  grep -Fq 'alias reconcile-before=1' "$reconcile_home/.zshrc" || fail "$interpreter_name unmanaged content preserved (before block)"
-  grep -Fq 'alias reconcile-after=1' "$reconcile_home/.zshrc" || fail "$interpreter_name unmanaged content preserved (after block)"
-
-  # A marker followed by unmanaged content is malformed. Remove only the
-  # marker, preserve every following line, and append the current managed block
-  # after the orphaned stale assignment so the new bin dir wins PATH order.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/zsh
-  malformed_home="$case_root/malformed-block-home"
-  malformed_bin="$case_root/malformed-block-bin"
-  mkdir -p "$malformed_home"
-  printf '%s\n' \
-    'alias malformed-before=1' \
-    '# Composio CLI' \
-    '# keep this dotfile-manager annotation' \
-    '' \
-    'export PATH="/stale/malformed-bin:$PATH"' \
-    'alias malformed-after=1' >"$malformed_home/.zshrc"
-  malformed_output=$(run_installer "$malformed_home" "$case_root/malformed-block-install" "$malformed_bin" "$stable_tag" 2>&1)
-  assert_contains "$malformed_output" 'Updated ~/.zshrc' "$interpreter_name malformed block update disclosure"
-  grep -Fq '# keep this dotfile-manager annotation' "$malformed_home/.zshrc" || fail "$interpreter_name malformed block preserves the line after its marker"
-  grep -Fq 'export PATH="/stale/malformed-bin:$PATH"' "$malformed_home/.zshrc" || fail "$interpreter_name malformed block preserves an orphaned stale assignment"
-  grep -Fq 'alias malformed-before=1' "$malformed_home/.zshrc" || fail "$interpreter_name malformed block preserves content before its marker"
-  grep -Fq 'alias malformed-after=1' "$malformed_home/.zshrc" || fail "$interpreter_name malformed block preserves content after its marker"
-  [[ $(grep -Fc '# Composio CLI' "$malformed_home/.zshrc") -eq 1 ]] || fail "$interpreter_name malformed block leaves one fresh marker"
-  malformed_tail=$(tail -n 2 "$malformed_home/.zshrc")
-  [[ $malformed_tail == "# Composio CLI
-export PATH=\"$malformed_bin:\$PATH\"" ]] || fail "$interpreter_name malformed block appends the current assignment last"
-
-  # --- Symlinked startup files and mode preservation (managed dotfiles) ---
-
-  # Inline setup must write through a symlinked rc file: the symlink survives
-  # and its target receives the managed block (mirrors the CLI unit test
-  # 'preserves a symlinked .zshrc').
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/zsh
-  symlink_home="$case_root/symlink-home"
-  symlink_store="$case_root/symlink-store"
-  symlink_bin="$case_root/symlink-bin"
-  mkdir -p "$symlink_home" "$symlink_store"
-  printf '%s\n' 'alias dotfiles-managed=1' >"$symlink_store/zshrc"
-  ln -s "$symlink_store/zshrc" "$symlink_home/.zshrc"
-  symlink_output=$(run_installer "$symlink_home" "$case_root/symlink-install" "$symlink_bin" "$stable_tag" 2>&1)
-  assert_contains "$symlink_output" 'Updated ~/.zshrc' "$interpreter_name symlinked rc update disclosure"
-  [[ -L "$symlink_home/.zshrc" ]] || fail "$interpreter_name symlinked rc must stay a symlink"
-  [[ $(readlink "$symlink_home/.zshrc") == "$symlink_store/zshrc" ]] || fail "$interpreter_name symlinked rc target must not change"
-  [[ $(grep -Fc '# Composio CLI' "$symlink_store/zshrc") -eq 1 ]] || fail "$interpreter_name symlink target must hold one managed block"
-  grep -Fq "export PATH=\"$symlink_bin:\$PATH\"" "$symlink_store/zshrc" || fail "$interpreter_name symlink target managed line"
-  grep -Fq 'alias dotfiles-managed=1' "$symlink_store/zshrc" || fail "$interpreter_name symlink target unmanaged content preserved"
-
-  # The inline rewrite must preserve the startup file's permission bits.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  CASE_SHELL_VALUE=/bin/zsh
-  mode_home="$case_root/mode-home"
-  mkdir -p "$mode_home"
-  printf '%s\n' 'alias mode-check=1' >"$mode_home/.zshrc"
-  chmod 600 "$mode_home/.zshrc"
-  run_installer "$mode_home" "$case_root/mode-install" "$case_root/mode-bin" "$stable_tag" >/dev/null 2>&1
-  grep -Fq '# Composio CLI' "$mode_home/.zshrc" || fail "$interpreter_name mode-preservation run must write the block"
-  case $(uname) in
-  Darwin) mode_actual=$(stat -f '%Lp' "$mode_home/.zshrc") ;;
-  *) mode_actual=$(stat -c '%a' "$mode_home/.zshrc") ;;
-  esac
-  [[ $mode_actual == 600 ]] || fail "$interpreter_name inline rewrite must preserve the file mode (got $mode_actual)"
-
-  # --- Delegated setup verification (stale managed blocks) ---
-
-  # A delegated CLI that exits 0 without reconciling a pre-seeded stale block
-  # must not be trusted: the installer verifies the startup file, reconciles
-  # inline, and reports the fallback disclosure with the Case B ending.
-  reset_case
-  CASE_INSTALL_SHELL=zsh
-  CASE_INSTALL_RECONCILE=0
-  stale_home="$case_root/stale-delegated-home"
-  stale_bin="$case_root/stale-delegated-bin"
-  mkdir -p "$stale_home"
-  printf '%s\n' 'alias stale-guard=1' '' '# Composio CLI' 'export PATH="/stale/old-bin:$PATH"' >"$stale_home/.zshrc"
-  stale_output=$(run_installer "$stale_home" "$case_root/stale-delegated-install" "$stale_bin" "$stable_tag" 2>&1)
-  grep -Fq "|installer|$stale_bin|install --shell zsh" "$composio_log" || fail "$interpreter_name stale delegation still delegates first"
-  assert_contains "$stale_output" "$(configured_line zsh)" "$interpreter_name stale delegation reconciles inline"
-  [[ $(grep -Fc '# Composio CLI' "$stale_home/.zshrc") -eq 1 ]] || fail "$interpreter_name stale reconcile keeps one marker block"
-  grep -Fq "export PATH=\"$stale_bin:\$PATH\"" "$stale_home/.zshrc" || fail "$interpreter_name stale reconcile names the current bin dir"
-  if grep -Fq '/stale/old-bin' "$stale_home/.zshrc"; then
-    fail "$interpreter_name stale managed path must be replaced after delegation"
-  fi
-  grep -Fq 'alias stale-guard=1' "$stale_home/.zshrc" || fail "$interpreter_name stale reconcile preserves unmanaged content"
-  assert_tail "$stale_output" "$case_b_tail" "$interpreter_name stale delegation Case B tail"
 
   # --- Unsafe resolved bin dirs under the default flow: shell metacharacters never reach rc files ---
 
@@ -1345,44 +1558,15 @@ export PATH=\"$malformed_bin:\$PATH\"" ]] || fail "$interpreter_name malformed b
   assert_contains "$plugin_order_output" 'Installing plugins for detected agent hosts...' "$interpreter_name plugin status printed"
   assert_tail "$plugin_order_output" "$case_b_tail" "$interpreter_name plugin output precedes the final block"
 
-  # --agent, setup succeeds, command not yet resolvable: completed state plus
-  # only the new-terminal notice; never a second login command.
   reset_case
-  agent_home="$case_root/agent-home"
-  agent_output=$(run_installer "$agent_home" "$case_root/agent-install" "$case_root/agent-bin" "$stable_tag" --agent 2>&1)
-  grep -Fq 'login --agent --no-skill-install' "$composio_log" || fail "$interpreter_name agent login invocation"
-  assert_not_contains "$agent_output" 'composio login' "$interpreter_name agent flow must not print a generic login command"
-  assert_tail "$agent_output" $'Composio agent login complete.\nOpen a new terminal to use the composio command.' "$interpreter_name agent Case B tail"
-
-  # --agent with the installed command already resolvable: completed state only.
-  reset_case
-  agent_ready_bin="$case_root/agent-ready-bin"
-  CASE_PATH_PREFIX="$agent_ready_bin:"
-  agent_ready_output=$(run_installer "$case_root/agent-ready-home" "$case_root/agent-ready-install" "$agent_ready_bin" "$stable_tag" --agent 2>&1)
-  assert_not_contains "$agent_ready_output" 'Open a new terminal' "$interpreter_name agent ready flow needs no terminal notice"
-  assert_tail "$agent_ready_output" 'Composio agent login complete.' "$interpreter_name agent Case A tail"
-
-  # --agent with setup failure: completed state plus warning and trusted
-  # installed-path guidance; still no generic login command.
-  reset_case
-  CASE_SHELL_CAPABILITY=unsupported
-  agent_fail_home="$case_root/agent-fail-home"
-  agent_fail_install="$case_root/agent-fail-install"
-  mkdir -p "$agent_fail_home/.bashrc"
-  agent_fail_output=$(run_installer "$agent_fail_home" "$agent_fail_install" "$case_root/agent-fail-bin" "$stable_tag" --agent 2>&1) ||
-    fail "$interpreter_name agent setup failure must keep the install successful"
-  assert_contains "$agent_fail_output" 'Composio agent login complete.' "$interpreter_name agent completion survives setup failure"
-  assert_contains "$agent_fail_output" 'warning: Automatic PATH setup for bash failed' "$interpreter_name agent setup failure warning"
-  assert_not_contains "$agent_fail_output" 'composio login' "$interpreter_name agent setup failure must not print a login command"
-  assert_tail "$agent_fail_output" $'Run composio from its installed location:\n\n  '"$agent_fail_install/composio --help" "$interpreter_name agent setup failure recovery tail"
-
-  # --agent with setup skipped (none): completed state plus installed-path guidance.
-  reset_case
-  CASE_INSTALL_SHELL=none
-  agent_none_install="$case_root/agent-none-install"
-  agent_none_output=$(run_installer "$case_root/agent-none-home" "$agent_none_install" "$case_root/agent-none-bin" "$stable_tag" --agent 2>&1)
-  assert_not_contains "$agent_none_output" 'composio login' "$interpreter_name agent none flow must not print a login command"
-  assert_tail "$agent_none_output" $'Composio agent login complete.\nRun composio from its installed location:\n\n  '"$agent_none_install/composio --help" "$interpreter_name agent none tail"
+  agent_status=0
+  agent_output=$(run_installer "$case_root/agent-home" "$case_root/agent-install" "$case_root/agent-bin" "$stable_tag" --agent 2>&1) ||
+    agent_status=$?
+  [ "$agent_status" -eq 1 ] || fail "$interpreter_name --agent should exit 1"
+  [ "$agent_output" = 'error: Agent signup is unavailable right now. Install without `--agent`, then ask a human to run `composio login`.' ] ||
+    fail "$interpreter_name unexpected --agent output: $agent_output"
+  [ ! -s "$curl_log" ] || fail "$interpreter_name --agent should skip downloads"
+  [ ! -s "$composio_log" ] || fail "$interpreter_name --agent should skip CLI calls"
 
   printf 'install scripts passed under %s\n' "$interpreter_name"
 done

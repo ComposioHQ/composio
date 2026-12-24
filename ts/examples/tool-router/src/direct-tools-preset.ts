@@ -19,13 +19,15 @@ import {
 } from '@composio/core';
 import { OpenAIAgentsProvider } from '@composio/openai-agents';
 import { Agent, run } from '@openai/agents';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 function requireEnv(name: 'COMPOSIO_API_KEY' | 'OPENAI_API_KEY'): string {
   const value = process.env[name];
+
   if (!value) {
     throw new Error(`Set ${name} before running this example.`);
   }
+
   return value;
 }
 
@@ -68,7 +70,7 @@ const session = await composio.create('direct-tools-example-user', {
     },
   },
   experimental: {
-    customToolkits: [hnResearch],
+    localToolkits: [hnResearch],
   },
 });
 
@@ -79,6 +81,7 @@ assert(toolNames.includes('LOCAL_HN_RESEARCH_GET_USER_NOTE'));
 assert(!toolNames.includes('COMPOSIO_SEARCH_TOOLS'));
 
 console.log('Direct tools exposed to the agent:');
+
 for (const tool of tools) {
   console.log(`- ${tool.name}`);
 }

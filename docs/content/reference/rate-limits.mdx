@@ -1,10 +1,21 @@
 ---
 title: Rate Limits
-description: Composio API rate limits by plan, rate limit headers, and best practices
-keywords: [API rate limits, rate limiting, throttling, 429 too many requests, API quotas, request limits]
+description: Distinguish Composio API limits from provider quotas and recover from 429 errors
+keywords: [API rate limits, rate limiting, throttling, 429 too many requests, API quotas, request limits, provider quotas, managed auth]
 ---
 
-Composio enforces rate limits **per organization** over a fixed one-minute window. Every authenticated endpoint draws from the same budget — tool execution, connected accounts, triggers, and the rest — so the limit below is your organization's total across all API calls.
+Composio enforces API rate limits **per organization** over a fixed one-minute window. Every authenticated endpoint draws from the same budget, including tool execution, connected accounts, and triggers.
+
+A tool call can also hit the connected app's own quota. Check the full error before changing your Composio plan:
+
+| Limit | What it measures | Where to look |
+| --- | --- | --- |
+| Composio API rate limit | Requests across your organization in one minute | The rate limit response and headers below |
+| Managed app rate limit | Calls per organization to a shared Composio managed app or Instant account | A `429` with error code `7800` and `X-RateLimit-Scope: managed_app`. See [Managed app rate limits](#managed-app-rate-limits) |
+| Composio plan usage | Your plan's tool-call allowance | Your Composio usage and billing |
+| Provider quota | Requests or operations allowed by the connected app | The provider error in the tool result, including its quota name and request ID |
+
+Unused Composio allowance does not prevent a provider from rejecting a request.
 
 ## Rate limits by plan
 
@@ -16,13 +27,14 @@ Composio enforces rate limits **per organization** over a fixed one-minute windo
 
 ## Rate limit headers
 
-Every response includes headers so you can track usage without guessing:
+Responses include headers that describe your organization's API limit, so you can track usage without guessing:
 
 | Header | Description |
 |--------|-------------|
 | `X-RateLimit` | Total requests allowed in the current window |
 | `X-RateLimit-Remaining` | Requests remaining in the current window |
 | `X-RateLimit-Window-Size` | Window size (e.g., `60s` for 60 seconds) |
+| `X-RateLimit-Scope` | Which limit the response describes, such as `org` for the organization API limit or `managed_app` for a [managed app rate limit](#managed-app-rate-limits) |
 | `Retry-After` | Seconds until the window resets (only on 429 responses) |
 
 ## Rate limit response
@@ -37,15 +49,114 @@ When you exceed the rate limit, you'll receive a `429 Too Many Requests` respons
 
 ## Best practices
 
-1. **Watch `X-RateLimit-Remaining`** — read it on each response to know how much headroom you have left in the window.
+1. **Watch `X-RateLimit-Remaining`.** Read it on each response to know how much headroom you have left in the window.
 
-2. **Honor `Retry-After`** — on a `429`, wait the number of seconds it gives you before retrying instead of hammering the endpoint.
+2. **Honor `Retry-After`.** On a Composio `429`, wait the number of seconds it gives you before retrying.
 
-3. **Cache what doesn't change** — keep tool definitions and other static data client-side so you don't spend requests re-fetching them.
+3. **Cache what doesn't change.** Keep tool definitions and other static data client-side so you don't spend requests re-fetching them.
+
+For retry code in Python and TypeScript, telling Composio limits from provider quotas, and capping concurrency per connected account, see [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits).
+
+## Managed app rate limits
+
+A [Composio managed OAuth app](/toolkits/managed-auth) or [Instant account](/docs/instant-tools) uses Composio's provider credentials. Those credentials have one quota from the provider, shared by every organization that uses them. To keep one workload from using it up, Composio limits how fast each organization can call them.
+
+Limits are set per toolkit, and some toolkits also limit individual operations. Toolkits without a limit are not throttled by Composio. The limit covers tool execution, proxy requests, trigger setup, and trigger polling. When you reach a limit, Composio refuses the call before it reaches the provider.
+
+These limits apply only to Composio's shared credentials. Connections made with [your own OAuth app or provider credentials](/docs/authentication/custom-app-vs-managed-app) are not subject to them, though the provider's own limits still apply.
+
+### Limits by plan
+
+Higher Composio plans get higher managed app rate limits. Enterprise limits are set per contract. Upgrading raises the cap Composio sets for your organization. It does not change the provider's quota, which stays shared. See [Provider quota errors](#provider-quota-errors).
+
+If you need more than your plan allows, [talk to us](https://composio.dev/contact?utm_source=docs&cta_placement=docs-rate-limits) or connect the toolkit with your own OAuth app or provider credentials.
+
+### The rate limit response
+
+A call refused by a managed app rate limit returns HTTP `429 Too Many Requests` with error code `7800`:
+
+```json
+{
+  "error": {
+    "message": "Managed app rate limit reached for toolkit \"NOTION\": 60 requests per minute. Retry after 12s.",
+    "code": 7800,
+    "slug": "ManagedAppRateLimit_Exceeded",
+    "status": 429,
+    "request_id": "req_abc123def456",
+    "suggested_fix": "Wait the number of seconds in the Retry-After header before retrying. The limit shares a Composio managed app's quota fairly across orgs; use your own auth config to avoid it, or contact support to raise it."
+  }
+}
+```
+
+The message names the toolkit, the limit and its window, and the wait. When the limit covers one operation rather than the whole toolkit, the message says "for this operation".
+
+When an agent calls tools through `session.tools()`, `COMPOSIO_MULTI_EXECUTE_TOOL`, or the Session MCP endpoint, the refusal comes back in that tool's result as an error message instead of a top-level HTTP `429` with headers.
+
+### Response headers
+
+| Header | Description |
+|--------|-------------|
+| `Retry-After` | Seconds to wait before retrying. Always present on a managed app rate limit response. |
+| `X-RateLimit-Scope` | `managed_app`, so you can tell this limit apart from Composio's organization API limit (`org`). |
+
+A managed app rate limit response does not include the other `X-RateLimit-*` headers, such as `X-RateLimit`, `X-RateLimit-Remaining`, and `X-RateLimit-Window-Size`. Those describe Composio's [organization API limit](#rate-limit-headers) and appear on other responses.
+
+### Tell it apart from a provider limit
+
+A provider can still refuse a call that Composio let through. That looks different:
+
+| | Managed app rate limit | Provider rate limit |
+|---|---|---|
+| Who refused | Composio, before calling the provider | The provider |
+| HTTP status from Composio | `429` | A successful response |
+| Where the error is | `error.code` `7800`, `ManagedAppRateLimit_Exceeded` | Inside the result. Its shape depends on how you made the call |
+| When to retry | `Retry-After` header | The provider's retry hint, if any, inside the error |
+
+A provider limit looks like this for each way of calling:
+
+| How you call | What a provider limit looks like |
+|---|---|
+| `session.execute()` | `result_type: "failed"` (`resultType: "failed"` in TypeScript), with the provider's error in `error` |
+| `session.proxyExecute()` | `result_type: "completed"`, with the provider's `status`, such as `429`, and its `headers` |
+| `composio.tools.execute()` | `successful: false`, with the provider's error and status code in the result |
+
+For a proxy request, check the returned `status` and the provider's headers.
+
+### Recover from a managed app rate limit
+
+1. Wait at least the `Retry-After` seconds before retrying. Retrying sooner fails again.
+2. Spread calls over time instead of sending them in bursts, and cap concurrency per toolkit.
+3. If you hit the limit regularly, upgrade your plan, or connect the toolkit with your own OAuth app or provider credentials so your connections draw on your own provider quota.
+
+See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) for retry code.
+
+## Provider quota errors
+
+Providers can limit an OAuth app, developer token, workspace, account, or individual API operation. With managed auth, some of those quotas are shared across connections using Composio's provider credentials.
+
+These errors identify provider limits:
+
+| Error detail | Quota to investigate |
+| --- | --- |
+| Google Ads `RESOURCE_EXHAUSTED` with `rateScope: DEVELOPER` | The Google Ads developer token |
+| YouTube `Video Uploads per day` with a Google `project_number` | The Google API project's upload quota |
+| QuickBooks `ThrottleExceeded` | The Intuit limit named in the full provider response |
+
+Follow the provider's retry or reset window. A short burst limit and an exhausted daily or monthly quota need different recovery steps. Repeated retries do not increase the available quota.
+
+Upgrading your Composio plan alone does not move an existing managed connection to a different provider app or dedicated quota. Reconnecting the same managed connection does not switch it to your own OAuth app either.
+
+On the Developer Platform, you can [create a custom auth config](/docs/authentication/custom-app-vs-managed-app) with your own provider credentials where supported. Authorize a new connected account under that config and select it in your workflow. The provider's approval requirements and limits still apply. Google Ads, for example, uses a developer token in addition to an OAuth client ID and secret.
+
+Auth configs belong to a project. A custom config in your Developer Platform project does not change an existing Composio For You connection.
+
+If you need help tracing a limit, include the UTC timestamp, tool slug, Composio execution or request ID, provider request ID, exact error, and whether you use managed or custom auth. Keep credentials out of the report.
 
 ## Need higher limits?
 
-If you hit these limits regularly, upgrade your plan or [talk to us](https://composio.dev/contact?utm_source=docs&cta_placement=docs-rate-limits) about custom limits for your use case.
+If you regularly hit Composio's organization API limit, upgrade your plan or [talk to us](https://composio.dev/contact?utm_source=docs&cta_placement=docs-rate-limits) about custom limits. For a managed app rate limit, see [Limits by plan](#limits-by-plan). For a provider quota, use the provider recovery steps above.
+
+If you keep hitting a provider quota on a Composio-managed app, the fix is to move to your own OAuth app, so your connections draw from your own provider quota. See [Managed vs custom auth](/docs/authentication/custom-app-vs-managed-app).
 
 <Cards>
   <Card title="Errors" href="/reference/errors">

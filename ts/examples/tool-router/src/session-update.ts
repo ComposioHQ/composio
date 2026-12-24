@@ -8,7 +8,7 @@
  * Usage:
  *   COMPOSIO_API_KEY=... bun src/session-update.ts
  */
-import { Composio, ComposioSessionConfigConflictError } from "@composio/core";
+import { Composio, ComposioSessionConfigConflictError } from '@composio/core';
 
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
@@ -16,13 +16,13 @@ const composio = new Composio({
 });
 
 // Create a session with a per-toolkit tools map and a stored callback URL
-let session = await composio.create("session-update-demo", {
-  toolkits: ["gmail", "slack"],
+let session = await composio.create('session-update-demo', {
+  toolkits: ['gmail', 'slack'],
   tools: {
-    gmail: { enable: ["GMAIL_FETCH_EMAILS"] },
-    slack: { enable: ["SLACK_SEND_MESSAGE"] },
+    gmail: { enable: ['GMAIL_FETCH_EMAILS'] },
+    slack: { enable: ['SLACK_SEND_MESSAGE'] },
   },
-  manageConnections: { enable: true, callbackUrl: "https://example.com/callback" },
+  manageConnections: { enable: true, callbackUrl: 'https://example.com/callback' },
 });
 
 console.log(`Session created: ${session.sessionId}`);
@@ -31,7 +31,7 @@ console.log(`Tools: ${JSON.stringify(session.config.tools)}`);
 
 // 1. Maps replace, they don't merge: a slack-only tools map removes the gmail entry
 await session.update({
-  tools: { slack: { enable: ["SLACK_SEND_MESSAGE", "SLACK_LIST_CHANNELS"] } },
+  tools: { slack: { enable: ['SLACK_SEND_MESSAGE', 'SLACK_LIST_CHANNELS'] } },
 });
 
 console.log(`\nAfter the slack-only tools map (gmail entry is gone):`);
@@ -48,8 +48,8 @@ console.log(`Manage connections: ${JSON.stringify(session.config.manage_connecti
 // 3. Narrow the policy and fix preload in the same update. A preloaded tool that
 //    falls outside the new policy would be rejected with a 400.
 await session.update({
-  toolkits: { enable: ["slack"] },
-  preload: { tools: ["SLACK_SEND_MESSAGE"] },
+  toolkits: { enable: ['slack'] },
+  preload: { tools: ['SLACK_SEND_MESSAGE'] },
 });
 
 console.log(`\nAfter narrowing to slack:`);
@@ -63,11 +63,13 @@ const observedVersion = session.configVersion;
 const otherClient = await composio.sessions.use(session.sessionId);
 await otherClient.update({ workbench: { enable: false } });
 
-const widen = { toolkits: { enable: ["gmail", "slack"] }, preload: { tools: [] } };
+const widen = { toolkits: { enable: ['gmail', 'slack'] }, preload: { tools: [] } };
+
 try {
   await session.update(widen);
 } catch (error) {
   if (!(error instanceof ComposioSessionConfigConflictError)) throw error;
+
   console.log(`\nConflict at version ${observedVersion}: ${error.message}`);
   // Recover: re-read the session, then retry against the fresh version
   session = await composio.sessions.use(session.sessionId);

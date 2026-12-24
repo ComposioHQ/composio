@@ -1,20 +1,11 @@
 /**
- * The builders the shared suites run against. Each wraps one converter entry
- * behind the same small runtime surface, so a suite states JSON Schema
- * expectations once and every builder is held to them.
+ * The builder the shared suites run against. It wraps the converter behind a
+ * small runtime surface, so a suite states its JSON Schema expectations once.
  */
-import type { ZodTypeAny } from 'zod/v3';
-import { version } from 'zod/v4/core';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import * as z from 'zod/v4';
 
-import { meetsZodV4Floor } from '../../src/backend/zod-v4-floor';
-
-import {
-  jsonSchemaToZod as v3Convert,
-  jsonSchemaToZodShape as v3ConvertShape,
-} from '../../src/index';
+import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
-import * as z3 from 'zod/v3';
 
 export type Issue = {
   readonly code: string;
@@ -41,7 +32,7 @@ export type ConvertOptions = {
 export type SchemaKind = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array' | 'other';
 
 export interface Builder {
-  readonly name: 'zod-v3' | 'zod-v4';
+  readonly name: 'zod';
   convert(schema: JsonSchema, options?: ConvertOptions): RuntimeSchema;
   convertShape(schema: JsonSchema, options?: ConvertOptions): Record<string, RuntimeSchema>;
   objectFromShape(shape: Record<string, RuntimeSchema>): RuntimeSchema;
@@ -51,32 +42,28 @@ export interface Builder {
   toJsonSchema(schema: RuntimeSchema): Record<string, unknown>;
 }
 
-const V3_KINDS: Record<string, SchemaKind> = {
-  ZodString: 'string',
-  ZodNumber: 'number',
-  ZodBoolean: 'boolean',
-  ZodNull: 'null',
-  ZodObject: 'object',
-  ZodArray: 'array',
+const KINDS: Record<string, SchemaKind> = {
+  string: 'string',
+  number: 'number',
+  boolean: 'boolean',
+  null: 'null',
+  object: 'object',
+  array: 'array',
 };
 
-const asV3 = (schema: RuntimeSchema): ZodTypeAny => schema as unknown as ZodTypeAny;
+const asZod = (schema: RuntimeSchema): z.ZodType => schema as unknown as z.ZodType;
 
-export const v3: Builder = {
-  name: 'zod-v3',
-  convert: (schema, options) => v3Convert(schema, options) as RuntimeSchema,
+export const zod: Builder = {
+  name: 'zod',
+  convert: (schema, options) => jsonSchemaToZod(schema, options) as unknown as RuntimeSchema,
   convertShape: (schema, options) =>
-    v3ConvertShape(schema, options) as Record<string, RuntimeSchema>,
+    jsonSchemaToZodShape(schema, options) as unknown as Record<string, RuntimeSchema>,
   objectFromShape: shape =>
-    z3.object(shape as unknown as Record<string, ZodTypeAny>) as unknown as RuntimeSchema,
-  kind: schema => V3_KINDS[asV3(schema)._def.typeName] ?? 'other',
-  shape: schema => (asV3(schema) as z3.AnyZodObject).shape as Record<string, RuntimeSchema>,
-  description: schema => asV3(schema).description,
-  toJsonSchema: schema =>
-    zodToJsonSchema(asV3(schema), { target: 'jsonSchema7' }) as Record<string, unknown>,
+    z.object(shape as unknown as Record<string, z.ZodType>) as unknown as RuntimeSchema,
+  kind: schema => KINDS[asZod(schema).def.type] ?? 'other',
+  shape: schema => (asZod(schema) as z.ZodObject).shape as unknown as Record<string, RuntimeSchema>,
+  description: schema => asZod(schema).description,
+  toJsonSchema: schema => z.toJSONSchema(asZod(schema), { io: 'input' }) as Record<string, unknown>,
 };
 
-/** The v4 builder joins only where the installed zod copy meets the `/v4` floor. */
-export const builders: ReadonlyArray<Builder> = meetsZodV4Floor(version)
-  ? [v3, (await import('./builder-v4')).v4]
-  : [v3];
+export const builders: ReadonlyArray<Builder> = [zod];

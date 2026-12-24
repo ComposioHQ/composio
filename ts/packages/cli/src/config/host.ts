@@ -48,18 +48,38 @@ export const HOST_CONFIG = {
     codexHome: optionalString('CODEX_HOME'),
   }),
 
+  // The agent chat this process runs in. The Composio plugin hook exports the first two as a
+  // pair; the other three are the hosts' own session variables, read when the hook exported
+  // nothing. `CODEX_THREAD_ID` is the same variable `AGENT_HOST` reads as a host marker.
+  AGENT_SESSION: Config.all({
+    hookHost: optionalString('COMPOSIO_AGENT_HOST'),
+    hookSessionId: optionalString('COMPOSIO_AGENT_SESSION_ID'),
+    claudeCodeSessionId: optionalString('CLAUDE_CODE_SESSION_ID'),
+    codexSessionId: optionalString('CODEX_SESSION_ID'),
+    codexThreadId: optionalString('CODEX_THREAD_ID'),
+  }),
+
+  // Who runs `composio internal hook`: `plugin` when a `composio@composio` plugin hook runs it
+  // and prints its output, else the host through the CLI's own registration. The plugin sets it
+  // in the environment because released CLIs reject a flag they do not know.
+  HOOK_CALLER: optionalString('COMPOSIO_HOOK_TRANSPORT').pipe(
+    Config.map(value => (value === 'plugin' ? 'plugin' : 'registration'))
+  ),
+
+  // The file Claude Code sources before each Bash tool command. A SessionStart hook appends
+  // `export` lines to it so the chat's commands inherit them; unset outside such a hook.
+  CLAUDE_ENV_FILE: optionalString('CLAUDE_ENV_FILE'),
+
   // Which agent, if any, drives this process: any `CODEX*` / `CLAUDE*` variable counts
   MASTER_SIGNALS: agentPrefixSignals.pipe(Config.map(({ codex, claude }) => ({ codex, claude }))),
 
   // The agent asking for a tool permission: an explicit name beats the prefix signals
   CALLER_AGENT_SIGNALS: Config.all({
-    explicit: Config.all({
-      callerAgent: optionalString('COMPOSIO_CALLER_AGENT'),
-      legacyAgent: optionalString('COMPOSIO_AGENT'),
-    }).pipe(Config.map(({ callerAgent, legacyAgent }) => callerAgent ?? legacyAgent)),
+    explicit: optionalString('COMPOSIO_CALLER_AGENT'),
     prefixes: agentPrefixSignals,
   }).pipe(Config.map(({ explicit, prefixes }) => ({ explicit, ...prefixes }))),
 };
 
 export type AgentHostEnvironment = Config.Success<typeof HOST_CONFIG.AGENT_HOST>;
+export type AgentSessionEnvironment = Config.Success<typeof HOST_CONFIG.AGENT_SESSION>;
 export type CallerAgentSignals = Config.Success<typeof HOST_CONFIG.CALLER_AGENT_SIGNALS>;

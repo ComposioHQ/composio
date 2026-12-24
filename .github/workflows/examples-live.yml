@@ -4,7 +4,7 @@ name: Examples Manifest Sweep (staging)
 # STAGING backend using a dedicated, disposable examples project — never
 # the org's main key. Non-blocking by design: scheduled + on demand, never a
 # required PR check. Local runs and CI share the same code path
-# (harness/run.mjs sweep).
+# (harness/run.ts sweep).
 on:
   schedule:
     - cron: '0 7 * * *' # 07:00 UTC nightly
@@ -137,7 +137,7 @@ jobs:
           fi
 
       - name: Harness selftest
-        run: node harness/run.mjs selftest
+        run: bun harness/run.ts selftest
 
       - name: Verify provisioned project state
         env:
@@ -152,7 +152,7 @@ jobs:
           if [ -n "$IDS_INPUT" ]; then
             ARGS+=(--ids "$IDS_INPUT")
           fi
-          node scripts/examples-provision.mjs "${ARGS[@]}" > /tmp/examples-provision.env
+          bun scripts/examples-provision.ts "${ARGS[@]}" > /tmp/examples-provision.env
 
       - name: Sweep
         env:
@@ -171,20 +171,27 @@ jobs:
             ARGS+=(--ids "$IDS_INPUT")
           fi
           ARGS+=(--exclude-toolkits "$EXCLUDE_TOOLKITS")
-          node harness/run.mjs sweep "${ARGS[@]}"
+          bun harness/run.ts sweep "${ARGS[@]}"
 
       - name: Live LLM canary
         if: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           source /tmp/examples-provision.env
-          node harness/run.mjs sweep --client baseline --llm live --ids "$CANARY_IDS" --exclude-toolkits "$EXCLUDE_TOOLKITS"
+          bun harness/run.ts sweep --client baseline --llm live --ids "$CANARY_IDS" --exclude-toolkits "$EXCLUDE_TOOLKITS"
 
       - name: Upload sweep results and traces
         if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: examples-live-results
           path: .artifacts/examples-parity/
           retention-days: 14
           if-no-files-found: ignore
+
+  report-failure:
+    needs: examples-live
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

@@ -1,3 +1,4 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Google GenAI Provider
  *
@@ -19,10 +20,9 @@ import {
   McpServerGetResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   ensureObjectTypeOnProperties,
 } from '@composio/core';
-import { FunctionDeclaration, Schema } from '@google/genai';
+import { FunctionDeclaration } from '@google/genai';
 
 /**
  * Interface for Google GenAI function declaration
@@ -122,33 +122,36 @@ export class GoogleProvider extends BaseNonAgenticProvider<
    *
    * const googleTool = provider.wrapTool(composioTool);
    * // Use with Google GenAI SDK
-   * const genAI = new GoogleGenerativeAI('YOUR_API_KEY');
-   * const model = genAI.getGenerativeModel({ model: 'gemini-pro' });
+   * const ai = new GoogleGenAI({ apiKey: 'YOUR_API_KEY' });
    *
-   * const result = await model.generateContent({
+   * const result = await ai.models.generateContent({
+   *   model: 'gemini-4-neon',
    *   contents: [{ role: 'user', parts: [{ text: 'Search for Composio' }] }],
-   *   tools: [googleTool]
+   *   config: { tools: [{ functionDeclarations: [googleTool] }] }
    * });
    * ```
    */
   wrapTool(tool: Tool): GoogleTool {
     const inputParameters = ensureObjectTypeOnProperties(
       deduplicateJsonSchemaRequiredArrays(
-        dereferenceJsonSchema(tool.inputParameters ?? { type: 'object', properties: {} }, {
-          onUnresolved: 'sentinel',
-        })
+        prepareJsonSchemaObjectPolicy(
+          tool.inputParameters ?? { type: 'object', properties: {}, required: [] }
+        )
       )
     );
 
     return {
       name: tool.slug,
       description: tool.description || '',
-      parameters: {
-        type: 'object',
+      // Composio schemas are JSON Schema and carry keywords such as `examples`
+      // and `const`. The OpenAPI-subset `parameters` field rejects those with a
+      // 400, so send them through `parametersJsonSchema` instead.
+      parametersJsonSchema: {
         description: tool.description || '',
-        properties: inputParameters?.properties || {},
-        required: inputParameters?.required || [],
-      } as unknown as Schema,
+        properties: {},
+        required: [],
+        ...inputParameters,
+      },
     };
   }
 
@@ -192,12 +195,12 @@ export class GoogleProvider extends BaseNonAgenticProvider<
    * const googleTools = provider.wrapTools(composioTools);
    *
    * // Use with Google GenAI SDK
-   * const genAI = new GoogleGenerativeAI('YOUR_API_KEY');
-   * const model = genAI.getGenerativeModel({ model: 'gemini-pro' });
+   * const ai = new GoogleGenAI({ apiKey: 'YOUR_API_KEY' });
    *
-   * const result = await model.generateContent({
+   * const result = await ai.models.generateContent({
+   *   model: 'gemini-4-neon',
    *   contents: [{ role: 'user', parts: [{ text: 'How is the weather in New York?' }] }],
-   *   tools: googleTools
+   *   config: { tools: [{ functionDeclarations: googleTools }] }
    * });
    * ```
    */
@@ -238,10 +241,10 @@ export class GoogleProvider extends BaseNonAgenticProvider<
    * console.log(searchResults);
    *
    * // You can also use the result to continue the conversation
-   * const genAI = new GoogleGenerativeAI('YOUR_API_KEY');
-   * const model = genAI.getGenerativeModel({ model: 'gemini-pro' });
+   * const ai = new GoogleGenAI({ apiKey: 'YOUR_API_KEY' });
    *
-   * await model.generateContent({
+   * await ai.models.generateContent({
+   *   model: 'gemini-4-neon',
    *   contents: [
    *     { role: 'user', parts: [{ text: 'Search for Composio' }] },
    *     { role: 'model', parts: [{ functionResponse: { name: 'SEARCH_TOOL', response: result } }] }
@@ -267,6 +270,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
   ): Promise<string> {
     // Models occasionally emit tool args as a JSON string rather than an object (issue #2406).
     const toolArguments = normalizeToolArguments(tool.args, tool.name);
+
     if (typeof executionTarget !== 'string') {
       const result = await this.executeToolForTarget(
         executionTarget,
@@ -275,6 +279,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
         options,
         modifiers
       );
+
       return JSON.stringify(result);
     }
 
@@ -286,8 +291,8 @@ export class GoogleProvider extends BaseNonAgenticProvider<
       customConnectionData: options?.customConnectionData,
       userId: executionTarget,
     };
-
     const result = await this.executeTool(tool.name, payload, modifiers);
+
     return JSON.stringify(result);
   }
 }

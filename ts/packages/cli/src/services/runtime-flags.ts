@@ -12,9 +12,12 @@ export const TELEMETRY_DEBUG_FLAG = '--telemetry-debug';
 export const readTelemetryDebugOverride = (argv: ReadonlyArray<string>): boolean | undefined => {
   for (const token of argv) {
     if (token === '--') break;
+
     if (token === TELEMETRY_DEBUG_FLAG || token === `${TELEMETRY_DEBUG_FLAG}=true`) return true;
+
     if (token === '--no-telemetry-debug' || token === `${TELEMETRY_DEBUG_FLAG}=false`) return false;
   }
+
   return undefined;
 };
 
@@ -66,8 +69,11 @@ const debugFlagOr = <const Name extends string>(
 ): Effect.Effect<boolean, never, CliDebugFlags> =>
   Effect.gen(function* () {
     const parsed = Option.flatten(yield* Effect.serviceOption(setting));
+
     if (Option.isSome(parsed)) return parsed.value;
+
     const overrides = yield* CliDebugFlags;
+
     return select(overrides) ?? (yield* configured);
   });
 
@@ -113,8 +119,11 @@ export const telemetryDebugModeLayer = (enabled: boolean): Layer.Layer<Telemetry
 
 export const isTelemetryDebugEnabled: Effect.Effect<boolean> = Effect.gen(function* () {
   const parsed = Option.flatten(yield* Effect.serviceOption(debugSettings['telemetry-debug']));
+
   if (Option.isSome(parsed)) return parsed.value;
+
   const bootstrap = yield* Effect.serviceOption(TelemetryDebugMode);
+
   return yield* Option.match(bootstrap, {
     onSome: Effect.succeed,
     onNone: () => Effect.orDie(DEBUG_CONFIG.TELEMETRY_DEBUG),

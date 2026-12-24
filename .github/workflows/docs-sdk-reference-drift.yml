@@ -1,0 +1,101 @@
+name: Docs - SDK reference drift
+
+# Regenerates both SDK references from the PR's sources and fails when the committed
+# output differs, so generator changes and stale references surface here rather than in
+# a release PR. It then type-checks the code blocks on both generated references against
+# the workspace SDK sources (TypeScript and Python). next requires this check. Pushes to
+# next run it too, so two green PRs that combine into broken reference code fail on next
+# before anyone requests a release. It runs the generators against PR code, so it gets
+# read-only contents access and no secrets.
+on:
+  push:
+    branches: [next]
+  # No path filter: next requires this check, and a check a path filter skips never
+  # reports, so the PR would wait on it forever. The scope step below skips the work
+  # for both pull requests and pushes using one input list.
+  pull_request:
+    branches: [next]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: SDK reference drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Single source of truth for both pull_request and push triggers.
+      - name: Decide whether the change can affect the references
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          affected=$(bash .github/scripts/ci/affected.sh --value "$BASE_SHA" sdk-reference-drift)
+          echo "affected=$affected" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js, pnpm, Bun
+        if: steps.scope.outputs.affected == 'true'
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          cache-save: 'false'
+
+      - name: Setup Python and uv
+        if: steps.scope.outputs.affected == 'true'
+        uses: ./.github/actions/setup-python-uv
+        with:
+          enable-caching: 'false'
+
+      - name: Install dependencies
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Regenerate the TypeScript reference
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm --filter @composio/core generate:docs
+
+      - name: Regenerate the Python reference
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: python
+        run: uv run --frozen --only-group docs-reference python scripts/generate-docs.py
+
+      - name: Check for drift
+        if: steps.scope.outputs.affected == 'true'
+        run: |
+          changed=$(git status --porcelain --untracked-files=all -- docs/content/reference/sdk-reference)
+          if [[ -n "$changed" ]]; then
+            echo "::error::The committed SDK reference is out of date with its sources."
+            echo "$changed"
+            git diff --stat -- docs/content/reference/sdk-reference
+            echo "Regenerate with: pnpm --filter @composio/core generate:docs && (cd python && uv run --frozen --only-group docs-reference python scripts/generate-docs.py)"
+            exit 1
+          fi
+
+      - name: Install docs checker dependencies
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Test the TypeScript reference checker
+        if: steps.scope.outputs.affected == 'true'
+        run: |
+          pnpm run typecheck:scripts
+          pnpm run test:docs-reference-check
+
+      - name: Type-check the TypeScript reference code blocks
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm run check:docs-reference
+
+      - name: Check the Python reference code blocks
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: docs
+        run: bun run check:python-snippets --reference

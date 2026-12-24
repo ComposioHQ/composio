@@ -1,21 +1,12 @@
-import type { SessionSearchResponse } from '@composio/client/resources/tool-router';
 import { Effect } from 'effect';
+import type { SearchResult, SearchToolSchemas } from 'src/models/tool-search';
 import type { Tool } from 'src/models/tools';
 import type { TerminalUI } from 'src/services/terminal-ui';
 import type { CommandTree } from 'src/commands/surface';
 import { commandHintExample, commandHintStep } from 'src/services/command-hints';
 import { formatToolsTable } from '../format';
 
-export type SearchToolSchema = SessionSearchResponse.ToolSchemas;
-export type SearchResultRecord = SessionSearchResponse.Result;
-export type SearchResponseRecord = Pick<
-  SessionSearchResponse,
-  'results' | 'toolkit_connection_statuses' | 'tool_schemas' | 'next_steps_guidance' | 'error'
->;
-
-export const stripSearchResultMetadata = <
-  T extends { reference_workbench_snippets?: unknown; plan_id?: unknown },
->(
+export const stripSearchResultMetadata = <T extends Readonly<Record<string, unknown>>>(
   result: T
 ) => {
   const {
@@ -23,6 +14,7 @@ export const stripSearchResultMetadata = <
     plan_id: _planId,
     ...rest
   } = result;
+
   return rest;
 };
 
@@ -33,15 +25,16 @@ export const toHomeRelativePath = (cacheDir: string, absolutePath: string) =>
 
 export const collectToolsForResult = (params: {
   result: {
-    primary_tool_slugs: string[];
-    related_tool_slugs: string[];
+    primary_tool_slugs: ReadonlyArray<string>;
+    related_tool_slugs: ReadonlyArray<string>;
   };
-  toolSchemas: Record<string, SearchToolSchema>;
+  toolSchemas: SearchToolSchemas;
   toolkitSet?: Set<string>;
   limit: number;
 }): Tool[] => {
   const mergedSlugs: string[] = [];
   const seen = new Set<string>();
+
   for (const slug of [...params.result.primary_tool_slugs, ...params.result.related_tool_slugs]) {
     if (!seen.has(slug)) {
       seen.add(slug);
@@ -50,9 +43,12 @@ export const collectToolsForResult = (params: {
   }
 
   const toolsList: Tool[] = [];
+
   for (const slug of mergedSlugs) {
     const schema = params.toolSchemas[slug];
+
     if (!schema) continue;
+
     if (params.toolkitSet && !params.toolkitSet.has(schema.toolkit.toLowerCase())) continue;
 
     toolsList.push({
@@ -74,22 +70,25 @@ export const collectToolsForResult = (params: {
 export const buildSearchNextSteps = (params: {
   firstSlug?: string;
   firstToolkit?: string;
+  showLinkHint: boolean;
   firstDataArg: string;
   tree: CommandTree;
 }) => {
   const steps: Array<{ action: string; command: string }> = [];
-  if (params.firstToolkit) {
+
+  if (params.showLinkHint && params.firstToolkit) {
     steps.push({
       action: 'Link a user account',
       command:
         params.tree === 'root'
-          ? commandHintExample('root.link', { toolkit: String(params.firstToolkit).toLowerCase() })
+          ? commandHintExample('root.link', { toolkit: params.firstToolkit })
           : commandHintExample('dev.connectedAccounts.link', {
-              toolkit: String(params.firstToolkit).toLowerCase(),
+              toolkit: params.firstToolkit,
               userId: '<user-id>',
             }),
     });
   }
+
   if (params.firstSlug) {
     steps.push({
       action: 'Execute a tool',
@@ -106,15 +105,17 @@ export const buildSearchNextSteps = (params: {
             }),
     });
   }
+
   return steps;
 };
 
 export const emitHumanSearchOutput = (params: {
   ui: TerminalUI;
   queries: ReadonlyArray<string>;
-  resultsWithTools: Array<{ result: SearchResultRecord; tools: Tool[] }>;
+  resultsWithTools: Array<{ result: SearchResult; tools: Tool[] }>;
   nextStepsGuidance: ReadonlyArray<string>;
   firstSlug?: string;
+  showLinkHint: boolean;
   firstDataArg: string;
   tree: CommandTree;
   error: string | null;
@@ -133,6 +134,7 @@ export const emitHumanSearchOutput = (params: {
       yield* params.ui.log.info(`Found ${tools.length} tools\n\n${formatToolsTable(tools)}`);
 
       const planSteps = Array.from(new Set(result.recommended_plan_steps ?? []));
+
       if (planSteps.length > 0) {
         yield* params.ui.log.info(
           `Plan:\n${planSteps.map((step, i) => `${i + 1}. ${step}`).join('\n')}`
@@ -163,7 +165,8 @@ export const emitHumanSearchOutput = (params: {
               userId: '<user-id>',
               data: params.firstDataArg,
             });
-      const steps = params.firstSlug.startsWith('LOCAL_') ? [executeHint] : [linkHint, executeHint];
+      const steps = params.showLinkHint ? [linkHint, executeHint] : [executeHint];
+
       yield* params.ui.log.step(steps.join('\n'));
     }
 

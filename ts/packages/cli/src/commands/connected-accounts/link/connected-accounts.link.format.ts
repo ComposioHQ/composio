@@ -1,5 +1,8 @@
 import { Array as Arr, Effect, Option } from 'effect';
 import type { CommandTree } from 'src/commands/surface';
+import { AUTHORIZATION_TIMEOUT_MINUTES } from 'src/effects/authorization-poll';
+import { BROWSE_TOOLKITS_HINT } from 'src/commands/toolkits/format';
+import { printFailure, ReportedFailure } from 'src/effects/report-failure';
 import type { ConnectedAccountItem } from 'src/models/connected-accounts';
 import type { CliProjectType } from 'src/services/command-project';
 import type { TerminalUI } from 'src/services/terminal-ui';
@@ -46,7 +49,9 @@ export const AUTH_CONFIG_SCOPE_MESSAGE =
 export const INCOMPLETE_LINK_RESPONSE_MESSAGE =
   'The link response from the API is missing `connected_account_id` or `redirect_url`.';
 
-export const BROWSE_TOOLKITS_HINT = 'Browse available toolkits:\n> composio dev toolkits list';
+// The canonical constant lives with the other toolkit formatters; re-exported here for the
+// link flow's callers.
+export { BROWSE_TOOLKITS_HINT };
 
 export const BROWSE_AUTH_CONFIGS_HINT =
   'Browse available auth configs:\n> composio dev auth-configs list';
@@ -54,15 +59,40 @@ export const BROWSE_AUTH_CONFIGS_HINT =
 // --- human renderers (stderr) ---------------------------------------------------------------
 
 /**
+ * What a command that waits for an authorization writes when stderr is not a terminal: the
+ * step line and the note are decoration and would be dropped, and the URL with them, leaving
+ * an agent nothing to show the person it waits for.
+ */
+export const formatNonInteractiveAuthorizationInstructions = (
+  redirectUrl: string
+) => `Open this URL in your browser to authorize the connection:
+
+  ${redirectUrl}
+
+hint: For agents: Show the URL above to the user to open. This command waits up to ${AUTHORIZATION_TIMEOUT_MINUTES} minutes for the authorization, then prints the connected account as JSON if stdout is redirected. To return right away with the URL instead, run the same command with --no-wait.`;
+
+/**
  * Points the user at the authorization page: a step line and the URL as a note. `manual` is
- * for a page the CLI does not open itself.
+ * for a page the CLI does not open itself; `waiting` is for a command that then waits for the
+ * authorization. Off a terminal, a waiting command writes the URL with plain instructions
+ * instead, since nothing else would show it; one that does not wait prints it on stdout.
  */
 export const showRedirectUrl = (
   ui: TerminalUI,
   redirectUrl: string,
-  options: { readonly manual: boolean }
+  options: { readonly manual: boolean; readonly waiting: boolean }
 ) =>
   Effect.gen(function* () {
+    const { canDecorate } = yield* ui.capabilities;
+
+    if (!canDecorate) {
+      if (options.waiting) {
+        yield* ui.error(formatNonInteractiveAuthorizationInstructions(redirectUrl));
+      }
+
+      return;
+    }
+
     yield* ui.log.step(
       options.manual
         ? 'Open this URL in your browser to authorize'
@@ -87,22 +117,25 @@ const formatExistingAccountLabels = (items: ReadonlyArray<ExistingAccountLabel>)
     )
     .join(', ');
 
-/** Why a second account needs `--alias`, and which accounts already exist for the scope. */
+/**
+ * Why a second account needs `--alias` (exit 1), and which accounts already exist for the scope.
+ */
 export const showExistingAccounts = (
   ui: TerminalUI,
   scopeDescription: string,
   items: ReadonlyArray<ExistingAccountLabel>
 ) =>
   Effect.gen(function* () {
-    yield* ui.log.error(
-      `A connected account already exists for ${scopeDescription}. Pass --alias to create another one.`
-    );
+    const message = `A connected account already exists for ${scopeDescription}. Pass --alias to create another one.`;
+
+    yield* printFailure(ui, message);
     yield* ui.note(formatExistingAccountLabels(items), 'Existing accounts');
+    return yield* new ReportedFailure({ message });
   });
 
 /**
- * The alias is taken: which account holds it, and how to use that account or list them all.
- * The hint commands differ per tree, so the caller passes them.
+ * The alias is taken (exit 1): which account holds it, and how to use that account or list them
+ * all. The hint commands differ per tree, so the caller passes them.
  */
 export const showAliasConflict = (
   ui: TerminalUI,
@@ -114,9 +147,9 @@ export const showAliasConflict = (
   }
 ) =>
   Effect.gen(function* () {
-    yield* ui.log.error(
-      `Alias "${params.alias}" is already in use by connected account "${params.existingId}".`
-    );
+    const message = `Alias "${params.alias}" is already in use by connected account "${params.existingId}".`;
+
+    yield* printFailure(ui, message);
     yield* ui.note(
       [
         `Use the existing alias: ${params.executeCommand} <TOOL_SLUG> --account ${params.alias} -d '{ ... }'`,
@@ -124,6 +157,7 @@ export const showAliasConflict = (
       ].join('\n'),
       'Tips'
     );
+    return yield* new ReportedFailure({ message });
   });
 
 /** The table of a toolkit's active accounts as a note, or a warning when there are none. */

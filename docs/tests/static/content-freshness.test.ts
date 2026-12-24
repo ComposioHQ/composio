@@ -45,6 +45,42 @@ afterEach(() => {
 });
 
 describe('source-backed page freshness', () => {
+  test('maps an isolated docs root to exact-commit repository history', () => {
+    const original = repository();
+    put(original, 'docs/content/guide.mdx', 'original');
+    commit(original, initial);
+    put(original, 'docs/content/guide.mdx', 'changed');
+    commit(original, changed);
+    const isolated = temporaryDirectory();
+    put(isolated, 'content/guide.mdx', 'changed');
+    const definitions = [{ pathname: '/docs/guide', sources: ['content/guide.mdx'] }];
+    expect(buildContentFreshness(isolated, definitions).pages['/docs/guide']).toBeUndefined();
+    const previous = process.env.DOCS_FRESHNESS_HISTORY_ROOT;
+    try {
+      process.env.DOCS_FRESHNESS_HISTORY_ROOT = original;
+      expect(buildContentFreshness(isolated, definitions).pages['/docs/guide']).toBe('2025-02-02T12:00:00.000Z');
+      process.env.DOCS_FRESHNESS_HISTORY_ROOT = join(original, 'missing');
+      expect(() => buildContentFreshness(isolated, definitions)).toThrow('Cannot read fetched docs source history');
+    } finally {
+      if (previous === undefined) delete process.env.DOCS_FRESHNESS_HISTORY_ROOT;
+      else process.env.DOCS_FRESHNESS_HISTORY_ROOT = previous;
+    }
+  });
+
+  test('bundled freshness is independent of the runtime working directory', () => {
+    const root = temporaryDirectory();
+    const timestamp = '2025-01-01T12:00:00.000Z';
+    const script = `import { mock } from 'bun:test';
+      mock.module(${JSON.stringify(fileURLToPath(new URL('../../.generated/content-freshness.json', import.meta.url)))}, () => ({
+        default: { version: 1, pages: { '/fixture': ${JSON.stringify(timestamp)} } },
+      }));
+      const { getPageLastUpdated } = await import(${JSON.stringify(fileURLToPath(new URL('../../lib/content-freshness.ts', import.meta.url)))});
+      console.log(await getPageLastUpdated('/fixture'));
+      console.log(await getPageLastUpdated('toString'));`;
+    const output = execFileSync(process.execPath, ['-e', script], { cwd: root, encoding: 'utf8' }).trim();
+    expect(output).toBe(`${timestamp}\nnull`);
+  });
+
   test('tracks a changed source, not unrelated commits or filesystem write time', () => {
     const root = repository();
     put(root, 'content/docs/guide.mdx', 'original');
@@ -64,24 +100,24 @@ describe('source-backed page freshness', () => {
     expect(result.pages['/missing']).toBeUndefined();
   });
 
-  test('uses real spec, toolkit and KB backing sources and aggregates their latest change', () => {
+  test('uses real spec, toolkit and overview backing sources and aggregates their latest change', () => {
     const root = repository();
-    for (const file of ['public/openapi.json', 'public/data/toolkits.json', 'kb/source/article.md']) {
+    for (const file of ['public/openapi.json', 'public/data/toolkits.json', 'api-overviews/article.mdx']) {
       put(root, file, 'original');
     }
     commit(root, initial);
-    put(root, 'kb/source/article.md', 'updated');
+    put(root, 'api-overviews/article.mdx', 'updated');
     commit(root, changed);
     const result = buildContentFreshness(root, [
       { pathname: '/reference/operation', sources: ['public/openapi.json'] },
       { pathname: '/toolkits/example', sources: ['public/data/toolkits.json'] },
-      { pathname: '/kb/guide/article', sources: ['kb/source/article.md'] },
-      { pathname: '/collection', sources: ['public/openapi.json', 'kb/source/article.md'] },
-      { pathname: '/unknown-collection', sources: ['kb/source/article.md', 'missing.md'] },
+      { pathname: '/reference/article', sources: ['api-overviews/article.mdx'] },
+      { pathname: '/collection', sources: ['public/openapi.json', 'api-overviews/article.mdx'] },
+      { pathname: '/unknown-collection', sources: ['api-overviews/article.mdx', 'missing.md'] },
     ]);
     expect(result.pages['/reference/operation']).toBe('2025-01-01T12:00:00.000Z');
     expect(result.pages['/toolkits/example']).toBe('2025-01-01T12:00:00.000Z');
-    expect(result.pages['/kb/guide/article']).toBe('2025-02-02T12:00:00.000Z');
+    expect(result.pages['/reference/article']).toBe('2025-02-02T12:00:00.000Z');
     expect(result.pages['/collection']).toBe('2025-02-02T12:00:00.000Z');
     expect(result.pages['/unknown-collection']).toBeUndefined();
   });
@@ -153,14 +189,14 @@ describe('source-backed page freshness', () => {
     const definitions = [{ pathname: '/page', sources: ['page.mdx'] }];
     expect(buildContentFreshness(docs, definitions).pages['/page']).toBeUndefined();
 
-    // Replace only the expensive app build; exercise the real Git commands.
+    // Use a preview build to exercise Git history with a minimal docs fixture.
     const bin = temporaryDirectory();
     put(bin, 'bun', '#!/bin/sh\nset -eu\ntest "$1" = run\ntest "$2" = build\ngit rev-parse --is-shallow-repository > build-history-state\n');
     chmodSync(join(bin, 'bun'), 0o755);
     const script = fileURLToPath(new URL('../../scripts/vercel-build.sh', import.meta.url));
     const run = () => execFileSync('sh', [script], {
       cwd: docs, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VERCEL_ENV: 'preview' },
     });
     run();
     expect(readFileSync(join(docs, 'build-history-state'), 'utf8').trim()).toBe('false');

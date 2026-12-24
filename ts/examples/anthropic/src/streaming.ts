@@ -26,10 +26,11 @@ const composio = new Composio({
 async function main() {
   console.log('🔄 Fetching tools from Composio...');
   const tools = await composio.tools.get('default', 'HACKERNEWS_GET_USER');
+
   console.log(`✅ Fetched ${tools.length} tools`);
 
   console.log('🔄 Creating message with Anthropic...');
-  const stream = await anthropic.messages
+  const stream = anthropic.messages
     .stream({
       model: 'claude-sonnet-5',
       max_tokens: 1024,
@@ -47,9 +48,7 @@ async function main() {
     .on('end', () => {
       stdout.write('\n');
     });
-
   const message = await stream.finalMessage();
-
   /**
    * Extract tool use blocks from the message content
    */
@@ -68,7 +67,7 @@ async function main() {
     /**
      * Send a follow-up message with the tool results
      */
-    const followUpStream = await anthropic.messages
+    const followUpStream = anthropic.messages
       .stream({
         model: 'claude-sonnet-5',
         max_tokens: 1024,
@@ -97,11 +96,10 @@ async function main() {
       .on('end', () => {
         stdout.write('\n');
       });
-
     const followUpMessage = await followUpStream.finalMessage();
 
     console.log(followUpMessage);
   }
 }
 
-main();
+await main();

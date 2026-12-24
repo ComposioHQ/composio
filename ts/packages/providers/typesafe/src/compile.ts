@@ -1,4 +1,10 @@
 import {
+  prepareJsonSchemaObjectPolicy,
+  assertFiniteJsonSchemaReferences,
+  isJsonSchemaKeywordActive,
+  jsonSchemaDraft,
+} from '@composio/json-schema-to-zod/schema-policy';
+import {
   dereferenceJsonSchema,
   JSONSchemaPropertySchema,
   type JSONSchemaProperty,
@@ -23,6 +29,11 @@ const RootCompositionSchema = z.object({
   allOf: z.unknown().optional(),
   anyOf: z.unknown().optional(),
   oneOf: z.unknown().optional(),
+  not: z.unknown().optional(),
+  if: z.unknown().optional(),
+  dependentSchemas: z.unknown().optional(),
+  dependentRequired: z.unknown().optional(),
+  dependencies: z.unknown().optional(),
 });
 
 const InputParametersSchema = z.object({
@@ -36,7 +47,9 @@ const byCodeUnit = (left: string, right: string): number =>
 
 function riskOf(tool: Tool): TypesafeRisk {
   const tags = tool.tags ?? [];
+
   if (tags.includes('destructiveHint')) return 'destructive';
+
   return tags.includes('readOnlyHint') ? 'read_only' : 'mutating';
 }
 
@@ -51,7 +64,9 @@ function choiceQuestion(
   optionText: (option: TypesafeOption) => string
 ): TypesafeChoiceQuestion {
   const criteria: Record<string, string> = {};
+
   for (const option of options) criteria[option.key] = optionText(option);
+
   criteria[NOT_STATED_KEY] = `The request does not state a value for "${argument}".`;
   return {
     type: 'choice',
@@ -87,7 +102,9 @@ function compileArgument(
       { key: 'yes', value: true },
       { key: 'no', value: false },
     ];
+
     if (argumentClass.nullable) options.push({ key: NULL_KEY, value: null });
+
     return {
       kind: 'choice',
       name: argument,
@@ -107,7 +124,9 @@ function compileArgument(
 
   if (argumentClass.kind === 'enum') {
     const options = buildOptions(argumentClass.values);
+
     if (argumentClass.nullable) options.push({ key: NULL_KEY, value: null });
+
     return {
       kind: 'choice',
       name: argument,
@@ -128,6 +147,7 @@ function compileArgument(
       description
     ),
   };
+
   return {
     kind: 'array',
     name: argument,
@@ -153,14 +173,20 @@ export const routingDescriptionOf = (tool: Tool): string =>
 
 /** Compiles one tool. Unsupported properties are open-ended; root composition is rejected. */
 export function compileTool(tool: Tool): TypesafeToolQuestions {
-  const dereferenced: unknown = dereferenceJsonSchema(
-    tool.inputParameters ?? { type: 'object', properties: {} },
-    { onUnresolved: 'sentinel' }
+  const effective = prepareJsonSchemaObjectPolicy(
+    tool.inputParameters ?? { type: 'object', properties: {} }
   );
+
+  assertFiniteJsonSchemaReferences(effective);
+  const dereferenced: unknown = dereferenceJsonSchema(effective, { onCycle: 'throw' });
   // Root composition can add required arguments that the flat-object compiler cannot see.
   const composition = RootCompositionSchema.safeParse(dereferenced);
+
   if (composition.success) {
-    const keyword = Object.keys(composition.data)[0];
+    const keyword = Object.keys(composition.data).find(key =>
+      isJsonSchemaKeywordActive(key, jsonSchemaDraft(effective))
+    );
+
     if (keyword !== undefined) {
       throw new TypesafeInvalidOptionsError(
         `Tool "${tool.slug}" uses unsupported root schema keyword "${keyword}". ` +
@@ -168,19 +194,21 @@ export function compileTool(tool: Tool): TypesafeToolQuestions {
       );
     }
   }
+
   const parsed = InputParametersSchema.safeParse(dereferenced);
   const properties = parsed.success ? (parsed.data.properties ?? {}) : {};
   const names = Object.keys(properties).sort(byCodeUnit);
   // `required` is a set, and a name with no matching property is ignored.
   const requiredSet = new Set(parsed.success ? (parsed.data.required ?? []) : []);
-
   const compiled: TypesafeArgumentQuestion[] = [];
   const openEnded: string[] = [];
+
   names.forEach((argument, index) => {
     const property = JSONSchemaPropertySchema.safeParse(properties[argument]);
     const question = property.success
       ? compileArgument(tool.name, argument, index, requiredSet.has(argument), property.data)
       : undefined;
+
     if (question === undefined) openEnded.push(argument);
     else compiled.push(question);
   });
@@ -201,6 +229,7 @@ export function compileToolSet(tools: TypesafeToolQuestions[]): TypesafeToolSet 
   if (new Set(tools.map(tool => tool.slug)).size !== tools.length) {
     throw new TypesafeDuplicateToolError();
   }
+
   return { tools };
 }
 
@@ -215,6 +244,7 @@ export function routingQuestion(
 } {
   const keys = tools.map((tool, index) => optionKey(tool.slug, index));
   const criteria: Record<string, string> = {};
+
   tools.forEach((tool, index) => {
     criteria[keys[index]] = tool.routingDescription;
   });

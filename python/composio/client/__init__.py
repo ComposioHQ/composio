@@ -26,8 +26,11 @@ from composio_client import (
 from composio_client import Composio as BaseComposio
 from httpx import URL, Client, Response, Timeout
 
-from composio.exceptions import ComposioError
+from composio.exceptions import ComposioError, sanitize_error_text
 from composio.utils.logging import LogLevel, WithLogger, _VerbosityWrapper
+from composio.utils.toolkit_deprecation import (
+    install_hook as _install_toolkit_deprecation_hook,
+)
 
 
 def _distribution_version(name: str) -> str:
@@ -68,6 +71,62 @@ APIEnvironment = te.Literal["production", "staging", "local"]
 
 _SDK_ERROR_CLASSES: t.Dict[t.Type[APIStatusError], t.Type[APIStatusError]] = {}
 
+_STATUS_FALLBACK_FIXES: t.Dict[int, t.List[str]] = {
+    401: ["Ensure you are using a valid Composio API key for this project"],
+    402: ["Check the plan and billing limits of your Composio organization"],
+    403: ["Ensure your API key and the connected account are allowed to run this tool"],
+    410: [
+        "The tool or the resource it acts on is no longer available; see the error message"
+    ],
+    429: [
+        "Wait before retrying",
+        "Reduce how many requests your organization sends per minute",
+    ],
+}
+_CODE_FALLBACK_FIXES: t.Dict[int, t.List[str]] = {
+    1803: [
+        "Ensure the connected account exists and is active in your Composio dashboard"
+    ],
+}
+_SERVER_ERROR_FIXES = [
+    "The Composio API failed to process the request; retry later",
+    "If it keeps failing, contact Composio support with the request id",
+]
+_DEFAULT_FIXES = [
+    "Ensure the tool slug is correct and the input arguments for the tool is valid",
+]
+
+
+def _fallback_fixes(status_code: int) -> t.List[str]:
+    """What to try when the API rejected the request without a ``suggested_fix``."""
+    if status_code in _STATUS_FALLBACK_FIXES:
+        return list(_STATUS_FALLBACK_FIXES[status_code])
+    if status_code >= 500:
+        return list(_SERVER_ERROR_FIXES)
+    return list(_DEFAULT_FIXES)
+
+
+def _api_error_code(error: APIStatusError) -> t.Optional[int]:
+    details = error.details
+    return details.get("code") if details is not None else None
+
+
+def _suggested_fix(error: APIStatusError) -> t.Optional[str]:
+    details = error.details
+    raw = details.get("suggested_fix") if details is not None else None
+    return sanitize_error_text(raw) or None if raw else None
+
+
+def _possible_fixes(error: APIStatusError) -> t.List[str]:
+    fix = _suggested_fix(error)
+    if fix:
+        return [fix]
+    details = error.details
+    code = details.get("code") if details is not None else None
+    if code in _CODE_FALLBACK_FIXES:
+        return list(_CODE_FALLBACK_FIXES[code])
+    return _fallback_fixes(error.status_code)
+
 
 def _with_sdk_error_base(
     error_class: t.Type[APIStatusError],
@@ -94,6 +153,9 @@ def _with_sdk_error_base(
             {
                 "__module__": error_class.__module__,
                 "__reduce__": _reduce_sdk_error,
+                "api_error_code": property(_api_error_code),
+                "suggested_fix": property(_suggested_fix),
+                "possible_fixes": property(_possible_fixes),
             },
         ),
     )
@@ -129,7 +191,7 @@ def _as_sdk_error(error: APIStatusError) -> APIStatusError:
     if isinstance(error, ComposioError):
         return error
     sdk_error = _with_sdk_error_base(type(error))(
-        error.message, response=error.response, body=error.body
+        sanitize_error_text(error.message), response=error.response, body=error.body
     )
     return sdk_error.with_traceback(error.__traceback__)
 
@@ -330,6 +392,27 @@ class RequestContext(te.TypedDict):
     provider: str
 
 
+def _new_request_context(provider: str) -> contextvars.ContextVar[RequestContext]:
+    return contextvars.ContextVar[RequestContext](
+        "request_ctx", default={"id": None, "provider": provider}
+    )
+
+
+def _headers_with_request_id(
+    headers: t.Dict[str, str], url: str, base_url: URL, context: RequestContext
+) -> t.Dict[str, str]:
+    target = URL(url)
+    if (target.scheme, target.host, target.port) == (
+        base_url.scheme,
+        base_url.host,
+        base_url.port,
+    ):
+        headers["x-request-id"] = (
+            context.get("id") or headers.get("x-request-id") or uuid4().hex
+        )
+    return headers
+
+
 # TODO: Rename `Composio` to `HttpClient` in stainless generator
 class HttpClient(BaseComposio, WithLogger):
     """
@@ -403,18 +486,18 @@ class HttpClient(BaseComposio, WithLogger):
         # key back, and `auth` is the generated `/auth` resource.
         self.sdk_auth: Auth = auth
         _install_client_log_forwarder(self._logger)
+        # Warns once per deprecated toolkit version reported through the
+        # `Composio-Deprecated-Toolkits` response header. The hook lives on the
+        # underlying httpx client, which `copy()` / `with_options()` (and so
+        # `without_retries`) reuse, so clones share it. Idempotent, and a
+        # user-supplied client keeps its own hooks.
+        _install_toolkit_deprecation_hook(self._client)
         self.provider = provider
-        self.request_ctx = contextvars.ContextVar[RequestContext](
-            "request_ctx",
-            default={
-                "id": None,
-                "provider": provider,
-            },
-        )
+        self.request_ctx = _new_request_context(provider)
         # Lazily-built sibling client with retries disabled; see `without_retries`.
         self._without_retries: t.Optional[te.Self] = None
 
-    def copy(  # type: ignore[override]
+    def with_options(  # type: ignore[override]
         self,
         *,
         _extra_kwargs: t.Mapping[str, t.Any] = {},
@@ -423,13 +506,13 @@ class HttpClient(BaseComposio, WithLogger):
         """
         Clone the client, re-injecting the SDK-only constructor keywords.
 
-        The generated ``copy`` rebuilds the client via ``type(self)(...)`` with
-        the parent's ``auth``, ``scope``, ``identity`` and options, but cannot
-        know ``provider``, which this subclass requires, or the SDK logger.
-        Threading them through ``_extra_kwargs`` makes ``copy`` /
+        The generated ``with_options`` rebuilds the client via ``type(self)(...)``
+        with the parent's ``auth``, ``scope``, ``identity`` and options, but
+        cannot know ``provider``, which this subclass requires, or the SDK
+        logger. Threading them through ``_extra_kwargs`` makes
         ``with_options`` work (e.g. ``with_options(max_retries=0)``).
         """
-        return super().copy(  # type: ignore[misc]
+        return super().with_options(  # type: ignore[misc]
             _extra_kwargs={
                 "provider": self.provider,
                 # Share the parent's logger; otherwise constructing the clone
@@ -440,11 +523,6 @@ class HttpClient(BaseComposio, WithLogger):
             },
             **kwargs,
         )
-
-    # Re-alias `with_options` to this override. The base class binds
-    # `with_options = copy` at class-definition time, so without this it would
-    # still resolve to the base `copy` and miss the `provider` re-injection.
-    with_options = copy
 
     @property
     def without_retries(self) -> te.Self:
@@ -522,16 +600,9 @@ class HttpClient(BaseComposio, WithLogger):
         untouched so the override does not depend on the client's private
         signature.
         """
-        headers = super()._headers_for(url, **kwargs)
-        target, base = URL(url), URL(self.base_url)
-        if (target.scheme, target.host, target.port) != (
-            base.scheme,
-            base.host,
-            base.port,
-        ):
-            return headers
-        ctx = self.request_ctx.get()
-        headers["x-request-id"] = (
-            ctx.get("id") or headers.get("x-request-id") or uuid4().hex
+        return _headers_with_request_id(
+            super()._headers_for(url, **kwargs),
+            url,
+            URL(self.base_url),
+            self.request_ctx.get(),
         )
-        return headers

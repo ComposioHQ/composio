@@ -19,7 +19,7 @@ def main():
 
     # Create a session
     print("Creating tool router session...")
-    session = composio.tool_router.create(user_id="demo_files_user")
+    session = composio.tool_router.create(user_id="demo_files_user")  # ty: ignore[deprecated]
     print(f"  Session ID: {session.session_id}")
 
     # Upload a file (from bytes)

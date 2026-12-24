@@ -4,6 +4,7 @@ import { platform } from '#platform';
 import ComposioClient from '@composio/client';
 import { COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME } from './constants';
 import logger from './logger';
+import { describeThrown } from './userCallback';
 import { getRandomShortId } from './uuid';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './buffer';
 import type { FileDownloadData, FileUploadData } from '../types/files.types';
@@ -11,6 +12,7 @@ import { assertSafeFileUploadPath } from './sensitiveFileUploadPaths';
 import { assertPathInsideUploadDirs } from './uploadDirAllowlist.node';
 import { ssrfSafeFetch } from './ssrfGuard.node';
 import { readResponseBodyWithLimit } from './readResponseBody';
+import { getExtensionFromMimeType, getMimeTypeFromFileName } from './mime';
 
 /**
  * Options for {@link getFileDataAfterUploadingToS3} (S3 presigned upload from local path, URL, or File).
@@ -54,95 +56,17 @@ export type GetFileDataAfterUploadingToS3Options = {
 export const isHttpUrl = (value: string): boolean => {
   try {
     const url = new URL(value);
+
     return url.protocol === 'http:' || url.protocol === 'https:';
   } catch {
     return false;
   }
 };
 
-// Helper function to get file extension from MIME type
-const getExtensionFromMimeType = (mimeType: string): string => {
-  const mimeToExt: Record<string, string> = {
-    'text/plain': 'txt',
-    'text/html': 'html',
-    'text/css': 'css',
-    'text/javascript': 'js',
-    'application/json': 'json',
-    'application/xml': 'xml',
-    'application/pdf': 'pdf',
-    'application/zip': 'zip',
-    'application/x-zip-compressed': 'zip',
-    'application/gzip': 'gz',
-    'application/x-tar': 'tar',
-    'application/msword': 'doc',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-    'application/vnd.ms-excel': 'xls',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-    'application/vnd.ms-powerpoint': 'ppt',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/gif': 'gif',
-    'image/svg+xml': 'svg',
-    'image/webp': 'webp',
-    'image/bmp': 'bmp',
-    'image/tiff': 'tiff',
-    'audio/mpeg': 'mp3',
-    'audio/wav': 'wav',
-    'audio/ogg': 'ogg',
-    'video/mp4': 'mp4',
-    'video/mpeg': 'mpeg',
-    'video/quicktime': 'mov',
-    'video/x-msvideo': 'avi',
-    'video/webm': 'webm',
-  };
-
-  // Clean the MIME type by removing parameters (e.g., "text/plain; charset=utf-8" -> "text/plain")
-  const cleanMimeType = mimeType.split(';')[0].toLowerCase().trim();
-
-  // Try exact match first
-  if (mimeToExt[cleanMimeType]) {
-    return mimeToExt[cleanMimeType];
-  }
-
-  // Try to extract from the MIME type (e.g., "image/png" -> "png")
-  const parts = cleanMimeType.split('/');
-  if (parts.length === 2) {
-    const subtype = parts[1].toLowerCase();
-    const cleanSubtype = subtype; // Already cleaned above
-
-    // Handle structured MIME types with + (e.g., "application/vnd.api+json" -> "json")
-    if (cleanSubtype.includes('+')) {
-      const plusParts = cleanSubtype.split('+');
-      const prefix = plusParts[0];
-      const suffix = plusParts[plusParts.length - 1]; // Get the part after the last +
-
-      // For specific formats, prefer the prefix (e.g., "atom+xml" -> "atom")
-      const knownPrefixes = ['svg', 'atom', 'rss'];
-      if (knownPrefixes.includes(prefix)) {
-        return prefix;
-      }
-
-      // For common structured suffixes, use the suffix (e.g., "vnd.api+json" -> "json")
-      const structuredSuffixes = ['json', 'xml', 'yaml', 'zip', 'gzip'];
-      if (structuredSuffixes.includes(suffix)) {
-        return suffix;
-      }
-
-      // Default to the suffix for other structured types
-      return suffix;
-    }
-
-    return cleanSubtype || 'txt';
-  }
-
-  return 'txt'; // Default fallback
-};
-
 // Helper function to generate a filename with timestamp and random ID
 const generateTimestampedFilename = (extension: string, prefix?: string): string => {
   const basePrefix = prefix || 'file_ts';
+
   return `${basePrefix}${Date.now()}${getRandomShortId()}.${extension}`;
 };
 
@@ -153,17 +77,19 @@ const readFileContent = async (
     if (!platform.supportsFileSystem) {
       throw new Error('File system operations are not supported in this runtime environment');
     }
+
     const content = platform.readFileSync(filePath);
+
     return {
       fileName: generateTimestampedFilename(filePath.split('.').pop() || 'txt'),
       content:
         content instanceof Uint8Array
           ? uint8ArrayToBase64(content)
           : uint8ArrayToBase64(new TextEncoder().encode(content)),
-      mimeType: 'application/octet-stream',
+      mimeType: getMimeTypeFromFileName(filePath),
     };
   } catch (error) {
-    throw new Error(`Error reading file at ${filePath}: ${error}`);
+    throw new Error(`Error reading file at ${filePath}: ${describeThrown(error)}`);
   }
 };
 
@@ -175,30 +101,35 @@ const readFileContentFromURL = async (
   // argument), so it must not be allowed to reach internal/private addresses or
   // redirect into them. See ssrfGuard.node.ts.
   const response = await ssrfSafeFetch(path, { signal });
+
   if (!response.ok) {
     // The error path never reads the body, so release it explicitly (mirrors
     // `readResponseBodyWithLimit`) instead of leaving it to the garbage collector.
     await response.body?.cancel().catch(() => undefined);
     throw new Error(`Failed to fetch file: ${response.statusText}`);
   }
+
   const content = await readResponseBodyWithLimit(response);
   const mimeType = response.headers.get('content-type') || 'application/octet-stream';
-
   // Extract clean filename from URL, removing query parameters
   const url = new URL(path);
   const pathname = url.pathname;
+
   let fileName = platform.basename(pathname);
 
   // If no filename from URL, generate one with appropriate extension
   if (!fileName || fileName === '/') {
     // Try to get extension from mimeType
     const extension = getExtensionFromMimeType(mimeType);
+
     fileName = generateTimestampedFilename(extension);
   } else {
     // If filename has no extension, try to add one from mimeType
     const hasExtension = fileName.includes('.');
+
     if (!hasExtension) {
       const extension = getExtensionFromMimeType(mimeType);
+
       fileName = generateTimestampedFilename(extension);
     }
   }
@@ -230,7 +161,6 @@ const uploadFileToS3 = async (
     },
     { signal }
   );
-
   const { key, new_presigned_url: signedURL } = response;
 
   // Upload file using presigned URL
@@ -239,6 +169,7 @@ const uploadFileToS3 = async (
 
   // Create a new ArrayBuffer to ensure compatibility with fetch API
   const uploadBuffer = new Uint8Array(contentBytes.byteLength);
+
   uploadBuffer.set(contentBytes);
 
   // Note: do not set `Content-Length` manually. Node.js's built-in fetch (undici)
@@ -271,6 +202,7 @@ const readFile = async (
 ): Promise<{ fileName: string; content: string; mimeType: string }> => {
   if (file instanceof File) {
     const content = await file.arrayBuffer();
+
     return {
       fileName: file.name,
       content: uint8ArrayToBase64(new Uint8Array(content)),
@@ -283,6 +215,7 @@ const readFile = async (
       return await readFileContent(file);
     }
   }
+
   throw new Error('Invalid file type');
 };
 
@@ -315,6 +248,7 @@ export const getFileDataAfterUploadingToS3 = async (
   }
 
   const fileData = await readFile(file, signal);
+
   logger.debug(`Uploading file to S3...`);
   const s3key = await uploadFileToS3(
     platform.basename(fileData.fileName),
@@ -361,19 +295,21 @@ export const downloadFileFromS3 = async ({
   // more trusted than a user-supplied URL — and the bytes it returns are
   // written to disk. See ssrfGuard.node.ts.
   const response = await ssrfSafeFetch(s3Url, { signal });
+
   if (!response.ok) {
     throw new Error(`Failed to download file: ${response.statusText}`);
   }
+
   // The response is attacker-influencable and streamed to disk, so the body is
   // read through the shared size guard rather than buffered wholesale.
   const data = await readResponseBodyWithLimit(response, maxDownloadBytes);
-
   const extension = getExtensionFromMimeType(mimeType);
   const fileName = generateTimestampedFilename(extension, `${toolSlug}_`);
   const filePath = saveFile(fileName, data, {
     isTempFile: fileDownloadDir === undefined,
     outputDir: fileDownloadDir,
   });
+
   return {
     name: fileName,
     mimeType: mimeType,
@@ -394,13 +330,17 @@ export const downloadFileFromS3 = async ({
 export const getComposioDir = (createDirIfNotExists: boolean = false) => {
   try {
     const homeDir = platform.homedir();
+
     if (!homeDir) {
       return null;
     }
+
     const composioDir = platform.joinPath(homeDir, COMPOSIO_DIR);
+
     if (createDirIfNotExists && platform.supportsFileSystem && !platform.existsSync(composioDir)) {
       platform.mkdirSync(composioDir);
     }
+
     return composioDir;
   } catch (_error) {
     return null;
@@ -415,10 +355,13 @@ export const getComposioDir = (createDirIfNotExists: boolean = false) => {
 export const getComposioTempFilesDir = (createDirIfNotExists: boolean = false) => {
   try {
     const homeDir = platform.homedir();
+
     if (!homeDir) {
       return null;
     }
+
     const composioFilesDir = platform.joinPath(homeDir, COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME);
+
     if (
       createDirIfNotExists &&
       platform.supportsFileSystem &&
@@ -426,6 +369,7 @@ export const getComposioTempFilesDir = (createDirIfNotExists: boolean = false) =
     ) {
       platform.mkdirSync(composioFilesDir);
     }
+
     return composioFilesDir;
   } catch (_error) {
     return null;
@@ -459,17 +403,20 @@ export const saveFile = (
     }
 
     let composioFilesDir: string | null | undefined;
+
     if (opts.outputDir) {
       const absDir = platform.joinPath(opts.outputDir); // platform.joinPath normalizes
+
       try {
         if (!platform.existsSync(absDir)) {
           platform.mkdirSync(absDir);
         }
+
         composioFilesDir = absDir;
       } catch (err) {
         logger.warn(
           `fileDownloadDir "${absDir}" is not writable, falling back to the default ` +
-            `(~/.composio/files). Error: ${err}`
+            `(~/.composio/files). Error: ${describeThrown(err)}`
         );
         composioFilesDir = getComposioTempFilesDir(true);
       }
@@ -480,6 +427,7 @@ export const saveFile = (
     if (!composioFilesDir) {
       return null;
     }
+
     const filePath = platform.joinPath(composioFilesDir, platform.basename(file));
 
     logger.info(`Saving file to: ${filePath}`);
@@ -492,7 +440,7 @@ export const saveFile = (
 
     return filePath;
   } catch (_error) {
-    logger.debug(`Error saving file: ${_error}`);
+    logger.debug(`Error saving file: ${describeThrown(_error)}`);
     return null;
   }
 };

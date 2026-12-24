@@ -16,7 +16,7 @@ import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { logMetrics } from 'src/effects/log-metrics';
 import { NodeProcess } from 'src/services/node-process';
 import { pyFindComposioCoreGenerated } from 'src/effects/find-composio-core-generated';
-import { generationOutcome, loadGenerationRuntime } from 'src/effects/generation-runtime';
+import { loadGeneration } from 'src/effects/load-generation';
 import {
   getToolkitVersionOverrides,
   type ToolkitVersionOverrides,
@@ -52,6 +52,7 @@ export const runGeneratePy = (params: GeneratePyParams) =>
         // If an output directory is specified, validate and create it
         onSome: outputDir => {
           const normalizedPath = path.normalize(outputDir);
+
           if (normalizedPath.includes('node_modules')) {
             return Effect.fail(
               invalidGenerateValue(
@@ -60,6 +61,7 @@ export const runGeneratePy = (params: GeneratePyParams) =>
               )
             );
           }
+
           return Effect.succeed(outputDir);
         },
       })
@@ -70,11 +72,9 @@ export const runGeneratePy = (params: GeneratePyParams) =>
 
     // Read toolkit version overrides from environment variables
     const versionOverrides = yield* getToolkitVersionOverrides;
-
     // Validate toolkit slugs if specified
     const hasToolkitsFilter = Array.isReadonlyArrayNonEmpty(params.toolkits);
     const toolkitSlugsFilter = hasToolkitsFilter ? params.toolkits.map(s => s.toLowerCase()) : null;
-
     // Validate toolkit version overrides before fetching data
     const { validatedOverrides } = yield* validateToolkitVersionOverrides({
       versionOverrides,
@@ -101,7 +101,6 @@ export const runGeneratePy = (params: GeneratePyParams) =>
                 )
               )
           : [];
-
         const [allToolkits, tools, triggerTypes] = yield* Effect.all(
           [
             Effect.logDebug('Fetching toolkits...').pipe(
@@ -116,7 +115,6 @@ export const runGeneratePy = (params: GeneratePyParams) =>
           ],
           { concurrency: 'unbounded' }
         );
-
         // Filter toolkits if --toolkits was specified
         const toolkits = hasToolkitsFilter
           ? client.filterToolkitsBySlugs(allToolkits, validatedToolkitSlugs)
@@ -130,9 +128,11 @@ export const runGeneratePy = (params: GeneratePyParams) =>
 
         // Build version map for toolkits being generated (using validated overrides)
         const versionMap: ToolkitVersionOverrides = new Map();
+
         for (const toolkit of toolkits) {
           const normalizedSlug = String.toLowerCase(toolkit.slug);
           const version = validatedOverrides.get(normalizedSlug);
+
           if (version && version !== 'latest') {
             versionMap.set(normalizedSlug, version);
           }
@@ -141,20 +141,18 @@ export const runGeneratePy = (params: GeneratePyParams) =>
         const typeableTools = { withTypes: false as const, tools };
 
         yield* spinner.message('Generating Python type stubs...');
-        // The generation pipeline lives in the `generation-runtime` companion
-        // module, loaded from disk here so no other command pays for it at startup.
-        const generation = yield* loadGenerationRuntime;
+        const generation = yield* loadGeneration;
         const index = generation.createToolkitIndex({
           toolkits,
           typeableTools,
           triggerTypes,
           versionMap,
         });
-
         // Generate Python sources
-        const sources = yield* generationOutcome(() =>
-          generation.generatePythonSourceFiles({ banner: generation.BANNER, outputDir }, index)
-        );
+        const sources = yield* generation.generatePythonSources({
+          banner: generation.BANNER,
+          outputDir,
+        })(index);
 
         yield* spinner.message('Writing files to disk...');
 
@@ -190,6 +188,7 @@ export const runGeneratePy = (params: GeneratePyParams) =>
 
     // Log API metrics
     const metrics = yield* client.getMetrics();
+
     yield* logMetrics(metrics);
 
     yield* ui.outro('Done');

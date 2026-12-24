@@ -2,9 +2,11 @@
 
 import copy
 import json
+import time
 
 import pytest
 
+from composio.exceptions import InvalidSchemaError
 from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
 
 
@@ -580,7 +582,10 @@ class TestOpenAIResponsesProviderStrict:
         wrapped = provider.wrap_tool(self._tool(input_parameters))
 
         assert wrapped["strict"] is False
-        assert wrapped["parameters"] == input_parameters
+        assert wrapped["parameters"] == {
+            **input_parameters,
+            "additionalProperties": False,
+        }
 
     def test_wrap_tool_emits_empty_closed_object_without_parameters(self):
         from composio.core.provider._openai_responses import OpenAIResponsesProvider
@@ -657,6 +662,152 @@ class TestOpenAIResponsesProviderStrict:
 
         assert received["slug"] == "TEST_TOOL"
         assert received["arguments"] == {"cfg": {"url": "u"}, "clearable": None}
+
+    @pytest.mark.parametrize("session_call", [False, True])
+    def test_call_uses_its_original_strict_declaration(self, session_call):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from openai.types.responses.response import Response
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider(strict=True)
+        source = self._tool(
+            {"type": "object", "properties": {"label": {"type": "string"}}}
+        )
+        original = provider.wrap_tools([source])
+        repeated = provider.wrap_tools([copy.deepcopy(source)])
+        assert original == repeated
+        direct = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(direct)
+        session = Mock()
+        session.execute.return_value = SimpleNamespace(
+            data={}, error=None, log_id="test", result_type="completed"
+        )
+        response = Response.model_construct(
+            output=[
+                ResponseFunctionToolCall(
+                    type="function_call",
+                    call_id="call_1",
+                    name="TEST_TOOL",
+                    arguments='{"label": null}',
+                )
+            ],
+        )
+
+        def invoke(**kwargs):
+            if session_call:
+                return provider.handle_tool_calls(
+                    response=response, session=session, **kwargs
+                )
+            return provider.handle_tool_calls(
+                response=response, user_id="user", **kwargs
+            )
+
+        executor = session.execute if session_call else direct
+        invoke()
+        assert executor.call_args.kwargs["arguments"] == {}
+
+        source.input_parameters["properties"]["label"]["type"] = ["string", "null"]
+        updated = provider.wrap_tools([source])
+        # The original schemas disagree about null even though the wire declarations match.
+        assert json.loads(json.dumps(original)) == json.loads(json.dumps(updated))
+        executor.reset_mock()
+        with pytest.raises(ValueError, match="tools="):
+            invoke()
+        with pytest.raises(ValueError, match="original tool declaration"):
+            invoke(tools=[dict(original[0])])
+        executor.assert_not_called()
+
+        invoke(tools=original)
+        assert executor.call_args.kwargs["arguments"] == {}
+        invoke(tools=updated)
+        assert executor.call_args.kwargs["arguments"] == {"label": None}
+
+    def test_nonstrict_declaration_bypasses_strict_argument_restoration(self):
+        from unittest.mock import Mock
+
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider(strict=True)
+        executor = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(executor)
+        strict = provider.wrap_tools(
+            [
+                self._tool(
+                    {"type": "object", "properties": {"label": {"type": "string"}}}
+                )
+            ]
+        )
+        loose = provider.wrap_tools(
+            [self._tool({"type": "object", "additionalProperties": True})]
+        )
+        assert loose[0]["strict"] is False
+        call = ResponseFunctionToolCall(
+            type="function_call",
+            call_id="call_1",
+            name="TEST_TOOL",
+            arguments='{"label": null}',
+        )
+        with pytest.raises(ValueError, match="tools="):
+            provider.execute_tool_call(user_id="user", tool_call=call)
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=call, tools=[dict(loose[0])]
+            )
+        executor.assert_not_called()
+
+        # Argument restoration uses the original declaration's binding.
+        loose[0]["strict"] = True
+        strict[0]["strict"] = False
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=loose)
+        assert executor.call_args.kwargs["arguments"] == {"label": None}
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=strict)
+        assert executor.call_args.kwargs["arguments"] == {}
+
+    def test_nonstrict_tools_require_matching_original_declarations(self):
+        from unittest.mock import Mock
+
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider()
+        foreign_provider = OpenAIResponsesProvider()
+        source = self._tool({"type": "object"})
+        original = provider.wrap_tool(source)
+        foreign = foreign_provider.wrap_tool(source)
+        executor = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(executor)
+        call = ResponseFunctionToolCall(
+            type="function_call",
+            call_id="call_1",
+            name="TEST_TOOL",
+            arguments="{}",
+        )
+        with pytest.raises(ValueError, match="exactly one"):
+            provider.execute_tool_call(user_id="user", tool_call=call, tools=[])
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=call, tools=[dict(original)]
+            )
+        executor.assert_not_called()
+        # Declarations carry their own binding, so any instance's are accepted.
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=[foreign])
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=[original])
+        assert executor.call_count == 2
+
+        original["name"] = "RENAMED_TOOL"
+        renamed = call.model_copy(update={"name": "RENAMED_TOOL"})
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=renamed, tools=[original]
+            )
+        assert executor.call_count == 2
 
 
 NULL_BRANCH = {"type": "null"}
@@ -988,3 +1139,356 @@ class TestNullAcceptance:
         assert omit_null_tool_arguments(dict.fromkeys(names), schema) == {}
         strict = to_strict_json_schema(schema).schema["properties"]
         assert all(strict[name] == _wrapped({"$ref": "#/$defs/top"}) for name in names)
+
+
+OBJECT_BRANCH = {"type": "object", "properties": {"x": {"type": "string"}}}
+UNION_DEFINITIONS = {
+    "S": {"type": "string"},
+    "Open": {},
+    "Yes": True,
+    "No": False,
+    "Object": {
+        "type": "object",
+        "properties": {"fixed": {"type": "integer"}},
+        "required": ["fixed"],
+    },
+    "Loop": {"anyOf": [{"$ref": "#/$defs/Loop"}, {"type": "string"}]},
+}
+
+
+def _union_tool(payload, definitions=None):
+    return {
+        "type": "object",
+        "properties": {"payload": payload},
+        "required": ["payload"],
+        "$defs": UNION_DEFINITIONS if definitions is None else definitions,
+    }
+
+
+def _union_issues(source):
+    return [
+        issue
+        for issue in to_strict_json_schema(source).unsupported
+        if issue.detail.startswith("multiple")
+    ]
+
+
+def _omit_both_ways(arguments, source):
+    """Replaying the plan, and reading the source schema."""
+    plan = to_strict_json_schema(source).plan
+    return [
+        omit_null_tool_arguments(arguments, source, plan),
+        omit_null_tool_arguments(arguments, source),
+    ]
+
+
+class TestStrictUnions:
+    """Mirrors ``jsonSchema.strict.unions.test.ts``; keep the cases aligned."""
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            {"const": {"fixed": 1}},
+            {"enum": [{"fixed": 1}]},
+            {"enum": ["a", {"fixed": 1}]},
+            {"type": ["string", "object"]},
+            {"required": ["fixed"]},
+            {"description": "anything"},
+            {},
+            True,
+            {"anyOf": [{}]},
+            {"anyOf": [True]},
+            {"oneOf": [{"type": "string"}, {"required": ["fixed"]}]},
+            {"allOf": [{}]},
+            {"allOf": [True, {"allOf": [{"required": ["fixed"]}]}]},
+            {"$ref": "#/$defs/Open"},
+            {"$ref": "#/$defs/Yes"},
+            {"$ref": "#/$defs/Object"},
+            {"$ref": "#/$defs/Missing"},
+            {"$ref": 1},
+        ],
+        ids=json.dumps,
+    )
+    def test_reports_a_union_whose_other_branch_can_accept_an_object(self, other):
+        source = _union_tool({"anyOf": [OBJECT_BRANCH, other]})
+
+        assert _union_issues(source) == [
+            (
+                "properties.payload",
+                "anyOf",
+                "multiple object or array branches in union cannot unambiguously "
+                "restore strict null placeholders",
+            )
+        ]
+        # Without a single owner nothing says which branch the null belongs to.
+        arguments = {"payload": {"x": None}}
+        assert omit_null_tool_arguments(arguments, source) == arguments
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            {"$ref": "#/$defs/S"},
+            {"$ref": "#/$defs/S", "description": "named"},
+            {"$ref": "#/$defs/Object", "type": "string"},
+            {"$ref": "#/$defs/Loop"},
+            {"const": "none"},
+            {"const": None},
+            {"enum": ["a", "b"]},
+            {"type": ["string", "null"]},
+            {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+            {"allOf": [{"type": "string"}]},
+            {"allOf": [{}, {"allOf": [{"enum": ["a"]}]}]},
+            {"allOf": [False]},
+            {"$ref": "#/$defs/No"},
+            False,
+        ],
+        ids=json.dumps,
+    )
+    def test_omits_placeholders_when_no_other_branch_can_accept_an_object(self, other):
+        source = _union_tool({"anyOf": [other, OBJECT_BRANCH]})
+        plan = to_strict_json_schema(source).plan
+
+        assert _union_issues(source) == []
+        assert plan.owners["#/properties/payload"] == {"object": 1}
+        assert plan.placeholders["#/properties/payload/anyOf/1"] == ("x",)
+        for omitted in _omit_both_ways({"payload": {"x": None}}, source):
+            assert omitted == {"payload": {}}
+
+    def test_routes_objects_and_arrays_to_their_own_branches(self):
+        source = _union_tool(
+            {
+                "oneOf": [
+                    {"type": "string"},
+                    {"type": "array", "items": OBJECT_BRANCH},
+                    OBJECT_BRANCH,
+                ]
+            }
+        )
+        result = to_strict_json_schema(source)
+
+        assert result.unsupported == []
+        assert result.plan.owners["#/properties/payload"] == {"array": 1, "object": 2}
+        for value, expected in (
+            ([{"x": None}, None], [{}, None]),
+            ({"x": None}, {}),
+            ("text", "text"),
+        ):
+            for omitted in _omit_both_ways({"payload": value}, source):
+                assert omitted == {"payload": expected}
+
+    def test_reports_several_array_branches_with_the_source_keyword(self):
+        rows = {"type": "array", "items": {"type": "string"}}
+        issues = _union_issues(_union_tool({"oneOf": [rows, rows]}))
+        assert [(issue.path, issue.keyword) for issue in issues] == [
+            ("properties.payload", "oneOf")
+        ]
+
+    @pytest.mark.parametrize("in_all_of", [False, True])
+    def test_reads_keywords_beside_ref_as_the_dialect_does(self, in_all_of):
+        other = {"$ref": "#/$defs/Object", "type": "string"}
+        source = _union_tool(
+            {"anyOf": [OBJECT_BRANCH, {"allOf": [other]} if in_all_of else other]}
+        )
+        draft_7 = {"$schema": "http://json-schema.org/draft-07/schema#", **source}
+
+        assert _union_issues(source) == []
+        assert len(_union_issues(draft_7)) == 1
+
+    def test_draft_7_omission_ignores_keywords_beside_ref(self):
+        source = {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "properties": {
+                "payload": {
+                    "$ref": "#/definitions/Base",
+                    "properties": {"nullable": {"type": "string"}},
+                }
+            },
+            "definitions": {
+                "Base": {
+                    "properties": {
+                        "inherited": {"type": "string"},
+                        "nullable": {"type": ["string", "null"]},
+                    }
+                }
+            },
+        }
+        arguments = {"payload": {"inherited": None, "nullable": None}}
+        assert omit_null_tool_arguments(arguments, source) == {
+            "payload": {"nullable": None}
+        }
+
+    def test_rejects_an_ambiguous_reference_instead_of_choosing_a_target(self):
+        source = _union_tool(
+            {"anyOf": [OBJECT_BRANCH, {"$ref": "#twice"}]},
+            {
+                "A": {"$anchor": "twice", "type": "string"},
+                "B": {"$anchor": "twice", "type": "object"},
+            },
+        )
+        with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
+            to_strict_json_schema(source)
+
+    def test_terminates_on_a_clause_that_contains_itself(self, monkeypatch):
+        from composio.utils import strict_schema
+
+        monkeypatch.setattr(strict_schema, "MAX_NODE_DEPTH", 32)
+        clause: dict[str, object] = {}
+        clause["allOf"] = [clause]
+        with pytest.raises(ValueError, match="maximum nesting depth"):
+            to_strict_json_schema(_union_tool({"anyOf": [clause]}))
+
+    def test_one_answer_in_a_cycle_does_not_settle_another_too_early(self):
+        source = {
+            "type": "object",
+            "properties": {
+                "first": {"anyOf": [{"$ref": "#/$defs/Y"}, {"type": "string"}]},
+                "second": {"anyOf": [{"$ref": "#/$defs/Y"}, OBJECT_BRANCH]},
+                "third": {"anyOf": [{"$ref": "#/$defs/Z"}, OBJECT_BRANCH]},
+            },
+            # Each reaches the other, and only `Z` names an object.
+            "$defs": {
+                "Y": {"anyOf": [{"$ref": "#/$defs/Z"}]},
+                "Z": {"anyOf": [{"$ref": "#/$defs/Y"}, OBJECT_BRANCH]},
+            },
+        }
+        assert [issue.path for issue in _union_issues(source)] == [
+            "properties.second",
+            "properties.third",
+            "$defs.Z",
+        ]
+
+
+class TestStrictOmissionPlan:
+    def test_drops_only_the_nulls_the_projection_added(self):
+        source = {
+            "type": "object",
+            "properties": {
+                "required": {"type": "string"},
+                "optional": {"type": "string"},
+                "nullable": {"type": ["string", "null"]},
+            },
+            "required": ["required"],
+        }
+        plan = to_strict_json_schema(source).plan
+        arguments = dict.fromkeys(("required", "optional", "nullable", "unknown"))
+
+        assert plan.placeholders == {"#": ("optional",)}
+        assert plan.owners == {}
+        # The model was never offered null for `required`, so its null is an
+        # error to report.
+        assert omit_null_tool_arguments(arguments, source, plan) == dict.fromkeys(
+            ("required", "nullable", "unknown")
+        )
+        assert omit_null_tool_arguments(arguments, source) == dict.fromkeys(
+            ("nullable", "unknown")
+        )
+
+    def test_records_a_placeholder_only_the_one_of_conversion_made_acceptable(self):
+        source = {
+            "type": "object",
+            "properties": {"value": {"oneOf": [{"type": "null"}, {"enum": [None]}]}},
+        }
+        assert _omit_both_ways({"value": None}, source) == [{}, {}]
+
+    def test_is_not_capped_like_the_change_log(self):
+        names = [f"p{index}" for index in range(80)]
+        source = {
+            "type": "object",
+            "properties": {name: {"type": "string"} for name in names},
+        }
+        result = to_strict_json_schema(source)
+
+        assert len(result.changes) == 50
+        assert result.plan.placeholders["#"] == tuple(names)
+        arguments = dict.fromkeys(names)
+        assert omit_null_tool_arguments(arguments, source, result.plan) == {}
+
+    def test_applies_to_a_copy_and_escapes_names_in_its_pointers(self):
+        source = {
+            "type": "object",
+            "properties": {"a/b~c": OBJECT_BRANCH, "ref": {"$ref": "#/$defs/d%20e"}},
+            "$defs": {"d e": OBJECT_BRANCH},
+        }
+        # Give every position its own node, as a parsed document has.
+        source = json.loads(json.dumps(source))
+        result = to_strict_json_schema(source)
+
+        assert result.unsupported == []
+        assert sorted(result.plan.placeholders) == [
+            "#",
+            "#/$defs/d e",
+            "#/properties/a~1b~0c",
+        ]
+        arguments = {"a/b~c": {"x": None}, "ref": {"x": None}}
+        assert omit_null_tool_arguments(
+            arguments, copy.deepcopy(source), result.plan
+        ) == {"a/b~c": {}, "ref": {}}
+
+    def test_keeps_nulls_under_a_definition_the_projection_did_not_rewrite(self):
+        source = {
+            "type": "object",
+            "properties": {"payload": {"$ref": "#/x-shapes/Union"}},
+            "x-shapes": {"Union": {"anyOf": [OBJECT_BRANCH, {"type": "string"}]}},
+        }
+        arguments = {"payload": {"x": None}}
+        plan = to_strict_json_schema(source).plan
+        assert omit_null_tool_arguments(arguments, source, plan) == arguments
+
+
+def _reference_chain(length, link, last):
+    definitions = {
+        f"B{index}": link({"$ref": f"#/$defs/B{index + 1}"})
+        for index in range(length - 1)
+    }
+    return {**definitions, f"B{length - 1}": last}
+
+
+class TestStrictUnionsAtScale:
+    @pytest.mark.parametrize(
+        ("entry", "definitions"),
+        [
+            pytest.param(
+                "B0",
+                _reference_chain(
+                    50, lambda ref: {"anyOf": [ref, dict(ref)]}, {"type": "string"}
+                ),
+                id="50-level-diamond",
+            ),
+            pytest.param(
+                "B0",
+                _reference_chain(450, lambda ref: {"anyOf": [ref]}, {"type": "string"}),
+                id="450-link-chain",
+            ),
+            pytest.param(
+                "top",
+                {
+                    "top": {"anyOf": [{"$ref": f"#/$defs/b{i}"} for i in range(3000)]},
+                    **{
+                        f"b{i}": {
+                            "anyOf": [{"$ref": "#/$defs/top"}, {"type": "string"}]
+                        }
+                        for i in range(3000)
+                    },
+                },
+                id="3000-branch-cycle",
+            ),
+        ],
+    )
+    def test_classifies_in_linear_time(self, entry, definitions):
+        source = _union_tool(
+            {"anyOf": [OBJECT_BRANCH, {"$ref": f"#/$defs/{entry}"}]}, definitions
+        )
+        start = time.perf_counter()
+        assert to_strict_json_schema(source).unsupported == []
+        elapsed = time.perf_counter() - start
+
+        for omitted in _omit_both_ways({"payload": {"x": None}}, source):
+            assert omitted == {"payload": {}}
+        assert elapsed < 1
+
+    def test_finds_an_object_at_the_end_of_a_long_chain(self):
+        definitions = _reference_chain(450, lambda ref: {"anyOf": [ref]}, OBJECT_BRANCH)
+        source = _union_tool(
+            {"anyOf": [OBJECT_BRANCH, {"$ref": "#/$defs/B0"}]}, definitions
+        )
+        assert len(_union_issues(source)) == 1

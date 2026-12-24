@@ -5,8 +5,9 @@ llmGuardrails: "direct-execution"
 legacy: true
 ---
 
+
 <Callout type="info">
-If you're building an agent, we recommend using [sessions](/docs/configuring-sessions) instead. See [Tools and toolkits](/docs/how-composio-works#meta-tools) for how sessions handle tool discovery and execution automatically.
+If you're building an agent, we recommend using [sessions](/docs/sessions/tool-access) instead. See [Tools and toolkits](/docs/sessions#meta-tools) for how sessions handle tool discovery and execution automatically.
 </Callout>
 
 After execution modifiers are part of Composio SDK's powerful middleware capabilities that allow you to customize and extend the behavior of tools.
@@ -27,11 +28,76 @@ Below we use the `afterExecute` modifier to truncate the output of `HACKERNEWS_G
 
 Since completion providers don't have a function execution step, Composio executes the tool call directly. The modifier is configured on the `tools.execute` method.
 
+{/* code-example: no-api reason="After-execute modifier runs client-side in the SDK around an LLM tool-call loop" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
+import asyncio
+from openai import AsyncOpenAI
+from composio import AsyncComposio, after_execute
+from composio.types import ToolExecutionResponse
+from composio_openai import OpenAIProvider
+
+openai_client = AsyncOpenAI()
+
+
+async def main():
+    async with AsyncComposio(provider=OpenAIProvider(), toolkit_versions={"hackernews": "latest"}) as composio:
+        provider = composio.provider
+        assert isinstance(provider, OpenAIProvider)
+
+        messages = [{"role": "user", "content": "What is the karma of user pg on Hacker News?"}]
+
+        @after_execute(tools=["HACKERNEWS_GET_USER"])
+        def after_execute_modifier(
+            tool: str,
+            toolkit: str,
+            response: ToolExecutionResponse,
+        ) -> ToolExecutionResponse:
+            return {
+                **response,
+                "data": {
+                    "karma": response["data"]["karma"],
+                },
+            }
+
+        tools = await composio.tools.get(user_id="default", slug="HACKERNEWS_GET_USER")
+
+        # Get response from the LLM
+        response = await openai_client.chat.completions.create(
+            model="gpt-5.4",
+            tools=tools,
+            messages=messages,
+        )
+        print(response)
+
+        # Execute the function calls
+        result = await provider.ahandle_tool_calls(
+          response=response,
+          user_id="default",
+          modifiers=[
+             after_execute_modifier,
+          ]
+        )
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from openai import OpenAI
 from composio import Composio, after_execute
 from composio.types import ToolExecutionResponse
+from composio_openai import OpenAIProvider
+
+openai_client = OpenAI()
+provider = OpenAIProvider()
+composio = Composio(provider=provider, toolkit_versions={"hackernews": "latest"})
+messages = [{"role": "user", "content": "What is the karma of user pg on Hacker News?"}]
 
 @after_execute(tools=["HACKERNEWS_GET_USER"])
 def after_execute_modifier(
@@ -46,7 +112,7 @@ def after_execute_modifier(
         },
     }
 
-tools = composio.tools.get(user_id=user_id, slug="HACKERNEWS_GET_USER")
+tools = composio.tools.get(user_id="default", slug="HACKERNEWS_GET_USER")
 
 # Get response from the LLM
 response = openai_client.chat.completions.create(
@@ -57,7 +123,7 @@ response = openai_client.chat.completions.create(
 print(response)
 
 # Execute the function calls
-result = composio.provider.handle_tool_calls(
+result = provider.handle_tool_calls(
   response=response,
   user_id="default",
   modifiers=[
@@ -66,48 +132,49 @@ result = composio.provider.handle_tool_calls(
 )
 print(result)
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
 // @noErrors
+import { Composio } from "@composio/core";
+import { OpenAI } from "openai";
+
+const openai = new OpenAI();
+const composio = new Composio({ toolkitVersions: { hackernews: "latest" } });
+const messages = [
+  { role: "user" as const, content: "What is the karma of user pg on Hacker News?" },
+];
+
+const tools = await composio.tools.get("default", "HACKERNEWS_GET_USER");
+
+// Get response from the LLM
 const response = await openai.chat.completions.create({
   model: "gpt-5.4",
-  messages,
   tools,
-  tool_choice: "auto",
+  messages,
 });
+console.log(response);
 
-const { tool_calls } = response.choices[0].message;
-console.log(tool_calls);
-
-if (tool_calls) {
-  const {
-    function: { arguments: toolArgs },
-  } = tool_calls[0];
-
-  const result = await composio.tools.execute(
-    "HACKERNEWS_GET_USER",
-    {
-      userId,
-      arguments: JSON.parse(toolArgs),
-      dangerouslySkipVersionCheck: true, // required when running "latest"
+// Execute the function calls
+const result = await composio.provider.handleToolCalls(
+  "default",
+  response,
+  undefined,
+  {
+    afterExecute: ({ toolSlug, toolkitSlug, result }) => {
+      if (toolSlug === "HACKERNEWS_GET_USER") {
+        return {
+          ...result,
+          data: { karma: result.data.karma },
+        };
+      }
+      return result;
     },
-    {
-      afterExecute: ({ toolSlug, toolkitSlug, result }) => {
-        if (toolSlug === "HACKERNEWS_GET_USER") {
-          const { data } = result;
-          const { karma } = data.response_data as { karma: number };
-          return {
-            ...result,
-            data: { karma },
-          };
-        }
-        return result;
-      },
-    }
-  );
-  console.log(JSON.stringify(result, null, 2));
-}
+  }
+);
+console.log(result);
 ```
   </Tab>
 </Tabs>
@@ -116,8 +183,49 @@ if (tool_calls) {
 
 Agentic providers have a function execution step. The modifier is configured on the `tools.get` method which modifies the execution logic within the framework.
 
+{/* code-example: no-api reason="After-execute modifier runs client-side inside the agentic framework's tool execution" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio, after_execute
+from composio.types import ToolExecutionResponse
+from composio_crewai import CrewAIProvider
+
+
+async def main():
+    async with AsyncComposio(
+        provider=CrewAIProvider(),
+        toolkit_versions={"hackernews": "latest"},
+    ) as composio:
+        @after_execute(tools=["HACKERNEWS_GET_USER"])
+        def after_execute_modifier(
+            tool: str,
+            toolkit: str,
+            response: ToolExecutionResponse,
+        ) -> ToolExecutionResponse:
+            return {
+                **response,
+                "data": {
+                    "karma": response["data"]["karma"],
+                },
+            }
+
+        tools = await composio.tools.get(
+            user_id="default",
+            slug="HACKERNEWS_GET_USER",
+            modifiers=[
+                after_execute_modifier,
+            ]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio, after_execute
 from composio.types import ToolExecutionResponse
@@ -149,13 +257,14 @@ tools = composio.tools.get(
     ]
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
 // @noErrors
 import { Composio } from "@composio/core";
 import { VercelProvider } from "@composio/vercel";
-import { v4 as uuidv4 } from "uuid";
 
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
@@ -163,7 +272,7 @@ const composio = new Composio({
   toolkitVersions: { hackernews: "latest" },
 });
 
-const userId = uuidv4();
+const userId = "default";
 
 const agenticTools = await composio.tools.get(
   userId,
@@ -173,9 +282,7 @@ const agenticTools = await composio.tools.get(
   {
     afterExecute: ({ toolSlug, toolkitSlug, result }) => {
       if (toolSlug === "HACKERNEWS_GET_USER") {
-        const {
-          data: { response_data: { karma } = {} } = {},
-        } = result;
+        const { karma } = result.data;
         return {
           ...result,
           data: { karma },

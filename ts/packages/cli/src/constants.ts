@@ -87,6 +87,25 @@ export const PROJECT_ENV_FILE_NAME = '.env';
  */
 export const PROJECT_COMPOSIO_DIR = '.composio';
 
+export const RUN_STAGED_FILES_PREFIX = 'composio-run-staged-';
+export const RUN_STAGED_ARGUMENTS_FILE = 'arguments.json';
+
+/**
+ * Kill switch for the CLI's PostHog telemetry. While `false`, the CLI sends
+ * nothing to PostHog: no analytics worker is spawned, no capture request is
+ * made, no install ID is created or sent, and no identity is linked. Set it to
+ * `true` to re-enable telemetry; the opt-out variables and the baked project
+ * key then apply as before.
+ */
+export const POSTHOG_ENABLED: boolean = false;
+
+/**
+ * The first stable CLI release that must carry a signed manifest. Once set, `composio upgrade`
+ * and companion repair refuse a release at or above it that has no manifest, and refuse a
+ * "latest" answer older than it. Unset while unsigned releases are still current.
+ */
+export const CLI_SIGNING_FLOOR: string | undefined = undefined;
+
 /**
  * PostHog capture endpoint for CLI telemetry.
  */

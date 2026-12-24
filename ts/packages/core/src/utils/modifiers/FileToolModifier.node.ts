@@ -3,6 +3,7 @@ import {
   ToolExecuteParams,
   ToolExecuteResponse,
   JSONSchemaProperty,
+  JSONSchemaValue,
 } from '../../types/tool.types';
 import ComposioClient from '@composio/client';
 import logger from '../logger';
@@ -24,6 +25,7 @@ import {
 import {
   DELETE_VALUE,
   findSchemaVariantWithFileProperty,
+  fileArrayItemSchema,
   getSchemaVariants,
   isEmptyFileValue,
   isPlainObject,
@@ -32,6 +34,7 @@ import {
 } from './FileToolModifier.utils.neutral';
 import { dereferenceJsonSchema } from '../jsonSchema';
 import { withCancellation } from '../cancellation';
+import { jsonSchemaDraft } from '@composio/json-schema-to-zod/schema-policy';
 
 /**
  * Inlines internal `$ref` pointers so the file walkers below can see the
@@ -71,6 +74,7 @@ const stageFileValue = async (
     }
 ): Promise<unknown> => {
   if (isEmptyFileValue(value)) return DELETE_VALUE;
+
   // Upload only if the runtime value is a string (i.e., a local path) or blob
   if (typeof value !== 'string' && !(value instanceof File)) return value;
 
@@ -81,17 +85,20 @@ const stageFileValue = async (
     if (!ctx.beforeFileUpload) {
       return path;
     }
+
     const out = await ctx.beforeFileUpload({
       path,
       source,
       toolSlug: ctx.toolSlug,
       toolkitSlug: ctx.toolkitSlug,
     });
+
     if (out === false) {
       throw new ComposioFileUploadAbortedError(
         'File upload was aborted because beforeFileUpload returned false.'
       );
     }
+
     return out;
   };
 
@@ -100,6 +107,7 @@ const stageFileValue = async (
     // getFileDataAfterUploadingToS3 so the hook sees the same categorisation.
     const source = isHttpUrl(value) ? 'url' : 'path';
     const pathOrUrl = await runBeforeFileUpload(value, source);
+
     logger.debug(`Uploading file "${pathOrUrl}"`);
     return getFileDataAfterUploadingToS3(pathOrUrl, {
       toolSlug: ctx.toolSlug,
@@ -121,11 +129,13 @@ const stageFileValue = async (
       toolSlug: ctx.toolSlug,
       toolkitSlug: ctx.toolkitSlug,
     });
+
     if (out === false) {
       throw new ComposioFileUploadAbortedError(
         'File upload was aborted because beforeFileUpload returned false.'
       );
     }
+
     if (typeof out === 'string' && out !== value.name) {
       logger.debug(`Uploading file from path "${out}" (replaced File: ${value.name})`);
       return getFileDataAfterUploadingToS3(out, {
@@ -139,6 +149,7 @@ const stageFileValue = async (
       });
     }
   }
+
   logger.debug(`Uploading file "${value.name}"`);
   // File/Blob values are not subject to the upload-dir allowlist.
   return getFileDataAfterUploadingToS3(value, {
@@ -208,9 +219,12 @@ const downloadS3File = async (
  */
 const hydrateDownloads = async (
   value: unknown,
-  schema: JSONSchemaProperty | undefined,
-  ctx: { toolSlug: string; fileDownloadDir?: string; signal?: AbortSignal }
+  schema: JSONSchemaValue | undefined,
+  ctx: { toolSlug: string; fileDownloadDir?: string; signal?: AbortSignal },
+  draft = jsonSchemaDraft(schema)
 ): Promise<unknown> => {
+  if (typeof schema === 'boolean') schema = undefined;
+
   // ──────────────────────────────────────────────────────────────────────────
   // 1. Direct S3 reference (data-driven detection)
   // ──────────────────────────────────────────────────────────────────────────
@@ -234,14 +248,16 @@ const hydrateDownloads = async (
     const downloadableVariant = findSchemaVariantWithFileProperty(
       schema,
       'file_downloadable',
-      value
+      value,
+      draft
     );
+
     if (downloadableVariant) {
-      return hydrateDownloads(value, downloadableVariant, ctx);
+      return hydrateDownloads(value, downloadableVariant, ctx, draft);
     }
 
     // If no downloadable variants found, still traverse the value for s3url objects
-    return hydrateDownloads(value, undefined, ctx);
+    return hydrateDownloads(value, undefined, ctx, draft);
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -251,9 +267,10 @@ const hydrateDownloads = async (
     const pairs = await Promise.all(
       Object.entries(value).map(async ([k, v]) => [
         k,
-        await hydrateDownloads(v, schema?.properties?.[k], ctx),
+        await hydrateDownloads(v, schema?.properties?.[k], ctx, draft),
       ])
     );
+
     return Object.fromEntries(pairs);
   }
 
@@ -261,14 +278,10 @@ const hydrateDownloads = async (
   // 5. Array → traverse each item
   // ──────────────────────────────────────────────────────────────────────────
   if (Array.isArray(value)) {
-    const itemSchema = schema?.items
-      ? Array.isArray(schema.items)
-        ? schema.items[0]
-        : schema.items
-      : undefined;
-
     return Promise.all(
-      value.map(item => hydrateDownloads(item, itemSchema as JSONSchemaProperty | undefined, ctx))
+      value.map((item, index) =>
+        hydrateDownloads(item, schema && fileArrayItemSchema(schema, index, draft), ctx, draft)
+      )
     );
   }
 
@@ -299,7 +312,10 @@ export class FileToolModifier {
     }
 
     const inputParameters = resolveFileSchema(schema.inputParameters)!;
-    const properties = transformProperties(inputParameters.properties!);
+    const properties = transformProperties(
+      inputParameters.properties!,
+      jsonSchemaDraft(inputParameters)
+    );
 
     return {
       ...schema,
@@ -339,6 +355,7 @@ export class FileToolModifier {
           ),
         signal
       );
+
       return { ...params, arguments: newArgs as ToolExecuteParams['arguments'] };
     } catch (error) {
       if (
@@ -350,6 +367,7 @@ export class FileToolModifier {
       ) {
         throw error;
       }
+
       throw new ComposioFileUploadError('Failed to upload file', {
         cause: error,
       });
@@ -366,7 +384,6 @@ export class FileToolModifier {
     }
   ): Promise<ToolExecuteResponse> {
     const { result, toolSlug, signal } = options;
-
     const dataWithDownloads = await hydrateDownloads(
       result.data,
       resolveFileSchema(tool.outputParameters),

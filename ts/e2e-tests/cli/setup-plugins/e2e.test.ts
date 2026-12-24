@@ -183,11 +183,13 @@ e2e(import.meta.url, {
       }) => {
         it('installs once and uninstalls once with idempotent reruns', () => {
           const execution = result();
+
           expect(execution.exitCode).toBe(0);
           expect(execution.stdout).toBe('');
           expect(execution.stderr).toBe('');
 
           const firstRunCommands = execution.files['first-run.log'].trim().split('\n');
+
           expect(firstRunCommands.filter(command => command === marketplaceCommand)).toHaveLength(
             1
           );
@@ -199,6 +201,7 @@ e2e(import.meta.url, {
             installCommand,
             ...additionalMutationCommands,
           ];
+
           expect(
             secondRunCommands.filter(command =>
               mutationCommands.some(mutation => mutation === command)

@@ -1,8 +1,7 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { Effect, Exit, Fiber, Latch } from 'effect';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { Effect, Exit, Fiber, Latch, Redacted } from 'effect';
 import { TestClock } from 'effect/testing';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, vi } from 'vitest';
 import { SkillInstallError } from 'src/effects/install-skill';
 import { CommandRunner } from 'src/services/command-runner';
 import { SetupProcessError } from 'src/services/setup';
@@ -37,10 +36,12 @@ const HOST_OUTPUT_FORMATTERS: Readonly<Record<AgentHost, HostOutputFormatter>> =
     version: '2.1.0',
     marketplace: (state, source) => {
       if (state === 'missing') return [];
+
       return [{ name: 'composio', source: { source: 'github', repo: source } }];
     },
     plugin: (installed, enabled, scope) => {
       if (!installed) return [];
+
       return [{ id: 'composio@composio', scope, enabled }];
     },
   },
@@ -48,6 +49,7 @@ const HOST_OUTPUT_FORMATTERS: Readonly<Record<AgentHost, HostOutputFormatter>> =
     version: 'codex-cli 0.144.1',
     marketplace: (state, source) => {
       if (state === 'missing') return { marketplaces: [] };
+
       return {
         marketplaces: [
           {
@@ -59,6 +61,7 @@ const HOST_OUTPUT_FORMATTERS: Readonly<Record<AgentHost, HostOutputFormatter>> =
     },
     plugin: (installed, enabled) => {
       if (!installed) return { installed: [], available: [] };
+
       return {
         installed: [{ pluginId: 'composio@composio', installed, enabled }],
         available: [],
@@ -71,7 +74,11 @@ const commandParts = (command: ChildProcess.Command): ReadonlyArray<string> => {
   if (!ChildProcess.isStandardCommand(command)) {
     throw new Error('Expected a standard command');
   }
-  return [command.command, ...command.args];
+
+  return [
+    command.command,
+    ...command.args.map(arg => (Redacted.isRedacted(arg) ? Redacted.value(arg) : arg)),
+  ];
 };
 
 const makeRunner = (
@@ -85,6 +92,7 @@ const makeRunner = (
     run: () => Effect.succeed(ChildProcessSpawner.ExitCode(0)),
     capture: command => {
       const result = respond(commandParts(command));
+
       return Effect.succeed({
         exitCode: result.exitCode ?? 0,
         stdout: result.stdout ?? '',
@@ -95,6 +103,7 @@ const makeRunner = (
 
 const makeSkillInstaller = (initiallyReady = false, failInstall = false) => {
   let ready = initiallyReady;
+
   const ensureClaudeSkill = () => {
     if (failInstall) {
       return Effect.fail(
@@ -104,18 +113,22 @@ const makeSkillInstaller = (initiallyReady = false, failInstall = false) => {
         })
       );
     }
+
     return Effect.sync(() => {
       const changed = !ready;
+
       ready = true;
       return changed;
     });
   };
+
   return SetupSkillInstaller.of({
     isClaudeSkillReady: Effect.sync(() => ready),
     hasManagedClaudeSkill: Effect.sync(() => ready),
     ensureClaudeSkill: ensureClaudeSkill(),
     removeClaudeSkill: Effect.sync(() => {
       const changed = ready;
+
       ready = false;
       return changed;
     }),
@@ -149,10 +162,13 @@ const makeFakeHosts = (
 
   const marketplaceOutput = (host: AgentHost): string => {
     const current = state[host].marketplace;
+
     let source = 'someone-else/not-composio';
+
     if (current === 'canonical') {
       source = options.marketplaceSource?.[host] ?? MARKETPLACE_SOURCES[host];
     }
+
     return JSON.stringify(HOST_OUTPUT_FORMATTERS[host].marketplace(current, source));
   };
 
@@ -160,6 +176,7 @@ const makeFakeHosts = (
     const current = state[host].plugin;
     const installed = current !== 'missing';
     const enabled = current === 'enabled';
+
     return JSON.stringify(
       HOST_OUTPUT_FORMATTERS[host].plugin(installed, enabled, state[host].pluginScope)
     );
@@ -169,8 +186,10 @@ const makeFakeHosts = (
     commands.push([...parts]);
     const host = parts[0] as AgentHost;
     const command = parts.join(' ');
+
     if (parts[1] === '--version') {
       if (!state[host].available) return { exitCode: 127, stderr: 'not found' };
+
       return {
         stdout:
           host === 'codex' && options.codexVersion
@@ -178,6 +197,7 @@ const makeFakeHosts = (
             : HOST_OUTPUT_FORMATTERS[host].version,
       };
     }
+
     if (
       command === `${host} plugin marketplace list --help` ||
       command === `${host} plugin list --help`
@@ -186,27 +206,34 @@ const makeFakeHosts = (
         host === 'claude'
           ? options.claudeJsonInspection !== false
           : options.codexJsonInspection !== false;
+
       return {
         stdout: supportsJson
           ? `Usage: ${command.replace(' --help', ' [OPTIONS]')}\n\n      --json`
           : `Usage: ${command.replace(' --help', ' [OPTIONS]')}`,
       };
     }
+
     if (options.failOn && command.includes(options.failOn)) {
       return { exitCode: 2, stderr: 'native operation failed' };
     }
+
     if (options.malformedOn && command.includes(options.malformedOn)) {
       return { stdout: '{not-json' };
     }
+
     if (command === `${host} plugin marketplace list --json`) {
       return { stdout: marketplaceOutput(host) };
     }
+
     if (command === `${host} plugin list --json`) {
       return { stdout: pluginOutput(host) };
     }
+
     if (!options.noOp && command.includes('plugin marketplace add')) {
       state[host].marketplace = 'canonical';
     }
+
     if (
       !options.noOp &&
       (command === 'claude plugin uninstall composio@composio --scope user --yes' ||
@@ -215,6 +242,7 @@ const makeFakeHosts = (
       state[host].plugin = 'missing';
       return {};
     }
+
     if (
       !options.noOp &&
       (command.includes('plugin install') ||
@@ -224,6 +252,7 @@ const makeFakeHosts = (
       state[host].plugin = 'enabled';
       state[host].pluginScope = 'user';
     }
+
     return {};
   });
 
@@ -231,13 +260,8 @@ const makeFakeHosts = (
 };
 
 describe('CLI: composio setup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-    process.exitCode = undefined;
-  });
-
   const freshClaude = makeFakeHosts({ claude: { available: true } });
+
   layer(
     TestLive({
       fixture: 'user-config-example',
@@ -272,6 +296,7 @@ describe('CLI: composio setup', () => {
         });
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Claude Code detected.');
         expect(output).toContain(
           'Successfully installed and enabled the Composio plugin for Claude Code.'
@@ -283,6 +308,7 @@ describe('CLI: composio setup', () => {
   const existingCodex = makeFakeHosts({
     codex: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(TestLive({ commandRunner: existingCodex.runner }))('existing Codex install', it => {
     it.effect('is idempotent', () =>
       Effect.gen(function* () {
@@ -296,6 +322,7 @@ describe('CLI: composio setup', () => {
   const existingClaudeWithStaleSkill = makeFakeHosts({
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   let staleSkillRepaired = false;
   let staleSkillReady = false;
   const staleSkillInstaller = SetupSkillInstaller.of({
@@ -308,10 +335,12 @@ describe('CLI: composio setup', () => {
     }),
     removeClaudeSkill: Effect.sync(() => {
       const changed = staleSkillReady;
+
       staleSkillReady = false;
       return changed;
     }),
   });
+
   layer(
     TestLive({
       commandRunner: existingClaudeWithStaleSkill.runner,
@@ -321,6 +350,7 @@ describe('CLI: composio setup', () => {
     it.effect('requires approval, then repairs the skill without extra output', () =>
       Effect.gen(function* () {
         const withoutApproval = yield* Effect.exit(cli(['setup', '--target', 'claude']));
+
         expect(Exit.isFailure(withoutApproval)).toBe(true);
         expect(staleSkillRepaired).toBe(false);
 
@@ -328,10 +358,42 @@ describe('CLI: composio setup', () => {
 
         expect(staleSkillRepaired).toBe(true);
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain(
           'The Composio plugin for Claude Code is already installed and enabled.'
         );
         expect(output).not.toContain('skill');
+      })
+    );
+  });
+
+  const existingClaudeWithReadySkill = makeFakeHosts({
+    claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
+  });
+
+  let refreshCount = 0;
+  layer(
+    TestLive({
+      commandRunner: existingClaudeWithReadySkill.runner,
+      setupSkillInstaller: SetupSkillInstaller.of({
+        ...makeSkillInstaller(true),
+        ensureClaudeSkill: Effect.sync(() => {
+          refreshCount += 1;
+          return false;
+        }),
+      }),
+    })
+  )('existing Claude plugin with ready skill', it => {
+    it.effect('checks for a refresh with explicit approval', () =>
+      Effect.gen(function* () {
+        yield* cli(['setup', '--target', 'claude']);
+        expect(refreshCount).toBe(0);
+
+        yield* cli(['setup', '--target', 'claude', '--yes']);
+        expect(refreshCount).toBe(1);
+        expect(existingClaudeWithReadySkill.commands.some(parts => parts.includes('install'))).toBe(
+          false
+        );
       })
     );
   });
@@ -349,6 +411,7 @@ describe('CLI: composio setup', () => {
     const disabled = makeFakeHosts({
       [host]: { available: true, marketplace: 'canonical', plugin: 'disabled' },
     });
+
     layer(
       TestLive({
         commandRunner: disabled.runner,
@@ -360,13 +423,14 @@ describe('CLI: composio setup', () => {
           yield* cli(['setup', '--target', host, '--yes']);
 
           expect(disabled.state[host].plugin).toBe('enabled');
-          expect(disabled.commands).toContainEqual(repairCommand);
+          expect<unknown>(disabled.commands).toContainEqual(repairCommand);
         })
       );
     });
   });
 
   const freshCodex = makeFakeHosts({ codex: { available: true } });
+
   layer(TestLive({ commandRunner: freshCodex.runner }))('fresh Codex install', it => {
     it.effect('uses the public OpenAI marketplace and exact native commands', () =>
       Effect.gen(function* () {
@@ -392,6 +456,7 @@ describe('CLI: composio setup', () => {
   });
 
   const autoClaude = makeFakeHosts({ claude: { available: true } });
+
   layer(
     TestLive({
       commandRunner: autoClaude.runner,
@@ -408,6 +473,7 @@ describe('CLI: composio setup', () => {
         ).toBe(false);
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Claude Code detected.');
         expect(output).toContain('Codex not detected.');
       })
@@ -415,6 +481,7 @@ describe('CLI: composio setup', () => {
   });
 
   const autoCodex = makeFakeHosts({ codex: { available: true } });
+
   layer(TestLive({ commandRunner: autoCodex.runner }))(
     'automatic setup with only supported Codex',
     it => {
@@ -427,6 +494,7 @@ describe('CLI: composio setup', () => {
             plugin: 'enabled',
           });
           const output = (yield* MockConsole.getLines()).join('\n');
+
           expect(output).toContain('Codex detected.');
           expect(output).toContain('Claude Code not detected.');
         })
@@ -438,6 +506,7 @@ describe('CLI: composio setup', () => {
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
     codex: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: autoBoth.runner,
@@ -452,6 +521,7 @@ describe('CLI: composio setup', () => {
         expect(autoBoth.commands.some(parts => parts[0] === 'codex')).toBe(true);
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Claude Code and Codex detected.');
         expect(output).toContain(
           'The Composio plugin for Claude Code is already installed and enabled.'
@@ -469,6 +539,7 @@ describe('CLI: composio setup', () => {
     },
     { codexJsonInspection: false, codexVersion: 'codex-cli 0.137.0' }
   );
+
   layer(
     TestLive({
       commandRunner: autoClaudeWithLegacyCodex.runner,
@@ -494,6 +565,7 @@ describe('CLI: composio setup', () => {
         ).toBe(false);
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Claude Code and Codex detected.');
         expect(output).toContain('Codex plugin setup skipped.');
         expect(output).toContain('requires Codex 0.139.0 or newer');
@@ -511,6 +583,7 @@ describe('CLI: composio setup', () => {
     },
     { claudeJsonInspection: false }
   );
+
   layer(TestLive({ commandRunner: autoCodexWithLegacyClaude.runner }))(
     'automatic setup with unsupported Claude and Codex',
     it => {
@@ -533,6 +606,7 @@ describe('CLI: composio setup', () => {
           ).toBe(false);
 
           const output = (yield* MockConsole.getLines()).join('\n');
+
           expect(output).toContain('Claude Code and Codex detected.');
           expect(output).toContain('Claude Code plugin setup skipped.');
           expect(output).toContain('Run `claude update`');
@@ -548,6 +622,7 @@ describe('CLI: composio setup', () => {
     claude: { available: true },
     codex: { available: true },
   });
+
   layer(
     TestLive({
       commandRunner: allTargets.runner,
@@ -571,6 +646,7 @@ describe('CLI: composio setup', () => {
   });
 
   const partialAllTargets = makeFakeHosts({ claude: { available: true } });
+
   layer(TestLive({ commandRunner: partialAllTargets.runner }))(
     'explicit all-host setup with a missing host',
     it => {
@@ -600,6 +676,7 @@ describe('CLI: composio setup', () => {
     },
     { codexJsonInspection: false, codexVersion: 'codex-cli 0.137.0' }
   );
+
   layer(
     TestLive({
       commandRunner: allWithLegacyCodex.runner,
@@ -623,6 +700,7 @@ describe('CLI: composio setup', () => {
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
     codex: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: uninstallBoth.runner,
@@ -665,6 +743,7 @@ describe('CLI: composio setup', () => {
         expect(uninstallBoth.state.codex.plugin).toBe('missing');
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Successfully uninstalled the Composio plugin for Claude Code.');
         expect(output).toContain('Successfully uninstalled the Composio plugin for Codex.');
         expect(output).not.toContain('skill');
@@ -676,6 +755,7 @@ describe('CLI: composio setup', () => {
     claude: { available: true, marketplace: 'canonical', plugin: 'missing' },
     codex: { available: true, marketplace: 'canonical', plugin: 'missing' },
   });
+
   layer(TestLive({ commandRunner: uninstallMissing.runner }))(
     'uninstall when plugins are absent',
     it => {
@@ -684,6 +764,7 @@ describe('CLI: composio setup', () => {
           yield* cli(['setup', '--uninstall', '--target', 'all']);
 
           const output = (yield* MockConsole.getLines()).join('\n');
+
           expect(output).toContain('The Composio plugin for Claude Code is not installed.');
           expect(output).toContain('The Composio plugin for Codex is not installed.');
         })
@@ -694,6 +775,7 @@ describe('CLI: composio setup', () => {
   const orphanedClaudeSkill = makeFakeHosts({
     claude: { available: true, marketplace: 'canonical', plugin: 'missing' },
   });
+
   let managedClaudeSkill = true;
   layer(
     TestLive({
@@ -704,6 +786,7 @@ describe('CLI: composio setup', () => {
         ensureClaudeSkill: Effect.succeed(false),
         removeClaudeSkill: Effect.sync(() => {
           const changed = managedClaudeSkill;
+
           managedClaudeSkill = false;
           return changed;
         }),
@@ -715,6 +798,7 @@ describe('CLI: composio setup', () => {
         const withoutApproval = yield* Effect.exit(
           cli(['setup', '--uninstall', '--target', 'claude'])
         );
+
         expect(Exit.isFailure(withoutApproval)).toBe(true);
         expect(managedClaudeSkill).toBe(true);
 
@@ -727,6 +811,7 @@ describe('CLI: composio setup', () => {
   const uninstallWithUnmanagedClaudeSkill = makeFakeHosts({
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: uninstallWithUnmanagedClaudeSkill.runner,
@@ -744,6 +829,7 @@ describe('CLI: composio setup', () => {
 
         expect(uninstallWithUnmanagedClaudeSkill.state.claude.plugin).toBe('missing');
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Successfully uninstalled the Composio plugin for Claude Code.');
       })
     );
@@ -752,6 +838,7 @@ describe('CLI: composio setup', () => {
   const nonInteractiveUninstall = makeFakeHosts({
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: nonInteractiveUninstall.runner,
@@ -773,6 +860,7 @@ describe('CLI: composio setup', () => {
   const conflictingUninstall = makeFakeHosts({
     claude: { available: true, marketplace: 'conflict', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: conflictingUninstall.runner,
@@ -793,6 +881,7 @@ describe('CLI: composio setup', () => {
     { claude: { available: true, marketplace: 'canonical', plugin: 'enabled' } },
     { failOn: 'plugin uninstall' }
   );
+
   layer(
     TestLive({
       commandRunner: failedUninstall.runner,
@@ -808,6 +897,7 @@ describe('CLI: composio setup', () => {
         expect(Exit.isFailure(exit)).toBe(true);
         expect(failedUninstall.state.claude.plugin).toBe('enabled');
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).not.toContain('Successfully uninstalled');
       })
     );
@@ -821,6 +911,7 @@ describe('CLI: composio setup', () => {
       pluginScope: 'project',
     },
   });
+
   layer(
     TestLive({
       commandRunner: projectScopedClaude.runner,
@@ -847,6 +938,7 @@ describe('CLI: composio setup', () => {
   const missingMarketplaceWithPlugin = makeFakeHosts({
     claude: { available: true, marketplace: 'missing', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: missingMarketplaceWithPlugin.runner,
@@ -870,10 +962,12 @@ describe('CLI: composio setup', () => {
   });
 
   const unavailable = makeFakeHosts({});
+
   layer(TestLive({ commandRunner: unavailable.runner }))('no supported host', it => {
     it.effect('fails automatic setup', () =>
       Effect.gen(function* () {
         const exit = yield* Effect.exit(cli(['setup', '--target', 'auto', '--yes']));
+
         expect(Exit.isFailure(exit)).toBe(true);
       })
     );
@@ -883,9 +977,11 @@ describe('CLI: composio setup', () => {
         const exit = yield* Effect.exit(
           cli(['setup', '--target', 'auto', '--yes', '--if-present'])
         );
+
         expect(Exit.isSuccess(exit)).toBe(true);
 
         const output = (yield* MockConsole.getLines()).join('\n');
+
         expect(output).toContain('Claude Code and Codex not detected.');
       })
     );
@@ -895,9 +991,12 @@ describe('CLI: composio setup', () => {
         const failure = yield* cli(['setup', '--target', 'claude', '--yes', '--if-present']).pipe(
           Effect.flip
         );
-        expect(failure).toMatchObject({
-          message: expect.stringContaining('claude is not installed or not available on PATH'),
-        });
+
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining('claude is not installed or not available on PATH'),
+          })
+        );
       })
     );
   });
@@ -905,10 +1004,12 @@ describe('CLI: composio setup', () => {
   const conflict = makeFakeHosts({
     claude: { available: true, marketplace: 'conflict' },
   });
+
   layer(TestLive({ commandRunner: conflict.runner }))('marketplace source conflict', it => {
     it.effect('fails safely instead of replacing the marketplace', () =>
       Effect.gen(function* () {
         const exit = yield* Effect.exit(cli(['setup', '--target', 'claude', '--yes']));
+
         expect(Exit.isFailure(exit)).toBe(true);
         expect(conflict.state.claude.marketplace).toBe('conflict');
       })
@@ -924,6 +1025,7 @@ describe('CLI: composio setup', () => {
       { claude: { available: true, marketplace: 'canonical' } },
       { marketplaceSource: { claude: unsafeSource } }
     );
+
     layer(TestLive({ commandRunner: unsafeMarketplace.runner }))(it => {
       it.effect('rejects a non-canonical GitHub URL', () =>
         Effect.gen(function* () {
@@ -944,6 +1046,7 @@ describe('CLI: composio setup', () => {
     { claude: { available: true } },
     { failOn: 'plugin list --json' }
   );
+
   layer(TestLive({ commandRunner: failedInspection.runner }))('failed native inspection', it => {
     it.effect('fails before running setup mutations', () =>
       Effect.gen(function* () {
@@ -963,16 +1066,15 @@ describe('CLI: composio setup', () => {
     { codex: { available: true } },
     { malformedOn: 'plugin marketplace list --json' }
   );
-
   const legacyCodex = makeFakeHosts(
     { codex: { available: true } },
     { codexJsonInspection: false, codexVersion: 'codex-cli 0.137.0' }
   );
-
   const legacyClaude = makeFakeHosts(
     { claude: { available: true } },
     { claudeJsonInspection: false }
   );
+
   layer(TestLive({ commandRunner: legacyClaude.runner }))(
     'Claude without JSON plugin inspection',
     it => {
@@ -980,10 +1082,14 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'auto', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires JSON plugin inspection'),
-          });
-          expect(failure).toMatchObject({ message: expect.stringContaining('claude update') });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires JSON plugin inspection'),
+            })
+          );
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({ message: expect.stringContaining('claude update') })
+          );
           expect(legacyClaude.commands.some(parts => parts.includes('--json'))).toBe(false);
           expect(
             legacyClaude.commands.some(parts =>
@@ -1001,9 +1107,11 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'auto', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires Codex 0.139.0 or newer'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires Codex 0.139.0 or newer'),
+            })
+          );
         })
       );
 
@@ -1015,6 +1123,7 @@ describe('CLI: composio setup', () => {
 
           expect(Exit.isSuccess(exit)).toBe(true);
           const output = (yield* MockConsole.getLines()).join('\n');
+
           expect(output).toContain('Codex plugin setup skipped.');
           expect(output).toContain('No supported agent host detected; plugin setup skipped.');
           expect(legacyCodex.commands.some(parts => parts.includes('--json'))).toBe(false);
@@ -1025,10 +1134,14 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'codex', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires Codex 0.139.0 or newer'),
-          });
-          expect(failure).toMatchObject({ message: expect.stringContaining('codex update') });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires Codex 0.139.0 or newer'),
+            })
+          );
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({ message: expect.stringContaining('codex update') })
+          );
           expect(failure).not.toMatchObject({
             message: expect.stringContaining("unexpected argument '--json'"),
           });
@@ -1060,6 +1173,7 @@ describe('CLI: composio setup', () => {
     claude: { available: true },
     codex: { available: true, marketplace: 'conflict' },
   });
+
   layer(
     TestLive({
       commandRunner: preflightConflict.runner,
@@ -1086,6 +1200,7 @@ describe('CLI: composio setup', () => {
     },
     { failOn: 'codex plugin add composio@composio --json' }
   );
+
   layer(
     TestLive({
       commandRunner: laterMutationFailure.runner,
@@ -1096,11 +1211,13 @@ describe('CLI: composio setup', () => {
       Effect.gen(function* () {
         const failure = yield* cli(['setup', '--target', 'all', '--yes']).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          message: expect.stringContaining(
-            'Setup completed for claude before a later target failed'
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining(
+              'Setup completed for claude before a later target failed'
+            ),
+          })
+        );
         expect(laterMutationFailure.state.claude).toMatchObject({
           marketplace: 'canonical',
           plugin: 'enabled',
@@ -1110,6 +1227,7 @@ describe('CLI: composio setup', () => {
   });
 
   const nonInteractive = makeFakeHosts({ claude: { available: true } });
+
   layer(TestLive({ commandRunner: nonInteractive.runner }))('non-interactive approval', it => {
     it.effect('inspects first but requires --yes before mutating hosts', () =>
       Effect.gen(function* () {
@@ -1131,12 +1249,13 @@ describe('CLI: composio setup', () => {
   // file I/O first (config, analytics state), so a single yield is not enough
   // to guarantee the 2-minute timeout has been armed on the TestClock before
   // the clock is advanced; advancing too early leaves the sleep pending
-  // forever and the test hits vitest's own timeout instead.
+  // forever and the test hits Bun's own timeout instead.
   const hostCommandReached = Latch.makeUnsafe(false);
   const hangingRunner = CommandRunner.of({
     run: () => Effect.succeed(ChildProcessSpawner.ExitCode(0)),
     capture: () => Effect.andThen(hostCommandReached.open, Effect.never),
   });
+
   layer(TestLive({ commandRunner: hangingRunner }))('hung native host', it => {
     it.effect('times out instead of blocking setup forever', () =>
       Effect.gen(function* () {
@@ -1144,16 +1263,19 @@ describe('CLI: composio setup', () => {
           Effect.flip,
           Effect.forkChild
         );
+
         yield* hostCommandReached.await;
         yield* Effect.yieldNow;
         yield* TestClock.adjust('2 minutes');
         const failure = yield* Fiber.join(fiber);
 
-        expect(failure).toMatchObject({
-          message: expect.stringContaining(
-            'The `claude --version` command timed out after 2 minutes'
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining(
+              'The `claude --version` command timed out after 2 minutes'
+            ),
+          })
+        );
         expect(failure).not.toMatchObject({
           message: expect.stringContaining('not installed or not available on PATH'),
         });
@@ -1162,12 +1284,14 @@ describe('CLI: composio setup', () => {
   });
 
   const noOp = makeFakeHosts({ claude: { available: true } }, { noOp: true });
+
   layer(TestLive({ commandRunner: noOp.runner, setupSkillInstaller: makeSkillInstaller() }))(
     'post-install verification',
     it => {
       it.effect('fails when successful commands do not change native state', () =>
         Effect.gen(function* () {
           const exit = yield* Effect.exit(cli(['setup', '--target', 'claude', '--yes']));
+
           expect(Exit.isFailure(exit)).toBe(true);
         })
       );
@@ -1178,13 +1302,16 @@ describe('CLI: composio setup', () => {
     { claude: { available: true } },
     { failOn: 'plugin install' }
   );
+
   layer(TestLive({ commandRunner: failedInstall.runner }))('native install failure', it => {
     it.effect('preserves the structured setup process failure as the command cause', () =>
       Effect.gen(function* () {
         const failure = yield* cli(['setup', '--target', 'claude', '--yes']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(SetupCommandError);
-        expect(failure).toMatchObject({ operation: 'setup', cause: expect.any(SetupProcessError) });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({ operation: 'setup', cause: expect.any(SetupProcessError) })
+        );
         expect(failure).toMatchObject({ cause: { target: 'claude', stage: 'mutate' } });
       })
     );
@@ -1193,6 +1320,7 @@ describe('CLI: composio setup', () => {
   const skillFailure = makeFakeHosts({
     claude: { available: true, marketplace: 'canonical', plugin: 'enabled' },
   });
+
   layer(
     TestLive({
       commandRunner: skillFailure.runner,
@@ -1202,6 +1330,7 @@ describe('CLI: composio setup', () => {
     it.effect('fails instead of reporting readiness', () =>
       Effect.gen(function* () {
         const exit = yield* Effect.exit(cli(['setup', '--target', 'claude', '--yes']));
+
         expect(Exit.isFailure(exit)).toBe(true);
       })
     );
@@ -1250,10 +1379,6 @@ const REASON_CODE_CASES: ReadonlyArray<{
 ];
 
 describe('CLI: composio setup failure reason codes', () => {
-  afterEach(() => {
-    process.exitCode = undefined;
-  });
-
   describe.each(REASON_CODE_CASES)('$hosts', ({ hosts, cases }) => {
     layer(TestLive({ commandRunner: REASON_CODE_FIXTURES[hosts]().runner }))(it => {
       it.effect.each(cases)('codes `setup $args` as $expected', ({ args, expected }) =>
@@ -1269,19 +1394,18 @@ describe('CLI: composio setup failure reason codes', () => {
 });
 
 describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
-  afterEach(() => {
-    process.exitCode = undefined;
-  });
-
   layer(TestLive({ commandRunner: REASON_CODE_FIXTURES['only Claude Code installed']().runner }))(
     'targeted host missing',
     it => {
       it.effect('target_not_installed rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'codex', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes --target codex`'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes --target codex`'),
+            })
+          );
         })
       );
     }
@@ -1293,9 +1417,12 @@ describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
       it.effect('no_host_detected rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes`'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes`'),
+            })
+          );
         })
       );
     }
@@ -1307,9 +1434,12 @@ describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
       it.effect('marketplace_conflict rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'claude', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes --target claude`'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes --target claude`'),
+            })
+          );
         })
       );
     }

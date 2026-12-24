@@ -1,36 +1,45 @@
-"""Gemini provider for Composio SDK.
+"""Native Google GenAI declarations with explicit, source-validated execution."""
 
-Returns Python callables compatible with google-genai's Automatic Function
-Calling (AFC). The SDK can introspect the callable's signature to derive
-FunctionDeclaration schemas and auto-execute tool calls in the chat loop.
-"""
-
-import types as pytypes
+import threading
 import typing as t
-from inspect import Parameter, Signature
-
-from pydantic import BaseModel
 
 from composio.client.types import Tool
-from composio.core.provider import AgenticProvider
+from composio.core.provider import (
+    AgenticProvider,
+    ToolCallExecutionTarget,
+    ToolCallSession,
+    get_execution_target,
+)
 from composio.core.provider.agentic import AgenticProviderExecuteFn
+from composio.exceptions import InvalidParams
 from composio.utils.shared import (
     ToolSchemaAliases,
     alias_tool_input_schema,
-    get_pydantic_signature_format_from_schema_params,
     json_schema_to_model,
     normalize_tool_arguments,
     validate_and_serialize_tool_arguments,
 )
+from pydantic import BaseModel, PrivateAttr, ValidationError
 
 # google-genai is only needed for handle_response (backward compat)
-try:
+if t.TYPE_CHECKING:
+    from composio.core.provider.base import AsyncToolCallSession
     from google.genai import types as genai_types
 
     HAS_GENAI = True
-except ImportError:
-    genai_types = None  # type: ignore
-    HAS_GENAI = False
+else:
+    try:
+        from google.genai import types as genai_types
+
+        HAS_GENAI = True
+    except ImportError:
+        genai_types = None
+        HAS_GENAI = False
+
+_USE_CLIENT_PROVIDER = (
+    "AsyncComposio binds its own copy of the provider you pass in, so call "
+    "this method on `composio.provider` instead."
+)
 
 
 def _to_serializable(value: t.Any) -> t.Any:
@@ -58,53 +67,55 @@ def _to_serializable(value: t.Any) -> t.Any:
     return value
 
 
-def _literal_type(schema: t.Any) -> type:
-    """The Python type shared by a typeless property's ``const``/``enum``
-    values, or ``object`` when there is none."""
-    if not isinstance(schema, dict):
-        return object
-    if "const" in schema:
-        values = [schema["const"]]
-    elif isinstance(schema.get("enum"), list) and schema["enum"]:
-        values = schema["enum"]
-    else:
-        return object
-    # ``bool`` first: it is a subclass of ``int``.
-    for literal_type in (bool, str, int, float):
-        if all(type(value) is literal_type for value in values):
-            return literal_type
-    return object
+def _execution_context(execute_tool: AgenticProviderExecuteFn) -> object:
+    """Identify who a wrapped tool executes as.
 
-
-def _afc_annotation(annotation: t.Any, schema: t.Any = None) -> t.Any:
-    """Return an annotation google-genai AFC can convert arguments with.
-
-    AFC reads the callable's signature both to declare the function and to
-    convert the arguments the model returns, and the conversion calls
-    ``isinstance`` with the annotation. That raises on ``Annotated[...]``,
-    parameterized ``Dict`` and ``typing.Any``, so any tool using them failed
-    before it ran. The plain annotations declare the same function; the source
-    schema is still enforced by ``args_schema``.
-
-    A property without a ``type`` is ``typing.Any``. A bare ``const`` or
-    ``enum`` is declared with the type of its values, so ``{"enum": ["asc",
-    "desc"]}`` stays a string as it was before the signature carried
-    validators. Anything else becomes ``object``, which declares no type and
-    lets the conversion accept any value.
+    ``tools.get(user_id=...)`` and ``session.tools()`` record their user ID or
+    session on the execute function, so two fetches for the same user share a
+    context. Any other execute function is its own context.
     """
-    origin = t.get_origin(annotation)
-    args = t.get_args(annotation)
-    if origin is t.Annotated:
-        return _afc_annotation(args[0], schema)
-    if origin is list and args:
-        return t.List[_afc_annotation(args[0])]  # type: ignore[misc]
-    if origin is dict:
-        return dict
-    if origin in (t.Union, pytypes.UnionType):
-        return t.Union[tuple(_afc_annotation(arg) for arg in args)]
-    if annotation is t.Any:
-        return _literal_type(schema)
-    return annotation
+    target = get_execution_target(execute_tool)
+    return execute_tool if target is None else target
+
+
+class _WrappedTool(t.NamedTuple):
+    """How one fetch wrapped a tool: the argument schema it built and the
+    execute function of the user or session it was fetched for.
+
+    They are stored together because schema modifiers can differ per fetch, so
+    a call must be validated with the schema of the fetch whose executor runs it.
+    """
+
+    execute_tool: AgenticProviderExecuteFn
+    aliases: ToolSchemaAliases
+    args_schema: t.Type[BaseModel]
+
+
+def _native_tool(
+    tool: Tool, snapshot: _WrappedTool, context: object, owner: object
+) -> "genai_types.Tool":
+    from google.genai import types
+
+    class _NativeTool(types.Tool):
+        _composio_snapshot: _WrappedTool = PrivateAttr()
+        _composio_context: object = PrivateAttr()
+        _composio_owner: object = PrivateAttr()
+        _composio_slug: str = PrivateAttr()
+
+    native = _NativeTool(
+        function_declarations=[
+            types.FunctionDeclaration(
+                name=tool.slug,
+                description=tool.description or f"Execute {tool.slug}",
+                parameters_json_schema=snapshot.args_schema.model_json_schema(),
+            )
+        ]
+    )
+    native._composio_snapshot = snapshot
+    native._composio_context = context
+    native._composio_owner = owner
+    native._composio_slug = tool.slug
+    return native
 
 
 def _process_execution_result(result: t.Any) -> t.Dict:
@@ -125,154 +136,293 @@ def _process_execution_result(result: t.Any) -> t.Dict:
     return result
 
 
-class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini"):
-    """Composio toolset for Google AI Python Gemini framework.
+def _response_part(fc: t.Any, payload: dict) -> "genai_types.Part":
+    from google.genai import types
 
-    Returns Python callables compatible with google-genai's Automatic Function
-    Calling (AFC). Pass the result of ``wrap_tools()`` directly to
-    ``GenerateContentConfig(tools=...)`` and the SDK will auto-execute tool
-    calls in the ``chat.send_message()`` loop.
+    return types.Part(
+        function_response=types.FunctionResponse(
+            name=fc.name, id=getattr(fc, "id", None), response=payload
+        )
+    )
+
+
+class GeminiProvider(
+    AgenticProvider["genai_types.Tool", list["genai_types.Tool"]], name="gemini"
+):
+    """Native declarations with explicit, source-validated function responses.
+
+    Pass fetched tools to ``GenerateContentConfig`` and route each response
+    through ``handle_response(..., tools=fetched_tools)`` to retain raw arguments
+    and the schema/executor snapshot that declared them.
     """
 
-    __schema_skip_defaults__ = True
+    async_tool_execution = "native"
+    __schema_skip_defaults__ = False
 
     def __init__(self, **kwargs: t.Any):
         super().__init__(**kwargs)
-        self._executors: t.Dict[
-            str,
-            t.Tuple[AgenticProviderExecuteFn, ToolSchemaAliases, t.Type[BaseModel]],
-        ] = {}
+        # Guards the registries below: tools can be fetched on one thread while
+        # ``handle_response`` reads them on another.
+        self._lock = threading.Lock()
+        self._snapshot_owner = object()
+        # Wrapped tool per slug, for each user ID or session the tools were
+        # fetched for, so ``handle_response`` runs a call as the caller's user,
+        # with the caller's schema, rather than whoever fetched the tool last.
+        self._wrapped_tools: t.Dict[object, t.Dict[str, t.Optional[_WrappedTool]]] = {}
+
+    def _for_async_client(self) -> "GeminiProvider":
+        bound = super()._for_async_client()
+        bound._lock = threading.Lock()
+        bound._snapshot_owner = object()
+        bound._wrapped_tools = {}
+        return bound
 
     def wrap_tool(
         self,
         tool: Tool,
         execute_tool: AgenticProviderExecuteFn,
-    ) -> t.Callable:
-        """Wrap a Composio tool as a Python callable for google-genai AFC.
-
-        The returned function has ``__name__``, ``__doc__``, ``__signature__``
-        and ``__annotations__`` set so the google-genai SDK can:
-
-        1. Derive a ``FunctionDeclaration`` schema via ``from_callable()``
-        2. Store it in the AFC ``function_map`` for automatic execution
-        """
+    ) -> "genai_types.Tool":
+        """Declare the complete input schema; execute calls with ``handle_response``."""
+        if not HAS_GENAI:
+            raise ImportError("GeminiProvider requires the google-genai package.")
         aliases = alias_tool_input_schema(schema=tool.input_parameters)
-        # Defaults stay out of the function declaration (see below), but the
-        # validation model needs them: without a default every optional field
-        # would be required.
-        args_schema = json_schema_to_model(aliases.schema, skip_default=False)
-        self._executors[tool.slug] = (execute_tool, aliases, args_schema)
-
-        def function(**kwargs: t.Any) -> t.Dict:
-            """Composio tool execution wrapper."""
-            kwargs = _to_serializable(kwargs)
-            kwargs = validate_and_serialize_tool_arguments(
-                args_schema,
-                normalize_tool_arguments(kwargs),
-            )
-            kwargs = aliases.restore_arguments(kwargs)
-            result = execute_tool(tool.slug, kwargs)
-            return _process_execution_result(result)
-
-        # Create a real function object (passes inspect.isfunction)
-        action_func = pytypes.FunctionType(
-            function.__code__,
-            globals=globals(),
-            name=tool.slug,
-            closure=function.__closure__,
+        args_schema = json_schema_to_model(
+            aliases.schema, skip_default=self.skip_default
         )
-
-        # Build typed signature from JSON schema.
-        # Uses get_pydantic_signature_format_from_schema_params (not
-        # get_signature_format_from_schema_params) because the pydantic variant
-        # goes through json_schema_to_pydantic_type() which produces
-        # parameterized generics (e.g. List[str] instead of bare List).
-        # The google-genai SDK requires parameterized array types — bare List
-        # generates {"type": "ARRAY"} without "items", which the API rejects.
-        properties = aliases.schema.get("properties") or {}
-        sig_params = [
-            param.replace(
-                annotation=_afc_annotation(param.annotation, properties.get(param.name))
-            )
-            for param in get_pydantic_signature_format_from_schema_params(
-                schema_params=aliases.schema,
-                skip_default=True,
-            )
-        ]
-        action_func.__signature__ = Signature(parameters=sig_params)  # type: ignore
-        action_func.__doc__ = tool.description or f"Execute {tool.slug}"
-
-        # Build __annotations__ for typing.get_type_hints() compatibility
-        annotations: t.Dict[str, t.Any] = {}
-        for param in sig_params:
-            if param.annotation is not Parameter.empty:
-                annotations[param.name] = param.annotation
-        annotations["return"] = dict
-        action_func.__annotations__ = annotations
-
-        return action_func
+        context = _execution_context(execute_tool)
+        snapshot = _WrappedTool(execute_tool, aliases, args_schema)
+        with self._lock:
+            wrapped = self._wrapped_tools.setdefault(context, {})
+            if tool.slug in wrapped:
+                # Repeated fetches require the explicit native-tool snapshot.
+                # A bounded marker avoids retaining old schemas or executors.
+                wrapped[tool.slug] = None
+            else:
+                wrapped[tool.slug] = snapshot
+        return _native_tool(tool, snapshot, context, self._snapshot_owner)
 
     def wrap_tools(
         self,
         tools: t.Sequence[Tool],
         execute_tool: AgenticProviderExecuteFn,
-    ) -> list[t.Callable]:
-        """Wrap multiple Composio tools as Python callables for google-genai AFC."""
+    ) -> list["genai_types.Tool"]:
+        """Wrap multiple tools as native Google GenAI JSON Schema declarations."""
         return [self.wrap_tool(tool, execute_tool) for tool in tools]
 
-    # --- Backward compatibility: manual function calling ---
+    def handle_response(
+        self,
+        response: t.Any,
+        *,
+        user_id: t.Optional[str] = None,
+        session: t.Optional[ToolCallSession] = None,
+        tools: t.Optional[t.Sequence["genai_types.Tool"]] = None,
+    ) -> tuple[list, bool]:
+        """Validate and execute the raw function calls in a Gemini response.
 
-    def handle_response(self, response: t.Any) -> tuple[list, bool]:
-        """Manually handle function calls in a Gemini response.
+        Pass the native tools from ``wrap_tools()`` to ``GenerateContentConfig``
+        and feed each response here. Native declarations avoid google-genai's
+        callable argument filter, which discards undeclared keys before validation.
 
-        Provided for backward compatibility with code that uses manual function
-        calling instead of AFC. For new code, pass the callables from
-        ``wrap_tools()`` to ``GenerateContentConfig(tools=...)`` and AFC will
-        handle execution automatically.
+        A Gemini response does not say which user it belongs to. Pass the
+        ``user_id`` given to ``tools.get()``, or the Tool Router ``session``
+        whose ``tools()`` produced the tools, and each call runs exactly as
+        the matching wrapped tool would, with the same modifiers and session
+        routing. Without either, the provider must have wrapped tools for a
+        single user or session only; otherwise this raises ``ValueError``.
 
         Returns:
             tuple: ``(function_responses, executed)`` where *function_responses*
             are ``genai_types.Part`` objects ready to send back, and *executed*
             is ``True`` if any functions were executed.
         """
+        parts = []
+        for fc, execute_tool, arguments in self._response_calls(
+            response, user_id=user_id, session=session, tools=tools
+        ):
+            if isinstance(arguments, dict):
+                result = execute_tool(slug=fc.name, arguments=arguments)
+                parts.append(_response_part(fc, _process_execution_result(result)))
+            else:
+                parts.append(arguments)
+        return parts, bool(parts)
+
+    async def ahandle_response(
+        self,
+        response: t.Any,
+        *,
+        user_id: t.Optional[str] = None,
+        session: t.Optional["AsyncToolCallSession"] = None,
+        tools: t.Optional[t.Sequence["genai_types.Tool"]] = None,
+    ) -> tuple[list, bool]:
+        """Execute a Gemini response using the tools fetched from AsyncComposio.
+
+        Call this on ``composio.provider``. AsyncComposio binds its own copy of
+        the provider you pass in, so the original never sees the fetched tools.
+        """
+        parts = []
+        for fc, execute_tool, arguments in self._response_calls(
+            response,
+            user_id=user_id,
+            session=session,
+            tools=tools,
+            # AsyncComposio sets ``aexecute_tool`` on the copy it binds.
+            connected="aexecute_tool" in vars(self),
+        ):
+            if isinstance(arguments, dict):
+                async_execute = getattr(type(execute_tool), "aexecute", None)
+                if async_execute is None:
+                    raise RuntimeError(
+                        "Fetch tools with AsyncComposio before calling ahandle_response()."
+                    )
+                result = await async_execute(
+                    execute_tool, slug=fc.name, arguments=arguments
+                )
+                parts.append(_response_part(fc, _process_execution_result(result)))
+            else:
+                parts.append(arguments)
+        return parts, bool(parts)
+
+    def _response_calls(
+        self,
+        response: "genai_types.GenerateContentResponse",
+        *,
+        user_id: t.Optional[str],
+        session: t.Optional[ToolCallSession],
+        tools: t.Optional[t.Sequence["genai_types.Tool"]],
+        connected: bool = True,
+    ) -> t.Iterator[
+        tuple[t.Any, AgenticProviderExecuteFn, t.Union[dict, "genai_types.Part"]]
+    ]:
+        target = (
+            None
+            if user_id is None and session is None
+            else self.resolve_tool_call_execution_target(
+                user_id=user_id, session=session
+            )
+        )
+
         if not HAS_GENAI:
-            return [], False
+            return
 
         if not (hasattr(response, "candidates") and response.candidates):
-            return [], False
+            return
 
-        candidate = response.candidates[0]
-        if not (hasattr(candidate, "content") and candidate.content.parts):
-            return [], False
+        content = response.candidates[0].content
+        if not (content and content.parts):
+            return
 
-        function_responses: list = []
-        executed = False
+        function_calls = [
+            part.function_call
+            for part in content.parts
+            if hasattr(part, "function_call") and part.function_call
+        ]
 
-        for part in candidate.content.parts:
-            if not (hasattr(part, "function_call") and part.function_call):
-                continue
-
-            fc = part.function_call
-            if fc.name not in self._executors:
-                continue
-
-            # Same validate -> serialize -> alias sequence as the AFC callable.
-            execute_tool, aliases, args_schema = self._executors[fc.name]
-            arguments = validate_and_serialize_tool_arguments(
-                args_schema,
-                normalize_tool_arguments(_to_serializable(dict(fc.args))),
-            )
-            arguments = aliases.restore_arguments(arguments)
-            result = execute_tool(slug=fc.name, arguments=arguments)
-            processed = _process_execution_result(result)
-
-            function_responses.append(
-                genai_types.Part(
-                    function_response=genai_types.FunctionResponse(
-                        name=fc.name, response=processed
+        # Pick every wrapped tool before running any call, so a concurrent
+        # fetch cannot change who a later call in this response runs as, or
+        # which schema checks it.
+        with self._lock:
+            if tools is None and not any(
+                fc.name in wrapped
+                for fc in function_calls
+                for wrapped in self._wrapped_tools.values()
+            ):
+                if function_calls and not connected:
+                    raise RuntimeError(
+                        "This GeminiProvider is not connected to an AsyncComposio "
+                        "client, so it cannot execute the response's function "
+                        f"calls. {_USE_CLIENT_PROVIDER}"
                     )
-                )
-            )
-            executed = True
+                return
+            wrapped_tools = self._wrapped_tools_for(target, tools)
+            calls = []
+            for fc in function_calls:
+                if fc.name not in wrapped_tools:
+                    continue
+                snapshot = wrapped_tools[fc.name]
+                if snapshot is None:
+                    raise ValueError(
+                        "More than one fetch defines this tool; pass tools=fetched_tools to handle_response."
+                    )
+                calls.append((fc, *snapshot))
 
-        return function_responses, executed
+        for fc, execute_tool, aliases, args_schema in calls:
+            # Validate raw arguments before any framework signature filtering can lose keys.
+            try:
+                arguments = validate_and_serialize_tool_arguments(
+                    args_schema,
+                    normalize_tool_arguments(_to_serializable(fc.args)),
+                )
+            except (ValidationError, InvalidParams) as error:
+                # Return a native tool error so the model can repair its call.
+                yield (
+                    fc,
+                    execute_tool,
+                    _response_part(
+                        fc, {"error": "Invalid tool arguments", "details": str(error)}
+                    ),
+                )
+            else:
+                yield fc, execute_tool, aliases.restore_arguments(arguments)
+
+    def _wrapped_tools_for(
+        self,
+        target: t.Optional[ToolCallExecutionTarget],
+        tools: t.Optional[t.Sequence["genai_types.Tool"]] = None,
+    ) -> t.Dict[str, t.Optional[_WrappedTool]]:
+        """Return snapshots for the selected fetch or an unambiguous legacy context."""
+        if tools is not None:
+            selected: t.Dict[str, t.Optional[_WrappedTool]] = {}
+            context = target
+            for tool in tools:
+                snapshot = getattr(tool, "_composio_snapshot", None)
+                owner = getattr(tool, "_composio_context", None)
+                if (
+                    snapshot is None
+                    or owner is None
+                    or getattr(tool, "_composio_owner", None)
+                    is not self._snapshot_owner
+                ):
+                    raise ValueError(
+                        "tools must contain declarations fetched from this "
+                        f"GeminiProvider. {_USE_CLIENT_PROVIDER}"
+                    )
+                if context is None:
+                    context = owner
+                if context != owner:
+                    raise ValueError(
+                        "Selected tools do not belong to this user or session."
+                    )
+                declarations = tool.function_declarations or []
+                slug = getattr(tool, "_composio_slug", None)
+                if (
+                    not isinstance(slug, str)
+                    or len(declarations) != 1
+                    or declarations[0].name != slug
+                ):
+                    raise ValueError(
+                        "Tool declaration no longer matches its fetched snapshot."
+                    )
+                if slug in selected:
+                    raise ValueError("Selected tools must have unique function names.")
+                selected[slug] = snapshot
+            return selected
+        if target is None:
+            if len(self._wrapped_tools) > 1:
+                raise ValueError(
+                    "This provider has wrapped tools for more than one user or "
+                    "session, so the user to execute the response as is "
+                    "ambiguous. Pass the user the response belongs to: "
+                    "handle_response(response, user_id=...) or "
+                    "handle_response(response, session=...)."
+                )
+            return next(iter(self._wrapped_tools.values()), {})
+
+        wrapped_tools = self._wrapped_tools.get(target)
+        if wrapped_tools is None:
+            source = (
+                "composio.tools.get() for this user_id"
+                if isinstance(target, str)
+                else "this session's tools()"
+            )
+            raise ValueError(f"This provider has not wrapped any tools from {source}.")
+        return wrapped_tools

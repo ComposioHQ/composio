@@ -10,7 +10,7 @@ Python SDK guidance for AI agents.
 
 - Use `python-sdk` for core SDK code under `python/composio/`.
 - Use `python-providers` for `python/providers/*`.
-- Use `python-testing` for Ruff, mypy, pytest, nox, and Makefile verification.
+- Use `python-testing` for Ruff, ty, pytest, nox, and Makefile verification.
 - Use `python-release` for build, bump, and publishing workflow changes.
 - Use `cross-sdk-parity` when matching TypeScript SDK behavior.
 
@@ -19,6 +19,7 @@ Python SDK guidance for AI agents.
 Run from `python/`:
 
 ```bash
+mise install ty
 make env
 source .venv/bin/activate
 ```
@@ -36,7 +37,9 @@ make build
 
 ## Rules
 
-- Use Ruff for formatting/linting and mypy for type checks.
+- Public Python SDK/provider behavior changes need a Changesets note targeting the private `@composio/python-sdk` marker. Stable core and providers release together through the unified SDK request workflow.
+
+- Use Ruff for formatting/linting and ty for type checks.
 - Add pytest coverage for behavior changes.
 - Keep provider-specific changes under the relevant `python/providers/<provider>/` package.
 - When bumping `composio-client`, update `python/pyproject.toml`, `python/setup.py`, and root `uv.lock` together.

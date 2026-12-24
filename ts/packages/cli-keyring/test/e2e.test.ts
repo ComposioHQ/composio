@@ -41,6 +41,7 @@ suite('e2e: real OS keystore', () => {
 
   it('roundtrips a password', async () => {
     const password = `test-${randomUUID()}`;
+
     await entry.setPassword(password);
     expect(await entry.getPassword()).toBe(password);
   });
@@ -61,6 +62,7 @@ suite('e2e: real OS keystore', () => {
 
   it('roundtrips binary bytes', async () => {
     const bytes = new Uint8Array([0, 1, 2, 3, 255, 254, 253]);
+
     await entry.setSecret(bytes);
     expect(Array.from(await entry.getSecret())).toEqual(Array.from(bytes));
   });

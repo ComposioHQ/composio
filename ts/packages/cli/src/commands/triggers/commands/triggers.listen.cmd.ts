@@ -1,12 +1,16 @@
-import { requireLogin } from 'src/effects/require-auth';
+import { withCommandMeta } from 'src/invocation/command-identity';
+import { reportFailure } from 'src/effects/report-failure';
+import { eventCount, finishAcceptedEvents, makeSinkFailures } from '../sink-failures';
 import { Command, Flag } from 'effect/cli';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Deferred, Effect, Option } from 'effect';
+import { Deferred, Effect, FiberSet, Option } from 'effect';
 import { APP_CONFIG } from 'src/config';
 import { CommandSurface, resolveSurfaceProject } from 'src/commands/surface';
 import { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { TriggersRealtime } from 'src/services/triggers-realtime';
+import { LISTENER_STOP, ShutdownSignal } from 'src/services/shutdown-signal';
 import { matchesTriggerListenFilters } from '../filter';
 import {
   formatTriggerListenSummary,
@@ -66,6 +70,16 @@ const out = Flag.String('out').pipe(
   Flag.optional
 );
 
+const failFast = Flag.Boolean('fail-fast').pipe(
+  Flag.withDescription(
+    'Stop at the first event that fails to forward or to append to --out, and exit 1'
+  ),
+  Flag.withDefault(false)
+);
+
+/** Runs one event's callback on a fiber the listener interrupts when it stops. */
+type RunEvent = (effect: Effect.Effect<void>) => unknown;
+
 const randomUUID = () => crypto.randomUUID();
 
 const signWebhookPayload = async ({
@@ -90,6 +104,7 @@ const signWebhookPayload = async ({
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(toSign));
   const bytes = new Uint8Array(signature);
   const digest = btoa(String.fromCharCode(...bytes));
+
   return `v1,${digest}`;
 };
 
@@ -147,6 +162,7 @@ export const triggersCmd$Listen = Command.make(
     maxEvents,
     forward,
     out,
+    failFast,
   },
   ({
     toolkits,
@@ -158,6 +174,7 @@ export const triggersCmd$Listen = Command.make(
     maxEvents,
     forward,
     out,
+    failFast,
   }) =>
     Effect.gen(function* () {
       const surface = yield* CommandSurface;
@@ -167,7 +184,7 @@ export const triggersCmd$Listen = Command.make(
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const realtime = yield* TriggersRealtime;
-      const services = yield* Effect.context<never>();
+      const shutdown = yield* ShutdownSignal;
       const forwardUrl = Option.getOrUndefined(forward);
       const generatedWebhookSecret = `composio-forward-secret-${randomUUID()}`;
       const configuredWebhookSecret = yield* APP_CONFIG.WEBHOOK_SECRET;
@@ -189,13 +206,35 @@ export const triggersCmd$Listen = Command.make(
         triggerSlug: Option.isSome(triggerSlug) ? parseCsv(triggerSlug.value) : undefined,
         userId: Option.getOrUndefined(userId),
       };
-
       const maxEventsLimit = Option.getOrUndefined(maxEvents);
-      const stopWhenDone = yield* Deferred.make<void>();
+      const stopWhenDone = yield* Deferred.make<'max-events' | 'failed'>();
+
       let matchingEvents = 0;
+      // Its own signal, so a --fail-fast failure also ends finishAcceptedEvents' wait.
+      const failed = yield* Deferred.make<void>();
+      const stopOnFailure = Effect.andThen(
+        Deferred.succeed(failed, undefined),
+        Deferred.succeed(stopWhenDone, 'failed')
+      ).pipe(Effect.asVoid);
+      const forwardFailures = makeSinkFailures({
+        ui,
+        failFast,
+        stop: stopOnFailure,
+        summary: count =>
+          `${eventCount(count)} failed to forward to ${forwardUrl} while listening.`,
+      });
+      const outputWriteFailures = makeSinkFailures({
+        ui,
+        failFast,
+        stop: stopOnFailure,
+        summary: count =>
+          `${eventCount(count)} failed to append to ${outputFilePath} while listening.`,
+      });
+
       let tableHeaderPrinted = false;
 
       yield* ui.intro('composio dev triggers listen');
+
       if (forwardUrl) {
         if (configuredWebhookSecret) {
           yield* ui.note(
@@ -212,7 +251,9 @@ export const triggersCmd$Listen = Command.make(
           );
         }
       }
+
       yield* ui.log.info('Listening for realtime trigger events. Press Ctrl+C to stop.');
+
       if (outputFilePath) {
         yield* ui.log.info(`Writing matching events to: ${outputFilePath}`);
       }
@@ -221,15 +262,17 @@ export const triggersCmd$Listen = Command.make(
         yield* ui.log.info(`Auto-stop after ${maxEventsLimit} matching events.`);
       }
 
-      const onEvent = (eventData: Record<string, unknown>) => {
-        Effect.runForkWith(services)(
+      const onEvent = (runEvent: RunEvent) => (eventData: Record<string, unknown>) => {
+        runEvent(
           Effect.gen(function* () {
             const parsed = parseTriggerListenEvent(eventData);
+
             if (!matchesTriggerListenFilters(filters, parsed)) {
               return;
             }
 
             matchingEvents += 1;
+
             if (table) {
               if (!tableHeaderPrinted) {
                 yield* emitTableLine(formatTriggerListenTableHeader(), ui);
@@ -246,13 +289,15 @@ export const triggersCmd$Listen = Command.make(
 
               yield* emitTableLine(tableLine, ui);
             } else if (json) {
+              // Shown JSON escapes the DEL and C1 controls JSON leaves as they are; the
+              // decoded values do not change. --out and --forward get the original JSON.
               yield* ui.note(formatTriggerListenSummary(parsed), `Event #${matchingEvents}`);
-              yield* ui.log.message(JSON.stringify(eventData, null, 2));
-              yield* ui.output(JSON.stringify(eventData));
+              yield* ui.log.message(escapeTerminalLines(JSON.stringify(eventData, null, 2)));
+              yield* ui.output(escapeTerminalText(JSON.stringify(eventData)));
             } else {
               yield* ui.note(formatTriggerListenSummary(parsed), `Event #${matchingEvents}`);
-              yield* ui.log.message(JSON.stringify(parsed.payload, null, 2));
-              yield* ui.output(JSON.stringify(eventData));
+              yield* ui.log.message(escapeTerminalLines(JSON.stringify(parsed.payload, null, 2)));
+              yield* ui.output(escapeTerminalText(JSON.stringify(eventData)));
             }
 
             const payloadForForwarding = JSON.stringify(eventData);
@@ -261,7 +306,7 @@ export const triggersCmd$Listen = Command.make(
             if (outputFilePath) {
               yield* fs
                 .writeFileString(outputFilePath, logLine, { flag: 'a' })
-                .pipe(Effect.catch(error => ui.log.warn(String(error))));
+                .pipe(Effect.catch(error => outputWriteFailures.record(String(error))));
             }
 
             if (forwardUrl && webhookSecret) {
@@ -296,6 +341,7 @@ export const triggersCmd$Listen = Command.make(
                       },
                       body: payloadForForwarding,
                     });
+
                     if (!response.ok) {
                       throw new Error(`Forwarding failed with HTTP ${response.status}`);
                     }
@@ -303,43 +349,75 @@ export const triggersCmd$Listen = Command.make(
                   catch: error =>
                     new Error(`Failed forwarding event to ${forwardUrl}: ${String(error)}`),
                 });
-              }).pipe(Effect.catch(error => ui.log.warn(String(error))));
+              }).pipe(Effect.catch(error => forwardFailures.record(String(error))));
             }
 
             if (maxEventsLimit !== undefined && matchingEvents >= maxEventsLimit) {
-              yield* Deferred.succeed(stopWhenDone, undefined).pipe(Effect.ignore);
+              yield* Deferred.succeed(stopWhenDone, 'max-events').pipe(Effect.ignore);
             }
           })
         );
       };
 
+      // From the subscription on, Ctrl-C and SIGTERM stop the listener instead of interrupting it.
+      const listenOptions = { onSubscribed: shutdown.cooperate(LISTENER_STOP) };
+
       // The default credentials serve the configured project; a named one needs its own.
-      const listenEffect = (
-        Option.isSome(surface.projectName)
+      const listenEffect = (runEvent: RunEvent) =>
+        (Option.isSome(surface.projectName)
           ? realtime.listenInProject(
               { orgId: project.orgId, projectId: project.projectId },
-              onEvent
+              onEvent(runEvent),
+              listenOptions
             )
-          : realtime.listen(onEvent)
-      ).pipe(
-        Effect.onInterrupt(() => ui.log.info('Stopped listening for realtime trigger events.'))
-      );
+          : realtime.listen(onEvent(runEvent), listenOptions)
+        ).pipe(
+          Effect.onInterrupt(() => ui.log.info('Stopped listening for realtime trigger events.'))
+        );
 
       yield* Effect.gen(function* () {
-        if (maxEventsLimit === undefined) {
-          return yield* listenEffect;
+        // Scoped below: a stop other than --max-events interrupts the event callbacks still
+        // running before the summaries print.
+        const events = yield* FiberSet.make();
+        const runEvent = yield* FiberSet.runtime(events)();
+        // Without --max-events or --fail-fast nothing resolves stopWhenDone, so this waits on
+        // the listener until Ctrl-C or SIGTERM stops it, a reader closes stdout
+        // (`--json | head -1`), or another signal interrupts it.
+        const stopReason = yield* Effect.raceAllFirst([
+          listenEffect(runEvent),
+          Deferred.await(stopWhenDone),
+          shutdown.requested,
+          Effect.as(ui.stdoutClosed, 'stdout-closed' as const),
+        ]);
+
+        // Events already accepted still finish their --out and --forward steps; once stdout is
+        // closed their own writes there are dropped.
+        if (stopReason === 'max-events' || stopReason === 'stdout-closed') {
+          yield* finishAcceptedEvents(events, failed);
         }
 
-        yield* Effect.raceFirst(listenEffect, Deferred.await(stopWhenDone));
-        yield* ui.outro(`Stopped after receiving ${matchingEvents} matching events.`);
+        if (stopReason === 'max-events') {
+          yield* ui.outro(`Stopped after receiving ${matchingEvents} matching events.`);
+        }
       }).pipe(
-        Effect.catchTag('services/TriggerRealtimeSubscriptionError', error =>
+        Effect.scoped,
+        // An onExit finalizer, so the summaries print on every stop — including an
+        // interruption (a signal before the subscription, or SIGHUP), where the code after this
+        // block would not run. With --fail-fast a summary fails the command, so the second one
+        // still prints after it.
+        Effect.onExit(() =>
           Effect.gen(function* () {
-            yield* ui.log.error(
-              `Could not subscribe to realtime trigger events: ${error.message}. Check your network connection or run \`composio login\`.`
-            );
-            process.exitCode = 1;
+            const forwarded = yield* Effect.exit(forwardFailures.report);
+
+            yield* outputWriteFailures.report;
+            yield* forwarded;
           })
+        ),
+        Effect.catchTag('services/TriggerRealtimeSubscriptionError', error =>
+          reportFailure(
+            ui,
+            `Could not subscribe to realtime trigger events: ${error.message}. Check your network connection or run \`composio login\`.`
+          )
         )
       );
     })
@@ -347,5 +425,5 @@ export const triggersCmd$Listen = Command.make(
   Command.withDescription(
     'Listen to realtime trigger events for your developer project and optionally forward them into your local dev environment.'
   ),
-  requireLogin
+  withCommandMeta({ requiresLogin: true })
 );

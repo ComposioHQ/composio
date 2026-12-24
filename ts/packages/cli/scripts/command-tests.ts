@@ -1,5 +1,5 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { Effect, Path } from 'effect';
+import { globFiles, posixPath } from '../../../../scripts/lib/platform';
 
 export interface CommandTestExemption {
   readonly command: string;
@@ -17,35 +17,7 @@ const TEST_SUFFIX = '.cmd.test.ts';
 
 // Command paths are relative to src/commands/; tests are relative to
 // test/src/commands/. Both use forward slashes.
-export const COMMAND_TEST_EXEMPTIONS: readonly CommandTestExemption[] = [
-  { command: 'agent/commands/agent.claim.cmd.ts', reason: 'no test yet' },
-  { command: 'agent/commands/agent.inbox.cmd.ts', reason: 'no test yet' },
-  { command: 'agent/commands/agent.signup.cmd.ts', reason: 'no test yet' },
-  { command: 'agent/commands/agent.whoami.cmd.ts', reason: 'no test yet' },
-  { command: 'artifacts.cmd.ts', reason: 'no test yet' },
-  { command: 'connections/commands/connections.remove.cmd.ts', reason: 'no test yet' },
-  { command: 'debug.cmd.ts', reason: 'no test yet' },
-  {
-    command: 'logs/commands/logs.triggers.cmd.ts',
-    reason: 'covered by logs.triggers.client.cmd.test.ts; split pending',
-  },
-  { command: 'orgs/commands/orgs.list.cmd.ts', reason: 'no test yet' },
-  { command: 'signup.cmd.ts', reason: 'no test yet' },
-  {
-    command: 'triggers/commands/triggers.create.cmd.ts',
-    reason: 'covered by triggers.mutations.cmd.test.ts; split pending',
-  },
-  {
-    command: 'triggers/commands/triggers.disable.cmd.ts',
-    reason: 'covered by triggers.mutations.cmd.test.ts; split pending',
-  },
-  {
-    command: 'triggers/commands/triggers.enable.cmd.ts',
-    reason: 'covered by triggers.mutations.cmd.test.ts; split pending',
-  },
-  { command: 'triggers/commands/triggers.listen.cmd.ts', reason: 'no test yet' },
-  { command: 'upgrade.cmd.ts', reason: 'no test yet' },
-];
+export const COMMAND_TEST_EXEMPTIONS: readonly CommandTestExemption[] = [];
 
 // A group entry is `<dir>.cmd.ts` or `root-<dir>.cmd.ts` inside `<dir>/` when
 // `<dir>/` holds other command modules; it only wires subcommands and is
@@ -56,9 +28,13 @@ export const isGroupEntry = (command: string, commands: readonly string[]): bool
   const segments = command.split('/');
   const dir = segments.at(-2);
   const base = segments.at(-1);
+
   if (dir === undefined || base === undefined) return false;
+
   if (base !== `${dir}${COMMAND_SUFFIX}` && base !== `root-${dir}${COMMAND_SUFFIX}`) return false;
+
   const prefix = `${segments.slice(0, -1).join('/')}/`;
+
   return commands.some(other => other !== command && other.startsWith(prefix));
 };
 
@@ -76,13 +52,16 @@ export const resolveTestCommand = (
   test: string,
   commands: readonly string[]
 ): string | undefined => {
-  const base = path.posix.basename(test, TEST_SUFFIX);
-  const byBasename = new Map(commands.map(command => [path.posix.basename(command), command]));
+  const base = posixPath.basename(test, TEST_SUFFIX);
+  const byBasename = new Map(commands.map(command => [posixPath.basename(command), command]));
   const parts = base.split('.');
+
   for (let length = parts.length; length > 0; length--) {
     const match = byBasename.get(`${parts.slice(0, length).join('.')}${COMMAND_SUFFIX}`);
+
     if (match !== undefined) return match;
   }
+
   return undefined;
 };
 
@@ -110,8 +89,10 @@ export const checkCommandTests = ({
 
   for (const command of [...commands].sort()) {
     if (isGroupEntry(command, commands)) continue;
+
     const expected = mirroredTestPath(command);
     const hasTest = testSet.has(expected);
+
     if (exempted.has(command)) {
       if (hasTest) {
         errors.push(
@@ -134,16 +115,26 @@ export const checkCommandTests = ({
   return errors;
 };
 
-const listFiles = (root: string, suffix: string): string[] =>
-  fs
-    .readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter(file => file.endsWith(suffix) && fs.statSync(path.join(root, file)).isFile())
-    .map(file => file.split(path.sep).join('/'))
-    .sort();
+const listFiles = (root: string, suffix: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const files = yield* globFiles(`**/*${suffix}`, root);
 
-export const collectCommandTests = (
-  packageRoot: string
-): { readonly commands: readonly string[]; readonly tests: readonly string[] } => ({
-  commands: listFiles(path.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
-  tests: listFiles(path.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
-});
+    return files.map(file => file.split(path.sep).join('/'));
+  });
+
+/** The command modules under src/commands/ and the command tests under test/src/commands/. */
+export interface CommandTestFiles {
+  readonly commands: readonly string[];
+  readonly tests: readonly string[];
+}
+
+export const collectCommandTests = (packageRoot: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+
+    return {
+      commands: yield* listFiles(path.join(packageRoot, 'src', 'commands'), COMMAND_SUFFIX),
+      tests: yield* listFiles(path.join(packageRoot, 'test', 'src', 'commands'), TEST_SUFFIX),
+    } satisfies CommandTestFiles;
+  });

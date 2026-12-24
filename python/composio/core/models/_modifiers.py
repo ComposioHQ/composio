@@ -242,6 +242,16 @@ def after_execute(
     tools: t.Optional[t.List[str]] = None,
     toolkits: t.Optional[t.List[str]] = None,
 ) -> Modifier | t.Callable[[AfterExecute], Modifier]:
+    """Build an execution-result modifier.
+
+    Your callback receives ``(tool, toolkit, response)`` and returns a
+    ``ToolExecutionResponse`` dictionary. Check ``response["successful"]``,
+    not the session model's ``result_type`` attribute. Session adapters
+    retain ``log_id`` and ``result_type`` as dictionary keys. Serialize
+    with ``json.dumps(response)`` if needed; it is not a provider message.
+    Register this on tool execution or ``session.tools(modifiers=[...])``.
+    Calling ``session.execute`` directly does not invoke it.
+    """
     if modifier is not None:
         return Modifier(
             modifier=modifier,
@@ -672,6 +682,52 @@ def apply_modifier_by_type(
             modifer_type=type,
         )
     return result
+
+
+def apply_before_execute(
+    modifiers: t.Optional[Modifiers],
+    *,
+    tool: str,
+    toolkit: str,
+    arguments: t.Dict[str, t.Any],
+) -> t.Dict[str, t.Any]:
+    """Run every ``before_execute`` modifier over ``arguments``, in order.
+
+    One provider-facing call applies this once on its full input. The public hook
+    still receives ``(tool, toolkit, params)``, where ``params`` is the execute-params
+    mapping, so the arguments are read back out of it after the hooks run.
+    """
+    if not modifiers:
+        return arguments
+    type_before: t.Literal["before_execute"] = "before_execute"
+    modified = apply_modifier_by_type(
+        modifiers=modifiers,
+        toolkit=toolkit,
+        tool=tool,
+        type=type_before,
+        request={"arguments": arguments},
+    )
+    return modified.get("arguments", arguments)
+
+
+def apply_after_execute(
+    modifiers: t.Optional[Modifiers],
+    *,
+    tool: str,
+    toolkit: str,
+    response: ToolExecutionResponse,
+) -> ToolExecutionResponse:
+    """Run every ``after_execute`` modifier over ``response``, in order."""
+    if not modifiers:
+        return response
+    type_after: t.Literal["after_execute"] = "after_execute"
+    return apply_modifier_by_type(
+        modifiers=modifiers,
+        toolkit=toolkit,
+        tool=tool,
+        type=type_after,
+        response=response,
+    )
 
 
 class BeforeExecuteMeta(t.Protocol):

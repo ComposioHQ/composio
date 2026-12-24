@@ -7,6 +7,7 @@ const composio = new Composio({
 
 const connectedAccountId = process.env.COMPOSIO_EXAMPLES_GMAIL_CONNECTED_ACCOUNT_ID; // your Gmail connected account ID
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user that owns the connected account
+
 if (!connectedAccountId || !userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_GMAIL_CONNECTED_ACCOUNT_ID and COMPOSIO_EXAMPLES_USER_ID');
 }
@@ -18,7 +19,7 @@ const { triggerId } = await composio.triggers.create(userId, 'GMAIL_NEW_GMAIL_ME
 });
 
 // Subscribe to triggers with optional filters
-const sub = await composio.triggers.subscribe(
+await composio.triggers.subscribe(
   metadata => {
     console.log('Received trigger event:');
     console.dir(metadata, { depth: 3 });

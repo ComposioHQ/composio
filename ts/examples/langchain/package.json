@@ -1,7 +1,7 @@
 {
   "name": "langchain-example",
   "private": true,
-  "version": "0.1.18",
+  "version": "0.1.21",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -16,11 +16,11 @@
   "dependencies": {
     "@composio/core": "workspace:*",
     "@composio/langchain": "workspace:*",
-    "@langchain/core": "^1.2.17",
-    "@langchain/langgraph": "^1.4.21",
-    "@langchain/openai": "^1.6.2",
+    "@langchain/core": "^1.5.3",
+    "@langchain/langgraph": "^1.7.7",
+    "@langchain/openai": "^1.8.7",
     "dotenv": "catalog:",
-    "langchain": "^1.5.16",
+    "langchain": "^1.6.11",
     "openai": "catalog:"
   },
   "devDependencies": {

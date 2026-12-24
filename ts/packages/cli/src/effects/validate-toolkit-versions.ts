@@ -1,4 +1,5 @@
 import { Data, Effect } from 'effect';
+import { ExpectedFailure } from 'src/effects/expected-failure';
 import colors from 'picocolors';
 import { S_BAR, unicodeOr } from '@clack/prompts';
 import { TerminalUI } from 'src/services/terminal-ui';
@@ -24,6 +25,10 @@ export class InvalidToolkitVersionsValidationError extends Data.TaggedError(
     });
   }
 
+  get [ExpectedFailure]() {
+    return true;
+  }
+
   /**
    * Returns a JSON-serializable representation of the error for programmatic access.
    */
@@ -41,7 +46,12 @@ export class ToolkitVersionValidationError extends Data.TaggedError(
   readonly cause?: unknown;
   readonly message: string;
   readonly reason: 'invalid-toolkit' | 'request' | 'decode' | 'client-unavailable';
-}> {}
+}> {
+  /** Only an override naming an unknown toolkit; request, decoding, and client failures are defects. */
+  get [ExpectedFailure]() {
+    return this.reason === 'invalid-toolkit';
+  }
+}
 
 const MAX_VERSIONS_TO_SHOW = 5;
 const S_CORNER_BOTTOM_LEFT = unicodeOr('╰', '+');
@@ -85,6 +95,7 @@ export function formatInvalidVersionsError(
       const remaining = availableVersions.length - MAX_VERSIONS_TO_SHOW;
 
       let versionList = versionsToShow.map(v => colors.green(v)).join(colors.dim(', '));
+
       if (remaining > 0) {
         versionList += colors.dim(` (+${remaining} more)`);
       }
@@ -96,6 +107,7 @@ export function formatInvalidVersionsError(
 
     // Tip (use → instead of : to avoid effect-errors split issue)
     const envVarName = `COMPOSIO_TOOLKIT_VERSION_${toolkit.toUpperCase()}`;
+
     lines.push(
       `${colors.gray(isLast ? ' ' : S_BAR)}   ${colors.dim('Tip →')} Use ${colors.cyan('"latest"')} or unset ${colors.cyan(envVarName)}`
     );
@@ -169,6 +181,7 @@ export const validateToolkitVersionOverrides = ({
     const overrideLines = [...versionOverrides]
       .map(([toolkit, version]) => `  ${toolkit}: ${version}`)
       .join('\n');
+
     yield* ui.log.info(`Detected toolkit version overrides:\n${overrideLines}`);
 
     const { validatedOverrides, warnings } = yield* client

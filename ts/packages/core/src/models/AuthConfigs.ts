@@ -31,6 +31,7 @@ import {
 } from '../utils/transformers/authConfigs';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
+
 /**
  * AuthConfigs class
  *
@@ -94,6 +95,7 @@ export class AuthConfigs {
       () => this.client.authConfigs.list(listParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformAuthConfigListResponse(result);
   }
 
@@ -104,7 +106,19 @@ export class AuthConfigs {
    * @returns {Promise<CreateAuthConfigResponse>} Created auth config
    *
    * @example
-   * const authConfig = await authConfigs.create('my-toolkit', {
+   * import { AuthConfigTypes } from '@composio/core';
+   *
+   * // Use a specific Composio-managed app; omit managedAppId for the toolkit's default
+   * const { composioManagedAuth } = await composio.toolkits.get('slack');
+   * const slackAuthConfig = await composio.authConfigs.create('slack', {
+   *   type: AuthConfigTypes.COMPOSIO_MANAGED,
+   *   managedAppId: composioManagedAuth?.find(app => !app.isDefault)?.managedAppId,
+   * });
+   *
+   * @example
+   * import { AuthConfigTypes, AuthSchemeTypes } from '@composio/core';
+   *
+   * const authConfig = await composio.authConfigs.create('my-toolkit', {
    *   type: AuthConfigTypes.CUSTOM,
    *   name: 'My Custom Auth Config',
    *   authScheme: AuthSchemeTypes.API_KEY,
@@ -121,11 +135,13 @@ export class AuthConfigs {
     requestOptions?: ComposioRequestOptions
   ): Promise<CreateAuthConfigResponse> {
     const parsedOptions = CreateAuthConfigParamsSchema.safeParse(options);
+
     if (parsedOptions.error) {
       throw new ValidationError('Failed to parse auth config create options', {
         cause: parsedOptions.error,
       });
     }
+
     const createBody = {
       toolkit: {
         slug: toolkit,
@@ -162,12 +178,14 @@ export class AuthConfigs {
                       parsedOptions.data.toolAccessConfig.toolsForConnectedAccountCreation,
                   }
                 : undefined,
+              managed_app_id: parsedOptions.data.managedAppId,
             },
     };
     const result = await withCancellation(
       () => this.client.authConfigs.create(createBody, requestOptions),
       requestOptions?.signal
     );
+
     return transformCreateAuthConfigResponse(result);
   }
 
@@ -198,6 +216,7 @@ export class AuthConfigs {
       () => this.client.authConfigs.retrieve(nanoid, requestOptions),
       requestOptions?.signal
     );
+
     return transformAuthConfigRetrieveResponse(result);
   }
 
@@ -223,11 +242,14 @@ export class AuthConfigs {
    *     apiKey: 'new-api-key-value'
    *   }
    * });
+   * ```
    *
+   * @example
+   * ```typescript
    * // Update a default auth config with new scopes
    * const updatedConfig = await composio.authConfigs.update('auth_abc123', {
    *   type: 'default',
-   *   scopes: ['read:user', 'repo']
+   *   scopes: 'read:user,repo'
    * });
    * ```
    */
@@ -237,11 +259,13 @@ export class AuthConfigs {
     requestOptions?: ComposioRequestOptions
   ): Promise<AuthConfigUpdateResponse> {
     const parsedData = AuthConfigUpdateParamsSchema.safeParse(data);
+
     if (parsedData.error) {
       throw new ValidationError('Failed to parse auth config update data', {
         cause: parsedData.error,
       });
     }
+
     const updateBody =
       parsedData.data.type === 'custom'
         ? {
@@ -268,6 +292,7 @@ export class AuthConfigs {
                 parsedData.data.restrictToFollowingTools,
             },
           };
+
     return withCancellation(
       () => this.client.authConfigs.update(nanoid, updateBody, requestOptions),
       requestOptions?.signal

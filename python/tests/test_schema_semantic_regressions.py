@@ -12,15 +12,15 @@ import typing as t
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from jsonschema import Draft7Validator
-from pydantic import TypeAdapter, ValidationError
-
+from composio.exceptions import InvalidSchemaError
 from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.shared import (
     json_schema_to_model,
     pydantic_model_from_param_schema,
     validate_and_serialize_tool_arguments,
 )
+from jsonschema import Draft7Validator
+from pydantic import TypeAdapter, ValidationError
 
 REJECTION_CASES: tuple[tuple[str, dict[str, t.Any], t.Any], ...] = (
     (
@@ -152,7 +152,7 @@ def test_typed_object_compound_literals_do_not_fall_back_to_string(
     adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
     result = adapter.validate_python(value)
     assert adapter.dump_python(result, mode="json") == value
-    assert adapter.json_schema() == schema
+    assert adapter.json_schema() == {**schema, "additionalProperties": False}
     with pytest.raises(ValidationError):
         adapter.validate_python({"x": "wrong"})
 
@@ -307,7 +307,7 @@ def test_external_ref_is_refused_without_network_io(entry_point: str) -> None:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, *args: t.Any) -> None:
+        def log_message(self, *args: t.Any) -> None:  # ty: ignore[incompatible-method-override]
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
@@ -327,7 +327,9 @@ def test_external_ref_is_refused_without_network_io(entry_point: str) -> None:
             "param_schema": pydantic_model_from_param_schema,
         }
         convert = converters[entry_point]
-        with pytest.raises(ValueError, match="External schema reference"):
+        with pytest.raises(
+            InvalidSchemaError, match="Unresolved JSON Schema reference"
+        ):
             annotation = convert(schema)
             TypeAdapter(annotation).validate_python({"value": "x"})
     finally:

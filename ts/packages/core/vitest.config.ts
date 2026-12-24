@@ -22,6 +22,19 @@ export default defineConfig({
     },
   },
   test: {
+    coverage: {
+      provider: 'v8',
+      include: [
+        'src/utils/jsonSchema.ts',
+        'src/utils/schemaPropertyKeys.ts',
+        'src/utils/zodSchema.ts',
+        'src/types/tool.types.ts',
+        'src/utils/modifiers/FileToolModifier.utils.neutral.ts',
+      ],
+      exclude: [],
+      reporter: ['text', 'json-summary', 'json'],
+      thresholds: { perFile: true, lines: 100, branches: 100 },
+    },
     exclude: ['**/node_modules/**', '**/dist/**', '**/test-e2e/**'],
   },
 });

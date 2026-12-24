@@ -1,20 +1,27 @@
 import asyncio
-import copy
 import json
 import typing as t
 
 import pydantic
 import typing_extensions as te
 from agents import FunctionTool
-
 from composio.core.provider import AgenticProvider
 from composio.core.provider.agentic import AgenticProviderExecuteFn
 from composio.core.provider.base import BaseProviderConfig
 from composio.types import Tool
 from composio.utils.logging import get as get_logger
 from composio.utils.pydantic import parse_pydantic_error
-from composio.utils.shared import normalize_tool_arguments
-from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
+from composio.utils.shared import (
+    json_schema_to_model,
+    normalize_tool_arguments,
+    prepare_json_schema_object_policy,
+    validate_and_serialize_tool_arguments,
+)
+from composio.utils.strict_schema import (
+    StrictJsonSchemaResult,
+    omit_null_tool_arguments,
+    to_strict_json_schema,
+)
 
 logger = get_logger(__name__)
 
@@ -27,51 +34,6 @@ _EMPTY_OBJECT_SCHEMA: t.Dict[str, t.Any] = {
 }
 
 
-# Recursively remove unsupported annotation/validation keys from schema properties.
-def _remove_examples_from_schema(schema_obj: t.Dict[str, t.Any]) -> None:
-    """
-    Remove 'examples', 'pattern', and 'default' keys from all properties in the
-    schema, including nested ones.
-
-    Array item schemas are otherwise preserved verbatim. JSON Schema permits
-    ``items`` to use combiners, references, object keywords, or an empty schema
-    without declaring a direct ``type``.
-    """
-    # Handle properties directly
-    if "properties" in schema_obj and isinstance(schema_obj["properties"], dict):
-        for _, prop_value in schema_obj["properties"].items():
-            if isinstance(prop_value, dict):
-                # Remove examples, pattern, and default from this property
-                if "examples" in prop_value:
-                    del prop_value["examples"]
-                if "pattern" in prop_value:
-                    del prop_value["pattern"]
-                if "default" in prop_value:
-                    del prop_value["default"]
-
-                # Recursively process nested properties
-                _remove_examples_from_schema(prop_value)
-
-    # Handle array items
-    if "items" in schema_obj and isinstance(schema_obj["items"], dict):
-        if "examples" in schema_obj["items"]:
-            del schema_obj["items"]["examples"]
-        if "pattern" in schema_obj["items"]:
-            del schema_obj["items"]["pattern"]
-        if "default" in schema_obj["items"]:
-            del schema_obj["items"]["default"]
-        _remove_examples_from_schema(schema_obj["items"])
-
-    # Handle any other nested object properties
-    for _, value in schema_obj.items():
-        if isinstance(value, dict):
-            _remove_examples_from_schema(value)
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, dict):
-                    _remove_examples_from_schema(item)
-
-
 class OpenAIAgentsProvider(
     AgenticProvider[FunctionTool, list[FunctionTool]],
     name="openai_agents",
@@ -79,6 +41,8 @@ class OpenAIAgentsProvider(
     """
     Composio toolset for OpenAI Agents framework.
     """
+
+    async_tool_execution = "native"
 
     def __init__(
         self, strict: bool = False, **kwargs: te.Unpack[BaseProviderConfig]
@@ -105,10 +69,15 @@ class OpenAIAgentsProvider(
 
         # Under strict mode optional parameters are emitted as
         # required-nullable, so a ``null`` the tool's own schema does not
-        # accept means "omitted". ``strict_source`` is the schema the strict
-        # rewrite was computed from, or ``None`` when this tool isn't
-        # registered under strict mode.
-        strict_source: t.Optional[t.Dict[str, t.Any]] = None
+        # accept means "omitted". ``projection`` is the strict rewrite, or
+        # ``None`` when this tool isn't registered under strict mode.
+        projection: t.Optional[StrictJsonSchemaResult] = None
+        source = prepare_json_schema_object_policy(
+            tool.input_parameters
+            if tool.input_parameters is not None
+            else _EMPTY_OBJECT_SCHEMA
+        )
+        args_schema = json_schema_to_model(source, skip_default=self.skip_default)
 
         # Create a function that accepts explicit JSON string for parameters
         # This avoids the issue with **kwargs in schema validation
@@ -117,17 +86,23 @@ class OpenAIAgentsProvider(
             try:
                 # Models occasionally emit arguments as a JSON string (issue #2406).
                 arguments = normalize_tool_arguments(payload)
-                if strict_source is not None:
-                    arguments = omit_null_tool_arguments(arguments, strict_source)
-                return json.dumps(
-                    obj=(
-                        await asyncio.to_thread(  # Running a thread since `execute_tool` is not async
-                            execute_tool,
-                            slug=tool.slug,
-                            arguments=arguments,
-                        )
+                if projection is not None:
+                    arguments = omit_null_tool_arguments(
+                        arguments, projection.source, projection.plan
                     )
+                arguments = validate_and_serialize_tool_arguments(
+                    args_schema, arguments
                 )
+                async_execute = getattr(type(execute_tool), "aexecute", None)
+                if async_execute is None:
+                    result = await asyncio.to_thread(
+                        execute_tool, slug=tool.slug, arguments=arguments
+                    )
+                else:
+                    result = await async_execute(
+                        execute_tool, slug=tool.slug, arguments=arguments
+                    )
+                return json.dumps(result)
             except pydantic.ValidationError as e:
                 return json.dumps(
                     {
@@ -146,12 +121,11 @@ class OpenAIAgentsProvider(
                 )
 
         if self.strict:
-            source = (
+            strict = to_strict_json_schema(
                 tool.input_parameters
                 if tool.input_parameters is not None
                 else dict(_EMPTY_OBJECT_SCHEMA)
             )
-            strict = to_strict_json_schema(source)
             if not strict.unsupported:
                 if strict.total_changes:
                     logger.debug(
@@ -160,14 +134,18 @@ class OpenAIAgentsProvider(
                         tool.slug,
                         "; ".join(f"{c.path}: {c.reason}" for c in strict.changes),
                     )
-                strict_source = strict.source
-                return FunctionTool(
+                projection = strict
+                wrapped = FunctionTool(
                     name=tool.slug,
                     description=tool.description,
                     params_json_schema=strict.schema,
                     on_invoke_tool=execute_tool_wrapper,
-                    strict_json_schema=True,
+                    strict_json_schema=False,
                 )
+                # The shared projection already satisfies the strict contract.
+                # A second SDK rewrite inlines and changes reference siblings.
+                wrapped.strict_json_schema = True
+                return wrapped
             reasons = "; ".join(
                 f"{entry.path or '<root>'}: {entry.keyword} ({entry.detail})"
                 for entry in strict.unsupported
@@ -180,24 +158,11 @@ class OpenAIAgentsProvider(
                 reasons,
             )
 
-        # Ensure the schema has additionalProperties set to false
-        # this is required by OpenAI's function validation.
-        # Deep-copy so the in-place edits below (additionalProperties + the
-        # examples/pattern/default removal) never mutate the caller's
-        # Tool.input_parameters, matching the deepcopy contract in
-        # composio.utils.shared.
-        modified_schema = copy.deepcopy(tool.input_parameters)
-        modified_schema["additionalProperties"] = False
-
-        # Apply the example removal function. This is done to optimize the
-        # schema as much as possible for Responses API
-        _remove_examples_from_schema(modified_schema)
-
         # Create a custom FunctionTool with the appropriate schema
         return FunctionTool(
             name=tool.slug,
             description=tool.description,
-            params_json_schema=modified_schema,
+            params_json_schema=args_schema.model_json_schema(),
             on_invoke_tool=execute_tool_wrapper,
             # To avoid schema errors due to required flags. Composio tools
             # already process to have optimal schemas.

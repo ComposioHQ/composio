@@ -30,6 +30,9 @@ export const TriggerInstanceListActiveParamsSchema = z.object({
 
 export type TriggerInstanceListActiveParams = z.infer<typeof TriggerInstanceListActiveParamsSchema>;
 
+export const TriggerInstanceTypeSchema = z.enum(['webhook', 'poll']);
+export type TriggerInstanceType = z.infer<typeof TriggerInstanceTypeSchema>;
+
 export const TriggerInstanceListActiveResponseItemSchema = z.object({
   id: z.string(),
   connectedAccountId: z.string(),
@@ -40,6 +43,9 @@ export const TriggerInstanceListActiveResponseItemSchema = z.object({
   updatedAt: z.string(),
   triggerData: z.string().optional(),
   uuid: z.string().optional(),
+  type: TriggerInstanceTypeSchema,
+  fallbackReason: z.string().nullable(),
+  pollingInterval: z.number().nullable(),
 });
 
 export const TriggerInstanceListActiveResponseSchema = z.object({
@@ -58,12 +64,17 @@ export type TriggerInstanceListActiveResponseItem = z.infer<
 export const TriggerInstanceUpsertParamsSchema = z.object({
   connectedAccountId: z.string().optional(),
   triggerConfig: z.record(z.unknown()).optional(),
+  type: TriggerInstanceTypeSchema.optional(),
+  pollingInterval: z.number().int().positive().optional(),
 });
 
 export type TriggerInstanceUpsertParams = z.infer<typeof TriggerInstanceUpsertParamsSchema>;
 
 export const TriggerInstanceUpsertResponseSchema = z.object({
   triggerId: z.string(),
+  type: TriggerInstanceTypeSchema,
+  fallbackReason: z.string().nullable(),
+  pollingInterval: z.number().nullable(),
 });
 
 export type TriggerInstanceUpsertResponse = z.infer<typeof TriggerInstanceUpsertResponseSchema>;
@@ -136,7 +147,7 @@ export type TriggerData = {
       connectedAccountNanoId: string;
       integrationId: string;
       authConfigNanoId: string;
-      clientUniqueUserId: string;
+      clientUniqueUserId: string | null;
       status: string;
     };
   };
@@ -162,6 +173,9 @@ export const TriggerTypeSchema = z.object({
   payload: z.record(z.unknown()),
   config: z.record(z.unknown()),
   version: z.string().optional(),
+  type: TriggerInstanceTypeSchema,
+  types: z.array(TriggerInstanceTypeSchema),
+  requiresWebhookEndpointSetup: z.boolean().optional(),
 });
 
 export type TriggerType = z.infer<typeof TriggerTypeSchema>;
@@ -221,7 +235,7 @@ export const WebhookPayloadV2Schema = z.object({
       connection_nano_id: z.string(),
       trigger_nano_id: z.string(),
       trigger_id: z.string(),
-      user_id: z.string(),
+      user_id: z.string().nullable(),
     })
     .passthrough(),
 });
@@ -248,10 +262,11 @@ export const WebhookTriggerPayloadV3Schema = z.object({
     .object({
       log_id: z.string(),
       trigger_slug: z.string(),
+      toolkit_slug: z.string().optional(),
       trigger_id: z.string(),
       connected_account_id: z.string(),
       auth_config_id: z.string(),
-      user_id: z.string(),
+      user_id: z.string().nullable(),
     })
     .passthrough(),
   data: z.record(z.unknown()),
@@ -348,6 +363,8 @@ export const VerifyWebhookParamsSchema = z.object({
    * @default 300 (5 minutes)
    */
   tolerance: z.number().optional().default(300),
+  /** Maximum UTF-8 size of the supplied payload in bytes. */
+  maxBodyBytes: z.number().int().nonnegative().safe().optional(),
 });
 
 export type VerifyWebhookParams = z.input<typeof VerifyWebhookParamsSchema>;
@@ -385,6 +402,8 @@ export type ParseWebhookOptions = {
    * validation.
    */
   tolerance?: number;
+  /** Maximum request body size in bytes. Defaults to 10 MiB. */
+  maxBodyBytes?: number;
 };
 
 /**

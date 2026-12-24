@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { POSTHOG_ENABLED } from '@/lib/posthog';
 import type {
   KnowledgeDegradationReason,
   KnowledgeFilter,
@@ -20,7 +21,6 @@ export interface KnowledgeSearchAnalyticsEvent {
   statusCode: number;
   durationMs: number;
   keywordDurationMs: number;
-  semanticDurationMs: number | null;
   resultSourceTypes: KnowledgeSourceType[];
   previewOverlayApplied: boolean;
 }
@@ -117,9 +117,6 @@ export function buildKnowledgeSearchCapture(
         status_code: event.statusCode,
         duration_ms: Math.round(event.durationMs),
         keyword_duration_ms: Math.round(event.keywordDurationMs),
-        semantic_duration_ms: event.semanticDurationMs === null
-          ? null
-          : Math.round(event.semanticDurationMs),
         result_source_types: event.resultSourceTypes,
         preview_overlay_applied: event.previewOverlayApplied,
       },
@@ -159,6 +156,7 @@ export async function sendKnowledgeSearchAnalytics(
 }
 
 export function queueKnowledgeSearchAnalytics(event: KnowledgeSearchAnalyticsEvent): void {
+  if (!POSTHOG_ENABLED) return;
   after(() => sendKnowledgeSearchAnalytics(event, {
     apiKey: process.env.POSTHOG_PROJECT_KEY ?? process.env.NEXT_PUBLIC_POSTHOG_KEY,
     host: process.env.POSTHOG_HOST ?? process.env.NEXT_PUBLIC_POSTHOG_HOST,

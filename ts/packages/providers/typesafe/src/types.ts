@@ -7,7 +7,9 @@ import { z } from 'zod/v3';
 
 /** A JSON-compatible value. */
 export type TypesafeJsonValue =
-  string | number | boolean | null | TypesafeJsonValue[] | { [key: string]: TypesafeJsonValue };
+  string | number | boolean | null | TypesafeJsonValue[] | TypesafeJsonObject;
+
+export type TypesafeJsonObject = { [key: string]: TypesafeJsonValue };
 
 /** A yes/no question. */
 export interface TypesafeNoulQuestion {
@@ -26,7 +28,7 @@ export interface TypesafeChoiceQuestion {
 export type TypesafeQuestion = TypesafeNoulQuestion | TypesafeChoiceQuestion;
 
 export interface TypesafeSystemOneRequest {
-  state: TypesafeJsonValue;
+  state: string | TypesafeJsonObject | TypesafeJsonValue[];
   questions: Record<string, TypesafeQuestion>;
   model?: string;
 }

@@ -2,18 +2,21 @@ import type { TriggerType } from 'src/models/trigger-types';
 import type { TriggerListenEvent } from './types';
 import type { TriggerInstanceItem } from 'src/models/triggers';
 import { bold, gray } from 'src/ui/colors';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { truncate } from 'src/ui/truncate';
 import { extractSchemaProperties } from 'src/ui/extract-schema-properties';
 
+/** One line per field; event values are escaped so each stays on its own line. */
 export const formatTriggerListenSummary = (event: TriggerListenEvent): string => {
   const userId = event.userId || '-';
   const connectedAccountId = event.metadata.connectedAccount.id || '-';
+
   return [
-    `Trigger: ${event.triggerSlug}`,
-    `Toolkit: ${event.toolkitSlug}`,
-    `Trigger Id: ${event.id}`,
-    `Connected Account: ${connectedAccountId}`,
-    `User Id: ${userId}`,
+    `Trigger: ${escapeTerminalText(event.triggerSlug)}`,
+    `Toolkit: ${escapeTerminalText(event.toolkitSlug)}`,
+    `Trigger Id: ${escapeTerminalText(event.id)}`,
+    `Connected Account: ${escapeTerminalText(connectedAccountId)}`,
+    `User Id: ${escapeTerminalText(userId)}`,
   ].join('\n');
 };
 
@@ -36,6 +39,10 @@ export const formatTriggerListenTableHeader = (): string =>
     bold('Connected Account Id'),
   ].join(' ');
 
+/**
+ * One table row. Each cell is escaped before it is truncated, padded and styled, so the row
+ * stays one line and its widths count what is shown.
+ */
 export const formatTriggerListenTableRow = ({
   timestamp,
   event,
@@ -43,18 +50,24 @@ export const formatTriggerListenTableRow = ({
   timestamp: string;
   event: TriggerListenEvent;
 }): string => {
-  const connectedAccountId = event.metadata.connectedAccount.id || '-';
-  const userId = event.userId || '-';
-  const timestampCell = truncate(timestamp, TRIGGER_TABLE.timestamp).padEnd(
+  const connectedAccountId = escapeTerminalText(event.metadata.connectedAccount.id || '-');
+  const userId = escapeTerminalText(event.userId || '-');
+  const timestampCell = truncate(escapeTerminalText(timestamp), TRIGGER_TABLE.timestamp).padEnd(
     TRIGGER_TABLE.timestamp
   );
-  const triggerIdCell = truncate(event.id, TRIGGER_TABLE.triggerId).padEnd(TRIGGER_TABLE.triggerId);
+  const triggerIdCell = truncate(escapeTerminalText(event.id), TRIGGER_TABLE.triggerId).padEnd(
+    TRIGGER_TABLE.triggerId
+  );
 
   return [
     gray(timestampCell),
     triggerIdCell,
-    truncate(event.triggerSlug, TRIGGER_TABLE.triggerSlug).padEnd(TRIGGER_TABLE.triggerSlug),
-    truncate(event.toolkitSlug, TRIGGER_TABLE.toolkit).padEnd(TRIGGER_TABLE.toolkit),
+    truncate(escapeTerminalText(event.triggerSlug), TRIGGER_TABLE.triggerSlug).padEnd(
+      TRIGGER_TABLE.triggerSlug
+    ),
+    truncate(escapeTerminalText(event.toolkitSlug), TRIGGER_TABLE.toolkit).padEnd(
+      TRIGGER_TABLE.toolkit
+    ),
     truncate(userId, TRIGGER_TABLE.userId).padEnd(TRIGGER_TABLE.userId),
     truncate(connectedAccountId, TRIGGER_TABLE.connectedAccountId),
   ].join(' ');
@@ -73,7 +86,6 @@ export const formatTriggerTypesTable = (triggerTypes: ReadonlyArray<TriggerType>
     bold('Type'.padEnd(TRIGGER_TYPES_TABLE.type)),
     bold('Description'),
   ].join(' ');
-
   const rows = triggerTypes.map(triggerType => {
     const slug = truncate(triggerType.slug, TRIGGER_TYPES_TABLE.slug).padEnd(
       TRIGGER_TYPES_TABLE.slug
@@ -85,6 +97,7 @@ export const formatTriggerTypesTable = (triggerTypes: ReadonlyArray<TriggerType>
       TRIGGER_TYPES_TABLE.type
     );
     const description = gray(truncate(triggerType.description, 50));
+
     return `${slug} ${name} ${type} ${description}`;
   });
 
@@ -105,6 +118,7 @@ export const formatTriggerTypesJson = (triggerTypes: ReadonlyArray<TriggerType>)
 
 function formatSchemaProperties(schema: Record<string, unknown>): string {
   const entries = extractSchemaProperties(schema);
+
   if (entries.length === 0) {
     return '  (none)';
   }
@@ -117,17 +131,20 @@ function formatSchemaProperties(schema: Record<string, unknown>): string {
   return entries
     .map(e => {
       const lines: string[] = [];
+
       lines.push(`  ${bold(e.name)}`);
       lines.push(
         `    ${'description:'.padEnd(metadataLabelWidth)} ${e.description ? gray(truncate(e.description, 70)) : '-'}`
       );
       lines.push(`    ${'type:'.padEnd(metadataLabelWidth)} ${e.type.padEnd(typeWidth)}`);
       lines.push(`    ${'required:'.padEnd(metadataLabelWidth)} ${e.label.padEnd(labelWidth)}`);
+
       if (e.hasDefault) {
         lines.push(
           `    ${'default:'.padEnd(metadataLabelWidth)} ${gray(truncate(JSON.stringify(e.defaultValue), 40))}`
         );
       }
+
       return lines.join('\n');
     })
     .join('\n\n');
@@ -169,6 +186,7 @@ const toStatus = (item: TriggerInstanceItem): string =>
 
 export const toolkitSlugFromTriggerName = (triggerName: string): string => {
   const prefix = triggerName.split('_')[0];
+
   return prefix ? prefix.toLowerCase() : '-';
 };
 
@@ -181,9 +199,9 @@ export const formatTriggersStatusTable = (items: ReadonlyArray<TriggerInstanceIt
     bold('Connected Account'.padEnd(TRIGGER_STATUS_TABLE.connectedAccountId)),
     bold('Status'),
   ].join(' ');
-
   const rows = items.map(item => {
     const status = toStatus(item);
+
     return [
       truncate(item.id, TRIGGER_STATUS_TABLE.id).padEnd(TRIGGER_STATUS_TABLE.id),
       truncate(item.trigger_name, TRIGGER_STATUS_TABLE.triggerName).padEnd(

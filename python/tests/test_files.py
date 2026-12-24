@@ -18,7 +18,6 @@ from composio.core.models._files import (
     FileUploadable,
     upload,
     _is_url,
-    _get_extension_from_mimetype,
     _generate_timestamped_filename,
     _truncate_filename,
     _fetch_file_from_url,
@@ -744,7 +743,7 @@ class TestFileUploadSubstitutionWithUnionTypes:
         }
 
         # Mock the file upload
-        mock_client.post.return_value = Mock(
+        mock_client.files.create_presigned_url.return_value = Mock(
             key="s3key/file.txt", new_presigned_url="https://s3.example.com/upload"
         )
 
@@ -1773,32 +1772,6 @@ class TestUrlHelperFunctions:
         assert _is_url("not a url") is False
         assert _is_url("http://") is False
 
-    def test_get_extension_from_mimetype_common_types(self):
-        """Test _get_extension_from_mimetype for common types."""
-        assert _get_extension_from_mimetype("image/jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("image/png") == ".png"
-        assert _get_extension_from_mimetype("application/pdf") == ".pdf"
-        assert _get_extension_from_mimetype("text/plain") == ".txt"
-        assert _get_extension_from_mimetype("application/json") == ".json"
-
-    def test_get_extension_from_mimetype_unknown_type(self):
-        """Test _get_extension_from_mimetype returns empty for unknown types."""
-        assert _get_extension_from_mimetype("application/unknown") == ""
-        assert _get_extension_from_mimetype("custom/type") == ""
-
-    def test_get_extension_from_mimetype_case_insensitive(self):
-        """Test _get_extension_from_mimetype handles case-insensitive mimetypes (RFC 2045)."""
-        # Uppercase variations
-        assert _get_extension_from_mimetype("IMAGE/JPEG") == ".jpg"
-        assert _get_extension_from_mimetype("APPLICATION/PDF") == ".pdf"
-        # Mixed case variations
-        assert _get_extension_from_mimetype("Image/Jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("Application/Pdf") == ".pdf"
-        assert _get_extension_from_mimetype("Text/Plain") == ".txt"
-        # Edge cases
-        assert _get_extension_from_mimetype("IMAGE/png") == ".png"
-        assert _get_extension_from_mimetype("video/MP4") == ".mp4"
-
     def test_generate_timestamped_filename(self):
         """Test _generate_timestamped_filename generates valid filenames."""
         filename = _generate_timestamped_filename(".jpg")
@@ -1890,6 +1863,54 @@ class TestFetchFileFromUrl:
 
         assert filename.startswith("file_")
         assert filename.endswith(".pdf")
+
+    @patch("composio.core.models._files.safe_get")
+    def test_fetch_file_from_url_keeps_office_extension_when_url_has_none(
+        self, mock_get
+    ):
+        """An export URL without an extension keeps the xlsx extension (issue #5105)."""
+        xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        mock_response = MagicMock()
+        mock_response.ok = True
+        mock_response.status_code = 200
+        mock_response.headers = {"content-type": xlsx}
+        mock_response.iter_content.return_value = [b"xlsx data"]
+        mock_response.close = MagicMock()
+        mock_get.return_value = mock_response
+
+        filename, content, mimetype = _fetch_file_from_url(
+            "https://docs.google.com/spreadsheets/d/abc123/export?format=xlsx"
+        )
+
+        assert filename.startswith("file_")
+        assert filename.endswith(".xlsx")
+        assert mimetype == xlsx
+
+    @pytest.mark.parametrize(
+        ("content_type", "extension"),
+        [
+            ("application/octet-stream", ".bin"),
+            ("binary", ".bin"),
+            ("application/x-custom", ".x-custom"),
+        ],
+    )
+    @patch("composio.core.models._files.safe_get")
+    def test_fetch_file_from_url_names_extensionless_url_like_typescript(
+        self, mock_get, content_type, extension
+    ):
+        """An extensionless URL gets the extension the TypeScript SDK gives it (issue #5656)."""
+        mock_response = MagicMock()
+        mock_response.ok = True
+        mock_response.status_code = 200
+        mock_response.headers = {"content-type": content_type}
+        mock_response.iter_content.return_value = [b"binary data"]
+        mock_response.close = MagicMock()
+        mock_get.return_value = mock_response
+
+        filename, _, _ = _fetch_file_from_url("https://example.com/download")
+
+        assert filename.startswith("file_")
+        assert filename.endswith(extension)
 
     @patch("composio.core.models._files.safe_get")
     def test_fetch_file_from_url_failure(self, mock_get):
@@ -1993,7 +2014,7 @@ class TestUploadBytesToS3:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key-123"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
 
         mock_put_response = MagicMock()
         mock_put_response.status_code = 200
@@ -2009,7 +2030,7 @@ class TestUploadBytesToS3:
         )
 
         assert result == "s3-key-123"
-        mock_client.post.assert_called_once()
+        mock_client.files.create_presigned_url.assert_called_once()
         mock_safe_request.assert_called_once_with(
             "PUT",
             "https://s3.example.com/upload",
@@ -2025,7 +2046,7 @@ class TestUploadBytesToS3:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key-123"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
 
         mock_put_response = MagicMock()
         mock_put_response.status_code = 500
@@ -2050,7 +2071,7 @@ class TestUploadBytesToS3:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key-123"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload?token=abc"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
         # The exception text itself carries the presigned URL (incl. token), as
         # real urllib3 errors do — the SDK must not surface it in the message.
         mock_safe_request.side_effect = requests.exceptions.Timeout(
@@ -2153,7 +2174,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="SEND_EMAIL",
                 toolkit="gmail",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2182,7 +2203,7 @@ class TestFileUploadableFromUrl:
                 file=str(f),
                 tool="MY_TOOL",
                 toolkit="my_toolkit",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2216,7 +2237,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="T",
                 toolkit="tk",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
     @patch("composio.core.models._files._fetch_file_from_url")
@@ -2242,7 +2263,7 @@ class TestFileUploadableFromUrl:
             file=str(f),
             tool="T",
             toolkit="tk",
-            before_file_upload=hook,
+            before_file_upload=hook,  # ty: ignore[invalid-argument-type]
         )
 
         # If routing worked, the URL fetch path was taken.
@@ -2835,7 +2856,7 @@ class TestS3UploadErrorHandling:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
 
         mock_put_response = MagicMock()
         mock_put_response.status_code = 403
@@ -2858,7 +2879,7 @@ class TestS3UploadErrorHandling:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
 
         mock_put_response = MagicMock()
         mock_put_response.status_code = 200
@@ -2881,7 +2902,7 @@ class TestS3UploadErrorHandling:
         mock_s3_response = MagicMock()
         mock_s3_response.key = "s3-key"
         mock_s3_response.new_presigned_url = "https://s3.example.com/upload"
-        mock_client.post.return_value = mock_s3_response
+        mock_client.files.create_presigned_url.return_value = mock_s3_response
 
         mock_put_response = MagicMock()
         mock_put_response.status_code = 500
@@ -3309,7 +3330,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_tool_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3322,7 +3343,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_toolkit_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3335,7 +3356,7 @@ class TestDownloadDirSlugTraversal:
         sibling of the configured directory."""
         outdir = tmp_path / "home" / "app" / ".composio" / "files"
         outdir.mkdir(parents=True)
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         depth = len(outdir.resolve().parts) - len(tmp_path.resolve().parts) + 1
         traversal = "/".join([".."] * depth) + "/etc/escaped"
 
@@ -3351,13 +3372,13 @@ class TestDownloadDirSlugTraversal:
     def test_legitimate_slugs_still_nest_under_the_root(self, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (outdir / "GMAIL" / "GMAIL_GET_ATTACHMENT" / "composio").resolve()
@@ -3369,13 +3390,13 @@ class TestDownloadDirSlugTraversal:
         `download()` must expand it too. When only one side did, every download
         under `file_download_dir='~/...'` failed as a path traversal."""
         monkeypatch.setenv("HOME", str(tmp_path))
-        helper = FileHelper(client=None, outdir="~/downloads")
+        helper = FileHelper(client=None, outdir="~/downloads")  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (
@@ -3393,7 +3414,7 @@ class TestDownloadDirSlugTraversal:
         outside.mkdir()
         (outdir / "GMAIL").symlink_to(outside, target_is_directory=True)
 
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError, match="outside"):
                 helper.substitute_file_downloads(
@@ -3502,7 +3523,7 @@ class TestFromPathSensitiveGuard:
                 toolkit="gmail",
             )
         # The guard runs before the SDK contacts the API for a presigned URL.
-        mock_client.post.assert_not_called()
+        mock_client.files.create_presigned_url.assert_not_called()
 
     def test_from_path_blocks_dotenv_basename(self, mock_client):
         p = Path(tempfile.gettempdir()) / ".env"
@@ -3513,7 +3534,7 @@ class TestFromPathSensitiveGuard:
                 tool="GMAIL_SEND_EMAIL",
                 toolkit="gmail",
             )
-        mock_client.post.assert_not_called()
+        mock_client.files.create_presigned_url.assert_not_called()
 
     def test_from_path_opt_out_disables_guard(self, mock_client):
         p = Path.home() / ".ssh" / "composio-does-not-exist-guard-test"
@@ -3526,7 +3547,7 @@ class TestFromPathSensitiveGuard:
                 sensitive_file_upload_protection=False,
             )
         assert not isinstance(exc_info.value, SensitiveFilePathBlockedError)
-        mock_client.post.assert_not_called()
+        mock_client.files.create_presigned_url.assert_not_called()
 
 
 class TestResponseDerivedUrlsAreGuarded:
@@ -3542,7 +3563,7 @@ class TestResponseDerivedUrlsAreGuarded:
         s3meta = MagicMock()
         s3meta.key = "s3-key"
         s3meta.new_presigned_url = presigned_url
-        client.post.return_value = s3meta
+        client.files.create_presigned_url.return_value = s3meta
         return client
 
     def test_download_validates_s3url(self, tmp_path):

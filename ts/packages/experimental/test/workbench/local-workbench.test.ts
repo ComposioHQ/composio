@@ -17,7 +17,6 @@ describe('experimental_createLocalWorkbenchSession', () => {
       apiKey: 'project_key',
       baseURL: 'https://backend.test/',
     });
-
     const workbench = await experimental_createLocalWorkbenchSession(
       composio as never,
       session as never

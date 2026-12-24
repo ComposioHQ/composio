@@ -4,14 +4,32 @@
 // outside the CLI runtime (companion runtimes, scripts) provide their own platform layers.
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Data, Effect, Option, PlatformError, Schema } from 'effect';
+import type { PlatformError } from 'effect';
+import { Data, Effect, Option, Schema, Stream } from 'effect';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import semver from 'semver';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 import { APP_VERSION, IS_RELEASE_BUILD } from 'src/constants';
-import { GitHubRelease } from 'src/effects/resolve-cli-release';
-import { GITHUB_REPAIR_CONFIG } from 'src/config';
+import { GitHubRelease, releasesApiUrl } from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
+import { GITHUB_CONFIG } from 'src/config';
 import { atomicReplaceFile } from 'src/utils/atomic-replace';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, publishedSha256, sha256Hex } from 'src/utils/checksums';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
+import {
+  archiveLargerThanSigned,
+  ensureUnsignedAllowed,
+  fetchVerifiedManifest,
+  manifestLocation,
+  readAtMost,
+  readSignedFileResponse,
+  signedArchive,
+  SignedFileFetchError,
+  SignedReleaseVerifiers,
+  verifySignedArchive,
+  type FetchSignedFile,
+} from './signed-release';
 
 // Modules the binary build bundles separately (`dist/<name>.mjs` next to the
 // executable) instead of into the executable itself. The first one is what
@@ -30,6 +48,10 @@ export const RUN_COMPANION_MODULE_FILENAMES = RUN_COMPANION_MODULE_BASENAMES.map
 );
 
 export const RUN_COMPANION_RELEASE_TAG_FILENAME = 'release-tag.txt';
+
+export const RELEASE_MANIFEST_FILENAME = 'release-manifest.json';
+
+export const RELEASE_MANIFEST_SCHEMA_VERSION = 1;
 
 // Paths the removed `experimental_subAgent` helper used to ship. Release archives
 // keep them as zero-byte files because every stable CLI from 0.2.12 to 0.4.2
@@ -54,6 +76,111 @@ export const RUN_COMPANION_LEGACY_PLACEHOLDER_RELATIVE_PATHS: ReadonlyArray<stri
   'acp-adapters/codex/linux-x64/codex-acp',
 ];
 
+const isArchiveRelativePath = (value: string): boolean =>
+  !value.startsWith('/') &&
+  !value.includes('\\') &&
+  !/^[A-Za-z]:/.test(value) &&
+  value.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..');
+
+const ArchiveRelativePath = Schema.String.check(
+  Schema.makeFilter(isArchiveRelativePath, {
+    expected: 'a relative POSIX path with no empty, "." or ".." segments',
+  })
+);
+
+const isSortedAndUnique = (values: ReadonlyArray<string>): boolean =>
+  values.every((value, index) => index === 0 || values[index - 1]! < value);
+
+/**
+ * What a release archive says it contains, written by packaging as
+ * `release-manifest.json` next to the executable. A client that reads it checks
+ * the download against `companions` instead of the companion names compiled
+ * into itself, so a later archive can drop a file without breaking upgrades.
+ *
+ * Adding a field keeps schema version 1, since decoding ignores unknown keys. A
+ * change an older reader would misread bumps the version, and a client refuses a
+ * version it does not know.
+ */
+export const ReleaseManifest = Schema.Struct({
+  schemaVersion: Schema.Literal(RELEASE_MANIFEST_SCHEMA_VERSION),
+  /** The earliest CLI version that may upgrade to this archive. */
+  minimumUpgradeFrom: Schema.String.check(
+    Schema.makeFilter(value => semver.valid(value) === value, { expected: 'a semver version' })
+  ),
+  companions: Schema.NonEmptyArray(ArchiveRelativePath).check(
+    Schema.makeFilter(isSortedAndUnique, { expected: 'sorted, unique paths' })
+  ),
+});
+export type ReleaseManifest = typeof ReleaseManifest.Type;
+
+const ReleaseManifestVersion = Schema.fromJsonString(
+  Schema.Struct({ schemaVersion: Schema.Unknown })
+);
+const ReleaseManifestFromJson = Schema.fromJsonString(ReleaseManifest);
+
+export class ReleaseManifestError extends Data.TaggedError('services/ReleaseManifestError')<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+export type ArchiveCompanions = Data.TaggedEnum<{
+  Manifest: { readonly manifest: ReleaseManifest; readonly relativePaths: ReadonlyArray<string> };
+  CompiledNames: { readonly relativePaths: ReadonlyArray<string> };
+}>;
+export const ArchiveCompanions = Data.taggedEnum<ArchiveCompanions>();
+
+const manifestError = (message: string) => (cause: unknown) =>
+  new ReleaseManifestError({ message, cause });
+
+const decodeReleaseManifest = (
+  text: string
+): Effect.Effect<ReleaseManifest, ReleaseManifestError> =>
+  Effect.gen(function* () {
+    const { schemaVersion } = yield* Schema.decodeUnknownEffect(ReleaseManifestVersion)(text).pipe(
+      Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is not valid JSON`))
+    );
+
+    if (schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
+      return yield* new ReleaseManifestError({
+        message: `${RELEASE_MANIFEST_FILENAME} has schema version ${String(schemaVersion)}, which this CLI cannot read`,
+      });
+    }
+
+    return yield* Schema.decodeUnknownEffect(ReleaseManifestFromJson)(text).pipe(
+      Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is invalid`))
+    );
+  });
+
+/**
+ * Resolves what the release package extracted at `packageDir` provides. A
+ * manifest that is present but unreadable or invalid fails: the archive is
+ * broken, and guessing from compiled names could install a partial release.
+ */
+export const resolveArchiveCompanions = (
+  packageDir: string
+): Effect.Effect<ArchiveCompanions, ReleaseManifestError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const manifestText = yield* fs
+      .readFileString(path.join(packageDir, RELEASE_MANIFEST_FILENAME), 'utf8')
+      .pipe(
+        Effect.map(Option.some),
+        Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(Option.none())),
+        Effect.mapError(manifestError(`Cannot read ${RELEASE_MANIFEST_FILENAME}`))
+      );
+
+    if (Option.isNone(manifestText)) {
+      return ArchiveCompanions.CompiledNames({
+        relativePaths: yield* collectExpectedRunCompanionAssetRelativePaths(packageDir),
+      });
+    }
+
+    const manifest = yield* decodeReleaseManifest(manifestText.value);
+
+    return ArchiveCompanions.Manifest({ manifest, relativePaths: manifest.companions });
+  });
+
 export class RunCompanionRepairError extends Data.TaggedError('services/RunCompanionRepairError')<{
   readonly message: string;
   readonly cause?: unknown;
@@ -66,6 +193,10 @@ const isImportGraphFile = (relativePath: string) => /\.(?:m?js|ts)$/.test(relati
 
 const fileExists = (fs: FileSystem.FileSystem, filePath: string) =>
   fs.exists(filePath).pipe(Effect.orElseSucceed(() => false));
+
+export const isBunVirtualPath = (filePath: string): boolean =>
+  /^(?:\/?[A-Za-z]:)?[/\\]\$bunfs[/\\]/.test(filePath) ||
+  /^\/?[A-Za-z]:[/\\]~BUN[/\\]/.test(filePath);
 
 const filePathFromUrl = (path: Path.Path, url: string): Effect.Effect<string> =>
   Schema.decodeUnknownEffect(Schema.URLFromString)(url).pipe(
@@ -90,17 +221,20 @@ const collectRelativeImportPaths = ({
 }): Effect.Effect<void> =>
   Effect.gen(function* () {
     const normalizedRelativePath = relativePath.replaceAll(path.sep, '/');
+
     if (collected.has(normalizedRelativePath)) {
       return;
     }
 
     const absolutePath = path.join(rootDir, normalizedRelativePath);
     const exists = yield* fileExists(fs, absolutePath);
+
     if (!exists && !recordMissingPaths) {
       return;
     }
 
     collected.add(normalizedRelativePath);
+
     if (!exists) {
       return;
     }
@@ -110,8 +244,10 @@ const collectRelativeImportPaths = ({
     }
 
     const source = yield* Effect.orDie(fs.readFileString(absolutePath, 'utf8'));
+
     for (const match of source.matchAll(relativeImportPattern)) {
       const specifier = match[1];
+
       if (!specifier) {
         continue;
       }
@@ -157,7 +293,7 @@ export const collectExpectedRunCompanionAssetRelativePaths = (
     return [...collected].sort();
   });
 
-const resolveBinaryAssetName = ({
+export const resolveBinaryAssetName = ({
   platform = process.platform,
   arch = process.arch,
 }: {
@@ -173,6 +309,10 @@ const resolveBinaryAssetName = ({
       return 'composio-linux-x64.zip';
     case 'linux-arm64':
       return 'composio-linux-aarch64.zip';
+    case 'win32-arm64':
+      return 'composio-windows-aarch64.zip';
+    case 'win32-x64':
+      return 'composio-windows-x64.zip';
     default:
       return undefined;
   }
@@ -181,11 +321,13 @@ const resolveBinaryAssetName = ({
 const readTextFileIfPresent = (fs: FileSystem.FileSystem, filePath: string) =>
   Effect.gen(function* () {
     const exists = yield* fileExists(fs, filePath);
+
     if (!exists) {
       return undefined;
     }
 
     const value = (yield* Effect.orDie(fs.readFileString(filePath, 'utf8'))).trim();
+
     return value.length > 0 ? value : undefined;
   });
 
@@ -195,6 +337,7 @@ export const readInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* readTextFileIfPresent(
       fs,
       path.join(path.dirname(execPath), RUN_COMPANION_RELEASE_TAG_FILENAME)
@@ -203,12 +346,15 @@ export const readInstalledReleaseTag = (
 
 export const normalizeCliReleaseVersion = (releaseIdentifier: string): string => {
   const trimmed = releaseIdentifier.trim();
+
   if (trimmed.startsWith(CLI_RELEASE_TAG_PREFIX)) {
     return trimmed.slice(CLI_RELEASE_TAG_PREFIX.length);
   }
+
   if (/^v\d+\.\d+\.\d+(?:[-+].*)?$/.test(trimmed)) {
     return trimmed.slice(1);
   }
+
   return trimmed;
 };
 
@@ -240,6 +386,17 @@ export const resolveRunningCliVersion = (
     ? Effect.succeed(normalizeCliReleaseVersion(appVersion))
     : resolveInstalledCliVersion(execPath, appVersion);
 
+export const resolveRecordedRunningCliVersion = (
+  execPath: string,
+  appVersion: string,
+  isReleaseBuild = IS_RELEASE_BUILD
+): Effect.Effect<Option.Option<string>, never, FileSystem.FileSystem | Path.Path> =>
+  isReleaseBuild
+    ? Effect.succeed(Option.some(normalizeCliReleaseVersion(appVersion)))
+    : Effect.map(readInstalledReleaseTag(execPath), releaseTag =>
+        Option.map(Option.fromNullishOr(releaseTag), normalizeCliReleaseVersion)
+      );
+
 export const resolveRunningCliReleaseTag = (
   execPath: string,
   appVersion: string,
@@ -257,6 +414,7 @@ export const writeInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* fs.writeFileString(
       path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME),
       `${releaseTag}\n`
@@ -279,6 +437,7 @@ export const listMissingInstalledRunCompanionModules = (
     const installDirectory = path.dirname(execPath);
     const expectedRelativePaths =
       yield* collectExpectedRunCompanionAssetRelativePaths(installDirectory);
+
     return yield* Effect.filter(expectedRelativePaths, relativePath =>
       Effect.map(fileExists(fs, path.join(installDirectory, relativePath)), exists => !exists)
     );
@@ -297,6 +456,7 @@ const listMissingInstalledCompanionModuleFiles = (
     const path = yield* Path.Path;
     const installDirectory = path.dirname(execPath);
     const collected = new Set<string>();
+
     yield* collectRelativeImportPaths({
       fs,
       path,
@@ -322,16 +482,18 @@ const fetchGitHubJson = async <A, I>(
     fetchErrorMessage: string;
   }
 ): Promise<A> => {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'composio-cli-run-repair',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
+  const headers = new Headers({
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'composio-cli-run-repair',
   });
+
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+
+  const response = await fetch(url, { ...VERIFY_CERTIFICATES, headers });
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
+
     throw new Error(`${fetchErrorMessage} (HTTP ${response.status}${body ? `: ${body}` : ''})`);
   }
 
@@ -346,11 +508,13 @@ const fetchChecksums = async ({
   accessToken?: string;
 }) => {
   const checksumsAsset = release.assets.find(asset => asset.name === 'checksums.txt');
+
   if (!checksumsAsset) {
     return undefined;
   }
 
   const response = await fetch(checksumsAsset.browser_download_url, {
+    ...VERIFY_CERTIFICATES,
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
   });
 
@@ -385,19 +549,114 @@ const toRepairError = (error: unknown) =>
     cause: error,
   });
 
-// GITHUB_TAG pins the release used for self-repair (set by the binary build workflow).
+// COMPOSIO_GITHUB_TAG pins the release used for self-repair.
 const resolveRepairReleaseTag = ({
   pinnedTag,
   execPath,
   appVersion,
+  isReleaseBuild,
 }: {
   pinnedTag: string | undefined;
   execPath: string;
   appVersion: string;
+  isReleaseBuild: boolean;
 }) =>
   pinnedTag === undefined
-    ? resolveRunningCliReleaseTag(execPath, appVersion)
+    ? resolveRunningCliReleaseTag(execPath, appVersion, isReleaseBuild)
     : Effect.succeed(pinnedTag);
+
+/** The version the executable at `execPath` reports, or None when it doesn't answer. */
+const readExecutableVersion = (
+  execPath: string
+): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner;
+    const output = yield* spawner
+      .string(ChildProcess.make(execPath, ['--version']))
+      .pipe(Effect.timeoutOption('10 seconds'), Effect.orElseSucceed(Option.none<string>));
+
+    return Option.flatMap(output, text => {
+      const version = normalizeCliReleaseVersion(text);
+
+      return semver.valid(version) === null ? Option.none() : Option.some(version);
+    });
+  });
+
+/**
+ * Refuses to repair an install whose tag names another version than the running one: another
+ * release owns it now, and its files would not match this process. The exception is an
+ * executable on disk that still reports the running version, left by a swap that stopped
+ * before replacing it; the repair then restores this version's files and tag.
+ */
+const ensureInstallRunsThisVersion = ({
+  execPath,
+  appVersion,
+  isReleaseBuild,
+}: {
+  execPath: string;
+  appVersion: string;
+  isReleaseBuild: boolean;
+}): Effect.Effect<
+  void,
+  RunCompanionRepairError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner
+> =>
+  Effect.gen(function* () {
+    // A source build has no release version of its own to compare.
+    if (!isReleaseBuild) return;
+
+    const installedTag = yield* readInstalledReleaseTag(execPath);
+
+    if (installedTag === undefined) return;
+
+    const running = normalizeCliReleaseVersion(appVersion);
+    const installed = normalizeCliReleaseVersion(installedTag);
+
+    if (installed === running) return;
+
+    const onDisk = yield* readExecutableVersion(execPath);
+
+    if (Option.isSome(onDisk) && onDisk.value === running) {
+      return yield* Effect.logDebug(
+        `The install's tag names ${installed}, but its executable is still ${running}; restoring ${running}`
+      );
+    }
+
+    return yield* new RunCompanionRepairError({
+      message: [
+        `composio ${installed} is installed, but this process is composio ${running}, so its bundled support files can't be restored from here. Nothing was changed.`,
+        'Restart the Composio CLI and try again.',
+      ].join('\n'),
+    });
+  });
+
+const authorizationHeaders = (accessToken: string | undefined) =>
+  accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
+
+const responseBody = <E>(response: Response, onError: (cause: unknown) => E) =>
+  Stream.fromReadableStream({
+    evaluate: () => response.body ?? new ReadableStream<Uint8Array>(),
+    onError,
+  });
+
+/** `FetchSignedFile` over the global `fetch`, which repair uses for every download. */
+const fetchSignedFileWithFetch =
+  (accessToken: string | undefined): FetchSignedFile =>
+  (url, maxBytes) =>
+    Effect.tryPromise({
+      try: () => fetch(url, { ...VERIFY_CERTIFICATES, headers: authorizationHeaders(accessToken) }),
+      catch: cause => new SignedFileFetchError({ url, message: 'the request failed', cause }),
+    }).pipe(
+      Effect.flatMap(response =>
+        readSignedFileResponse(
+          url,
+          maxBytes,
+          response.status,
+          responseBody(response, cause => cause),
+          () => void response.body?.cancel()
+        )
+      )
+    );
 
 /**
  * Restores a packaged install whose companion wrappers went missing, from the
@@ -409,6 +668,7 @@ export const repairMissingInstalledRunCompanionModules = ({
   execPath,
   appVersion,
   companionBaseName,
+  isReleaseBuild = IS_RELEASE_BUILD,
 }: {
   callerImportMetaUrl: string;
   execPath: string;
@@ -418,17 +678,18 @@ export const repairMissingInstalledRunCompanionModules = ({
    * any companion file is. The repair still restores the full set.
    */
   companionBaseName?: string;
+  isReleaseBuild?: boolean;
 }): Effect.Effect<
   { readonly repaired: false } | { readonly repaired: true; readonly releaseTag: string },
   RunCompanionRepairError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | SignedReleaseVerifiers | ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-
     const currentFilePath = yield* filePathFromUrl(path, callerImportMetaUrl);
-    if (!currentFilePath.startsWith('/$bunfs/')) {
+
+    if (!isBunVirtualPath(currentFilePath)) {
       return { repaired: false as const };
     }
 
@@ -436,22 +697,25 @@ export const repairMissingInstalledRunCompanionModules = ({
       companionBaseName === undefined
         ? yield* listMissingInstalledRunCompanionModules(execPath)
         : yield* listMissingInstalledCompanionModuleFiles(execPath, companionBaseName);
+
     if (missingModules.length === 0) {
       return { repaired: false as const };
     }
 
-    const githubConfig = yield* Effect.orDie(GITHUB_REPAIR_CONFIG);
+    yield* ensureInstallRunsThisVersion({ execPath, appVersion, isReleaseBuild });
+
+    const githubConfig = yield* Effect.orDie(GITHUB_CONFIG);
     const releaseTag = yield* resolveRepairReleaseTag({
       pinnedTag: githubConfig.tag,
       execPath,
       appVersion,
+      isReleaseBuild,
     });
-
     const encodedTag = encodeURIComponent(releaseTag);
     const release = yield* Effect.tryPromise({
       try: () =>
         fetchGitHubJson(GitHubRelease, {
-          url: `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodedTag}`,
+          url: `${releasesApiUrl(githubConfig)}/tags/${encodedTag}`,
           accessToken: githubConfig.accessToken,
           fetchErrorMessage: `Failed to fetch release metadata for ${releaseTag} while repairing run companion modules`,
         }),
@@ -460,13 +724,13 @@ export const repairMissingInstalledRunCompanionModules = ({
           message: [
             `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
             error instanceof Error ? error.message : String(error),
-            `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+            `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
           ].join('\n'),
           cause: error,
         }),
     });
-
     const assetName = resolveBinaryAssetName({});
+
     if (!assetName) {
       return yield* Effect.fail(
         new RunCompanionRepairError({
@@ -476,6 +740,7 @@ export const repairMissingInstalledRunCompanionModules = ({
     }
 
     const asset = release.assets.find(candidate => candidate.name === assetName);
+
     if (!asset) {
       return yield* Effect.fail(
         new RunCompanionRepairError({
@@ -484,43 +749,81 @@ export const repairMissingInstalledRunCompanionModules = ({
       );
     }
 
-    const archiveData = yield* Effect.tryPromise({
-      try: async () => {
-        const archiveResponse = await fetch(asset.browser_download_url, {
-          headers: githubConfig.accessToken
-            ? { Authorization: `Bearer ${githubConfig.accessToken}` }
-            : undefined,
-        });
-        if (!archiveResponse.ok) {
-          throw new Error(
-            `Failed to download ${asset.name} from ${release.tag_name} while repairing run companion modules (HTTP ${archiveResponse.status}).`
-          );
-        }
-        return new Uint8Array(await archiveResponse.arrayBuffer());
-      },
-      catch: toRepairError,
+    const installDirectory = path.dirname(execPath);
+    const version = normalizeCliReleaseVersion(releaseTag);
+    const verifiers = yield* SignedReleaseVerifiers;
+    const verifier = yield* verifiers.forInstall({
+      fetch: fetchSignedFileWithFetch(githubConfig.accessToken),
+      installDir: installDirectory,
+    });
+    // The release API lists every asset, so a manifest it doesn't list was never published.
+    const signed = yield* fetchVerifiedManifest(verifier, manifestLocation(release, false), {
+      version,
+    }).pipe(
+      Effect.flatMap(
+        Option.match({
+          onSome: manifest => Effect.map(signedArchive(manifest, asset.name), Option.some),
+          onNone: () => Effect.as(ensureUnsignedAllowed(version), Option.none()),
+        })
+      ),
+      Effect.mapError(toRepairError)
+    );
+    const expectedHash = yield* Option.match(signed, {
+      onSome: file => Effect.succeed(file.sha256),
+      onNone: () =>
+        Effect.tryPromise({
+          try: () => fetchChecksums({ release, accessToken: githubConfig.accessToken }),
+          catch: toRepairError,
+        }).pipe(Effect.map(checksums => publishedSha256(asset, checksums))),
     });
 
-    const checksums = yield* Effect.tryPromise({
+    if (!expectedHash) {
+      return yield* Effect.fail(
+        new RunCompanionRepairError({
+          message: `No valid SHA-256 checksum for ${asset.name} in ${release.tag_name}; cannot restore run companion modules. Try again, or reinstall the CLI.`,
+        })
+      );
+    }
+
+    const archiveResponse = yield* Effect.tryPromise({
       try: () =>
-        fetchChecksums({
-          release,
-          accessToken: githubConfig.accessToken,
+        fetch(asset.browser_download_url, {
+          ...VERIFY_CERTIFICATES,
+          headers: authorizationHeaders(githubConfig.accessToken),
         }),
       catch: toRepairError,
     });
-    const expectedChecksum = checksums?.get(asset.name);
-    if (expectedChecksum) {
-      yield* Effect.tryPromise({
-        try: () =>
-          verifyChecksum({
-            data: archiveData,
-            expectedHash: expectedChecksum,
-            fileName: asset.name,
-          }),
-        catch: toRepairError,
+
+    if (!archiveResponse.ok) {
+      void archiveResponse.body?.cancel();
+      return yield* new RunCompanionRepairError({
+        message: `Failed to download ${asset.name} from ${release.tag_name} while repairing run companion modules (HTTP ${archiveResponse.status}).`,
       });
     }
+
+    // A signed download stops as soon as it grows past its signed size.
+    const signedFile = Option.getOrUndefined(signed);
+    const maxBytes = signedFile?.size ?? Infinity;
+    const archiveData = yield* readAtMost(
+      responseBody(archiveResponse, toRepairError),
+      maxBytes,
+      () =>
+        toRepairError(
+          signedFile === undefined
+            ? new Error(`${asset.name} is too large`)
+            : archiveLargerThanSigned(asset.name, signedFile)
+        )
+    );
+
+    yield* Option.match(signed, {
+      onSome: file =>
+        verifySignedArchive(archiveData, asset.name, file).pipe(Effect.mapError(toRepairError)),
+      onNone: () =>
+        Effect.tryPromise({
+          try: () => verifyChecksum({ data: archiveData, expectedHash, fileName: asset.name }),
+          catch: toRepairError,
+        }),
+    });
 
     return yield* Effect.scoped(
       Effect.gen(function* () {
@@ -530,6 +833,7 @@ export const repairMissingInstalledRunCompanionModules = ({
         const archivePath = path.join(tempDirectory, asset.name);
         const extractDirectory = path.join(tempDirectory, 'extract');
         const packageDirectory = path.join(extractDirectory, path.parse(asset.name).name);
+
         yield* fs.writeFile(archivePath, archiveData);
         yield* fs.makeDirectory(extractDirectory, { recursive: true });
         yield* Effect.tryPromise({
@@ -537,13 +841,23 @@ export const repairMissingInstalledRunCompanionModules = ({
           catch: toRepairError,
         });
 
-        const installDirectory = path.dirname(execPath);
-        const companionRelativePaths =
-          yield* collectExpectedRunCompanionAssetRelativePaths(packageDirectory);
+        const archiveCompanions = yield* resolveArchiveCompanions(packageDirectory).pipe(
+          Effect.mapError(
+            error =>
+              new RunCompanionRepairError({
+                message: `Release ${release.tag_name} has a broken ${RELEASE_MANIFEST_FILENAME} (${error.message}); cannot restore the CLI's bundled support files. Reinstall the CLI and try again.`,
+                cause: error,
+              })
+          )
+        );
+        const restoredRelativePaths = ArchiveCompanions.$is('Manifest')(archiveCompanions)
+          ? [...archiveCompanions.relativePaths, RELEASE_MANIFEST_FILENAME]
+          : archiveCompanions.relativePaths;
 
-        for (const relativePath of companionRelativePaths) {
+        for (const relativePath of restoredRelativePaths) {
           const sourcePath = path.join(packageDirectory, relativePath);
           const sourceExists = yield* fileExists(fs, sourcePath);
+
           if (!sourceExists) {
             return yield* Effect.fail(
               new RunCompanionRepairError({
@@ -553,6 +867,7 @@ export const repairMissingInstalledRunCompanionModules = ({
           }
 
           const targetPath = path.join(installDirectory, relativePath);
+
           yield* fs.makeDirectory(path.dirname(targetPath), { recursive: true });
           yield* atomicReplaceFile({ sourcePath, targetPath }).pipe(
             Effect.mapError(
@@ -561,7 +876,7 @@ export const repairMissingInstalledRunCompanionModules = ({
                   message: [
                     `Unable to restore the CLI's bundled support files for ${releaseTag}.`,
                     error.message,
-                    `Reinstall the CLI, or set GITHUB_TAG to the exact release tag for this build and try again.`,
+                    `Reinstall the CLI, or set COMPOSIO_GITHUB_TAG to the exact release tag for this build and try again.`,
                   ].join('\n'),
                   cause: error.cause,
                 })
@@ -594,7 +909,6 @@ export const resolveRunCompanionModulePath = ({
     const currentDirectory = path.dirname(currentFilePath);
     const executableDirectory = path.dirname(execPath);
     const baseName = path.basename(relativeNoExtensionFromCaller);
-
     const candidates = [
       path.resolve(currentDirectory, `${relativeNoExtensionFromCaller}.ts`),
       path.resolve(currentDirectory, `${relativeNoExtensionFromCaller}.js`),
@@ -605,10 +919,10 @@ export const resolveRunCompanionModulePath = ({
       path.resolve(executableDirectory, `${baseName}.mjs`),
       path.resolve(executableDirectory, `${baseName}.js`),
     ];
-
     const found = yield* Effect.findFirst(candidates, candidate => fileExists(fs, candidate));
+
     return Option.getOrElse(found, () =>
-      currentFilePath.startsWith('/$bunfs/')
+      isBunVirtualPath(currentFilePath)
         ? path.resolve(executableDirectory, `${baseName}.mjs`)
         : path.resolve(currentDirectory, `${baseName}.mjs`)
     );
@@ -645,7 +959,7 @@ export const loadInstalledCompanionModule = <M>(
 ): Effect.Effect<
   M,
   RunCompanionRepairError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | SignedReleaseVerifiers | ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
@@ -666,7 +980,6 @@ export const loadInstalledCompanionModule = <M>(
     });
     const fileName = path.basename(modulePath);
     const moduleUrl = yield* Effect.orDie(path.toFileUrl(modulePath));
-
     // A rejected import means the file resolved above is missing or unloadable:
     // a broken install. It stays a typed failure so callers can report it, or
     // fall back, instead of crashing with a stack trace.
@@ -678,12 +991,13 @@ export const loadInstalledCompanionModule = <M>(
           cause,
         }),
     });
-
     const missingExports = requiredExports.filter(name => !(name in exports));
+
     if (missingExports.length > 0) {
       return yield* new RunCompanionRepairError({
         message: `The CLI's bundled support file ${fileName} does not match this CLI (missing ${missingExports.join(', ')}). Reinstall the CLI and try again.`,
       });
     }
+
     return exports as M;
   });

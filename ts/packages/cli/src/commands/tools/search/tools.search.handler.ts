@@ -1,16 +1,15 @@
 import { Effect, Option } from 'effect';
 import { commandInputError } from 'src/commands/errors';
-import { CommandSurface } from 'src/commands/surface';
+import { actingUser, CommandSurface } from 'src/commands/surface';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { failedWith } from 'src/effects/request-error';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { clampLimit } from 'src/ui/clamp-limit';
 import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
 import { buildMinimalPayloadFromSchema } from 'src/ui/build-minimal-payload';
-import { ComposioUserContext } from 'src/services/user-context';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
-import { idempotent } from 'src/services/composio-request';
-import { resolveCommandProject } from 'src/services/command-project';
+import { decode, idempotent } from 'src/services/composio-request';
+import { SearchToolSchemas, ToolSearchResponse } from 'src/models/tool-search';
 import { isRemoteCustomToolSlug } from 'src/utils/remote-custom-toolkit';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import {
@@ -30,8 +29,6 @@ import {
   stripSearchResultMetadata,
   toHomeRelativePath,
   TOOL_SCHEMA_PATH_FORMAT,
-  type SearchResponseRecord,
-  type SearchToolSchema,
 } from './tools.search.format';
 
 export type ToolsSearchParams = {
@@ -45,7 +42,7 @@ export type ToolsSearchParams = {
 const invalidSearchInput = commandInputError('search');
 
 const buildSearchJsonPayload = (params: {
-  searchResponse: SearchResponseRecord;
+  searchResponse: ToolSearchResponse;
   cacheScope: { orgId?: string; consumerUserId?: string };
   projectScope: { orgId: string; projectId: string };
   nextSteps: Array<{ action: string; command: string }>;
@@ -66,6 +63,7 @@ const buildSearchJsonPayload = (params: {
                   schema: searchSchema.input_schema,
                 })
               : yield* getOrFetchToolInputDefinition(slug, params.projectScope);
+
           return [slug, toHomeRelativePath(cacheDir, definition.schemaPath)] satisfies readonly [
             string,
             string,
@@ -108,16 +106,16 @@ const buildSearchJsonPayload = (params: {
 export const runToolsSearch = (params: ToolsSearchParams) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const { tree, userId, projectName } = yield* CommandSurface;
-    const userContext = yield* ComposioUserContext;
-
+    const { tree } = yield* CommandSurface;
     const clampedLimit = clampLimit(params.limit);
     const emitHuman = params.human;
     const emitJson = params.json || !emitHuman;
     const queries = params.query.map(q => q.trim()).filter(Boolean);
+
     if (queries.length === 0) {
       return yield* invalidSearchInput('At least one query is required.', '<query>');
     }
+
     const toolkitFilter = Option.getOrUndefined(params.toolkits);
     const toolkitList =
       toolkitFilter && toolkitFilter.trim().length > 0
@@ -126,37 +124,22 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
             .map(s => s.trim().toLowerCase())
             .filter(Boolean)
         : undefined;
-
     const runSearchRequest = Effect.gen(function* () {
-      const resolvedProject = yield* resolveCommandProject({
-        mode: 'consumer',
-        projectName: Option.getOrUndefined(projectName),
-      });
-      const resolvedUserId =
-        resolvedProject.projectType === 'CONSUMER'
-          ? Option.fromNullishOr(resolvedProject.consumerUserId)
-          : Option.match(userId, {
-              onSome: value => Option.some(value),
-              onNone: () => userContext.data.testUserId,
-            });
-      if (Option.isNone(resolvedUserId)) {
-        return yield* invalidSearchInput(
-          'Missing user id. Provide --user-id or run composio login to set global test_user_id.',
-          '--user-id'
-        );
-      }
+      const { userId: resolvedUserId, project: resolvedProject } = yield* actingUser();
       const clientSingleton = yield* ComposioClientSingleton;
       const client = yield* clientSingleton.getFor({
         orgId: resolvedProject.orgId,
         projectId: resolvedProject.projectId,
       });
+
       if (resolvedProject.projectType === 'CONSUMER') {
         yield* primeConsumerConnectedToolkitsCacheInBackground({
           orgId: resolvedProject.orgId,
-          consumerUserId: resolvedUserId.value,
+          consumerUserId: resolvedUserId,
         });
       }
-      const { sessionId } = yield* resolveToolRouterSession(client, resolvedUserId.value, {
+
+      const { sessionId } = yield* resolveToolRouterSession(client, resolvedUserId, {
         toolkits: toolkitList,
         cacheScope:
           resolvedProject.projectType === 'CONSUMER' && resolvedProject.consumerUserId
@@ -170,11 +153,14 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
       const searchPayload = {
         queries: queries.map(query => ({ use_case: query })),
       };
-      // The command reads a few of the search response's fields; the rest, enums
+      // Decoded with the CLI's schema for the fields it reads; the rest, enums
       // among them, may change without this version of the CLI noticing.
       const searchResponse = yield* client.toolRouter.session
         .search(sessionId, searchPayload, idempotent)
-        .pipe(failedWith(ToolsSearchRequestError, 'Failed to search tools.'));
+        .pipe(
+          Effect.flatMap(decode(ToolSearchResponse, { operation: 'toolRouter.session.search' })),
+          failedWith(ToolsSearchRequestError, 'Failed to search tools.')
+        );
       const customToolSlugsMissingSchemas = Object.entries(searchResponse.tool_schemas)
         .filter(([slug, schema]) => isRemoteCustomToolSlug(slug) && !schema.input_schema)
         .map(([slug]) => slug);
@@ -187,6 +173,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
                   message: 'Failed to fetch custom tool schemas.',
                   cause,
                 });
+
               // Fetching tool schemas is a read, so it is retried like one.
               const schemaResponse = yield* client.toolRouter.session
                 .executeMeta(
@@ -198,28 +185,31 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
                   idempotent
                 )
                 .pipe(Effect.mapError(schemasFailed));
+
               if (schemaResponse.result_type === 'input_required') {
                 return yield* schemasFailed(
                   toolInputRequiredError('COMPOSIO_GET_TOOL_SCHEMAS', schemaResponse)
                 );
               }
+
+              if (schemaResponse.result_type === 'blocked') {
+                return yield* schemasFailed(new Error(schemaResponse.message));
+              }
+
               if (schemaResponse.error) {
                 return yield* schemasFailed(new Error(schemaResponse.error));
               }
 
-              const resolvedSchemas = schemaResponse.data.tool_schemas;
-              if (!resolvedSchemas || typeof resolvedSchemas !== 'object') {
-                return yield* schemasFailed(new Error('Tool Router returned no tool schemas.'));
-              }
+              const resolvedSchemas = yield* decode(SearchToolSchemas, {
+                operation: 'toolRouter.session.executeMeta',
+              })(schemaResponse.data.tool_schemas).pipe(Effect.mapError(schemasFailed));
 
               return {
                 ...searchResponse,
-                tool_schemas: {
-                  ...searchResponse.tool_schemas,
-                  ...(resolvedSchemas as Record<string, SearchToolSchema>),
-                },
+                tool_schemas: { ...searchResponse.tool_schemas, ...resolvedSchemas },
               };
             });
+
       return {
         searchResponse: hydratedSearchResponse,
         projectScope: {
@@ -230,13 +220,12 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
           resolvedProject.projectType === 'CONSUMER'
             ? {
                 orgId: resolvedProject.orgId,
-                consumerUserId: resolvedUserId.value,
+                consumerUserId: resolvedUserId,
                 toolRouterSessionId: sessionId,
               }
             : undefined,
       };
     });
-
     const searchResult = emitHuman
       ? yield* ui.withSpinner(
           queries.length === 1
@@ -246,9 +235,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         )
       : yield* runSearchRequest;
     const searchResponse = searchResult.searchResponse;
-
     const toolkitSet = toolkitList && toolkitList.length > 0 ? new Set(toolkitList) : undefined;
-
     const resultsWithTools = searchResponse.results.map(result => ({
       result,
       tools: collectToolsForResult({
@@ -258,17 +245,19 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         limit: clampedLimit,
       }),
     }));
-
     const totalToolCount = resultsWithTools.reduce((sum, item) => sum + item.tools.length, 0);
+
     if (totalToolCount === 0) {
       const description =
         queries.length === 1 ? `"${queries[0]}"` : `the provided ${queries.length} queries`;
+
       if (emitHuman) {
         yield* ui.log.warn(`No tools found matching ${description}. Try broadening your search.`);
       } else if (emitJson) {
         yield* ui.log.message('[]');
         yield* ui.output('[]');
       }
+
       return;
     }
 
@@ -278,19 +267,26 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
       firstSlug && searchResponse.tool_schemas[firstSlug]
         ? searchResponse.tool_schemas[firstSlug]
         : undefined;
-    const firstToolkit = firstSchema?.toolkit;
+    const firstToolkit = firstSchema?.toolkit.toLowerCase();
+    const showLinkHint =
+      firstSlug !== undefined &&
+      !firstSlug.startsWith('LOCAL_') &&
+      !searchResponse.toolkit_connection_statuses.some(
+        status =>
+          status.toolkit.toLowerCase() === firstToolkit &&
+          status.instant_account?.allowed_tool_slugs.includes(firstSlug)
+      );
     const firstPayload = buildMinimalPayloadFromSchema(firstSchema?.input_schema ?? {});
     const firstPayloadJson = JSON.stringify(firstPayload);
     const firstDataArg =
       Object.keys(firstPayload).length === 0 ? '-d "{}"' : `-d '${firstPayloadJson}'`;
-
     const nextSteps = buildSearchNextSteps({
       firstSlug,
       firstToolkit,
+      showLinkHint,
       firstDataArg,
       tree,
     });
-
     const outputForJq = yield* buildSearchJsonPayload({
       searchResponse,
       cacheScope: {
@@ -312,7 +308,7 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         limit: clampedLimit,
         resultCount: totalToolCount,
         toolRouterSessionId: searchResult.historyScope?.toolRouterSessionId,
-        nextSteps: searchResponse.next_steps_guidance,
+        nextSteps: searchResponse.next_steps_guidance ?? [],
       },
     }).pipe(Effect.catch(() => Effect.void));
 
@@ -321,14 +317,16 @@ export const runToolsSearch = (params: ToolsSearchParams) =>
         ui,
         queries,
         resultsWithTools,
-        nextStepsGuidance: searchResponse.next_steps_guidance,
+        nextStepsGuidance: searchResponse.next_steps_guidance ?? [],
         firstSlug,
+        showLinkHint,
         firstDataArg,
         tree,
-        error: searchResponse.error,
+        error: searchResponse.error ?? null,
       });
     } else if (emitJson) {
       const outputJson = JSON.stringify(outputForJq, null, 2);
+
       yield* ui.log.message(outputJson);
       yield* ui.output(outputJson);
     }

@@ -37,6 +37,7 @@ export class AuthScheme {
     }
   ): ConnectionData {
     const hasToken = !!params.access_token;
+
     return {
       authScheme: AuthSchemeTypes.OAUTH2,
       val: {
@@ -67,6 +68,7 @@ export class AuthScheme {
     }
   ): ConnectionData {
     const hasTokens = !!params.oauth_token && !!params.oauth_token_secret;
+
     return {
       authScheme: AuthSchemeTypes.OAUTH1,
       val: {

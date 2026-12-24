@@ -1,0 +1,36 @@
+{
+  "name": "tanstack-ai-example",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Example project for TanStack AI",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "clean": "git clean -xdf node_modules",
+    "start": "bun src/index.ts",
+    "start:approval": "bun src/approval.ts",
+    "test": "bun test test/",
+    "typecheck": "tsc --noEmit -p ./tsconfig.json",
+    "lint": "oxlint src test"
+  },
+  "keywords": [
+    "composio",
+    "example",
+    "tanstack",
+    "tanstack-ai",
+    "gemini"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@composio/core": "workspace:*",
+    "@composio/tanstack-ai": "workspace:*",
+    "@tanstack/ai": "^1.11.0",
+    "@tanstack/ai-gemini": "^1.3.1",
+    "dotenv": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

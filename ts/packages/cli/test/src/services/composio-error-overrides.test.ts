@@ -1,5 +1,5 @@
 import { BadRequestError, InternalServerError } from '@composio/client/effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import {
   ComposioNoActiveConnectionError,
@@ -12,6 +12,7 @@ const url = 'https://backend.composio.dev/api/v3.1/tools/execute/{tool_slug}';
 // The client's error for a 400 answered with `envelope`.
 const apiError = (envelope: { code: number; slug: string; message: string }) => {
   const details = { status: 400, ...envelope };
+
   return new BadRequestError({
     message: `400 ${JSON.stringify({ error: details })}`,
     method: 'POST',
@@ -57,6 +58,37 @@ describe('composio-error-overrides', () => {
     );
   });
 
+  it('names the dev-tree link when the failing command ran on the dev tree', () => {
+    const result = mapComposioError({
+      toolkit: 'slack',
+      tree: 'dev',
+      error: apiError({
+        code: 4302,
+        slug: 'ToolRouterV2_NoActiveConnection',
+        message: 'No active connection',
+      }),
+    });
+
+    expect(result.message).toBe(
+      'No active connection found for toolkit "slack". Run `composio dev connected-accounts link slack` (with the same `--user-id`, if you passed one), then retry.'
+    );
+    expect(result.normalized).toHaveProperty('message', result.message);
+  });
+
+  it('renames the link of an error the executor raised without knowing the tree', () => {
+    const raised = new ComposioNoActiveConnectionError({ details: {}, toolkit: 'slack' });
+
+    expect(raised.message).toContain('`composio link slack`');
+
+    const onDevTree = mapComposioError({ error: raised, tree: 'dev' });
+
+    expect(onDevTree.message).toContain('`composio dev connected-accounts link slack`');
+    expect(onDevTree.message).not.toContain('`composio link slack`');
+
+    // Reported from the root tree, the same error keeps its message and identity.
+    expect(mapComposioError({ error: raised }).normalized).toBe(raised);
+  });
+
   it('still recognizes an API error wrapped in an Effect cause chain', () => {
     const result = mapComposioError({
       toolkit: 'gmail',
@@ -76,7 +108,6 @@ describe('composio-error-overrides', () => {
 
   it('passes through unrelated errors', () => {
     const error = new Error('boom');
-
     const result = mapComposioError({ error });
 
     expect(result.normalized).toBe(error);
@@ -94,7 +125,6 @@ describe('composio-error-overrides', () => {
       details: undefined,
       body: { message: 'Bad gateway' },
     });
-
     const result = mapComposioError({ error });
 
     expect(result.override).toBeNull();
@@ -110,7 +140,6 @@ describe('composio-error-overrides', () => {
         message: 'Looks like an API error',
       },
     };
-
     const result = mapComposioError({ toolkit: 'gmail', error });
 
     expect(result.override).toBeNull();
@@ -145,7 +174,6 @@ describe('composio-error-overrides', () => {
       slug: 'Tool_NotFound',
       message: 'Tool not found',
     });
-
     const result = mapComposioError({ error });
 
     expect(result.override).toBeNull();

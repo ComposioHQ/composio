@@ -24,11 +24,14 @@ export class File implements BasicBuilder {
     for (const moduleImport of this.imports) {
       writer.writeLine(moduleImport);
     }
+
     if (this.imports.length > 0) {
       writer.newLine();
     }
+
     for (const [i, declaration] of this.declarations.entries()) {
       writer.writeLine(declaration);
+
       if (i < this.declarations.length - 1) {
         writer.newLine();
       }

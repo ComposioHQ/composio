@@ -53,6 +53,7 @@ describe('relaxOutputSchema (issue #3047)', () => {
       required: ['id', 'name'],
       properties: { id: { type: 'string' }, name: { type: 'string' } },
     };
+
     expect(relaxOutputSchema(input)).toEqual({
       type: ['object', 'null'],
       additionalProperties: true,
@@ -93,6 +94,7 @@ describe('relaxOutputSchema (issue #3047)', () => {
       type: 'object',
       additionalProperties: { type: 'string' },
     };
+
     expect(relaxOutputSchema(input)).toEqual({
       type: ['object', 'null'],
       additionalProperties: { type: ['string', 'null'] },
@@ -108,6 +110,7 @@ describe('relaxOutputSchema (issue #3047)', () => {
         properties: { id: { type: 'number' } },
       },
     };
+
     expect(relaxOutputSchema(input)).toEqual({
       type: ['array', 'null'],
       items: {
@@ -122,6 +125,7 @@ describe('relaxOutputSchema (issue #3047)', () => {
     const input = {
       anyOf: [{ type: 'string' }, { type: 'object', properties: { a: { type: 'boolean' } } }],
     };
+
     expect(relaxOutputSchema(input)).toEqual({
       anyOf: [
         { type: ['string', 'null'] },
@@ -169,6 +173,7 @@ describe('relaxOutputSchema (issue #3047)', () => {
       },
     };
     const snapshot = JSON.parse(JSON.stringify(input));
+
     relaxOutputSchema(input);
     expect(input).toEqual(snapshot);
   });

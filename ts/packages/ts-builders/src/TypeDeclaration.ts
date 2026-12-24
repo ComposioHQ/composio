@@ -51,9 +51,11 @@ export class TypeDeclaration<InnerType extends TypeBuilder = TypeBuilder> implem
     }
 
     writer.write('type ').write(this.name);
+
     if (this.genericParameters.length > 0) {
       writer.write('<').writeJoined(', ', this.genericParameters).write('>');
     }
+
     writer.write(' = ').write(this.type);
   }
 }
