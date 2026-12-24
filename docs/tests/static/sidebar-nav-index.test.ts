@@ -11,11 +11,31 @@ import { join } from 'node:path';
 import { flattenTree } from 'fumadocs-core/page-tree';
 
 import { buildSidebarNavIndex } from '../../lib/sidebar-nav-index';
-import { source } from '../../lib/source';
+import { examplesSource, source } from '../../lib/source';
 
 const index = buildSidebarNavIndex(source.pageTree);
 
 describe('buildSidebarNavIndex', () => {
+  test('example sections retain every page once and group the SDK walkthroughs', () => {
+    const pages = flattenTree(examplesSource.pageTree.children);
+    const urls = pages.map(page => page.url);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect([...urls].sort()).toEqual(examplesSource.getPages().map(page => page.url).sort());
+
+    const examplesIndex = buildSidebarNavIndex(examplesSource.pageTree);
+    const groups = {
+      '/examples/sdk-examples': 'SDK examples',
+      '/examples/csv-report-agent': 'Complete agents',
+      '/examples/email-triggered-agent': 'Complete agents',
+      '/examples/multiple-accounts': 'Integration patterns',
+      '/examples/custom-tools': 'Integration patterns',
+      '/examples/cloudflare-workers': 'Deployment',
+    };
+    for (const [url, group] of Object.entries(groups)) {
+      expect(examplesIndex[url]?.group).toBe(group);
+    }
+  });
+
   test('folder children carry their group, folder and depth', () => {
     expect(index['/docs/authentication/white-labeling-authentication']).toEqual({
       group: 'Core concepts',
@@ -28,7 +48,7 @@ describe('buildSidebarNavIndex', () => {
       group: 'Guides',
       folder: 'Extend sessions',
       depth: 2,
-      position: index['/docs/extending-sessions/custom-tools-and-toolkits'].position + 1,
+      position: index['/docs/extending-sessions/local-tools-and-toolkits'].position + 1,
     });
   });
 
@@ -41,12 +61,33 @@ describe('buildSidebarNavIndex', () => {
     });
   });
 
+  test('governance guides stay top-level within the Governance section', () => {
+    expect(index['/docs/governance/action-permissions']).toEqual({
+      group: 'Governance',
+      folder: null,
+      depth: 1,
+      position: 1,
+    });
+    expect(index['/docs/governance/tool-hints']).toEqual({
+      group: 'Governance',
+      folder: null,
+      depth: 1,
+      position: 2,
+    });
+    expect(index['/docs/governance/approvals']).toEqual({
+      group: 'Governance',
+      folder: null,
+      depth: 1,
+      position: 3,
+    });
+  });
+
   test('folder index pages resolve to the folder row', () => {
     expect(index['/docs/authentication']).toEqual({
       group: 'Core concepts',
       folder: 'Authentication',
       depth: 1,
-      position: index['/docs/configuring-sessions'].position + 1,
+      position: index['/docs/toolkits'].position + 1,
     });
   });
 
@@ -54,18 +95,11 @@ describe('buildSidebarNavIndex', () => {
     // Core concepts opens a new group, so its first entry restarts at 1 rather
     // than continuing Get Started's numbering.
     expect(index['/docs'].position).toBe(1);
-    expect(index['/docs/how-composio-works'].position).toBe(1);
-  });
-
-  test("a folder's children start their own sequence", () => {
-    expect(index['/docs/authentication/manually-authenticating'].position).toBe(1);
-    expect(index['/docs/extending-sessions/proxy-execute'].position).toBe(1);
+    expect(index['/docs/sessions'].position).toBe(1);
   });
 
   test('a folder counts as one entry for its siblings', () => {
-    // Authentication holds 7 children, so a counter that threaded through them
-    // would put Triggers 7 sibling slots later than Authentication instead of
-    // directly after it.
+    // A folder's children must not advance the parent-level position counter.
     expect(index['/docs/triggers'].position).toBe(index['/docs/authentication'].position + 1);
     expect(index['/docs/skills'].position).toBe(index['/docs/triggers'].position + 1);
   });

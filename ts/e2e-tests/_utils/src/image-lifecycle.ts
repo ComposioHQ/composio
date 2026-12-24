@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { getRepoRoot } from './config';
+import { nodeDigestFor } from './const';
 
 /**
  * Result of executing a command.
@@ -90,23 +91,11 @@ function defaultNodeLabels(nodeVersion?: string): Record<string, string> {
     'composio.e2e': 'true',
     'composio.runtime': 'node',
   };
+
   if (nodeVersion) {
     labels['composio.node_version'] = nodeVersion;
   }
-  return labels;
-}
 
-/**
- * Creates default Docker labels for Deno e2e images.
- */
-function defaultDenoLabels(denoVersion?: string): Record<string, string> {
-  const labels: Record<string, string> = {
-    'composio.e2e': 'true',
-    'composio.runtime': 'deno',
-  };
-  if (denoVersion) {
-    labels['composio.deno_version'] = denoVersion;
-  }
   return labels;
 }
 
@@ -118,9 +107,11 @@ function defaultCliLabels(cliVersion?: string): Record<string, string> {
     'composio.e2e': 'true',
     'composio.runtime': 'cli',
   };
+
   if (cliVersion) {
     labels['composio.cli_version'] = cliVersion;
   }
+
   return labels;
 }
 
@@ -129,9 +120,11 @@ function defaultCliLabels(cliVersion?: string): Record<string, string> {
  */
 function labelsToArgs(labels: Record<string, string> = {}): string[] {
   const args: string[] = [];
+
   for (const [k, v] of Object.entries(labels)) {
     args.push('--label', `${k}=${v}`);
   }
+
   return args;
 }
 
@@ -141,10 +134,13 @@ function labelsToArgs(labels: Record<string, string> = {}): string[] {
  */
 function envToArgs(env: Record<string, string | undefined> = {}): string[] {
   const args: string[] = [];
+
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
+
     args.push('-e', `${k}=${v}`);
   }
+
   return args;
 }
 
@@ -154,6 +150,7 @@ function envToArgs(env: Record<string, string | undefined> = {}): string[] {
  */
 function addHostComposioMount(dockerArgs: string[], containerComposioPath: string): void {
   const hostComposioPath = resolve(homedir(), '.composio');
+
   if (!existsSync(hostComposioPath)) {
     return;
   }
@@ -195,24 +192,23 @@ async function exec(cmd: string, args: string[], options: ExecOptions = {}): Pro
  */
 export async function checkDocker(options: CheckDockerOptions = {}): Promise<ExecResult> {
   const repoRoot = options.repoRoot ?? getRepoRoot();
+
   return exec('docker', ['info'], { cwd: repoRoot });
 }
 
 // bun and pnpm are installed inside the images from mise.toml/mise.lock, so only the
-// matrixed runtimes (node, deno) need to be resolved on the host and threaded as build args.
-async function getMiseVersion(tool: 'node' | 'deno', repoRoot: string): Promise<string> {
+// matrixed runtime (node) needs to be resolved on the host and threaded as a build arg.
+async function getMiseVersion(tool: 'node', repoRoot: string): Promise<string> {
   const result = await exec('mise', ['current', tool], { cwd: repoRoot });
   const version = result.stdout.trim();
+
   if (result.exitCode !== 0 || !version) {
     throw new Error(
       `Failed to resolve ${tool} version from mise.toml: ${result.stderr || result.stdout}`
     );
   }
-  return version;
-}
 
-function getMajorVersion(version: string): string {
-  return version.split('.')[0] ?? version;
+  return version;
 }
 
 /**
@@ -227,6 +223,7 @@ function imageTagForNodeVersion(nodeVersion: string): string {
  */
 function parseNodeVersionFromImageTag(imageTag: string): string | undefined {
   const match = /^composio-e2e-node:(.+)$/.exec(imageTag);
+
   return match?.[1];
 }
 
@@ -242,11 +239,15 @@ export async function ensureNodeImage(
   }
 
   const repoRoot = options.repoRoot ?? getRepoRoot();
+  // `current` must resolve to the mise-pinned version so the tag, build arg, and
+  // digest lookup all reference a concrete Node.js release.
+  const resolvedVersion =
+    nodeVersion === 'current' ? await getMiseVersion('node', repoRoot) : nodeVersion;
   const dockerfilePath =
     options.dockerfilePath ?? resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.node');
-  const imageTag = imageTagForNodeVersion(nodeVersion);
-
+  const imageTag = imageTagForNodeVersion(resolvedVersion);
   const inspect = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
+
   if (inspect.exitCode === 0) {
     return imageTag;
   }
@@ -256,26 +257,31 @@ export async function ensureNodeImage(
     '-f',
     dockerfilePath,
     '--build-arg',
-    `NODE_VERSION=${nodeVersion}`,
-    ...labelsToArgs(defaultNodeLabels(nodeVersion)),
+    `NODE_VERSION=${resolvedVersion}`,
+    '--build-arg',
+    `NODE_VERSION_DIGEST=${nodeDigestFor(resolvedVersion)}`,
+    ...labelsToArgs(defaultNodeLabels(resolvedVersion)),
     '-t',
     imageTag,
     repoRoot,
   ];
-
   const built = await exec('docker', buildArgs, { cwd: repoRoot });
+
   if (built.exitCode !== 0) {
     // Handle race condition: concurrent builds may fail because another build
     // already tagged the image. If the image now exists, treat it as success.
     const output = built.stderr || built.stdout;
+
     if (output.includes('already exists')) {
       const recheck = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
+
       if (recheck.exitCode === 0) {
         return imageTag;
       }
     }
 
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -295,8 +301,8 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
   }
 
   const nodeVersion = parseNodeVersionFromImageTag(imageTag);
-
   const dockerArgs = ['run'];
+
   if (remove !== false) {
     dockerArgs.push('--rm');
   }
@@ -311,6 +317,7 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
   // Set the working directory inside the container, defaulting relative paths to /app.
   if (cwd) {
     const containerCwd = cwd.startsWith('/') ? cwd : `/app/${cwd}`;
+
     dockerArgs.push('--workdir', containerCwd);
   }
 
@@ -326,9 +333,12 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
       if (!m?.source || !m?.target) {
         throw new Error('runNodeContainer(...): each mount must have { source, target }');
       }
+
       const parts = [`type=bind`, `src=${m.source}`, `dst=${m.target}`];
+
       // Mark mount as read-only to prevent container from modifying host files.
       if (m.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -340,9 +350,12 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
       if (!v?.volume || !v?.target) {
         throw new Error('runNodeContainer(...): each volume must have { volume, target }');
       }
+
       const parts = [`type=volume`, `src=${v.volume}`, `dst=${v.target}`];
+
       // Mark mount as read-only if specified.
       if (v.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -357,186 +370,6 @@ export async function runNodeContainer(options: RunNodeContainerOptions): Promis
     dockerArgs.push('sh', '-c', cmd);
   } else {
     throw new Error('runNodeContainer({ cmd, ... }): cmd must be a non-empty string or string[]');
-  }
-
-  return exec('docker', dockerArgs);
-}
-
-// ============================================================================
-// Deno Docker utilities
-// ============================================================================
-
-/**
- * Options for running a Deno container.
- */
-export interface RunDenoContainerOptions {
-  imageTag: string;
-  cmd: string | string[];
-  cwd?: string;
-  mounts?: DockerMount[];
-  /** Named volume mounts (volumes must be created beforehand with `docker volume create`) */
-  volumes?: DockerVolumeMount[];
-  env?: Record<string, string | undefined>;
-  labels?: Record<string, string>;
-  name?: string;
-  /** Whether to auto-remove the container after exit (default: true) */
-  remove?: boolean;
-}
-
-/**
- * Options for ensureDenoImage.
- */
-export interface EnsureDenoImageOptions {
-  repoRoot?: string;
-  dockerfilePath?: string;
-}
-
-/**
- * Creates image tag for a given Deno version.
- */
-function imageTagForDenoVersion(denoVersion: string): string {
-  return `composio-e2e-deno:${denoVersion}`;
-}
-
-/**
- * Parses Deno version from an image tag.
- */
-function parseDenoVersionFromImageTag(imageTag: string): string | undefined {
-  const match = /^composio-e2e-deno:(.+)$/.exec(imageTag);
-  return match?.[1];
-}
-
-/**
- * Ensures a Docker image exists for the given Deno version, building it if necessary.
- */
-export async function ensureDenoImage(
-  denoVersion: string,
-  options: EnsureDenoImageOptions = {}
-): Promise<string> {
-  if (!denoVersion || typeof denoVersion !== 'string') {
-    throw new Error(`ensureDenoImage(${denoVersion}): denoVersion must be a non-empty string`);
-  }
-
-  const repoRoot = options.repoRoot ?? getRepoRoot();
-  const dockerfilePath =
-    options.dockerfilePath ?? resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.deno');
-  const imageTag = imageTagForDenoVersion(denoVersion);
-  const nodeVersion = await getMiseVersion('node', repoRoot);
-
-  const inspect = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
-  if (inspect.exitCode === 0) {
-    return imageTag;
-  }
-
-  const buildArgs = [
-    'build',
-    '-f',
-    dockerfilePath,
-    '--build-arg',
-    `DENO_VERSION=${denoVersion}`,
-    '--build-arg',
-    `NODE_MAJOR=${getMajorVersion(nodeVersion)}`,
-    ...labelsToArgs(defaultDenoLabels(denoVersion)),
-    '-t',
-    imageTag,
-    repoRoot,
-  ];
-
-  const built = await exec('docker', buildArgs, { cwd: repoRoot });
-  if (built.exitCode !== 0) {
-    // Handle race condition: concurrent builds may fail because another build
-    // already tagged the image. If the image now exists, treat it as success.
-    const output = built.stderr || built.stdout;
-    if (output.includes('already exists')) {
-      const recheck = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
-      if (recheck.exitCode === 0) {
-        return imageTag;
-      }
-    }
-
-    const err = new Error(`Failed to build Docker image ${imageTag}`);
-    (err as Error & { cause: Error }).cause = new Error(output);
-    throw err;
-  }
-
-  return imageTag;
-}
-
-/**
- * Runs a command in a Deno Docker container.
- */
-export async function runDenoContainer(options: RunDenoContainerOptions): Promise<ExecResult> {
-  const { imageTag, cmd, cwd, mounts, volumes, env, labels, name, remove } = options;
-
-  // Validate imageTag is provided, as it determines which Docker image to run.
-  if (!imageTag || typeof imageTag !== 'string') {
-    throw new Error('runDenoContainer({ imageTag, ... }): imageTag must be a non-empty string');
-  }
-
-  const denoVersion = parseDenoVersionFromImageTag(imageTag);
-
-  const dockerArgs = ['run'];
-  if (remove !== false) {
-    dockerArgs.push('--rm');
-  }
-
-  dockerArgs.push(...labelsToArgs({ ...defaultDenoLabels(denoVersion), ...(labels ?? {}) }));
-
-  // Assign a custom container name for easier identification and cleanup.
-  if (name) {
-    dockerArgs.push('--name', name);
-  }
-
-  // Set the working directory inside the container, defaulting relative paths to /app.
-  if (cwd) {
-    const containerCwd = cwd.startsWith('/') ? cwd : `/app/${cwd}`;
-    dockerArgs.push('--workdir', containerCwd);
-  }
-
-  addHostComposioMount(dockerArgs, '/root/.composio');
-
-  // Pass environment variables to the container for runtime configuration.
-  dockerArgs.push(...envToArgs(env));
-
-  // Configure bind mounts to share host directories with the container.
-  if (mounts) {
-    for (const m of mounts) {
-      // Ensure each mount has required source and target paths.
-      if (!m?.source || !m?.target) {
-        throw new Error('runDenoContainer(...): each mount must have { source, target }');
-      }
-      const parts = [`type=bind`, `src=${m.source}`, `dst=${m.target}`];
-      // Mark mount as read-only to prevent container from modifying host files.
-      if (m.readonly) parts.push('readonly');
-      dockerArgs.push('--mount', parts.join(','));
-    }
-  }
-
-  // Configure named volume mounts for sharing state between container runs.
-  if (volumes) {
-    for (const v of volumes) {
-      // Ensure each volume mount has required volume name and target path.
-      if (!v?.volume || !v?.target) {
-        throw new Error('runDenoContainer(...): each volume must have { volume, target }');
-      }
-      const parts = [`type=volume`, `src=${v.volume}`, `dst=${v.target}`];
-      // Mark mount as read-only if specified.
-      if (v.readonly) parts.push('readonly');
-      dockerArgs.push('--mount', parts.join(','));
-    }
-  }
-
-  dockerArgs.push(imageTag);
-
-  // Handle cmd as array for direct execution without shell interpretation.
-  if (Array.isArray(cmd)) {
-    dockerArgs.push(...cmd.map(String));
-    // Preserve the image's configured PATH instead of resetting it in a login shell.
-    // Callers must explicitly use 'deno run --allow-all <file>' when running Deno scripts.
-  } else if (typeof cmd === 'string' && cmd.length > 0) {
-    dockerArgs.push('sh', '-c', cmd);
-  } else {
-    throw new Error('runDenoContainer({ cmd, ... }): cmd must be a non-empty string or string[]');
   }
 
   return exec('docker', dockerArgs);
@@ -583,6 +416,7 @@ function imageTagForCliVersion(cliVersion: string): string {
  */
 function parseCliVersionFromImageTag(imageTag: string): string | undefined {
   const match = /^composio-e2e-cli:(.+)$/.exec(imageTag);
+
   return match?.[1];
 }
 
@@ -602,10 +436,28 @@ export async function ensureCliImage(
     options.dockerfilePath ?? resolve(repoRoot, 'ts/e2e-tests/_utils/Dockerfile.cli');
   const imageTag = imageTagForCliVersion(cliVersion);
   const nodeVersion = await getMiseVersion('node', repoRoot);
+  const revision = await exec('git', ['rev-parse', 'HEAD'], { cwd: repoRoot });
 
-  const inspect = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
-  if (inspect.exitCode === 0) {
-    return imageTag;
+  if (revision.exitCode !== 0) throw new Error('Cannot identify the CLI checkout revision');
+
+  const sourceRevision = revision.stdout.trim();
+
+  // CI prebuilds this image from the checkout. Locally, always let Docker compare COPY
+  // inputs, including dirty and ignored build outputs, against its content cache.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const inspect = await exec(
+      'docker',
+      [
+        'image',
+        'inspect',
+        '--format',
+        '{{index .Config.Labels "org.opencontainers.image.revision"}}',
+        imageTag,
+      ],
+      { cwd: repoRoot }
+    );
+
+    if (inspect.exitCode === 0 && inspect.stdout.trim() === sourceRevision) return imageTag;
   }
 
   const buildArgs = [
@@ -616,23 +468,22 @@ export async function ensureCliImage(
     `CLI_VERSION=${cliVersion}`,
     '--build-arg',
     `NODE_VERSION=${nodeVersion}`,
-    ...labelsToArgs(defaultCliLabels(cliVersion)),
+    '--build-arg',
+    `NODE_VERSION_DIGEST=${nodeDigestFor(nodeVersion)}`,
+    ...labelsToArgs({
+      ...defaultCliLabels(cliVersion),
+      'org.opencontainers.image.revision': sourceRevision,
+    }),
     '-t',
     imageTag,
     repoRoot,
   ];
-
   const built = await exec('docker', buildArgs, { cwd: repoRoot });
+
   if (built.exitCode !== 0) {
     const output = built.stderr || built.stdout;
-    if (output.includes('already exists')) {
-      const recheck = await exec('docker', ['image', 'inspect', imageTag], { cwd: repoRoot });
-      if (recheck.exitCode === 0) {
-        return imageTag;
-      }
-    }
-
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -651,8 +502,8 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
   }
 
   const cliVersion = parseCliVersionFromImageTag(imageTag);
-
   const dockerArgs = ['run'];
+
   if (remove !== false) {
     dockerArgs.push('--rm');
   }
@@ -665,6 +516,7 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
 
   if (cwd) {
     const containerCwd = cwd.startsWith('/') ? cwd : `/app/${cwd}`;
+
     dockerArgs.push('--workdir', containerCwd);
   }
 
@@ -680,8 +532,11 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
       if (!m?.source || !m?.target) {
         throw new Error('runCliContainer(...): each mount must have { source, target }');
       }
+
       const parts = [`type=bind`, `src=${m.source}`, `dst=${m.target}`];
+
       if (m.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -691,8 +546,11 @@ export async function runCliContainer(options: RunCliContainerOptions): Promise<
       if (!v?.volume || !v?.target) {
         throw new Error('runCliContainer(...): each volume must have { volume, target }');
       }
+
       const parts = [`type=volume`, `src=${v.volume}`, `dst=${v.target}`];
+
       if (v.readonly) parts.push('readonly');
+
       dockerArgs.push('--mount', parts.join(','));
     }
   }
@@ -755,7 +613,7 @@ export async function ensureInstallImage(
   options: EnsureInstallImageOptions = {}
 ): Promise<InstallImage> {
   if (shell !== 'bash' && shell !== 'zsh' && shell !== 'fish') {
-    throw new Error(`ensureInstallImage(${shell}): shell must be bash, zsh, or fish`);
+    throw new Error(`ensureInstallImage(${String(shell)}): shell must be bash, zsh, or fish`);
   }
 
   const repoRoot = options.repoRoot ?? getRepoRoot();
@@ -769,6 +627,7 @@ export async function ensureInstallImage(
     ['image', 'inspect', '--format', '{{.Architecture}}', imageTag],
     { cwd: repoRoot }
   );
+
   if (inspect.exitCode === 0 && inspect.stdout.trim() === architecture) {
     return { imageTag, platform };
   }
@@ -790,22 +649,26 @@ export async function ensureInstallImage(
     ],
     { cwd: repoRoot }
   );
+
   if (built.exitCode !== 0) {
     // Handle race condition: concurrent builds may fail because another build
     // already tagged the image. If the image now exists, treat it as success.
     const output = built.stderr || built.stdout;
+
     if (output.includes('already exists')) {
       const recheck = await exec(
         'docker',
         ['image', 'inspect', '--format', '{{.Architecture}}', imageTag],
         { cwd: repoRoot }
       );
+
       if (recheck.exitCode === 0 && recheck.stdout.trim() === architecture) {
         return { imageTag, platform };
       }
     }
 
     const err = new Error(`Failed to build Docker image ${imageTag}`);
+
     (err as Error & { cause: Error }).cause = new Error(output);
     throw err;
   }
@@ -817,6 +680,7 @@ export async function runInstallContainer(
   options: RunInstallContainerOptions
 ): Promise<ExecResult> {
   const { imageTag, shell, platform, cmd, env, labels } = options;
+
   if (!Array.isArray(cmd) || cmd.length === 0) {
     throw new Error('runInstallContainer({ cmd, ... }): cmd must be a non-empty array');
   }

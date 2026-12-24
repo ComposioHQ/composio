@@ -1,19 +1,14 @@
-import { Data, Effect } from 'effect';
-import type { Composio } from '@composio/client';
+import { Effect } from 'effect';
+import type { ComposioClientShape } from '@composio/client/effect';
 import { isKnownConnectedAccountStatus } from 'src/models/connected-accounts';
 import {
   compareNewestFirst,
   groupCachedConnectedAccountsByToolkit,
+  listActiveConnectedAccounts,
   resolveDefaultConnectedAccountsByToolkit,
   type SelectableConnectedAccount,
 } from 'src/services/connected-account-selection';
-
-export class ToolRouterSessionConnectionsError extends Data.TaggedError(
-  'services/ToolRouterSessionConnectionsError'
-)<{
-  readonly message: string;
-  readonly cause: unknown;
-}> {}
+import { listAllConnectedAccounts } from 'src/services/list-all-connected-accounts';
 
 type RawConnectedAccount = {
   readonly id: string;
@@ -58,36 +53,40 @@ const normalizeConnectedAccountStatus = (
 const isNewerAccount = (candidate: RawConnectedAccount, current: RawConnectedAccount): boolean =>
   compareNewestFirst(candidate, current) < 0;
 
+const listConnectedAccountsForToolkits = (
+  client: ComposioClientShape,
+  userId: string,
+  toolkits: ReadonlyArray<string>
+) =>
+  listAllConnectedAccounts(client, {
+    user_ids: [userId],
+    statuses: ['ACTIVE'],
+    toolkit_slugs: [...toolkits],
+  });
+
 export const resolveToolRouterSessionConnections = (
-  client: Composio,
+  client: ComposioClientShape,
   userId: string,
   options?: {
     readonly toolkits?: ReadonlyArray<string>;
   }
 ) =>
-  Effect.tryPromise({
-    try: () =>
-      client.connectedAccounts.list({
-        user_ids: [userId],
-        statuses: ['ACTIVE'],
-        toolkit_slugs:
-          options?.toolkits && options.toolkits.length > 0 ? [...options.toolkits] : undefined,
-        limit: 1000,
-      }),
-    catch: cause =>
-      new ToolRouterSessionConnectionsError({
-        message: `Failed to list connected accounts for user "${userId}".`,
-        cause,
-      }),
-  }).pipe(
-    Effect.map(response => {
-      const items = (response.items ?? []) as ReadonlyArray<RawConnectedAccount>;
+  (options?.toolkits && options.toolkits.length > 0
+    ? listConnectedAccountsForToolkits(client, userId, options.toolkits)
+    : // The unfiltered list is the one `composio execute` also needs for its
+      // account picker, so it is fetched once per process and shared.
+      listActiveConnectedAccounts({ client, userId })
+  ).pipe(
+    Effect.map(accounts => {
+      const items = accounts as ReadonlyArray<RawConnectedAccount>;
       const unknownStatuses = new Set<string>();
       const normalizedItems: SelectableConnectedAccount[] = items.map(item => {
         const normalizedStatus = normalizeConnectedAccountStatus(item.status);
+
         if (normalizedStatus === 'UNKNOWN' && item.status) {
           unknownStatuses.add(item.status);
         }
+
         return {
           id: item.id,
           alias: item.alias ?? null,
@@ -95,7 +94,7 @@ export const resolveToolRouterSessionConnections = (
           status: normalizedStatus,
           status_reason: null,
           is_disabled: item.is_disabled ?? false,
-          user_id: item.user_id ?? '',
+          user_id: item.user_id ?? undefined,
           toolkit: {
             slug: item.toolkit?.slug ?? '',
           },
@@ -110,7 +109,6 @@ export const resolveToolRouterSessionConnections = (
           test_request_endpoint: '',
         } satisfies SelectableConnectedAccount;
       });
-
       const connectedToolkits = new Set<string>();
       const explicitAccountsByToolkit = new Map<string, RawConnectedAccount>();
 
@@ -118,6 +116,7 @@ export const resolveToolRouterSessionConnections = (
       // dropped by the normalized projection.
       for (const item of items) {
         const toolkit = item.toolkit?.slug?.toLowerCase().trim();
+
         if (!toolkit || item.is_disabled) continue;
 
         connectedToolkits.add(toolkit);
@@ -130,15 +129,19 @@ export const resolveToolRouterSessionConnections = (
         }
 
         const current = explicitAccountsByToolkit.get(toolkit);
+
         if (!current || isNewerAccount(item, current)) {
           explicitAccountsByToolkit.set(toolkit, item);
         }
       }
 
       const authConfigs: Record<string, string> = {};
+
       for (const [toolkit, item] of explicitAccountsByToolkit) {
         const authConfigId = item.auth_config?.id?.trim();
+
         if (!authConfigId) continue;
+
         authConfigs[toolkit] = authConfigId;
       }
 
@@ -149,10 +152,12 @@ export const resolveToolRouterSessionConnections = (
           authConfigs: Object.keys(authConfigs).length > 0 ? authConfigs : undefined,
           connectedAccounts: (() => {
             const selected = resolveDefaultConnectedAccountsByToolkit(normalizedItems);
+
             return Object.keys(selected).length > 0 ? selected : undefined;
           })(),
           availableConnectedAccounts: (() => {
             const grouped = groupCachedConnectedAccountsByToolkit(normalizedItems);
+
             return Object.keys(grouped).length > 0 ? grouped : undefined;
           })(),
         } satisfies ToolRouterSessionConnectionContext,
@@ -168,7 +173,7 @@ export const resolveToolRouterSessionConnections = (
         : Effect.void
     ),
     Effect.map(({ context }) => context),
-    Effect.catchAll(() =>
+    Effect.catch(() =>
       Effect.succeed({
         connectedToolkits: [],
         authConfigs: undefined,

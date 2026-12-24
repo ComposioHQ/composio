@@ -61,8 +61,7 @@ async function main() {
         'You are a helpful hackernews assistant that helps users with their queries related to hackernews',
       tools,
     });
-
-    const stream = await hackernewsAgent.runStream('Summarize the front page of hackernews');
+    const stream = hackernewsAgent.runStream('Summarize the front page of hackernews');
 
     for await (const event of stream) {
       if (agentStreamEvent.include(event)) {

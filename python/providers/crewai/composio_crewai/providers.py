@@ -1,8 +1,6 @@
 import typing as t
 
 import pydantic
-from crewai.tools import BaseTool
-
 from composio.core.provider import AgenticProvider, AgenticProviderExecuteFn
 from composio.types import Tool
 from composio.utils.pydantic import parse_pydantic_error
@@ -11,12 +9,15 @@ from composio.utils.shared import (
     normalize_tool_arguments,
     validate_and_serialize_tool_arguments,
 )
+from crewai.tools import BaseTool
 
 
 class CrewAIProvider(AgenticProvider[BaseTool, list[BaseTool]], name="crewai"):
     """
     Composio toolset for CrewiAI framework.
     """
+
+    async_tool_execution = "native"
 
     def wrap_tool(
         self,
@@ -25,10 +26,10 @@ class CrewAIProvider(AgenticProvider[BaseTool, list[BaseTool]], name="crewai"):
     ) -> BaseTool:
         """Wrap a tool as a CrewAI tool."""
 
+        async_execute = getattr(type(execute_tool), "aexecute", None)
+
         class Wrapper(BaseTool):
-            def _validate_kwargs(
-                self, kwargs: t.Dict[str, t.Any]
-            ) -> t.Dict[str, t.Any]:
+            def _validate_kwargs(self, kwargs: dict[str, t.Any]) -> dict[str, t.Any]:
                 """Validate zero-field schemas and preserve argument presence."""
                 if self.args_schema is None:
                     return kwargs
@@ -57,7 +58,23 @@ class CrewAIProvider(AgenticProvider[BaseTool, list[BaseTool]], name="crewai"):
                         "data": None,
                     }
 
-        return Wrapper(
+        class AsyncWrapper(Wrapper):
+            def to_structured_tool(self):
+                # CrewAI converts tools to this form before an agent invokes them.
+                structured = super().to_structured_tool()
+                structured.func = self._arun
+                return structured
+
+            async def _arun(self, **kwargs):
+                assert async_execute is not None
+                return await async_execute(
+                    execute_tool,
+                    slug=tool.slug,
+                    arguments=normalize_tool_arguments(kwargs),
+                )
+
+        wrapper_type = AsyncWrapper if async_execute is not None else Wrapper
+        return wrapper_type(
             name=tool.slug,
             description=tool.description,
             args_schema=json_schema_to_model(

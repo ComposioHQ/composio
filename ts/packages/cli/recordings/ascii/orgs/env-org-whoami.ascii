@@ -1,0 +1,288 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+> composio whoami
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+> composio whoami
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+> composio whoami
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Show that the current org comes from COMPOSIO_ORG_ID
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001 COMPOSIO_ORG_ID=ok_e2eacme00001
+> composio whoami
+│
+◇  Global User Context ──────────────────────────╮
+│                                                │
+│  Type: human                                   │
+│  Email: dev@acme-e2e.test                      │
+│  Current Org: Acme E2E (from COMPOSIO_ORG_ID)  │
+│  Enhanced Controls: off                        │
+│                                                │
+├────────────────────────────────────────────────╯
+│
+◇  To switch orgs:
+│  > composio orgs switch
+│
+│  To set up developer project context:
+│  > composio dev init
+>
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────

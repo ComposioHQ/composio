@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, layer, vi } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import { ConfigProvider, Effect } from 'effect';
 import { logToolDebug, makePerfDebugLogger } from 'src/services/runtime-debug-logger';
 import {
@@ -6,26 +7,19 @@ import {
   NO_CLI_DEBUG_FLAG_OVERRIDES,
   type CliDebugFlagOverrides,
 } from 'src/services/runtime-flags';
-import { extendConfigProvider } from 'src/services/config';
 import { MockConsole, TestLive } from 'test/__utils__';
 
-const configuredDebugFlags = ConfigProvider.fromMap(
-  new Map([
-    ['COMPOSIO_PERF_DEBUG', '1'],
-    ['COMPOSIO_TOOL_DEBUG', '1'],
-  ])
-).pipe(extendConfigProvider);
+const configuredDebugFlags = ConfigProvider.fromEnvRecord({
+  COMPOSIO_PERF_DEBUG: '1',
+  COMPOSIO_TOOL_DEBUG: '1',
+});
 
 const withDebugFlags = (overrides: Partial<CliDebugFlagOverrides>) =>
   Effect.provide(cliDebugFlagsLayer({ ...NO_CLI_DEBUG_FLAG_OVERRIDES, ...overrides }));
 
 describe('runtime debug logger', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
-    it.scoped('writes tool diagnostics as the existing JSON line format', () =>
+    it.effect('writes tool diagnostics as the existing JSON line format', () =>
       Effect.gen(function* () {
         yield* logToolDebug('resolved', { slug: 'GITHUB_GET_REPO' });
 
@@ -35,7 +29,7 @@ describe('runtime debug logger', () => {
       }).pipe(withDebugFlags({ toolDebug: true }))
     );
 
-    it.scoped('writes performance diagnostics with elapsed time', () =>
+    it.effect('writes performance diagnostics with elapsed time', () =>
       Effect.gen(function* () {
         vi.spyOn(Date, 'now').mockReturnValue(125);
         const logPerfDebug = makePerfDebugLogger(100);
@@ -48,7 +42,7 @@ describe('runtime debug logger', () => {
       }).pipe(withDebugFlags({ perfDebug: true }))
     );
 
-    it.scoped('writes diagnostics enabled through app config', () =>
+    it.effect('writes diagnostics enabled through app config', () =>
       Effect.gen(function* () {
         vi.spyOn(Date, 'now').mockReturnValue(125);
 
@@ -56,14 +50,18 @@ describe('runtime debug logger', () => {
         yield* makePerfDebugLogger(100)('configured-perf');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('[tool-debug] {"label":"configured-tool"}');
         expect(lines).toContain(
           '[perf] {"phase":"event","label":"configured-perf","elapsedMs":25}'
         );
-      }).pipe(withDebugFlags({}), Effect.withConfigProvider(configuredDebugFlags))
+      }).pipe(
+        withDebugFlags({}),
+        Effect.provideService(ConfigProvider.ConfigProvider, configuredDebugFlags)
+      )
     );
 
-    it.scoped('lets explicit false flags override enabled app config', () =>
+    it.effect('lets explicit false flags override enabled app config', () =>
       Effect.gen(function* () {
         const existingLineCount = (yield* MockConsole.getLines()).length;
 
@@ -73,7 +71,7 @@ describe('runtime debug logger', () => {
         expect((yield* MockConsole.getLines()).slice(existingLineCount)).toEqual([]);
       }).pipe(
         withDebugFlags({ perfDebug: false, toolDebug: false }),
-        Effect.withConfigProvider(configuredDebugFlags)
+        Effect.provideService(ConfigProvider.ConfigProvider, configuredDebugFlags)
       )
     );
   });

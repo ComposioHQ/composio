@@ -1,3 +1,7 @@
+import {
+  prepareJsonSchemaObjectPolicy,
+  assertFiniteJsonSchemaReferences,
+} from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Anthropic Provider
  *
@@ -24,6 +28,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicTool, InputSchema } from './types';
 import {
   sanitizeSchemaPropertyKeys,
+  schemaNeedsPropertyAliases,
   restoreOriginalKeys,
   mappingHasRenames,
   KeyMapping,
@@ -98,7 +103,12 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * Creates a new instance of the AnthropicProvider.
    *
    * @param {Object} [options] - Configuration options for the provider
-   * @param {boolean} [options.cacheTools=false] - Whether to cache tools using Anthropic's ephemeral cache
+   * @param {boolean} [options.cacheTools=false] - Whether to cache tools using Anthropic's ephemeral
+   *   cache. Anthropic allows at most 4 cache_control breakpoints per request, shared across the
+   *   system prompt, tools, and messages, and a breakpoint caches everything up to and including
+   *   it — so {@link wrapTools} places a single breakpoint on the last tool, covering the whole
+   *   tool list with one breakpoint. Tool results are never marked, since they accumulate in the
+   *   message history across turns.
    *
    * @example
    * ```typescript
@@ -158,20 +168,16 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       properties: {},
       required: [],
     }) as InputSchema;
+    const effective = prepareJsonSchemaObjectPolicy(rawSchema);
+    // Alias restoration needs concrete value locations. Expand finite graphs
+    // only when a name requires rewriting; ordinary reference graphs survive.
+    const needsAliases = schemaNeedsPropertyAliases(effective);
 
-    // Inline internal `$ref` / `$defs` first so keys reachable only through a
-    // reference become ordinary value positions that can be both sanitized and
-    // restored. Lenient mode keeps an upstream schema with a dangling ref usable
-    // (it degrades the branch to a permissive object) instead of throwing.
-    const dereferenced = dereferenceJsonSchema(rawSchema, {
-      onUnresolved: 'sentinel',
-      onReplace: ref =>
-        logger.debug(
-          `AnthropicProvider: unresolved $ref "${ref}" in tool "${tool.slug}" replaced ` +
-            `with a permissive schema`
-        ),
-    });
+    if (needsAliases) assertFiniteJsonSchemaReferences(effective);
 
+    const dereferenced = needsAliases
+      ? dereferenceJsonSchema(effective, { onCycle: 'throw' })
+      : effective;
     // Anthropic rejects the whole `tools` array if any property key falls outside
     // `^[a-zA-Z0-9_.-]{1,64}$` (e.g. OData params like `$top`, `@odata.type`, or
     // over-long flattened keys). Rewrite offending keys and remember how to undo it.
@@ -194,7 +200,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       name: tool.slug,
       description: tool.description || '',
       input_schema: schema,
-      cache_control: this.cacheTools ? { type: 'ephemeral' } : undefined,
+      ...(this.cacheTools ? { cache_control: { type: 'ephemeral' } } : {}),
     };
   }
 
@@ -237,7 +243,20 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * ```
    */
   override wrapTools(tools: ComposioTool[]): AnthropicToolCollection {
-    return tools.map(tool => this.wrapTool(tool));
+    const wrapped = tools.map(tool => this.wrapTool(tool));
+
+    // A cache_control breakpoint caches every block up to and including it,
+    // so one breakpoint on the last tool covers the entire tool list.
+    // Anthropic caps breakpoints at 4 per request (shared with the system
+    // prompt and messages); a breakpoint on every tool would exceed that
+    // limit as soon as a caller passes 5+ tools.
+    if (this.cacheTools) {
+      for (const tool of wrapped.slice(0, -1)) {
+        delete tool.cache_control;
+      }
+    }
+
+    return wrapped;
   }
 
   /**
@@ -250,7 +269,9 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * @param toolUse - The tool use object from Anthropic
    * @param options - Additional options for tool execution
    * @param modifiers - Modifiers for tool execution
-   * @returns The result of the tool execution as a JSON string
+   * @returns A JSON string: data when error is null, otherwise { error }. This
+   * projection omits the execution status; use session.execute or direct
+   * execution when application logic needs resultType or successful.
    *
    * @example
    * ```typescript
@@ -289,13 +310,14 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
     // (issue #2406). Normalize to a plain object first so key restoration below can
     // walk it; restoring before normalizing would no-op on a raw string.
     const normalizedInput = normalizeToolArguments(toolUse.input, toolUse.name);
-
     // Undo any key sanitization applied in `wrapTool` so the backend receives the
     // tool's original parameter names (e.g. `dollar_top` -> `$top`). The mapping
     // is only present when this same instance wrapped the tool and rewrote keys
     // (see `toolKeyMappings`); otherwise the arguments pass through untouched.
     const mapping = this.toolKeyMappings.get(toolUse.name);
+
     let toolArguments = normalizedInput;
+
     if (mapping) {
       toolArguments = restoreOriginalKeys(normalizedInput, mapping) as Record<string, unknown>;
       logger.debug(`AnthropicProvider restored original argument keys for tool "${toolUse.name}"`);
@@ -308,6 +330,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       options,
       modifiers
     );
+
     return JSON.stringify(result.error === null ? result.data : { error: result.error });
   }
 
@@ -321,7 +344,9 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * @param message - The message response from Anthropic
    * @param options - Additional options for tool execution
    * @param modifiers - Modifiers for tool execution
-   * @returns Array of tool execution results as JSON strings
+   * @returns Ready-to-append user messages containing ordered tool_result blocks,
+   * each correlated by tool_use_id. Content is the JSON projection returned by
+   * executeToolCall, not a full execution response or a success discriminator.
    *
    * @example
    * ```typescript
@@ -329,7 +354,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * const anthropic = new Anthropic({ apiKey: 'your-anthropic-api-key' });
    *
    * const message = await anthropic.messages.create({
-   *   model: 'claude-3-opus-20240229',
+   *   model: 'claude-opus-5-5',
    *   max_tokens: 1024,
    *   tools: provider.wrapTools(composioTools),
    *   messages: [
@@ -369,7 +394,6 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
   ): Promise<Anthropic.Messages.MessageParam[]> {
     this.assertToolCallExecutionOptions(executionTarget, options, modifiers);
     const outputs: Anthropic.Messages.ToolResultBlockParam[] = [];
-
     // Filter and map tool use blocks from message content
     const toolUseBlocks: AnthropicToolUseBlock[] = [];
 
@@ -398,14 +422,17 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
         typeof executionTarget === 'string'
           ? await this.executeToolCall(executionTarget, toolUse, options, modifiers)
           : await this.executeToolCall(executionTarget, toolUse);
+
       outputs.push({
         type: 'tool_result',
         tool_use_id: toolUse.id,
         content: toolResult,
-        cache_control: this.cacheTools ? { type: 'ephemeral' } : undefined,
       });
     }
 
+    // Tool results are not marked as cache breakpoints. The caller appends
+    // every turn's results to the message history, so a breakpoint here would
+    // add one more to each later request until the 4-breakpoint limit is hit.
     return outputs.length > 0 ? [{ role: 'user', content: outputs }] : [];
   }
 

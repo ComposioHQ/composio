@@ -21,6 +21,8 @@ import {
 import { ValidationError } from '../errors/ValidationErrors';
 import { ComposioAclOnlyForSharedError } from '../errors';
 import { telemetry } from '../telemetry/Telemetry';
+import { Usage } from './Usage';
+import { CustomToolkits } from './CustomToolkits';
 
 /**
  * Server-side 400 message the API uses to reject ACL writes against a
@@ -61,6 +63,7 @@ export function serializeAclConfigForWire(
     | undefined
 ): NonNullable<ExperimentalWire['acl_config_for_shared']> | undefined {
   if (acl === undefined) return undefined;
+
   return {
     ...(acl.allowAllUsers !== undefined && { allow_all_users: acl.allowAllUsers }),
     ...(acl.allowedUserIds !== undefined && { allowed_user_ids: acl.allowedUserIds }),
@@ -78,14 +81,18 @@ export function serializeExperimentalForWire(
   experimental: ConnectedAccountExperimental | undefined
 ): ExperimentalWire | undefined {
   if (experimental === undefined) return undefined;
+
   const aclWire = serializeAclConfigForWire(experimental.aclConfigForShared);
   const wire: ExperimentalWire = {};
+
   if (experimental.accountType !== undefined) {
     wire.account_type = experimental.accountType;
   }
+
   if (aclWire !== undefined) {
     wire.acl_config_for_shared = aclWire;
   }
+
   return wire;
 }
 
@@ -100,6 +107,7 @@ export async function updateConnectedAccountAcl(
   params: UpdateConnectedAccountAclParams
 ): Promise<ConnectedAccountPatchResponse> {
   const parsedParams = UpdateConnectedAccountAclParamsSchema.safeParse(params);
+
   if (!parsedParams.success) {
     throw new ValidationError('Failed to parse connected account ACL update params', {
       cause: parsedParams.error,
@@ -122,6 +130,7 @@ export async function updateConnectedAccountAcl(
     ) {
       throw new ComposioAclOnlyForSharedError(error.message, { cause: error });
     }
+
     throw error;
   }
 }
@@ -129,8 +138,28 @@ export async function updateConnectedAccountAcl(
 export class Experimental {
   private client: ComposioClient;
 
+  /**
+   * Project-scoped usage metering (`summary()` / `breakdown()`).
+   * **Experimental — shape may change in future releases.**
+   *
+   * @example
+   * ```typescript
+   * const summary = await composio.experimental.usage.summary();
+   * const byTool = await composio.experimental.usage.breakdown('tool_calls');
+   * ```
+   */
+  usage: Usage;
+
+  /**
+   * Same object as `composio.customToolkits`.
+   * @deprecated Use `composio.customToolkits` instead. Custom toolkits are no longer experimental; this alias is kept for backwards compatibility.
+   */
+  customToolkits: CustomToolkits;
+
   constructor(client: ComposioClient) {
     this.client = client;
+    this.usage = new Usage(client);
+    this.customToolkits = new CustomToolkits(client);
     telemetry.instrument(this, 'Experimental');
   }
 

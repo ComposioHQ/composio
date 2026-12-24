@@ -137,8 +137,8 @@ async def run_test(prompt, test_name):
         toolkits=["gmail", "weathermap"],
         manage_connections=True,
         experimental={
-            "custom_tools": [get_user, greet, create_draft],
-            "custom_toolkits": [role_manager],
+            "local_tools": [get_user, greet, create_draft],
+            "local_toolkits": [role_manager],
         },
     )
     tools = session.tools()
@@ -149,7 +149,7 @@ async def run_test(prompt, test_name):
             "In MULTI_EXECUTE, always pass arguments inside the arguments field."
         ),
         model="gpt-4.1-mini",
-        tools=tools,
+        tools=tools,  # ty: ignore[invalid-argument-type]
     )
 
     print(f"> {prompt}\n")

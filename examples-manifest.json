@@ -1,5 +1,5 @@
 {
-  "$comment": "Inventory of runnable example entrypoints, consumed by harness/run.mjs. Tiers: 1=unattended, 2=needs provisioned state (scripts/examples-provision.mjs), 3=bounded (pass at readiness match, then terminate), X=excluded. Readiness regexes must anchor on a labeled output line the example prints on success (e.g. 'Visit this URL to authorize: https?://'), never a bare 'https?://' — a URL inside an error message must not count as ready. llmMock:false marks entries whose LLM traffic cannot run against the mock server (live canary only).",
+  "$comment": "Inventory of runnable example entrypoints, consumed by harness/run.ts. Tiers: 1=unattended, 2=needs provisioned state (scripts/examples-provision.ts), 3=bounded (pass at readiness match, then terminate), X=excluded. Readiness regexes must anchor on a labeled output line the example prints on success (e.g. 'Visit this URL to authorize: https?://'), never a bare 'https?://' — a URL inside an error message must not count as ready. llmMock:false marks entries whose LLM traffic cannot run against the mock server (live canary only).",
   "entries": [
     {
       "id": "ts/anthropic/index",
@@ -224,6 +224,21 @@
       ],
       "reason": "dropped-provider",
       "notes": "gemini/notion are out of scope for this goal by decision (2026-08-10)"
+    },
+    {
+      "id": "ts/google-adk/index",
+      "lang": "ts",
+      "pkg": "google-adk-example",
+      "file": "ts/examples/google-adk/src/index.ts",
+      "tier": "1",
+      "env": [
+        "GEMINI_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "llmMock": false
     },
     {
       "id": "ts/json-schema-to-zod/index",
@@ -526,6 +541,30 @@
         "hackernews"
       ],
       "timeoutSec": 120
+    },
+    {
+      "id": "ts/tanstack-ai/index",
+      "lang": "ts",
+      "pkg": "tanstack-ai-example",
+      "file": "ts/examples/tanstack-ai/src/index.ts",
+      "tier": "1",
+      "env": [
+        "GEMINI_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "llmMock": false
+    },
+    {
+      "id": "ts/tanstack-ai/approval",
+      "lang": "ts",
+      "pkg": "tanstack-ai-example",
+      "file": "ts/examples/tanstack-ai/src/approval.ts",
+      "tier": "1",
+      "timeoutSec": 90,
+      "notes": "scripted model and executor; needs no keys"
     },
     {
       "id": "ts/tool-router/index",
@@ -1098,6 +1137,16 @@
       ]
     },
     {
+      "id": "py/async_sdk",
+      "lang": "py",
+      "file": "python/examples/async_sdk.py",
+      "tier": "1",
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 120
+    },
+    {
       "id": "py/tool_router/authorize",
       "lang": "py",
       "file": "python/examples/tool_router/authorize.py",
@@ -1291,6 +1340,70 @@
         "./python/providers/openai_agents",
         "./python"
       ]
+    },
+    {
+      "id": "ts/approvals/verify",
+      "lang": "ts",
+      "file": "ts/examples/approvals/src/verify.ts",
+      "tier": "1",
+      "env": [
+        "COMPOSIO_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "pkg": "approvals-example"
+    },
+    {
+      "id": "ts/approvals/verify-mcp",
+      "lang": "ts",
+      "file": "ts/examples/approvals/src/verify-mcp.ts",
+      "tier": "1",
+      "env": [
+        "COMPOSIO_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "pkg": "approvals-example"
+    },
+    {
+      "id": "py/approvals/verify",
+      "lang": "py",
+      "file": "python/examples/verify_approvals.py",
+      "tier": "1",
+      "env": [
+        "COMPOSIO_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180
+    },
+    {
+      "id": "ts/approvals/terminal",
+      "lang": "ts",
+      "file": "ts/examples/approvals/src/index.ts",
+      "tier": "X",
+      "reason": "stdin-repl; unattended verification has dedicated tier-1 entries",
+      "pkg": "approvals-example"
+    },
+    {
+      "id": "ts/approvals/mcp",
+      "lang": "ts",
+      "file": "ts/examples/approvals/src/mcp.ts",
+      "tier": "X",
+      "reason": "stdin-repl; unattended verification has dedicated tier-1 entries",
+      "pkg": "approvals-example"
+    },
+    {
+      "id": "py/approvals/terminal",
+      "lang": "py",
+      "file": "python/examples/approvals.py",
+      "tier": "X",
+      "reason": "stdin-repl; unattended verification has dedicated tier-1 entries"
     }
   ]
 }

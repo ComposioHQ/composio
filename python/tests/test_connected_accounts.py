@@ -1,12 +1,21 @@
 import logging
 import time
+import typing as t
 import warnings
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-from composio_client import omit
+from composio_client import (
+    BadRequestError,
+    ConflictError,
+    ProjectAuth,
+    RateLimitError,
+    omit,
+)
 
 from composio import exceptions
+from composio.client import HttpClient
 from composio.core.models.connected_accounts import (
     AuthScheme,
     ConnectedAccounts,
@@ -35,55 +44,55 @@ class TestAuthScheme:
         scheme = AuthScheme()
         options = {"access_token": "test_token", "refresh_token": "test_refresh"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["access_token"] == "test_token"
-        assert state["val"]["refresh_token"] == "test_refresh"
+        assert state["val"]["access_token"] == "test_token"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["refresh_token"] == "test_refresh"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth2_without_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
         options = {"client_id": "id", "client_secret": "secret"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["client_id"] == "id"
-        assert state["val"]["client_secret"] == "secret"
+        assert state["val"]["client_id"] == "id"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["client_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_with_empty_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": ""})
+        state = scheme.oauth2({"access_token": ""})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_honors_explicit_status_override(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})
+        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_both_tokens_sets_active_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
-        assert state["val"]["oauth_token"] == "tok"
-        assert state["val"]["oauth_token_secret"] == "secret"
+        assert state["val"]["oauth_token"] == "tok"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["oauth_token_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth1_without_secret_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok"})
+        state = scheme.oauth1({"oauth_token": "tok"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_empty_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
@@ -94,7 +103,7 @@ class TestAuthScheme:
                 "oauth_token": "tok",
                 "oauth_token_secret": "secret",
                 "status": "INITIALIZING",
-            }
+            }  # ty: ignore[invalid-argument-type]
         )
 
         assert state["val"]["status"] == "INITIALIZING"
@@ -124,6 +133,181 @@ class TestAuthScheme:
         assert state["auth_scheme"] == expected_auth_scheme
         assert state["val"]["foo"] == "bar"
         assert state["val"]["status"] == expected_status
+
+
+class TestConnectionRequestPolling:
+    """Backoff and 429 handling, on a fake clock that only ``sleep`` moves."""
+
+    @staticmethod
+    def _clock(monkeypatch):
+        clock = {"now": 0.0}
+        monkeypatch.setattr(time, "time", lambda: clock["now"])
+        monkeypatch.setattr(
+            time, "sleep", lambda s: clock.__setitem__("now", clock["now"] + s)
+        )
+        return clock
+
+    @staticmethod
+    def _rate_limited(retry_after=None):
+        headers = {} if retry_after is None else {"retry-after": retry_after}
+        request = httpx.Request("GET", "https://backend.invalid")
+        response = httpx.Response(429, headers=headers, request=request)
+        return RateLimitError("slow down", response=response, body=None)
+
+    @staticmethod
+    def _request(client):
+        return ConnectionRequest(
+            id="conn-1", status="PENDING", redirect_url=None, client=client
+        )
+
+    def _poll_times(self, monkeypatch, timeout):
+        clock = self._clock(monkeypatch)
+        times = []
+        pending = Mock(status="PENDING")
+
+        def retrieve(nanoid):
+            times.append(clock["now"])
+            return pending
+
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = retrieve
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=timeout)
+        return times
+
+    def test_backs_off_from_1s_to_a_5s_cap(self, monkeypatch):
+        times = self._poll_times(monkeypatch, 30.0)
+        assert times[:7] == [0.0, 1.0, 2.5, 4.75, 8.125, 13.125, 18.125]
+
+    def test_sends_about_16_requests_in_the_default_wait(self, monkeypatch):
+        assert len(self._poll_times(monkeypatch, 60.0)) == 16
+
+    def test_polls_one_last_time_at_the_deadline(self, monkeypatch):
+        assert self._poll_times(monkeypatch, 3.0) == [0.0, 1.0, 2.5, 3.0]
+
+    def test_waits_as_long_as_a_429_asks_then_keeps_polling(self, monkeypatch):
+        clock = self._clock(monkeypatch)
+        active = Mock(status="ACTIVE")
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = [
+            self._rate_limited("10"),
+            active,
+        ]
+
+        assert self._request(client).wait_for_connection(timeout=60.0) is active
+        assert clock["now"] == 10.0
+
+    @pytest.mark.parametrize(
+        "timeout,retry_after,elapsed", [(1.0, "3", 6.0), (25.0, "10", 25.0)]
+    )
+    def test_does_not_restart_client_retries_after_timeout(
+        self, monkeypatch, timeout, retry_after, elapsed
+    ):
+        clock = self._clock(monkeypatch)
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(
+                429,
+                headers={"retry-after": retry_after},
+                json={"error": {"message": "x"}},
+            )
+
+        client = HttpClient(
+            provider="test",
+            auth=ProjectAuth("test-api-key"),
+            base_url="https://backend.invalid",
+            http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        )
+
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=timeout)
+
+        assert clock["now"] == elapsed
+        assert len(requests) == 3
+
+    def test_waiting_by_id_survives_a_429_on_its_first_request(self, monkeypatch):
+        clock = self._clock(monkeypatch)
+        active = Mock(status="ACTIVE")
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = [
+            self._rate_limited("10"),
+            active,
+        ]
+
+        result = ConnectedAccounts(client=client).wait_for_connection(
+            id="conn-1", timeout=60.0
+        )
+
+        assert result is active
+        assert clock["now"] == 10.0
+        client.connected_accounts.retrieve.assert_called_with(nanoid="conn-1")
+
+    def test_waiting_by_id_sends_one_request_when_already_active(self, monkeypatch):
+        self._clock(monkeypatch)
+        client = Mock()
+        client.connected_accounts.retrieve.return_value = Mock(status="ACTIVE")
+
+        ConnectedAccounts(client=client).wait_for_connection(id="conn-1", timeout=60.0)
+
+        assert client.connected_accounts.retrieve.call_count == 1
+
+    def test_a_nan_timeout_times_out_after_one_poll(self, monkeypatch):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+        client.connected_accounts.retrieve.return_value = Mock(status="PENDING")
+
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=float("nan"))
+
+        assert clock["now"] == 0.0
+        assert client.connected_accounts.retrieve.call_count == 1
+
+    @pytest.mark.parametrize("retry_after", ["5", "60"])
+    def test_does_not_repoll_at_the_deadline_after_a_429(
+        self, monkeypatch, retry_after
+    ):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = self._rate_limited(retry_after)
+
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=5.0)
+
+        assert clock["now"] == 5.0
+        assert client.connected_accounts.retrieve.call_count == 1
+
+    def test_reads_a_date_format_retry_after(self, monkeypatch):
+        clock = self._clock(monkeypatch)
+        # 1,000,000 seconds after the epoch, which is where the clock starts here.
+        clock["now"] = 1_000_000.0
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = [
+            self._rate_limited("Mon, 12 Jan 1970 13:47:00 GMT"),
+            Mock(status="ACTIVE"),
+        ]
+
+        self._request(client).wait_for_connection(timeout=60.0)
+
+        assert clock["now"] == 1_000_020.0
+
+    @pytest.mark.parametrize(
+        "retry_after", [None, "soon", "nan", "inf", "Thu, 01 Jan 1970 00:00:00 GMT"]
+    )
+    def test_keeps_its_usual_delay_without_a_usable_retry_after(
+        self, monkeypatch, retry_after
+    ):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+        client.connected_accounts.retrieve.side_effect = [
+            self._rate_limited(retry_after),
+            Mock(status="ACTIVE"),
+        ]
+
+        self._request(client).wait_for_connection(timeout=60.0)
+
+        assert clock["now"] == 1.0
 
 
 class TestConnectionRequest:
@@ -292,15 +476,110 @@ class TestConnectedAccounts:
     def connected_accounts(self, mock_client):
         return ConnectedAccounts(client=mock_client)
 
-    def test_constructor_binds_methods(self, connected_accounts, mock_client):
-        assert connected_accounts.get is mock_client.connected_accounts.retrieve
-        assert connected_accounts.list is mock_client.connected_accounts.list
-        assert connected_accounts.delete is mock_client.connected_accounts.delete
-        assert (
-            connected_accounts.update_status
-            is mock_client.connected_accounts.update_status
+    def test_methods_delegate_to_client(self, connected_accounts, mock_client):
+        connected_accounts.get("ca_1")
+        connected_accounts.list(user_ids=["user-1"])
+        connected_accounts.delete("ca_2", revoke_on_delete=True)
+        connected_accounts.update_status("ca_3", enabled=False)
+
+        mock_client.connected_accounts.retrieve.assert_called_once_with("ca_1")
+        mock_client.connected_accounts.list.assert_called_once_with(user_ids=["user-1"])
+        mock_client.connected_accounts.delete.assert_called_once_with(
+            "ca_2", revoke_on_delete=True
         )
-        assert connected_accounts.refresh is mock_client.connected_accounts.refresh
+        mock_client.connected_accounts.update_status.assert_called_once_with(
+            "ca_3", enabled=False
+        )
+
+    def test_refresh_is_deprecated_and_delegates(self, connected_accounts, mock_client):
+        mock_client.connected_accounts.refresh.return_value = {"status": "ok"}
+
+        with pytest.warns(
+            exceptions.ComposioDeprecationWarning, match="refresh\\(\\) is deprecated"
+        ):
+            result = connected_accounts.refresh(
+                "conn-1", query_redirect_url="https://example.com/callback"
+            )
+
+        assert result == {"status": "ok"}
+        mock_client.connected_accounts.refresh.assert_called_once_with(
+            "conn-1", query_redirect_url="https://example.com/callback"
+        )
+
+    def test_refresh_forwards_request_options(self, connected_accounts, mock_client):
+        with pytest.warns(exceptions.ComposioDeprecationWarning):
+            connected_accounts.refresh("conn-1", timeout=3)  # type: ignore[call-arg]
+
+        mock_client.connected_accounts.refresh.assert_called_once_with(
+            "conn-1", timeout=3
+        )
+
+    def test_refresh_ignores_removed_validate_credentials(
+        self, connected_accounts, mock_client
+    ):
+        with pytest.warns(exceptions.ComposioDeprecationWarning) as record:
+            connected_accounts.refresh("conn-1", validate_credentials=True)
+
+        assert any("validate_credentials" in str(w.message) for w in record)
+        mock_client.connected_accounts.refresh.assert_called_once_with("conn-1")
+
+    def test_revoke_delegates_to_client(self, connected_accounts, mock_client):
+        mock_client.connected_accounts.revoke.return_value = {"revoked_tokens": []}
+
+        result = connected_accounts.revoke("conn-1")
+
+        assert result == {"revoked_tokens": []}
+        mock_client.connected_accounts.revoke.assert_called_once_with("conn-1")
+
+    def test_revoke_maps_400_to_not_supported(self, connected_accounts, mock_client):
+        mock_client.connected_accounts.revoke.side_effect = _make_status_error(
+            BadRequestError, "toolkit does not support revocation"
+        )
+
+        with pytest.raises(
+            exceptions.ComposioConnectedAccountRevocationNotSupportedError
+        ) as info:
+            connected_accounts.revoke("conn-1")
+
+        assert "conn-1" in str(info.value)
+        assert "toolkit does not support revocation" in str(info.value)
+        assert isinstance(info.value.__cause__, BadRequestError)
+
+    def test_revoke_maps_409_to_not_revokable(self, connected_accounts, mock_client):
+        mock_client.connected_accounts.revoke.side_effect = _make_status_error(
+            ConflictError, "connection is not ACTIVE"
+        )
+
+        with pytest.raises(
+            exceptions.ComposioConnectedAccountNotRevokableError
+        ) as info:
+            connected_accounts.revoke("conn-1")
+
+        assert "not in a revokable state" in str(info.value)
+        assert isinstance(info.value.__cause__, ConflictError)
+
+    def test_revoke_does_not_swallow_other_errors(
+        self, connected_accounts, mock_client
+    ):
+        mock_client.connected_accounts.revoke.side_effect = RuntimeError("boom")
+
+        with pytest.raises(RuntimeError):
+            connected_accounts.revoke("conn-1")
+
+    def test_complete_auth_delegates_to_client(self, connected_accounts, mock_client):
+        mock_client.connected_accounts.complete_auth.return_value = {
+            "connected_account_id": "ca_1",
+            "toolkit_slug": "github",
+        }
+
+        result = connected_accounts.complete_auth(
+            user_id="user-1", session_uri="session-abc"
+        )
+
+        assert result == {"connected_account_id": "ca_1", "toolkit_slug": "github"}
+        mock_client.connected_accounts.complete_auth.assert_called_once_with(
+            user_id="user-1", session_uri="session-abc"
+        )
 
     def test_enable_and_disable_partials(self, connected_accounts, mock_client):
         connected_accounts.enable("conn-1")
@@ -497,7 +776,7 @@ class TestConnectedAccounts:
 
         scheme = AuthScheme()
         config = scheme.oauth2(
-            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}
+            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}  # ty: ignore[invalid-argument-type]
         )
 
         result = connected_accounts.initiate(
@@ -513,33 +792,36 @@ class TestConnectedAccounts:
         connected_accounts = ConnectedAccounts(client=mock_client)
 
         with patch(
-            "composio.core.models.connected_accounts.ConnectionRequest.from_id"
-        ) as mock_from_id:
-            mock_request = Mock()
-            mock_request.wait_for_connection.return_value = "connected"
-            mock_from_id.return_value = mock_request
-
+            "composio.core.models.connected_accounts.ConnectionRequest.wait_for_connection",
+            return_value="connected",
+        ) as mock_wait:
             result = connected_accounts.wait_for_connection(id="conn-123", timeout=42.0)
 
-        mock_from_id.assert_called_once_with(id="conn-123", client=mock_client)
-        mock_request.wait_for_connection.assert_called_once_with(timeout=42.0)
+        mock_wait.assert_called_once_with(timeout=42.0)
         assert result == "connected"
+        # The wait does all the fetching, so its 429 handling covers every request.
+        mock_client.connected_accounts.retrieve.assert_not_called()
+
+
+def _make_status_error(error_type: t.Type[Exception], message: str):
+    """Build an ``APIStatusError`` subclass instance for testing error mappers.
+
+    The composio_client error constructor signatures are internal — rather
+    than depend on them, we stub a minimal object that ``str(error)``
+    surfaces the message and which is recognized as the given type by
+    ``isinstance``. This mirrors how production responses arrive: the error
+    class with a message body.
+    """
+    error = error_type.__new__(error_type)
+    Exception.__init__(error, message)
+    return error
 
 
 def _make_bad_request_error(message: str):
-    """Build a BadRequestError instance for testing the error mapper.
-
-    The composio_client BadRequestError constructor signature is internal —
-    rather than depend on it, we stub a minimal object that ``str(error)``
-    surfaces the message and which is recognized as the BadRequestError type
-    by ``isinstance``. This mirrors how production responses arrive: the
-    error class with a message body.
-    """
+    """Build a BadRequestError instance for testing the error mapper."""
     from composio_client import BadRequestError
 
-    error = BadRequestError.__new__(BadRequestError)
-    Exception.__init__(error, message)
-    return error
+    return _make_status_error(BadRequestError, message)
 
 
 class TestConnectedAccountsAcl:
@@ -749,7 +1031,7 @@ class TestConnectedAccountsAcl:
         )
 
 
-# SEC-339: initiate() must gate its DeprecationWarning on the response
+# SEC-339: initiate() must gate its ComposioDeprecationWarning on the response
 # `Deprecation` HTTP header (RFC 9745) that apollo emits only on the
 # retiring branch (Composio-managed + redirectable OAuth). These tests pin
 # that contract so the previous false-positive behavior — warning purely
@@ -788,7 +1070,7 @@ class TestInitiateDeprecationHeaderGate:
 
     def test_warns_once_when_response_carries_deprecation_header(self, mock_client):
         """Managed + redirectable-OAuth path: apollo sets `Deprecation`,
-        SDK emits a `DeprecationWarning` pointing callers at link()."""
+        SDK emits a `ComposioDeprecationWarning` pointing callers at link()."""
         self._no_existing_accounts(mock_client)
         body = self._make_response()
         _set_initiate_response(
@@ -810,7 +1092,11 @@ class TestInitiateDeprecationHeaderGate:
             req = connected_accounts.initiate(user_id="user-1", auth_config_id="auth-1")
 
         assert isinstance(req, ConnectionRequest)
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        deprecations = [
+            w
+            for w in caught
+            if issubclass(w.category, exceptions.ComposioDeprecationWarning)
+        ]
         assert len(deprecations) == 1
         message = str(deprecations[0].message)
         assert "composio.connected_accounts.link()" in message
@@ -828,7 +1114,11 @@ class TestInitiateDeprecationHeaderGate:
             warnings.simplefilter("always")
             connected_accounts.initiate(user_id="user-1", auth_config_id="auth-1")
 
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        deprecations = [
+            w
+            for w in caught
+            if issubclass(w.category, exceptions.ComposioDeprecationWarning)
+        ]
         assert deprecations == []
 
     def test_warns_at_most_once_per_process_across_calls(self, mock_client):
@@ -852,5 +1142,9 @@ class TestInitiateDeprecationHeaderGate:
             mock_client.connected_accounts.list.return_value = empty
             connected_accounts.initiate(user_id="user-1", auth_config_id="auth-1")
 
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        deprecations = [
+            w
+            for w in caught
+            if issubclass(w.category, exceptions.ComposioDeprecationWarning)
+        ]
         assert len(deprecations) == 1

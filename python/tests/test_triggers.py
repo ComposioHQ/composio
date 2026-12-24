@@ -3,7 +3,10 @@
 import base64
 import hashlib
 import hmac
+import itertools
 import json
+import logging
+import pathlib
 import threading
 import time
 from datetime import datetime, timezone
@@ -11,9 +14,11 @@ from unittest.mock import Mock, patch
 
 import httpx
 import pytest
-from composio_client import NotFoundError, omit
+import requests
+from composio_client import NoAuth, NotFoundError, ProjectAuth, UserAuth, omit
 
 from composio import exceptions
+from composio.core.models import triggers as triggers_module
 from composio.core.models.triggers import (
     _MAX_LOGGED_FRAME_CHARS,
     ComposioSDKTimeoutError,
@@ -112,26 +117,18 @@ class TestTriggers:
             "version": "V3",
             "enabled_events": ["composio.trigger.message"],
         }
-        mock_client.get.return_value = {"items": []}
-        mock_client.post.return_value = raw_subscription
+        mock_client.webhook_subscriptions.list.return_value = Mock(items=[])
+        mock_client.webhook_subscriptions.create.return_value = raw_subscription
 
         result = triggers.set_webhook_subscription(webhook_url=webhook_url)
 
-        mock_client.get.assert_called_once_with(
-            "/api/v3.1/webhook_subscriptions",
-            cast_to=object,
-            options={"params": {"limit": 1}},
+        mock_client.webhook_subscriptions.list.assert_called_once_with(limit=1)
+        mock_client.webhook_subscriptions.create.assert_called_once_with(
+            webhook_url=webhook_url,
+            enabled_events=["composio.trigger.message"],
+            version="V3",
         )
-        mock_client.post.assert_called_once_with(
-            "/api/v3.1/webhook_subscriptions",
-            cast_to=object,
-            body={
-                "webhook_url": webhook_url,
-                "enabled_events": ["composio.trigger.message"],
-                "version": "V3",
-            },
-        )
-        mock_client.patch.assert_not_called()
+        mock_client.webhook_subscriptions.update.assert_not_called()
         assert result == raw_subscription
 
     def test_set_webhook_subscription_updates_first_existing(
@@ -148,8 +145,10 @@ class TestTriggers:
                 "composio.connected_account.expired",
             ],
         }
-        mock_client.get.return_value = {"items": [{"id": "sub_123"}]}
-        mock_client.patch.return_value = raw_subscription
+        mock_client.webhook_subscriptions.list.return_value = Mock(
+            items=[Mock(id="sub_123")]
+        )
+        mock_client.webhook_subscriptions.update.return_value = raw_subscription
 
         result = triggers.set_webhook_subscription(
             webhook_url=webhook_url,
@@ -160,19 +159,17 @@ class TestTriggers:
             version="V3",
         )
 
-        mock_client.patch.assert_called_once_with(
-            "/api/v3.1/webhook_subscriptions/sub_123",
-            cast_to=object,
-            body={
-                "webhook_url": webhook_url,
-                "enabled_events": [
-                    "composio.trigger.message",
-                    "composio.connected_account.expired",
-                ],
-                "version": "V3",
-            },
+        mock_client.webhook_subscriptions.list.assert_called_once_with(limit=1)
+        mock_client.webhook_subscriptions.update.assert_called_once_with(
+            "sub_123",
+            webhook_url=webhook_url,
+            enabled_events=[
+                "composio.trigger.message",
+                "composio.connected_account.expired",
+            ],
+            version="V3",
         )
-        mock_client.post.assert_not_called()
+        mock_client.webhook_subscriptions.create.assert_not_called()
         assert result == raw_subscription
 
     def test_set_webhook_subscription_rejects_empty_events(self, triggers):
@@ -305,6 +302,24 @@ class TestTriggers:
         # No user_id supplied → omitted from the request (native kwarg, not extra_body).
         assert call_kwargs["user_id"] is omit
         assert result == mock_response
+
+    def test_create_passes_type_and_polling_interval(self, triggers, mock_client):
+        """type and polling_interval reach the upsert; unset ones are omitted."""
+        triggers.create(
+            slug="GMAIL_NEW_GMAIL_MESSAGE",
+            user_id="user-123",
+            type="poll",
+            polling_interval=15,
+        )
+        triggers.create(slug="GMAIL_NEW_GMAIL_MESSAGE", user_id="user-123")
+
+        with_fields, without_fields = (
+            mock_client.trigger_instances.upsert.call_args_list
+        )
+        assert with_fields.kwargs["type"] == "poll"
+        assert with_fields.kwargs["polling_interval"] == 15
+        assert without_fields.kwargs["type"] is omit
+        assert without_fields.kwargs["polling_interval"] is omit
 
     def test_create_with_user_id(self, triggers, mock_client):
         """Test create trigger with user_id only.
@@ -492,7 +507,9 @@ class TestTriggers:
             result = triggers.subscribe(timeout=20.0)
 
             mock_builder_class.assert_called_once_with(client=mock_client)
-            mock_builder.connect.assert_called_once_with(timeout=20.0)
+            mock_builder.connect.assert_called_once_with(
+                timeout=20.0, on_subscription_error=None
+            )
             assert result == mock_subscription
 
     def test_subscribe_with_default_timeout(self, triggers, mock_client):
@@ -507,7 +524,29 @@ class TestTriggers:
 
             result = triggers.subscribe()
 
-            mock_builder.connect.assert_called_once_with(timeout=15.0)
+            mock_builder.connect.assert_called_once_with(
+                timeout=15.0, on_subscription_error=None
+            )
+            assert result == mock_subscription
+
+    def test_subscribe_passes_subscription_error_callback(self, triggers, mock_client):
+        """The optional on_subscription_error callback reaches the builder."""
+        with patch(
+            "composio.core.models.triggers._SubcriptionBuilder"
+        ) as mock_builder_class:
+            mock_builder = Mock()
+            mock_subscription = Mock()
+            mock_builder.connect.return_value = mock_subscription
+            mock_builder_class.return_value = mock_builder
+            on_subscription_error = Mock()
+
+            result = triggers.subscribe(
+                timeout=5.0, on_subscription_error=on_subscription_error
+            )
+
+            mock_builder.connect.assert_called_once_with(
+                timeout=5.0, on_subscription_error=on_subscription_error
+            )
             assert result == mock_subscription
 
 
@@ -717,6 +756,155 @@ class TestVerifyWebhook:
 
         assert result["version"] == WebhookVersion.V2
         assert result["payload"]["user_id"] == "user-456"
+
+    def test_verify_webhook_v2_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v2_payload
+    ):
+        """The webhook spec allows a null user_id on V2 trigger data."""
+        mock_v2_payload["data"]["user_id"] = None
+        payload = json.dumps(mock_v2_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V2
+        assert result["payload"]["user_id"] == ""
+        assert result["payload"]["metadata"]["connected_account"]["user_id"] == ""
+
+    def test_verify_webhook_v3_null_user_id(
+        self, triggers, test_secret, test_webhook_id, test_timestamp, mock_v3_payload
+    ):
+        """The webhook spec allows a null user_id on V3 trigger metadata."""
+        mock_v3_payload["metadata"]["user_id"] = None
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["version"] == WebhookVersion.V3
+        assert result["payload"]["trigger_slug"] == "GITHUB_PUSH_EVENT"
+        assert result["payload"]["user_id"] == ""
+        assert (
+            result["payload"]["metadata"]["connected_account"]["id"] == "conn-nano-123"
+        )
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("log_id", None),
+            ("trigger_slug", None),
+            ("trigger_id", 42),
+            ("connected_account_id", None),
+            ("auth_config_id", ["ac_1"]),
+            ("user_id", 5),
+            ("toolkit_slug", 7),
+        ],
+    )
+    def test_verify_webhook_rejects_malformed_trigger_message(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        field,
+        value,
+    ):
+        """A trigger message whose metadata breaks the webhook contract is rejected."""
+        mock_v3_payload["metadata"][field] = value
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        with pytest.raises(exceptions.WebhookPayloadError) as exc_info:
+            triggers.verify_webhook(
+                id=test_webhook_id,
+                payload=payload,
+                signature=signature,
+                timestamp=test_timestamp,
+                secret=test_secret,
+            )
+
+        assert "composio.trigger.message" in str(exc_info.value)
+        assert f"metadata.{field}" in str(exc_info.value)
+
+    @pytest.mark.parametrize("field", ["log_id", "user_id"])
+    def test_verify_webhook_rejects_trigger_message_missing_field(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        field,
+    ):
+        """A trigger message without a required metadata field is rejected."""
+        del mock_v3_payload["metadata"][field]
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        with pytest.raises(exceptions.WebhookPayloadError) as exc_info:
+            triggers.verify_webhook(
+                id=test_webhook_id,
+                payload=payload,
+                signature=signature,
+                timestamp=test_timestamp,
+                secret=test_secret,
+            )
+
+        assert f"metadata.{field}" in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        ("toolkit_slug", "expected"),
+        [({"toolkit_slug": "one_drive"}, "ONE_DRIVE"), ({}, "ONE")],
+    )
+    def test_verify_webhook_toolkit_slug(
+        self,
+        triggers,
+        test_secret,
+        test_webhook_id,
+        test_timestamp,
+        mock_v3_payload,
+        toolkit_slug,
+        expected,
+    ):
+        """The toolkit comes from toolkit_slug, or the trigger slug prefix without it."""
+        mock_v3_payload["metadata"]["trigger_slug"] = "ONE_DRIVE_FILE_CREATED_TRIGGER"
+        mock_v3_payload["metadata"].update(toolkit_slug)
+        payload = json.dumps(mock_v3_payload)
+        signature = self.create_signature(
+            test_webhook_id, test_timestamp, payload, test_secret
+        )
+
+        result = triggers.verify_webhook(
+            id=test_webhook_id,
+            payload=payload,
+            signature=signature,
+            timestamp=test_timestamp,
+            secret=test_secret,
+        )
+
+        assert result["payload"]["toolkit_slug"] == expected
+        assert result["payload"]["metadata"]["toolkit_slug"] == expected
 
     # Successful verification with V1 payload
 
@@ -1440,23 +1628,6 @@ class TestTriggerSubscriptionParsing:
         assert result["trigger_slug"] == "composio.connected_account.expired"
         assert result["original_payload"] == json.loads(event)
 
-    def test_parse_payload_trigger_empty_metadata_does_not_raise(self, subscription):
-        """A trigger frame with empty metadata is delivered with empty identity."""
-        event = json.dumps(
-            {
-                "id": "evt-1",
-                "type": "composio.trigger.message",
-                "metadata": {},
-                "data": {},
-            }
-        )
-
-        result = subscription._parse_payload(event)
-
-        assert result is not None
-        assert result["trigger_slug"] == ""
-        assert result["toolkit_slug"] == "UNKNOWN"
-
     def test_parse_payload_legacy_missing_optional_fields(self, subscription):
         """A legacy frame missing optional fields is delivered, not dropped."""
         event = json.dumps(
@@ -1487,60 +1658,86 @@ class TestTriggerSubscriptionParsing:
         assert result["original_payload"] is None
         assert result["metadata"]["trigger_data"] is None
 
-    def test_parse_payload_trigger_keyed_off_type_not_all_metadata(self, subscription):
-        """A trigger frame missing one metadata field is still a trigger event.
-
-        Detection keys off ``type == "composio.trigger.message"`` rather than
-        requiring all six metadata fields, so the event is delivered (not
-        silently demoted to a non-trigger COMPOSIO event).
-        """
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            {},
+            {
+                "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
+                "trigger_id": "ti_abc",
+                "connected_account_id": "ca_abc",
+                "auth_config_id": "ac_abc",
+                "user_id": "user-1",
+            },
+            {
+                "trigger_slug": None,
+                "trigger_id": "ti_abc",
+                "connected_account_id": "ca_abc",
+                "auth_config_id": "ac_abc",
+                "user_id": 123,
+                "log_id": "log-1",
+            },
+        ],
+        ids=["empty", "missing-log-id", "mistyped"],
+    )
+    def test_parse_payload_skips_malformed_trigger_message(
+        self, subscription, metadata
+    ):
+        """A trigger frame whose metadata breaks the contract is skipped, not raised."""
         event = json.dumps(
             {
                 "id": "evt-1",
                 "type": "composio.trigger.message",
-                "metadata": {
-                    # ``log_id`` intentionally omitted
-                    "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
-                    "trigger_id": "ti_abc",
-                    "connected_account_id": "ca_abc",
-                    "auth_config_id": "ac_abc",
-                    "user_id": "user-1",
-                },
+                "metadata": metadata,
                 "data": {"subject": "hello"},
+            }
+        )
+
+        assert subscription._parse_payload(event) is None
+
+    def test_handle_event_does_not_deliver_malformed_trigger_message(
+        self, subscription
+    ):
+        """Only a well-formed trigger frame reaches the callback."""
+        callback = Mock(__name__="callback")
+        subscription.handle()(callback)
+        malformed = json.loads(self._v3_frame("GMAIL_NEW_GMAIL_MESSAGE"))
+        del malformed["metadata"]["connected_account_id"]
+
+        subscription._handle_event(json.dumps(malformed))
+        callback.assert_not_called()
+
+        subscription._handle_event(self._v3_frame("GMAIL_NEW_GMAIL_MESSAGE"))
+        callback.assert_called_once()
+
+    def test_parse_payload_legacy_null_client_unique_user_id(self, subscription):
+        """A legacy frame whose clientUniqueUserId is null reports an empty user id."""
+        event = json.dumps(
+            {
+                "appName": "gmail",
+                "payload": {},
+                "metadata": {
+                    "id": "uuid-1",
+                    "nanoId": "ti_abc",
+                    "triggerName": "GMAIL_NEW_GMAIL_MESSAGE",
+                    "triggerConfig": {},
+                    "connection": {
+                        "id": "conn-uuid",
+                        "connectedAccountNanoId": "ca_abc",
+                        "authConfigNanoId": "ac_abc",
+                        "integrationId": "int-uuid",
+                        "clientUniqueUserId": None,
+                        "status": "ACTIVE",
+                    },
+                },
             }
         )
 
         result = subscription._parse_payload(event)
 
         assert result is not None
-        assert result["trigger_slug"] == "GMAIL_NEW_GMAIL_MESSAGE"
-        assert result["toolkit_slug"] == "GMAIL"
-        assert result["user_id"] == "user-1"
-
-    def test_parse_payload_non_string_trigger_slug_does_not_raise(self, subscription):
-        """A null/non-string trigger_slug must not raise AttributeError (Vector A)."""
-        event = json.dumps(
-            {
-                "id": "evt-1",
-                "type": "composio.trigger.message",
-                "metadata": {
-                    "trigger_slug": None,
-                    "trigger_id": "ti_abc",
-                    "connected_account_id": "ca_abc",
-                    "auth_config_id": "ac_abc",
-                    "user_id": 123,
-                    "log_id": "log-1",
-                },
-                "data": {"subject": "hello"},
-            }
-        )
-
-        result = subscription._parse_payload(event)
-
-        assert result is not None
-        assert result["trigger_slug"] == ""
-        assert result["toolkit_slug"] == "UNKNOWN"
-        assert result["user_id"] == "123"
+        assert result["user_id"] == ""
+        assert result["metadata"]["connected_account"]["user_id"] == ""
 
     @staticmethod
     def _make_event(**overrides):
@@ -1577,6 +1774,44 @@ class TestTriggerSubscriptionParsing:
         event = self._make_event(user_id="")
         assert subscription._filters_match(event, {"user_id": ""}, "cb") is False
 
+    # Toolkit slugs such as `one_drive`, `launch_darkly` and `agent_mail` contain
+    # an underscore, so the toolkit derived from the trigger slug's first segment
+    # is `ONE`, not `ONE_DRIVE`.
+    @staticmethod
+    def _v3_frame(trigger_slug):
+        return json.dumps(
+            {
+                "id": "evt-1",
+                "type": "composio.trigger.message",
+                "metadata": {
+                    "trigger_slug": trigger_slug,
+                    "trigger_id": "ti_abc",
+                    "connected_account_id": "ca_abc",
+                    "auth_config_id": "ac_abc",
+                    "user_id": "user-1",
+                    "log_id": "log-1",
+                },
+                "data": {},
+            }
+        )
+
+    @pytest.mark.parametrize("toolkit", ["one_drive", "ONE_DRIVE"])
+    def test_filters_match_toolkit_slug_with_underscore(self, subscription, toolkit):
+        """A `toolkit` filter matches events of a toolkit whose slug has an underscore."""
+        event = subscription._parse_payload(
+            self._v3_frame("ONE_DRIVE_FILE_CREATED_TRIGGER")
+        )
+        assert event is not None
+        assert subscription._filters_match(event, {"toolkit": toolkit}, "cb") is True
+
+    def test_filters_match_toolkit_prefix_needs_full_segment(self, subscription):
+        """A `toolkit` filter that only shares a prefix with the trigger slug does not match."""
+        event = subscription._parse_payload(self._v3_frame("ONE_DRIVEX_FILE_CREATED"))
+        assert event is not None
+        assert (
+            subscription._filters_match(event, {"toolkit": "one_drive"}, "cb") is False
+        )
+
     def test_truncate_frame_bounds_long_frames(self):
         """A long raw frame is truncated so PII-bearing frames aren't dumped."""
         short = "x" * 10
@@ -1587,6 +1822,55 @@ class TestTriggerSubscriptionParsing:
         assert len(truncated) < len(long)
         assert truncated.startswith("y" * _MAX_LOGGED_FRAME_CHARS)
         assert str(len(long)) in truncated
+
+
+class TestWebhookContractExamples:
+    """The examples in the published webhook contract parse through ``parse()``."""
+
+    @pytest.fixture
+    def triggers(self):
+        return Triggers(client=Mock())
+
+    @staticmethod
+    def _example(event: str) -> str:
+        spec = json.loads(
+            (
+                pathlib.Path(__file__).parents[2]
+                / "docs"
+                / "public"
+                / "openapi-webhooks.json"
+            ).read_text()
+        )
+        body = spec["webhooks"][event]["post"]["requestBody"]
+        return json.dumps(body["content"]["application/json"]["example"])
+
+    def test_trigger_message_example(self, triggers):
+        result = triggers.parse(
+            body=self._example("composio.trigger.message"), headers={}
+        )
+
+        assert result["version"] == WebhookVersion.V3
+        assert result["payload"]["id"] == "ti_xyz789"
+        assert result["payload"]["trigger_slug"] == "GITHUB_COMMIT_EVENT"
+        assert result["payload"]["toolkit_slug"] == "GITHUB"
+        assert result["payload"]["user_id"] == "user-123"
+        connected_account = result["payload"]["metadata"]["connected_account"]
+        assert connected_account["id"] == "ca_def456"
+        assert connected_account["auth_config_id"] == "ac_xyz789"
+
+    def test_trigger_message_v2_example(self, triggers):
+        result = triggers.parse(
+            body=self._example("composio.trigger.message.v2"), headers={}
+        )
+
+        assert result["version"] == WebhookVersion.V2
+        assert result["payload"]["id"] == "ti_xyz789"
+        assert result["payload"]["uuid"] == "5727dbbb-3b26-4abe-aec6-181a7b2c3d4e"
+        assert result["payload"]["trigger_slug"] == "GITHUB_COMMIT_EVENT"
+        assert result["payload"]["user_id"] == "user-123"
+        connected_account = result["payload"]["metadata"]["connected_account"]
+        assert connected_account["id"] == "ca_def456"
+        assert connected_account["uuid"] == "d3547de1-d1f2-4344-b4c2-6d1e5a7b8c9d"
 
 
 class TestChunkedEventResilience:
@@ -1640,28 +1924,117 @@ class TestChunkedEventResilience:
 
         assert subscription._chunks == {}
 
-    def test_valid_chunks_reassemble_after_bad_frame_for_same_id(self, subscription):
-        """A bad frame clears partial state so the same id can be reused."""
+    @pytest.mark.parametrize("bad_index", ["bad", -1, 1_001])
+    def test_bad_frame_keeps_the_chunks_already_received(self, subscription, bad_index):
+        """A bad frame is skipped without losing the rest of its event."""
         with patch.object(subscription, "_handle_event") as mock_handle:
-            subscription._handle_chunked_events(
-                json.dumps(
-                    {"id": "evt-1", "index": 0, "chunk": "stale", "final": False}
-                )
-            )
-            subscription._handle_chunked_events(
-                json.dumps(
-                    {"id": "evt-1", "index": "bad", "chunk": "x", "final": False}
-                )
-            )
-            subscription._handle_chunked_events(
-                json.dumps({"id": "evt-1", "index": 0, "chunk": "hel", "final": False})
-            )
-            subscription._handle_chunked_events(
-                json.dumps({"id": "evt-1", "index": 1, "chunk": "lo", "final": True})
-            )
+            self._receive(subscription, 0, "hel")
+            self._receive(subscription, bad_index, "x", final=True)
+            self._receive(subscription, 1, "lo", final=True)
 
         mock_handle.assert_called_once_with(event="hello")
         assert subscription._chunks == {}
+
+    @staticmethod
+    def _receive(subscription, index, chunk, final=False, id="evt-1"):
+        subscription._handle_chunked_events(
+            json.dumps({"id": id, "index": index, "chunk": chunk, "final": final})
+        )
+
+    @pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+    def test_chunks_reassemble_in_any_arrival_order(self, subscription, order):
+        """The payload is delivered once, when its last missing chunk arrives."""
+        chunks = ["he", "ll", "o"]
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            for index in order:
+                mock_handle.assert_not_called()
+                self._receive(subscription, index, chunks[index], final=index == 2)
+
+        mock_handle.assert_called_once_with(event="hello")
+        assert subscription._chunks == {}
+
+    def test_missing_chunk_is_never_delivered_truncated(self, subscription):
+        """A duplicate does not stand in for the chunk that is still missing."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            self._receive(subscription, 0, "stale")
+            self._receive(subscription, 0, "hel")
+            self._receive(subscription, 2, "!", final=True)
+            mock_handle.assert_not_called()
+
+            self._receive(subscription, 1, "lo")
+
+        mock_handle.assert_called_once_with(event="hello!")
+
+    def test_character_split_between_chunks_is_restored(self, subscription):
+        """The platform splits by UTF-16 unit, which can cut an emoji in half."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            self._receive(subscription, 0, "hi \ud83d")
+            self._receive(subscription, 1, "\ude00", final=True)
+
+        mock_handle.assert_called_once_with(event="hi \U0001f600")
+
+    def test_incomplete_event_expires(self, subscription):
+        """Chunks of an event that never completed do not outlive the TTL."""
+        with (
+            patch.object(subscription, "_handle_event") as mock_handle,
+            patch.object(triggers_module.time, "monotonic") as clock,
+        ):
+            clock.return_value = 0.0
+            self._receive(subscription, 0, "hel")
+            clock.return_value = 59.0
+            self._receive(subscription, 0, "hel")
+            clock.return_value = 60.0
+            self._receive(subscription, 1, "lo", final=True)
+
+        mock_handle.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("seconds_after_handler", "expected"), [(29.0, ["A", "B"]), (30.0, ["A"])]
+    )
+    def test_handler_time_does_not_count_towards_the_ttl(
+        self, subscription, seconds_after_handler, expected
+    ):
+        """Pysher reads nothing during a handler, so a waiting event cannot age."""
+        received = []
+        first, second = (
+            json.dumps(
+                {
+                    "id": event_id,
+                    "type": "composio.connected_account.expired",
+                    "metadata": {},
+                    "data": {},
+                }
+            )
+            for event_id in ("A", "B")
+        )
+
+        with patch.object(triggers_module.time, "monotonic") as clock:
+            clock.return_value = 0.0
+
+            @subscription.handle()
+            def slow_handler(event):
+                received.append(event["id"])
+                clock.return_value += 120.0
+
+            self._receive(subscription, 0, second[:20], id="b")
+            clock.return_value += 30.0
+            self._receive(subscription, 0, first, final=True, id="a")
+            clock.return_value += seconds_after_handler
+            self._receive(subscription, 1, second[20:], final=True, id="b")
+
+        assert received == expected
+
+    def test_incomplete_events_are_capped_by_least_recent_use(self, subscription):
+        """Lost chunks cannot grow a long-running listener without bound."""
+        with patch.object(subscription, "_handle_event") as mock_handle:
+            for index in range(100):
+                self._receive(subscription, 0, "a", id=str(index))
+            self._receive(subscription, 0, "a", id="0")
+            self._receive(subscription, 0, "a", id="new")
+            self._receive(subscription, 1, "0", final=True, id="0")
+            self._receive(subscription, 1, "1", final=True, id="1")
+
+        mock_handle.assert_called_once_with(event="a0")
 
 
 class TestTriggerSubscriptionStop:
@@ -1728,6 +2101,126 @@ class TestTriggerSubscriptionStop:
         assert subscription.is_alive() is False
         assert started.wait(timeout=2)
 
+    def test_has_errored_ignores_socket_flag_while_pysher_retries(self, subscription):
+        """A recoverable drop is not an error while pysher keeps retrying.
+
+        websocket-client's ``has_errored`` stays set through pysher's
+        reconnect backoff, so ``has_errored()`` must not consult it: only
+        the pysher connection thread (alive across reconnects) decides.
+        """
+        connection = Mock()
+        connection.is_alive.return_value = True
+        connection.socket = Mock()
+        connection.socket.has_errored = True
+        subscription._connection = connection
+
+        assert subscription.has_errored() is False
+
+    def test_has_errored_when_pysher_thread_died(self, subscription):
+        """Once pysher gives up for good, the connection counts as errored.
+
+        After an unrecoverable ``pusher:error`` (4000-4099) pysher
+        disconnects and its connection thread exits; websocket-client's
+        flag may never have been set, but ``has_errored()`` must still
+        report the dead connection.
+        """
+        connection = Mock()
+        connection.is_alive.return_value = False
+        connection.socket = Mock()
+        connection.socket.has_errored = False
+        subscription._connection = connection
+
+        assert subscription.has_errored() is True
+
+    def test_wait_forever_returns_when_pysher_gives_up(self, subscription):
+        """``wait_forever`` unblocks once the pysher thread is gone."""
+        connection = Mock()
+        connection.is_alive.return_value = False
+        subscription._connection = connection
+
+        waiter = threading.Thread(target=subscription.wait_forever, daemon=True)
+        waiter.start()
+        try:
+            waiter.join(timeout=2)
+            assert not waiter.is_alive()
+        finally:
+            subscription._alive = False
+            waiter.join(timeout=2)
+
+    def test_restart_preserves_pysher_worker(self, subscription):
+        """Manual reconnect keeps the real worker and subscription wait alive."""
+        connected = threading.Event()
+        reconnected = threading.Event()
+        closed = threading.Event()
+        done = threading.Event()
+        attempts = []
+
+        class Socket:
+            has_errored = False
+
+            def run_forever(self, **kwargs):
+                closed.clear()
+                attempts.append(threading.current_thread())
+                (connected if len(attempts) == 1 else reconnected).set()
+                closed.wait(timeout=5)
+
+            def close(self):
+                closed.set()
+
+        connection = triggers_module.PusherConnection(
+            event_handler=Mock(), url="ws://localhost", reconnect_interval=0
+        )
+        subscription._connection = connection
+        waiter = threading.Thread(
+            target=lambda: (subscription.wait_forever(), done.set()), daemon=True
+        )
+        restarter = threading.Thread(target=subscription.restart, daemon=True)
+        with patch("pysher.connection.websocket.WebSocketApp", return_value=Socket()):
+            connection.start()
+            try:
+                assert connected.wait(timeout=2)
+                waiter.start()
+                restarter.start()
+                assert reconnected.wait(timeout=2)
+                assert subscription.has_errored() is False
+                assert attempts[:2] == [connection, connection]
+                restarter.join(timeout=2)
+                assert not restarter.is_alive()
+                assert not done.wait(timeout=1.1)
+                # Terminal worker death must end a wait already in progress.
+                connection.disconnect(timeout=2)
+                assert done.wait(timeout=2)
+            finally:
+                subscription._alive = False
+                connection.disconnect(timeout=2)
+                restarter.join(timeout=2)
+                if waiter.ident is not None:
+                    waiter.join(timeout=2)
+
+    def test_wait_forever_survives_reconnect_backoff(self, subscription):
+        """``wait_forever`` does not return early on a recoverable drop.
+
+        The pysher thread stays alive through its reconnect backoff even
+        though the socket flagged an error; the wait must survive until
+        ``stop()`` clears ``_alive``.
+        """
+        connection = Mock()
+        connection.is_alive.return_value = True
+        connection.socket = Mock()
+        connection.socket.has_errored = True
+        subscription._connection = connection
+
+        done = threading.Event()
+        waiter = threading.Thread(
+            target=lambda: (subscription.wait_forever(), done.set()),
+            daemon=True,
+        )
+        waiter.start()
+
+        assert not done.wait(timeout=2.5)
+        subscription.stop()
+        assert done.wait(timeout=5)
+
 
 class TestSubscriptionBuilderConnectTimeout:
     """Tests for _SubcriptionBuilder.connect timeout teardown."""
@@ -1764,7 +2257,7 @@ class TestSubscriptionBuilderConnectTimeout:
         builder = self._make_builder(pusher)
         # subscription.is_alive() returns False, so the wait loop never
         # returns early -> the deadline elapses -> timeout path runs.
-        builder.subscription.is_alive.return_value = False
+        builder.subscription.is_alive.return_value = False  # ty: ignore[missing-attribute]
 
         with (
             patch.object(
@@ -1780,7 +2273,7 @@ class TestSubscriptionBuilderConnectTimeout:
         """On success, the pusher stays connected and is attached to the sub."""
         pusher = Mock()
         builder = self._make_builder(pusher)
-        builder.subscription.is_alive.return_value = True
+        builder.subscription.is_alive.return_value = True  # ty: ignore[missing-attribute]
 
         with patch.object(
             _SubcriptionBuilder, "_get_pusher_instance", return_value=pusher
@@ -1789,3 +2282,368 @@ class TestSubscriptionBuilderConnectTimeout:
 
         assert result is builder.subscription
         pusher.disconnect.assert_not_called()
+
+    def test_connect_raises_recorded_failure_fast(self):
+        """An establish-time failure raises promptly instead of timing out.
+
+        The connection handler records the failure (for example a channel-auth
+        rejection raised inside ``pusher.subscribe()``); the wait loop must
+        surface it on its next poll and tear down the pusher, not spin until
+        the deadline and report a generic timeout.
+        """
+        pusher = Mock()
+        builder = self._make_builder(pusher)
+        failure = RuntimeError("auth rejected")
+        # The connection handler records the failure; on the mocked
+        # subscription this is the wait loop's re-raise hook.
+        builder.subscription._raise_on_connection_error.side_effect = failure  # ty: ignore[missing-attribute]
+        builder._get_connection_handler = Mock(  # type: ignore[method-assign]
+            return_value=lambda *a, **k: None
+        )
+
+        started = time.monotonic()
+        with (
+            patch.object(
+                _SubcriptionBuilder, "_get_pusher_instance", return_value=pusher
+            ),
+            pytest.raises(RuntimeError, match="auth rejected"),
+        ):
+            builder.connect(timeout=15.0)
+
+        assert time.monotonic() - started < 5.0
+        pusher.disconnect.assert_called_once()
+
+
+class TestSubscriptionErrorHandler:
+    """Tests for TriggerSubscription._handle_subscription_error."""
+
+    @pytest.fixture
+    def subscription(self):
+        """Create a TriggerSubscription with a mock client."""
+        return TriggerSubscription(client=Mock())
+
+    def test_invokes_callback_with_parsed_payload(self, subscription):
+        """The callback receives the subscription error payload as a dict."""
+        callback = Mock()
+        subscription._on_subscription_error = callback
+
+        subscription._handle_subscription_error('{"type": "AuthError", "status": 401}')
+
+        callback.assert_called_once_with({"type": "AuthError", "status": 401})
+
+    def test_malformed_frame_reaches_callback_as_raw(self, subscription):
+        """A non-JSON frame is logged, not raised, and passed as ``{'raw': ...}``."""
+        callback = Mock()
+        subscription._on_subscription_error = callback
+
+        subscription._handle_subscription_error("not valid json {")
+
+        callback.assert_called_once_with({"raw": "not valid json {"})
+
+    def test_callback_exception_is_contained(self, subscription):
+        """A faulty handler is logged, never rethrown into pysher's thread."""
+        subscription._on_subscription_error = Mock(side_effect=RuntimeError("boom"))
+
+        subscription._handle_subscription_error('{"error": "auth failed"}')
+
+    def test_no_callback_is_a_no_op(self, subscription):
+        """Without a registered callback the frame is only logged."""
+        subscription._handle_subscription_error('{"error": "auth failed"}')
+
+    def test_fail_subscription_invokes_callback_and_records_error(self, subscription):
+        """Establish-time failures reach the callback as ``{'error': ...}``."""
+        callback = Mock()
+        subscription._on_subscription_error = callback
+
+        subscription._fail_subscription(RuntimeError("auth rejected"))
+
+        callback.assert_called_once_with({"error": "auth rejected"})
+        assert subscription._connection_error is not None
+
+    def test_fail_subscription_without_callback_only_records(self, subscription):
+        """The failure is recorded even when no callback is registered."""
+        subscription._fail_subscription(RuntimeError("auth rejected"))
+
+        assert subscription._connection_error is not None
+
+    def test_fail_subscription_contains_callback_exception(self, subscription):
+        """A faulty callback cannot break the failure path."""
+        subscription._on_subscription_error = Mock(side_effect=RuntimeError("boom"))
+
+        subscription._fail_subscription(RuntimeError("auth rejected"))
+
+        assert subscription._connection_error is not None
+
+    def test_raise_on_connection_error_raises_recorded_error(self, subscription):
+        """The wait loop re-raises the recorded failure."""
+        subscription._fail_subscription(RuntimeError("auth rejected"))
+
+        with pytest.raises(RuntimeError, match="auth rejected"):
+            subscription._raise_on_connection_error()
+
+    def test_raise_on_connection_error_is_noop_when_healthy(self, subscription):
+        """No recorded failure means the wait loop proceeds normally."""
+        subscription._raise_on_connection_error()
+
+    def test_connection_handler_binds_subscription_error(self):
+        """The builder binds ``pusher:subscription_error`` to the handler."""
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        builder = _SubcriptionBuilder(client=client)
+        channel = Mock()
+        pusher = Mock()
+        pusher.subscribe.return_value = channel
+
+        handler = builder._get_connection_handler(
+            project_id="p", pusher=pusher, subscription=builder.subscription
+        )
+        handler("connection-payload")
+
+        bound = {
+            call.kwargs["event_name"]: call.kwargs["callback"]
+            for call in channel.bind.call_args_list
+        }
+        assert (
+            bound["pusher:subscription_error"]
+            == builder.subscription._handle_subscription_error
+        )
+        assert bound["trigger_to_client"] == builder.subscription._handle_event
+        assert (
+            bound["chunked-trigger_to_client"]
+            == builder.subscription._handle_chunked_events
+        )
+
+    def test_connection_handler_routes_subscribe_failure_to_error_path(self):
+        """Auth failures inside ``pusher.subscribe()`` reach the error path.
+
+        pysher performs the channel-auth request synchronously inside
+        ``subscribe()``; without this routing the callback is skipped and the
+        caller waits out the connect timeout for a generic error.
+        """
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        builder = _SubcriptionBuilder(client=client)
+        callback = Mock()
+        builder.subscription._on_subscription_error = callback
+        pusher = Mock()
+        pusher.subscribe.side_effect = exceptions.TriggerSubscriptionAuthError(
+            "auth failed"
+        )
+
+        handler = builder._get_connection_handler(
+            project_id="p", pusher=pusher, subscription=builder.subscription
+        )
+        handler("connection-payload")  # must not raise
+
+        callback.assert_called_once_with({"error": "auth failed"})
+        assert builder.subscription.is_alive() is False
+
+
+class TestPusherChannelAuth:
+    """Tests for the hardened pysher channel-auth request."""
+
+    @staticmethod
+    def _pusher() -> triggers_module._ComposioPusher:
+        return triggers_module._ComposioPusher(
+            key="app-key",
+            cluster="mt1",
+            auth_endpoint="https://api.example.com/api/v3/internal/sdk/realtime/auth",
+            auth_endpoint_headers={"x-api-key": "sk-secret-value"},
+        )
+
+    def test_auth_request_carries_a_timeout(self):
+        """pysher sends the auth POST with no timeout; the subclass bounds it."""
+        pusher = self._pusher()
+        pusher.connection.socket_id = "123.456"
+        response = Mock(status_code=200)
+        response.json.return_value = {"auth": "app-key:signature"}
+
+        with patch.object(
+            triggers_module.requests, "post", return_value=response
+        ) as post:
+            token = pusher._generate_auth_token("private-project_triggers")
+
+        assert token == "app-key:signature"
+        post.assert_called_once_with(
+            "https://api.example.com/api/v3/internal/sdk/realtime/auth",
+            data={"channel_name": "private-project_triggers", "socket_id": "123.456"},
+            headers={"x-api-key": "sk-secret-value"},
+            timeout=triggers_module.PUSHER_AUTH_TIMEOUT,
+        )
+        assert triggers_module.PUSHER_AUTH_TIMEOUT == (5.0, 15.0)
+
+    def test_presence_request_carries_a_timeout(self):
+        pusher = self._pusher()
+        pusher.connection.socket_id = "123.456"
+        response = Mock(status_code=200)
+        response.json.return_value = {"auth": "app-key:signature"}
+
+        with patch.object(
+            triggers_module.requests, "post", return_value=response
+        ) as post:
+            pusher._generate_presence_token("presence-room")
+
+        assert post.call_args.kwargs["timeout"] == triggers_module.PUSHER_AUTH_TIMEOUT
+        assert post.call_args.kwargs["data"]["user_data"] == {}
+
+    @pytest.mark.parametrize("status_code", [401, 403, 500])
+    def test_non_200_raises_typed_error_without_the_api_key(self, status_code):
+        """A non-200 used to trip a bare ``assert`` on the websocket thread."""
+        pusher = self._pusher()
+        response = Mock(status_code=status_code)
+
+        with (
+            patch.object(triggers_module.requests, "post", return_value=response),
+            pytest.raises(exceptions.TriggerSubscriptionAuthError) as info,
+        ):
+            pusher._generate_auth_token("private-project_triggers")
+
+        assert isinstance(info.value, exceptions.TriggerSubscriptionError)
+        assert f"HTTP {status_code}" in str(info.value)
+        assert "sk-secret-value" not in str(info.value)
+
+    def test_transport_failure_raises_typed_error(self):
+        with (
+            patch.object(
+                triggers_module.requests,
+                "post",
+                side_effect=requests.ConnectTimeout("slow"),
+            ),
+            pytest.raises(
+                exceptions.TriggerSubscriptionAuthError, match="ConnectTimeout"
+            ),
+        ):
+            self._pusher()._generate_auth_token("private-project_triggers")
+
+    @pytest.mark.parametrize("body", [{}, {"auth": ""}, {"auth": 1}, []])
+    def test_missing_auth_token_raises_typed_error(self, body):
+        response = Mock(status_code=200)
+        response.json.return_value = body
+
+        with (
+            patch.object(triggers_module.requests, "post", return_value=response),
+            pytest.raises(
+                exceptions.TriggerSubscriptionAuthError, match="`auth` token"
+            ),
+        ):
+            self._pusher()._generate_auth_token("private-project_triggers")
+
+
+class TestPusherClusterValidation:
+    """The cluster comes from an API response and lands in the websocket host."""
+
+    @staticmethod
+    def _builder() -> _SubcriptionBuilder:
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        client.sdk_auth = ProjectAuth("sk-secret-value")
+        return _SubcriptionBuilder(client=client)
+
+    @pytest.mark.parametrize("cluster", ["mt1", "eu", "ap-southeast-1", "us3"])
+    def test_valid_cluster_builds_the_expected_host(self, cluster):
+        pusher = self._builder()._get_pusher_instance(key="app-key", cluster=cluster)
+
+        assert isinstance(pusher, triggers_module._ComposioPusher)
+        assert pusher.host == f"ws-{cluster}.pusher.com"
+        assert pusher.auth_endpoint_headers["x-api-key"] == "sk-secret-value"
+
+    def test_user_only_client_authorizes_the_channel_with_the_user_key(self):
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        client.sdk_auth = UserAuth("uak_user_key")
+        client.default_headers = {}
+
+        pusher = _SubcriptionBuilder(client=client)._get_pusher_instance(
+            key="app-key", cluster="mt1"
+        )
+
+        assert "x-api-key" not in pusher.auth_endpoint_headers
+        assert pusher.auth_endpoint_headers["x-user-api-key"] == "uak_user_key"
+
+    def test_user_key_default_header_authorizes_the_channel_without_auth(self):
+        """Under ``NoAuth`` a caller-placed user key header is the credential."""
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        client.sdk_auth = NoAuth()
+        client.default_headers = {"X-User-Api-Key": "uak_header_key"}
+
+        pusher = _SubcriptionBuilder(client=client)._get_pusher_instance(
+            key="app-key", cluster="mt1"
+        )
+
+        assert "x-api-key" not in pusher.auth_endpoint_headers
+        assert pusher.auth_endpoint_headers["x-user-api-key"] == "uak_header_key"
+
+    @pytest.mark.parametrize(
+        ("cluster", "reason"),
+        [
+            ("", "did not include"),
+            (None, "did not include"),
+            ("MT1", "outside"),
+            ("mt1.evil.example", "outside"),
+            ("mt1/../evil", "outside"),
+            ("mt1 ", "outside"),
+            ("mt1:8080", "outside"),
+            ("a" * 65, "longer than 64"),
+        ],
+    )
+    def test_invalid_cluster_is_rejected_before_building_pusher(self, cluster, reason):
+        with (
+            patch.object(triggers_module, "_ComposioPusher") as pusher_cls,
+            pytest.raises(exceptions.InvalidPusherClusterError, match=reason) as info,
+        ):
+            self._builder()._get_pusher_instance(key="app-key", cluster=cluster)
+
+        pusher_cls.assert_not_called()
+        assert isinstance(info.value, exceptions.TriggerSubscriptionError)
+        assert isinstance(info.value, exceptions.ValidationError)
+        # The offending value is never echoed; the response is untrusted.
+        if cluster:
+            assert cluster not in str(info.value)
+
+
+class TestPysherLogger:
+    def test_module_does_not_import_unittest(self):
+        """``unittest.mock`` used to stand in for a logger at runtime."""
+        source = pathlib.Path(triggers_module.__file__).read_text()
+
+        assert "unittest" not in source
+        assert not hasattr(triggers_module, "mock")
+
+    def test_silent_logger_emits_nothing(self, caplog):
+        logger = triggers_module._silent_pysher_logger()
+
+        assert isinstance(logger, logging.Logger)
+        assert logger.propagate is False
+        assert any(isinstance(h, logging.NullHandler) for h in logger.handlers)
+        with caplog.at_level(logging.DEBUG):
+            logger.info("Connection: Message - %s", '{"data": "raw frame"}')
+            logger.error("Connection: Error")
+        assert caplog.records == []
+
+    def test_silent_logger_is_idempotent(self):
+        first = triggers_module._silent_pysher_logger()
+        second = triggers_module._silent_pysher_logger()
+
+        assert first is second
+        assert sum(isinstance(h, logging.NullHandler) for h in first.handlers) == 1
+
+    def test_connect_installs_the_silent_logger(self):
+        client = Mock()
+        client.base_url = "https://api.example.com"
+        pusher = Mock()
+        builder = _SubcriptionBuilder(client=client)
+        builder.subscription = Mock()
+        builder.subscription.is_alive.return_value = True
+        builder.internal = Mock()
+        builder.internal.get_sdk_realtime_credentials.return_value = Mock(
+            project_id="p", pusher_key="k", pusher_cluster="mt1"
+        )
+
+        with patch.object(
+            _SubcriptionBuilder, "_get_pusher_instance", return_value=pusher
+        ):
+            builder.connect(timeout=2.0)
+
+        assert isinstance(pusher.connection.logger, logging.Logger)
+        assert pusher.connection.logger.name == triggers_module._PYSHER_LOGGER_NAME

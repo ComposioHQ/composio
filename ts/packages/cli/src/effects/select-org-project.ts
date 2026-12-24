@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { TerminalUI } from 'src/services/terminal-ui';
-import { listOrganizations, type OrganizationSummary } from 'src/services/composio-clients';
+import { listOrganizations, type OrganizationSummary } from 'src/services/composio-account';
 import { clampLimit } from 'src/ui/clamp-limit';
 
 const DEFAULT_LIMIT = 50;
@@ -13,7 +13,9 @@ const selectOrganization = (params: {
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { organizations, currentOrgId } = params;
+
     if (organizations.length === 0) return undefined;
+
     if (organizations.length === 1) return organizations[0];
 
     const currentOrganization = currentOrgId
@@ -38,27 +40,27 @@ const selectOrganization = (params: {
 
 export const runOrgSelection = (params: {
   apiKey: string;
-  baseURL: string;
   explicitOrgId?: string;
   currentOrgId?: string;
   limit?: number;
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const { apiKey, baseURL, explicitOrgId, currentOrgId, limit = DEFAULT_LIMIT } = params;
+    const { apiKey, explicitOrgId, currentOrgId, limit = DEFAULT_LIMIT } = params;
     const clampedLimit = clampLimit(limit);
-
     const selectedOrganization =
       explicitOrgId !== undefined
         ? ({ id: explicitOrgId, name: explicitOrgId } satisfies OrganizationSummary)
         : yield* Effect.gen(function* () {
             const organizations = yield* listOrganizations({
-              baseURL,
               apiKey,
               limit: clampedLimit,
             });
+
             yield* ui.log.info(`Loaded ${organizations.data.length} orgs`);
+
             if (organizations.data.length === 0) return undefined;
+
             return yield* selectOrganization({
               organizations: organizations.data,
               currentOrgId,

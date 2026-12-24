@@ -1,6 +1,6 @@
 {
   "name": "@e2e-tests/node-mastra-tool-router-zod-v4",
-  "version": "0.0.1",
+  "version": "0.0.12",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,12 +9,12 @@
     "test:e2e:node": "bun test e2e.test.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/openai": "catalog:mastra",
     "@composio/core": "workspace:*",
     "@composio/mastra": "workspace:*",
     "@mastra/core": "catalog:",
-    "@mastra/mcp": "^1.17.1",
-    "ai": "^6.0.266",
+    "@mastra/mcp": "^1.18.0",
+    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

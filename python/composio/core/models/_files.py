@@ -12,10 +12,11 @@ import datetime
 
 import requests
 import typing_extensions as te
-from composio_client import BaseModel as _ComposioBaseModel
+from composio_client.types.file_create_presigned_url_response import (
+    FileCreatePresignedURLResponse,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
-from composio.client import HttpClient
 from composio.client.types import Tool
 from composio.exceptions import (
     ErrorDownloadingFile,
@@ -27,7 +28,7 @@ from composio.exceptions import (
 )
 from composio.utils import mimetypes
 from composio.utils.json_schema import dereference_json_schema
-from composio.utils.safe_path import secure_basename_join, secure_join
+from composio.utils.safe_path import open_unique_file, secure_basename_join, secure_join
 from composio.utils.url_safety import (
     parse_content_length,
     safe_get,
@@ -45,8 +46,25 @@ if t.TYPE_CHECKING:
     from .tools import ToolExecutionResponse
     from ._modifiers import BeforeFileUploadContextCallable  # noqa: F401
 
+
+class _PresignFiles(t.Protocol):
+    def create_presigned_url(
+        self,
+        *,
+        md5: str,
+        filename: str,
+        mimetype: str,
+        tool_slug: str,
+        toolkit_slug: str,
+    ) -> FileCreatePresignedURLResponse: ...
+
+
+class _FileClient(t.Protocol):
+    @property
+    def files(self) -> _PresignFiles: ...
+
+
 _DEFAULT_CHUNK_SIZE = 1024 * 1024
-_FILE_UPLOAD = "/api/v3/files/upload/request"
 _MAX_FILENAME_LENGTH = 100
 """
 Maximum filename length to prevent issues with long URLs from public buckets.
@@ -257,37 +275,26 @@ def upload(url: str, file: Path, mimetype: t.Optional[str] = None) -> bool:
     return True
 
 
-class _FileUploadResponse(_ComposioBaseModel):
-    id: str
-    key: str
-    type: str
-    new_presigned_url: str
-
-
 def _request_presigned_upload(
-    client: HttpClient,
+    client: _FileClient,
     *,
     filename: str,
     md5: str,
     mimetype: str,
     tool: str,
     toolkit: str,
-) -> _FileUploadResponse:
+) -> FileCreatePresignedURLResponse:
     """Request a presigned S3 upload URL from the backend.
 
     Single-sources the presign wire shape so the file and bytes upload paths
     request the same fields they later send.
     """
-    return client.post(
-        path=_FILE_UPLOAD,
-        body={
-            "md5": md5,
-            "filename": filename,
-            "mimetype": mimetype,
-            "tool_slug": tool,
-            "toolkit_slug": toolkit,
-        },
-        cast_to=_FileUploadResponse,
+    return client.files.create_presigned_url(
+        md5=md5,
+        filename=filename,
+        mimetype=mimetype,
+        tool_slug=tool,
+        toolkit_slug=toolkit,
     )
 
 
@@ -298,33 +305,6 @@ def _is_url(value: str) -> bool:
         return parsed.scheme in ("http", "https") and bool(parsed.netloc)
     except Exception:
         return False
-
-
-def _get_extension_from_mimetype(mimetype: str) -> str:
-    """Get file extension from mimetype."""
-    mime_to_ext = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/gif": ".gif",
-        "image/webp": ".webp",
-        "image/svg+xml": ".svg",
-        "image/bmp": ".bmp",
-        "image/tiff": ".tiff",
-        "application/pdf": ".pdf",
-        "application/json": ".json",
-        "application/xml": ".xml",
-        "text/plain": ".txt",
-        "text/html": ".html",
-        "text/css": ".css",
-        "text/javascript": ".js",
-        "application/zip": ".zip",
-        "application/gzip": ".gz",
-        "audio/mpeg": ".mp3",
-        "audio/wav": ".wav",
-        "video/mp4": ".mp4",
-        "video/webm": ".webm",
-    }
-    return mime_to_ext.get(mimetype.lower(), "")
 
 
 def _generate_timestamped_filename(extension: str) -> str:
@@ -482,12 +462,12 @@ def _fetch_file_from_url(
 
     # If no filename from URL or no extension, generate one
     if not filename:
-        extension = _get_extension_from_mimetype(mimetype)
+        extension = f".{mimetypes.get_extension_from_mime_type(mimetype)}"
         filename = _generate_timestamped_filename(extension)
     else:
         # If filename has no extension, try to add one from mimetype
         if "." not in filename:
-            extension = _get_extension_from_mimetype(mimetype)
+            extension = f".{mimetypes.get_extension_from_mime_type(mimetype)}"
             filename = _generate_timestamped_filename(extension)
 
         # Truncate long filenames (common with public bucket URLs containing hashes)
@@ -497,7 +477,7 @@ def _fetch_file_from_url(
 
 
 def _upload_bytes_to_s3(
-    client: HttpClient,
+    client: _FileClient,
     filename: str,
     content: bytes,
     mimetype: str,
@@ -529,7 +509,7 @@ class FileUploadable(BaseModel):
     @classmethod
     def from_url(
         cls,
-        client: HttpClient,
+        client: _FileClient,
         url: str,
         tool: str,
         toolkit: str,
@@ -560,7 +540,7 @@ class FileUploadable(BaseModel):
     @classmethod
     def from_path(
         cls,
-        client: HttpClient,
+        client: _FileClient,
         file: t.Union[str, Path],
         tool: str,
         toolkit: str,
@@ -716,8 +696,11 @@ class FileDownloadable(BaseModel):
             outfile = secure_basename_join(outdir, self.name, root=root)
         except UnsafePathComponentError as e:
             raise ErrorDownloadingFile(str(e)) from e
+        # A presigned storage URL can legitimately answer with a redirect (an S3
+        # region redirect, say), so it is followed, with every hop validated.
         try:
-            response = safe_get(
+            response = safe_request(
+                "GET",
                 self.s3url,
                 stream=True,
                 timeout=(_CONNECT_TIMEOUT, _READ_TIMEOUT),
@@ -745,12 +728,17 @@ class FileDownloadable(BaseModel):
             )
 
         total_bytes = 0
+        created = False
         try:
             # Only once the fetch is validated and connected, so a blocked URL
             # leaves no directory behind — and inside the `try`, so a failure
             # here still closes the response.
             outdir.mkdir(exist_ok=True, parents=True)
-            with outfile.open("wb") as fd:
+            # A literal server name can equal a digest-tagged name. Claim the
+            # path exclusively, then choose a numbered name if it exists.
+            outfile, fd = open_unique_file(outfile)
+            created = True
+            with fd:
                 for chunk in response.iter_content(chunk_size=chunk_size):
                     if chunk:
                         total_bytes += len(chunk)
@@ -763,14 +751,16 @@ class FileDownloadable(BaseModel):
         except ResponseTooLargeError:
             # Propagates uncaught — callers must see the limit hit — but the
             # truncated file must not be left behind as if it were the download.
-            _discard_partial_download(outfile)
+            if created:
+                _discard_partial_download(outfile)
             raise
         except OSError as e:
             # `requests.exceptions.RequestException` subclasses `OSError`, so a
             # mid-stream transport failure and a failing `fd.write`/`mkdir`
             # (disk full, permissions) both land here — and both owe the caller
             # the `ErrorDownloadingFile` this method documents.
-            _discard_partial_download(outfile)
+            if created:
+                _discard_partial_download(outfile)
             raise ErrorDownloadingFile(
                 "Error downloading file: "
                 f"{_sanitize_url_for_logging(self.s3url)}. Error: {type(e).__name__}"
@@ -790,7 +780,7 @@ from composio.core.models._modifiers import (  # noqa: E402
 class FileHelper(WithLogger):
     def __init__(
         self,
-        client: HttpClient,
+        client: _FileClient,
         outdir: t.Optional[str] = None,
         *,
         sensitive_file_upload_protection: bool = True,
@@ -966,6 +956,11 @@ class FileHelper(WithLogger):
             return schema
         required = schema.get("required") or []
         for _param, _schema in schema["properties"].items():
+            if not isinstance(_schema, dict):
+                # Boolean schemas have no description to enhance. They are
+                # valid property schemas and reach this unconditional helper
+                # before schema conversion.
+                continue
             if _schema.get("type") in ["string", "integer", "number", "boolean"]:
                 ext = f"Please provide a value of type {_schema['type']}."
                 description = _schema.get("description", "").rstrip(".")

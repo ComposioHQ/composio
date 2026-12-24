@@ -6,7 +6,22 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import typing_extensions as te
-from composio_client import omit
+from composio_client import APIStatusError, omit
+from composio_client.types.tool_router.session_execute_meta_response import (
+    SessionExecuteMetaBlockedResponse,
+    SessionExecuteMetaInputRequiredResponse,
+    SessionExecuteMetaResult,
+    SessionExecuteMetaResponse,
+)
+from composio_client.types.tool_router.session_execute_response import (
+    SessionExecuteBlockedResponse,
+    SessionExecuteInputRequiredResponse,
+    SessionExecuteResponse,
+    SessionExecuteResult,
+)
+from composio_client.types.tool_router.session_proxy_execute_response import (
+    SessionProxyExecuteInputRequiredResponse,
+)
 from pydantic import BaseModel as PydanticBaseModel
 
 from composio.client import HttpClient
@@ -19,16 +34,27 @@ from composio.client.types import (
 )
 from composio.core.models._files import FileHelper
 from composio.core.models.base import Resource
-from composio.core.models.custom_tool_types import InlineCustomToolsWirePayload
-from composio.core.models.inline_custom_tools_payload import (
-    inline_custom_tools_execute_experimental,
+from composio.core.models.custom_tool_types import (
+    InlineCustomToolsWirePayload,
+    ToolRouterHookResult,
 )
 from composio.core.provider import TTool, TToolCollection
-from composio.core.provider.agentic import AgenticProvider, AgenticProviderExecuteFn
+from composio.core.provider.agentic import (
+    AgenticProvider,
+    AgenticProviderExecuteFn,
+    bind_execution_target,
+)
 from composio.core.provider.base import BaseProvider, ExecuteToolFn
 from composio.core.provider.none_agentic import NonAgenticProvider
 from composio.core.types import ToolkitVersionParam
-from composio.exceptions import InvalidParams, ToolVersionRequiredError
+from composio.exceptions import (
+    InvalidParams,
+    ToolInputRequiredError,
+    ToolNotFoundError,
+    ToolVersionRequiredError,
+    ValidationError,
+    sanitize_error_text,
+)
 from composio.utils.pydantic import none_to_omit
 from composio.utils.toolkit_version import get_toolkit_version
 from composio.utils.upload_dir_allowlist import resolve_effective_upload_allowlist
@@ -90,7 +116,7 @@ def _needs_serialization(obj: t.Any) -> bool:
 def _serialize_value(obj: t.Any) -> t.Any:
     """Recursively convert Pydantic models to JSON-safe primitives."""
     if isinstance(obj, PydanticBaseModel):
-        return obj.model_dump(mode="json")
+        return obj.model_dump(mode="json", by_alias=True)
     if isinstance(obj, dict):
         return {k: _serialize_value(v) for k, v in obj.items()}
     if isinstance(obj, list):
@@ -110,10 +136,225 @@ def _serialize_arguments(arguments: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
     return {k: _serialize_value(v) for k, v in arguments.items()}
 
 
+_ExecutedT = t.TypeVar("_ExecutedT")
+
+
+def require_executed(
+    response: t.Union[
+        _ExecutedT,
+        SessionExecuteInputRequiredResponse,
+        SessionExecuteMetaInputRequiredResponse,
+        SessionProxyExecuteInputRequiredResponse,
+    ],
+    subject: str,
+) -> _ExecutedT:
+    """Narrow an execute-family response to the variants that carry a result.
+
+    ``input_required`` means the call did not run: it is raised as a
+    :class:`~composio.exceptions.ToolInputRequiredError` instead of being
+    returned as a result it is not.
+    """
+    if not isinstance(
+        response,
+        (
+            SessionExecuteInputRequiredResponse,
+            SessionExecuteMetaInputRequiredResponse,
+            SessionProxyExecuteInputRequiredResponse,
+        ),
+    ):
+        return response
+    raise ToolInputRequiredError(
+        subject,
+        input_requests={
+            request_id: {
+                "type": request.type,
+                "mode": request.mode,
+                "message": request.message,
+                "requested_schema": request.requested_schema,
+            }
+            for request_id, request in response.input_requests.items()
+        },
+        request_state=response.request_state,
+    )
+
+
+class ToolRouterSessionExecuteResponse(SessionExecuteResponse):
+    """Result of a session tool execution.
+
+    The client's model, with ``hook_results`` as the SDK's own
+    :class:`ToolRouterHookResult` dicts, as they were before the client typed
+    them. ``instant_charge`` is present only when the Session sets
+    ``instant.return_instant_charge`` and a charge is available.
+    """
+
+    # The SDK normalizes the client's separate blocked variant into this model.
+    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
+    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
+
+
+def _session_execute_result(
+    fields: t.Mapping[str, t.Any], fields_set: t.AbstractSet[str]
+) -> ToolRouterSessionExecuteResponse:
+    """The SDK's result over fields the client already parsed, without parsing them again."""
+    return ToolRouterSessionExecuteResponse.model_construct(
+        _fields_set=set(fields_set), **fields
+    )
+
+
+def hook_results_of(
+    hook_results: t.Optional[t.Sequence[PydanticBaseModel]],
+) -> t.Optional[t.List[ToolRouterHookResult]]:
+    """The client's typed ``hook_results`` as the SDK's own plain dicts.
+
+    The SDK returns hook results as :class:`ToolRouterHookResult` dicts, as it
+    did before the client typed them.
+    """
+    if hook_results is None:
+        return None
+    return [
+        t.cast(ToolRouterHookResult, hook_result.model_dump(exclude_unset=True))
+        for hook_result in hook_results
+    ]
+
+
+def _blocked_execute_result(
+    blocked: t.Union[SessionExecuteBlockedResponse, SessionExecuteMetaBlockedResponse],
+) -> ToolRouterSessionExecuteResponse:
+    """A call a session hook blocked, as the session execute model.
+
+    The agent reads ``error``, so a blocked call reaches it as a failed call
+    with the hook's message. The fields are carried over as the client parsed
+    them instead of being validated a second time.
+    """
+    fields: t.Dict[str, t.Any] = {
+        "data": {},
+        "error": blocked.message,
+        "log_id": blocked.log_id or "",
+        "result_type": "blocked",
+        "block_reason": {
+            "type": blocked.reason.type,
+            "hook_id": blocked.reason.hook_id,
+        },
+    }
+    hook_results = hook_results_of(blocked.hook_results)
+    if hook_results is not None:
+        fields["hook_results"] = hook_results
+    if blocked.instant_charge is not None:
+        # The client's model: the provider execute path reads it as one.
+        fields["instant_charge"] = blocked.instant_charge
+    return _session_execute_result(fields, fields.keys())
+
+
+def require_execute_result(
+    response: t.Union[SessionExecuteResult, SessionExecuteMetaResult],
+    slug: str,
+) -> ToolRouterSessionExecuteResponse:
+    """Normalize a session execute or execute_meta response to the SDK's result.
+
+    Every session execute response carries a ``result_type``. A ``blocked``
+    call (a session hook blocked it) is returned as a result with empty
+    ``data``, the hook's message in ``error``, and ``block_reason``. One
+    without a ``result_type``, or with a value this SDK does not know, is
+    neither a success nor a failure, so it is raised instead of being read as
+    one. The TypeScript SDK applies the same rule.
+
+    :raises ToolInputRequiredError: If the tool asked for user input instead of
+        running.
+    :raises ValidationError: If ``result_type`` is missing or unknown.
+    """
+    if isinstance(
+        response, (SessionExecuteBlockedResponse, SessionExecuteMetaBlockedResponse)
+    ):
+        return _blocked_execute_result(response)
+    # The completed client models share a contract but no common typed base.
+    executed = t.cast(
+        t.Union[SessionExecuteResponse, SessionExecuteMetaResponse],
+        require_executed(response, f"Tool {slug}"),
+    )
+    if executed.result_type not in ("completed", "failed"):
+        raise ValidationError(
+            f"Tool {slug} returned an execute response without a known result_type"
+        )
+    return _session_execute_result(
+        {**dict(executed), "hook_results": hook_results_of(executed.hook_results)},
+        executed.model_fields_set,
+    )
+
+
+def is_execution_successful(result_type: t.Optional[str]) -> bool:
+    """Whether a session tool execution succeeded.
+
+    ``result_type`` decides: a ``failed`` execution is not successful even when
+    its ``error`` is ``None`` or empty. The TypeScript SDK applies the same rule.
+    """
+    return result_type == "completed"
+
+
+class InstantCharge(te.TypedDict):
+    """Instant usage charge reported for a Session tool execution."""
+
+    amount: str
+    """Exact non-negative USD decimal string, e.g. ``"0.01"``."""
+    currency: str
+    charged_by: str
+
+
 class ToolExecutionResponse(te.TypedDict):
+    """Dictionary returned by direct tools and provider execution adapters.
+
+    Read ``successful``, not ``error`` or the presence of a log ID. Session
+    adapters derive it from ``result_type == "completed"`` and retain the
+    session's ``result_type`` and ``log_id``. This is not a provider message;
+    serialize it with ``json.dumps`` when building message content.
+    """
+
     data: t.Dict
     error: t.Optional[str]
     successful: bool
+    log_id: te.NotRequired[str]
+    result_type: te.NotRequired[str]
+    instant_charge: te.NotRequired[InstantCharge]
+    """Present only when the Session sets
+    ``instant.return_instant_charge`` and a charge is available."""
+
+
+def tool_execution_response_from_session(
+    response: ToolRouterSessionExecuteResponse,
+) -> ToolExecutionResponse:
+    """Adapt a validated session result without losing its outcome or log ID."""
+    result: ToolExecutionResponse = {
+        "data": response.data if hasattr(response, "data") else {},
+        "error": response.error if hasattr(response, "error") else None,
+        "successful": is_execution_successful(response.result_type),
+        "log_id": response.log_id,
+        "result_type": t.cast(str, response.result_type),
+    }
+    instant_charge = getattr(response, "instant_charge", None)
+    if isinstance(instant_charge, PydanticBaseModel):
+        result["instant_charge"] = t.cast(InstantCharge, instant_charge.model_dump())
+    return result
+
+
+def _prepare_tool_schemas(
+    raw_tools: list[Tool],
+    cache: dict[str, Tool],
+    modifiers: Modifiers | None,
+) -> list[Tool]:
+    """Cache pristine execution schemas and apply discovery modifiers to independent copies."""
+    cache.update({tool.slug: tool.model_copy(deep=True) for tool in raw_tools})
+    tools = [tool.model_copy(deep=True) for tool in raw_tools]
+    if modifiers is None:
+        return tools
+    return [
+        apply_modifier_by_type(
+            modifiers=modifiers,
+            toolkit=_toolkit_slug(tool, "unknown"),
+            tool=tool.slug,
+            type="schema",
+            schema=tool,
+        )
+        for tool in tools
+    ]
 
 
 class Tools(Resource, t.Generic[TTool, TToolCollection]):
@@ -199,13 +440,26 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
     def get_raw_composio_tool_by_slug(self, slug: str) -> Tool:
         """
         Returns schema for the given tool slug.
+
+        :raises ToolNotFoundError: when the backend reports the slug as unknown
+            (404, or 400 for a malformed slug). Any other client error, such as
+            an invalid API key, is re-raised unchanged.
         """
-        return _normalize_tool(
-            self._client.tools.retrieve(
+        try:
+            response = self._client.tools.retrieve(
                 tool_slug=slug,
                 toolkit_versions=none_to_omit(self._toolkit_versions),
-            ),
-        )
+            )
+        except APIStatusError as error:
+            if error.status_code in (400, 404):
+                message = f"Tool with slug {slug} not found"
+                if error.details is not None:
+                    message = (
+                        f"{message}: {sanitize_error_text(error.details['message'])}"
+                    )
+                raise ToolNotFoundError(message) from error
+            raise
+        return _normalize_tool(response)
 
     def get_raw_composio_tools(
         self,
@@ -238,7 +492,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             tools_list.extend(
                 self._client.tools.list(
                     toolkit_slug=none_to_omit(",".join(toolkits) if toolkits else None),
-                    search=none_to_omit(search),
+                    query=none_to_omit(search),
                     scopes=scopes,
                     limit=limit,
                     toolkit_versions=none_to_omit(self._toolkit_versions),
@@ -274,7 +528,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             print(meta_tools)
 
             # Get meta tools with schema modifiers
-            from composio.core.models import schema_modifier
+            from composio import schema_modifier
 
             @schema_modifier
             def modify_schema(tool: str, toolkit: str, schema):
@@ -304,31 +558,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             if not cursor:
                 break
 
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in tools_list}
-        )
-
-        tools_list = [tool.model_copy(deep=True) for tool in tools_list]
-
-        # Apply schema modifiers if provided
-        if modifiers is not None:
-            from composio.core.models._modifiers import apply_modifier_by_type
-
-            tools_list = [
-                t.cast(
-                    Tool,
-                    apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit=_toolkit_slug(tool, "unknown"),
-                        tool=tool.slug,
-                        type="schema",
-                        schema=tool,
-                    ),
-                )
-                for tool in tools_list
-            ]
-
-        return tools_list
+        return _prepare_tool_schemas(tools_list, self._tool_schemas, modifiers)
 
     def _get(
         self,
@@ -348,25 +578,8 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             scopes=scopes,
             limit=limit,
         )
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in raw_tools}
-        )
+        tools_list = _prepare_tool_schemas(raw_tools, self._tool_schemas, modifiers)
 
-        tools_list = [tool.model_copy(deep=True) for tool in raw_tools]
-        if modifiers is not None:
-            tools_list = [
-                apply_modifier_by_type(
-                    modifiers=modifiers,
-                    toolkit=_toolkit_slug(tool, "unknown"),
-                    tool=tool.slug,
-                    type="schema",
-                    schema=tool,
-                )
-                for tool in tools_list
-            ]
-
-        # Always enhance schema descriptions (type hints and required notes)
-        # regardless of dangerously_allow_auto_upload_download_files
         for tool in tools_list:
             tool.input_parameters = self._file_helper.enhance_schema_descriptions(
                 schema=tool.input_parameters,
@@ -388,7 +601,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self.provider
                 ).wrap_tools(tools=tools_list),
-            )
+            )  # ty: ignore[redundant-cast]
 
         return t.cast(
             TToolCollection,
@@ -399,7 +612,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                     modifiers=modifiers,
                 ),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def get(
         self,
@@ -454,7 +667,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
         user_id: t.Optional[str] = None,
     ) -> AgenticProviderExecuteFn:
         """Wrap the execute tool function"""
-        return t.cast(
+        execute_tool = t.cast(
             AgenticProviderExecuteFn,
             functools.partial(
                 self.execute,
@@ -465,6 +678,9 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 dangerously_skip_version_check=True,
             ),
         )
+        if user_id is None:
+            return execute_tool
+        return bind_execution_target(execute_tool, user_id)
 
     def _wrap_execute_tool_for_tool_router(
         self,
@@ -541,24 +757,24 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             # Serialize any Pydantic model instances before sending to the API
             processed_arguments = _serialize_arguments(processed_arguments)
 
-            response = self._client.tool_router.session.execute(
-                session_id=session_id,
-                tool_slug=slug,
-                arguments=processed_arguments,
-                # Provider-wrapped session tools are agentic calls, so they opt into
-                # direct tool offload when the backend session workbench allows it.
-                enable_auto_workbench_offload=True,
-                experimental=inline_custom_tools_execute_experimental(
-                    inline_custom_tools_payload
+            # Disable retries: a session execution is a non-idempotent write, and a
+            # silent retry after a read timeout can duplicate the side effect.
+            response = require_execute_result(
+                self._client.without_retries.tool_router.session.execute(
+                    session_id=session_id,
+                    tool_slug=slug,
+                    arguments=processed_arguments,
+                    # Provider-wrapped session tools are agentic calls, so they opt into
+                    # direct tool offload when the backend session workbench allows it.
+                    enable_auto_workbench_offload=True,
+                    experimental=inline_custom_tools_payload
+                    if inline_custom_tools_payload is not None
+                    else omit,
                 ),
+                slug,
             )
 
-            # Convert response to standard format
-            result: ToolExecutionResponse = {
-                "data": response.data if hasattr(response, "data") else {},
-                "error": response.error if hasattr(response, "error") else None,
-                "successful": not (hasattr(response, "error") and response.error),
-            }
+            result = tool_execution_response_from_session(response)
 
             # Apply after_execute modifiers
             if modifiers is not None:
@@ -651,7 +867,8 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
 
         :param slug: The slug of the tool to execute.
         :param arguments: The arguments to pass to the tool.
-        :param connected_account_id: The ID of the connected account to use for the tool.
+        :param connected_account_id: The connected account ID, or ``instant_account``
+                                     to explicitly use the Composio Instant account.
         :param custom_auth_params: The custom auth params to use for the tool.
         :param custom_connection_data: The custom connection data to use for the tool, takes priority over custom_auth_params.
         :param user_id: The ID of the user to execute the tool for.
@@ -769,8 +986,13 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
         custom_connection_data: t.Optional[
             tool_proxy_params.CustomConnectionData
         ] = None,
+        user_id: t.Optional[str] = None,
     ) -> tool_proxy_response.ToolProxyResponse:
-        """Proxy a tool call to the Composio API"""
+        """Proxy a tool call to the Composio API.
+
+        ``user_id`` is the user the connected account belongs to. Projects with
+        2FA enabled check it against the connected account and may require it.
+        """
         # Disable retries: a proxied call is a non-idempotent write, and a silent
         # retry after a read timeout can duplicate the side effect.
         return self._client.without_retries.tools.proxy(
@@ -784,11 +1006,13 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             custom_connection_data=custom_connection_data
             if custom_connection_data is not None
             else omit,
+            user_id=user_id if user_id is not None else omit,
         )
 
 
 __all__ = [
     "Tools",
+    "InstantCharge",
     "ToolExecuteParams",
     "ToolExecutionResponse",
     "Modifiers",

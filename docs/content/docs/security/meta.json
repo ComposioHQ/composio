@@ -3,6 +3,12 @@
   "defaultOpen": false,
   "pages": [
     "overview",
-    "data-retention"
+    "vendor-security-review",
+    "audit-logs",
+    "token-custody",
+    "outbound-ips",
+    "data-retention",
+    "zero-data-retention",
+    "byob"
   ]
 }

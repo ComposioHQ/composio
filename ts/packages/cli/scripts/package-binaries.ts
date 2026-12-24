@@ -1,148 +1,139 @@
 #!/usr/bin/env bun
 
 /**
- * Package each raw binary in `dist/binaries/` into a `.zip` archive.
+ * Package each raw binary in `dist/binaries/` into ZIP and (on Unix) tar.xz archives.
  *
  * Usage: `bun scripts/package-binaries.ts`
  *
- * Creates a nested directory structure inside each zip:
- *   composio-<target>/composio
+ * Creates a nested directory structure inside each archive:
+ *   composio-<target>/composio (composio.exe on Windows)
  *
- * This matches the structure expected by `install.sh`.
+ * This matches the structure expected by `install.sh` and `install.ps1`.
  *
  * Input:  `dist/binaries/composio-{platform-arch}` (raw binaries)
  * Output: `dist/binaries/composio-{platform-arch}.zip`
  */
 
-import process from 'node:process';
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, LogLevel } from 'effect';
-import { BunContext, BunRuntime } from '@effect/platform-bun';
-import { LOCAL_TOOLS_BINARY_ASSET_DIRNAME, teardown } from './_shared';
-import { $ } from 'bun';
-import { readdir, stat, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { Console, Effect, FileSystem, Path } from 'effect';
+import { Command } from 'effect/cli';
+import { run } from '../../../../scripts/lib/command';
+import { exitWithFailure } from '../../../../scripts/lib/errors';
+import { runCommand } from '../../../../scripts/lib/runtime';
+import { optionalString } from '../src/config/env';
 import {
   collectExpectedRunCompanionAssetRelativePaths,
-  RUN_COMPANION_ALL_STATIC_ASSET_RELATIVE_PATHS,
+  RELEASE_MANIFEST_FILENAME,
 } from '../src/services/run-companion-modules';
+import { scriptLogging } from './_logging';
 import {
   archiveCompanionEntries,
-  ARTIFACT_NAMES,
-  releaseArtifactTargetFor,
+  archiveExecutableName,
+  buildReleaseManifest,
+  compiledBinaryFileName,
+  RELEASE_TARGETS,
+  serializeReleaseManifest,
 } from './_release-artifacts';
 
 const BINARIES_DIR = './dist/binaries';
-const COMPANIONS_DIR = path.join(BINARIES_DIR, 'companions');
-const LOCAL_TOOLS_BINARY_ASSETS_DIR = path.join(BINARIES_DIR, LOCAL_TOOLS_BINARY_ASSET_DIRNAME);
-const RELEASE_TAG = process.env.RELEASE_TAG?.trim();
 
-export function packageBinaries() {
-  return Effect.gen(function* () {
-    const entries = yield* Effect.tryPromise(() => readdir(BINARIES_DIR));
+export const packageBinaries = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const companionsDir = path.join(BINARIES_DIR, 'companions');
+  const releaseTag = yield* optionalString('RELEASE_TAG');
+  const entries = yield* fs.readDirectory(BINARIES_DIR);
+  const binaries = RELEASE_TARGETS.map(({ artifact }) => artifact).filter(artifact =>
+    entries.includes(compiledBinaryFileName(artifact))
+  );
 
-    const binaries = entries.filter(entry => ARTIFACT_NAMES.includes(entry));
+  if (binaries.length === 0) {
+    yield* Console.error('No binaries found in dist/binaries/. Run build:binary:all first.');
+    return yield* exitWithFailure;
+  }
 
-    if (binaries.length === 0) {
-      yield* Console.error('No binaries found in dist/binaries/. Run build:binary:all first.');
-      process.exitCode = 1;
-      return;
+  // Only the live companions come from `companionsDir`. The legacy placeholders
+  // are written straight into each archive and exist nowhere else.
+  const liveCompanionRelativePaths =
+    yield* collectExpectedRunCompanionAssetRelativePaths(companionsDir);
+
+  for (const relativePath of liveCompanionRelativePaths) {
+    const companionPath = path.join(companionsDir, relativePath);
+
+    if (!(yield* fs.exists(companionPath))) {
+      yield* Console.error(
+        `Missing companion module ${companionPath}. Run build:binary:all before packaging.`
+      );
+      return yield* exitWithFailure;
     }
+  }
 
-    // One packaging host produces all four archives, so `COMPANIONS_DIR` must hold
-    // every platform's codex-acp binary before packaging starts.
-    const allCompanionRelativePaths = yield* collectExpectedRunCompanionAssetRelativePaths(
-      COMPANIONS_DIR,
-      { staticAssetRelativePaths: RUN_COMPANION_ALL_STATIC_ASSET_RELATIVE_PATHS }
-    );
-    for (const relativePath of allCompanionRelativePaths) {
-      const companionPath = path.join(COMPANIONS_DIR, relativePath);
-      const exists = yield* Effect.tryPromise(() => Bun.file(companionPath).exists());
-      if (!exists) {
-        yield* Console.error(
-          `Missing companion module ${companionPath}. Run build:binary:all before packaging.`
-        );
-        process.exitCode = 1;
-        return;
+  yield* Console.log(`Packaging ${binaries.length} binaries...`);
+
+  // See `archiveCompanionEntries` for why the legacy paths are present but empty.
+  const companionEntries = archiveCompanionEntries(liveCompanionRelativePaths);
+  const releaseManifest = serializeReleaseManifest(
+    buildReleaseManifest(liveCompanionRelativePaths)
+  );
+
+  for (const binary of binaries) {
+    const binaryPath = path.join(BINARIES_DIR, compiledBinaryFileName(binary));
+    const zipPath = path.join(BINARIES_DIR, `${binary}.zip`);
+    const tarPath = binary.startsWith('composio-windows-')
+      ? undefined
+      : path.join(BINARIES_DIR, `${binary}.tar.xz`);
+    // Create nested directory structure: <artifact>/<binary-name>
+    const tempDir = path.join(BINARIES_DIR, `_pkg_${binary}`);
+    const nestedDir = path.join(tempDir, binary);
+
+    yield* fs.remove(zipPath, { force: true });
+    yield* fs.remove(tempDir, { recursive: true, force: true });
+    yield* fs.makeDirectory(nestedDir, { recursive: true });
+    yield* fs.copyFile(binaryPath, path.join(nestedDir, archiveExecutableName(binary)));
+
+    for (const { relativePath, kind } of companionEntries) {
+      const destinationPath = path.join(nestedDir, relativePath);
+
+      yield* fs.makeDirectory(path.dirname(destinationPath), { recursive: true });
+
+      if (kind === 'placeholder') {
+        yield* fs.writeFileString(destinationPath, '');
+        continue;
       }
+
+      yield* fs.copyFile(path.join(companionsDir, relativePath), destinationPath);
     }
 
-    yield* Console.log(`Packaging ${binaries.length} binaries...`);
+    yield* fs.writeFileString(path.join(nestedDir, RELEASE_MANIFEST_FILENAME), releaseManifest);
 
-    for (const binary of binaries) {
-      // Every archive names all four codex-acp paths, but carries real bytes
-      // only for the one its own `composio` binary can execute. See
-      // `archiveCompanionEntries` for why the other three are present but empty.
-      const target = yield* releaseArtifactTargetFor(binary);
-      const companionEntries = archiveCompanionEntries({
-        allRelativePaths: allCompanionRelativePaths,
-        target,
-      });
-
-      const binaryPath = path.join(BINARIES_DIR, binary);
-      const zipPath = path.join(BINARIES_DIR, `${binary}.zip`);
-      const absoluteZipPath = path.resolve(zipPath);
-
-      // Create nested directory structure: <artifact>/<binary-name>
-      const tempDir = path.join(BINARIES_DIR, `_pkg_${binary}`);
-      const nestedDir = path.join(tempDir, binary);
-
-      yield* Effect.tryPromise(async () => {
-        await $`mkdir -p ${nestedDir}`.quiet();
-        await $`cp ${binaryPath} ${nestedDir}/composio`.quiet();
-        for (const { relativePath, kind } of companionEntries) {
-          const destinationPath = path.join(nestedDir, relativePath);
-          await $`mkdir -p ${path.dirname(destinationPath)}`.quiet();
-          if (kind === 'placeholder') {
-            await writeFile(destinationPath, '');
-            continue;
-          }
-          await $`cp ${path.join(COMPANIONS_DIR, relativePath)} ${destinationPath}`.quiet();
-        }
-        const hasLocalToolsBinaryAssets = await stat(LOCAL_TOOLS_BINARY_ASSETS_DIR)
-          .then(stats => stats.isDirectory())
-          .catch(() => false);
-        if (hasLocalToolsBinaryAssets) {
-          await $`cp -R ${LOCAL_TOOLS_BINARY_ASSETS_DIR} ${path.join(nestedDir, LOCAL_TOOLS_BINARY_ASSET_DIRNAME)}`.quiet();
-        }
-        if (RELEASE_TAG) {
-          await writeFile(path.join(nestedDir, 'release-tag.txt'), `${RELEASE_TAG}\n`, 'utf8');
-        }
-        const previousCwd = process.cwd();
-        process.chdir(tempDir);
-        try {
-          await $`zip -r ${absoluteZipPath} ${binary}`.quiet();
-        } finally {
-          process.chdir(previousCwd);
-        }
-        await $`rm -rf ${tempDir}`.quiet();
-      });
-
-      const zipStat = yield* Effect.tryPromise(() => stat(zipPath));
-      const sizeMB = (zipStat.size / (1024 * 1024)).toFixed(1);
-      yield* Console.log(`  ${binary}.zip (${sizeMB} MB)`);
+    if (releaseTag) {
+      yield* fs.writeFileString(path.join(nestedDir, 'release-tag.txt'), `${releaseTag}\n`);
     }
 
-    yield* Console.log(`\nAll ${binaries.length} archives created.`);
-  });
-}
+    yield* run('zip', ['-r', path.resolve(zipPath), binary], { cwd: tempDir });
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.logLevel('COMPOSIO_LOG_LEVEL').pipe(
-    Config.withDefault(LogLevel.Info)
-  );
+    if (tarPath) {
+      yield* run('tar', ['-cJf', path.resolve(tarPath), binary], { cwd: tempDir });
+    }
 
-  return Logger.minimumLogLevel(logLevel);
-}).pipe(Layer.unwrapEffect, Layer.merge(Layer.setConfigProvider(ConfigProvider.fromEnv())));
+    yield* fs.remove(tempDir, { recursive: true, force: true });
 
-if (require.main === module) {
-  packageBinaries().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.pretty),
-    Effect.provide(BunContext.layer),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+    for (const archive of tarPath ? [zipPath, tarPath] : [zipPath]) {
+      const archiveStat = yield* fs.stat(archive);
+      const sizeMiB = (Number(archiveStat.size) / (1024 * 1024)).toFixed(1);
+
+      yield* Console.log(`  ${path.basename(archive)} (${sizeMiB} MiB)`);
+    }
+  }
+
+  yield* Console.log(`\nPackaged ${binaries.length} targets.`);
+});
+
+const command = Command.make('package-binaries', {}, () =>
+  packageBinaries.pipe(Effect.provide(scriptLogging()))
+).pipe(
+  Command.withDescription(
+    'Package each binary in dist/binaries into the ZIP and tar.xz release archives.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { print: 'log' });

@@ -10,6 +10,7 @@ import type {
 import type { ToolExecuteResponse } from '../types/tool.types';
 import { ValidationError } from '../errors';
 import { ComposioRequestCancelledError, isRequestAbortError } from '../errors/SDKErrors';
+import { ComposioToolInputRequiredError } from '../errors/ToolRouterErrors';
 
 /**
  * Find a custom tool entry by slug.
@@ -20,10 +21,14 @@ export function findCustomTool(
   slug: string
 ): CustomToolsMapEntry | undefined {
   if (!map) return undefined;
+
   const upper = slug.toUpperCase();
   const finalSlugMatch = map.byFinalSlug.get(upper);
+
   if (finalSlugMatch) return finalSlugMatch;
+
   if (map.ambiguousOriginalSlugs?.has(upper)) return undefined;
+
   return map.byOriginalSlug.get(upper);
 }
 
@@ -37,7 +42,9 @@ export function assertUnambiguousCustomToolSlug(
   slug: string
 ): void {
   if (!map) return;
+
   const upper = slug.toUpperCase();
+
   if (!map.ambiguousOriginalSlugs?.has(upper)) return;
 
   const finalSlugs = [...map.byFinalSlug.values()]
@@ -59,6 +66,9 @@ export function assertUnambiguousCustomToolSlug(
  * and wraps the result into the standard response format.
  *
  * Callers provide a pre-built SessionContext (which may include sibling routing).
+ *
+ * @throws {ComposioToolInputRequiredError} If a call the tool made through the
+ *   session context needs user input before it can run
  */
 export async function executeCustomTool(
   entry: CustomToolsMapEntry,
@@ -75,6 +85,7 @@ export async function executeCustomTool(
   // Validate and transform input using the original Zod schema.
   // This applies defaults, coercions, and transforms (e.g. z.string().default('all')).
   const parsed = handle.inputParams.safeParse(arguments_);
+
   if (!parsed.success) {
     return {
       data: {},
@@ -82,6 +93,7 @@ export async function executeCustomTool(
       successful: false,
     };
   }
+
   if (options?.signal?.aborted) {
     throw new ComposioRequestCancelledError();
   }
@@ -94,6 +106,7 @@ export async function executeCustomTool(
         })
       : sessionContext;
     const data = await handle.execute(parsed.data, ctxWithSignal);
+
     return {
       data: data ?? {},
       error: null,
@@ -103,12 +116,22 @@ export async function executeCustomTool(
     if (err instanceof ComposioRequestCancelledError) {
       throw err;
     }
+
+    // `ctx.execute()` / `ctx.proxyExecute()` asked for user input: nothing ran.
+    // Flattening it into a failed result would drop the questions and the
+    // request state the caller needs to answer them.
+    if (err instanceof ComposioToolInputRequiredError) {
+      throw err;
+    }
+
     if (options?.signal?.aborted && isRequestAbortError(err)) {
       throw new ComposioRequestCancelledError(undefined, {
         cause: err instanceof Error ? err : undefined,
       });
     }
+
     const message = err instanceof Error ? err.message : String(err);
+
     return {
       data: {},
       error: message,

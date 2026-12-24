@@ -2,7 +2,6 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { Composio } from '@composio/core';
 import { MastraProvider } from '@composio/mastra';
 import { Agent } from '@mastra/core/agent';
-import { stepCountIs } from 'ai';
 
 export interface ToolRouterHackerNewsAgentEnvironment {
   COMPOSIO_API_KEY?: string;
@@ -14,6 +13,7 @@ function requireKey(
   name: keyof ToolRouterHackerNewsAgentEnvironment
 ): string {
   const value = env[name];
+
   if (!value) {
     throw new Error(`${name} is required to run the HackerNews agent.`);
   }
@@ -42,10 +42,9 @@ export async function runToolRouterHackerNewsAgent(
     name: 'HackerNews Router Agent',
     instructions:
       'You are a helpful assistant. Use the available Composio tools to search for and read HackerNews data before answering.',
-    model: openai('gpt-5-mini'),
+    model: openai('gpt-6.1-terra'),
     tools,
   });
-
   const { text } = await agent.generate(
     [
       {
@@ -54,7 +53,7 @@ export async function runToolRouterHackerNewsAgent(
       },
     ],
     {
-      stopWhen: stepCountIs(10),
+      maxSteps: 10,
     }
   );
 

@@ -1,3 +1,4 @@
+import { markdownAlternates } from '@/lib/markdown-alternates';
 import { DocsBody, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page';
 import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/mdx-components';
@@ -10,7 +11,12 @@ import { getKnowledgeDisplayDescription } from '@/lib/knowledge/display';
 
 type Source = typeof import('./source').examplesSource;
 
-export function createDocsPage(source: Source, contentDir: string = 'content/docs') {
+/**
+ * @param contentDir Content directory of `source`, relative to `docs/`, such as
+ * `content/examples`. It builds the "Edit this page on GitHub" link, so it has
+ * no default: a wrong directory produces a 404 link.
+ */
+export function createDocsPage(source: Source, contentDir: string) {
   return async function Page({ params }: { params: Promise<{ slug?: string[] }> }) {
     const { slug } = await params;
     const page = source.getPage(slug);
@@ -64,7 +70,7 @@ export function createGenerateMetadata(source: Source, section: string = 'docs')
     return {
       title: page.data.title,
       description,
-      alternates: { canonical: page.url },
+      alternates: markdownAlternates(page.url),
       openGraph: {
         images: [ogImage],
       },

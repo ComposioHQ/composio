@@ -1,39 +1,10 @@
 name: Examples TypeScript SDK
 
 on:
-  push:
-    branches: [master, next]
-    paths:
-      - 'ts/examples/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/providers/**'
-      - '.oxlintrc.json'
-      - 'package.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.examples.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'turbo.jsonc'
-  pull_request:
-    branches: [master, next]
-    paths:
-      - 'ts/examples/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/providers/**'
-      - '.oxlintrc.json'
-      - 'package.json'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.examples.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'turbo.jsonc'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ts-examples-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -67,6 +38,12 @@ jobs:
 
       - name: Lint examples
         run: pnpm run lint:examples
+
+      - name: Test approval examples and MCP elicitation
+        run: pnpm --filter approvals-example test
+
+      - name: Test TanStack AI approve-and-resume example
+        run: pnpm --filter tanstack-ai-example test
 
       # Prove the Cloudflare Workers entry bundles without secrets or deploying.
       - name: Cloudflare Workers dry-run build

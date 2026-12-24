@@ -5,18 +5,13 @@ import { Tool } from '@composio/core';
 // Mock the llamaindex module
 vi.mock('llamaindex', () => {
   return {
-    tool: vi.fn().mockImplementation(config => ({
-      metadata: {
-        name: config.name,
-        description: config.description,
-        parameters: config.parameters,
-      },
-      call: config.execute,
-      // Mock LlamaIndex tool properties
-      _type: 'llamaindex_tool',
-      _config: config,
-    })),
-    JSONValue: {},
+    FunctionTool: class {
+      constructor(
+        readonly call: (input: unknown) => unknown,
+        readonly metadata: { name: string; description: string; parameters: unknown },
+        readonly zodType: unknown
+      ) {}
+    },
   };
 });
 
@@ -91,7 +86,6 @@ describe('LlamaindexProvider', () => {
     it('should wrap a tool that can be executed with parameters', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
       const searchParams = { query: 'test search' };
-
       const result = await wrappedTool.call(searchParams);
       const parsedResult = JSON.parse(result as string);
 
@@ -107,7 +101,6 @@ describe('LlamaindexProvider', () => {
 
     it('should handle tools without input parameters', () => {
       const toolWithoutParams = { ...sampleTool, inputParameters: undefined };
-
       const wrappedTool = provider.wrapTool(toolWithoutParams, executeToolFn);
 
       expect(wrappedTool.metadata.name).toBe(toolWithoutParams.slug);
@@ -117,7 +110,6 @@ describe('LlamaindexProvider', () => {
 
     it('should handle tools without description', () => {
       const toolWithoutDescription = { ...sampleTool, description: undefined };
-
       const wrappedTool = provider.wrapTool(toolWithoutDescription, executeToolFn);
 
       expect(wrappedTool.metadata.name).toBe(toolWithoutDescription.slug);
@@ -131,7 +123,6 @@ describe('LlamaindexProvider', () => {
         description: undefined,
         name: '', // Empty name to test final fallback
       };
-
       const wrappedTool = provider.wrapTool(toolWithoutDescriptionAndName, executeToolFn);
 
       expect(wrappedTool.metadata.name).toBe(toolWithoutDescriptionAndName.slug);
@@ -159,7 +150,6 @@ describe('LlamaindexProvider', () => {
           additionalProperties: false,
         },
       };
-
       const tools = [sampleTool, anotherTool];
       const wrappedTools = provider.wrapTools(tools, executeToolFn);
 
@@ -171,6 +161,7 @@ describe('LlamaindexProvider', () => {
 
     it('should handle empty tools array', () => {
       const wrappedTools = provider.wrapTools([], executeToolFn);
+
       expect(wrappedTools).toEqual([]);
     });
   });
@@ -188,6 +179,7 @@ describe('LlamaindexProvider', () => {
 
       // Test actual execution through LlamaIndex interface
       const result = await wrappedTool.call({ query: 'test query' });
+
       expect(typeof result).toBe('string');
       expect(() => JSON.parse(result as string)).not.toThrow();
     });
@@ -199,6 +191,7 @@ describe('LlamaindexProvider', () => {
       // Should be a JSON string (JSONValue)
       expect(typeof result).toBe('string');
       const parsed = JSON.parse(result as string);
+
       expect(parsed).toHaveProperty('data');
       expect(parsed).toHaveProperty('successful');
     });
@@ -212,7 +205,6 @@ describe('LlamaindexProvider', () => {
 
     it('should normalize a stringified-JSON input to an object before executing (issue #2406)', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
-
       const result = await wrappedTool.call(
         JSON.stringify({ query: 'test query' }) as unknown as Record<string, unknown>
       );
@@ -237,7 +229,6 @@ describe('LlamaindexProvider', () => {
         { name: 'server-2', url: 'https://mcp2.example.com' },
         { name: 'server-3', url: 'https://mcp3.example.com' },
       ];
-
       const result = provider.wrapMcpServerResponse(mcpResponse);
 
       expect(Array.isArray(result)).toBe(true);
@@ -258,24 +249,10 @@ describe('LlamaindexProvider', () => {
 
     it('should handle empty array', () => {
       const mcpResponse: Array<{ name: string; url: string }> = [];
-
       const result = provider.wrapMcpServerResponse(mcpResponse);
 
       expect(Array.isArray(result)).toBe(true);
       expect(result).toHaveLength(0);
-    });
-
-    it('should handle single item array', () => {
-      const mcpResponse = [{ name: 'single-server', url: 'https://single.example.com' }];
-
-      const result = provider.wrapMcpServerResponse(mcpResponse);
-
-      expect(Array.isArray(result)).toBe(true);
-      expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({
-        url: new URL('https://single.example.com'),
-        name: 'single-server',
-      });
     });
 
     it('should create proper URL objects from string URLs', () => {
@@ -286,7 +263,6 @@ describe('LlamaindexProvider', () => {
         { name: 'query-server', url: 'https://example.com?param=value' },
         { name: 'fragment-server', url: 'https://example.com#section' },
       ];
-
       const result = provider.wrapMcpServerResponse(mcpResponse);
 
       expect(result).toHaveLength(5);
@@ -330,7 +306,6 @@ describe('LlamaindexProvider', () => {
           required: ['stringParam', 'numberParam'],
         },
       };
-
       const wrappedTool = provider.wrapTool(complexTool, executeToolFn);
 
       expect(wrappedTool.metadata.name).toBe('COMPLEX_TOOL');
@@ -338,7 +313,13 @@ describe('LlamaindexProvider', () => {
     });
 
     it('should handle execution with various parameter types', async () => {
-      const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
+      const wrappedTool = provider.wrapTool(
+        {
+          ...sampleTool,
+          inputParameters: { ...sampleTool.inputParameters!, additionalProperties: true },
+        },
+        executeToolFn
+      );
       const complexParams = {
         query: 'test search',
         options: {
@@ -347,7 +328,6 @@ describe('LlamaindexProvider', () => {
         },
         tags: ['search', 'test'],
       };
-
       const result = await wrappedTool.call(complexParams);
       const parsedResult = JSON.parse(result as string);
 

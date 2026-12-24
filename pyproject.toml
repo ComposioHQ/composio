@@ -2,9 +2,7 @@
 members = [
     "python",
     "python/providers/anthropic",
-    "python/providers/crewai", 
     "python/providers/gemini",
-    "python/providers/google",
     "python/providers/google_adk",
     "python/providers/langchain",
     "python/providers/openai",
@@ -15,9 +13,7 @@ members = [
 
 # Provider packages
 composio-anthropic = { workspace = true }
-composio-crewai = { workspace = true }
 composio-langchain = { workspace = true }
-composio-google = { workspace = true }
 composio-google-adk = { workspace = true }
 composio-openai = { workspace = true }
 composio-openai-agents = { workspace = true }

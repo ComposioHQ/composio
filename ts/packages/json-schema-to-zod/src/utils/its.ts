@@ -26,8 +26,6 @@ export const its = {
     } => x.enum !== undefined,
   },
   a: {
-    nullable: (x: JsonSchemaObject): x is JsonSchemaObject & { nullable: true } =>
-      (x as unknown as { nullable: boolean }).nullable === true,
     multipleType: (x: JsonSchemaObject): x is JsonSchemaObject & { type: string[] } =>
       Array.isArray(x.type),
     not: (
@@ -44,13 +42,6 @@ export const its = {
       x: JsonSchemaObject,
       p: T
     ): x is JsonSchemaObject & { type: T } => x.type === p,
-    conditional: (
-      x: JsonSchemaObject
-    ): x is JsonSchemaObject & {
-      if: JsonSchema;
-      then: JsonSchema;
-      else: JsonSchema;
-    } => Boolean('if' in x && x.if && 'then' in x && 'else' in x && x.then && x.else),
     oneOf: (
       x: JsonSchemaObject
     ): x is JsonSchemaObject & {

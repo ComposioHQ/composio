@@ -3,23 +3,36 @@ import {
   reference,
   examples,
   toolkits,
-  knowledgeBase,
   changelog,
 } from 'fumadocs-mdx:collections/server';
 import type { DocCollectionEntry } from 'fumadocs-mdx/runtime/server';
-import { type InferPageType, loader, multiple } from 'fumadocs-core/source';
+import type { Folder, Node } from 'fumadocs-core/page-tree';
+import {
+  type ContentStorage,
+  type InferPageType,
+  loader,
+  multiple,
+} from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { openapi, openapiV3 } from './openapi';
 import { openapiSource, openapiPlugin } from 'fumadocs-openapi/server';
 import { getGuardrails } from './llm-guardrails';
 import { isHiddenApiTagUrl } from './filter-api-version';
 import { FILE_BUILDS } from './file-builds';
+import { replaceOutsideCode } from './markdown-code-guard';
 import { replaceRepoBrowserMarkdown } from './repo-browser-markdown';
 import { transformDeprecatedApiSidebarNode } from './deprecated-api-sidebar';
 import { API_BASE_URLS, detectApiVersion, type ApiVersion } from './api-version';
 import { apiVersionPointer } from './api-version-guidance';
 import { apiEndpointsSchema } from './api-endpoints-table-schema';
 import { replaceHomeNavigationMarkdown } from './home-navigation';
+import { PACKAGE_MANAGERS } from './package-install';
+import { z } from 'zod';
+import { promptFor, SETUP_PROMPT } from './agent-prompts';
+import { AGENTS } from './agent-setup-clients';
+import { HOME_OG_DESCRIPTION, resolveToolkitCount } from './toolkit-count';
+import { componentsToMarkdown } from './example-document';
+import { providerListMarkdown } from './providers';
 
 /**
  * True if a reference URL belongs to an intentionally-hidden API tag
@@ -42,6 +55,39 @@ function loadOpenapiPages() {
 }
 
 type OpenapiPages = Awaited<ReturnType<typeof loadOpenapiPages>>;
+
+const API_METHOD_ORDER: Partial<Record<string, number>> = {
+  get: 0, // read
+  post: 1, // create
+  patch: 2, // update
+  put: 2, // update
+  delete: 3,
+};
+
+const openApiPageDataSchema = z.object({
+  _openapi: z.object({ method: z.string() }),
+});
+
+/** Orders generated OpenAPI siblings while leaving authored sidebar items in place. */
+function orderApiOperations(folder: Folder, storage: ContentStorage): Folder {
+  const ranks = new Map<Node, number>();
+  for (const node of folder.children) {
+    if (node.type !== 'page' || !node.$ref) continue;
+    const file = storage.read(node.$ref);
+    if (!file || file.format !== 'page') continue;
+
+    const parsed = openApiPageDataSchema.safeParse(file.data);
+    if (parsed.success) ranks.set(node, API_METHOD_ORDER[parsed.data._openapi.method] ?? 4);
+  }
+
+  const ordered = [...ranks].sort((a, b) => a[1] - b[1]).map(([node]) => node);
+  let index = 0;
+
+  return {
+    ...folder,
+    children: folder.children.map(node => (ranks.has(node) ? ordered[index++] : node)),
+  };
+}
 
 // One combined reference source with both v3.1 and v3.0 OpenAPI pages.
 // v3.1 at api-reference/, v3.0 at api-reference/v3/
@@ -73,6 +119,7 @@ function createReferenceSource(openapiLatest: OpenapiPages[0], openapiV3Pages: O
       transformers: [
         {
           folder(node, folderPath) {
+            node = orderApiOperations(node, this.storage);
             if (
               folderPath === 'api-reference' ||
               folderPath === 'sdk-reference' ||
@@ -135,12 +182,6 @@ export const toolkitsSource = loader({
   plugins: [lucideIconsPlugin()],
 });
 
-export const knowledgeBaseSource = loader({
-  baseUrl: '/kb',
-  source: knowledgeBase.toFumadocsSource(),
-  plugins: [lucideIconsPlugin()],
-});
-
 export type ChangelogEntry = DocCollectionEntry<
   'changelog',
   {
@@ -156,14 +197,41 @@ export type ChangelogEntry = DocCollectionEntry<
 // checker. Preserve the collection's public shape for all route consumers.
 export const changelogEntries = changelog as ChangelogEntry[];
 
+export interface OgImageExtras {
+  /** Toolkit logo URL. Only https://logos.composio.dev and https://assets.composio.dev are rendered. */
+  logo?: string | null;
+  /** Changelog date, already formatted for display. */
+  date?: string | null;
+  /** API reference version label, e.g. "v3.1". */
+  version?: string | null;
+}
+
+const OG_ROUTE = 'https://docs.composio.dev/api/og';
+
 export function getOgImageUrl(
-  _section: string,
-  _slugs: string[],
+  section: string,
+  slugs: string[],
   title?: string,
-  _description?: string
+  description?: string,
+  extras: OgImageExtras = {}
 ): string {
-  const encodedTitle = encodeURIComponent(title ?? 'Composio Docs');
-  return `https://og.composio.dev/api/og?title=${encodedTitle}`;
+  const params = new URLSearchParams();
+  if (section === 'docs' && slugs.length === 0) {
+    // The home card has fixed copy; the page's own description is ignored so
+    // the root layout and the /docs index page produce the same image URL.
+    params.set('section', 'home');
+    params.set('description', HOME_OG_DESCRIPTION);
+    return `${OG_ROUTE}?${params.toString()}`;
+  }
+  const isChangelog = section === 'docs' && slugs[0] === 'changelog';
+  params.set('section', isChangelog ? 'changelog' : section);
+  params.set('title', title ?? 'Composio Docs');
+  if (description) params.set('description', description);
+  for (const key of ['logo', 'date', 'version'] as const) {
+    const value = extras[key];
+    if (value) params.set(key, value);
+  }
+  return `${OG_ROUTE}?${params.toString()}`;
 }
 
 /**
@@ -199,6 +267,34 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
+}
+
+const packageInstallSchema = z.object({
+  packages: z.string().min(1),
+  ecosystem: z.enum(['node', 'python']).default('node'),
+  comment: z.array(z.string()).default([]),
+});
+
+/** Only literal attributes are supported; MDX expressions are never evaluated. */
+function packageInstallToMarkdown(attributes: string): string {
+  const quoted = (name: string) => {
+    const match = attributes.match(new RegExp(`\\b${name}=(?:"([^"]*)"|'([^']*)')`));
+    return match ? decodeHtmlEntities(match[1] ?? match[2]) : undefined;
+  };
+  const comment = quoted('comment') ?? attributes.match(/\bcomment=\{(\[[\s\S]*?\])\}/)?.[1];
+  const comments = comment?.trim().startsWith('[')
+    ? Array.from(comment.matchAll(/(['"])((?:\\.|(?!\1)[^\\])*)\1/g), match =>
+        match[2].replace(/\\(['"\\])/g, '$1'),
+      )
+    : comment ? [comment] : [];
+  const props = packageInstallSchema.parse({
+    packages: quoted('packages'),
+    ecosystem: quoted('ecosystem'),
+    comment: comments,
+  });
+  return PACKAGE_MANAGERS[props.ecosystem].map(manager =>
+    `\n**${manager.id}:**\n\n\`\`\`bash\n${manager.install} ${props.packages}${props.comment.map(line => `\n# ${line}`).join('')}\n\`\`\`\n`,
+  ).join('\n');
 }
 
 /**
@@ -253,7 +349,7 @@ function endpointsTableToMarkdown(payload: string, version: ApiVersion, url?: st
  * there since the changelog tree is not versioned.
  */
 export function mdxToCleanMarkdown(content: string, url?: string): string {
-  let result = content;
+  let result = resolveToolkitCount(content);
   const version = url ? detectApiVersion(url) : '3.1';
 
   // Remove frontmatter
@@ -274,8 +370,28 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
         url
       )
   );
+  result = componentsToMarkdown(result);
 
   result = replaceHomeNavigationMarkdown(result);
+
+  // Keep installation commands in both raw search input and processed page Markdown.
+  result = result.replace(/<PackageInstall\b([\s\S]*?)\/>/g, (_, attributes: string) =>
+    packageInstallToMarkdown(attributes),
+  );
+  result = result.replace(/<AgentSetupActions\b[^>]*\/>/g,
+    `\n[Agent setup](/docs/agent-setup)\n\n${SETUP_PROMPT}\n`,
+  );
+  result = result.replace(/<AgentSetupGrid\s*\/>/g,
+    AGENTS.map(agent => `- [${agent.name}](${agent.href}): ${agent.description}`).join('\n'),
+  );
+  result = result.replace(/<AgentFirstPrompt\s+agent="([^"]+)"\s*\/>/g, (_, agent: string) => {
+    const parsed = z.enum(['claude-code', 'cline', 'codex', 'cursor', 'gemini-cli',
+      'github-copilot', 'grok', 'openclaw', 'opencode']).parse(agent);
+    return `\n\`\`\`text\n${promptFor(parsed)}\n\`\`\`\n`;
+  });
+  result = result.replace(/<Video\b[^>]*src="([^"]+)"[^>]*caption="([^"]+)"[^>]*\/>/g,
+    '[Video: $2]($1)',
+  );
 
   // Convert YouTube to link
   result = result.replace(
@@ -293,39 +409,16 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
     (_, content) => `> ${content.trim()}`
   );
 
-  // Remove Cards wrapper before processing individual Card tags
+  // Cards were converted with the parsed document above; drop their wrapper.
   result = result.replace(/<\/?Cards\b[^>]*>/g, '');
 
-  // Convert Card - handle multiline and various attribute orders
   result = result.replace(
-    /<Card\b[\s\S]*?title="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?description="([^"]*)"[\s\S]*?\/>/g,
-    '- [$1]($2): $3'
-  );
-  result = result.replace(
-    /<Card\b[\s\S]*?title="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Card>/g,
-    '- [$1]($2): $3'
-  );
-  result = result.replace(
-    /<Card\b[\s\S]*?href="([^"]*)"[\s\S]*?title="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Card>/g,
-    '- [$2]($1): $3'
-  );
-  result = result.replace(
-    /<ProviderCard[\s\S]*?name="([^"]*)"[\s\S]*?href="([^"]*)"[\s\S]*?languages=\{\[([^\]]*)\]\}[\s\S]*?\/>/g,
-    (_, name, href, langs) => `- [${name}](${href}) (${langs.replace(/"/g, '')})`
+    /<ProviderList\s+group="(ai-sdks|agent-frameworks|custom)"\s*\/>/g,
+    (_, group: 'ai-sdks' | 'agent-frameworks' | 'custom') => providerListMarkdown(group),
   );
 
   result = result.replace(/^[ \t]+(- \[)/gm, '$1');
 
-  result = result.replace(/<TabsList>[\s\S]*?<\/TabsList>/g, '');
-  result = result.replace(/<TabsTrigger[^>]*>[^<]*<\/TabsTrigger>/g, '');
-  result = result.replace(
-    /<TabsContent[\s\S]*?value="([^"]*)"[\s\S]*?>([\s\S]*?)<\/TabsContent>/g,
-    '\n**$1:**\n$2'
-  );
-  result = result.replace(
-    /<Tab[\s\S]*?value="([^"]*)"[\s\S]*?>([\s\S]*?)<\/Tab>/g,
-    '\n**$1:**\n$2'
-  );
 
   result = result.replace(/<StepTitle>([\s\S]*?)<\/StepTitle>/g, (_, title) => {
     const cleanTitle = title
@@ -441,13 +534,15 @@ export function mdxToCleanMarkdown(content: string, url?: string): string {
 
   result = replaceRepoBrowserMarkdown(result);
 
-  result = result.replace(
-    /<\/?(ProviderGrid|Tabs|Frame|div|QuickstartFlow|IntegrationTabs|Accordions|ToolTypeFlow|ToolkitsLanding|TemplateGrid|Glossary|ConnectFlow|ConnectClientOption)[^>]*>/g,
-    ''
+  result = replaceOutsideCode(result, segment =>
+    segment
+      .replace(
+        /<\/?(Tabs|Frame|div|QuickstartFlow|IntegrationTabs|Accordions|ToolTypeFlow|ToolkitsLanding|TemplateGrid|Glossary|ConnectFlow|ConnectClientOption)[^>]*>/g,
+        ''
+      )
+      .replace(/<[A-Z][a-zA-Z]*[\s\S]*?\/>/g, '')
+      .replace(/<\/?[A-Z][a-zA-Z]*[^>]*>/g, '')
   );
-
-  result = result.replace(/<[A-Z][a-zA-Z]*[\s\S]*?\/>/g, '');
-  result = result.replace(/<\/?[A-Z][a-zA-Z]*[^>]*>/g, '');
 
   const lines = result.split('\n');
   const normalizedLines: string[] = [];
@@ -535,10 +630,11 @@ export interface LLMPage {
 
 export async function getLLMText(
   page: LLMPage,
-  options?: { includeFooter?: boolean; includeGuardrails?: boolean }
+  options?: { includeFooter?: boolean; includeGuardrails?: boolean; includeIndexPointer?: boolean }
 ) {
   const includeFooter = options?.includeFooter ?? true;
   const includeGuardrails = options?.includeGuardrails ?? true;
+  const includeIndexPointer = options?.includeIndexPointer ?? true;
   if (typeof page.data.getText !== 'function') {
     return `# ${page.data.title} (${page.url})
 
@@ -588,7 +684,7 @@ ${page.data.description || ''}`;
   }
 
   const footer = includeFooter
-    ? `\n\n---\n\n📚 **More documentation:** [View all docs](https://docs.composio.dev/llms.txt) | [Glossary](https://docs.composio.dev/llms.mdx/reference/glossary) | [Examples](https://docs.composio.dev/llms.mdx/examples) | [API Reference](https://docs.composio.dev/llms.mdx/reference)`
+    ? `\n\n---\n\n📚 **More documentation:** [View all docs](https://docs.composio.dev/llms.txt) | [Changelog](https://docs.composio.dev/docs/changelog.md) | [Glossary](https://docs.composio.dev/llms.mdx/reference/glossary) | [Examples](https://docs.composio.dev/llms.mdx/examples) | [API Reference](https://docs.composio.dev/llms.mdx/reference)`
     : '';
 
   // Legacy pages (frontmatter `legacy: true`) document point-in-time migrations
@@ -610,8 +706,16 @@ ${page.data.description || ''}`;
 
   const guardrails = includeGuardrails && !isLegacy ? getGuardrails(page.data.llmGuardrails) : '';
 
+  // Agents fetching a single .md page often get truncated output, so the
+  // index pointer at the bottom never reaches them. Point them at llms.txt on
+  // the first line instead. llms-full.txt already contains every page and
+  // opts out.
+  const indexPointer = includeIndexPointer
+    ? '> Documentation index: https://docs.composio.dev/llms.txt. Fetch it to find every page.\n'
+    : '';
+
   return `# ${page.data.title} (${page.url})
-${topNote}
+${indexPointer}${topNote}
 ${cleanContent}${footer}${guardrails}`;
 }
 

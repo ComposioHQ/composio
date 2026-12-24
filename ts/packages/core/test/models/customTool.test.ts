@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import ComposioClient from '@composio/client';
-import { z as z4 } from 'zod';
-import { z } from 'zod/v3';
+import ComposioClient, { APIError, Auth } from '@composio/client';
+import { z } from 'zod';
+import { z as z3 } from 'zod/v3';
 import {
   createCustomTool,
   createCustomToolkit,
@@ -12,6 +12,7 @@ import {
   LOCAL_TOOL_PREFIX,
 } from '../../src/models/CustomTool';
 import { SessionContextImpl } from '../../src/models/SessionContext';
+import { ComposioToolExecutionError } from '../../src/errors/ToolErrors';
 import type { CustomTool, CustomToolkit, SessionContext } from '../../src/types/customTool.types';
 
 // ────────────────────────────────────────────────────────────────
@@ -51,6 +52,7 @@ describe('createCustomTool', () => {
       ...baseOptions,
       extendsToolkit: 'meta_ads',
     });
+
     expect(tool.extendsToolkit).toBe('meta_ads');
   });
 
@@ -77,13 +79,13 @@ describe('createCustomTool', () => {
     const tool = createCustomTool('ZOD4_TOOL', {
       name: 'Zod 4 tool',
       description: 'Tool using Zod 4 schemas',
-      inputParams: z4.object({
-        repository: z4.string().describe('Repository name'),
-        limit: z4.number().optional(),
-        category: z4.string().default('all'),
+      inputParams: z.object({
+        repository: z.string().describe('Repository name'),
+        limit: z.number().optional(),
+        category: z.string().default('all'),
       }),
-      outputParams: z4.object({
-        starred: z4.boolean(),
+      outputParams: z.object({
+        starred: z.boolean(),
       }),
       execute: vi.fn().mockImplementation(async input => ({
         repository: input.repository.toUpperCase(),
@@ -108,47 +110,35 @@ describe('createCustomTool', () => {
     });
   });
 
-  it('should keep v3 and v4 input schemas in parity for defaulted fields (input mode)', () => {
-    const v3Tool = createCustomTool('ZOD3_DEFAULT', {
-      ...baseOptions,
-      inputParams: z.object({
-        query: z.string(),
-        category: z.string().default('all'),
-      }),
-    });
-    const v4Tool = createCustomTool('ZOD4_DEFAULT', {
-      ...baseOptions,
-      inputParams: z4.object({
-        query: z4.string(),
-        category: z4.string().default('all'),
-      }),
-    });
-
-    // In input mode a defaulted field is optional in both runtimes: only `query` is required.
-    expect(v3Tool.inputSchema).toMatchObject({ type: 'object', required: ['query'] });
-    expect(v4Tool.inputSchema).toMatchObject({ type: 'object', required: ['query'] });
+  it('should reject a Zod v3 input schema with one actionable message', () => {
+    // Zod 3 custom tools are no longer converted (contract §10). The parity
+    // window this test used to pin is closed by the same major.
+    expect(() =>
+      createCustomTool('ZOD3_DEFAULT', {
+        ...baseOptions,
+        inputParams: z3.object({
+          query: z3.string(),
+          category: z3.string().default('all'),
+        }),
+      })
+    ).toThrow('Custom tool schemas must use Zod 4');
   });
 
-  it('should convert a Zod v3 array output schema without misrouting it through the v4 converter', () => {
-    // Regression: a v3 z.array()/z.promise() stores its element schema on `_def.type`, which used
-    // to be mistaken for a v4 schema and crash inside z4.toJSONSchema().
-    const tool = createCustomTool('ZOD3_ARRAY_OUTPUT', {
-      ...baseOptions,
-      outputParams: z.array(z.object({ id: z.string() })),
-    });
-
-    expect(tool.outputSchema).toMatchObject({
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { id: { type: 'string' } },
-        required: ['id'],
-      },
-    });
+  it('should reject a Zod v3 array output schema at the boundary instead of crashing', () => {
+    // Regression guard: a v3 z.array()/z.promise() stores its element schema on `_def.type`,
+    // which a naive discriminator mistakes for a v4 schema and crashes inside z4.toJSONSchema().
+    // The structural check now rejects it explicitly before any converter runs.
+    expect(() =>
+      createCustomTool('ZOD3_ARRAY_OUTPUT', {
+        ...baseOptions,
+        outputParams: z3.array(z3.object({ id: z3.string() })),
+      })
+    ).toThrow('Custom tool schemas must use Zod 4');
   });
 
   it('should not have outputSchema when outputParams is not provided', () => {
     const tool = createCustomTool('NO_OUTPUT', baseOptions);
+
     expect(tool.outputSchema).toBeUndefined();
   });
 
@@ -208,9 +198,11 @@ describe('createCustomTool', () => {
 
     it('should allow underscores and hyphens in slug', () => {
       const tool1 = createCustomTool('MY_TOOL', baseOptions);
+
       expect(tool1.slug).toBe('MY_TOOL');
 
       const tool2 = createCustomTool('my-tool', baseOptions);
+
       expect(tool2.slug).toBe('my-tool');
     });
   });
@@ -242,7 +234,7 @@ describe('createCustomTool', () => {
 
     it('should throw if a Zod v4 input schema is not an object', () => {
       expect(() =>
-        createCustomTool('SLUG', { ...baseOptions, inputParams: z4.string() as unknown })
+        createCustomTool('SLUG', { ...baseOptions, inputParams: z.string() as unknown })
       ).toThrow('inputParams must be a z.object() schema');
     });
   });
@@ -250,32 +242,29 @@ describe('createCustomTool', () => {
   describe('execute function signatures', () => {
     it('should allow no-session execute (input only)', async () => {
       const noSessionExecute = vi.fn().mockResolvedValue({ result: 42 });
-
       const tool = createCustomTool('NO_SESSION', {
         ...baseOptions,
         execute: noSessionExecute,
       });
-
       const result = await tool.execute({ category: 'test' } as unknown);
+
       expect(result.result).toBe(42);
       expect(noSessionExecute).toHaveBeenCalledWith({ category: 'test' });
     });
 
     it('should allow session-based execute (input + session)', async () => {
       const sessionExecute = vi.fn().mockResolvedValue({ userId: 'u1' });
-
       const tool = createCustomTool('WITH_SESSION', {
         ...baseOptions,
         execute: sessionExecute,
       });
-
       const mockSession: SessionContext = {
         userId: 'user_1',
         execute: vi.fn(),
         proxyExecute: vi.fn(),
       };
-
       const result = await tool.execute({ category: 'test' }, mockSession);
+
       expect(result.userId).toBe('u1');
       expect(sessionExecute).toHaveBeenCalledWith({ category: 'test' }, mockSession);
     });
@@ -408,7 +397,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Utilities',
         tools: [sed],
       };
-
       const map = buildCustomToolsMap([], [tk]);
 
       expect(map.byFinalSlug.has('LOCAL_DEV_TOOLS_SED')).toBe(true);
@@ -426,7 +414,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Utilities',
         tools: [sed],
       };
-
       const map = buildCustomToolsMap([grep], [tk]);
 
       expect(map.byFinalSlug.size).toBe(2);
@@ -466,7 +453,6 @@ describe('buildCustomToolsMap', () => {
         description: 'Beta tools',
         tools: [makeTool('GREP')],
       };
-
       const map = buildCustomToolsMap([], [alpha, beta]);
 
       expect([...map.byFinalSlug.keys()].sort()).toEqual(['LOCAL_ALPHA_GREP', 'LOCAL_BETA_GREP']);
@@ -478,6 +464,7 @@ describe('buildCustomToolsMap', () => {
   describe('length validation', () => {
     it('should throw early in createCustomTool when slug is too long (standalone)', () => {
       const longSlug = 'A'.repeat(56); // LOCAL_ + 56 = 62 > 60
+
       expect(() =>
         createCustomTool(longSlug, {
           name: 'Long',
@@ -491,6 +478,7 @@ describe('buildCustomToolsMap', () => {
     it('should throw early in createCustomTool when slug is too long (extension)', () => {
       // LOCAL_GMAIL_ = 12 chars, so slug > 48 chars overflows
       const longSlug = 'A'.repeat(49);
+
       expect(() =>
         createCustomTool(longSlug, {
           name: 'Long',
@@ -505,6 +493,7 @@ describe('buildCustomToolsMap', () => {
     it('should throw early in createCustomToolkit when tool slug is too long', () => {
       const longSlug = 'A'.repeat(50); // LOCAL_DEV_TOOLS_ + 50 = 66 > 60
       const tool = makeTool(longSlug);
+
       expect(() =>
         createCustomToolkit('DEV_TOOLS', {
           name: 'Dev Tools',
@@ -516,12 +505,14 @@ describe('buildCustomToolsMap', () => {
 
     it('should still validate in buildCustomToolsMap as safety net', () => {
       const longSlug = 'A'.repeat(56);
+
       expect(() => buildCustomToolsMap([makeTool(longSlug)])).toThrow('exceeds');
     });
 
     it('should accept slugs that fit within 60 chars', () => {
       const slug = 'A'.repeat(54); // LOCAL_ + 54 = 60 exactly
       const map = buildCustomToolsMap([makeTool(slug)]);
+
       expect(map.byFinalSlug.size).toBe(1);
     });
   });
@@ -541,17 +532,21 @@ describe('buildCustomToolsMapFromResponse', () => {
     inputParams: z.object({}),
     execute: vi.fn(),
   });
+
   const makeToolkit = (slug: string, tools: CustomTool[]): CustomToolkit => ({
     slug,
     name: slug,
     description: `${slug} tools`,
     tools,
   });
+
   type ResponseExperimental = Parameters<typeof buildCustomToolsMapFromResponse>[2];
+
   const response = (value: {
     custom_tools: Array<{ slug: string; original_slug: string; extends_toolkit?: string }>;
     custom_toolkits: Array<{ slug: string; tools: Array<{ slug: string; original_slug: string }> }>;
   }): ResponseExperimental => value as unknown as ResponseExperimental;
+
   const alpha = makeToolkit('ALPHA', [makeTool('GREP')]);
   const beta = makeToolkit('BETA', [makeTool('GREP')]);
 
@@ -686,7 +681,6 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({ id: z.string() }),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
 
     expect(result).toEqual([
@@ -709,8 +703,8 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({}),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
+
     expect(result[0]).not.toHaveProperty('extends_toolkit');
   });
 
@@ -724,8 +718,8 @@ describe('serializeCustomTools', () => {
       inputParams: z.object({}),
       execute: vi.fn(),
     };
-
     const result = serializeCustomTools([tool]);
+
     expect(result[0].output_schema).toEqual({
       type: 'object',
       properties: { result: { type: 'string' } },
@@ -753,7 +747,6 @@ describe('serializeCustomToolkits', () => {
       description: 'Dev utilities',
       tools: [tool],
     };
-
     const result = serializeCustomToolkits([tk]);
 
     expect(result).toEqual([
@@ -779,7 +772,7 @@ describe('serializeCustomToolkits', () => {
 // ────────────────────────────────────────────────────────────────
 
 describe('SessionContextImpl', () => {
-  const client = new ComposioClient({ apiKey: 'test-api-key' });
+  const client = new ComposioClient({ auth: Auth.project('test-api-key') });
   const session = Object.assign(client.toolRouter.session, {
     execute: vi.fn<typeof client.toolRouter.session.execute>(),
     proxyExecute: vi.fn<typeof client.toolRouter.session.proxyExecute>(),
@@ -793,11 +786,13 @@ describe('SessionContextImpl', () => {
 
   it('should expose userId', () => {
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+
     expect(ctx.userId).toBe('user_1');
   });
 
   it('should delegate execute() to client.toolRouter.session.execute()', async () => {
     mockClient.toolRouter.session.execute.mockResolvedValue({
+      result_type: 'completed',
       data: { result: 'ok' },
       error: null,
       log_id: 'log_1',
@@ -812,17 +807,61 @@ describe('SessionContextImpl', () => {
         tool_slug: 'GMAIL_SEND_EMAIL',
         arguments: { to: 'test@test.com' },
       },
-      undefined
+      { maxRetries: 0 }
     );
     expect(result).toEqual({
       data: { result: 'ok' },
       error: null,
       logId: 'log_1',
+      resultType: 'completed',
     });
+  });
+
+  it('keeps the original reason when the backend cannot be reached', async () => {
+    mockClient.toolRouter.session.execute.mockRejectedValue(new Error('socket hang up'));
+
+    const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+    const error = await ctx.execute('GMAIL_SEND_EMAIL', {}).catch(e => e);
+
+    expect(error).toBeInstanceOf(ComposioToolExecutionError);
+    expect(error.message).toBe('Error executing the tool GMAIL_SEND_EMAIL: socket hang up');
+    expect(error.cause).toBeInstanceOf(Error);
+  });
+
+  it('surfaces the server details when the backend rejects the execution', async () => {
+    mockClient.toolRouter.session.execute.mockRejectedValue(
+      new APIError(
+        410,
+        {
+          error: {
+            message: 'Toolkit version 20250101_00 is retired',
+            code: 1410,
+            slug: 'TOOLKIT_VERSION_RETIRED',
+            status: 410,
+            suggested_fix: 'Pin 20250909_00',
+          },
+        },
+        undefined,
+        new Headers({ 'x-request-id': 'req_context_410' })
+      )
+    );
+
+    const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+    const error = await ctx.execute('GMAIL_SEND_EMAIL', {}).catch(e => e);
+
+    expect(error).toBeInstanceOf(ComposioToolExecutionError);
+    expect(error.message).toBe(
+      'Error executing the tool GMAIL_SEND_EMAIL: Toolkit version 20250101_00 is retired'
+    );
+    expect(error.statusCode).toBe(410);
+    expect(error.apiErrorCode).toBe(1410);
+    expect(error.requestId).toBe('req_context_410');
+    expect(error.possibleFixes).toEqual(['Pin 20250909_00']);
   });
 
   it('should pass inline custom tools when delegating execute() to backend', async () => {
     mockClient.toolRouter.session.execute.mockResolvedValue({
+      result_type: 'completed',
       data: { result: 'ok' },
       error: null,
       log_id: 'log_1',
@@ -838,6 +877,7 @@ describe('SessionContextImpl', () => {
         },
       ],
     });
+
     await ctx.execute('GMAIL_SEND_EMAIL', { to: 'test@test.com' });
 
     expect(mockClient.toolRouter.session.execute).toHaveBeenCalledWith(
@@ -849,12 +889,13 @@ describe('SessionContextImpl', () => {
           custom_tools: [expect.objectContaining({ slug: 'GREP' })],
         },
       },
-      undefined
+      { maxRetries: 0 }
     );
   });
 
   it('should preserve logId and error when execute() returns an error', async () => {
     mockClient.toolRouter.session.execute.mockResolvedValue({
+      result_type: 'failed',
       data: {},
       error: 'something went wrong',
       log_id: 'log_2',
@@ -873,7 +914,6 @@ describe('SessionContextImpl', () => {
       data: { proxy_result: true },
     });
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
-
     const result = await ctx.proxyExecute({
       toolkit: 'github',
       endpoint: 'https://api.github.com/user',
@@ -889,9 +929,10 @@ describe('SessionContextImpl', () => {
         method: 'GET',
         parameters: [{ name: 'X-Custom', type: 'header', value: 'val' }],
       },
-      undefined
+      { maxRetries: 0 }
     );
     expect(result).toEqual({
+      resultType: 'completed',
       status: 200,
       data: { proxy_result: true },
     });
@@ -899,6 +940,7 @@ describe('SessionContextImpl', () => {
 
   it('should throw on proxyExecute() with invalid params', async () => {
     const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1');
+
     await expect(
       ctx.proxyExecute({ toolkit: 'github', endpoint: '/test', method: 'INVALID' as unknown })
     ).rejects.toThrow('Invalid proxy execute parameters');
@@ -915,12 +957,16 @@ describe('SessionContextImpl', () => {
           execute: siblingExecute,
         }),
       ]);
-
       const ctx = new SessionContextImpl(mockClient, 'user_1', 'sess_1', customToolsMap);
       const result = await ctx.execute('SIBLING_TOOL', { key: 'val' });
 
       expect(siblingExecute).toHaveBeenCalledWith({ key: 'val' }, ctx);
-      expect(result).toEqual({ data: { local: true }, error: null, logId: '' });
+      expect(result).toEqual({
+        data: { local: true },
+        error: null,
+        logId: '',
+        resultType: 'completed',
+      });
       // Should NOT call remote
       expect(mockClient.toolRouter.session.execute).not.toHaveBeenCalled();
     });
@@ -934,7 +980,9 @@ describe('SessionContextImpl', () => {
           execute: vi.fn().mockResolvedValue({}),
         }),
       ]);
+
       mockClient.toolRouter.session.execute.mockResolvedValue({
+        result_type: 'completed',
         data: { remote: true },
         error: null,
         log_id: 'log_3',
@@ -949,13 +997,19 @@ describe('SessionContextImpl', () => {
           tool_slug: 'REMOTE_TOOL',
           arguments: { key: 'val' },
         },
-        undefined
+        { maxRetries: 0 }
       );
-      expect(result).toEqual({ data: { remote: true }, error: null, logId: 'log_3' });
+      expect(result).toEqual({
+        data: { remote: true },
+        error: null,
+        logId: 'log_3',
+        resultType: 'completed',
+      });
     });
 
     it('should delegate to remote when no customToolsMap is provided', async () => {
       mockClient.toolRouter.session.execute.mockResolvedValue({
+        result_type: 'completed',
         data: { remote: true },
         error: null,
         log_id: 'log_4',

@@ -1,15 +1,80 @@
 /**
- * Utilities for extracting structured information from deeply-nested API errors.
+ * Adapters from failures to the Composio API error envelope.
  *
- * The Composio SDK wraps errors in multiple layers (ComposioToolExecutionError → API response → JSON body).
- * These functions traverse the `.error` / `.cause` chain to find the actual error details,
- * the error slug, and a human-readable message.
+ * `@composio/client/effect` fails a non-success response with a tagged status
+ * error whose `details` is the parsed `{ error: { message, code, slug, ... } }`
+ * envelope. The CLI's own errors keep that failure in `.cause`, so the adapter
+ * walks that chain to the first status error, recognized by its tag.
  *
  * Used by both the `ToolsExecutor` service (for error classification) and the
  * `tools execute` command (for error display).
  */
 
+import {
+  isAPIError,
+  isComposioError,
+  type APIConnectionError,
+  type APIStatusError,
+  type ConfigurationError,
+  type DecodeError,
+} from '@composio/client/effect';
 import { Predicate } from 'effect';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
+import {
+  CLIENT_API_ERROR_TAGS,
+  HttpDecodingError,
+  type ClientApiError,
+} from 'src/services/composio-errors';
+
+export type { ClientApiError };
+
+const clientApiErrorTags: ReadonlySet<string> = new Set(CLIENT_API_ERROR_TAGS);
+
+export const isClientApiError = (value: unknown): value is ClientApiError =>
+  isComposioError(value) && clientApiErrorTags.has(value._tag);
+
+export const isClientNotFoundError = (error: unknown) =>
+  isAPIError(error) && (error.status === 404 || error.details?.slug.endsWith('NotFound') === true);
+
+export const isClientConfigurationError = (value: unknown): value is ConfigurationError =>
+  isComposioError(value) && Predicate.isTagged(value, '@composio/client/ConfigurationError');
+
+export const isClientConnectionError = (value: unknown): value is APIConnectionError =>
+  isComposioError(value) && Predicate.isTagged(value, '@composio/client/APIConnectionError');
+
+export const isClientDecodeError = (value: unknown): value is DecodeError =>
+  isComposioError(value) && Predicate.isTagged(value, '@composio/client/DecodeError');
+
+/** A response that failed the CLI's own schema, for a request named by its client operation. */
+export type OperationDecodingError = HttpDecodingError & { readonly operation: string };
+
+export const isOperationDecodingError = (value: unknown): value is OperationDecodingError =>
+  value instanceof HttpDecodingError && value.operation !== undefined;
+
+/**
+ * What the CLI prints when a response failed client decoding, or the CLI's
+ * own schema for a named operation. It names the request and never quotes the
+ * response.
+ */
+export const describeDecodeError = (
+  error: DecodeError | OperationDecodingError
+): { readonly message: string; readonly hint: string } => {
+  const subject =
+    error.operation !== undefined
+      ? `'${error.operation}'`
+      : isClientDecodeError(error)
+        ? `${error.method} ${error.url}`
+        : 'a request';
+  const requestId =
+    isClientDecodeError(error) && error.requestId !== undefined
+      ? ` (request id: ${error.requestId})`
+      : '';
+
+  return {
+    message: `The API response for ${subject} is not in the shape this version of the CLI expects${requestId}.`,
+    hint: 'Upgrade the CLI, then retry:\n> composio upgrade',
+  };
+};
 
 export interface ApiErrorDetails {
   readonly message?: string;
@@ -20,148 +85,117 @@ export interface ApiErrorDetails {
   readonly suggested_fix?: string;
 }
 
-const pickString = (value: object, key: string): string | undefined =>
-  Predicate.hasProperty(value, key) && Predicate.isString(value[key]) ? value[key] : undefined;
+/**
+ * Returns the first client status error along the `.cause` chain, starting at
+ * `value`.
+ */
+export const findApiError = (value: unknown): APIStatusError | undefined => {
+  const seen = new Set<unknown>();
 
-const pickNumber = (value: object, key: string): number | undefined =>
-  Predicate.hasProperty(value, key) && Predicate.isNumber(value[key]) ? value[key] : undefined;
+  let current: unknown = value;
 
-// Field-by-field extraction: a present-but-mistyped field (e.g. a numeric
-// `message`) drops only that field, not the node's other perfectly good
-// details like `slug` and `request_id`.
-const extractCandidate = (value: object): ApiErrorDetails | undefined => {
-  const candidate: ApiErrorDetails = {
-    message: pickString(value, 'message'),
-    code: pickNumber(value, 'code'),
-    slug: pickString(value, 'slug'),
-    status: pickNumber(value, 'status'),
-    request_id: pickString(value, 'request_id'),
-    suggested_fix: pickString(value, 'suggested_fix'),
-  };
-  const hasAnyApiField =
-    candidate.message !== undefined ||
-    candidate.code !== undefined ||
-    candidate.slug !== undefined ||
-    candidate.status !== undefined ||
-    candidate.request_id !== undefined;
-  return hasAnyApiField ? candidate : undefined;
+  while (Predicate.isObject(current) && !seen.has(current)) {
+    if (isAPIError(current)) return current;
+
+    seen.add(current);
+    current = Predicate.hasProperty(current, 'cause') ? current.cause : undefined;
+  }
+
+  return undefined;
 };
 
 /**
- * Extract a human-readable message from an unknown error value.
- * Checks `.message`, then `.error` (string or `.error.message`).
+ * The API error envelope carried by the first status error in the cause chain,
+ * with the HTTP status and request id. A body that is not the envelope keeps
+ * the status and falls back to the error's own message.
  */
-export const extractMessage = (value: unknown, seen?: Set<unknown>): string | undefined => {
-  if (typeof value === 'string') return value;
+export const extractApiErrorDetails = (value: unknown): ApiErrorDetails | undefined => {
+  const apiError = findApiError(value);
+
+  if (!apiError) return undefined;
+
+  const details = apiError.details;
+
+  return {
+    message: details?.message ?? apiError.message,
+    code: details?.code,
+    slug: details?.slug,
+    status: apiError.status,
+    request_id: apiError.requestId ?? details?.request_id,
+    suggested_fix: details?.suggested_fix,
+  };
+};
+
+const renderMessage = (
+  value: unknown,
+  renderText: (message: string) => string,
+  visited: Set<unknown> = new Set()
+): string | undefined => {
+  if (typeof value === 'string') return renderText(value);
 
   // Walk the .cause / .error chain to find the deepest meaningful message.
-  // Effect's UnknownException stores the real error in .cause; the Composio SDK
-  // stores the API response body in .error (which itself has .error.message).
+  // A wrapper stores the failure it wraps in .cause; an API response body
+  // stores its envelope in .error (which itself has .error.message).
   // We prefer the deepest message because outer wrappers often have generic
   // messages like "An unknown error occurred in Effect.tryPromise".
   if (Predicate.isObject(value)) {
-    const visited = seen ?? new Set<unknown>();
     if (visited.has(value)) return undefined;
+
     visited.add(value);
 
-    // Try .cause chain first (Effect's UnknownException → real SDK error)
+    // A client status error keeps the response body in .body.
+    if (isAPIError(value)) {
+      return (
+        renderMessage(value.details?.message, renderText, visited) ??
+        renderMessage(value.body, renderText, visited) ??
+        renderText(value.message)
+      );
+    }
+
+    // A response that failed client decoding (or the CLI's schema for a named
+    // operation) is reported by operation and request id, with the remedy,
+    // never by the raw message.
+    if (isClientDecodeError(value) || isOperationDecodingError(value)) {
+      const { message, hint } = describeDecodeError(value);
+
+      return `${renderText(message)}\n${hint}`;
+    }
+
+    // A client connection error has no cause chain; the transport text is in .description.
+    if (isClientConnectionError(value)) {
+      return renderText(value.description ?? value.message);
+    }
+
+    // Try .cause chain first (wrapper → the failure it wraps)
     if (Predicate.hasProperty(value, 'cause')) {
-      const causeMsg = extractMessage(value.cause, visited);
+      const causeMsg = renderMessage(value.cause, renderText, visited);
+
       if (causeMsg) return causeMsg;
     }
 
-    // Try .error chain (SDK error → API response body → nested .error.message)
+    // Try .error chain (API response body → nested .error.message)
     if (Predicate.hasProperty(value, 'error')) {
       const inner = value.error;
-      const innerMsg = extractMessage(inner, visited);
+      const innerMsg = renderMessage(inner, renderText, visited);
+
       if (innerMsg) return innerMsg;
     }
 
     // Fall back to the wrapper's own message
     if (Predicate.hasProperty(value, 'message') && Predicate.isString(value.message)) {
-      return value.message;
+      return renderText(value.message);
     }
   }
 
-  if (value instanceof Error) return value.message;
+  if (value instanceof Error) return renderText(value.message);
 
   return undefined;
 };
 
-/**
- * Walk the `.error` / `.cause` chain looking for a `slug` string field.
- */
-export const extractSlug = (value: unknown): string | undefined => {
-  let current: unknown = value;
-  const seen = new Set<unknown>();
+/** Extract a human-readable error message for data consumers. */
+export const extractMessage = (value: unknown): string | undefined =>
+  renderMessage(value, message => message);
 
-  while (Predicate.isObject(current) && !seen.has(current)) {
-    seen.add(current);
-
-    if (Predicate.hasProperty(current, 'slug') && Predicate.isString(current.slug)) {
-      return current.slug;
-    }
-
-    if (Predicate.hasProperty(current, 'error')) {
-      current = current.error;
-      continue;
-    }
-
-    if (Predicate.hasProperty(current, 'cause')) {
-      current = current.cause;
-      continue;
-    }
-
-    break;
-  }
-
-  return undefined;
-};
-
-/**
- * BFS through the `.error` / `.cause` chain to find a plain object with
- * API-specific fields (slug, request_id, code, status, message).
- *
- * Prefers objects with "strong" API fields (slug or request_id) over
- * objects that merely have a `message` (which any Error has).
- * Skips Error instances and Effect's UnknownException wrappers.
- */
-export const extractApiErrorDetails = (value: unknown): ApiErrorDetails | undefined => {
-  const hasStrongApiFields = (candidate: ApiErrorDetails): boolean =>
-    typeof candidate.slug === 'string' || typeof candidate.request_id === 'string';
-
-  const seen = new Set<unknown>();
-  const queue: unknown[] = [value];
-  let head = 0;
-  let fallback: ApiErrorDetails | undefined;
-
-  while (head < queue.length) {
-    const current = queue[head++];
-    if (!Predicate.isObject(current) || seen.has(current)) {
-      continue;
-    }
-    seen.add(current);
-
-    const candidate = extractCandidate(current);
-    const isWrapper = current instanceof Error || Predicate.isTagged(current, 'UnknownException');
-
-    if (candidate !== undefined && !isWrapper) {
-      if (hasStrongApiFields(candidate)) {
-        return candidate;
-      }
-      if (!fallback) {
-        fallback = candidate;
-      }
-    }
-
-    if (Predicate.hasProperty(current, 'error')) {
-      queue.push(current.error);
-    }
-
-    if (Predicate.hasProperty(current, 'cause')) {
-      queue.push(current.cause);
-    }
-  }
-
-  return fallback;
-};
+/** Escape error text for display and preserve the CLI's multiline decode recovery hint. */
+export const extractTerminalMessage = (value: unknown): string | undefined =>
+  renderMessage(value, escapeTerminalText);

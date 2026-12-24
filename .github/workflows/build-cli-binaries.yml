@@ -5,32 +5,61 @@ on:
     branches: [next]
     paths:
       - 'ts/packages/cli/**'
-      - 'ts/packages/cli-local-tools/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
       - '.github/scripts/cli-release/**'
       - '.github/workflows/build-cli-binaries.yml'
+      - '.github/workflows/cli.windows.yml'
+      - '.github/workflows/cli.test-installation.yml'
+      - 'install.ps1'
       - 'install.sh'
       - 'install/**'
       - 'mise.toml'
       - 'mise.lock'
+  # Dispatch from next only: the signing environments admit next and nothing else.
   workflow_dispatch:
     inputs:
       action:
-        description: 'What to do (select the beta tag as the workflow ref for promote-stable)'
+        description: 'What to do'
         type: choice
         options:
           - build-beta
           - promote-stable
+          - withdraw-stable
         default: build-beta
       version:
         description: 'Optional semver base for a manual beta (e.g. 0.3.0); omit for the next patch after latest stable'
         required: false
+      tag:
+        description: 'promote-stable: the beta tag to promote. withdraw-stable: the stable tag to withdraw'
+        required: false
+      urgent:
+        description: 'promote-stable only: sign soak_hours 0 so background updaters take the release at once'
+        type: boolean
+        default: false
 
-# Least privilege by default: only the release job creates/edits releases and uploads assets.
-# `prepare` reads releases (gh release list) and `build` uploads workflow artifacts — both work
-# with read access. The release job opts up to `contents: write` for itself.
+# Least privilege by default: only the draft and publish jobs create/edit releases and upload
+# assets. `prepare` reads releases (gh release list) and `build` uploads workflow artifacts — both
+# work with read access. Jobs that need more opt up for themselves.
+#
+# Signing keys live in two environments that admit next only. `cli-release` holds the beta key;
+# `cli-release-stable` requires a reviewer and holds the stable key and the release App, whose
+# token alone may create stable tags and push cli-release-metadata. Jobs in either environment
+# run no pnpm install and keep no git credentials.
 permissions:
   contents: read
+
+# No job in this workflow, or in the workflows it calls, restores or saves a cache. A promotion
+# builds an older commit chosen by a tag, and a cache saved from that code in next's scope would
+# be restored later by jobs that hold write tokens or publish credentials.
+cache-mode: none
+
+# A promotion owns its stable tag from the draft until publication: a second promote-stable
+# dispatch waits for the first run to finish instead of replacing the draft's archives while the
+# first waits for approval. GitHub keeps one waiting run per group, so a third dispatch cancels
+# the waiting second. Other runs share no group.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'promote-stable' && 'cli-release-promote-stable' || format('cli-release-run-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 # Print Turborepo telemetry events to the logs instead of sending them.
 env:
@@ -46,12 +75,20 @@ jobs:
       release_version: ${{ steps.resolve.outputs.release_version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       make_latest: ${{ steps.resolve.outputs.make_latest }}
+      previous_stable_tag: ${{ steps.resolve.outputs.previous_stable_tag }}
+      mode: ${{ steps.resolve.outputs.mode }}
+      build_sha: ${{ steps.resolve.outputs.build_sha }}
+      soak_hours: ${{ steps.resolve.outputs.soak_hours }}
 
     steps:
+      # Full commit history, without trees or blobs, so the resolver can check that a promoted
+      # beta's commit is on next's first-parent history.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: tree:0
 
       - name: Resolve release target
         id: resolve
@@ -59,6 +96,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           ACTION_INPUT: ${{ inputs.action }}
           VERSION_INPUT: ${{ inputs.version }}
+          TAG_INPUT: ${{ inputs.tag }}
+          URGENT_INPUT: ${{ inputs.urgent }}
           REF_NAME: ${{ github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -86,7 +125,7 @@ jobs:
   build:
     name: Build ${{ matrix.artifact }}
     needs: prepare
-    if: needs.prepare.result == 'success'
+    if: needs.prepare.result == 'success' && needs.prepare.outputs.mode != 'withdraw'
     runs-on: ${{ matrix.runner }}
     strategy:
       # Never publish a partial platform set: with fail-fast disabled, the build job's
@@ -99,29 +138,21 @@ jobs:
           - target: bun-linux-x64
             artifact: composio-linux-x64
             runner: ubuntu-latest
-            local_tools_target: ''
-            codex_target: linux-x64
           - target: bun-linux-arm64
             artifact: composio-linux-aarch64
             runner: ubuntu-latest
-            local_tools_target: ''
-            codex_target: linux-arm64
           - target: bun-darwin-x64
             artifact: composio-darwin-x64
             runner: macos-15-intel
-            local_tools_target: ''
-            codex_target: darwin-x64
           - target: bun-darwin-arm64
             artifact: composio-darwin-aarch64
             runner: macos-15
-            local_tools_target: darwin-arm64
-            codex_target: darwin-arm64
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.build_sha }}
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
@@ -129,29 +160,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Setup Swift 6.2 for local-tool sidecars
-        if: matrix.local_tools_target != ''
-        uses: swift-actions/setup-swift@364295d9c23900ce04d4e5cc708387921b4e50f9 # v3
-        with:
-          swift-version: '6.2'
-
-      - name: Verify Swift toolchain
-        if: matrix.local_tools_target != ''
-        run: swift --version
-
       - name: Build packages
         run: pnpm build:packages
-
-      - name: Build local-tool sidecar binaries
-        if: matrix.local_tools_target != ''
-        run: pnpm --filter @composio/cli-local-tools build:local-tool-binaries -- --target ${{ matrix.local_tools_target }}
-
-      - name: Verify local-tool sidecars
-        if: matrix.local_tools_target != ''
-        run: |
-          test -x ts/packages/cli-local-tools/local-tools-binaries/beeper-imessage/${{ matrix.local_tools_target }}/imessage-cli
-          test -x ts/packages/cli-local-tools/local-tools-binaries/peekaboo/${{ matrix.local_tools_target }}/peekaboo
-          test -x ts/packages/cli-local-tools/local-tools-binaries/composio-native-ui/${{ matrix.local_tools_target }}/composio-native-ui
 
       - name: Cross-compile CLI binary
         working-directory: ts/packages/cli
@@ -192,38 +202,77 @@ jobs:
         working-directory: ts/packages/cli
         run: unzip -p dist/binaries/${{ matrix.artifact }}.zip ${{ matrix.artifact }}/release-tag.txt | grep -Fx '${{ needs.prepare.outputs.release_tag }}'
 
-      - name: Verify companion adapters in archive
+      - name: Verify companion layout in archive
         working-directory: ts/packages/cli
         env:
           ARCHIVE: dist/binaries/${{ matrix.artifact }}.zip
           ARTIFACT: ${{ matrix.artifact }}
-          HOST_CODEX_TARGET: ${{ matrix.codex_target }}
         run: bash "${{ github.workspace }}/.github/scripts/cli-release/verify-archive-companions.sh"
 
-      - name: Verify local-tool sidecars in archive
-        if: matrix.local_tools_target != ''
+      - name: Verify tar.xz matches ZIP
         working-directory: ts/packages/cli
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
         run: |
-          unzip -Z1 dist/binaries/${{ matrix.artifact }}.zip | grep -F "local-tools-binaries/beeper-imessage/${{ matrix.local_tools_target }}/imessage-cli"
-          unzip -Z1 dist/binaries/${{ matrix.artifact }}.zip | grep -F "local-tools-binaries/peekaboo/${{ matrix.local_tools_target }}/peekaboo"
-          unzip -Z1 dist/binaries/${{ matrix.artifact }}.zip | grep -F "local-tools-binaries/composio-native-ui/${{ matrix.local_tools_target }}/composio-native-ui"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/zip" "$scratch/tar"
+          unzip -q "dist/binaries/$ARTIFACT.zip" -d "$scratch/zip"
+          tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
+          diff -qr "$scratch/zip" "$scratch/tar"
+
+      # Released clients check an upgrade archive before replacing themselves, so a
+      # change to what the archive contains can break `composio upgrade` for them.
+      # linux-arm64 is cross-compiled on an x64 runner and cannot run here.
+      - name: Upgrade the latest stable release to this archive
+        if: matrix.target != 'bun-linux-arm64'
+        working-directory: ts/packages/cli
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: >-
+          bun scripts/upgrade-from-release.ts
+          --archive dist/binaries/${{ matrix.artifact }}.zip
+          --tar-xz dist/binaries/${{ matrix.artifact }}.tar.xz
 
       - name: Upload artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
-          path: ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+          path: |
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.tar.xz
           retention-days: 7
 
-  release:
-    name: Release (draft → verify → publish)
-    needs: [prepare, build]
+  windows:
+    name: Windows x64
+    needs: prepare
+    if: needs.prepare.outputs.mode != 'withdraw'
+    uses: ./.github/workflows/cli.windows.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      ref: ${{ needs.prepare.outputs.build_sha }}
+
+  windows_arm64:
+    name: Windows ARM64
+    needs: prepare
+    if: needs.prepare.outputs.mode != 'withdraw'
+    uses: ./.github/workflows/cli.windows.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      architecture: arm64
+      ref: ${{ needs.prepare.outputs.build_sha }}
+
+  draft:
+    name: Draft release
+    needs: [prepare, build, windows, windows_arm64]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create/edit the GitHub Release and upload assets
-    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built,
-    # so a partial set can never reach the release path.
-    if: needs.build.result == 'success'
+      contents: write # create/edit the draft GitHub Release and upload assets
+    # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built.
+    # Windows is experimental, so a failed Windows job does not block the release: it ships
+    # without that architecture's archive instead.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     # Serialize runs that target the SAME release tag (e.g. two quick pushes, or a re-run
     # racing the original) so they cannot interleave uploads. Keyed on the resolved tag so
     # unrelated beta builds are not serialized behind each other. Job-level concurrency may
@@ -237,15 +286,15 @@ jobs:
       RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
       RELEASE_NAME: ${{ needs.prepare.outputs.release_name }}
       PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
-      MAKE_LATEST: ${{ needs.prepare.outputs.make_latest }}
-      CHECKOUT_REF: ${{ github.sha }}
+      PREVIOUS_STABLE_TAG: ${{ needs.prepare.outputs.previous_stable_tag }}
+      CHECKOUT_REF: ${{ needs.prepare.outputs.build_sha }}
       RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.build_sha }}
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
@@ -254,14 +303,27 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ts/packages/cli/dist/binaries
           merge-multiple: true
 
+      # The Windows build job uploads its archive before the native checks run, so a failed
+      # check leaves an unverified archive behind. Never publish that one.
+      - name: Drop unverified Windows archive
+        if: needs.windows.result != 'success'
+        run: |
+          echo "::warning::Windows x64 verification did not pass. Releasing without composio-windows-x64.zip."
+          rm -f ts/packages/cli/dist/binaries/composio-windows-x64.zip
+
+      - name: Drop unverified Windows ARM64 archive
+        if: needs.windows_arm64.result != 'success'
+        run: |
+          echo "::warning::Windows ARM64 verification did not pass. Releasing without composio-windows-aarch64.zip."
+          rm -f ts/packages/cli/dist/binaries/composio-windows-aarch64.zip
+
       # Package skills BEFORE generating checksums so composio-skill.zip is included in
-      # checksums.txt alongside the platform binaries (generate-checksums hashes every .zip
-      # in dist/binaries).
+      # checksums.txt alongside the platform archives.
       - name: Package skill files
         working-directory: ts/packages/cli
         env:
@@ -288,42 +350,348 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           path: .release-workflow
+          persist-credentials: false
+          # The manifest writer and the files it imports, so a beta built before the writer
+          # existed can still be promoted.
           sparse-checkout: |
             .github/scripts/cli-release
+            ts/packages/cli/release-keys.pem
+            ts/packages/cli/scripts/release-manifest.ts
+            ts/packages/cli/scripts/_logging.ts
+            scripts/lib
           sparse-checkout-cone-mode: false
 
       # Build the release as a DRAFT first. Drafts fire no `release: published` event and are
       # excluded from the `/releases/latest` redirect, so no anonymous consumer (install.sh,
       # the redirect) can ever observe a release before its assets are attached and
-      # verified. The release is only flipped to published as the final step below.
+      # verified. A publish job flips it to published once the signed manifest is attached.
+      # A resumed draft loses the manifest and signature of an earlier run here, so only a
+      # signature made by this run can ship.
       - name: Create draft release with all assets
         run: bash "$RELEASE_HELPERS_DIR/create-or-resume-draft.sh"
+
+      # Written after the draft so the draft step never uploads it unsigned. The signer checks
+      # every field against this run's release and stamps released_at at publication. The writer
+      # runs from the workflow revision and resolves its packages from the beta's install.
+      - name: Write the unsigned release manifest
+        working-directory: ts/packages/cli
+        env:
+          SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
+          MANIFEST_WRITER: ${{ github.workspace }}/.release-workflow/ts/packages/cli/scripts/release-manifest.ts
+        run: |
+          if [[ "$PRERELEASE" == "true" ]]; then
+            channel=beta
+          else
+            channel=stable
+          fi
+          bun "$MANIFEST_WRITER" \
+            --dir ./dist/binaries \
+            --version "${RELEASE_TAG#@composio/cli@}" \
+            --channel "$channel" \
+            --released-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --soak-hours "$SOAK_HOURS"
+          cat dist/binaries/cli-release-manifest.txt
+
+      - name: Upload the unsigned release manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-release-manifest
+          path: ts/packages/cli/dist/binaries/cli-release-manifest.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  sign-beta:
+    name: Sign beta manifest
+    needs: [prepare, draft]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.prepare.outputs.mode == 'beta' && github.ref == 'refs/heads/next' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cli-release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout workflow release helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-workflow
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/cli-release
+            ts/packages/cli/release-keys.pem
+          sparse-checkout-cone-mode: false
+
+      - name: Download the unsigned release manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-release-manifest
+          path: signed
+
+      - name: Sign the release manifest
+        env:
+          MANIFEST: signed/cli-release-manifest.txt
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
+          SIGNING_ROLE: beta
+          SIGNING_KEY: ${{ secrets.CLI_RELEASE_BETA_SIGNING_KEY }}
+        run: bash .release-workflow/.github/scripts/cli-release/sign-release-manifest.sh
+
+      - name: Upload the signed release manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-release-manifest-signed
+          path: |
+            signed/cli-release-manifest.txt
+            signed/cli-release-manifest.txt.sig
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # Publishes with GITHUB_TOKEN from no environment, so the job that writes the release never
+  # holds the beta key.
+  publish-beta:
+    name: Publish beta
+    needs: [prepare, windows, windows_arm64, sign-beta]
+    if: ${{ !cancelled() && needs.sign-beta.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload the signed manifest and publish the draft
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+      MANIFEST: signed/cli-release-manifest.txt
+      RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
+    steps:
+      - name: Checkout workflow release helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-workflow
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/cli-release
+            ts/packages/cli/release-keys.pem
+          sparse-checkout-cone-mode: false
+
+      - name: Download the signed release manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-release-manifest-signed
+          path: signed
+
+      - name: Attach the signed manifest to the draft
+        run: gh release upload "$RELEASE_TAG" "$MANIFEST" "$MANIFEST.sig" --clobber
 
       # Loud failure gate: assert the full canonical asset set is attached AND fully uploaded.
       # An asset can appear in the list while still processing (`state != "uploaded"`), which is
       # exactly how a release ends up serving 404s, so we require state == "uploaded".
       - name: Verify all release assets are present and uploaded
+        env:
+          WINDOWS_VERIFIED: ${{ needs.windows.result == 'success' && 'true' || 'false' }}
+          WINDOWS_ARM64_VERIFIED: ${{ needs.windows_arm64.result == 'success' && 'true' || 'false' }}
         run: bash "$RELEASE_HELPERS_DIR/verify-assets.sh"
+
+      - name: Verify draft assets against the signed manifest
+        run: bash "$RELEASE_HELPERS_DIR/check-signed-assets.sh"
 
       # Publishing is the ONLY step that exposes the release. Do not edit the body here: a known
       # GitHub PATCH race drops body changes made in the same call as the draft flip, and the
       # notes were already generated at draft creation. Prerelease status was set on the draft.
       - name: Publish release (flip draft → published)
-        run: gh release edit "$RELEASE_TAG" --draft=false --latest="$MAKE_LATEST"
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest=false
+
+  # Each run waits for a reviewer. It signs and publishes the stable release and the stable
+  # index in one job, so released_at is the approved publication time.
+  publish-stable:
+    name: Sign and publish stable
+    needs: [prepare, windows, windows_arm64, draft]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.prepare.outputs.mode == 'stable' && github.ref == 'refs/heads/next' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cli-release-stable
+    permissions:
+      contents: read
+    # Index writers take turns, and each reads the index in the job that signs it.
+    concurrency:
+      group: cli-release-stable-index
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+      MANIFEST: signed/cli-release-manifest.txt
+      RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
+    steps:
+      # The release App's credentials exist only in cli-release-stable.
+      - name: Create release App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
+        with:
+          client-id: ${{ vars.SDK_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SDK_RELEASE_APP_PRIVATE_KEY }}
+          owner: ComposioHQ
+          repositories: composio
+          permission-contents: write
+
+      - name: Checkout workflow release helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-workflow
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/cli-release
+            ts/packages/cli/release-keys.pem
+          sparse-checkout-cone-mode: false
+
+      # A re-run after publication only has the metadata left to do: a published release's
+      # assets are immutable. If the release was withdrawn since, update-release-metadata.sh
+      # refuses to list it again.
+      - name: Check whether the release is already published
+        id: state
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')
+          if [[ "$is_draft" == "false" ]]; then
+            echo "::notice::$RELEASE_TAG is already published; updating the stable index only."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only a release still to sign needs it, so a re-run after publication works once the
+      # artifact has expired.
+      - name: Download the unsigned release manifest
+        if: steps.state.outputs.published != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-release-manifest
+          path: signed
+
+      - name: Sign the release manifest
+        if: steps.state.outputs.published != 'true'
+        env:
+          SOAK_HOURS: ${{ needs.prepare.outputs.soak_hours }}
+          SIGNING_ROLE: stable
+          SIGNING_KEY: ${{ secrets.CLI_RELEASE_STABLE_SIGNING_KEY }}
+        run: bash "$RELEASE_HELPERS_DIR/sign-release-manifest.sh"
+
+      - name: Attach the signed manifest to the draft
+        if: steps.state.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh release upload "$RELEASE_TAG" "$MANIFEST" "$MANIFEST.sig" --clobber
+
+      - name: Verify all release assets are present and uploaded
+        if: steps.state.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          WINDOWS_VERIFIED: ${{ needs.windows.result == 'success' && 'true' || 'false' }}
+          WINDOWS_ARM64_VERIFIED: ${{ needs.windows_arm64.result == 'success' && 'true' || 'false' }}
+        run: bash "$RELEASE_HELPERS_DIR/verify-assets.sh"
+
+      - name: Verify draft assets against the signed manifest
+        if: steps.state.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash "$RELEASE_HELPERS_DIR/check-signed-assets.sh"
+
+      # Publishing creates the stable tag, which only the release App may do.
+      - name: Publish release (flip draft → published)
+        if: steps.state.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest=true
+
+      # Sign a new stable index that lists this release in semver order and point latest.txt at
+      # the newest, so installers and the CLI resolve it via raw.githubusercontent.com without
+      # consuming GitHub API quota.
+      - name: Update CLI release metadata branch
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          SIGNING_ROLE: stable
+          SIGNING_KEY: ${{ secrets.CLI_RELEASE_STABLE_SIGNING_KEY }}
+        run: bash "$RELEASE_HELPERS_DIR/update-release-metadata.sh"
+
+  # Stops a stable release from reaching background updaters, `composio upgrade` and fresh
+  # installs: every path that resolves "latest" reads the signed index or latest.txt.
+  withdraw-stable:
+    name: Withdraw stable release
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'withdraw' && github.ref == 'refs/heads/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cli-release-stable
+    permissions:
+      contents: read
+    concurrency:
+      group: cli-release-stable-index
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      WITHDRAW_TAG: ${{ needs.prepare.outputs.release_tag }}
+      RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
+    steps:
+      # The release App's credentials exist only in cli-release-stable.
+      - name: Create release App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
+        with:
+          client-id: ${{ vars.SDK_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SDK_RELEASE_APP_PRIVATE_KEY }}
+          owner: ComposioHQ
+          repositories: composio
+          permission-contents: write
+
+      - name: Checkout workflow release helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-workflow
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/cli-release
+            ts/packages/cli/release-keys.pem
+          sparse-checkout-cone-mode: false
+
+      # Also records the version in withdrawn.txt, so a re-run of its promotion can't list it again.
+      - name: Remove the release from the signed stable index
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          SIGNING_ROLE: stable
+          SIGNING_KEY: ${{ secrets.CLI_RELEASE_STABLE_SIGNING_KEY }}
+        run: bash "$RELEASE_HELPERS_DIR/update-release-metadata.sh"
+
+      # Immutable releases may refuse the edit; the index and latest.txt already stop every
+      # client that resolves "latest".
+      - name: Mark the release as a prerelease
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          if ! gh release edit "$WITHDRAW_TAG" --prerelease; then
+            echo "::warning::GitHub refused to mark $WITHDRAW_TAG as a prerelease. The signed stable index and latest.txt no longer name it."
+          fi
 
   test-installation:
     name: Test Installation
-    needs: [prepare, release]
-    if: always() && !cancelled() && needs.release.result == 'success'
+    needs: [prepare, windows, windows_arm64, publish-beta, publish-stable]
+    if: always() && !cancelled() && (needs.publish-beta.result == 'success' || needs.publish-stable.result == 'success')
     uses: ./.github/workflows/cli.test-installation.yml
     with:
       version: ${{ needs.prepare.outputs.release_tag }}
+      windows: ${{ needs.windows.result == 'success' && 'true' || 'false' }}
+      windows_arm64: ${{ needs.windows_arm64.result == 'success' && 'true' || 'false' }}
 
   create-install-instructions:
     name: Create Install Instructions
-    needs: [prepare, release]
+    needs: [prepare, publish-beta, publish-stable]
     runs-on: ubuntu-latest
-    if: always() && !cancelled() && needs.release.result == 'success'
+    if: always() && !cancelled() && (needs.publish-beta.result == 'success' || needs.publish-stable.result == 'success')
 
     steps:
       - name: Checkout
@@ -345,6 +713,21 @@ jobs:
           your login shell (`$SHELL`) is zsh, bash, or fish, it adds the CLI's
           directory to `PATH` in that shell's startup file. Re-running the installer
           never duplicates the entry.
+
+          ### Windows x64 and ARM64 (experimental)
+
+          Run in PowerShell:
+
+          ```powershell
+          $env:COMPOSIO_INSTALL_VERSION = "RELEASE_TAG_PLACEHOLDER"; irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
+          ```
+
+          This selects your native x64 or ARM64 archive, verifies it, installs
+          the complete bundle in `$HOME\.composio`, and adds it to your User PATH.
+          No administrator access is needed. Keep `composio.exe` with its support files.
+          A failed native check can leave a release without that architecture's archive.
+          Windows support is experimental: commands other than `run`,
+          `upgrade`, and `setup` may not work yet.
 
           ### Install without shell setup
 
@@ -403,13 +786,12 @@ jobs:
           - macOS x64 (Intel)
           - macOS ARM64 (Apple Silicon)
 
-          **Not supported:**
-          - Windows: use [WSL](https://learn.microsoft.com/windows/wsl/install) and run the installer inside your WSL distribution
+          - Windows: x64 and ARM64, experimental. x64 requires Windows 10 1809+ and SSE4.2; ARM64 requires Windows 11. Install with PowerShell.
           EOF
           sed -i.bak "s|RELEASE_TAG_PLACEHOLDER|$RELEASE_TAG|g" INSTALL.md && rm -f INSTALL.md.bak
 
       - name: Upload install instructions
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: install-instructions
           path: INSTALL.md

@@ -1,4 +1,2 @@
-const cwdRegex = global.process !== undefined ? new RegExp(global.process.cwd(), 'g') : null;
-
-export const stripCwdPath = (path: string): string =>
-  cwdRegex === null ? path : path.replace(cwdRegex, '.');
+// The directory is matched literally: its name can hold regular expression syntax (`c++`).
+export const stripCwdPath = (path: string): string => path.replaceAll(process.cwd(), '.');

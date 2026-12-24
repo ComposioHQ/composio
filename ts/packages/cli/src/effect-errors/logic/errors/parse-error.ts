@@ -1,24 +1,12 @@
+import type { Reason } from 'effect/Cause';
+
 import { PrettyError } from 'effect-errors/types';
 
 import { extractErrorDetails } from './extract-error-details';
-import { extractSpanAnnotation } from './span-annotation';
+import { extractSpanStackFrames } from './span-annotation';
 
-export const parseError = (error: unknown): PrettyError => {
-  const maybeSpan = extractSpanAnnotation(error);
+export const parseError = (error: unknown, reason: Reason<unknown>): PrettyError => {
   const { message, type, isPlainString } = extractErrorDetails(error);
 
-  if (error instanceof Error) {
-    return new PrettyError(
-      message,
-      error.stack
-        ?.split('\n')
-        .filter(el => /at (.*)/.exec(el))
-        .join('\r\n'),
-      maybeSpan,
-      false,
-      type
-    );
-  }
-
-  return new PrettyError(message, undefined, maybeSpan, isPlainString, type);
+  return new PrettyError(message, extractSpanStackFrames(reason), isPlainString, type);
 };

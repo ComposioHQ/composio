@@ -1,6 +1,7 @@
-import { FileSystem, Path } from '@effect/platform';
+import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
 import { Effect, Option } from 'effect';
-import { APP_CONFIG } from 'src/effects/app-config';
+import { APP_CONFIG } from 'src/config';
 import { getOrCreateProbablyMyCliSessionIdForCurrentCwd } from 'src/services/consumer-short-term-cache';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { NodeOs } from 'src/services/node-os';
@@ -44,6 +45,7 @@ export const resolveCliSessionArtifacts = (params?: {
       Effect.option,
       Effect.map(Option.flatten)
     );
+
     if (Option.isNone(sessionIdOption)) {
       return Option.none<CliSessionArtifacts>();
     }
@@ -52,6 +54,7 @@ export const resolveCliSessionArtifacts = (params?: {
     const directoryCreated = yield* fs
       .makeDirectory(directoryPath, { recursive: true })
       .pipe(Effect.option, Effect.map(Option.isSome));
+
     if (!directoryCreated) {
       return Option.none<CliSessionArtifacts>();
     }
@@ -74,6 +77,7 @@ export const appendCliSessionHistory = (params: {
       orgId: params.orgId,
       consumerUserId: params.consumerUserId,
     });
+
     if (Option.isNone(artifactsOption)) {
       return;
     }
@@ -83,6 +87,7 @@ export const appendCliSessionHistory = (params: {
       sessionId: artifactsOption.value.sessionId,
       ...params.entry,
     });
+
     yield* fs
       .writeFileString(artifactsOption.value.historyFilePath, `${line}\n`, { flag: 'a' })
       .pipe(Effect.ignore);
@@ -108,6 +113,7 @@ export const storeCliSessionArtifact = (params: {
         orgId: params.orgId,
         consumerUserId: params.consumerUserId,
       });
+
       if (Option.isSome(artifactsOption)) {
         return artifactsOption.value.directoryPath;
       }
@@ -122,6 +128,7 @@ export const storeCliSessionArtifact = (params: {
         directoryPath,
         `${sanitizeArtifactName(params.name)}_${randomToken()}.${extension}`
       );
+
       yield* fs.writeFileString(filePath, params.contents);
       return filePath;
     }).pipe(Effect.option, Effect.map(Option.getOrUndefined));

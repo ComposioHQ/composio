@@ -1,8 +1,9 @@
-import { FileSystem, Path } from '@effect/platform';
-import * as PlatformError from '@effect/platform/Error';
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
-import { describe, expect, layer } from '@effect/vitest';
-import { Deferred, Effect, Fiber, Layer } from 'effect';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path, PlatformError } from 'effect';
+
+type WriteFileOptions = Parameters<FileSystem.FileSystem['writeFileString']>[2];
 import { atomicWritePrivateFileString, ensurePrivateFileMode } from 'src/utils/atomic-write';
 
 const TestPlatform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
@@ -17,8 +18,8 @@ const failChmod = (fs: FileSystem.FileSystem, onAttempt: () => void): FileSystem
       return (path: string) => {
         onAttempt();
         return Effect.fail(
-          new PlatformError.SystemError({
-            reason: 'PermissionDenied',
+          PlatformError.systemError({
+            _tag: 'PermissionDenied',
             module: 'FileSystem',
             method: 'chmod',
             pathOrDescriptor: path,
@@ -41,7 +42,7 @@ const collideWithTmpWrites = (
         return Reflect.get(target, property, receiver);
       }
 
-      return (path: string, contents: string, options?: FileSystem.WriteFileOptions) => {
+      return (path: string, contents: string, options?: WriteFileOptions) => {
         if (collisions >= maxCollisions || !path.includes('.composio-tmp.')) {
           return target.writeFileString(path, contents, options);
         }
@@ -67,7 +68,7 @@ const delayAfterTmpWrite = (
         return Reflect.get(target, property, receiver);
       }
 
-      return (path: string, contents: string, options?: FileSystem.WriteFileOptions) =>
+      return (path: string, contents: string, options?: WriteFileOptions) =>
         target.writeFileString(path, contents, options).pipe(
           Effect.tap(() => onStaged),
           Effect.andThen(release)
@@ -82,7 +83,7 @@ const failAfterTmpWrite = (fs: FileSystem.FileSystem): FileSystem.FileSystem =>
         return Reflect.get(target, property, receiver);
       }
 
-      return (path: string, contents: string, options?: FileSystem.WriteFileOptions) => {
+      return (path: string, contents: string, options?: WriteFileOptions) => {
         if (!path.includes('.composio-tmp.')) {
           return target.writeFileString(path, contents, options);
         }
@@ -90,8 +91,8 @@ const failAfterTmpWrite = (fs: FileSystem.FileSystem): FileSystem.FileSystem =>
         return target.writeFileString(path, contents, options).pipe(
           Effect.andThen(
             Effect.fail(
-              new PlatformError.SystemError({
-                reason: 'PermissionDenied',
+              PlatformError.systemError({
+                _tag: 'PermissionDenied',
                 module: 'FileSystem',
                 method: 'writeFileString',
                 pathOrDescriptor: path,
@@ -105,12 +106,13 @@ const failAfterTmpWrite = (fs: FileSystem.FileSystem): FileSystem.FileSystem =>
 
 describe('atomicWritePrivateFileString', () => {
   layer(TestPlatform)(it => {
-    it.scoped('retries an exclusive random staging path without touching a collision', () =>
+    it.effect('retries an exclusive random staging path without touching a collision', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         let collisionPath: string | undefined;
         const collidingFs = collideWithTmpWrites(fs, 1, collidedPath => {
           collisionPath = collidedPath;
@@ -129,7 +131,7 @@ describe('atomicWritePrivateFileString', () => {
       })
     );
 
-    it.scoped('stops after bounded collisions without deleting foreign files', () =>
+    it.effect('stops after bounded collisions without deleting foreign files', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -139,29 +141,31 @@ describe('atomicWritePrivateFileString', () => {
         const collidingFs = collideWithTmpWrites(fs, Number.POSITIVE_INFINITY, collisionPath => {
           collisionPaths.push(collisionPath);
         });
-
         const error = yield* atomicWritePrivateFileString({
           fs: collidingFs,
           target,
           contents: '{"api_key":"valid"}\n',
         }).pipe(Effect.flip);
 
-        expect(error).toMatchObject({ _tag: 'SystemError', reason: 'AlreadyExists' });
+        expect(error).toMatchObject({ _tag: 'PlatformError', reason: { _tag: 'AlreadyExists' } });
         expect(collisionPaths).toHaveLength(5);
         expect(new Set(collisionPaths)).toHaveLength(5);
         expect(yield* fs.exists(target)).toBe(false);
-        for (const collisionPath of collisionPaths) {
-          expect(yield* fs.readFileString(collisionPath, 'utf8')).toBe('pre-existing contents');
-        }
+        expect(
+          yield* Effect.forEach(collisionPaths, collisionPath =>
+            fs.readFileString(collisionPath, 'utf8')
+          )
+        ).toEqual(Array.from({ length: 5 }, () => 'pre-existing contents'));
       })
     );
 
-    it.scoped('cleans staging before honoring interruption', () =>
+    it.effect('cleans staging before honoring interruption', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"old"}\n');
         yield* fs.chmod(target, 0o600);
         const staged = yield* Deferred.make<void>();
@@ -175,11 +179,12 @@ describe('atomicWritePrivateFileString', () => {
           fs: delayedFs,
           target,
           contents: '{"api_key":"valid"}\n',
-        }).pipe(Effect.fork);
+        }).pipe(Effect.forkChild);
 
         yield* Deferred.await(staged);
-        const interruptFiber = yield* Fiber.interrupt(fiber).pipe(Effect.fork);
-        yield* Effect.yieldNow();
+        const interruptFiber = yield* Fiber.interrupt(fiber).pipe(Effect.forkChild);
+
+        yield* Effect.yieldNow;
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(interruptFiber);
 
@@ -191,12 +196,13 @@ describe('atomicWritePrivateFileString', () => {
       })
     );
 
-    it.scoped('cleans a partially written staging file on non-collision failure', () =>
+    it.effect('cleans a partially written staging file on non-collision failure', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"old"}\n');
         yield* fs.chmod(target, 0o600);
 
@@ -206,7 +212,10 @@ describe('atomicWritePrivateFileString', () => {
           contents: '{"api_key":"new"}\n',
         }).pipe(Effect.flip);
 
-        expect(error).toMatchObject({ _tag: 'SystemError', reason: 'PermissionDenied' });
+        expect(error).toMatchObject({
+          _tag: 'PlatformError',
+          reason: { _tag: 'PermissionDenied' },
+        });
         expect(yield* fs.readFileString(target, 'utf8')).toBe('{"api_key":"old"}\n');
         expect(
           (yield* fs.readDirectory(directory)).filter(name => name.includes('.composio-tmp.'))
@@ -218,13 +227,14 @@ describe('atomicWritePrivateFileString', () => {
 
 describe('ensurePrivateFileMode', () => {
   layer(TestPlatform)(it => {
-    it.scoped('keeps valid contents readable when chmod fails', () =>
+    it.effect('keeps valid contents readable when chmod fails', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
         const contents = '{"api_key":"valid"}\n';
+
         yield* fs.writeFileString(target, contents);
         yield* fs.chmod(target, 0o644);
 
@@ -242,12 +252,13 @@ describe('ensurePrivateFileMode', () => {
       })
     );
 
-    it.scoped('does not call chmod for an already-private file', () =>
+    it.effect('does not call chmod for an already-private file', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const target = path.join(directory, 'credentials.json');
+
         yield* fs.writeFileString(target, '{"api_key":"valid"}\n');
         yield* fs.chmod(target, 0o600);
 
@@ -255,6 +266,7 @@ describe('ensurePrivateFileMode', () => {
         const failingFs = failChmod(fs, () => {
           chmodAttempts += 1;
         });
+
         yield* ensurePrivateFileMode({ fs: failingFs, target });
 
         expect(chmodAttempts).toBe(0);

@@ -15,6 +15,7 @@ function validateImportMetaUrl(url: string): void {
   if (!url) {
     throw new Error('e2e(): import.meta.url is required as first argument');
   }
+
   if (!url.startsWith('file://')) {
     throw new Error(
       `e2e(): import.meta.url must be a file:// URL, got: ${url}\n` +
@@ -31,6 +32,7 @@ function inferCwd(importMetaUrl: string, repoRoot: string): string {
   const callerPath = fileURLToPath(importMetaUrl);
   const callerDir = dirname(callerPath);
   const relativePath = relative(repoRoot, callerDir);
+
   // Normalize to forward slashes for Docker
   return relativePath.split(/[\\/]/).join('/');
 }
@@ -52,7 +54,7 @@ function inferCwd(importMetaUrl: string, repoRoot: string): string {
  * import type { E2ETestResult } from '@e2e-tests/utils';
  *
  * e2e(import.meta.url, {
- *   versions: { node: ['22.22.3', '24.17.0', '25.9.0'] },
+ *   versions: { node: ['22.23.5', '24.22.3', '26.13.1'] },
  *   env: { COMPOSIO_API_KEY: process.env.COMPOSIO_API_KEY },
  *   defineTests: ({ describe, it, expect, beforeAll, runFixture }) => {
  *     let result: E2ETestResult;

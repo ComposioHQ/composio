@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MCP } from '../../src/models/MCP';
 import ComposioClient from '@composio/client';
-import { telemetry } from '../../src/telemetry/Telemetry';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
 // Mock dependencies
+const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
+
 vi.mock('../../src/telemetry/Telemetry', () => ({
   telemetry: {
-    instrument: vi.fn(),
+    instrument,
   },
 }));
 
@@ -27,6 +28,9 @@ const createMockClient = () => ({
       url: vi.fn(),
     },
   },
+  withOptions() {
+    return this;
+  },
 });
 
 describe('MCP', () => {
@@ -45,7 +49,7 @@ describe('MCP', () => {
     });
 
     it('should instrument the class with telemetry', () => {
-      expect(telemetry.instrument).toHaveBeenCalledWith(mcp, 'MCP');
+      expect(instrument).toHaveBeenCalledWith(mcp, 'MCP');
     });
   });
 
@@ -80,7 +84,7 @@ describe('MCP', () => {
           name: 'test-server',
           toolkits: ['gmail'],
           auth_config_ids: [],
-          custom_tools: [],
+          allowed_tools: [],
           managed_auth_via_composio: true,
         },
         undefined
@@ -111,8 +115,8 @@ describe('MCP', () => {
         {
           name: 'test-server',
           toolkits: ['gmail'],
-          auth_config_ids: [],
-          custom_tools: [],
+          auth_config_ids: ['auth_456'],
+          allowed_tools: [],
           managed_auth_via_composio: true,
         },
         undefined
@@ -280,10 +284,116 @@ describe('MCP', () => {
         'mcp_123',
         {
           name: 'updated-server',
-          custom_tools: undefined,
           toolkits: ['slack'],
           auth_config_ids: [],
         },
+        undefined
+      );
+    });
+
+    it('should send tool-only updates through allowed_tools without toolkits', async () => {
+      const mockResponse = {
+        id: 'mcp_123',
+        name: 'test-server',
+        allowed_tools: ['GITHUB_CREATE_ISSUE'],
+        auth_config_ids: ['auth_456'],
+        commands: {
+          claude: 'cmd',
+          cursor: 'cmd',
+          windsurf: 'cmd',
+        },
+        mcp_url: 'https://mcp.example.com',
+        toolkit_icons: {},
+        server_instance_count: 1,
+        toolkits: ['github'],
+      };
+
+      mockClient.mcp.update.mockResolvedValueOnce(mockResponse);
+
+      await mcp.update('mcp_123', { allowedTools: ['GITHUB_CREATE_ISSUE'] });
+
+      expect(mockClient.mcp.update).toHaveBeenCalledWith(
+        'mcp_123',
+        { allowed_tools: ['GITHUB_CREATE_ISSUE'] },
+        undefined
+      );
+    });
+
+    it('should send allowed_tools alongside toolkits when both are provided', async () => {
+      const mockResponse = {
+        id: 'mcp_123',
+        name: 'test-server',
+        allowed_tools: ['GITHUB_CREATE_ISSUE'],
+        auth_config_ids: ['auth_456'],
+        commands: {
+          claude: 'cmd',
+          cursor: 'cmd',
+          windsurf: 'cmd',
+        },
+        mcp_url: 'https://mcp.example.com',
+        toolkit_icons: {},
+        server_instance_count: 1,
+        toolkits: ['github'],
+      };
+
+      mockClient.mcp.update.mockResolvedValueOnce(mockResponse);
+
+      await mcp.update('mcp_123', {
+        toolkits: [{ toolkit: 'github', authConfigId: 'auth_456' }],
+        allowedTools: ['GITHUB_CREATE_ISSUE'],
+      });
+
+      expect(mockClient.mcp.update).toHaveBeenCalledWith(
+        'mcp_123',
+        {
+          toolkits: ['github'],
+          auth_config_ids: ['auth_456'],
+          allowed_tools: ['GITHUB_CREATE_ISSUE'],
+        },
+        undefined
+      );
+    });
+
+    it('should invert manuallyManageConnections into managed_auth_via_composio', async () => {
+      const mockResponse = {
+        id: 'mcp_123',
+        name: 'test-server',
+        allowed_tools: [],
+        auth_config_ids: [],
+        commands: {
+          claude: 'cmd',
+          cursor: 'cmd',
+          windsurf: 'cmd',
+        },
+        mcp_url: 'https://mcp.example.com',
+        toolkit_icons: {},
+        server_instance_count: 1,
+        toolkits: [],
+      };
+
+      mockClient.mcp.update.mockResolvedValue(mockResponse);
+
+      // manuallyManageConnections: true means Composio does NOT manage auth
+      await mcp.update('mcp_123', { manuallyManageConnections: true });
+      expect(mockClient.mcp.update).toHaveBeenLastCalledWith(
+        'mcp_123',
+        { managed_auth_via_composio: false },
+        undefined
+      );
+
+      // manuallyManageConnections: false means Composio DOES manage auth
+      await mcp.update('mcp_123', { manuallyManageConnections: false });
+      expect(mockClient.mcp.update).toHaveBeenLastCalledWith(
+        'mcp_123',
+        { managed_auth_via_composio: true },
+        undefined
+      );
+
+      // Omitting the flag must not send the field at all (sparse PATCH)
+      await mcp.update('mcp_123', { name: 'same-name' });
+      expect(mockClient.mcp.update).toHaveBeenLastCalledWith(
+        'mcp_123',
+        { name: 'same-name' },
         undefined
       );
     });
@@ -303,7 +413,6 @@ describe('MCP', () => {
         allowed_tools: ['GMAIL_SEND_EMAIL'],
         auth_config_ids: ['auth_456'],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],
@@ -336,7 +445,6 @@ describe('MCP', () => {
         allowed_tools: [],
         auth_config_ids: [],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],
@@ -390,14 +498,12 @@ describe('MCP', () => {
         },
         mcp_url: 'https://mcp.example.com',
       };
-
       const mockRetrieveResponse = {
         id: 'mcp_123',
         name: 'test-server',
         allowed_tools: ['GMAIL_SEND_EMAIL'],
         auth_config_ids: ['auth_456'],
       };
-
       const mockUrlResponse = {
         user_ids_url: ['https://mcp.example.com/instance/user123'],
         connected_account_urls: [],

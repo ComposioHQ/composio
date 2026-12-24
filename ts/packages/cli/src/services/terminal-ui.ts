@@ -3,7 +3,7 @@ import type { Writable } from 'node:stream';
 import { getColumns } from '@clack/core';
 import * as p from '@clack/prompts';
 import stringWidth from 'fast-string-width';
-import { Context, Effect, Exit, Layer } from 'effect';
+import { Context, Data, Deferred, Effect, Exit, Layer, Predicate } from 'effect';
 
 export type TtyLikeStream = {
   readonly isTTY?: boolean;
@@ -73,6 +73,18 @@ export interface SpinnerHandle {
 // TerminalUI — Effect service for structured terminal output
 // ---------------------------------------------------------------------------
 
+/**
+ * A Clack prompt (`select`/`confirm`) rejected instead of resolving.
+ * Cancellation is NOT this error — cancel returns the documented
+ * fallback value. This fires when the streams backing the prompt fail
+ * mid-session (e.g. the terminal disappears while the question is
+ * open), which the caller cannot meaningfully recover from.
+ */
+export class TerminalPromptError extends Data.TaggedError('TerminalPromptError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 export interface TerminalUI {
   /** Capabilities of the streams backing this terminal service. */
   readonly capabilities: Effect.Effect<TerminalCapabilities>;
@@ -87,9 +99,19 @@ export interface TerminalUI {
    * state participates in this decision; redirecting stdin or stderr must never make
    * data leak onto a visible stdout terminal.
    *
+   * It completes once the stream took the data. After a reader closed stdout early (EPIPE),
+   * the data is dropped and the command goes on; any other write failure is a defect.
+   *
    * Use this for values that scripts should capture (API keys, version strings, etc.).
    */
   readonly output: (data: string, options?: { readonly force?: boolean }) => Effect.Effect<void>;
+
+  /**
+   * Completes once a reader closed stdout early (EPIPE), from which point `output` drops its
+   * data; never completes otherwise. A command that keeps producing data until stopped (a
+   * listener) races it, so it stops once nobody reads what it writes.
+   */
+  readonly stdoutClosed: Effect.Effect<void>;
 
   /**
    * Write an unformatted line to stderr even when stderr is redirected.
@@ -139,15 +161,17 @@ export interface TerminalUI {
   /**
    * Ask the user a yes/no confirmation question.
    * When prompting is unavailable, returns `defaultValue` (defaults to `true`).
+   * Fails with `TerminalPromptError` if the prompt's streams fail mid-session.
    */
   readonly confirm: (
     message: string,
     options?: { readonly defaultValue?: boolean }
-  ) => Effect.Effect<boolean>;
+  ) => Effect.Effect<boolean, TerminalPromptError>;
 
   /**
    * Present a single-select list to the user.
    * When prompting is unavailable, returns the first option's value.
+   * Fails with `TerminalPromptError` if the prompt's streams fail mid-session.
    */
   readonly select: <Value>(
     message: string,
@@ -156,7 +180,7 @@ export interface TerminalUI {
       readonly label: string;
       readonly hint?: string;
     }>
-  ) => Effect.Effect<Value>;
+  ) => Effect.Effect<Value, TerminalPromptError>;
 
   /**
    * Create a controllable spinner that is automatically stopped on error or interruption.
@@ -171,7 +195,7 @@ export interface TerminalUI {
   ) => Effect.Effect<A, E, R>;
 }
 
-export const TerminalUI = Context.GenericTag<TerminalUI>('services/TerminalUI');
+export const TerminalUI = Context.Service<TerminalUI>('services/TerminalUI');
 
 // ---------------------------------------------------------------------------
 // makeTerminalUI — build a TerminalUI from explicit streams
@@ -205,11 +229,13 @@ const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme
 
 export const clampSpinnerMessage = (columns: number, message: string): string => {
   const singleLine = message.replace(/\s*\r?\n\s*/g, ' ');
+
   if (singleLine.includes('\u001b')) {
     return singleLine; // truncating could split an ANSI escape sequence
   }
 
   const budget = Math.max(columns - SPINNER_RENDER_OVERHEAD, 1);
+
   if (stringWidth(singleLine) <= budget) {
     return singleLine;
   }
@@ -220,14 +246,18 @@ export const clampSpinnerMessage = (columns: number, message: string): string =>
   // reserved for the ellipsis.
   let clamped = '';
   let width = 0;
+
   for (const { segment } of graphemeSegmenter.segment(singleLine)) {
     const segmentWidth = stringWidth(segment);
+
     if (width + segmentWidth > budget - 1) {
       break;
     }
+
     clamped += segment;
     width += segmentWidth;
   }
+
   return `${clamped}…`;
 };
 
@@ -259,6 +289,10 @@ function createClackSpinnerHandle(
   };
 }
 
+/** Whether a write failed because the reader of the pipe went away. */
+const isBrokenPipe = (error: unknown): boolean =>
+  Predicate.hasProperty(error, 'code') && error.code === 'EPIPE';
+
 /** No-op spinner handle used when decoration is suppressed (stderr redirected). */
 const silentSpinnerHandle: SpinnerHandle = {
   message: () => Effect.void,
@@ -284,8 +318,47 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
     if (!canDecorate) {
       return Effect.void;
     }
+
     return Effect.sync(render);
   };
+
+  // Done once the reader of stdout went away: nothing written after can reach it.
+  const stdoutClosed = Deferred.makeUnsafe<void>();
+
+  // A failed write reaches its callback and is also emitted as an `error` event, which crashes
+  // the process when nothing listens. `writeStdout` reports every failure from the callback, and
+  // listens only once it writes, so a process that never writes data keeps the default.
+  let ignoringStdoutErrorEvents = false;
+
+  /**
+   * Writes `chunk` to stdout once the stream took it. A reader that closed the pipe early
+   * (EPIPE, as `head` can) chose to stop reading, so the data is dropped and the command goes
+   * on; any other write failure is a defect.
+   */
+  const writeStdout = (chunk: string): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (Deferred.isDoneUnsafe(stdoutClosed)) {
+        return Effect.void;
+      }
+
+      if (!ignoringStdoutErrorEvents) {
+        ignoringStdoutErrorEvents = true;
+        streams.stdout.on('error', () => {});
+      }
+
+      return Effect.callback<void>(resume => {
+        streams.stdout.write(chunk, error => {
+          if (error === null || error === undefined) {
+            resume(Effect.void);
+          } else if (isBrokenPipe(error)) {
+            Deferred.doneUnsafe(stdoutClosed, Effect.void);
+            resume(Effect.void);
+          } else {
+            resume(Effect.die(error));
+          }
+        });
+      });
+    });
 
   /** Start a clack spinner on stderr, clamped to a single terminal row. */
   const startSpinner = (message: string): StartedClackSpinner => {
@@ -294,6 +367,7 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
     // grow beyond Clack's fixed width.
     const initialColumns = getColumns(stderr);
     const raw = p.spinner({ output: stderr });
+
     raw.start(clampSpinnerMessage(initialColumns, message));
     return {
       raw,
@@ -306,11 +380,9 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
     capabilities: Effect.succeed(capabilities),
 
     output: (data, options) =>
-      Effect.sync(() => {
-        if (options?.force || !stdoutIsTTY) {
-          streams.stdout.write(`${data}\n`);
-        }
-      }),
+      options?.force || !stdoutIsTTY ? writeStdout(`${data}\n`) : Effect.void,
+
+    stdoutClosed: Deferred.await(stdoutClosed),
 
     error: data => Effect.sync(() => stderr.write(`${data}\n`)),
 
@@ -337,15 +409,23 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
         return Effect.succeed(options[0].value);
       }
 
-      return Effect.promise(async () => {
-        const result = await p.select({
-          message,
-          options: [...options],
-          output: stderr,
-        });
-        // p.select returns Value | symbol (symbol on cancel)
-        if (typeof result === 'symbol') return options[0].value;
-        return result;
+      // The prompt itself is fallible (stream failure while the question is
+      // open), so it surfaces as a typed TerminalPromptError rather than an
+      // Effect.promise defect.
+      return Effect.tryPromise({
+        try: async () => {
+          const result = await p.select({
+            message,
+            options: [...options],
+            output: stderr,
+          });
+
+          // p.select returns Value | symbol (symbol on cancel)
+          if (typeof result === 'symbol') return options[0].value;
+
+          return result;
+        },
+        catch: cause => new TerminalPromptError({ message: 'Select prompt failed.', cause }),
       });
     }) as TerminalUI['select'],
 
@@ -354,14 +434,19 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
         return Effect.succeed(options?.defaultValue ?? true);
       }
 
-      return Effect.promise(async () => {
-        const result = await p.confirm({
-          message,
-          initialValue: options?.defaultValue ?? true,
-          output: stderr,
-        });
-        if (p.isCancel(result)) return false;
-        return result;
+      return Effect.tryPromise({
+        try: async () => {
+          const result = await p.confirm({
+            message,
+            initialValue: options?.defaultValue ?? true,
+            output: stderr,
+          });
+
+          if (p.isCancel(result)) return false;
+
+          return result;
+        },
+        catch: cause => new TerminalPromptError({ message: 'Confirm prompt failed.', cause }),
       });
     },
 
@@ -378,11 +463,13 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
             if (Exit.isSuccess(exit)) {
               let successMessage = message;
               const configuredSuccessMessage = options?.successMessage;
+
               if (typeof configuredSuccessMessage === 'function') {
                 successMessage = configuredSuccessMessage(exit.value);
               } else if (configuredSuccessMessage !== undefined) {
                 successMessage = configuredSuccessMessage;
               }
+
               spinner.raw.stop(successMessage);
             } else {
               spinner.raw.error(options?.errorMessage ?? message);
@@ -400,6 +487,7 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
         Effect.sync(() => {
           const spinner = startSpinner(message);
           const { handle, isStopped } = createClackSpinnerHandle(spinner, message);
+
           return { raw: spinner.raw, handle, isStopped };
         }),
         ({ handle }) => use(handle),

@@ -1,7 +1,8 @@
-import type { CliConfig } from '@effect/cli/CliConfig';
+import { Help, Version } from 'src/commands/root-help';
+import type { CliConfig } from 'effect/cli';
 
+// Help and version use the framework parser, wrapped to record the command they answer for. The
+// help formatter keeps version output bare.
 export const ComposioCliConfig = {
-  showBuiltIns: false,
-  autoCorrectLimit: 0,
-  isCaseSensitive: true,
-} satisfies Partial<CliConfig>;
+  builtIns: [Help, Version],
+} satisfies Partial<CliConfig.CliConfig.Service>;

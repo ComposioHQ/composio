@@ -32,12 +32,12 @@
   {
     "path": "composio.ts",
     "composio": true,
-    "contents": "import { Composio } from '@composio/core';\nimport { EveProvider, requireApprovalForTools } from '@composio/experimental/eve';\nimport { createImessageToolkit } from './imessage';\n\nexport const composio = new Composio({\n  provider: new EveProvider({\n    needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),\n  }),\n});\n\nexport const session = composio.sessions.create('user_123', {\n  experimental: { customToolkits: [createImessageToolkit()] },\n});\n"
+    "contents": "import { Composio } from '@composio/core';\nimport { EveProvider, requireApprovalForTools } from '@composio/eve';\nimport { createImessageToolkit } from './imessage';\n\nexport const composio = new Composio({\n  provider: new EveProvider({\n    needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),\n  }),\n});\n\nexport const session = composio.sessions.create('user_123', {\n  experimental: { customToolkits: [createImessageToolkit()] },\n});\n"
   },
   {
     "path": "agent/tools/composio.ts",
     "composio": true,
-    "contents": "import { defineComposioTools } from '@composio/experimental/eve';\nimport { session } from '../../composio';\n\nexport default defineComposioTools(session);\n"
+    "contents": "import { defineComposioTools } from '@composio/eve';\nimport { session } from '../../composio';\n\nexport default defineComposioTools(session);\n"
   },
   {
     "path": "agent/agent.ts",

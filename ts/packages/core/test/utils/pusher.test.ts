@@ -32,6 +32,7 @@ const authEndpoint = `${baseURL}/api/v3/internal/sdk/realtime/auth`;
 async function getCustomHandler(): Promise<CustomHandler> {
   await PusherUtils.getPusherClient(baseURL, apiKey);
   const { options } = constructorCalls.at(-1)!;
+
   return options.channelAuthorization.customHandler as CustomHandler;
 }
 
@@ -58,10 +59,12 @@ describe('PusherUtils channelAuthorization', () => {
   it('POSTs socket_id/channel_name as JSON and returns the parsed auth payload', async () => {
     const authData = { auth: 'app_key:signature' };
     const fetchMock = vi.fn().mockResolvedValue({ text: async () => JSON.stringify(authData) });
+
     vi.stubGlobal('fetch', fetchMock);
 
     const customHandler = await getCustomHandler();
     const callback = vi.fn();
+
     customHandler({ socketId: '123.456', channelName: 'private-abc' }, callback);
 
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
@@ -79,30 +82,36 @@ describe('PusherUtils channelAuthorization', () => {
 
   it('reports an error to the callback when the response is not valid JSON', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ text: async () => 'not-json' });
+
     vi.stubGlobal('fetch', fetchMock);
 
     const customHandler = await getCustomHandler();
     const callback = vi.fn();
+
     customHandler({ socketId: '1', channelName: 'c' }, callback);
 
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
 
     const [error, data] = callback.mock.calls[0];
+
     expect(error).toBeInstanceOf(Error);
     expect(data).toBeNull();
   });
 
   it('reports an error to the callback when the auth request rejects', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('network down'));
+
     vi.stubGlobal('fetch', fetchMock);
 
     const customHandler = await getCustomHandler();
     const callback = vi.fn();
+
     customHandler({ socketId: '1', channelName: 'c' }, callback);
 
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
 
     const [error, data] = callback.mock.calls[0];
+
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe('network down');
     expect(data).toBeNull();

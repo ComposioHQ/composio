@@ -32,11 +32,22 @@ test('multiline', () => {
 
 test('multiple addText calls', () => {
   const comment = docComment('Line 1').addText('Line 2').addText('Line 3');
+
   expect(stringify(comment)).toMatchInlineSnapshot(`
     "/**
      * Line 1
      * Line 2
      * Line 3
+     */
+    "
+  `);
+});
+
+test('closing comment delimiters remain inside the comment', () => {
+  expect(stringify(docComment('Safe text */ globalThis.compromised = true')))
+    .toMatchInlineSnapshot(`
+    "/**
+     * Safe text *\\/ globalThis.compromised = true
      */
     "
   `);

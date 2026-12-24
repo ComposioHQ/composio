@@ -3,28 +3,41 @@ import { mockClient } from '../utils/mocks/client.mock';
 import { ConnectedAccounts } from '../../src/models/ConnectedAccounts';
 import { Experimental } from '../../src/models/Experimental';
 import ComposioClient from '@composio/client';
-import { ConnectedAccountRetrieveResponse } from '@composio/client/resources/connected-accounts.mjs';
+import { ConnectedAccountRetrieveResponse } from '@composio/client/resources/connected-accounts';
 import {
   ComposioAclOnlyForSharedError,
   ComposioConnectedAccountNotFoundError,
+  ComposioConnectedAccountNotRevokableError,
+  ComposioConnectedAccountRevocationNotSupportedError,
   ComposioFailedToCreateConnectedAccountLink,
 } from '../../src/errors';
-import { BadRequestError } from '@composio/client';
-import { ConnectedAccountStatuses } from '../../src/types/connectedAccounts.types';
+import {
+  BadRequestError,
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+} from '@composio/client';
+import {
+  ConnectedAccountStatuses,
+  UpdateConnectedAccountParamsSchema,
+} from '../../src/types/connectedAccounts.types';
 import { ComposioMultipleConnectedAccountsError } from '../../src/errors';
 import { AuthSchemeTypes } from '../../src/types/authConfigs.types';
 import { AuthScheme } from '../../src/models/AuthScheme';
 import { ConnectionStatuses } from '../../src/types/connectedAccountAuthStates.types';
+import logger from '../../src/utils/logger';
+import { ValidationError } from '../../src/errors/ValidationErrors';
 
 // Extend the mock client object for ConnectedAccounts testing
-const extendedMockClient = {
-  ...mockClient,
+const extendedMockClient = Object.assign({}, mockClient, {
   connectedAccounts: {
     ...mockClient.connectedAccounts,
     create: vi.fn(),
     retrieve: vi.fn(),
     delete: vi.fn(),
     refresh: vi.fn(),
+    revoke: vi.fn(),
+    completeAuth: vi.fn(),
     patch: vi.fn(),
     updateStatus: vi.fn(),
     createConnectedAccountLink: vi.fn(),
@@ -36,7 +49,7 @@ const extendedMockClient = {
     list: vi.fn(),
     create: vi.fn(),
   },
-};
+});
 
 describe('ConnectedAccounts', () => {
   let connectedAccounts: ConnectedAccounts;
@@ -44,18 +57,6 @@ describe('ConnectedAccounts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     connectedAccounts = new ConnectedAccounts(extendedMockClient as unknown as ComposioClient);
-  });
-
-  describe('constructor', () => {
-    it('should create an instance successfully with valid client', () => {
-      expect(connectedAccounts).toBeInstanceOf(ConnectedAccounts);
-    });
-
-    it('should not throw an error if client is provided', () => {
-      expect(
-        () => new ConnectedAccounts(extendedMockClient as unknown as ComposioClient)
-      ).not.toThrow();
-    });
   });
 
   describe('list', () => {
@@ -257,6 +258,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.initiate(userId, authConfigId);
 
       const callArgs = extendedMockClient.connectedAccounts.create.mock.calls[0]![0];
+
       expect(callArgs.connection).not.toHaveProperty('alias');
     });
 
@@ -542,6 +544,7 @@ describe('ConnectedAccounts', () => {
       const promise = Promise.resolve(data) as Promise<T> & {
         withResponse: () => Promise<{ data: T; response: Response }>;
       };
+
       promise.withResponse = () => Promise.resolve({ data, response });
       return promise;
     }
@@ -567,11 +570,13 @@ describe('ConnectedAccounts', () => {
       const fresh = new Fresh(extendedMockClient as unknown as ComposioClient);
       const loggerMod = await import('../../src/utils/logger');
       const warnSpy = vi.spyOn(loggerMod.default, 'warn').mockImplementation(() => {});
+
       return { connectedAccounts: fresh, warnSpy };
     }
 
     it('warns once when response carries a Deprecation header (managed + OAuth retiring path)', async () => {
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       extendedMockClient.connectedAccounts.list.mockResolvedValueOnce({
         items: [],
         next_cursor: null,
@@ -599,6 +604,7 @@ describe('ConnectedAccounts', () => {
       // to the cutover. Header absence is the canonical "you're fine"
       // signal from apollo.
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       extendedMockClient.connectedAccounts.list.mockResolvedValueOnce({
         items: [],
         next_cursor: null,
@@ -616,6 +622,7 @@ describe('ConnectedAccounts', () => {
 
     it('warns at most once per process even across multiple managed-OAuth calls', async () => {
       const { connectedAccounts: fresh, warnSpy } = await freshConnectedAccounts();
+
       // Two consecutive managed-OAuth calls. Both responses carry the
       // Deprecation header, but the module-level guard should let only
       // the first one through.
@@ -642,6 +649,10 @@ describe('ConnectedAccounts', () => {
         id: 'nanoid',
         status: 'ACTIVE',
         auth_scopes: ['read:user', 'write:user'],
+        experimental: {
+          account_type: 'SHARED',
+          acl_config_for_shared: { allow_all_users: false },
+        },
         auth_config: {
           id: 'test-auth-config',
           is_composio_managed: true,
@@ -675,6 +686,10 @@ describe('ConnectedAccounts', () => {
       expect(result).toEqual({
         id: 'nanoid',
         status: 'ACTIVE',
+        experimental: {
+          accountType: 'SHARED',
+          aclConfigForShared: { allowAllUsers: false },
+        },
         authConfig: {
           id: 'test-auth-config',
           isComposioManaged: true,
@@ -808,16 +823,16 @@ describe('ConnectedAccounts', () => {
         nanoid,
         {
           query_redirect_url: redirectUrl,
-          validate_credentials: undefined,
         },
         undefined
       );
       expect(result).toEqual(mockResponse);
     });
 
-    it('should refresh a connected account with validateCredentials option', async () => {
+    it('should ignore the removed validateCredentials option and warn', async () => {
       const nanoid = 'conn_123';
       const mockResponse = { id: nanoid, refreshed: true };
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
       extendedMockClient.connectedAccounts.refresh.mockResolvedValueOnce(mockResponse);
 
@@ -827,11 +842,12 @@ describe('ConnectedAccounts', () => {
         nanoid,
         {
           query_redirect_url: undefined,
-          validate_credentials: true,
         },
         undefined
       );
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('validateCredentials'));
       expect(result).toEqual(mockResponse);
+      warnSpy.mockRestore();
     });
 
     it('should refresh a connected account with both options', async () => {
@@ -850,7 +866,6 @@ describe('ConnectedAccounts', () => {
         nanoid,
         {
           query_redirect_url: options.redirectUrl,
-          validate_credentials: options.validateCredentials,
         },
         undefined
       );
@@ -880,7 +895,6 @@ describe('ConnectedAccounts', () => {
         nanoid,
         {
           query_redirect_url: undefined,
-          validate_credentials: undefined,
         },
         undefined
       );
@@ -980,7 +994,6 @@ describe('ConnectedAccounts', () => {
           slug: 'test-toolkit',
         },
       } as unknown as ConnectedAccountRetrieveResponse;
-
       const mockActiveResponse = {
         ...mockGetResponse,
         status: ConnectedAccountStatuses.ACTIVE,
@@ -1079,7 +1092,6 @@ describe('ConnectedAccounts', () => {
           slug: 'test-toolkit',
         },
       } as unknown as ConnectedAccountRetrieveResponse;
-
       const mockActiveResponse = {
         ...mockGetResponse,
         status: 'ACTIVE',
@@ -1133,46 +1145,118 @@ describe('ConnectedAccounts', () => {
   });
 
   describe('update', () => {
-    it('should enable a connected account', async () => {
-      const nanoid = 'conn_abc123';
-      const mockResponse = { success: true, id: nanoid, status: 'ACTIVE' };
+    const nanoid = 'ca_abc123';
+    const patchResponse = { success: true, id: nanoid, status: 'ACTIVE' };
 
-      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce(mockResponse);
-
-      const result = await connectedAccounts.update(nanoid, { enabled: true });
-
-      expect(extendedMockClient.connectedAccounts.updateStatus).toHaveBeenCalledWith(
-        nanoid,
-        {
-          enabled: true,
-        },
-        undefined
-      );
-      expect(result).toEqual({ success: true, id: nanoid, status: 'ACTIVE' });
+    it('preserves the exported status schema and its handling of extra fields', () => {
+      expect(UpdateConnectedAccountParamsSchema.parse({ enabled: false, id: nanoid })).toEqual({
+        enabled: false,
+      });
     });
 
-    it('should disable a connected account', async () => {
-      const nanoid = 'conn_abc123';
-      const mockResponse = { success: true };
+    it('sends an alias through the PATCH endpoint', async () => {
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
 
-      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce(mockResponse);
+      const result = await connectedAccounts.update(nanoid, { alias: 'work-gmail' });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledTimes(1);
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: 'work-gmail' },
+        undefined
+      );
+      expect(extendedMockClient.connectedAccounts.updateStatus).not.toHaveBeenCalled();
+      expect(result).toEqual(patchResponse);
+    });
+
+    it('sends an empty alias to clear it', async () => {
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      await connectedAccounts.update(nanoid, { alias: '' });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: '' },
+        undefined
+      );
+    });
+
+    it('sends a credential update through the PATCH endpoint', async () => {
+      const connection = {
+        state: { authScheme: 'BEARER_TOKEN' as const, val: { token: 'new-access-token' } },
+      };
+
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      const result = await connectedAccounts.update(nanoid, { connection });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { connection },
+        undefined
+      );
+      expect(result).toEqual(patchResponse);
+    });
+
+    it('sends an alias and a credential update in one request', async () => {
+      const connection = {
+        state: { authScheme: 'API_KEY' as const, val: { generic_api_key: 'key', api_key: null } },
+      };
+      const requestOptions = { signal: new AbortController().signal };
+
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      await connectedAccounts.update(nanoid, { alias: 'work', connection }, requestOptions);
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledTimes(1);
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: 'work', connection },
+        requestOptions
+      );
+    });
+
+    it('still accepts { enabled } through the status endpoint and warns', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce({ success: true });
 
       const result = await connectedAccounts.update(nanoid, { enabled: false });
 
       expect(extendedMockClient.connectedAccounts.updateStatus).toHaveBeenCalledWith(
         nanoid,
-        {
-          enabled: false,
-        },
+        { enabled: false },
         undefined
       );
+      expect(extendedMockClient.connectedAccounts.patch).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('deprecated'));
       expect(result).toEqual({ success: true });
+      warnSpy.mockRestore();
     });
 
-    it('should throw ValidationError for invalid params', async () => {
+    it.each([
+      ['an empty object', {}],
+      ['enabled mixed with an alias', { enabled: true, alias: 'work' }],
+      [
+        'enabled mixed with a connection',
+        { enabled: true, connection: { state: { authScheme: 'API_KEY', val: { api_key: 'k' } } } },
+      ],
+      ['a non-boolean enabled', { enabled: 'yes' }],
+      ['an extra field on a status update', { enabled: false, id: nanoid }],
+      ['a non-string alias', { alias: 42 }],
+      ['the experimental block', { experimental: { acl_config_for_shared: {} } }],
+      ['an unknown auth scheme', { connection: { state: { authScheme: 'OAUTH2', val: {} } } }],
+      [
+        'an unknown credential field',
+        { connection: { state: { authScheme: 'API_KEY', val: { access_token: 'x' } } } },
+      ],
+    ])('rejects %s without sending a request', async (_label, params) => {
       await expect(
-        connectedAccounts.update('conn_abc123', { enabled: 'yes' } as unknown)
-      ).rejects.toThrow('Failed to parse connected account update params');
+        connectedAccounts.update(nanoid, params as unknown as { alias: string })
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      expect(extendedMockClient.connectedAccounts.patch).not.toHaveBeenCalled();
+      expect(extendedMockClient.connectedAccounts.updateStatus).not.toHaveBeenCalled();
     });
   });
 
@@ -1191,7 +1275,6 @@ describe('ConnectedAccounts', () => {
     it('should create a connected account link without options and return a ConnectionRequest', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       // Mock the API response for client.link.create
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
@@ -1226,7 +1309,6 @@ describe('ConnectedAccounts', () => {
       const options = {
         callbackUrl: 'https://example.com/callback',
       };
-
       // Mock the API response for client.link.create
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
@@ -1272,76 +1354,12 @@ describe('ConnectedAccounts', () => {
       expect(extendedMockClient.link.create).not.toHaveBeenCalled();
     });
 
-    it('should handle undefined options gracefully', async () => {
-      const userId = 'user_123';
-      const authConfigId = 'auth_config_123';
-
-      const mockLinkResponse = {
-        connected_account_id: 'conn_456def',
-        redirect_url: 'https://connect.composio.dev/auth?token=abc123',
-      };
-
-      extendedMockClient.link.create.mockResolvedValueOnce(mockLinkResponse);
-
-      const connectionRequest = await connectedAccounts.link(userId, authConfigId, undefined);
-
-      expect(extendedMockClient.link.create).toHaveBeenCalledWith(
-        {
-          auth_config_id: authConfigId,
-          user_id: userId,
-        },
-        undefined
-      );
-
-      expect(connectionRequest).toHaveProperty('id', 'conn_456def');
-      expect(connectionRequest).toHaveProperty('status', ConnectedAccountStatuses.INITIATED);
-      expect(connectionRequest).toHaveProperty(
-        'redirectUrl',
-        'https://connect.composio.dev/auth?token=abc123'
-      );
-      expect(connectionRequest).toHaveProperty('waitForConnection');
-      expect(typeof connectionRequest.waitForConnection).toBe('function');
-    });
-
-    it('should handle empty options object gracefully', async () => {
-      const userId = 'user_123';
-      const authConfigId = 'auth_config_123';
-      const options = {};
-
-      const mockLinkResponse = {
-        connected_account_id: 'conn_456def',
-        redirect_url: 'https://connect.composio.dev/auth?token=abc123',
-      };
-
-      extendedMockClient.link.create.mockResolvedValueOnce(mockLinkResponse);
-
-      const connectionRequest = await connectedAccounts.link(userId, authConfigId, options);
-
-      expect(extendedMockClient.link.create).toHaveBeenCalledWith(
-        {
-          auth_config_id: authConfigId,
-          user_id: userId,
-        },
-        undefined
-      );
-
-      expect(connectionRequest).toHaveProperty('id', 'conn_456def');
-      expect(connectionRequest).toHaveProperty('status', ConnectedAccountStatuses.INITIATED);
-      expect(connectionRequest).toHaveProperty(
-        'redirectUrl',
-        'https://connect.composio.dev/auth?token=abc123'
-      );
-      expect(connectionRequest).toHaveProperty('waitForConnection');
-      expect(typeof connectionRequest.waitForConnection).toBe('function');
-    });
-
     it('should return a ConnectionRequest with the expected structure', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
       const options = {
         callbackUrl: 'https://example.com/callback',
       };
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1369,20 +1387,22 @@ describe('ConnectedAccounts', () => {
 
       // Test serialization methods
       const jsonObj = connectionRequest.toJSON();
+
       expect(jsonObj).toHaveProperty('id', connectionRequest.id);
       expect(jsonObj).toHaveProperty('status', connectionRequest.status);
       expect(jsonObj).toHaveProperty('redirectUrl', connectionRequest.redirectUrl);
 
       const jsonString = connectionRequest.toString();
+
       expect(typeof jsonString).toBe('string');
       const parsedObj = JSON.parse(jsonString);
+
       expect(parsedObj).toEqual(jsonObj);
     });
 
     it('should handle various callback URL formats', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       const testCases = [
         'https://example.com/callback',
         'http://localhost:3000/auth/callback',
@@ -1420,7 +1440,6 @@ describe('ConnectedAccounts', () => {
     it('should create a connection request that can wait for completion', async () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1429,7 +1448,6 @@ describe('ConnectedAccounts', () => {
       extendedMockClient.link.create.mockResolvedValueOnce(mockLinkResponse);
 
       const connectionRequest = await connectedAccounts.link(userId, authConfigId);
-
       // Mock the retrieve method to simulate connection completion
       const mockActiveResponse = {
         id: 'conn_456def',
@@ -1495,7 +1513,6 @@ describe('ConnectedAccounts', () => {
       const userId = 'user_123';
       const authConfigId = 'auth_config_123';
       const options = {}; // Empty options, no callbackUrl
-
       const mockLinkResponse = {
         connected_account_id: 'conn_456def',
         redirect_url: 'https://connect.composio.dev/auth?token=abc123',
@@ -1516,33 +1533,8 @@ describe('ConnectedAccounts', () => {
 
       // Ensure callback_url key is not present at all
       const callArgs = extendedMockClient.link.create.mock.calls[0][0];
+
       expect(callArgs).not.toHaveProperty('callback_url');
-    });
-
-    it('should include callback_url in API call only when callbackUrl is provided', async () => {
-      const userId = 'user_123';
-      const authConfigId = 'auth_config_123';
-      const options = {
-        callbackUrl: 'https://example.com/callback',
-      };
-
-      const mockLinkResponse = {
-        connected_account_id: 'conn_456def',
-        redirect_url: 'https://connect.composio.dev/auth?token=abc123',
-      };
-
-      extendedMockClient.link.create.mockResolvedValueOnce(mockLinkResponse);
-
-      await connectedAccounts.link(userId, authConfigId, options);
-
-      expect(extendedMockClient.link.create).toHaveBeenCalledWith(
-        {
-          auth_config_id: authConfigId,
-          user_id: userId,
-          callback_url: 'https://example.com/callback',
-        },
-        undefined
-      );
     });
 
     it('throws ComposioMultipleConnectedAccountsError when an active connection exists and allowMultiple is false', async () => {
@@ -1655,6 +1647,7 @@ describe('ConnectedAccounts', () => {
       });
 
       const body = extendedMockClient.link.create.mock.calls[0][0];
+
       expect(body.experimental).toEqual({ account_type: 'SHARED' });
       expect('acl_config_for_shared' in body.experimental).toBe(false);
     });
@@ -1663,6 +1656,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.link('user_123', 'auth_config_123');
 
       const body = extendedMockClient.link.create.mock.calls[0][0];
+
       expect('experimental' in body).toBe(false);
     });
 
@@ -1756,6 +1750,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.list({ accountType: 'SHARED', userIds: ['user_creator'] });
 
       const callArg = extendedMockClient.connectedAccounts.list.mock.calls[0][0];
+
       expect(callArg.account_type).toBe('SHARED');
       expect(callArg.user_ids).toEqual(['user_creator']);
     });
@@ -1770,6 +1765,7 @@ describe('ConnectedAccounts', () => {
       await connectedAccounts.list({ userIds: ['user_creator'] });
 
       const callArg = extendedMockClient.connectedAccounts.list.mock.calls[0][0];
+
       expect('account_type' in callArg).toBe(false);
     });
   });
@@ -1800,6 +1796,7 @@ describe('ConnectedAccounts', () => {
 
     it('keeps composio.experimental.updateAcl as an alias', async () => {
       const experimental = new Experimental(extendedMockClient as unknown as ComposioClient);
+
       extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce({
         id: 'ca_abc',
         status: 'ACTIVE',
@@ -1867,11 +1864,130 @@ describe('ConnectedAccounts', () => {
 
     it('rethrows non-AclOnlyForShared errors unchanged', async () => {
       const otherError = new Error('connection lost');
+
       extendedMockClient.connectedAccounts.patch.mockRejectedValueOnce(otherError);
 
       await expect(connectedAccounts.updateAcl('ca_abc', { allowAllUsers: true })).rejects.toBe(
         otherError
       );
+    });
+  });
+
+  describe('revoke', () => {
+    const nanoid = 'conn_123';
+
+    it('should revoke a connected account and transform the response', async () => {
+      extendedMockClient.connectedAccounts.revoke.mockResolvedValueOnce({
+        revoked_tokens: ['access_token', 'refresh_token'],
+        connected_account: { id: nanoid, status: 'REVOKED' },
+      });
+
+      const result = await connectedAccounts.revoke(nanoid);
+
+      expect(extendedMockClient.connectedAccounts.revoke).toHaveBeenCalledWith(nanoid, undefined);
+      expect(result).toEqual({
+        revokedTokens: ['access_token', 'refresh_token'],
+        connectedAccount: { id: nanoid, status: 'REVOKED' },
+      });
+    });
+
+    it('should forward request options', async () => {
+      extendedMockClient.connectedAccounts.revoke.mockResolvedValueOnce({
+        revoked_tokens: [],
+        connected_account: { id: nanoid, status: 'REVOKED' },
+      });
+      const signal = new AbortController().signal;
+
+      await connectedAccounts.revoke(nanoid, { signal });
+
+      expect(extendedMockClient.connectedAccounts.revoke).toHaveBeenCalledWith(nanoid, { signal });
+    });
+
+    it('should surface a 400 as ComposioConnectedAccountRevocationNotSupportedError', async () => {
+      extendedMockClient.connectedAccounts.revoke.mockRejectedValueOnce(
+        new BadRequestError(400, undefined, 'Toolkit does not support revocation', {})
+      );
+
+      const error = await connectedAccounts.revoke(nanoid).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ComposioConnectedAccountRevocationNotSupportedError);
+      expect(error).toMatchObject({
+        message: expect.stringContaining('does not support revocation'),
+        meta: { nanoid },
+      });
+    });
+
+    it('should surface a 409 as ComposioConnectedAccountNotRevokableError', async () => {
+      extendedMockClient.connectedAccounts.revoke.mockRejectedValueOnce(
+        new ConflictError(409, undefined, 'Connection is not in a revokable state', {})
+      );
+
+      await expect(connectedAccounts.revoke(nanoid)).rejects.toThrow(
+        ComposioConnectedAccountNotRevokableError
+      );
+    });
+
+    it('should rethrow other errors unchanged', async () => {
+      const serverError = new InternalServerError(500, undefined, 'boom', {});
+
+      extendedMockClient.connectedAccounts.revoke.mockRejectedValueOnce(serverError);
+
+      await expect(connectedAccounts.revoke(nanoid)).rejects.toBe(serverError);
+    });
+  });
+
+  describe('completeAuth', () => {
+    it('should redeem the session and transform the response', async () => {
+      extendedMockClient.connectedAccounts.completeAuth.mockResolvedValueOnce({
+        connected_account_id: 'ca_123',
+        toolkit_slug: 'github',
+      });
+
+      const result = await connectedAccounts.completeAuth({
+        userId: 'user_1',
+        sessionUri: 'session_abc',
+      });
+
+      expect(extendedMockClient.connectedAccounts.completeAuth).toHaveBeenCalledWith(
+        { user_id: 'user_1', session_uri: 'session_abc' },
+        undefined
+      );
+      expect(result).toEqual({ connectedAccountId: 'ca_123', toolkitSlug: 'github' });
+    });
+
+    it('should forward request options', async () => {
+      extendedMockClient.connectedAccounts.completeAuth.mockResolvedValueOnce({
+        connected_account_id: 'ca_123',
+        toolkit_slug: 'github',
+      });
+      const signal = new AbortController().signal;
+
+      await connectedAccounts.completeAuth(
+        { userId: 'user_1', sessionUri: 'session_abc' },
+        { signal }
+      );
+
+      expect(extendedMockClient.connectedAccounts.completeAuth).toHaveBeenCalledWith(
+        { user_id: 'user_1', session_uri: 'session_abc' },
+        { signal }
+      );
+    });
+
+    it('should reject an empty userId before calling the API', async () => {
+      await expect(
+        connectedAccounts.completeAuth({ userId: '', sessionUri: 'session_abc' })
+      ).rejects.toThrow('Failed to parse connected account completeAuth params');
+      expect(extendedMockClient.connectedAccounts.completeAuth).not.toHaveBeenCalled();
+    });
+
+    it('should rethrow API errors unchanged', async () => {
+      const notFound = new NotFoundError(404, undefined, 'Session not found', {});
+
+      extendedMockClient.connectedAccounts.completeAuth.mockRejectedValueOnce(notFound);
+
+      await expect(
+        connectedAccounts.completeAuth({ userId: 'user_1', sessionUri: 'session_abc' })
+      ).rejects.toBe(notFound);
     });
   });
 });

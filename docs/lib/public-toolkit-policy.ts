@@ -1,4 +1,4 @@
-const EXCLUDED_PUBLIC_TOOLKIT_SLUGS = new Set(['test_app']);
+const EXCLUDED_PUBLIC_TOOLKIT_SLUGS = new Set(['test_app', 'rippling']);
 
 export function normalizeToolkitSlug(slug: string): string {
   return slug.toLowerCase();

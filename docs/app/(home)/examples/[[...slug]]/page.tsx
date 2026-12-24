@@ -2,7 +2,7 @@ import { examplesSource } from '@/lib/source';
 import { createDocsPage, createGenerateStaticParams, createGenerateMetadata } from '@/lib/create-docs-page';
 import { ExamplesGallery, type GalleryItem } from '@/components/examples-gallery';
 
-const DocsPage = createDocsPage(examplesSource);
+const DocsPage = createDocsPage(examplesSource, 'content/examples');
 
 function getGalleryItems(): GalleryItem[] {
   return examplesSource

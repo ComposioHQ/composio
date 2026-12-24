@@ -8,6 +8,7 @@ const composio = new Composio({
 });
 
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }
@@ -36,7 +37,7 @@ await connectionRequest.waitForConnection();
 
 const tools = await session.tools();
 
-const stream = await streamText({
+const stream = streamText({
   model: openai('gpt-4o-mini'),
   prompt: 'Find my last email from my work Gmail account',
   stopWhen: stepCountIs(10),

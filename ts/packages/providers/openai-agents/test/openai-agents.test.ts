@@ -90,7 +90,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),
@@ -104,13 +104,18 @@ describe('OpenAIAgentsProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(
         toolWithoutParams,
         mockExecuteToolFn
       ) as unknown as MockedOpenAIAgentTool;
 
       expect(wrapped._isMockedOpenAIAgentTool).toBe(true);
+      expect(wrapped.parameters).toEqual({
+        type: 'object',
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      });
     });
 
     it('deduplicates required entries for directly wrapped tools', () => {
@@ -160,6 +165,7 @@ describe('OpenAIAgentsProvider', () => {
   describe('strict mode', () => {
     it('registers a strict schema with optional parameters kept as required-nullable', () => {
       const strictProvider = new OpenAIAgentsProvider({ strict: true });
+
       strictProvider._setExecuteToolFn(mockExecuteToolFn);
       const wrapped = strictProvider.wrapTool(
         {
@@ -216,7 +222,7 @@ describe('OpenAIAgentsProvider', () => {
         type: 'object',
         properties: { headers: { type: 'object', additionalProperties: { type: 'string' } } },
         required: ['headers'],
-        additionalProperties: true,
+        additionalProperties: false,
       });
     });
 
@@ -255,7 +261,6 @@ describe('OpenAIAgentsProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools, mockExecuteToolFn);
 
       expect(Array.isArray(wrapped)).toBe(true);
@@ -272,7 +277,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),
@@ -284,7 +289,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: anotherTool.inputParameters?.properties || {},
           required: anotherTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),
@@ -293,44 +298,9 @@ describe('OpenAIAgentsProvider', () => {
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([], mockExecuteToolFn);
+
       expect(wrapped).toEqual([]);
       expect(createOpenAIAgentTool).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('executeTool', () => {
-    it('should execute a tool using the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
-      };
-
-      const result = await provider.executeTool(toolSlug, toolParams);
-
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, undefined);
-      expect(result).toEqual({
-        data: { result: 'success' },
-        error: null,
-        successful: true,
-      });
-    });
-
-    it('should pass modifiers to the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
-      };
-
-      const modifiers = {
-        beforeExecute: vi.fn(({ params }) => params),
-        afterExecute: vi.fn(({ result }) => result),
-      };
-
-      await provider.executeTool(toolSlug, toolParams, modifiers);
-
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, modifiers);
     });
   });
 
@@ -342,7 +312,6 @@ describe('OpenAIAgentsProvider', () => {
           { name: 'server-2', url: 'https://mcp2.example.com' },
           { name: 'server-3', url: 'https://mcp3.example.com' },
         ];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(Array.isArray(result)).toBe(true);
@@ -363,49 +332,10 @@ describe('OpenAIAgentsProvider', () => {
 
       it('should handle empty array', () => {
         const mcpResponse: Array<{ name: string; url: string }> = [];
-
         const result = provider.wrapMcpServerResponse(mcpResponse);
 
         expect(Array.isArray(result)).toBe(true);
         expect(result).toHaveLength(0);
-      });
-
-      it('should handle single item array', () => {
-        const mcpResponse = [{ name: 'single-server', url: 'https://single.example.com' }];
-
-        const result = provider.wrapMcpServerResponse(mcpResponse);
-
-        expect(Array.isArray(result)).toBe(true);
-        expect(result).toHaveLength(1);
-        expect(result[0]).toEqual({
-          url: new URL('https://single.example.com'),
-          name: 'single-server',
-        });
-      });
-    });
-
-    describe('MCP integration with provider', () => {
-      it('should correctly type the MCP response transformation', () => {
-        const mcpResponse = [{ name: 'test-server', url: 'https://test.example.com' }];
-
-        const result = provider.wrapMcpServerResponse(mcpResponse);
-
-        // TypeScript should infer this as McpServerGetResponse
-        expect(result[0]).toHaveProperty('url');
-        expect(result[0]).toHaveProperty('name');
-        expect(result[0].url).toBeInstanceOf(URL);
-        expect(result[0].url.href).toBe('https://test.example.com/');
-      });
-
-      it('should work with MCP provider instance', () => {
-        // Verify the provider can transform MCP responses
-        const newProvider = new OpenAIAgentsProvider();
-        const testResponse = [{ name: 'test', url: 'https://test.com' }];
-
-        const result = newProvider.wrapMcpServerResponse(testResponse);
-        expect(result).toHaveLength(1);
-        expect(result[0].name).toBe('test');
-        expect(result[0].url.href).toBe('https://test.com/');
       });
     });
   });

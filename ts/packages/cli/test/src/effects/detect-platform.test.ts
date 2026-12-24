@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Layer, Predicate } from 'effect';
 import {
   detectPlatform,
@@ -11,15 +11,12 @@ import { NodeOs } from 'src/services/node-os';
  * Mock NodeOs service with custom platform and architecture
  */
 const createMockNodeOs = <P extends NodeJS.Platform>(platform: P, arch: string) =>
-  Layer.succeed(
-    NodeOs,
-    NodeOs.make({
-      homedir: '/mock/home',
-      tmpdir: '/tmp',
-      platform: platform as NodeJS.Platform,
-      arch: arch as NodeJS.Architecture,
-    })
-  );
+  Layer.succeed(NodeOs, {
+    homedir: '/mock/home',
+    tmpdir: '/tmp',
+    platform: platform as NodeJS.Platform,
+    arch,
+  });
 
 describe('detect-platform.ts', () => {
   describe('detectPlatform', () => {
@@ -91,9 +88,31 @@ describe('detect-platform.ts', () => {
       );
     });
 
+    it.effect('maps Windows x64 to the Windows release asset platform', () =>
+      Effect.gen(function* () {
+        expect(yield* detectPlatform).toEqual({ platform: 'windows', arch: 'x64' });
+      }).pipe(Effect.provide(createMockNodeOs('win32', 'x64')))
+    );
+
+    describe.each(['arm64', 'aarch64'])('Windows %s', arch => {
+      it.effect(`maps Windows ${arch} to the ARM64 release asset platform`, () =>
+        Effect.gen(function* () {
+          expect(yield* detectPlatform).toEqual({ platform: 'windows', arch: 'aarch64' });
+        }).pipe(Effect.provide(createMockNodeOs('win32', arch)))
+      );
+    });
+
+    it.effect('rejects 32-bit Windows', () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(detectPlatform);
+
+        expect(error).toBeInstanceOf(UnsupportedPlatformError);
+        expect(error.arch).toBe('ia32');
+      }).pipe(Effect.provide(createMockNodeOs('win32', 'ia32')))
+    );
+
     describe('Unsupported Platforms', () => {
       const unsupportedPlatforms = [
-        'win32',
         'freebsd',
         'openbsd',
         'sunos',
@@ -217,6 +236,7 @@ describe('detect-platform.ts', () => {
 
       it.effect('should handle very long platform name', () => {
         const longPlatform = 'a'.repeat(1000);
+
         return Effect.gen(function* () {
           const result = yield* Effect.flip(detectPlatform);
 
@@ -228,6 +248,7 @@ describe('detect-platform.ts', () => {
 
       it.effect('should handle very long architecture name', () => {
         const longArch = 'z'.repeat(1000);
+
         return Effect.gen(function* () {
           const result = yield* Effect.flip(detectPlatform);
 
@@ -346,6 +367,7 @@ describe('detect-platform.ts', () => {
   describe('UnsupportedPlatformError', () => {
     it('should be a proper Error instance', () => {
       const error = new UnsupportedPlatformError({ platform: 'test', arch: 'test' });
+
       expect(error).toBeInstanceOf(Error);
       expect(error).toBeInstanceOf(UnsupportedPlatformError);
       expect(Predicate.isTagged(error, 'UnsupportedPlatformError')).toBe(true);
@@ -353,12 +375,14 @@ describe('detect-platform.ts', () => {
 
     it('should contain platform and arch information', () => {
       const error = new UnsupportedPlatformError({ platform: 'testPlatform', arch: 'testArch' });
+
       expect(error.platform).toBe('testPlatform');
       expect(error.arch).toBe('testArch');
     });
 
     it('should maintain properties for empty values', () => {
       const error = new UnsupportedPlatformError({ platform: '', arch: '' });
+
       expect(error.platform).toBe('');
       expect(error.arch).toBe('');
     });

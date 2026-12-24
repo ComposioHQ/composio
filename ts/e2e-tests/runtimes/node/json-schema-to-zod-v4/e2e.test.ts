@@ -6,11 +6,12 @@
  */
 
 import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
+import { jsonSchemaToZod as jsonSchemaToZodV4 } from '@composio/json-schema-to-zod/v4';
 import { e2e } from '@e2e-tests/utils';
 import { describe, it, expect } from 'bun:test';
 
 e2e(import.meta.url, {
-  versions: { node: ['22.22.3', '24.17.0', '25.9.0'] },
+  versions: { node: ['22.23.5', '24.22.3', '26.13.1'] },
   defineTests: () => {
     describe('json-schema-to-zod with Zod v4', () => {
       describe('Basic functionality', () => {
@@ -86,7 +87,6 @@ e2e(import.meta.url, {
             required: ['user'],
           };
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = {
             user: {
               name: 'Jane Doe',
@@ -96,6 +96,7 @@ e2e(import.meta.url, {
               ],
             },
           };
+
           expect(zodSchema.parse(validData)).toEqual(validData);
         });
 
@@ -111,6 +112,32 @@ e2e(import.meta.url, {
         });
       });
 
+      describe('/v4 entry', () => {
+        it('builds a zod v4 schema on a copy that meets the floor', () => {
+          const schema: JsonSchema = {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'Name' },
+              count: { type: 'integer' },
+            },
+            required: ['name'],
+          };
+          const zodSchema = jsonSchemaToZodV4(schema);
+          const { version } = (
+            zodSchema as unknown as {
+              _zod: { version: { major: number; minor: number; patch: number } };
+            }
+          )._zod;
+
+          expect(version.major).toBe(4);
+          expect(version.minor > 1 || (version.minor === 1 && version.patch >= 13)).toBe(true);
+          expect(zodSchema.parse({ name: 'Ada', count: 2 })).toEqual({ name: 'Ada', count: 2 });
+          expect(() => zodSchema.parse({ count: 2 })).toThrow();
+          expect(() => zodSchema.parse({ name: 'Ada', count: 2.5 })).toThrow();
+          expect(zodSchema.description).toBeUndefined();
+        });
+      });
+
       describe('Parsing behavior', () => {
         it('converts basic schemas and verifies parsing behavior', () => {
           const schema: JsonSchema = {
@@ -122,7 +149,6 @@ e2e(import.meta.url, {
             required: ['name'],
             additionalProperties: false,
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -139,7 +165,6 @@ e2e(import.meta.url, {
             },
             additionalProperties: true,
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -158,7 +183,6 @@ e2e(import.meta.url, {
             },
             additionalProperties: { type: 'number' },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse({ name: 'John' })).toEqual({ name: 'John' });
@@ -191,14 +215,13 @@ e2e(import.meta.url, {
             },
             additionalProperties: { type: 'string' },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = {
             strictChild: { name: 'John' },
             flexibleChild: { age: 30, extra: 'allowed' },
             extraString: 'this should be a string',
           };
+
           expect(zodSchema.parse(validData)).toEqual(validData);
 
           expect(() =>
@@ -229,10 +252,9 @@ e2e(import.meta.url, {
               required: ['id'],
             },
           };
-
           const zodSchema = jsonSchemaToZod(schema);
-
           const validData = [{ id: 1, tags: ['a', 'b'] }, { id: 2, tags: ['c'] }, { id: 3 }];
+
           expect(zodSchema.parse(validData)).toEqual(validData);
 
           expect(() => zodSchema.parse([{ tags: ['a', 'b'] }])).toThrow();
@@ -252,7 +274,6 @@ e2e(import.meta.url, {
               },
             ],
           };
-
           const zodSchema = jsonSchemaToZod(schema);
 
           expect(zodSchema.parse('hello')).toBe('hello');

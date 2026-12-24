@@ -1,0 +1,19 @@
+---
+title: 'CLI 0.6.5 adds native Windows ARM64 support'
+description: 'Install the native ARM64 binary on Windows and generate TypeScript with smaller files and correctly resolved tool output types.'
+date: '2026-12-01'
+---
+
+Composio CLI 0.6.5 adds a native Windows ARM64 build and improves TypeScript generation.
+
+### What's new
+
+- **Native Windows ARM64 build.** The PowerShell installer selects the ARM64 binary on Windows on Arm. If you already use the x64 CLI on an ARM64 machine, rerun the installer to switch architectures. Windows support remains experimental. [CLI installation guide](/docs/cli/installation)
+- **Smaller generated TypeScript files.** Pass `--no-comments` to `composio generate ts` or `composio generate` to omit comments taken from tool and trigger schemas. Comments are included by default.
+
+### Bug fixes
+
+- **Tool output types resolve local schema references.** `composio generate ts --type-tools` now resolves references into `$defs` for toolkits such as GitHub and Gmail. Missing and recursive local references generate permissive object types. External references are typed as `unknown`.
+- **Transpiled output includes JavaScript and declarations.** `composio generate ts --transpiled` now writes a `.js` and a `.d.ts` file alongside each generated `.ts` file.
+
+[GitHub release notes](https://github.com/ComposioHQ/composio/releases/tag/%40composio/cli%400.6.5)

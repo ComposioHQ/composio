@@ -1,73 +1,52 @@
-import process from 'node:process';
-import { Config, ConfigProvider, Console, Effect, Logger, Layer, LogLevel } from 'effect';
-import { BunContext, BunFileSystem, BunRuntime } from '@effect/platform-bun';
-import { FileSystem } from '@effect/platform';
-import { teardown } from './_shared';
-import path from 'node:path';
-import { $ } from 'bun';
+import { Config, Console, Effect, FileSystem, Path } from 'effect';
+import { Command } from 'effect/cli';
+import { runCommand } from '../../../../scripts/lib/runtime';
 import { CACHE_FILES } from '../src/services/composio-clients-cached';
-import { setupCacheDir } from 'src/effects/setup-cache-dir';
-import { NodeOs } from 'src/services/node-os';
+import { setupCacheDir } from '../src/effects/setup-cache-dir';
+import { NodeOs } from '../src/services/node-os';
+import { scriptLogging } from './_logging';
 
 /**
  * Usage: `bun scripts/copy-mocks-from-cache.ts`.
  *
  * Copies cached mock responses from the cache directory to the specified mocks directory.
  */
-export function copyMocksFromCache() {
-  return Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const defaultMocksDir = path.join(process.cwd(), 'test', '__mocks__');
+export const copyMocksFromCache = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const defaultMocksDir = path.resolve('test', '__mocks__');
+  const cacheDir = yield* setupCacheDir;
+  const mocksDir = yield* Config.String('COMPOSIO_MOCKS_DIR').pipe(
+    Config.withDefault(defaultMocksDir)
+  );
 
-    const cacheDir = yield* setupCacheDir;
+  yield* Effect.logDebug(`Copying mocks to ${mocksDir}`);
 
-    const mocksDir = yield* Config.string('COMPOSIO_MOCKS_DIR').pipe(
-      Config.withDefault(defaultMocksDir)
-    );
+  for (const [key, cacheFileName] of Object.entries(CACHE_FILES)) {
+    const cacheFilePath = path.join(cacheDir, cacheFileName);
+    const mocksFilePath = path.join(mocksDir, cacheFileName);
 
-    yield* Effect.logDebug(`Copying mocks to ${mocksDir}`);
+    yield* Effect.logDebug(`Copying ${key} from ${cacheFilePath}`);
 
-    for (const [key, cacheFileName] of Object.entries(CACHE_FILES)) {
-      const cacheFilePath = path.join(cacheDir, cacheFileName);
-      const mocksFilePath = path.join(mocksDir, cacheFileName);
+    const cacheFileExists = yield* fs.exists(cacheFilePath).pipe(Effect.orElseSucceed(() => false));
 
-      yield* Effect.logDebug(`Copying ${key} from ${cacheFilePath}`);
-
-      const cacheFileExists = yield* fs
-        .exists(cacheFilePath)
-        .pipe(Effect.orElse(() => Effect.succeed(false)));
-
-      if (!cacheFileExists) {
-        yield* Effect.logWarning(`Cache file ${cacheFilePath} does not exist, skipping.`);
-        continue;
-      }
-
-      yield* Effect.tryPromise(() => $`cp ${cacheFilePath} ${mocksFilePath}`.quiet());
+    if (!cacheFileExists) {
+      yield* Effect.logWarning(`Cache file ${cacheFilePath} does not exist, skipping.`);
+      continue;
     }
 
-    yield* Console.log('Cached responses successfully copied into mocks folder:', mocksDir);
-  });
-}
+    yield* fs.copyFile(cacheFilePath, mocksFilePath);
+  }
 
-const ConfigLive = Effect.gen(function* () {
-  const logLevel = yield* Config.logLevel('COMPOSIO_LOG_LEVEL').pipe(
-    Config.withDefault(LogLevel.Info)
-  );
+  yield* Console.log('Cached responses successfully copied into mocks folder:', mocksDir);
+});
 
-  return Logger.minimumLogLevel(logLevel);
-}).pipe(Layer.unwrapEffect, Layer.merge(Layer.setConfigProvider(ConfigProvider.fromEnv())));
+const command = Command.make('copy-mocks-from-cache', {}, () =>
+  copyMocksFromCache.pipe(Effect.provide(scriptLogging()), Effect.provide(NodeOs.Default))
+).pipe(
+  Command.withDescription(
+    'Copy the cached API responses into test/__mocks__ (or COMPOSIO_MOCKS_DIR).'
+  )
+);
 
-if (require.main === module) {
-  copyMocksFromCache().pipe(
-    Effect.provide(ConfigLive),
-    Effect.provide(Logger.pretty),
-    Effect.provide(BunContext.layer),
-    Effect.provide(BunFileSystem.layer),
-    Effect.provide(NodeOs.Default),
-    Effect.scoped,
-    Effect.map(() => ({ message: 'Process completed successfully.' })),
-    BunRuntime.runMain({
-      teardown,
-    })
-  );
-}
+if (import.meta.main) runCommand(command, { print: 'log' });

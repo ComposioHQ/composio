@@ -1,9 +1,7 @@
-import type { z } from 'zod/v3';
-
 import type { JsonSchemaObject } from '../types';
 
 export function extendSchemaWithMessage<
-  TZod extends z.ZodTypeAny,
+  TZod,
   TJson extends JsonSchemaObject,
   TKey extends keyof TJson,
 >(
@@ -17,6 +15,7 @@ export function extendSchemaWithMessage<
   if (value !== undefined) {
     const errorMessage = (jsonSchema as unknown as { errorMessage?: Record<string, string> })
       .errorMessage?.[key as string];
+
     return extend(zodSchema, value as NonNullable<TJson[TKey]>, errorMessage);
   }
 

@@ -1,16 +1,15 @@
-import { z } from 'zod/v3';
-
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
-import type { JsonSchema, JsonSchemaObject, Refs } from '../types';
+import type { ParseContext } from '../context';
+import type { JsonSchema, JsonSchemaObject } from '../types';
 
 export const parseMultipleType = (
   jsonSchema: JsonSchemaObject & { type: string[] },
-  refs: Refs
-) => {
-  return z.union(
-    jsonSchema.type.map(type => parseSchema({ ...jsonSchema, type } as JsonSchema, refs)) as [
-      z.ZodTypeAny,
-      z.ZodTypeAny,
-    ]
+  ctx: ParseContext
+): ZodType => {
+  const { default: _default, ...branchSchema } = jsonSchema;
+
+  return backend.union(
+    jsonSchema.type.map(type => parseSchema({ ...branchSchema, type } as JsonSchema, ctx))
   );
 };

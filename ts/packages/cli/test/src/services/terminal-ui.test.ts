@@ -1,20 +1,23 @@
+import assert from 'node:assert/strict';
+import { beforeEach, mock, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { Writable } from 'node:stream';
-import { describe, expect, it, layer } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import * as p from '@clack/prompts';
+import { CANCEL_SYMBOL } from '@clack/core';
 import stringWidth from 'fast-string-width';
-import { Array as Arr, Data, Effect, Exit, pipe } from 'effect';
+import { Cause, Data, Effect, Exit, Fiber } from 'effect';
 import {
   clampSpinnerMessage,
   getTerminalCapabilities,
   makeTerminalUI,
   TerminalUI,
 } from 'src/services/terminal-ui';
+import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { TestLive, MockConsole } from 'test/__utils__';
 
-vi.mock('@clack/prompts', async importOriginal => {
-  const actual = await importOriginal<typeof import('@clack/prompts')>();
-  return { ...actual, confirm: vi.fn(), select: vi.fn() };
+await mock.module('@clack/prompts', () => {
+  return { ...p, confirm: vi.fn(), select: vi.fn() };
 });
 
 class TestFailure extends Data.TaggedError('test/TestFailure')<{
@@ -23,11 +26,8 @@ class TestFailure extends Data.TaggedError('test/TestFailure')<{
 
 const booleanStates = [false, true] as const;
 
-const ttyCombinations = pipe(
-  Arr.Do,
-  Arr.bind('stdin', () => booleanStates),
-  Arr.bind('stdout', () => booleanStates),
-  Arr.bind('stderr', () => booleanStates)
+const ttyCombinations = booleanStates.flatMap(stdin =>
+  booleanStates.flatMap(stdout => booleanStates.map(stderr => ({ stdin, stdout, stderr })))
 );
 
 /** An intentional Node.js Writable test double matching Clack's output contract. */
@@ -39,6 +39,7 @@ const makeSink = (isTTY: boolean) => {
       callback();
     },
   });
+
   return Object.assign(sink, { isTTY, chunks });
 };
 
@@ -46,6 +47,7 @@ const makeStreamedUi = (tty: { stdin: boolean; stdout: boolean; stderr: boolean 
   const stdout = makeSink(tty.stdout);
   const stderr = makeSink(tty.stderr);
   const ui = makeTerminalUI({ stdin: { isTTY: tty.stdin }, stdout, stderr });
+
   return { ui, stdout, stderr };
 };
 
@@ -71,9 +73,25 @@ describe('TerminalUI', () => {
 
   describe('each capability is decided only by its own streams (behavior, not booleans)', () => {
     beforeEach(() => {
-      vi.mocked(p.confirm).mockReset();
-      vi.mocked(p.select).mockReset();
+      mocked(p.confirm).mockReset();
+      mocked(p.select).mockReset();
     });
+
+    it.effect('maps prompt cancellation to false for confirmation and the first selection', () =>
+      Effect.gen(function* () {
+        const { ui } = makeStreamedUi({ stdin: true, stdout: true, stderr: true });
+
+        mocked(p.confirm).mockResolvedValue(CANCEL_SYMBOL);
+        mocked(p.select).mockResolvedValue(CANCEL_SYMBOL);
+        expect(yield* ui.confirm('proceed?', { defaultValue: true })).toBe(false);
+        expect(
+          yield* ui.select('pick', [
+            { value: 'first', label: 'First' },
+            { value: 'second', label: 'Second' },
+          ])
+        ).toBe('first');
+      })
+    );
 
     it.effect(
       'stdin redirected, stdout+stderr TTY: prompts fall back, stdout stays clean, decoration renders',
@@ -84,8 +102,8 @@ describe('TerminalUI', () => {
             stdout: true,
             stderr: true,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: false });
+
           expect(confirmed).toBe(false);
           expect(p.confirm).not.toHaveBeenCalled();
 
@@ -93,6 +111,7 @@ describe('TerminalUI', () => {
             { value: 'first', label: 'First' },
             { value: 'second', label: 'Second' },
           ]);
+
           expect(selected).toBe('first');
           expect(p.select).not.toHaveBeenCalled();
 
@@ -111,14 +130,14 @@ describe('TerminalUI', () => {
       'stdout piped, stdin+stderr TTY: prompting stays available, data emits, decoration renders',
       () =>
         Effect.gen(function* () {
-          vi.mocked(p.confirm).mockResolvedValue(false);
+          mocked(p.confirm).mockResolvedValue(false);
           const { ui, stdout, stderr } = makeStreamedUi({
             stdin: true,
             stdout: false,
             stderr: true,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: true });
+
           expect(p.confirm).toHaveBeenCalledTimes(1);
           expect(confirmed).toBe(false);
 
@@ -139,8 +158,8 @@ describe('TerminalUI', () => {
             stdout: true,
             stderr: false,
           });
-
           const confirmed = yield* ui.confirm('proceed?', { defaultValue: true });
+
           expect(confirmed).toBe(true);
           expect(p.confirm).not.toHaveBeenCalled();
 
@@ -172,6 +191,133 @@ describe('TerminalUI', () => {
     );
   });
 
+  describe('a stdout write that fails', () => {
+    /**
+     * A redirected stdout whose every write fails with `code`, as the OS reports it. An `error`
+     * event nothing listens to, which would crash the process, is recorded in `unhandled`.
+     */
+    const failingStdout = (code: string) => {
+      const attempts: string[] = [];
+      const unhandled: unknown[] = [];
+      const sink = new Writable({
+        write(chunk, _encoding, callback) {
+          attempts.push(String(chunk));
+          callback(Object.assign(new Error(`${code}: write failed`), { code }));
+        },
+      });
+      const emit = sink.emit.bind(sink);
+
+      sink.emit = ((event: string | symbol, ...args: unknown[]) => {
+        if (event === 'error' && sink.listenerCount('error') === 0) {
+          unhandled.push(args[0]);
+          return false;
+        }
+
+        return emit(event, ...args);
+      }) as typeof sink.emit;
+      return Object.assign(sink, { isTTY: false, attempts, unhandled });
+    };
+
+    /** Lets the stream emit what it deferred to the next turn of the event loop. */
+    const settle = Effect.promise(() => new Promise<void>(resolve => setImmediate(resolve)));
+
+    it.effect('drops the data once the reader closed stdout (EPIPE), and the command goes on', () =>
+      Effect.gen(function* () {
+        const stdout = failingStdout('EPIPE');
+        const ui = makeTerminalUI({ stdin: { isTTY: false }, stdout, stderr: makeSink(false) });
+
+        yield* ui.output('{"first":true}');
+        yield* ui.output('{"second":true}');
+
+        yield* settle;
+
+        // Nothing more can reach a reader that went away, and its error does not crash the CLI.
+        expect(stdout.attempts).toEqual(['{"first":true}\n']);
+        expect(stdout.unhandled).toEqual([]);
+      })
+    );
+
+    it.effect('completes stdoutClosed once the reader closed stdout (EPIPE)', () =>
+      Effect.gen(function* () {
+        const ui = makeTerminalUI({
+          stdin: { isTTY: false },
+          stdout: failingStdout('EPIPE'),
+          stderr: makeSink(false),
+        });
+        const closed = yield* Effect.forkChild(ui.stdoutClosed);
+
+        yield* Effect.yieldNow;
+        expect(closed.pollUnsafe()).toBeUndefined();
+
+        yield* ui.output('{"first":true}');
+
+        expect(Exit.isSuccess(yield* Fiber.await(closed))).toBe(true);
+      })
+    );
+
+    it.effect('leaves stdoutClosed pending while the reader takes the data', () =>
+      Effect.gen(function* () {
+        const ui = makeTerminalUI({
+          stdin: { isTTY: false },
+          stdout: makeSink(false),
+          stderr: makeSink(false),
+        });
+        const closed = yield* Effect.forkChild(ui.stdoutClosed);
+
+        yield* ui.output('{"first":true}');
+        yield* settle;
+
+        expect(closed.pollUnsafe()).toBeUndefined();
+        yield* Fiber.interrupt(closed);
+      })
+    );
+
+    it.effect('is a defect for any other failure', () =>
+      Effect.gen(function* () {
+        const stdout = failingStdout('EIO');
+        const ui = makeTerminalUI({ stdin: { isTTY: false }, stdout, stderr: makeSink(false) });
+        const exit = yield* Effect.exit(ui.output('{"machine":"data"}'));
+
+        assert(Exit.isFailure(exit));
+        expect(Cause.hasDies(exit.cause)).toBe(true);
+        expect(Cause.squash(exit.cause)).toMatchObject({ code: 'EIO' });
+      })
+    );
+  });
+
+  describe('escaping external text for display', () => {
+    // Formatting fixtures: standalone controls at each range edge, CR/LF and a tab.
+    const controls = '\u0000 \u0007 \u001f \u007f \u0080 \u0085 \u009f';
+
+    it('escapes C0, DEL and C1 controls as JSON-style escapes on one line', () => {
+      expect(escapeTerminalText(`a${controls}b`)).toBe(
+        'a\\u0000 \\u0007 \\u001f \\u007f \\u0080 \\u0085 \\u009fb'
+      );
+      expect(escapeTerminalText('one\r\ntwo\tthree')).toBe('one\\u000d\\u000atwo\\u0009three');
+    });
+
+    it('keeps printable text, backslashes, combining marks and astral characters', () => {
+      const printable = 'plain C:\\temp \\u0007 e\u0301 \u{1f600} \u00a0 \u00e9';
+
+      expect(escapeTerminalText(printable)).toBe(printable);
+      expect(escapeTerminalLines(printable)).toBe(printable);
+    });
+
+    it('keeps LF and TAB in multiline text, folds CRLF and escapes a lone CR', () => {
+      expect(escapeTerminalLines('one\r\ntwo\tcol\rthree\n\u0007')).toBe(
+        'one\ntwo\tcol\\u000dthree\n\\u0007'
+      );
+    });
+
+    it('keeps serialized JSON decodable to the same value', () => {
+      const value = { 'key\u0085': 'v\u007f\u0007', lines: 'a\r\nb', nested: [{ c: '\u0086' }] };
+      const shown = escapeTerminalLines(JSON.stringify(value, null, 2));
+
+      expect(shown).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u);
+      expect(JSON.parse(shown)).toEqual(value);
+    });
+  });
+
   describe('clampSpinnerMessage keeps live spinner messages on one terminal row', () => {
     it('leaves a message that fits untouched', () => {
       expect(clampSpinnerMessage(80, 'Checking for updates')).toBe('Checking for updates');
@@ -179,6 +325,7 @@ describe('TerminalUI', () => {
 
     it('truncates a message longer than the row budget with an ellipsis', () => {
       const clamped = clampSpinnerMessage(40, 'x'.repeat(100));
+
       expect(clamped).toBe(`${'x'.repeat(32)}…`);
       expect(clamped).toHaveLength(40 - 7);
     });
@@ -189,6 +336,7 @@ describe('TerminalUI', () => {
 
     it('never slices a message containing ANSI escape sequences', () => {
       const colored = `\u001b[32m${'x'.repeat(100)}\u001b[0m`;
+
       expect(clampSpinnerMessage(40, colored)).toBe(colored);
     });
 
@@ -197,26 +345,31 @@ describe('TerminalUI', () => {
       // columns they sit under a `.length` budget of 33 and over a width one.
       // A length-based clamp would pass them through and let the frame wrap.
       const message = '\u4f60\u597d'.repeat(10);
+
       expect(message).toHaveLength(20);
       expect(stringWidth(message)).toBe(40);
 
       const clamped = clampSpinnerMessage(40, message);
+
       expect(clamped.endsWith('…')).toBe(true);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(40 - 7);
     });
 
     it('measures and truncates whole grapheme clusters', () => {
       const keycap = '1\uFE0F\u20E3';
+
       expect(stringWidth(keycap)).toBe(2);
-      expect([...keycap].reduce((width, char) => width + stringWidth(char), 0)).toBe(1);
+      expect(Array.from(keycap).reduce((width, char) => width + stringWidth(char), 0)).toBe(1);
 
       const clamped = clampSpinnerMessage(20, keycap.repeat(20));
+
       expect(clamped).toMatch(/^(?:1\uFE0F\u20E3)*…$/u);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(20 - 7);
     });
 
     it('never cuts a surrogate pair in half', () => {
       const clamped = clampSpinnerMessage(20, '\u{1f600}'.repeat(40));
+
       expect(clamped).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
       expect(stringWidth(clamped)).toBeLessThanOrEqual(20 - 7);
     });
@@ -230,6 +383,7 @@ describe('TerminalUI', () => {
     it('keeps the rendered frame within the row at the exact budget boundary', () => {
       const columns = 20;
       const clamped = clampSpinnerMessage(columns, 'x'.repeat(100));
+
       // frame (1) + two spaces (2) + message + three animated dots (3).
       expect(1 + 2 + stringWidth(clamped) + 3).toBeLessThanOrEqual(columns);
     });
@@ -238,7 +392,6 @@ describe('TerminalUI', () => {
     // reaching the three dots SPINNER_RENDER_OVERHEAD reserves takes 24 ticks.
     // A shorter advance renders a frame with no dots and never exercises them.
     const TICKS_PAST_THREE_DOTS = 2000;
-
     const LONG_UPGRADE_MESSAGE =
       'New version available: @composio/cli@0.4.0 (current: @composio/cli@0.3.2). Downloading...';
 
@@ -246,6 +399,7 @@ describe('TerminalUI', () => {
       const stdout = makeSink(true);
       const stderr = Object.assign(makeSink(true), { columns });
       const ui = makeTerminalUI({ stdin: { isTTY: true }, stdout, stderr });
+
       return { ui, stderr };
     };
 
@@ -274,12 +428,11 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version available: @composio');
           // A wrapped frame is what leaks lines on every redraw tick.
-          for (const frame of frames) {
-            expect(frame).not.toContain('\n');
-          }
+          expect(frames).not.toContainEqual(expect.stringContaining('\n'));
         })
       )
     );
@@ -300,11 +453,10 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version available: @composio');
-          for (const frame of frames) {
-            expect(frame).not.toContain('\n');
-          }
+          expect(frames).not.toContainEqual(expect.stringContaining('\n'));
         })
       )
     );
@@ -324,12 +476,11 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version');
-          for (const frame of frames) {
-            expect(frame).not.toContain('\n');
-            expect(stringWidth(frame)).toBeLessThanOrEqual(20);
-          }
+          expect(frames).not.toContainEqual(expect.stringContaining('\n'));
+          expect(Math.max(...frames.map(frame => stringWidth(frame)))).toBeLessThanOrEqual(20);
         })
       )
     );
@@ -349,12 +500,11 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
           expect(frames[0]).toContain('New version');
-          for (const frame of frames) {
-            expect(frame).not.toContain('\n');
-            expect(stringWidth(frame)).toBeLessThanOrEqual(20);
-          }
+          expect(frames).not.toContainEqual(expect.stringContaining('\n'));
+          expect(Math.max(...frames.map(frame => stringWidth(frame)))).toBeLessThanOrEqual(20);
         })
       )
     );
@@ -370,10 +520,9 @@ describe('TerminalUI', () => {
           );
 
           const frames = clampedFrames(stderr);
+
           expect(frames.length).toBeGreaterThan(0);
-          for (const frame of frames) {
-            expect(frame).not.toContain('\n');
-          }
+          expect(frames).not.toContainEqual(expect.stringContaining('\n'));
         })
       )
     );
@@ -384,22 +533,26 @@ describe('TerminalUI', () => {
     // Data output
     // -----------------------------------------------------------------------
 
-    it.scoped('output writes raw data capturable by MockConsole', () =>
+    it.effect('output writes raw data capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.output('ak_test123');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('ak_test123');
       })
     );
 
-    it.scoped('error writes raw diagnostics capturable by MockConsole', () =>
+    it.effect('error writes raw diagnostics capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.error('diagnostic');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('diagnostic');
       })
     );
@@ -408,76 +561,90 @@ describe('TerminalUI', () => {
     // Log text capture
     // -----------------------------------------------------------------------
 
-    it.scoped('log.info writes text capturable by MockConsole', () =>
+    it.effect('log.info writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.info('hello from info');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('hello from info');
       })
     );
 
-    it.scoped('log.success writes text capturable by MockConsole', () =>
+    it.effect('log.success writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.success('operation succeeded');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('operation succeeded');
       })
     );
 
-    it.scoped('log.warn writes text capturable by MockConsole', () =>
+    it.effect('log.warn writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.warn('something is off');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('something is off');
       })
     );
 
-    it.scoped('log.error writes text capturable by MockConsole', () =>
+    it.effect('log.error writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.error('something broke');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('something broke');
       })
     );
 
-    it.scoped('log.step writes text capturable by MockConsole', () =>
+    it.effect('log.step writes text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.log.step('step completed');
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('step completed');
       })
     );
 
-    it.scoped('note writes title and message capturable by MockConsole', () =>
+    it.effect('note writes title and message capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.note('api_key_123', 'API Key');
 
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('api_key_123');
         expect(output).toContain('API Key');
       })
     );
 
-    it.scoped('intro and outro write text capturable by MockConsole', () =>
+    it.effect('intro and outro write text capturable by MockConsole', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
+
         yield* ui.intro('my command');
         yield* ui.outro('all done');
 
         const lines = yield* MockConsole.getLines();
         const output = lines.join('\n');
+
         expect(output).toContain('my command');
         expect(output).toContain('all done');
       })
@@ -487,7 +654,7 @@ describe('TerminalUI', () => {
     // withSpinner lifecycle
     // -----------------------------------------------------------------------
 
-    it.scoped('withSpinner captures success message', () =>
+    it.effect('withSpinner captures success message', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
         const result = yield* ui.withSpinner('loading', Effect.succeed(42), {
@@ -496,18 +663,19 @@ describe('TerminalUI', () => {
 
         expect(result).toBe(42);
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('loaded 42 items');
       })
     );
 
-    it.scoped('withSpinner propagates errors', () =>
+    it.effect('withSpinner propagates errors', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-        const exit = yield* Effect.exit(
-          ui.withSpinner('loading', Effect.fail(new TestFailure({ message: 'network error' })))
-        );
+        const failure = yield* ui
+          .withSpinner('loading', Effect.fail(new TestFailure({ message: 'network error' })))
+          .pipe(Effect.flip);
 
-        expect(Exit.isFailure(exit)).toBe(true);
+        expect(failure).toEqual(new TestFailure({ message: 'network error' }));
       })
     );
 
@@ -515,25 +683,25 @@ describe('TerminalUI', () => {
     // useMakeSpinner — auto-cleanup on error
     // -----------------------------------------------------------------------
 
-    it.scoped('useMakeSpinner auto-stops spinner on error', () =>
+    it.effect('useMakeSpinner auto-stops spinner on error', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-
-        const exit = yield* Effect.exit(
-          ui.useMakeSpinner('fetching data', _spinner =>
+        const failure = yield* ui
+          .useMakeSpinner('fetching data', _spinner =>
             Effect.fail(new TestFailure({ message: 'API returned 400' }))
           )
-        );
+          .pipe(Effect.flip);
 
-        expect(Exit.isFailure(exit)).toBe(true);
+        expect(failure).toEqual(new TestFailure({ message: 'API returned 400' }));
 
         // The spinner error message should be captured
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('fetching data');
       })
     );
 
-    it.scoped('useMakeSpinner does NOT double-stop if user already stopped', () =>
+    it.effect('useMakeSpinner does NOT double-stop if user already stopped', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
 
@@ -544,6 +712,7 @@ describe('TerminalUI', () => {
         );
 
         const lines = yield* MockConsole.getLines();
+
         // Should see the user's stop message, not the auto-cleanup
         expect(lines).toContain('done processing');
         // Should NOT see the default message as an error (which would happen with double-stop)
@@ -551,7 +720,7 @@ describe('TerminalUI', () => {
       })
     );
 
-    it.scoped('useMakeSpinner allows message updates before stop', () =>
+    it.effect('useMakeSpinner allows message updates before stop', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
 
@@ -564,14 +733,14 @@ describe('TerminalUI', () => {
         );
 
         const lines = yield* MockConsole.getLines();
+
         expect(lines).toContain('finished');
       })
     );
 
-    it.scoped('useMakeSpinner returns the value from the use callback', () =>
+    it.effect('useMakeSpinner returns the value from the use callback', () =>
       Effect.gen(function* () {
         const ui = yield* TerminalUI;
-
         const result = yield* ui.useMakeSpinner('computing', spinner =>
           Effect.gen(function* () {
             yield* spinner.stop('computed');
@@ -583,25 +752,25 @@ describe('TerminalUI', () => {
       })
     );
 
-    it.scoped(
+    it.effect(
       'useMakeSpinner does NOT double-error when callback calls spinner.error then fails',
       () =>
         Effect.gen(function* () {
           const ui = yield* TerminalUI;
-
-          const exit = yield* Effect.exit(
-            ui.useMakeSpinner('fetching', spinner =>
+          const failure = yield* ui
+            .useMakeSpinner('fetching', spinner =>
               Effect.gen(function* () {
                 // Simulate tapError pattern: callback calls spinner.error(), then the effect fails
                 yield* spinner.error('Login timed out. Please try again.');
                 return yield* new TestFailure({ message: 'timed out' });
               })
             )
-          );
+            .pipe(Effect.flip);
 
-          expect(Exit.isFailure(exit)).toBe(true);
+          expect(failure).toEqual(new TestFailure({ message: 'timed out' }));
 
           const lines = yield* MockConsole.getLines();
+
           // Should see the user's error message
           expect(lines).toContain('Login timed out. Please try again.');
           // Should NOT see the default spinner message as a second error

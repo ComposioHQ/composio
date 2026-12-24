@@ -36,6 +36,7 @@ export default defineConfig({
     // #ssrf_guard
     'src/utils/ssrfGuard.node.ts',
     'src/utils/ssrfGuard.workerd.ts',
+    'src/utils/ssrfGuard.convex.ts',
 
     // public utility subpaths
     'src/utils/json-schema.ts',
@@ -48,6 +49,7 @@ export default defineConfig({
      */
     neverBundle: [
       ...baseNeverBundle,
+      '#client_identity',
       '#platform',
       '#files',
       '#file_tool_modifier',

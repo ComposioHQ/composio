@@ -14,6 +14,7 @@ test('basic', () => {
 
 test('with doc comment', () => {
   const decl = typeDeclaration('B', A).setDocComment(docComment('Type for stuff'));
+
   expect(stringify(decl)).toMatchInlineSnapshot(`
     "/**
      * Type for stuff
@@ -24,6 +25,7 @@ test('with doc comment', () => {
 
 test('with generic parameters', () => {
   const decl = typeDeclaration('B', A).addGenericParameter(genericParameter('T'));
+
   expect(stringify(decl)).toMatchInlineSnapshot(`"type B<T> = A"`);
 });
 
@@ -31,6 +33,7 @@ test('with multiple generic parameters', () => {
   const decl = typeDeclaration('B', A)
     .addGenericParameter(genericParameter('T'))
     .addGenericParameter(genericParameter('U'));
+
   expect(stringify(decl)).toMatchInlineSnapshot(`"type B<T, U> = A"`);
 });
 

@@ -1,12 +1,18 @@
 import { platform } from '#platform';
 import { ssrfSafeFetchWhereSupported } from '#ssrf_guard';
 import { COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME } from '../utils/constants';
+import { z } from 'zod';
+
+const existingFileError = z.object({ code: z.literal('EEXIST') });
 
 function getParentDir(filePath: string): string {
   const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+
   if (lastSep <= 0) return '';
+
   return filePath.slice(0, lastSep);
 }
+
 import { RemoteFileData, RemoteFileDataSchema } from '../types/ToolRouterSessionFilesMount.types';
 import {
   ComposioBlockedInternalUrlError,
@@ -14,6 +20,7 @@ import {
   ValidationError,
 } from '../errors';
 import { readResponseBodyWithLimit } from '../utils/readResponseBody';
+import { numberedBasename, safeBasename, untrustedBasename } from '../utils/safePath';
 
 /**
  * Represents a file stored in a tool router session's file mount.
@@ -69,17 +76,30 @@ export class RemoteFile {
    */
   static parse(data: unknown): RemoteFile {
     const parsed = RemoteFileDataSchema.safeParse(data);
+
     if (!parsed.success) {
       throw new ValidationError('Failed to parse remote file response', {
         cause: parsed.error,
       });
     }
+
     return new RemoteFile(parsed.data);
   }
 
-  /** Filename extracted from the mount path (e.g. "report.pdf" from "output/report.pdf") */
+  /**
+   * Filename extracted from the mount path (e.g. "report.pdf" from "output/report.pdf").
+   *
+   * Deliberately non-throwing: this is a display value, and `downloadBytes()`
+   * reads it while constructing `RemoteFileDownloadError`. A validator here
+   * would replace a genuine download error with a validation error thrown from
+   * inside the error constructor. {@link save} validates instead, at the point
+   * the value actually becomes a path.
+   *
+   * Both `/` and `\` count as separators, as in the Python SDK, so a mount path
+   * crafted for a Windows target is reduced the same way on every platform.
+   */
   get filename(): string {
-    return platform.basename(this.mountRelativePath);
+    return untrustedBasename(this.mountRelativePath);
   }
 
   private downloadError(message: string, cause: unknown, response?: Response) {
@@ -95,12 +115,14 @@ export class RemoteFile {
 
   private async downloadBytes(): Promise<{ content: Uint8Array; contentType: string }> {
     let response: Response;
+
     try {
       response = await ssrfSafeFetchWhereSupported(this.downloadUrl);
     } catch (error) {
       if (error instanceof ComposioBlockedInternalUrlError) {
         throw error;
       }
+
       throw this.downloadError('Failed to download file', error);
     }
 
@@ -117,6 +139,7 @@ export class RemoteFile {
       const content = response.body
         ? await readResponseBodyWithLimit(response)
         : new Uint8Array(await response.arrayBuffer());
+
       return {
         content,
         contentType: response.headers?.get?.('content-type') ?? '',
@@ -143,6 +166,7 @@ export class RemoteFile {
    */
   async text(): Promise<string> {
     const buf = await this.buffer();
+
     return new TextDecoder().decode(buf);
   }
 
@@ -153,6 +177,7 @@ export class RemoteFile {
    */
   async blob(): Promise<Blob> {
     const { content, contentType } = await this.downloadBytes();
+
     return new Blob([content as BlobPart], { type: contentType });
   }
 
@@ -160,9 +185,12 @@ export class RemoteFile {
    * Downloads and saves the file to the local filesystem.
    * Requires a Node.js runtime with file system support (not available in Cloudflare Workers/Edge).
    *
-   * @param path - Local path to save the file. If omitted, saves to the Composio temp directory using the filename from the mount path.
+   * @param path - Local path to save the file. An explicit path does not require a home directory.
+   * If omitted, saves to the Composio temp directory using the filename from the mount path.
+   * An existing default destination gets a copy number before its extension.
    * @returns The absolute path where the file was saved
    * @throws Error if file system is not supported or the save fails
+   * @throws ValidationError if `path` is omitted and the mount path yields no usable filename
    */
   async save(path?: string): Promise<string> {
     if (!platform.supportsFileSystem) {
@@ -172,24 +200,51 @@ export class RemoteFile {
       );
     }
 
-    const content = await this.buffer();
+    // An explicit `path` is the caller's own, so it needs no home directory.
+    if (path != null) {
+      const content = await this.buffer();
+      const dir = getParentDir(path);
+
+      if (dir && !platform.existsSync(dir)) {
+        platform.mkdirSync(dir);
+      }
+
+      platform.writeFileSync(path, content);
+      return path;
+    }
+
     const homeDir = platform.homedir();
+
     if (!homeDir) {
       throw new Error('Cannot determine save location: home directory is not available');
     }
 
-    const savePath =
-      path ?? platform.joinPath(homeDir, COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME, this.filename);
+    // The default path is built from `mountRelativePath`, a server-controlled
+    // response field, so it is validated first (SEC-316, mirroring the Python
+    // SDK): a value such as `""`, `"."` or `"foo/.."` would otherwise make
+    // `savePath` its own directory or the parent, and fail with a raw `EISDIR`
+    // only after `mkdirSync` had run.
+    const defaultDir = platform.joinPath(homeDir, COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME);
+    const defaultName = safeBasename(this.mountRelativePath, 'mount path');
+    const savePath = platform.joinPath(defaultDir, defaultName);
+    const content = await this.buffer();
 
-    const dir =
-      path != null
-        ? getParentDir(savePath)
-        : platform.joinPath(homeDir, COMPOSIO_DIR, TEMP_FILES_DIRECTORY_NAME);
-    if (dir && !platform.existsSync(dir)) {
-      platform.mkdirSync(dir);
+    if (!platform.existsSync(defaultDir)) {
+      platform.mkdirSync(defaultDir);
     }
 
-    platform.writeFileSync(savePath, content);
-    return savePath;
+    // Server names can equal a digest-tagged name literally. Reserve a new
+    // destination atomically so either save order keeps both downloads.
+    for (let copy = 0; ; copy++) {
+      const destination =
+        copy === 0 ? savePath : platform.joinPath(defaultDir, numberedBasename(defaultName, copy));
+
+      try {
+        platform.writeFileExclusiveSync(destination, content);
+        return destination;
+      } catch (error) {
+        if (!existingFileError.safeParse(error).success) throw error;
+      }
+    }
   }
 }

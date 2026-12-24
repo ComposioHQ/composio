@@ -25,9 +25,11 @@ const findNearestExistingDirectory = (filePath: string): string => {
     }
 
     const parent = path.dirname(candidate);
+
     if (parent === candidate) {
       return candidate;
     }
+
     candidate = parent;
   }
 };
@@ -90,10 +92,12 @@ export const platform = {
     if (encoding === undefined) {
       const buf = fs.readFileSync(filePath, { encoding: null });
       const uint8 = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+
       return uint8;
     }
 
     const str = fs.readFileSync(filePath, { encoding });
+
     return str;
   },
 
@@ -106,6 +110,23 @@ export const platform = {
       fs.writeFileSync(filePath, content, { encoding });
     } else {
       fs.writeFileSync(filePath, content);
+    }
+  },
+
+  writeFileExclusiveSync(filePath: string, content: Uint8Array): void {
+    const fd = fs.openSync(filePath, 'wx');
+
+    try {
+      try {
+        fs.writeFileSync(fd, content);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (error) {
+      // The path was created here, so a failed write or close must not leave
+      // a partial file that a retry would treat as an existing download.
+      fs.rmSync(filePath, { force: true });
+      throw error;
     }
   },
 } as Platform;

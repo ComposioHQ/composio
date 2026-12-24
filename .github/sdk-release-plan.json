@@ -1,0 +1,486 @@
+{
+  "id": "50094251484",
+  "inputBase": "410b9a3b38611e7d57db3f5b6b5ab286176d662b",
+  "requestedBy": "jkomyno",
+  "issue": 5886,
+  "date": "2026-12-17",
+  "plan": {
+    "schemaVersion": 1,
+    "inputFingerprint": "5607b7b2d5003ba0b7e71cdf229da832818e4474b7664476471764d4df409e52",
+    "choices": {
+      "typescript": "auto",
+      "python": "auto",
+      "channel": "stable",
+      "run": "50094251484"
+    },
+    "recommended": [
+      {
+        "name": "@composio/anthropic",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/claude-agent-sdk",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/convex",
+        "type": "patch",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.1.1",
+        "changesets": [
+          "composio-client-update"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/core",
+        "type": "minor",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.36.0",
+        "changesets": [
+          "composio-client-update",
+          "connection-expired-optional-user-id",
+          "session-config-mixed-inputs",
+          "webhook-event-types",
+          "webhook-null-user-id"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "patch",
+        "oldVersion": "0.2.1",
+        "newVersion": "0.2.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/experimental",
+        "type": "patch",
+        "oldVersion": "0.4.1",
+        "newVersion": "0.4.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "patch",
+        "oldVersion": "0.2.1",
+        "newVersion": "0.2.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/llamaindex",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "patch",
+        "oldVersion": "0.11.1",
+        "newVersion": "0.11.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai-agents",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/python-sdk",
+        "type": "minor",
+        "oldVersion": "0.36.2",
+        "newVersion": "0.37.0",
+        "changesets": [
+          "composio-client-update",
+          "connection-expired-optional-user-id",
+          "llamaindex-async-validation",
+          "python-chunked-trigger-reassembly",
+          "python-session-toolkit-lists",
+          "session-config-mixed-inputs",
+          "webhook-event-types",
+          "webhook-null-user-id"
+        ],
+        "language": "python"
+      },
+      {
+        "name": "@composio/slim",
+        "type": "minor",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.36.0",
+        "changesets": [
+          "composio-client-update",
+          "session-config-mixed-inputs",
+          "webhook-event-types"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/tanstack-ai",
+        "type": "patch",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.1.1",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "patch",
+        "oldVersion": "0.3.1",
+        "newVersion": "0.3.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/vercel",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      }
+    ],
+    "releases": [
+      {
+        "name": "@composio/anthropic",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/claude-agent-sdk",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/convex",
+        "type": "patch",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.1.1",
+        "changesets": [
+          "composio-client-update"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/core",
+        "type": "minor",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.36.0",
+        "changesets": [
+          "composio-client-update",
+          "connection-expired-optional-user-id",
+          "session-config-mixed-inputs",
+          "webhook-event-types",
+          "webhook-null-user-id"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "patch",
+        "oldVersion": "0.2.1",
+        "newVersion": "0.2.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/experimental",
+        "type": "patch",
+        "oldVersion": "0.4.1",
+        "newVersion": "0.4.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "patch",
+        "oldVersion": "0.2.1",
+        "newVersion": "0.2.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/llamaindex",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "patch",
+        "oldVersion": "0.11.1",
+        "newVersion": "0.11.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai-agents",
+        "type": "patch",
+        "oldVersion": "0.12.1",
+        "newVersion": "0.12.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/python-sdk",
+        "type": "minor",
+        "oldVersion": "0.36.2",
+        "newVersion": "0.37.0",
+        "changesets": [
+          "composio-client-update",
+          "connection-expired-optional-user-id",
+          "llamaindex-async-validation",
+          "python-chunked-trigger-reassembly",
+          "python-session-toolkit-lists",
+          "session-config-mixed-inputs",
+          "webhook-event-types",
+          "webhook-null-user-id"
+        ],
+        "language": "python"
+      },
+      {
+        "name": "@composio/slim",
+        "type": "minor",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.36.0",
+        "changesets": [
+          "composio-client-update",
+          "session-config-mixed-inputs",
+          "webhook-event-types"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/tanstack-ai",
+        "type": "patch",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.1.1",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "patch",
+        "oldVersion": "0.3.1",
+        "newVersion": "0.3.2",
+        "changesets": [],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/vercel",
+        "type": "patch",
+        "oldVersion": "0.14.1",
+        "newVersion": "0.14.2",
+        "changesets": [],
+        "language": "typescript"
+      }
+    ],
+    "changesets": [
+      {
+        "id": "composio-client-update",
+        "summary": "Update the API client dependencies to 2.7.0 to include the latest API changes.",
+        "releases": [
+          {
+            "name": "@composio/convex",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "connection-expired-optional-user-id",
+        "summary": "Accept `composio.connected_account.expired` webhook events that omit the deprecated `data.user_id`. The platform's webhook contract marks the field optional and plans to stop sending it. `ConnectionExpiredEventSchema` used to reject such an event, and `ConnectionExpiredEvent['data']['user_id']` is now optional in both SDKs.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "llamaindex-async-validation",
+        "summary": "`LlamaIndexProvider` now validates tool arguments on native async calls (`AsyncComposio`), the same way it does on sync calls. Invalid arguments raise a `ValidationError` instead of reaching the API, and schema defaults are filled in.",
+        "releases": [
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "python-chunked-trigger-reassembly",
+        "summary": "`triggers.subscribe()` now waits for every chunk of a trigger event before it calls your handler, in any arrival order, as the TypeScript SDK does. It used to deliver a truncated payload, and lose the event, when the final chunk arrived early or another chunk was missing. An event that stays incomplete is dropped after 60 seconds. Characters outside the Basic Multilingual Plane, such as emoji, are no longer corrupted when they are split between two chunks.",
+        "releases": [
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "python-session-toolkit-lists",
+        "summary": "Sync and async sessions now accept `session.update(toolkits=[\"github\"])`, just like session creation. A list replaces the toolkit allowlist. Pass `[]` for an empty allowlist or `None` to remove the filter.",
+        "releases": [
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "session-config-mixed-inputs",
+        "summary": "You can now combine a linked Session config with `toolkits`, `tools` or `tags` when creating or updating a session. Both sets of restrictions apply. Apollo rejects these fields with a copied config. Both SDKs reject hooks and local tool definitions with a config ID.\n\nPython now forwards `experimental={\"session_config_id\": \"sc_…\"}` on create. To detach a config and keep the session’s own filters, pass `experimental: { sessionConfigId: null }` to `session.update()` in TypeScript or `experimental={\"session_config_id\": None}` in Python.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "webhook-event-types",
+        "summary": "Add types for two more webhook events from the platform's webhook contract: `composio.connected_account.activated`, sent when a connected account becomes active, and `composio.trigger.disabled`, sent when Composio disables a trigger on its own. In TypeScript, parse them with `ConnectionActivatedEventSchema` and `TriggerDisabledEventSchema`, or with `WebhookEventSchema`, which now covers both. `WebhookEventTypes` gains `CONNECTION_ACTIVATED` and `TRIGGER_DISABLED`. In Python, use the `ConnectionActivatedEvent` and `TriggerDisabledEvent` TypedDicts and the `is_connection_activated_event` and `is_trigger_disabled_event` guards. `WebhookEventType` gains the same two values. `triggers.parse()` handles these events as before and still returns them on the raw payload.\n\nIn Python, `is_connection_expired_event`, `is_connection_activated_event`, and `is_trigger_disabled_event` now check the whole payload, not just its `type`. A guard returns `True` only when every field its TypedDict requires is present with the right type, without converting values such as `\"false\"` for a boolean. That's the same set of payloads the matching TypeScript schema accepts. Fields the SDK doesn't know are still allowed. This changes `is_connection_expired_event`: a payload with the right `type` but a missing or malformed field now returns `False`. The connection event TypedDicts also accept a null `id_token` and a fractional `expires_in` in the connection state, as the contract allows.\n\nPython session webhooks accept a file size in `binary_data.size` that is not a whole number, as the webhook contract and the TypeScript SDK do. Before, `sessions.webhooks.parse()` rejected such an `after_execute` event.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "webhook-null-user-id",
+        "summary": "Parse trigger webhooks the way the platform's webhook contract describes them, with the same behavior in TypeScript and Python.\n\n- A trigger webhook whose `user_id` is `null` now parses, with `userId` / `user_id` set to `\"\"`. TypeScript `triggers.parse()` used to report such a V3 event under the `composio.trigger.message` slug with empty IDs and rejected such a V2 event. Python `verify_webhook()` used to return `None` for a V2 event's `user_id`.\n- A `composio.trigger.message` with missing or mistyped metadata is now rejected instead of being reported as a generic event. `triggers.parse()` and `verifyWebhook()` throw `ComposioWebhookPayloadError`, and Python `parse()` and `verify_webhook()` raise `WebhookPayloadError`. The error names the failing fields. `triggers.subscribe()` logs and skips such a message without calling your callback.\n- The toolkit slug of a V3 trigger message now comes from its `toolkit_slug` field, uppercased, so `one_drive` triggers report `ONE_DRIVE` instead of `ONE`. Payloads without `toolkit_slug` still use the first segment of the trigger slug.\n- A realtime trigger event in the legacy format whose `clientUniqueUserId` is `null` now reports an empty user id instead of `null` / `None`.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      }
+    ],
+    "retainedChangesets": []
+  }
+}

@@ -1,0 +1,134 @@
+name: Agent Substrate
+
+# Guards the repo-level AI-agent guidance — the files coding agents read —
+# so it cannot silently drift from reality:
+#
+#   * `bun run validate:agent-skills`  — SKILL.md frontmatter and reference links,
+#     the .agents/skills <-> .claude/skills compatibility symlink, required
+#     nested AGENTS.md files, stale guidance references, and every pnpm/make/
+#     nox command mentioned in guidance checked against its real definition.
+#   * `bun run validate:skill-routing` — deterministic routing smoke test: each
+#     skill keeps a probe asserting it is the unique top match for a
+#     representative task, so description edits cannot silently break routing.
+#
+# `validate:cli-skills` checks repo-linked examples and exercises the selected
+# CLI invocation contracts, including native Effect client requests.
+#
+# These guidance checks run nowhere else, so this workflow is their only enforcement
+# point. It runs on every push and PR with no path filters: the
+# validate:agent-skills stale-guidance walk scans every text file in the
+# repo, so any change can affect the result. Both scripts are
+# Bun TypeScript programs using the repository's existing dependencies.
+
+on:
+  push:
+    branches: [main, master, next]
+  pull_request:
+    branches: [main, master, next]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  antislop:
+    name: Anti-slop (TypeScript, Python, YAML)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Test anti-slop rules and enforcement
+        run: pnpm test:antislop
+
+      - name: Test TypeScript readability enforcement
+        run: pnpm test:readability
+
+      - name: Typecheck Effect lint rules
+        run: pnpm typecheck:effect-rules
+
+      - name: Reject new anti-slop findings
+        run: pnpm lint:antislop
+
+      - name: Check TypeScript readability
+        if: github.event_name == 'pull_request' || !github.event.created
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}"; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          pnpm lint:readability "$BASE_SHA"
+
+  validate:
+    name: Validate agent guidance
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate agent skills and guidance invariants
+        run: bun run validate:agent-skills
+
+      - name: Validate skill routing
+        run: bun run validate:skill-routing
+
+      - name: Decide whether CLI skill certification needs full CLI checks
+        id: cli-skills-scope
+        env:
+          # Empty on push, which runs the full checks.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          full=$(bash .github/scripts/ci/affected.sh --value "$BASE_SHA" cli-skills)
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+
+      - name: Certify CLI skill examples and invocation contracts
+        env:
+          FULL_CLI_CHECKS: ${{ steps.cli-skills-scope.outputs.full }}
+        run: |
+          if [[ "$FULL_CLI_CHECKS" == "true" ]]; then
+            bun run validate:cli-skills
+          else
+            bun test test/cli-skills.test.ts && bun ts/scripts/check-cli-skills.ts --excerpts-only
+          fi
+
+      - name: Install the docs dependencies release scripts import
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck repository scripts
+        run: bun run typecheck:scripts
+
+      - name: Check repository scripts declare effect/cli commands
+        run: bun test ./test/scripts-pattern.test.ts
+
+      - name: Check script HTTP requests refuse redirects and time out their bodies
+        run: bun test ./test/script-http.test.ts
+
+      - name: Verify resumable task and evidence contracts
+        run: bun run test:agent-workflow
+
+      - name: Verify issue triage security boundary
+        run: pnpm test:issue-triage
+
+      - name: Verify API client dependency reconciliation
+        run: bun test test/composio-client-update.test.ts
+
+      - name: Verify CI scopes
+        run: bun run test:ci-scopes

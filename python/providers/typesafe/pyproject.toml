@@ -1,0 +1,21 @@
+[project]
+name = "composio-typesafe"
+version = "0.37.0"
+description = "Use Composio tools with TypeSafe's Jev model: a tool call, a partial call, or an abstention, each with a confidence score."
+readme = "README.md"
+requires-python = ">=3.11,<3.16"
+authors = [
+    { name = "Composio", email = "tech@composio.dev" }
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "typesafe-sdk>=0.6.0,<0.7.0",
+    "composio>=0.37.0,<1",
+]
+
+[project.urls]
+Homepage = "https://github.com/ComposioHQ/composio"

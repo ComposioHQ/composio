@@ -5,8 +5,6 @@ import { execFileSync } from 'node:child_process';
 import type {
   NodeVersionMeta,
   NodeVersionFromUser,
-  DenoVersionMeta,
-  DenoVersionFromUser,
   CliVersionMeta,
   CliVersionFromUser,
   SkipInCI,
@@ -28,7 +26,6 @@ declare module 'bun' {
   interface Env {
     CI?: string;
     COMPOSIO_E2E_NODE_VERSION?: string;
-    COMPOSIO_E2E_DENO_VERSION?: string;
     COMPOSIO_E2E_CLI_VERSION?: string;
     COMPOSIO_INSTALL_E2E_MODE?: string;
     COMPOSIO_INSTALL_E2E_SHELL?: string;
@@ -44,9 +41,11 @@ function resolveEnumValue<T extends string>(
   fallback: T
 ): T {
   const resolved = value || fallback;
+
   if (!allowed.includes(resolved as T)) {
     throw new Error(`${name} must be one of: ${allowed.join(', ')} (got ${resolved})`);
   }
+
   return resolved as T;
 }
 
@@ -79,9 +78,11 @@ export function resolveInstallE2EConfig(): InstallE2EConfig {
     if (!releaseDir) {
       throw new Error('COMPOSIO_INSTALL_E2E_RELEASE_DIR is required in local mode');
     }
+
     if (!isAbsolute(releaseDir)) {
       throw new Error('COMPOSIO_INSTALL_E2E_RELEASE_DIR must be an absolute path');
     }
+
     if (version !== 'latest') {
       throw new Error('COMPOSIO_INSTALL_E2E_VERSION is only supported in prod mode');
     }
@@ -108,6 +109,7 @@ export function isCI(): boolean {
  */
 export function getRepoRoot(): string {
   const here = dirname(fileURLToPath(import.meta.url));
+
   // From _utils/src/ to repo root: src -> _utils -> e2e-tests -> ts -> composio
   return resolve(here, '../../../..');
 }
@@ -150,6 +152,7 @@ export function resolveNodeVersionMetaList(
         skip: computeSkipForVersion(envVersion, miseNodeVersion),
       };
     }
+
     return { kind: 'static', value: v, skip: computeSkipForVersion(envVersion, v) };
   });
 
@@ -178,7 +181,7 @@ function computeSkipForVersion(envVersion: string | undefined, versionValue: str
  * Read a tool version from mise.toml.
  * Used to determine the version for 'current' tests.
  */
-export function getMiseVersion(tool: 'node' | 'deno'): string {
+export function getMiseVersion(tool: 'node'): string {
   try {
     return execFileSync('mise', ['current', tool], {
       cwd: getRepoRoot(),
@@ -197,33 +200,17 @@ export function getCliPackageVersion(): string {
   try {
     const pkg = readFileSync(resolve(getRepoRoot(), 'ts/packages/cli/package.json'), 'utf-8');
     const parsed = JSON.parse(pkg) as { version?: string };
+
     if (!parsed.version) {
       throw new Error('Missing version field');
     }
+
     return String(parsed.version).trim();
   } catch (err) {
     throw new Error(
       `Failed to read CLI version from ts/packages/cli/package.json: ${(err as Error).message}`
     );
   }
-}
-
-/**
- * Compute skip state for a Deno version in CI mode.
- */
-function computeSkipForDenoVersion(envVersion: string | undefined, versionValue: string): SkipInCI {
-  if (!isCI() || !envVersion) {
-    return { value: false };
-  }
-
-  if (versionValue !== envVersion) {
-    return {
-      value: true,
-      reason: `Deno ${versionValue} not selected (running ${envVersion})`,
-    };
-  }
-
-  return { value: false };
 }
 
 /**
@@ -242,51 +229,6 @@ function computeSkipForCliVersion(envVersion: string | undefined, versionValue: 
   }
 
   return { value: false };
-}
-
-/**
- * Resolve the Deno versions to test against, with CI skip state.
- *
- * The `'current'` version always resolves to the value in mise.toml.
- *
- * In CI mode (CI env var set + COMPOSIO_E2E_DENO_VERSION set):
- * - Versions not matching COMPOSIO_E2E_DENO_VERSION are marked to skip
- *
- * In local mode:
- * - COMPOSIO_E2E_DENO_VERSION overrides everything (single version, no skip)
- * - Otherwise returns all configured versions (no skip)
- */
-export function resolveDenoVersionMetaList(
-  configDenoVersions?: readonly DenoVersionFromUser[]
-): NonEmptyArray<DenoVersionMeta> {
-  const envVersion = Bun.env.COMPOSIO_E2E_DENO_VERSION;
-
-  // Local mode with env override: single version, no skip
-  // Check this BEFORE calling mise so env override works without the local toolchain installed.
-  if (!isCI() && envVersion) {
-    return [{ kind: 'overridden', value: envVersion, skip: { value: false } }];
-  }
-
-  // Only read mise.toml after env override check.
-  const miseDenoVersion = getMiseVersion('deno');
-
-  // No config provided: use mise.toml version
-  if (configDenoVersions === undefined || configDenoVersions.length === 0) {
-    return [{ kind: 'current', value: miseDenoVersion, skip: { value: false } }];
-  }
-
-  const resolvedVersions = configDenoVersions.map((v): DenoVersionMeta => {
-    if (v === 'current') {
-      return {
-        kind: 'current',
-        value: miseDenoVersion,
-        skip: computeSkipForDenoVersion(envVersion, miseDenoVersion),
-      };
-    }
-    return { kind: 'static', value: v, skip: computeSkipForDenoVersion(envVersion, v) };
-  });
-
-  return resolvedVersions as NonEmptyArray<DenoVersionMeta>;
 }
 
 /**
@@ -325,6 +267,7 @@ export function resolveCliVersionMetaList(
         skip: computeSkipForCliVersion(envVersion, currentVersion),
       };
     }
+
     return { kind: 'static', value: v, skip: computeSkipForCliVersion(envVersion, v) };
   });
 

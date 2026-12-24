@@ -1,5 +1,7 @@
 import ComposioClient from '@composio/client';
-import { PusherClient, TChunkedTriggerData } from '../../types/pusher.types';
+import { leastRecentlyUsedCache } from 'knotkit/cache';
+import { z } from 'zod/v3';
+import type { PusherChannel, PusherClient, TChunkedTriggerData } from '../../types/pusher.types';
 import { InternalService } from '../internal/InternalService';
 import { SDKRealtimeCredentialsResponse } from '../internal/InternalService.types';
 import {
@@ -8,192 +10,310 @@ import {
   ComposioFailedToSubscribeToPusherChannelError,
 } from '../../errors/TriggerErrors';
 import logger from '../../utils/logger';
+import { invokeUserCallback } from '../../utils/userCallback';
 import { telemetry } from '../../telemetry/Telemetry';
+import { resolveCredentialHeaders } from '../../utils/sdk';
+import type { ComposioRequestHeaders } from '../../types/composio.types';
 
+export type PusherServiceOptions = {
+  /** The project API key the owning SDK instance resolved, or `null` when disabled. */
+  apiKey?: string | null;
+  /** The user API key the owning SDK instance resolved, or `null`. */
+  userApiKey?: string | null;
+  /** The organization API key the owning SDK instance resolved, or `null`. */
+  orgApiKey?: string | null;
+  /** Default headers of the owning SDK instance; only `x-user-api-key` is consulted. */
+  defaultHeaders?: ComposioRequestHeaders;
+};
+
+/** A pusher-js client and the triggers channel it subscribed to. */
+type TriggerConnection = {
+  client: PusherClient;
+  channel: PusherChannel;
+  channelName: string;
+  chunkCleanups: Array<() => void>;
+};
+
+/**
+ * Setup of the connection for one subscription period, which runs from the first `subscribe()`
+ * to the next `unsubscribe()`. Concurrent `subscribe()` calls share `ready`; `unsubscribe()`
+ * aborts `controller` so that setup still in flight neither connects nor installs handlers.
+ */
+type ConnectionAttempt = {
+  controller: AbortController;
+  ready: Promise<TriggerConnection>;
+};
+
+// Match the CLI listener's limits for the same chunked trigger protocol.
+const CHUNK_TTL_MS = 60_000;
+const MAX_PENDING_EVENTS = 100;
+const ChunkSchema = z.object({
+  id: z.string(),
+  index: z.number().int().min(0).max(1_000),
+  chunk: z.string(),
+  final: z.boolean(),
+}) satisfies z.ZodType<TChunkedTriggerData>;
+
+type PendingEvent = {
+  chunks: string[];
+  receivedCount: number;
+  receivedFinal: boolean;
+};
+
+/**
+ * Owns the realtime connection that delivers trigger events.
+ *
+ * Each subscription period gets its own pusher-js client, which `unsubscribe()` disconnects.
+ * Reusing one client across periods is unsafe: pusher-js keeps a channel, its bound handlers and
+ * its cancellation flag through `disconnect()` and resubscribes every kept channel on the next
+ * `connect()`, and a channel-auth reply requested on the old socket can arrive after a reconnect
+ * and be sent on the new one.
+ */
 export class PusherService {
-  // these values are set via the Apollo API `/internal/sdk/realtime/credentials` endpoint
-  private clientId!: string;
-  private pusherKey!: string;
-  private pusherCluster!: string;
-  private pusherChannel!: string;
   // these details are set via the client SDK
   private pusherBaseURL!: string;
-  private apiKey!: string;
-  private pusherClient!: PusherClient;
+  private authHeaders!: Record<string, string>;
   private composioClient!: ComposioClient;
+  private attempt?: ConnectionAttempt;
+  // Set as soon as the current attempt creates its client, so that `unsubscribe()` can close it
+  // before the `subscribe()` calls waiting on `attempt.ready` resume.
+  private connection?: TriggerConnection;
 
-  constructor(client: ComposioClient) {
+  constructor(client: ComposioClient, options: PusherServiceOptions = {}) {
     this.composioClient = client;
     this.pusherBaseURL = client.baseURL;
-    this.apiKey = client.apiKey ?? process.env.COMPOSIO_API_KEY ?? '';
+    // Channel authorization mirrors the SDK instance's effective auth, from the
+    // keys the SDK resolved; the environment is never consulted here.
+    this.authHeaders = resolveCredentialHeaders({
+      apiKey: options.apiKey,
+      userApiKey: options.userApiKey,
+      orgApiKey: options.orgApiKey,
+      defaultHeaders: options.defaultHeaders,
+    });
     telemetry.instrument(this, 'PusherService');
   }
 
   /**
-   * Creates a Pusher client
-   *
-   * This method is called when the Pusher client is first used.
-   * It will fetch the SDK realtime credentials from the Apollo API and create a Pusher client.
+   * Returns the connection attempt of the current subscription period, starting one if needed.
+   * A failed attempt is forgotten, so the next `subscribe()` retries.
    */
-  private async getPusherClient() {
-    if (!this.pusherClient) {
-      const internalService = new InternalService(this.composioClient);
-      let sdkRealtimeCredentials: SDKRealtimeCredentialsResponse;
-      try {
-        sdkRealtimeCredentials = await internalService.getSDKRealtimeCredentials();
-      } catch (error) {
-        throw new ComposioFailedToGetSDKRealtimeCredentialsError(
-          'Failed to get SDK realtime credentials',
-          {
-            cause: error,
-          }
-        );
-      }
+  private connect(): ConnectionAttempt {
+    if (this.attempt) return this.attempt;
 
-      this.clientId = sdkRealtimeCredentials.projectId;
-      this.pusherKey = sdkRealtimeCredentials.pusherKey;
-      this.pusherCluster = sdkRealtimeCredentials.pusherCluster;
-      this.pusherChannel = `private-${this.clientId}_triggers`;
+    const controller = new AbortController();
+    const ready = this.openConnection(controller.signal);
+    const attempt = { controller, ready };
 
-      logger.debug(
-        `[PusherService] Creating Pusher client for client ID: ${this.clientId} in cluster ${this.pusherCluster}`
-      );
-
-      // create the Pusher client
-      try {
-        const { default: Pusher } = await import('pusher-js');
-        this.pusherClient = new Pusher(this.pusherKey, {
-          cluster: this.pusherCluster,
-          channelAuthorization: {
-            endpoint: `${this.pusherBaseURL}/api/v3/internal/sdk/realtime/auth`,
-            headers: {
-              'x-api-key': this.apiKey,
-            },
-            transport: 'ajax',
-          },
-        });
-      } catch (error) {
-        throw new ComposioFailedToCreatePusherClientError('Failed to create Pusher client', {
-          cause: error,
-        });
-      }
-    }
-
-    return this.pusherClient;
+    this.attempt = attempt;
+    ready.catch(() => {
+      if (this.attempt === attempt) this.attempt = undefined;
+    });
+    return attempt;
   }
 
   /**
-   * Binds a chunked event to a Pusher client
-   *
-   *
-   * @param channel - The Pusher client to bind the event to
-   * @param event - The event to bind to
-   * @param callback - The function to call when the event is received
+   * Fetches the SDK realtime credentials from the Apollo API, creates a Pusher client and
+   * subscribes it to the triggers channel.
+   */
+  private async openConnection(signal: AbortSignal): Promise<TriggerConnection> {
+    const internalService = new InternalService(this.composioClient);
+
+    let sdkRealtimeCredentials: SDKRealtimeCredentialsResponse;
+
+    try {
+      sdkRealtimeCredentials = await internalService.getSDKRealtimeCredentials();
+    } catch (error) {
+      throw new ComposioFailedToGetSDKRealtimeCredentialsError(
+        'Failed to get SDK realtime credentials',
+        {
+          cause: error,
+        }
+      );
+    }
+
+    const { projectId, pusherKey, pusherCluster } = sdkRealtimeCredentials;
+    const channelName = `private-${projectId}_triggers`;
+
+    let Pusher: (typeof import('pusher-js'))['default'];
+
+    try {
+      ({ default: Pusher } = await import('pusher-js'));
+    } catch (error) {
+      throw new ComposioFailedToCreatePusherClientError('Failed to create Pusher client', {
+        cause: error,
+      });
+    }
+
+    // unsubscribe() ran while the credentials or pusher-js were loading. Everything below is
+    // synchronous, so this is the last point at which it can cancel the attempt.
+    if (signal.aborted) {
+      throw new Error('Connection attempt cancelled by unsubscribe()');
+    }
+
+    logger.debug(
+      `[PusherService] Creating Pusher client for client ID: ${projectId} in cluster ${pusherCluster}`
+    );
+
+    let client: PusherClient;
+
+    try {
+      client = new Pusher(pusherKey, {
+        cluster: pusherCluster,
+        channelAuthorization: {
+          endpoint: `${this.pusherBaseURL}/api/v3/internal/sdk/realtime/auth`,
+          headers: { ...this.authHeaders },
+          transport: 'ajax',
+        },
+      });
+    } catch (error) {
+      throw new ComposioFailedToCreatePusherClientError('Failed to create Pusher client', {
+        cause: error,
+      });
+    }
+
+    logger.debug(`[PusherService] Subscribing to channel: ${channelName}`);
+
+    try {
+      this.connection = {
+        client,
+        channel: client.subscribe(channelName),
+        channelName,
+        chunkCleanups: [],
+      };
+    } catch (error) {
+      client.disconnect();
+      throw error;
+    }
+
+    return this.connection;
+  }
+
+  /**
+   * Binds trigger delivery for a subscriber and returns the cleanup for its partial payloads.
    */
   private bindWithChunking(
-    channel: PusherClient,
-    event: string,
+    channel: PusherChannel,
     callback: (data: Record<string, unknown>) => void
-  ): void {
-    try {
-      channel.bind(event, callback);
+  ): () => void {
+    const events = leastRecentlyUsedCache<string, PendingEvent>({
+      capacity: MAX_PENDING_EVENTS,
+      timeToLive: CHUNK_TTL_MS,
+      clock: Date.now,
+    });
 
-      // Now the chunked variation. Allows arbitrarily long messages.
-      const events: {
-        [key: string]: { chunks: string[]; receivedFinal: boolean };
-      } = {};
+    channel.bind('trigger_to_client', callback);
+    channel.bind('chunked-trigger_to_client', data => {
+      const parsed = ChunkSchema.safeParse(data);
 
-      channel.bind('chunked-' + event, data => {
+      if (!parsed.success) {
+        logger.error('Invalid chunked trigger data format');
+        return;
+      }
+
+      const { id, index, chunk, final } = parsed.data;
+
+      let event = events.get(id);
+
+      if (event === undefined) {
+        event = { chunks: [], receivedCount: 0, receivedFinal: false };
+        events.set(id, event);
+      }
+
+      if (!Object.hasOwn(event.chunks, index)) event.receivedCount += 1;
+
+      event.chunks[index] = chunk;
+
+      if (final) event.receivedFinal = true;
+
+      if (event.receivedFinal && event.receivedCount === event.chunks.length) {
+        events.delete(id);
+
         try {
-          const typedData = data as TChunkedTriggerData;
+          callback(JSON.parse(event.chunks.join('')));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
 
-          // Validate chunked data
-          if (
-            !typedData ||
-            typeof typedData.id !== 'string' ||
-            typeof typedData.index !== 'number'
-          ) {
-            throw new Error('Invalid chunked trigger data format');
-          }
-
-          if (!events.hasOwnProperty(typedData.id)) {
-            events[typedData.id] = { chunks: [], receivedFinal: false };
-          }
-
-          const ev = events[typedData.id];
-          ev.chunks[typedData.index] = typedData.chunk;
-
-          if (typedData.final) ev.receivedFinal = true;
-
-          if (ev.receivedFinal && ev.chunks.length === Object.keys(ev.chunks).length) {
-            try {
-              const parsedData = JSON.parse(ev.chunks.join(''));
-              callback(parsedData);
-            } catch (parseError: unknown) {
-              const errorMessage =
-                parseError instanceof Error ? parseError.message : String(parseError);
-              logger.error('Failed to parse chunked data:', errorMessage);
-            } finally {
-              delete events[typedData.id];
-            }
-          }
-        } catch (error: unknown) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logger.error('Error processing chunked trigger data:', errorMessage);
-          // Clean up the event data to prevent memory leaks
-          if (data && typeof data === 'object' && 'id' in data) {
-            delete events[data.id as string];
-          }
+          logger.error('Failed to parse chunked data:', message);
         }
-      });
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Failed to bind chunked events:', error);
-      throw new Error(`Failed to bind chunked events: ${errorMessage}`);
-    }
+      }
+    });
+
+    // Cache reads expire entries lazily. Sweep during idle periods as well.
+    const cleanup = setInterval(events.deleteExpired, CHUNK_TTL_MS);
+
+    cleanup.unref?.();
+    return () => {
+      clearInterval(cleanup);
+      events.clear();
+    };
   }
 
   /**
    * Subscribes to pusher to receive events from the server
    *
-   * This method is used to subscribe to a Pusher channel.
-   * It will create a Pusher client if it doesn't exist.
+   * The first call of a subscription period creates the Pusher client; concurrent calls share
+   * it. A call still waiting for the client when `unsubscribe()` runs resolves without
+   * subscribing.
    *
-   * @param channelName - The name of the Pusher channel to subscribe to
-   * @param event - The event to subscribe to
    * @param fn - The function to call when the event is received
+   * @param onSubscriptionError - Optional callback invoked with the raw payload when the
+   * Pusher subscription fails (for example on auth or permission rejection). Errors thrown
+   * from — or promises rejected by — this callback are contained and logged, never rethrown.
    */
-  async subscribe(fn: (data: Record<string, unknown>) => void) {
-    try {
-      logger.debug(`[PusherService] Subscribing to channel: ${this.pusherChannel}`);
-      const pusherClient = await this.getPusherClient();
-      const channel = await pusherClient.subscribe(this.pusherChannel);
+  async subscribe(
+    fn: (data: Record<string, unknown>) => void,
+    onSubscriptionError?: (data: Record<string, unknown>) => void
+  ) {
+    const attempt = this.connect();
 
-      // add subscription error handling
+    let connection: TriggerConnection;
+
+    try {
+      connection = await attempt.ready;
+    } catch (error) {
+      if (attempt.controller.signal.aborted) {
+        logger.debug('[PusherService] Subscribe cancelled by unsubscribe() before it connected');
+        return;
+      }
+
+      throw new ComposioFailedToSubscribeToPusherChannelError(
+        'Failed to subscribe to Pusher channel',
+        {
+          cause: error,
+        }
+      );
+    }
+
+    // unsubscribe() ran after the client was created but before this call resumed.
+    if (attempt.controller.signal.aborted) {
+      logger.debug('[PusherService] Subscribe cancelled by unsubscribe() before it connected');
+      return;
+    }
+
+    try {
+      const { channel } = connection;
+
       channel.bind('pusher:subscription_error', (data: Record<string, unknown>) => {
-        const error = data.error ? String(data.error) : 'Unknown subscription error';
-        throw new ComposioFailedToSubscribeToPusherChannelError(
-          `Trigger subscription error: ${error}`,
-          {
-            cause: error,
-          }
+        logger.error('Trigger subscription error:', data);
+
+        // surface the failure to the caller without letting a faulty
+        // handler crash the host (same containment as the trigger callback).
+        invokeUserCallback('❌ Error in subscription error callback:', () =>
+          onSubscriptionError?.(data)
         );
       });
 
-      // wrap the callback to handle errors
+      // log success only when Pusher itself confirms the subscription
+      channel.bind('pusher:subscription_succeeded', () => {
+        logger.info(`✅ Subscribed to triggers. You should start receiving events now.`);
+      });
+
+      // don't let a failing callback break the subscription
       const safeCallback = (data: Record<string, unknown>) => {
-        try {
-          fn(data);
-        } catch (error: unknown) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logger.error('❌ Error in trigger callback:', errorMessage);
-          // don't throw here to prevent breaking the subscription
-        }
+        invokeUserCallback('❌ Error in trigger callback:', () => fn(data));
       };
 
-      this.bindWithChunking(channel as PusherClient, 'trigger_to_client', safeCallback);
-
-      logger.info(`✅ Subscribed to triggers. You should start receiving events now.`);
+      connection.chunkCleanups.push(this.bindWithChunking(channel, safeCallback));
     } catch (error) {
       throw new ComposioFailedToSubscribeToPusherChannelError(
         'Failed to subscribe to Pusher channel',
@@ -205,19 +325,33 @@ export class PusherService {
   }
 
   /**
-   * Unsubscribes from a Pusher channel
+   * Unsubscribes from the triggers channel and closes the connection
    *
-   * This method is used to unsubscribe from a Pusher channel.
-   * It will create a Pusher client if it doesn't exist.
-   *
-   * @param channelName - The name of the Pusher channel to unsubscribe from
+   * This ends the subscription period: setup still in flight is cancelled, the handlers bound by
+   * every `subscribe()` call are removed, and the Pusher client is disconnected. Without a prior
+   * `subscribe()` this does nothing; it never creates a client or fetches credentials.
    */
   async unsubscribe() {
+    const { attempt, connection } = this;
+
+    this.attempt = undefined;
+    this.connection = undefined;
+    attempt?.controller.abort();
+
+    if (!connection) {
+      logger.debug('[PusherService] No open connection to unsubscribe from');
+      return;
+    }
+
+    logger.debug(`[PusherService] Unsubscribing from channel: ${connection.channelName}`);
+
+    for (const cleanup of connection.chunkCleanups) cleanup();
+
     try {
-      logger.debug(`[PusherService] Unsubscribing from channel: ${this.pusherChannel}`);
-      const pusherClient = await this.getPusherClient();
-      await pusherClient.unsubscribe(this.pusherChannel);
-      logger.info(`✅ Unsubscribed from triggers.`);
+      // pusher-js keeps a reference to every client it creates, so release the handlers this
+      // service bound and the user callbacks they hold.
+      connection.channel.unbind_all();
+      connection.client.unsubscribe(connection.channelName);
     } catch (error) {
       throw new ComposioFailedToSubscribeToPusherChannelError(
         'Failed to unsubscribe from Pusher channel',
@@ -225,6 +359,10 @@ export class PusherService {
           cause: error,
         }
       );
+    } finally {
+      connection.client.disconnect();
     }
+
+    logger.info(`✅ Unsubscribed from triggers.`);
   }
 }

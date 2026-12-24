@@ -1,6 +1,6 @@
 {
   "name": "@e2e-tests/cf-workers-tool-router-ai",
-  "version": "0.0.1",
+  "version": "0.0.12",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,9 +12,10 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@vitest/ui": "catalog:vitest4",
     "dotenv": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
+    "vitest": "catalog:vitest4",
     "wrangler": "catalog:"
   },
   "dependencies": {

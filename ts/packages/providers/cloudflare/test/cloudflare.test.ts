@@ -82,7 +82,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -92,7 +92,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       // This would normally throw an error due to the type casting in the function,
       // but we're testing the behavior, not the types
       const wrapped = provider.wrapTool(toolWithoutParams) as MockedCloudflareToolInput;
@@ -112,7 +111,6 @@ describe('CloudflareProvider', () => {
         ...mockTool,
         description: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutDescription) as MockedCloudflareToolInput;
 
       expect(wrapped).toEqual({
@@ -120,7 +118,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: toolWithoutDescription.slug,
           description: undefined,
-          parameters: toolWithoutDescription.inputParameters,
+          parameters: { ...toolWithoutDescription.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -146,7 +144,6 @@ describe('CloudflareProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       // Verify the result has the expected properties
@@ -160,7 +157,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
 
@@ -169,13 +166,14 @@ describe('CloudflareProvider', () => {
         function: {
           name: anotherTool.slug,
           description: anotherTool.description,
-          parameters: anotherTool.inputParameters,
+          parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         },
       });
     });
 
     it('should return an empty object for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual({});
     });
   });
@@ -187,7 +185,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -215,7 +212,6 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: JSON.stringify({ input: 'test-value' }),
       };
-
       const result = await provider.executeToolCall(userId, toolCall, {});
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -243,14 +239,12 @@ describe('CloudflareProvider', () => {
         name: 'test-tool',
         arguments: { input: 'test-value' },
       };
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -271,42 +265,6 @@ describe('CloudflareProvider', () => {
     });
   });
 
-  describe('executeTool', () => {
-    it('should execute a tool using the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
-      };
-
-      const result = await provider.executeTool(toolSlug, toolParams);
-
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, undefined);
-      expect(result).toEqual({
-        data: { result: 'success' },
-        error: null,
-        successful: true,
-      });
-    });
-
-    it('should pass modifiers to the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
-      };
-
-      const modifiers = {
-        beforeExecute: vi.fn(({ params }) => params),
-        afterExecute: vi.fn(({ result }) => result),
-      };
-
-      await provider.executeTool(toolSlug, toolParams, modifiers);
-
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, modifiers);
-    });
-  });
-
   describe('integration with Cloudflare AI', () => {
     it('should produce tools compatible with Cloudflare AI', () => {
       const wrapped = provider.wrapTool(mockTool) as MockedCloudflareToolInput;
@@ -316,10 +274,98 @@ describe('CloudflareProvider', () => {
       expect(wrapped).toHaveProperty('function');
       expect(wrapped.function).toHaveProperty('name', mockTool.slug);
       expect(wrapped.function).toHaveProperty('description', mockTool.description);
-      expect(wrapped.function).toHaveProperty('parameters', mockTool.inputParameters);
+      expect(wrapped.function).toHaveProperty('parameters', {
+        ...mockTool.inputParameters,
+        additionalProperties: false,
+      });
 
       // The structure should match what Cloudflare AI expects
       expect(wrapped.type).toBe('function');
+    });
+  });
+
+  describe('executeToolCall with a Tool Router session', () => {
+    it('keeps user ID calls working on @composio/core releases without session helpers', async () => {
+      // The peer range admits cores that predate executeToolForTarget.
+      Object.defineProperty(provider, 'executeToolForTarget', { value: undefined });
+
+      await provider.executeToolCall('test-user', { name: 'test-tool', arguments: {} });
+
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        'test-tool',
+        expect.objectContaining({ userId: 'test-user' }),
+        undefined
+      );
+    });
+
+    it('still executes a user ID call without options', async () => {
+      await provider.executeToolCall('test-user', { name: 'test-tool', arguments: {} });
+
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        'test-tool',
+        expect.objectContaining({ arguments: {}, userId: 'test-user' }),
+        undefined
+      );
+    });
+
+    it('executes through the session instead of the direct tools API', async () => {
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: { result: 'session-success' },
+          error: null,
+          logId: 'log-session',
+          resultType: 'completed',
+        }),
+      };
+      const result = await provider.executeToolCall(session, {
+        name: 'COMPOSIO_SEARCH_TOOLS',
+        arguments: JSON.stringify({ query: 'send an email' }),
+      });
+
+      expect(session.execute).toHaveBeenCalledWith('COMPOSIO_SEARCH_TOOLS', {
+        query: 'send an email',
+      });
+      expect(mockExecuteToolFn).not.toHaveBeenCalled();
+      expect(JSON.parse(result)).toEqual({
+        data: { result: 'session-success' },
+        error: null,
+        logId: 'log-session',
+        resultType: 'completed',
+        successful: true,
+      });
+    });
+
+    it('reports a failed session execution in the result', async () => {
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: {},
+          error: 'Tool failed',
+          logId: 'log-fail',
+          resultType: 'failed',
+        }),
+      };
+      const result = await provider.executeToolCall(session, {
+        name: 'COMPOSIO_SEARCH_TOOLS',
+        arguments: {},
+      });
+
+      expect(JSON.parse(result)).toMatchObject({ error: 'Tool failed', successful: false });
+    });
+
+    it('rejects direct execution options with a session', async () => {
+      const session = { execute: vi.fn() };
+
+      await expect(
+        provider.executeToolCall(
+          // @ts-expect-error direct execution options are not accepted with a session
+          session,
+          { name: 'COMPOSIO_SEARCH_TOOLS', arguments: {} },
+          { connectedAccountId: 'conn-123' }
+        )
+      ).rejects.toThrow(
+        'Direct execution options and modifiers cannot be used with a Tool Router session'
+      );
+      expect(session.execute).not.toHaveBeenCalled();
     });
   });
 });

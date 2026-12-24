@@ -6,7 +6,6 @@ export type {
   RunFixtureOptions,
   DefineTestsContext,
   NodeVersionMeta as NodeVersion,
-  DenoVersionMeta as DenoVersion,
   CliVersionMeta as CliVersion,
   RuntimeVersions,
   RuntimeKind,
@@ -22,3 +21,10 @@ export {
   type ExecResult,
   type InstallImage,
 } from './image-lifecycle';
+export {
+  startJourneyContainer,
+  type JourneyContainer,
+  type JourneyExecOptions,
+  type JourneyOptions,
+  type JourneyStep,
+} from './journey';

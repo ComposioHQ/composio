@@ -1,20 +1,19 @@
-"""Test Gemini provider functionality.
+"""Test native Gemini declarations and raw function-call response execution.
 
 Verifies:
 - Provider initialization and attributes
-- wrap_tool returns Python callables with correct metadata
-- wrap_tools returns list of callables
-- Callables are AFC-compatible (work with google-genai's function map)
-- handle_response dispatches function calls via stored executors (backward compat)
+- wrap_tool returns native tools with complete metadata
+- wrap_tools returns native tool collections
+- handle_response dispatches raw function calls via stored executors
+  and runs each call for the user or session the caller passes
 - _process_execution_result helper
 """
 
-import inspect
-import typing as t
-from unittest.mock import MagicMock, Mock
+import asyncio
+from typing import TYPE_CHECKING
+from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 import pytest
-
 from composio.client.types import Tool, tool_list_response
 from composio.core.models.base import allow_tracking
 from composio.core.provider import AgenticProvider
@@ -26,13 +25,18 @@ try:
 except ImportError:
     HAS_COMPOSIO_GEMINI = False
 
-try:
+if TYPE_CHECKING:
     from google.genai import types as genai_types
 
     HAS_GENAI = True
-except ImportError:
-    genai_types = None  # type: ignore[assignment]
-    HAS_GENAI = False
+else:
+    try:
+        from google.genai import types as genai_types
+
+        HAS_GENAI = True
+    except ImportError:
+        genai_types = None
+        HAS_GENAI = False
 
 pytestmark = [
     pytest.mark.gemini,
@@ -113,11 +117,11 @@ class TestGeminiProviderInitialization:
         assert provider.name == "gemini"
         assert isinstance(provider, AgenticProvider)
 
-    def test_has_empty_executors_on_init(self):
+    def test_has_no_wrapped_tools_on_init(self):
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
-        assert provider._executors == {}
+        assert provider._wrapped_tools == {}
 
 
 # ---------------------------------------------------------------------------
@@ -125,110 +129,63 @@ class TestGeminiProviderInitialization:
 # ---------------------------------------------------------------------------
 
 
+def _native_response(name, arguments):
+    return genai_types.GenerateContentResponse(
+        candidates=[
+            genai_types.Candidate(
+                content=genai_types.Content(
+                    parts=[
+                        genai_types.Part(
+                            function_call=genai_types.FunctionCall.model_construct(
+                                name=name, args=arguments
+                            )
+                        )
+                    ]
+                )
+            )
+        ]
+    )
+
+
+def _invoke_native(provider, wrapped, arguments):
+    declaration = wrapped.function_declarations[0]
+    parts, handled = provider.handle_response(
+        _native_response(declaration.name, arguments), tools=[wrapped]
+    )
+    assert handled
+    return parts[0].function_response.response
+
+
+@requires_genai
 class TestWrapTool:
-    def test_returns_callable(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool("GITHUB_STAR_REPO", "github")
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-        assert callable(result)
-        assert inspect.isfunction(result)
-
-    def test_callable_has_correct_name(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool("GITHUB_STAR_REPO", "github")
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-        assert result.__name__ == "GITHUB_STAR_REPO"
-
-    def test_callable_has_correct_doc(self):
+    def test_returns_native_declaration_with_name_description_and_complete_schema(self):
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
         tool = create_mock_tool(
-            "GITHUB_STAR_REPO", "github", description="Star a GitHub repository"
-        )
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-        assert result.__doc__ == "Star a GitHub repository"
-
-    def test_callable_has_typed_signature(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "GITHUB_CREATE_ISSUE",
-            "github",
-            input_parameters={
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "body": {"type": "string"},
-                },
-                "required": ["title"],
-            },
-        )
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-
-        sig = inspect.signature(result)
-        assert "title" in sig.parameters
-        assert "body" in sig.parameters
-        assert sig.parameters["title"].annotation is str
-        assert sig.parameters["body"].annotation is str
-
-    def test_callable_has_typed_free_form_object_argument(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "PROCESS_PAYLOAD",
+            "MY_TOOL",
             "test",
+            description="Native description",
             input_parameters={
                 "type": "object",
-                "properties": {"payload": {"type": "object"}},
-                "required": ["payload"],
+                "properties": {"items": {"type": "array", "items": {"type": "string"}}},
+                "required": ["items"],
             },
         )
+        wrapped = provider.wrap_tool(tool, create_mock_execute_tool())
+        assert isinstance(wrapped, genai_types.Tool)
+        assert not callable(wrapped)
+        declaration = wrapped.function_declarations[0]
+        assert declaration.name == "MY_TOOL"
+        assert declaration.description == "Native description"
+        # Contract §10: the declaration is the source document (closed by §4),
+        # not a Pydantic round trip, so no generated model title appears.
+        assert declaration.parameters_json_schema == {
+            **tool.input_parameters,
+            "additionalProperties": False,
+        }
 
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-        parameter = inspect.signature(result).parameters["payload"]
-
-        assert parameter.annotation == t.Dict[str, t.Any]  # noqa: UP006
-        assert result.__annotations__["payload"] == t.Dict[str, t.Any]  # noqa: UP006
-
-    def test_callable_has_annotations(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "TEST_TOOL",
-            "test",
-            input_parameters={
-                "type": "object",
-                "properties": {"name": {"type": "string"}},
-                "required": ["name"],
-            },
-        )
-        result = provider.wrap_tool(tool, create_mock_execute_tool())
-
-        assert "name" in result.__annotations__
-        assert result.__annotations__["name"] is str
-        assert result.__annotations__["return"] is dict
-
-    def test_stores_executor(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool("GITHUB_STAR_REPO", "github")
-        execute_tool = create_mock_execute_tool()
-        provider.wrap_tool(tool, execute_tool)
-
-        assert "GITHUB_STAR_REPO" in provider._executors
-        stored_execute_tool, _aliases = provider._executors["GITHUB_STAR_REPO"]
-        assert stored_execute_tool is execute_tool
-
-    def test_callable_executes_correctly(self):
+    def test_executes_raw_arguments_and_processes_backend_errors(self):
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
@@ -241,54 +198,32 @@ class TestWrapTool:
                 "required": ["query"],
             },
         )
-        execute_tool = create_mock_execute_tool()
-        func = provider.wrap_tool(tool, execute_tool)
-
-        result = func(query="hello")
-        execute_tool.assert_called_once_with("MY_TOOL", {"query": "hello"})
-        # _process_execution_result extracts data when successful
-        assert result == {"result": "success"}
-
-    def test_callable_processes_error_result(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "MY_TOOL",
-            "test",
-            input_parameters={
-                "type": "object",
-                "properties": {"q": {"type": "string"}},
-                "required": [],
-            },
-        )
-        execute_tool = Mock()
-        execute_tool.return_value = {
-            "data": {},
-            "error": "Auth failed",
-            "successful": False,
+        execute = create_mock_execute_tool()
+        wrapped = provider.wrap_tool(tool, execute)
+        assert _invoke_native(provider, wrapped, {"query": "hello"}) == {
+            "result": "success"
         }
-        func = provider.wrap_tool(tool, execute_tool)
-        result = func(q="test")
-        assert result["error"] == "Auth failed"
+        execute.assert_called_once_with(slug="MY_TOOL", arguments={"query": "hello"})
+        execute.return_value = {"data": {}, "error": "Auth failed", "successful": False}
+        assert (
+            _invoke_native(provider, wrapped, {"query": "hello"})["error"]
+            == "Auth failed"
+        )
 
-    def test_callable_converts_pydantic_args_to_dicts(self):
-        """AFC may pass Pydantic GeneratedModel instances as kwargs; they must be
-        converted to plain dicts before reaching execute_tool so the Composio
-        API can JSON-serialize them.
-        """
+    def test_serializes_nested_pydantic_arguments_without_inventing_omitted_fields(
+        self,
+    ):
+        from composio_gemini import GeminiProvider
         from pydantic import BaseModel
 
-        from composio_gemini import GeminiProvider
-
-        class FakeQuery(BaseModel):
-            use_case: str = ""
-            known_fields: str = ""
+        class Query(BaseModel):
+            use_case: str
+            optional: str | None = None
 
         provider = GeminiProvider()
         tool = create_mock_tool(
-            "COMPOSIO_SEARCH_TOOLS",
-            "composio",
+            "QUERIES",
+            "test",
             input_parameters={
                 "type": "object",
                 "properties": {
@@ -296,146 +231,131 @@ class TestWrapTool:
                         "type": "array",
                         "items": {
                             "type": "object",
-                            "title": "Query",
                             "properties": {
                                 "use_case": {"type": "string"},
-                                "known_fields": {"type": "string"},
+                                "optional": {"type": "string"},
                             },
+                            "required": ["use_case"],
                         },
-                    },
+                    }
                 },
-                "required": [],
+                "required": ["queries"],
             },
         )
-        execute_tool = create_mock_execute_tool()
-        func = provider.wrap_tool(tool, execute_tool)
+        execute = create_mock_execute_tool()
+        wrapped = provider.wrap_tool(tool, execute)
+        _invoke_native(
+            provider, wrapped, {"queries": [Query(use_case="summarize email")]}
+        )
+        assert execute.call_args.kwargs["arguments"] == {
+            "queries": [{"use_case": "summarize email"}]
+        }
 
-        # Simulate what the SDK does: pass Pydantic model instances
-        func(queries=[FakeQuery(use_case="summarize email")])
-
-        call_args = execute_tool.call_args[0][1]
-        # The queries value must be a plain list of dicts, not Pydantic models
-        assert isinstance(call_args["queries"], list)
-        assert isinstance(call_args["queries"][0], dict)
-        assert call_args["queries"][0]["use_case"] == "summarize email"
-
-    def test_array_param_has_parameterized_type(self):
-        """Array parameters must produce List[X], not bare List.
-
-        The google-genai SDK rejects bare List because it generates
-        {"type": "ARRAY"} without "items".
-        """
-        import typing
-
+    @pytest.mark.parametrize(
+        ("property_schema", "invalid", "valid"),
+        [
+            ({"required": ["x"]}, {}, {"x": 1}),
+            ({"type": "array", "contains": {"const": 1}}, [2], [1, 2]),
+            ({"type": "number", "if": {"minimum": 0}, "then": {"maximum": 10}}, 20, 5),
+        ],
+        ids=["typeless-object", "contains", "conditional"],
+    )
+    def test_validates_every_source_assertion_before_execution(
+        self, property_schema, invalid, valid
+    ):
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
+        execute = create_mock_execute_tool()
         tool = create_mock_tool(
-            "TOOL_WITH_ARRAY",
+            "VALIDATE",
+            "test",
+            input_parameters={
+                "type": "object",
+                "properties": {"value": property_schema},
+                "required": ["value"],
+            },
+        )
+        wrapped = provider.wrap_tool(tool, execute)
+        assert (
+            _invoke_native(provider, wrapped, {"value": invalid})["error"]
+            == "Invalid tool arguments"
+        )
+        execute.assert_not_called()
+        _invoke_native(provider, wrapped, {"value": valid})
+        assert execute.call_args.kwargs["arguments"] == {"value": valid}
+
+    def test_reserved_names_stay_required_and_restore_before_execution(self):
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        execute = create_mock_execute_tool()
+        tool = create_mock_tool(
+            "KEYWORDS",
+            "test",
+            input_parameters={
+                "type": "object",
+                "properties": {"from": {"type": "string"}, "name": {"type": "string"}},
+                "required": ["from", "name"],
+            },
+        )
+        wrapped = provider.wrap_tool(tool, execute)
+        schema = wrapped.function_declarations[0].parameters_json_schema
+        assert schema["required"] == ["from_rs", "name"]
+        _invoke_native(provider, wrapped, {"from_rs": "source", "name": "target"})
+        assert execute.call_args.kwargs["arguments"] == {
+            "from": "source",
+            "name": "target",
+        }
+
+    def test_pydantic_reserved_property_names_restore_before_execution(self):
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        execute = create_mock_execute_tool()
+        tool = create_mock_tool(
+            "CHECK",
             "test",
             input_parameters={
                 "type": "object",
                 "properties": {
-                    "tags": {"type": "array", "items": {"type": "string"}},
-                    "name": {"type": "string"},
+                    "validate": {"type": "boolean", "description": "Run checks"},
+                    "note": {"type": "string"},
                 },
-                "required": ["name"],
+                "required": ["validate"],
             },
         )
-        func = provider.wrap_tool(tool, create_mock_execute_tool())
+        wrapped = provider.wrap_tool(tool, execute)
+        schema = wrapped.function_declarations[0].parameters_json_schema
+        (declared,) = schema["required"]
+        assert schema["properties"][declared]["description"] == "Run checks"
+        _invoke_native(provider, wrapped, {declared: True})
+        assert execute.call_args.kwargs["arguments"] == {"validate": True}
 
-        sig = inspect.signature(func)
-        tags_annotation = sig.parameters["tags"].annotation
-        # Must be a parameterized generic like List[str], not bare list
-        assert typing.get_origin(tags_annotation) is list
-        assert typing.get_args(tags_annotation) != ()
+    def test_repeated_wrap_does_not_mutate_source_and_each_fetch_remains_usable(self):
+        import copy
 
-    def test_reserved_keyword_handling(self):
-        """Parameters named 'for' or 'async' are substituted and reinstated."""
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
+        execute = create_mock_execute_tool()
         tool = create_mock_tool(
-            "TOOL_WITH_RESERVED",
+            "REPEATED",
             "test",
             input_parameters={
                 "type": "object",
-                "properties": {
-                    "for": {"type": "string"},
-                    "name": {"type": "string"},
-                },
-                "required": [],
+                "properties": {"from": {"type": "string"}},
+                "required": ["from"],
             },
         )
-        execute_tool = create_mock_execute_tool()
-        func = provider.wrap_tool(tool, execute_tool)
-
-        # The callable's signature should use the cleaned name
-        sig = inspect.signature(func)
-        assert "for_rs" in sig.parameters
-        assert "for" not in sig.parameters
-
-        # When called with the cleaned name, it reinstates the original
-        func(for_rs="test_value", name="hello")
-        call_args = execute_tool.call_args
-        assert call_args[0][1]["for"] == "test_value"
-        assert call_args[0][1]["name"] == "hello"
-
-    def test_wrap_same_tool_twice_does_not_corrupt_schema(self):
-        """Wrapping the same Tool object twice must not corrupt the schema."""
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "TOOL_RESERVED",
-            "test",
-            input_parameters={
-                "type": "object",
-                "properties": {
-                    "for": {"type": "string"},
-                    "name": {"type": "string"},
-                },
-                "required": ["for"],
-            },
-        )
-        execute_tool = create_mock_execute_tool()
-
-        func1 = provider.wrap_tool(tool, execute_tool)
-        func2 = provider.wrap_tool(tool, execute_tool)
-
-        # Both callables must have the cleaned parameter
-        sig1 = inspect.signature(func1)
-        sig2 = inspect.signature(func2)
-        assert "for_rs" in sig1.parameters
-        assert "for_rs" in sig2.parameters
-
-        # Original tool schema must be unchanged
-        assert "for" in tool.input_parameters["properties"]
-        assert "for_rs" not in tool.input_parameters["properties"]
-
-    def test_reserved_keyword_stays_required(self):
-        """A reserved keyword listed in 'required' must remain required after renaming."""
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "TOOL_REQUIRED_RESERVED",
-            "test",
-            input_parameters={
-                "type": "object",
-                "properties": {
-                    "for": {"type": "string"},
-                    "name": {"type": "string"},
-                },
-                "required": ["for", "name"],
-            },
-        )
-        func = provider.wrap_tool(tool, create_mock_execute_tool())
-
-        sig = inspect.signature(func)
-        # Both params should be required (no default value)
-        assert sig.parameters["for_rs"].default is inspect.Parameter.empty
-        assert sig.parameters["name"].default is inspect.Parameter.empty
+        original = copy.deepcopy(tool.input_parameters)
+        first = provider.wrap_tool(tool, execute)
+        second = provider.wrap_tool(tool, execute)
+        assert first.model_dump() == second.model_dump()
+        assert tool.input_parameters == original
+        _invoke_native(provider, first, {"from_rs": "a"})
+        _invoke_native(provider, second, {"from_rs": "b"})
+        assert execute.call_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +364,7 @@ class TestWrapTool:
 
 
 class TestWrapTools:
-    def test_returns_list_of_callables(self):
+    def test_returns_list_of_native_tools(self):
         from composio_gemini import GeminiProvider
 
         provider = GeminiProvider()
@@ -455,20 +375,9 @@ class TestWrapTools:
         result = provider.wrap_tools(tools, create_mock_execute_tool())
 
         assert len(result) == 2
-        assert all(inspect.isfunction(f) for f in result)
-
-    def test_stores_all_executors(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tools = [
-            create_mock_tool("GITHUB_STAR_REPO", "github"),
-            create_mock_tool("GMAIL_SEND_EMAIL", "gmail"),
-        ]
-        provider.wrap_tools(tools, create_mock_execute_tool())
-
-        assert "GITHUB_STAR_REPO" in provider._executors
-        assert "GMAIL_SEND_EMAIL" in provider._executors
+        assert all(
+            isinstance(item, genai_types.Tool) and not callable(item) for item in result
+        )
 
     def test_empty_list(self):
         from composio_gemini import GeminiProvider
@@ -479,104 +388,33 @@ class TestWrapTools:
 
 
 # ---------------------------------------------------------------------------
-# AFC compatibility (requires google-genai)
-# ---------------------------------------------------------------------------
-
-
-@requires_genai
-class TestAFCCompatibility:
-    """Verify callables work with google-genai's AFC pipeline."""
-
-    def _wrap_one_tool(self):
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tool = create_mock_tool(
-            "GITHUB_STAR_REPO",
-            "github",
-            input_parameters={
-                "type": "object",
-                "properties": {
-                    "owner": {"type": "string"},
-                    "repo": {"type": "string"},
-                },
-                "required": ["owner", "repo"],
-            },
-            description="Star a GitHub repository",
-        )
-        func = provider.wrap_tool(tool, create_mock_execute_tool())
-        return func
-
-    def test_callable_is_function(self):
-        """inspect.isfunction must be True for t_tool() to call from_callable."""
-        func = self._wrap_one_tool()
-        assert inspect.isfunction(func)
-
-    def test_callable_not_afc_incompatible(self):
-        """Callables should not be flagged as AFC-incompatible."""
-        func = self._wrap_one_tool()
-        # The SDK checks: isinstance(tool, types.Tool) and tool.function_declarations
-        # A callable is not a types.Tool, so it should not be flagged.
-        assert not isinstance(func, genai_types.Tool)
-
-    def test_callable_enters_function_map(self):
-        """The callable should appear in the function map built by the SDK."""
-        func = self._wrap_one_tool()
-        # Simulate what get_function_map does: callable(tool) -> function_map[tool.__name__]
-        assert callable(func)
-        function_map = {}
-        if callable(func):
-            function_map[func.__name__] = func
-        assert "GITHUB_STAR_REPO" in function_map
-
-    def test_callables_in_generate_content_config(self):
-        """Wrapped callables can be passed to GenerateContentConfig without error."""
-        from composio_gemini import GeminiProvider
-
-        provider = GeminiProvider()
-        tools = [
-            create_mock_tool(
-                "GITHUB_STAR_REPO",
-                "github",
-                input_parameters={
-                    "type": "object",
-                    "properties": {
-                        "owner": {"type": "string"},
-                        "repo": {"type": "string"},
-                    },
-                    "required": ["owner", "repo"],
-                },
-            ),
-        ]
-        wrapped = provider.wrap_tools(tools, create_mock_execute_tool())
-
-        # This should not raise
-        config = genai_types.GenerateContentConfig(tools=wrapped)
-        assert config.tools is not None
-        assert len(config.tools) == 1
-
-
-# ---------------------------------------------------------------------------
 # handle_response (backward compat)
 # ---------------------------------------------------------------------------
 
 
 @requires_genai
 class TestHandleResponse:
-    def _create_mock_response(self, function_calls: list[tuple[str, dict]]):
-        parts = []
-        for name, args in function_calls:
-            part = MagicMock()
-            part.function_call = MagicMock()
-            part.function_call.name = name
-            part.function_call.args = args
-            parts.append(part)
-
-        response = MagicMock()
-        response.candidates = [MagicMock()]
-        response.candidates[0].content = MagicMock()
-        response.candidates[0].content.parts = parts
-        return response
+    def _create_mock_response(
+        self, function_calls: list[tuple[str, dict]], call_id: str | None = None
+    ):
+        # Real google-genai types: a mocked FunctionCall would hand the provider
+        # a MagicMock `id`, which no Gemini response can contain.
+        return genai_types.GenerateContentResponse(
+            candidates=[
+                genai_types.Candidate(
+                    content=genai_types.Content(
+                        parts=[
+                            genai_types.Part(
+                                function_call=genai_types.FunctionCall(
+                                    id=call_id, name=name, args=args
+                                )
+                            )
+                            for name, args in function_calls
+                        ]
+                    )
+                )
+            ]
+        )
 
     def test_executes_function_call(self):
         from composio_gemini import GeminiProvider
@@ -587,15 +425,54 @@ class TestHandleResponse:
         provider.wrap_tools([tool], execute_tool)
 
         response = self._create_mock_response(
-            [("GITHUB_STAR_REPO", {"repo": "composio/composio"})]
+            [("GITHUB_STAR_REPO", {"repo": "composio/composio"})], call_id="call-1"
         )
         function_responses, executed = provider.handle_response(response)
 
         assert executed is True
         assert len(function_responses) == 1
+        # The response echoes the call id so Gemini can pair them.
+        assert function_responses[0].function_response.id == "call-1"
         execute_tool.assert_called_once_with(
             slug="GITHUB_STAR_REPO",
             arguments={"repo": "composio/composio"},
+        )
+
+    def test_rejects_invalid_arguments_like_afc(self):
+        """Manual function calling validates the source schema like the AFC callable."""
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        tool = create_mock_tool(
+            "VALIDATE_SOURCE_SCHEMA",
+            "test",
+            input_parameters={
+                "type": "object",
+                "properties": {"value": {"type": "integer", "minimum": 1}},
+                "required": ["value"],
+            },
+        )
+        execute_tool = create_mock_execute_tool()
+        provider.wrap_tools([tool], execute_tool)
+
+        response = self._create_mock_response(
+            [("VALIDATE_SOURCE_SCHEMA", {"value": 0})]
+        )
+        errors, handled = provider.handle_response(response)
+        assert (
+            handled
+            and errors[0].function_response.response["error"]
+            == "Invalid tool arguments"
+        )
+        execute_tool.assert_not_called()
+
+        response = self._create_mock_response(
+            [("VALIDATE_SOURCE_SCHEMA", {"value": 3})]
+        )
+        _responses, executed = provider.handle_response(response)
+        assert executed is True
+        execute_tool.assert_called_once_with(
+            slug="VALIDATE_SOURCE_SCHEMA", arguments={"value": 3}
         )
 
     def test_no_function_calls(self):
@@ -622,6 +499,31 @@ class TestHandleResponse:
         assert executed is False
         assert function_responses == []
 
+    @pytest.mark.parametrize(
+        "candidate",
+        [{}, {"content": {}}, {"content": {"parts": []}}],
+        ids=["no-content", "no-parts", "empty-parts"],
+    )
+    @pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+    def test_candidate_without_parts(self, candidate, use_async):
+        """``Candidate.content`` and ``Content.parts`` are optional (#5840)."""
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        execute_tool = create_mock_execute_tool()
+        tools = provider.wrap_tools([create_mock_tool("MY_TOOL", "test")], execute_tool)
+        response = genai_types.GenerateContentResponse.model_validate(
+            {"candidates": [candidate]}
+        )
+
+        if use_async:
+            result = asyncio.run(provider.ahandle_response(response, tools=tools))
+        else:
+            result = provider.handle_response(response, tools=tools)
+
+        assert result == ([], False)
+        execute_tool.assert_not_called()
+
     def test_no_candidates(self):
         from composio_gemini import GeminiProvider
 
@@ -631,6 +533,276 @@ class TestHandleResponse:
         function_responses, executed = provider.handle_response(response)
         assert executed is False
         assert function_responses == []
+
+
+@requires_genai
+class TestHandleResponseUser:
+    """A function call runs for the user its tools were fetched for (#5112).
+
+    These go through ``Composio.tools.get()`` so the execute function each
+    fetch binds is the one the SDK really builds.
+    """
+
+    GMAIL = "GMAIL_FETCH_EMAILS"
+    NOTION = "NOTION_CREATE_PAGE"
+    SCHEMA = {
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    }
+
+    def _tool(self, slug: str) -> Tool:
+        return create_mock_tool(
+            slug, slug.split("_")[0].lower(), input_parameters=self.SCHEMA
+        )
+
+    @pytest.fixture
+    def composio(self):
+        from composio import Composio
+        from composio_gemini import GeminiProvider
+
+        composio = Composio(
+            provider=GeminiProvider(), api_key="test-key", allow_tracking=False
+        )
+        tools = {slug: self._tool(slug) for slug in (self.GMAIL, self.NOTION)}
+
+        def execute(*, tool_slug, arguments, user_id, **_kwargs):
+            return MagicMock(
+                **{
+                    "model_dump.return_value": {
+                        "data": {"user_id": user_id},
+                        "error": None,
+                        "successful": True,
+                    }
+                }
+            )
+
+        with (
+            patch.object(
+                composio.tools,
+                "get_raw_composio_tools",
+                side_effect=lambda **kwargs: [tools[s] for s in kwargs["tools"]],
+            ),
+            patch.object(
+                type(composio.tools._client),
+                "without_retries",
+                new_callable=PropertyMock,
+            ) as without_retries,
+        ):
+            without_retries.return_value.tools.execute.side_effect = execute
+            yield composio
+
+    @staticmethod
+    def _response(*slugs: str):
+        return genai_types.GenerateContentResponse(
+            candidates=[
+                genai_types.Candidate(
+                    content=genai_types.Content(
+                        role="model",
+                        parts=[
+                            genai_types.Part(
+                                function_call=genai_types.FunctionCall(
+                                    name=slug, args={"query": "is:unread"}
+                                )
+                            )
+                            for slug in slugs
+                        ],
+                    )
+                )
+            ]
+        )
+
+    def _executed_for(self, composio, *slugs: str, **kwargs) -> list[str]:
+        parts, executed = composio.provider.handle_response(
+            self._response(*slugs), **kwargs
+        )
+        assert executed is True
+        return [part.function_response.response["user_id"] for part in parts]
+
+    def test_async_manual_execution_uses_selected_fetch_and_schema(self):
+        from composio import AsyncComposio
+        from composio_gemini import GeminiProvider
+
+        async def run():
+            async with AsyncComposio(
+                provider=GeminiProvider(), api_key="test-key", allow_tracking=False
+            ) as composio:
+                assert isinstance(composio.provider, GeminiProvider)
+                with (
+                    patch.object(
+                        composio.tools,
+                        "get_raw_composio_tools",
+                        return_value=[self._tool(self.GMAIL)],
+                    ),
+                    patch.object(composio.tools, "execute") as execute,
+                ):
+                    execute.return_value = {"data": {"ok": True}, "successful": True}
+                    tools = await composio.tools.get("alice", tools=[self.GMAIL])
+                    await composio.tools.get("bob", tools=[self.GMAIL])
+                    response = self._response(self.GMAIL)
+
+                    with pytest.raises(ValueError, match="ambiguous"):
+                        await composio.provider.ahandle_response(response)
+                    invalid = self._response(self.GMAIL)
+                    invalid.candidates[0].content.parts[0].function_call.args = {}
+                    parts, ran = await composio.provider.ahandle_response(
+                        invalid, user_id="alice", tools=tools
+                    )
+                    assert (
+                        ran
+                        and parts[0].function_response.response["error"]
+                        == "Invalid tool arguments"
+                    )
+                    execute.assert_not_awaited()
+
+                    parts, ran = await composio.provider.ahandle_response(
+                        response, user_id="alice", tools=tools
+                    )
+                    assert ran and parts[0].function_response.response == {"ok": True}
+                    execute.assert_awaited_once_with(
+                        slug=self.GMAIL,
+                        arguments={"query": "is:unread"},
+                        modifiers=None,
+                        user_id="alice",
+                        dangerously_skip_version_check=True,
+                    )
+
+        asyncio.run(run())
+
+    def test_async_execution_on_the_original_provider_fails_clearly(self):
+        from composio import AsyncComposio
+        from composio_gemini import GeminiProvider
+
+        async def run():
+            provider = GeminiProvider()
+            async with AsyncComposio(
+                provider=provider, api_key="test-key", allow_tracking=False
+            ) as composio:
+                with patch.object(
+                    composio.tools,
+                    "get_raw_composio_tools",
+                    return_value=[self._tool(self.GMAIL)],
+                ):
+                    tools = await composio.tools.get("alice", tools=[self.GMAIL])
+                response = self._response(self.GMAIL)
+
+                for kwargs in ({}, {"user_id": "alice"}):
+                    with pytest.raises(RuntimeError, match="`composio.provider`"):
+                        await provider.ahandle_response(response, **kwargs)
+                with pytest.raises(ValueError, match="`composio.provider`"):
+                    await provider.ahandle_response(response, tools=tools)
+
+                # Text replies and the caller's own functions still pass through.
+                assert await provider.ahandle_response(self._response()) == ([], False)
+                assert isinstance(composio.provider, GeminiProvider)
+                own_function = self._response("get_current_time")
+                assert await composio.provider.ahandle_response(own_function) == (
+                    [],
+                    False,
+                )
+
+        asyncio.run(run())
+
+    def test_explicit_user_wins_over_last_fetch(self, composio):
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+        composio.tools.get(user_id="bob", tools=[self.GMAIL])
+
+        assert self._executed_for(composio, self.GMAIL, user_id="alice") == ["alice"]
+        assert self._executed_for(composio, self.GMAIL, user_id="bob") == ["bob"]
+
+    @pytest.mark.parametrize(
+        "bob_slug",
+        [GMAIL, NOTION],
+        ids=["same-slug", "disjoint-slugs"],
+    )
+    def test_rejects_call_without_user_once_two_users_fetched(self, composio, bob_slug):
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+        composio.tools.get(user_id="bob", tools=[bob_slug])
+        execute = composio.tools._client.without_retries.tools.execute
+
+        with pytest.raises(ValueError, match="user_id="):
+            composio.provider.handle_response(self._response(self.GMAIL))
+        execute.assert_not_called()
+
+    def test_single_user_without_user_still_works(self, composio):
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+        composio.tools.get(user_id="alice", tools=[self.NOTION])
+
+        assert self._executed_for(composio, self.GMAIL, self.NOTION) == [
+            "alice",
+            "alice",
+        ]
+
+    def test_rejects_user_with_no_fetched_tools(self, composio):
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+
+        with pytest.raises(ValueError, match="user_id"):
+            composio.provider.handle_response(
+                self._response(self.GMAIL), user_id="carol"
+            )
+
+    def test_fetch_during_execution_does_not_switch_user(self, composio):
+        """Executors are picked before any call runs (review of #5120)."""
+        composio.tools.get(user_id="alice", tools=[self.GMAIL, self.NOTION])
+        execute = composio.tools._client.without_retries.tools.execute
+        alice_execute = execute.side_effect
+
+        def fetch_for_bob_then_execute(**kwargs):
+            execute.side_effect = alice_execute
+            composio.tools.get(user_id="bob", tools=[self.NOTION])
+            return alice_execute(**kwargs)
+
+        execute.side_effect = fetch_for_bob_then_execute
+
+        # Without a user: Bob's fetch mid-response would make a later lookup
+        # ambiguous, but the response was resolved before it.
+        assert self._executed_for(composio, self.GMAIL, self.NOTION) == [
+            "alice",
+            "alice",
+        ]
+        with pytest.raises(ValueError, match="user_id="):
+            composio.provider.handle_response(self._response(self.GMAIL))
+
+    def test_call_is_validated_with_its_own_users_schema(self, composio):
+        """Each user's schema modifiers check that user's calls (review of #5120)."""
+        from composio import schema_modifier
+
+        @schema_modifier(tools=[self.GMAIL])
+        def starred_only(tool: str, toolkit: str, schema: Tool) -> Tool:
+            schema.input_parameters = {
+                **self.SCHEMA,
+                "properties": {"query": {"type": "string", "enum": ["is:starred"]}},
+            }
+            return schema
+
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+        composio.tools.get(user_id="bob", tools=[self.GMAIL], modifiers=[starred_only])
+
+        assert self._executed_for(composio, self.GMAIL, user_id="alice") == ["alice"]
+        errors, handled = composio.provider.handle_response(
+            self._response(self.GMAIL), user_id="bob"
+        )
+        assert handled
+        assert "is:starred" in errors[0].function_response.response["details"]
+
+    def test_session_runs_through_its_own_executor(self, composio):
+        """``session=`` keeps the routing ``session.tools()`` installed, which
+        runs local custom tools in a batch in process."""
+        from composio.core.provider import bind_execution_target
+
+        composio.tools.get(user_id="alice", tools=[self.GMAIL])
+        session = Mock()
+        routing_execute = bind_execution_target(
+            Mock(return_value={"data": {"user_id": "session"}, "successful": True}),
+            session,
+        )
+        composio.provider.wrap_tools([self._tool(self.GMAIL)], routing_execute)
+
+        assert self._executed_for(composio, self.GMAIL, session=session) == ["session"]
+        routing_execute.assert_called_once_with(
+            slug=self.GMAIL, arguments={"query": "is:unread"}
+        )
+        session.execute.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

@@ -46,9 +46,7 @@ class SourceData(te.TypedDict):
     platform: te.NotRequired[str]
     "The platform of the source"
 
-    environment: te.NotRequired[
-        te.Literal["development", "production", "ci", "staging", "test"]
-    ]
+    environment: te.NotRequired[str]
     "The environment of the source, eg: development, production, ci etc"
 
 
@@ -148,8 +146,9 @@ def _push(event: Event):
                 timeout=2.0,  # 2 second timeout to prevent hanging
             )
         )
+    # Telemetry failures must not fail an otherwise successful SDK operation.
+    # ast-grep-ignore: py-empty-except
     except (httpx.TimeoutException, httpx.HTTPError, Exception):
-        # Silently fail - telemetry shouldn't break the application
         pass
 
 

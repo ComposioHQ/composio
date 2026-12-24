@@ -37,10 +37,10 @@ import {
   SessionCreateParams,
   SessionCreateResponse,
   SessionRetrieveResponse,
-} from '@composio/client/resources/tool-router/session/session.mjs';
+} from '@composio/client/resources/tool-router/session';
 import type {
-  CustomTool,
-  CustomToolkit,
+  LocalTool,
+  LocalToolkit,
   InlineCustomToolsWirePayload,
 } from '../types/customTool.types';
 import {
@@ -50,10 +50,20 @@ import {
   transformToolRouterSandboxParams,
   transformToolRouterToolkitsParams,
   transformToolRouterMultiAccountParams,
+  transformToolRouterInstantParams,
+  transformToolRouterProxyExecuteParams,
+  transformToolRouterHooksParams,
   resolveToolRouterSandboxConfig,
+  resolveLocalToolsOptions,
+  type LocalToolsOptions,
+  type SessionCreateBody,
 } from '../lib/toolRouterParams';
 import { PRELOAD_TOOLS_ALL } from '../lib/toolRouterConstants';
+import { buildMCPServerConfig } from '../lib/toolRouterMcp';
+import { parseSessionConfigInput } from '../lib/sessionConfigConflict';
+import { getSourceSessionConfig } from '../lib/toolRouterSourceSessionConfig';
 import { ToolRouterSession } from './ToolRouterSession';
+import { SessionWebhooks } from './SessionWebhooks';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
 import { deleteToolRouterSession } from '../lib/toolRouterSessionDelete';
@@ -71,11 +81,13 @@ function getSessionMetadata(
   session: SessionCreateResponse | SessionRetrieveResponse | SessionAttachResponse
 ) {
   const metadata: ToolRouterSessionMetadata = {
+    config: session.config,
     preload: session.config.preload,
     workbench: session.config.workbench,
     configVersion: session.config_version,
     warnings: 'warnings' in session ? (session.warnings ?? []) : [],
   };
+
   return metadata;
 }
 
@@ -84,8 +96,8 @@ function preloadsAllCustomTools(preload?: { tools?: readonly string[] | string }
 }
 
 function prepareInlineCustomTools(options: {
-  customTools?: CustomTool[];
-  customToolkits?: CustomToolkit[];
+  customTools?: LocalTool[];
+  customToolkits?: LocalToolkit[];
   defaultPreload?: boolean;
   preloadTools?: readonly string[] | typeof PRELOAD_TOOLS_ALL;
 }): InlineCustomToolsWirePayload | undefined {
@@ -106,7 +118,6 @@ function prepareInlineCustomTools(options: {
   const serializedToolkits = customToolkits?.length
     ? serializeCustomToolkits(customToolkits, { defaultPreload })
     : undefined;
-
   const inlineCustomToolsPayload =
     serializedTools || serializedToolkits
       ? {
@@ -123,27 +134,46 @@ export class ToolRouter<
   TTool,
   TProvider extends BaseComposioProvider<TToolCollection, TTool, unknown>,
 > {
+  /**
+   * Read the events Composio sends to the project's session webhook URL, for
+   * session hooks with a `webhook` handler.
+   */
+  webhooks: SessionWebhooks;
+
   constructor(
     private client: ComposioClient,
     private config?: ComposioConfig<TProvider>
   ) {
+    this.webhooks = new SessionWebhooks();
     telemetry.instrument(this, 'ToolRouter');
   }
 
-  private createMCPServerConfig({
-    type,
-    url,
-  }: {
-    type: MCPServerType;
-    url: string;
-  }): ToolRouterMCPServerConfig {
-    return {
+  /**
+   * Derives the MCP config for a session from the auth context the session
+   * request was made with: the project key when one is configured, otherwise
+   * the resolved user API key, otherwise the organization API key, plus the
+   * org/project scope when configured.
+   * Headers are only attached when the MCP URL shares the client's API
+   * origin. Any other destination throws when the caller passed `mcp: true`
+   * and otherwise yields empty headers plus a warning; see
+   * `buildMCPServerConfig`.
+   */
+  private createMCPServerConfig(
+    { type, url }: { type: MCPServerType; url: string },
+    mcpRequested: boolean
+  ): ToolRouterMCPServerConfig {
+    return buildMCPServerConfig({
       type,
       url,
-      headers: {
-        ...(this.config?.apiKey ? { 'x-api-key': this.config.apiKey } : {}),
-      },
-    };
+      apiBaseURL: this.client.baseURL,
+      apiKey: this.config?.apiKey,
+      userApiKey: this.config?.userApiKey,
+      orgApiKey: this.config?.orgApiKey,
+      defaultHeaders: this.config?.defaultHeaders,
+      orgId: this.config?.orgId,
+      projectId: this.config?.projectId,
+      mcpRequested,
+    });
   }
 
   /**
@@ -151,23 +181,58 @@ export class ToolRouter<
    * Use `sessionPreset: SessionPreset.DIRECT_TOOLS` when all needed tools
    * should be exposed directly; see `ToolRouterCreateSessionConfig`.
    *
+   * The session's MCP config carries the session credential only when the
+   * MCP URL shares the origin of the configured API base URL. When it does
+   * not, `mcp: true` makes the call throw `ComposioMCPDestinationError`
+   * (naming both origins, never a key); without `mcp: true` the session is
+   * returned with `session.mcp.headers` empty and a warning naming both
+   * origins is logged, so native tools keep working.
+   *
    * @param userId {string} The user id to create the session for
    * @param config {ToolRouterCreateSessionConfig} The config for the tool router session
    * @returns {Promise<Session<TToolCollection, TTool, TProvider>>} The tool router session
+   * @throws {ComposioMCPDestinationError} When `mcp: true` is passed and the MCP URL is not on the API origin
+   * @throws {ValidationError} When a local tools option and its deprecated `custom*` alias are both passed
    *
    * @example
    * ```typescript
-   * import { Composio } from '@composio/core';
+   * import { Composio, experimental_createTool, experimental_createToolkit } from '@composio/core';
+   * import { z } from 'zod';
    *
    * const composio = new Composio();
+   *
+   * const myLocalTool = experimental_createTool('GET_WEATHER', {
+   *   name: 'Get Weather',
+   *   description: 'Get the weather for a city',
+   *   inputParams: z.object({ city: z.string() }),
+   *   execute: async ({ city }) => ({ city, forecast: 'sunny' }),
+   * });
+   * const myLocalToolkit = experimental_createToolkit('DEV_TOOLS', {
+   *   name: 'Dev Tools',
+   *   description: 'Local developer utilities',
+   *   tools: [
+   *     experimental_createTool('ECHO', {
+   *       name: 'Echo',
+   *       description: 'Return the input text',
+   *       inputParams: z.object({ text: z.string() }),
+   *       execute: async ({ text }) => ({ text }),
+   *     }),
+   *   ],
+   * });
    *
    * const session = await composio.sessions.create('user_123', {
    *   toolkits: ['gmail'],
    *   manageConnections: true,
    *   experimental: {
-   *     customTools: [myCustomTool],
-   *     customToolkits: [myToolkit],
+   *     localTools: [myLocalTool],
+   *     localToolkits: [myLocalToolkit],
    *   },
+   * });
+   *
+   * // Linked configs allow additional toolkit, tool and tag filters. Copied configs reject them.
+   * const configured = await composio.sessions.create('user_123', {
+   *   authConfigs: { github: 'ac_123' },
+   *   experimental: { sessionConfigId: 'sc_123' },
    * });
    * ```
    */
@@ -189,12 +254,12 @@ export class ToolRouter<
     config?: ToolRouterCreateSessionConfig,
     requestOptions?: ComposioRequestOptions
   ): Promise<Session<TToolCollection, TTool, TProvider>> {
-    const routerConfig = ToolRouterCreateSessionConfigSchema.parse(config ?? {});
+    const routerConfig = parseSessionConfigInput(ToolRouterCreateSessionConfigSchema, config ?? {});
     const isDirectToolsPreset = routerConfig.sessionPreset === SessionPreset.DIRECT_TOOLS;
-
-    // Extract custom tools/toolkits from experimental config
-    const customTools = routerConfig.experimental?.customTools;
-    const customToolkits = routerConfig.experimental?.customToolkits;
+    const { tools: customTools, toolkits: customToolkits } = resolveLocalToolsOptions(
+      routerConfig.experimental,
+      'create'
+    );
     const defaultCustomPreload = preloadsAllCustomTools(routerConfig.preload);
     const inlineCustomToolsPayload = prepareInlineCustomTools({
       customTools,
@@ -202,9 +267,17 @@ export class ToolRouter<
       defaultPreload: defaultCustomPreload,
       preloadTools: routerConfig.preload?.tools,
     });
-
     // Build the typed experimental payload for the backend
     const experimentalPayload: SessionCreateParams['experimental'] = {};
+
+    if (routerConfig.experimental?.sessionConfigId !== undefined) {
+      experimentalPayload.session_config_id = routerConfig.experimental.sessionConfigId;
+    }
+
+    if (routerConfig.experimental?.noElicitationSupportFallback !== undefined) {
+      experimentalPayload.no_elicitation_support_fallback =
+        routerConfig.experimental.noElicitationSupportFallback;
+    }
 
     if (routerConfig.experimental?.assistivePrompt?.userTimezone) {
       experimentalPayload.assistive_prompt_config = {
@@ -215,6 +288,7 @@ export class ToolRouter<
     if (inlineCustomToolsPayload?.custom_tools) {
       experimentalPayload.custom_tools = inlineCustomToolsPayload.custom_tools;
     }
+
     if (inlineCustomToolsPayload?.custom_toolkits) {
       experimentalPayload.custom_toolkits = inlineCustomToolsPayload.custom_toolkits;
     }
@@ -223,7 +297,6 @@ export class ToolRouter<
     const sandboxPayload = transformToolRouterSandboxParams(
       resolveToolRouterSandboxConfig(routerConfig)
     );
-
     const connectedAccountsPayload =
       routerConfig.connectedAccounts === undefined
         ? undefined
@@ -233,12 +306,14 @@ export class ToolRouter<
               typeof ids === 'string' ? [ids] : ids,
             ])
           );
-
-    const payload: SessionCreateParams = {
+    const payload: SessionCreateBody = {
       user_id: userId,
       auth_configs: routerConfig.authConfigs,
       connected_accounts: connectedAccountsPayload,
       toolkits: transformToolRouterToolkitsParams(routerConfig.toolkits),
+      ...(routerConfig.instant !== undefined && {
+        instant: transformToolRouterInstantParams(routerConfig.instant),
+      }),
       tools: transformToolRouterToolsParams(routerConfig.tools),
       tags: transformToolRouterTagsParams(routerConfig.tags),
       manage_connections: transformToolRouterManageConnectionsParams(
@@ -246,6 +321,12 @@ export class ToolRouter<
       ),
       workbench: sandboxPayload,
       multi_account: multiAccountPayload,
+      ...(routerConfig.proxyExecute !== undefined && {
+        proxy_execute: transformToolRouterProxyExecuteParams(routerConfig.proxyExecute),
+      }),
+      ...(routerConfig.hooks !== undefined && {
+        hooks: transformToolRouterHooksParams(routerConfig.hooks),
+      }),
       preload: routerConfig.preload,
       ...(isDirectToolsPreset && {
         search: { enable: false },
@@ -253,15 +334,21 @@ export class ToolRouter<
       }),
       experimental: Object.keys(experimentalPayload).length > 0 ? experimentalPayload : undefined,
     };
-
     const session = await withCancellation(
-      () => this.client.toolRouter.session.create(payload, requestOptions),
+      () =>
+        this.client.toolRouter.session.create(
+          // The `webhook` hook handler is not in `@composio/client` until it
+          // picks up ComposioHQ/platform#15328; the body is serialized as-is.
+          payload as SessionCreateParams,
+          requestOptions
+        ),
       requestOptions?.signal
     );
 
     // Build custom tools map from the response's slug/original_slug mapping
     // instead of computing LOCAL_ prefix client-side
     let customToolsMap: CustomToolsMap | undefined;
+
     if (customTools?.length || customToolkits?.length) {
       customToolsMap = buildCustomToolsMapFromResponse(
         customTools ?? [],
@@ -269,20 +356,20 @@ export class ToolRouter<
         session.experimental
       );
     }
+
     const metadata = {
       ...getSessionMetadata(session),
       preloadedCustomToolSlugs: getPreloadedCustomToolSlugs(customToolsMap, defaultCustomPreload),
       inlineCustomToolsPayload,
     };
-
     const assistivePrompt = session.experimental?.assistive_prompt;
 
     return new ToolRouterSession<TToolCollection, TTool, TProvider>(
       this.client,
       this.config,
       session.session_id,
-      this.createMCPServerConfig(session.mcp),
-      { assistivePrompt },
+      this.createMCPServerConfig(session.mcp, routerConfig.mcp === true),
+      { assistivePrompt, sourceSessionConfig: getSourceSessionConfig(session) },
       customToolsMap,
       userId,
       metadata
@@ -291,8 +378,21 @@ export class ToolRouter<
 
   /**
    * Use an existing session
+   *
+   * The session's MCP config carries the session credential only when the
+   * MCP URL shares the origin of the configured API base URL. When it does
+   * not, `mcp: true` makes the call throw `ComposioMCPDestinationError`
+   * (naming both origins, never a key); without `mcp: true` the session is
+   * returned with `session.mcp.headers` empty and a warning naming both
+   * origins is logged, so native tools keep working.
+   *
    * @param id {string} The id of the session to use
+   * @param options {object} Optional session reuse options
+   * @param options.localTools Local tools to attach to the session; `customTools` is a deprecated alias.
+   * @param options.localToolkits Toolkits of local tools to attach; `customToolkits` is a deprecated alias.
    * @returns {Promise<Session<TToolCollection, TTool, TProvider>>} The tool router session
+   * @throws {ComposioMCPDestinationError} When `mcp: true` is passed and the MCP URL is not on the API origin
+   * @throws {ValidationError} When a local tools option and its deprecated `custom*` alias are both passed
    *
    * @example
    * ```typescript
@@ -300,7 +400,7 @@ export class ToolRouter<
    *
    * const composio = new Composio();
    * const id = 'session_123';
-   * const session = await composio.sessions.use(id);
+   * const session = await composio.sessions.use(id, { mcp: true });
    *
    * console.log(session.mcp.url);
    * console.log(session.mcp.headers);
@@ -310,21 +410,23 @@ export class ToolRouter<
   // in the returned type. See https://docs.composio.dev/docs/sessions-via-mcp
   async use(
     id: string,
-    options: { customTools?: CustomTool[]; customToolkits?: CustomToolkit[]; mcp: true },
+    options: LocalToolsOptions & { mcp: true },
     requestOptions?: ComposioRequestOptions
   ): Promise<Session<TToolCollection, TTool, TProvider>>;
   async use(
     id: string,
-    options?: { customTools?: CustomTool[]; customToolkits?: CustomToolkit[]; mcp?: boolean },
+    options?: LocalToolsOptions & { mcp?: boolean },
     requestOptions?: ComposioRequestOptions
   ): Promise<SessionWithoutMcp<TToolCollection, TTool, TProvider>>;
   async use(
     id: string,
-    options?: { customTools?: CustomTool[]; customToolkits?: CustomToolkit[]; mcp?: boolean },
+    options?: LocalToolsOptions & { mcp?: boolean },
     requestOptions?: ComposioRequestOptions
   ): Promise<Session<TToolCollection, TTool, TProvider>> {
-    const customTools = options?.customTools;
-    const customToolkits = options?.customToolkits;
+    const { tools: customTools, toolkits: customToolkits } = resolveLocalToolsOptions(
+      options,
+      'use'
+    );
     const hasCustoms = !!(customTools?.length || customToolkits?.length);
 
     let session: SessionRetrieveResponse | SessionAttachResponse;
@@ -332,10 +434,12 @@ export class ToolRouter<
       customTools,
       customToolkits,
     });
+
     let inlineCustomToolsPayload = attachInlineCustomToolsPayload;
 
     if (hasCustoms) {
       const attachBody = { experimental: attachInlineCustomToolsPayload };
+
       session = await withCancellation(
         () => this.client.toolRouter.session.attach(id, attachBody, requestOptions),
         requestOptions?.signal
@@ -348,6 +452,7 @@ export class ToolRouter<
     }
 
     const defaultCustomPreload = preloadsAllCustomTools(session.config.preload);
+
     if (hasCustoms && defaultCustomPreload) {
       // preload.tools = "all" on the existing session is server-authoritative:
       // the backend exposes every custom tool regardless of per-definition
@@ -364,6 +469,7 @@ export class ToolRouter<
 
     let customToolsMap: CustomToolsMap | undefined;
     let userId: string | undefined;
+
     if (hasCustoms) {
       customToolsMap = buildCustomToolsMapFromResponse(
         customTools ?? [],
@@ -383,8 +489,8 @@ export class ToolRouter<
       this.client,
       this.config,
       session.session_id,
-      this.createMCPServerConfig(session.mcp),
-      undefined,
+      this.createMCPServerConfig(session.mcp, options?.mcp === true),
+      { sourceSessionConfig: getSourceSessionConfig(session) },
       customToolsMap,
       userId,
       metadata

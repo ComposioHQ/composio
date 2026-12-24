@@ -1,7 +1,7 @@
 {
   "name": "tools-example",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.12",
   "description": "Example project for Tools",
   "main": "src/index.ts",
   "scripts": {
@@ -24,8 +24,7 @@
     "ai": "catalog:",
     "dotenv": "catalog:",
     "openai": "catalog:",
-    "zod": "catalog:",
-    "zod-to-json-schema": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

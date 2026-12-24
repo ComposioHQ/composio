@@ -2,7 +2,7 @@ import {
   TriggersTypeRetrieveResponse as RawTriggersTypeRetrieveResponse,
   TriggersTypeListResponse as RawTriggersTypeListResponse,
 } from '@composio/client/resources/triggers-types';
-import { TriggerInstanceListActiveResponse as RawTriggerInstanceListActiveResponse } from '@composio/client/resources/index';
+import { TriggerInstanceListActiveResponse as RawTriggerInstanceListActiveResponse } from '@composio/client/resources/trigger-instances';
 import {
   IncomingTriggerPayload,
   IncomingTriggerPayloadSchema,
@@ -26,7 +26,7 @@ export function transformIncomingTriggerPayload(response: TriggerData): Incoming
       uuid: response.metadata.id,
       triggerSlug: response.metadata.triggerName,
       toolkitSlug: response.appName,
-      userId: response.metadata.connection?.clientUniqueUserId,
+      userId: response.metadata.connection?.clientUniqueUserId ?? '',
       payload: response.payload,
       originalPayload: response.originalPayload,
       metadata: {
@@ -41,32 +41,41 @@ export function transformIncomingTriggerPayload(response: TriggerData): Incoming
           uuid: response.metadata.connection?.id,
           authConfigId: response.metadata.connection?.authConfigNanoId,
           authConfigUUID: response.metadata.connection?.integrationId,
-          userId: response.metadata.connection?.clientUniqueUserId,
+          userId: response.metadata.connection?.clientUniqueUserId ?? '',
+          // SAFETY: transform() checks the status against IncomingTriggerPayloadSchema's
+          // ACTIVE | INACTIVE enum and logs a warning for any other value.
           status: response.metadata.connection?.status as 'ACTIVE' | 'INACTIVE',
         },
       },
     }));
 }
 
+function toTriggerType(
+  response: RawTriggersTypeRetrieveResponse | RawTriggersTypeListResponse['items'][number]
+): TriggersTypeRetrieveResponse {
+  return {
+    slug: response.slug,
+    name: response.name,
+    description: response.description,
+    instructions: response.instructions,
+    toolkit: {
+      logo: response.toolkit.logo,
+      slug: response.toolkit.slug,
+      name: response.toolkit.name,
+    },
+    version: response.version,
+    payload: response.payload,
+    config: response.config,
+    type: response.type,
+    types: response.types,
+    requiresWebhookEndpointSetup: response.requires_webhook_endpoint_setup,
+  };
+}
+
 export function transformTriggerTypeRetrieveResponse(
   response: RawTriggersTypeRetrieveResponse
 ): TriggersTypeRetrieveResponse {
-  return transform(response)
-    .with(TriggerTypeSchema)
-    .using(response => ({
-      slug: response.slug,
-      name: response.name,
-      description: response.description,
-      instructions: response.instructions,
-      toolkit: {
-        logo: response.toolkit.logo,
-        slug: response.toolkit.slug,
-        name: response.toolkit.name,
-      },
-      version: response.version,
-      payload: response.payload,
-      config: response.config,
-    }));
+  return transform(response).with(TriggerTypeSchema).using(toTriggerType);
 }
 
 export function transformTriggerTypeListResponse(
@@ -75,7 +84,7 @@ export function transformTriggerTypeListResponse(
   return transform(response)
     .with(TriggersTypeListResponseSchema)
     .using(response => ({
-      items: response.items,
+      items: response.items.map(toTriggerType),
       nextCursor: response.next_cursor ?? null,
       totalPages: response.total_pages,
     }));
@@ -96,12 +105,15 @@ export function transformTriggerInstanceListActiveItem(
       id: response.id,
       connectedAccountId: response.connected_account_id,
       disabledAt: response.disabled_at,
-      state: response.state,
-      triggerConfig: response.trigger_config,
+      state: response.state ?? {},
+      triggerConfig: response.trigger_config ?? {},
       triggerName: response.trigger_name,
       updatedAt: response.updated_at,
       triggerData: response.trigger_data,
       uuid: response.uuid,
+      type: response.type,
+      fallbackReason: response.fallback_reason,
+      pollingInterval: response.polling_interval,
     }));
 }
 

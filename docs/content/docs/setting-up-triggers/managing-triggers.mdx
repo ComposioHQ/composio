@@ -4,14 +4,43 @@ description: List, enable, disable, and delete trigger instances
 keywords: [manage triggers, enable, disable, delete, discover]
 ---
 
+
 After a trigger is created, you manage it over its lifecycle: list active instances, pause one with `disable()`, bring it back with `enable()`, or remove it for good with `delete()`.
 
 ## Listing active triggers
 
 List the trigger instances you've created. Results are cursor-paginated.
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        active = await composio.triggers.list_active(
+            connected_account_ids=["ca_def456"],
+        )
+
+        for trigger in active.items:
+            print(f"{trigger.id} ({trigger.trigger_name}) - disabled: {trigger.disabled_at is not None}")
+
+        # Paginate with cursor
+        if active.next_cursor:
+            next_page = await composio.triggers.list_active(
+                connected_account_ids=["ca_def456"],
+                cursor=active.next_cursor,
+            )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -26,8 +55,13 @@ for trigger in active.items:
 
 # Paginate with cursor
 if active.next_cursor:
-    next_page = composio.triggers.list_active(cursor=active.next_cursor)
+    next_page = composio.triggers.list_active(
+        connected_account_ids=["ca_def456"],
+        cursor=active.next_cursor,
+    )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -45,8 +79,25 @@ for (const trigger of active.items) {
 
 // Paginate with cursor
 if (active.nextCursor) {
-  const nextPage = await composio.triggers.listActive({ cursor: active.nextCursor });
+  const nextPage = await composio.triggers.listActive({
+    connectedAccountIds: ['ca_def456'],
+    cursor: active.nextCursor,
+  });
 }
+```
+  </Tab>
+  <Tab value="API">
+```bash
+RESPONSE=$(curl -s -X GET "https://backend.composio.dev/api/v3.1/trigger_instances/active?connected_account_ids=ca_def456" \
+  -H "x-api-key: $COMPOSIO_API_KEY")
+echo "$RESPONSE" | jq -r '.items[] | "\(.id) (\(.trigger_name)) - disabled: \(.disabled_at != null)"'
+NEXT_CURSOR=$(echo "$RESPONSE" | jq -r '.next_cursor // empty')
+
+# Fetch another page only when the response supplies a cursor.
+if [ -n "$NEXT_CURSOR" ]; then
+  curl -X GET "https://backend.composio.dev/api/v3.1/trigger_instances/active?connected_account_ids=ca_def456&cursor=$NEXT_CURSOR" \
+    -H "x-api-key: $COMPOSIO_API_KEY"
+fi
 ```
   </Tab>
 </Tabs>
@@ -59,12 +110,26 @@ if (active.nextCursor) {
 | `auth_config_ids` / `authConfigIds` | Array of auth config IDs |
 | `show_disabled` / `showDisabled` | Include disabled triggers (default: `false`) |
 
+Keep the same filters on every page. To find paused instances after reconnecting an account, include `show_disabled=True` in Python or `showDisabled: true` in TypeScript.
+
 ## Enable / Disable triggers
 
 Pause a trigger temporarily without deleting it:
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+# Disable a trigger
+await composio.triggers.disable(trigger_id="ti_abcd123")
+
+# Re-enable when needed
+await composio.triggers.enable(trigger_id="ti_abcd123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Disable a trigger
 composio.triggers.disable(trigger_id="ti_abcd123")
@@ -72,6 +137,8 @@ composio.triggers.disable(trigger_id="ti_abcd123")
 # Re-enable when needed
 composio.triggers.enable(trigger_id="ti_abcd123")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -85,17 +152,42 @@ await composio.triggers.disable('ti_abcd123');
 await composio.triggers.enable('ti_abcd123');
 ```
   </Tab>
+  <Tab value="API">
+```bash
+# Disable a trigger
+curl -X PATCH https://backend.composio.dev/api/v3.1/trigger_instances/manage/ti_abcd123 \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "disable"}'
+
+# Re-enable when needed
+curl -X PATCH https://backend.composio.dev/api/v3.1/trigger_instances/manage/ti_abcd123 \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "enable"}'
+```
+  </Tab>
 </Tabs>
 
 ## Deleting triggers
 
 Permanently remove a trigger instance:
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+await composio.triggers.delete(trigger_id="ti_abcd123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.triggers.delete(trigger_id="ti_abcd123")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -105,8 +197,16 @@ const composio = new Composio();
 await composio.triggers.delete('ti_abcd123');
 ```
   </Tab>
+  <Tab value="API">
+```bash
+curl -X DELETE https://backend.composio.dev/api/v3.1/trigger_instances/manage/ti_abcd123 \
+  -H "x-api-key: $COMPOSIO_API_KEY"
+```
+  </Tab>
 </Tabs>
 
 <Callout type="warn">
 Deleting a trigger is permanent. Use `disable()` instead to temporarily stop receiving events.
 </Callout>
+
+If an enabled trigger isn't delivering events, follow [Troubleshooting triggers](/docs/setting-up-triggers/troubleshooting).

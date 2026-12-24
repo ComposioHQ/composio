@@ -1,19 +1,21 @@
-import { z } from 'zod/v3';
-
+import { backend, type ZodType } from '../backend/zod';
+import { createWholeSchemaGuard, guardSchemaAt } from '../whole-schema-validation';
 import { parseSchema } from './parse-schema';
-import type { JsonSchemaObject, JsonSchema, Refs } from '../types';
+import type { ParseContext } from '../context';
+import type { JsonSchemaObject, JsonSchema } from '../types';
 
-export const parseAnyOf = (jsonSchema: JsonSchemaObject & { anyOf: JsonSchema[] }, refs: Refs) => {
-  return jsonSchema.anyOf.length
-    ? jsonSchema.anyOf.length === 1
-      ? parseSchema(jsonSchema.anyOf[0], {
-          ...refs,
-          path: [...refs.path, 'anyOf', 0],
-        })
-      : z.union(
-          jsonSchema.anyOf.map((schema, i) =>
-            parseSchema(schema, { ...refs, path: [...refs.path, 'anyOf', i] })
-          ) as [z.ZodTypeAny, z.ZodTypeAny]
-        )
-    : z.any();
+export const parseAnyOf = (
+  jsonSchema: JsonSchemaObject & { anyOf: JsonSchema[] },
+  ctx: ParseContext
+): ZodType => {
+  const schemas = jsonSchema.anyOf.map((schema, index) => {
+    const branch = { ...ctx, path: [...ctx.path, 'anyOf', index] };
+
+    return backend.attachGuard(
+      parseSchema(schema, branch),
+      createWholeSchemaGuard(guardSchemaAt(schema, branch))
+    );
+  });
+
+  return schemas.length === 1 ? schemas[0] : backend.union(schemas);
 };

@@ -1,5 +1,6 @@
-import { Command, FileSystem, Path } from '@effect/platform';
-import { Effect, Match } from 'effect';
+import { Effect, FileSystem, Match, Path } from 'effect';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   ProjectEnvironmentDetector,
   type JsLanguage,
@@ -78,7 +79,7 @@ const readPackageJson = (fs: FileSystem.FileSystem, path: Path.Path, dir: string
         catch: () => null,
       })
     ),
-    Effect.catchAll(() => Effect.succeed(null))
+    Effect.catch(() => Effect.succeed(null))
   );
 
 const findDependencySpec = (pkg: Record<string, unknown>, name: string) => {
@@ -102,13 +103,13 @@ const detectJsDependencyVersion = (
       const packageJsonPath = path.join(dir, 'node_modules', '@composio', 'core', 'package.json');
       const content = yield* fs
         .readFileString(packageJsonPath)
-        .pipe(Effect.catchAll(() => Effect.succeed<string | null>(null)));
+        .pipe(Effect.catch(() => Effect.succeed<string | null>(null)));
 
       if (content) {
         const parsed = yield* Effect.try({
           try: () => JSON.parse(content) as { version?: string },
           catch: () => null,
-        }).pipe(Effect.catchAll(() => Effect.succeed(null)));
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
 
         if (parsed?.version) {
           return {
@@ -122,11 +123,13 @@ const detectJsDependencyVersion = (
         const pnpmStore = path.join(dir, 'node_modules', '.pnpm');
         const entries = yield* fs
           .readDirectory(pnpmStore)
-          .pipe(Effect.catchAll(() => Effect.succeed<string[]>([])));
+          .pipe(Effect.catch(() => Effect.succeed<string[]>([])));
         const match = entries.find(entry => entry.startsWith('@composio+core@'));
+
         if (!match) {
           continue;
         }
+
         const pnpmPkgPath = path.join(
           pnpmStore,
           match,
@@ -137,13 +140,13 @@ const detectJsDependencyVersion = (
         );
         const pnpmContent = yield* fs
           .readFileString(pnpmPkgPath)
-          .pipe(Effect.catchAll(() => Effect.succeed<string | null>(null)));
+          .pipe(Effect.catch(() => Effect.succeed<string | null>(null)));
 
         if (pnpmContent) {
           const pnpmParsed = yield* Effect.try({
             try: () => JSON.parse(pnpmContent) as { version?: string },
             catch: () => null,
-          }).pipe(Effect.catchAll(() => Effect.succeed(null)));
+          }).pipe(Effect.catch(() => Effect.succeed(null)));
 
           if (pnpmParsed?.version) {
             return {
@@ -157,10 +160,13 @@ const detectJsDependencyVersion = (
 
     for (const dir of dirs) {
       const pkg = yield* readPackageJson(fs, path, dir);
+
       if (!pkg) {
         continue;
       }
+
       const spec = findDependencySpec(pkg, plan.dependency);
+
       if (spec) {
         return {
           version: spec,
@@ -184,17 +190,17 @@ const detectPythonDependencyVersion = (plan: Extract<CoreDependencyPlan, { kind:
             "import importlib.metadata as m; print(m.version('composio'))",
           ]
         : ['python', '-c', "import importlib.metadata as m; print(m.version('composio'))"];
-
-    const stdout = yield* Command.make(cmd, ...args).pipe(
-      Command.string,
-      Effect.catchAll(() => Effect.succeed<string | null>(null))
-    );
+    const spawner = yield* ChildProcessSpawner;
+    const stdout = yield* spawner
+      .string(ChildProcess.make(cmd, args, { extendEnv: true }))
+      .pipe(Effect.catch(() => Effect.succeed<string | null>(null)));
 
     if (!stdout) {
       return null;
     }
 
     const version = stdout.trim();
+
     if (!version) {
       return null;
     }
@@ -212,6 +218,7 @@ export const detectCoreDependencyVersion = (plan: CoreDependencyPlan) =>
     }
 
     const fs = yield* FileSystem.FileSystem;
+
     return yield* detectJsDependencyVersion(fs, plan);
   });
 

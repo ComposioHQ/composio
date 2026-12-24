@@ -35,10 +35,11 @@ async function main() {
     console.log(`✅ Found ${tools.length} tools`);
 
     const task = "Fetch the details of the user 'pg'";
+
     console.log(`📝 Task: ${task}`);
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash-001',
+      model: 'gemini-4-neon',
       contents: task,
       config: {
         tools: [{ functionDeclarations: tools }],
@@ -54,6 +55,7 @@ async function main() {
         args: response.functionCalls[0].args || {},
       };
       const result = await composio.provider.executeToolCall('default', functionCall);
+
       console.log('📊 Result:');
       console.log(JSON.parse(result).data);
     } else {

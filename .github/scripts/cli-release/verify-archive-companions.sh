@@ -1,63 +1,131 @@
 #!/usr/bin/env bash
 #
-# Loud failure gate: assert one release archive carries the codex-acp layout the CLI
-# actually ships — every platform's path present, but real bytes only for the platform
-# this archive runs on.
+# Loud failure gate: assert one release archive carries the companion layout the CLI
+# actually ships — the legacy paths present but empty, the live bundles present with
+# real bytes, and a release-manifest.json that lists exactly what upgrades must install.
 #
-# Both halves matter, and each guards a shipped regression:
+# Each check guards a different failure:
 #
-#   - A missing path breaks `composio upgrade` for every CLI released before 2026-08-18.
-#     Those clients verify a downloaded package against all four codex-acp paths and
-#     refuse one that lacks any of them.
-#   - A populated foreign binary is ~200MB nobody unpacking this archive can execute,
-#     which is what made the upgrade download several minutes of mostly dead weight.
+#   - A missing legacy path breaks `composio upgrade` for every stable CLI from 0.2.12
+#     to 0.4.2. Those clients verify a downloaded package against their own path list,
+#     by existence only, and refuse one that lacks any of them.
+#   - A legacy path with content means sub-agent or adapter code is shipping again. The
+#     helper it served was removed; the path is only a placeholder.
+#   - An empty live bundle passes every existence check and still breaks `composio run`
+#     and `composio generate`. The root files of the same name are one-line re-export
+#     wrappers, so the bundles under services/ are what carries the code.
+#   - Manifest-aware clients install what release-manifest.json lists and nothing else,
+#     and refuse a manifest they cannot decode. A manifest that omits a live bundle
+#     ships an install that cannot run; one that lists a placeholder or a missing entry
+#     fails every upgrade to this release.
 #
 # The unit tests cover the packaging rules on synthetic inputs; only this gate looks at a
-# real archive, so a change to the packaging pipeline cannot quietly reintroduce either
-# state.
+# real archive, so a change to the packaging pipeline cannot quietly reintroduce any of
+# these states.
 #
-# Inputs (env): ARCHIVE (path to the .zip), ARTIFACT (its top-level directory),
-#               HOST_CODEX_TARGET (the one target that must carry real bytes)
+# Inputs (env): ARCHIVE (path to the .zip), ARTIFACT (its top-level directory)
 set -euo pipefail
 
 : "${ARCHIVE:?ARCHIVE is required}"
 : "${ARTIFACT:?ARTIFACT is required}"
-: "${HOST_CODEX_TARGET:?HOST_CODEX_TARGET is required}"
 
-# Keep in lock-step with RUN_CODEX_ACP_BINARY_TARGETS in
-# ts/packages/cli/src/services/run-companion-modules.ts. Adding a codex target there must
-# extend this list, or the gate stops covering it.
-codex_targets=(darwin-arm64 darwin-x64 linux-arm64 linux-x64)
+# Keep in lock-step with RUN_COMPANION_LEGACY_PLACEHOLDER_RELATIVE_PATHS in
+# ts/packages/cli/src/services/run-companion-modules.ts. The list is frozen: it is what
+# already-released clients ask for.
+legacy_placeholders=(
+  run-subagent-shared.mjs
+  run-subagent-acp.mjs
+  run-subagent-legacy.mjs
+  run-subagent-output-mcp.mjs
+  acp-adapters/claude-code-acp.mjs
+  acp-adapters/cli.js
+  acp-adapters/codex/darwin-arm64/codex-acp
+  acp-adapters/codex/darwin-x64/codex-acp
+  acp-adapters/codex/linux-arm64/codex-acp
+  acp-adapters/codex/linux-x64/codex-acp
+)
+
+live_bundles=(
+  services/run-helpers-runtime.mjs
+  services/generation-runtime.mjs
+)
 
 fail() {
   echo "::error::$1"
   exit 1
 }
 
-printf '%s\n' "${codex_targets[@]}" | grep -Fxq "$HOST_CODEX_TARGET" ||
-  fail "HOST_CODEX_TARGET '$HOST_CODEX_TARGET' is not a known codex target (${codex_targets[*]})"
-
 test -f "$ARCHIVE" || fail "archive not found: $ARCHIVE"
 entries="$(unzip -Z1 "$ARCHIVE")"
 
-for target in "${codex_targets[@]}"; do
-  entry="${ARTIFACT}/acp-adapters/codex/${target}/codex-acp"
+# Byte count of an entry as stored, read without extracting to disk.
+entry_size() {
+  unzip -p "$ARCHIVE" "$1" | wc -c | tr -d '[:space:]'
+}
+
+for relative_path in "${legacy_placeholders[@]}"; do
+  entry="${ARTIFACT}/${relative_path}"
 
   grep -Fxq "$entry" <<<"$entries" ||
-    fail "missing codex-acp entry '$entry'; pre-2026-08-18 clients refuse an archive without it"
+    fail "missing legacy entry '$entry'; CLIs from 0.2.12 to 0.4.2 refuse an archive without it"
 
-  # Byte count of the entry as stored, read without extracting to disk.
-  size="$(unzip -p "$ARCHIVE" "$entry" | wc -c | tr -d '[:space:]')"
+  size="$(entry_size "$entry")"
+  [ "$size" -eq 0 ] ||
+    fail "'$entry' is a legacy placeholder but carries $size bytes; it must be empty"
+  echo "ok: $relative_path is an empty placeholder"
+done
 
-  if [ "$target" = "$HOST_CODEX_TARGET" ]; then
-    [ "$size" -gt 0 ] ||
-      fail "'$entry' is this archive's own platform but is empty; the CLI cannot run an ACP sub-agent"
-    echo "ok: $target carries $size bytes (this archive's platform)"
-  else
-    [ "$size" -eq 0 ] ||
-      fail "'$entry' is a foreign platform but carries $size bytes; it can never execute here"
-    echo "ok: $target is an empty placeholder"
+for relative_path in "${live_bundles[@]}"; do
+  entry="${ARTIFACT}/${relative_path}"
+
+  grep -Fxq "$entry" <<<"$entries" ||
+    fail "missing companion bundle '$entry'; the CLI cannot run without it"
+
+  size="$(entry_size "$entry")"
+  [ "$size" -gt 0 ] ||
+    fail "'$entry' is empty; the CLI cannot run without it"
+  echo "ok: $relative_path carries $size bytes"
+done
+
+manifest_entry="${ARTIFACT}/release-manifest.json"
+grep -Fxq "$manifest_entry" <<<"$entries" ||
+  fail "missing '$manifest_entry'; manifest-aware clients check upgrades against it"
+manifest="$(unzip -p "$ARCHIVE" "$manifest_entry")"
+
+jq -e '.schemaVersion == 1' <<<"$manifest" >/dev/null ||
+  fail "'$manifest_entry' must have schemaVersion 1"
+jq -e '.minimumUpgradeFrom | type == "string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$")' \
+  <<<"$manifest" >/dev/null ||
+  fail "'$manifest_entry' must have a semver minimumUpgradeFrom"
+jq -e '.companions | type == "array" and length > 0 and all(type == "string")' \
+  <<<"$manifest" >/dev/null ||
+  fail "'$manifest_entry' must list its companions"
+jq -e '.companions == (.companions | unique)' <<<"$manifest" >/dev/null ||
+  fail "'$manifest_entry' must list its companions sorted and without duplicates; the CLI refuses any other order"
+# jq on Windows writes CRLF line endings in text mode.
+manifest_companions="$(jq -r '.companions[]' <<<"$manifest" | tr -d '\r')"
+
+for relative_path in "${live_bundles[@]}"; do
+  grep -Fxq "$relative_path" <<<"$manifest_companions" ||
+    fail "'$manifest_entry' does not list '$relative_path'; upgrades would not install it"
+done
+
+for relative_path in "${legacy_placeholders[@]}"; do
+  if grep -Fxq "$relative_path" <<<"$manifest_companions"; then
+    fail "'$manifest_entry' lists the legacy placeholder '$relative_path'; it must list live companions only"
   fi
 done
 
-echo "Archive companion layout verified for $ARTIFACT (host target: $HOST_CODEX_TARGET)."
+listed=0
+while IFS= read -r relative_path; do
+  entry="${ARTIFACT}/${relative_path}"
+  grep -Fxq "$entry" <<<"$entries" ||
+    fail "'$manifest_entry' lists '$relative_path', which the archive does not contain"
+  size="$(entry_size "$entry")"
+  [ "$size" -gt 0 ] ||
+    fail "'$manifest_entry' lists '$relative_path', which is empty"
+  listed=$((listed + 1))
+done <<<"$manifest_companions"
+echo "ok: release-manifest.json lists $listed live companions"
+
+echo "Archive companion layout verified for $ARTIFACT."

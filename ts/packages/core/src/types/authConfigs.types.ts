@@ -20,6 +20,7 @@ export const AuthSchemeTypes = {
   SERVICE_ACCOUNT: 'SERVICE_ACCOUNT',
   SAML: 'SAML',
   DCR_OAUTH: 'DCR_OAUTH',
+  CIMD_OAUTH: 'CIMD_OAUTH',
   S2S_OAUTH2: 'S2S_OAUTH2',
 } as const;
 export type AuthSchemeType = (typeof AuthSchemeTypes)[keyof typeof AuthSchemeTypes];
@@ -47,6 +48,7 @@ export const AuthSchemeEnum = z.enum([
   'SERVICE_ACCOUNT',
   'SAML',
   'DCR_OAUTH',
+  'CIMD_OAUTH',
   'S2S_OAUTH2',
 ]);
 export const CreateCustomAuthConfigParamsSchema = z.object({
@@ -76,6 +78,11 @@ export const CreateComposioManagedAuthConfigParamsSchema = z.object({
     .optional(),
   toolAccessConfig: AuthConfigCreationToolAccessConfigSchema.optional(),
   isEnabledForToolRouter: z.boolean().optional(),
+  /**
+   * The Composio-managed app to use, as `composioManagedAuth[].managedAppId`
+   * from `composio.toolkits.get(slug)`. Omit to use the toolkit's default app.
+   */
+  managedAppId: z.string().optional(),
 });
 
 /**
@@ -88,11 +95,19 @@ export const CreateAuthConfigParamsSchema = z.discriminatedUnion('type', [
 
 export type CreateAuthConfigParams = z.infer<typeof CreateAuthConfigParamsSchema>;
 
+/**
+ * The Composio-managed app an auth config uses, as
+ * `composioManagedAuth[].managedAppId` from `composio.toolkits.get(slug)`.
+ * `null` when the auth config is not linked to a managed app.
+ */
+const AuthConfigManagedAppIdSchema = z.string().nullable();
+
 export const CreateAuthConfigResponseSchema = z.object({
   id: z.string(),
   authScheme: z.string(),
   isComposioManaged: z.boolean(),
   toolkit: z.string(),
+  managedAppId: AuthConfigManagedAppIdSchema,
 });
 export type CreateAuthConfigResponse = z.infer<typeof CreateAuthConfigResponseSchema>;
 
@@ -118,6 +133,7 @@ export const AuthConfigRetrieveResponseSchema = z.object({
   createdAt: z.string().optional(),
   lastUpdatedAt: z.string().optional(),
   toolAccessConfig: AuthConfigToolAccessConfigSchema.optional(),
+  managedAppId: AuthConfigManagedAppIdSchema,
 });
 export type AuthConfigRetrieveResponse = z.infer<typeof AuthConfigRetrieveResponseSchema>;
 

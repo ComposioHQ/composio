@@ -8,7 +8,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="composio_claude_agent_sdk",
-    version="0.21.0",
+    version="0.37.0",
     author="Composio",
     author_email="tech@composio.dev",
     description="Use Composio to get array of tools for Claude Agent SDK",
@@ -20,8 +20,12 @@ setup(
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
-    python_requires=">=3.10,<4",
-    packages=find_packages(),
-    install_requires=["claude-agent-sdk>=0.2.128", "composio"],
+    python_requires=">=3.11,<3.16",
+    packages=find_packages(exclude=["tests", "tests.*"]),
+    install_requires=[
+        "claude-agent-sdk>=0.2.128,<1",
+        "mcp>=1.23,<2",
+        "composio>=0.37.0,<1",
+    ],
     include_package_data=True,
 )

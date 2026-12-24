@@ -41,9 +41,12 @@ function normalizeForCompare(p: string): string {
 function isInsideDir(child: string, parent: string): boolean {
   const a = normalizeForCompare(child);
   const b = normalizeForCompare(parent);
+
   if (a === b) return true;
+
   const sep = path.sep;
   const bWithSep = b.endsWith(sep) ? b : b + sep;
+
   return a.startsWith(bWithSep);
 }
 
@@ -59,11 +62,13 @@ function tryRealpath(absPath: string): string | null {
   } catch {
     // ignore and fall through
   }
+
   return null;
 }
 
 function formatAllowlist(dirs: string[]): string {
   if (dirs.length === 0) return '  (none configured \u2014 all local paths are blocked)';
+
   return dirs.map(d => `  - ${d}`).join('\n');
 }
 
@@ -159,6 +164,7 @@ export function assertPathInsideUploadDirs(filePath: string, allowlist: string[]
 
   for (const dir of allowlist) {
     const realDir = tryRealpath(dir) ?? path.resolve(dir);
+
     if (isInsideDir(real, realDir)) {
       return;
     }

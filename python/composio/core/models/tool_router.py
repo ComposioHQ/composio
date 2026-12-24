@@ -7,9 +7,12 @@ for creating isolated MCP sessions with provider-wrapped tools.
 
 from __future__ import annotations
 
+import logging
 import typing as t
+import warnings
 from dataclasses import dataclass
 from enum import Enum
+from urllib.parse import urlsplit
 
 import typing_extensions as te
 from composio_client import omit
@@ -22,9 +25,11 @@ from composio_client.types.tool_router.session_retrieve_response import (
 )
 
 from composio.client import HttpClient
-from composio.core.models.base import Resource
+from composio.client._async import AsyncHttpClient
+from composio.core.models.base import Resource, credential_headers, scope_headers
 from composio.core.models.custom_tool import (
     ExperimentalToolkit,
+    LocalToolkit,
     assert_no_custom_tool_slugs_in_preload,
     build_custom_tools_map,
     build_custom_tools_map_from_response,
@@ -36,18 +41,24 @@ from composio.core.models.custom_tool_types import (
     CustomTool,
     CustomToolsMap,
     InlineCustomToolsWirePayload,
+    LocalTool,
 )
-from composio.core.models.inline_custom_tools_payload import (
-    inline_custom_tools_attach_experimental,
-)
+from composio.core.models.session_webhooks import SessionWebhooks
 from composio.core.models.tool_router_constants import (
     PRELOAD_TOOLS_ALL,
     SESSION_PRESET_DIRECT_TOOLS,
 )
 from composio.core.models.tool_router_session import (
+    ToolRouterHook,
+    ToolRouterInstantConfig,
+    ToolRouterProxyExecuteConfig,
     ToolRouterSession,
+    ToolRouterSessionConfig,
     ToolRouterSessionPreloadConfig,
     ToolRouterSessionWithMcp,
+    ToolRouterUpdateExperimentalConfig,
+    ToolRouterUpdateManageConnectionsConfig,
+    ToolRouterUpdateMultiAccountConfig,
 )
 from composio.core.models.tool_router_session_delete import (
     ToolRouterSessionDeleteResponse,
@@ -56,11 +67,66 @@ from composio.core.models.tool_router_session_delete import (
 from composio.core.models.tool_router_session_files import ToolRouterSessionFilesMount
 from composio.core.provider import TTool, TToolCollection
 from composio.core.provider.base import BaseProvider
-from composio.exceptions import InvalidParams
+from composio.exceptions import (
+    ComposioDeprecationWarning,
+    InvalidParams,
+    MCPDestinationError,
+)
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+# Schemes whose URLs have a tuple origin (``scheme://host[:port]``) under the
+# WHATWG URL standard. Every other scheme (``data:``, ``file:``, ``blob:``
+# without a base, ...) has an opaque origin that serializes as ``null``, so two
+# such URLs would compare equal; they are rejected before any comparison.
+_TUPLE_ORIGIN_SCHEMES = frozenset({"ftp", "http", "https", "ws", "wss"})
+
+
+def _origin(url: str, role: str) -> str:
+    """Return the origin of an absolute URL.
+
+    The origin is ``scheme://host[:port]`` in lowercase with the scheme's
+    default port dropped, matching the WHATWG ``URL.origin`` used by the
+    TypeScript SDK. ``role`` names the URL in the error; the URL itself is
+    never echoed, since it may carry a query token.
+    """
+    parts = urlsplit(url)
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise MCPDestinationError(
+            f"The {role} is not a valid absolute URL", mcp_origin="", api_origin=""
+        ) from exc
+    if not parts.scheme:
+        raise MCPDestinationError(
+            f"The {role} is not a valid absolute URL", mcp_origin="", api_origin=""
+        )
+    if parts.scheme.lower() not in _TUPLE_ORIGIN_SCHEMES:
+        raise MCPDestinationError(
+            f"The {role} has an opaque origin", mcp_origin="", api_origin=""
+        )
+    if not parts.hostname:
+        raise MCPDestinationError(
+            f"The {role} is not a valid absolute URL", mcp_origin="", api_origin=""
+        )
+    scheme = parts.scheme.lower()
+    hostname = parts.hostname.lower()
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    if port is not None and port != _DEFAULT_PORTS.get(scheme):
+        host = f"{host}:{port}"
+    return f"{scheme}://{host}"
+
 
 # Type alias for MCP tag literals
 ToolRouterTag = t.Literal[
-    "readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"
+    "readOnlyHint",
+    "createHint",
+    "updateHint",
+    "destructiveHint",
+    "idempotentHint",
+    "openWorldHint",
 ]
 
 # Type alias for sandbox compute tier on the session sandbox
@@ -85,6 +151,10 @@ class ToolRouterToolkitsEnableConfig(te.TypedDict, total=False):
     """
 
     enable: t.List[str]
+    require_approval: t.List[str]
+    """Experimental. Toolkits whose tools need the user's approval before they
+    run. A call that needs approval doesn't run: ``session.execute()`` raises
+    ``ToolInputRequiredError`` with the question to show the user."""
 
 
 class ToolRouterToolkitsDisableConfig(te.TypedDict, total=False):
@@ -95,6 +165,19 @@ class ToolRouterToolkitsDisableConfig(te.TypedDict, total=False):
     """
 
     disable: t.List[str]
+    require_approval: t.List[str]
+    """Experimental. Toolkits whose tools need the user's approval before they
+    run. A call that needs approval doesn't run: ``session.execute()`` raises
+    ``ToolInputRequiredError`` with the question to show the user."""
+
+
+class ToolRouterToolkitsRequireApprovalConfig(te.TypedDict):
+    """Toolkit policy that only sets which toolkits need the user's approval."""
+
+    require_approval: t.List[str]
+    """Experimental. Toolkits whose tools need the user's approval before they
+    run. A call that needs approval doesn't run: ``session.execute()`` raises
+    ``ToolInputRequiredError`` with the question to show the user."""
 
 
 class ToolRouterToolsEnableConfig(te.TypedDict, total=False):
@@ -105,6 +188,9 @@ class ToolRouterToolsEnableConfig(te.TypedDict, total=False):
     """
 
     enable: t.List[str]
+    require_approval: t.List[str]
+    """Experimental. Tools of this toolkit that need the user's approval
+    before they run."""
 
 
 class ToolRouterToolsDisableConfig(te.TypedDict, total=False):
@@ -115,6 +201,9 @@ class ToolRouterToolsDisableConfig(te.TypedDict, total=False):
     """
 
     disable: t.List[str]
+    require_approval: t.List[str]
+    """Experimental. Tools of this toolkit that need the user's approval
+    before they run."""
 
 
 class ToolRouterToolsTagsConfig(te.TypedDict, total=False):
@@ -127,6 +216,17 @@ class ToolRouterToolsTagsConfig(te.TypedDict, total=False):
     """
 
     tags: ToolRouterConfigTags
+    require_approval: t.List[str]
+    """Experimental. Tools of this toolkit that need the user's approval
+    before they run."""
+
+
+class ToolRouterToolsRequireApprovalConfig(te.TypedDict):
+    """Per-toolkit tool policy that only sets which tools need the user's approval."""
+
+    require_approval: t.List[str]
+    """Experimental. Tools of this toolkit that need the user's approval
+    before they run."""
 
 
 # Type alias for per-toolkit tool configuration
@@ -135,11 +235,14 @@ class ToolRouterToolsTagsConfig(te.TypedDict, total=False):
 # - ToolRouterToolsEnableConfig: Dict with 'enable' key (whitelist)
 # - ToolRouterToolsDisableConfig: Dict with 'disable' key (blacklist)
 # - ToolRouterToolsTagsConfig: Dict with 'tags' key (filter by MCP tags)
+# - ToolRouterToolsRequireApprovalConfig: Dict with only 'require_approval'
+# Each dict can also carry an experimental 'require_approval' list.
 ToolRouterToolsConfig = t.Union[
     t.List[str],
     ToolRouterToolsEnableConfig,
     ToolRouterToolsDisableConfig,
     ToolRouterToolsTagsConfig,
+    ToolRouterToolsRequireApprovalConfig,
 ]
 
 
@@ -153,6 +256,9 @@ class ToolRouterTagsEnableDisableConfig(te.TypedDict, total=False):
 
     enable: t.Optional[t.List[ToolRouterTag]]
     disable: t.Optional[t.List[ToolRouterTag]]
+    require_approval: t.Optional[t.List[ToolRouterTag]]
+    """Experimental. Tools with any of these tags need the user's approval
+    before they run."""
 
 
 # Type alias for tags configuration
@@ -264,7 +370,7 @@ def _session_preload_config(
     if tools == PRELOAD_TOOLS_ALL:
         return ToolRouterSessionPreloadConfig(tools=PRELOAD_TOOLS_ALL)
     if isinstance(tools, list):
-        return ToolRouterSessionPreloadConfig(tools=t.cast(t.List[str], tools))
+        return ToolRouterSessionPreloadConfig(tools=t.cast(t.List[str], tools))  # ty: ignore[redundant-cast]
     return ToolRouterSessionPreloadConfig(tools=[])
 
 
@@ -277,8 +383,17 @@ def _preloads_all_custom_tools(
     elif isinstance(preload, dict):
         tools = preload.get("tools")
     else:
-        tools = preload.tools
+        tools = preload.tools  # ty: ignore[missing-union-attribute]
     return tools == PRELOAD_TOOLS_ALL
+
+
+def _proxy_execute_payload(
+    proxy_execute: t.Union[bool, ToolRouterProxyExecuteConfig],
+) -> ToolRouterProxyExecuteConfig:
+    """Expand the ``proxy_execute`` bool shorthand to the API block."""
+    if isinstance(proxy_execute, bool):
+        return {"enable": proxy_execute}
+    return proxy_execute
 
 
 def _apply_session_preset_defaults(
@@ -299,6 +414,36 @@ def _apply_session_preset_defaults(
         {"enable": False} if workbench is None else workbench,
         {"tools": PRELOAD_TOOLS_ALL} if preload is None else preload,
     )
+
+
+_LocalOption = t.TypeVar("_LocalOption")
+
+
+def _resolve_local_option(
+    new_name: str,
+    new_value: t.Optional[_LocalOption],
+    old_name: str,
+    old_value: t.Optional[_LocalOption],
+    *,
+    warning_stacklevel: int = 4,
+) -> t.Optional[_LocalOption]:
+    # `custom_*` options were renamed to `local_*` because "custom toolkits"
+    # also names the server-side Custom MCP toolkits.
+    if old_value is None:
+        return new_value
+    if new_value is not None:
+        raise InvalidParams(
+            f"Pass either `{new_name}` or `{old_name}`, not both. "
+            f"`{old_name}` is a deprecated alias for `{new_name}`."
+        )
+    warnings.warn(
+        f"`{old_name}` is deprecated; use `{new_name}`",
+        ComposioDeprecationWarning,
+        # Point at the caller of create()/use(), past this helper and the
+        # Resource tracing wrapper around those methods.
+        stacklevel=warning_stacklevel,
+    )
+    return old_value
 
 
 def _prepare_inline_custom_tools(
@@ -355,13 +500,23 @@ class ToolRouterExperimentalConfig(te.TypedDict, total=False):
 
     Attributes:
         assistive_prompt: Configuration for assistive prompt generation.
-        custom_tools: Custom tools to include in the session.
-        custom_toolkits: Custom toolkits with grouped tools.
+        session_config_id: ID of a saved Session config to apply.
+        local_tools: Local tools to include in the session.
+        local_toolkits: Local toolkits with grouped tools.
+        custom_tools: Deprecated alias for ``local_tools``.
+        custom_toolkits: Deprecated alias for ``local_toolkits``.
     """
 
     assistive_prompt: ToolRouterAssistivePromptConfig
+    session_config_id: str
+    local_tools: t.List[LocalTool]
+    local_toolkits: t.List[LocalToolkit]
     custom_tools: t.List[CustomTool]
     custom_toolkits: t.List[ExperimentalToolkit]
+    no_elicitation_support_fallback: t.Literal["deny", "allow"]
+    """What happens to a call that needs the user's approval when the
+    session's MCP client can't ask the user: ``"deny"`` (the default) or
+    ``"allow"``."""
 
 
 @dataclass
@@ -478,7 +633,394 @@ class ToolRouterSessionExperimental:
     assistive_prompt: t.Optional[str] = None
 
 
-class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
+def _transform_tags_params(
+    tags: t.Optional[ToolRouterConfigTags],
+) -> t.Optional[session_create_params.TagsUnionMember1]:
+    """Transform tags configuration to API format.
+
+    Args:
+        tags: Tags configuration - can be a list (shorthand for enable)
+              or an object with enable/disable keys.
+
+    Returns:
+        Transformed tags payload in API format, or None if tags is None.
+    """
+    if tags is None:
+        return None
+    if isinstance(tags, list):
+        return {"enable": tags}
+    elif isinstance(tags, dict):
+        result: session_create_params.TagsUnionMember1 = {}
+        enable_value = tags.get("enable")
+        if enable_value is not None:
+            result["enable"] = enable_value
+        disable_value = tags.get("disable")
+        if disable_value is not None:
+            result["disable"] = disable_value
+        require_approval_value = tags.get("require_approval")
+        if require_approval_value is not None:
+            result["require_approval"] = require_approval_value
+        return result or None
+
+
+def _prepare_session_create(
+    *,
+    user_id: str,
+    toolkits: t.Optional[
+        t.Union[
+            t.List[str],
+            ToolRouterToolkitsEnableConfig,
+            ToolRouterToolkitsDisableConfig,
+            ToolRouterToolkitsRequireApprovalConfig,
+        ]
+    ] = None,
+    tools: t.Optional[t.Dict[str, ToolRouterToolsConfig]] = None,
+    tags: t.Optional[ToolRouterConfigTags] = None,
+    manage_connections: t.Optional[
+        t.Union[bool, ToolRouterManageConnectionsConfig]
+    ] = None,
+    auth_configs: t.Optional[t.Dict[str, str]] = None,
+    connected_accounts: t.Optional[t.Dict[str, t.Union[str, t.List[str]]]] = None,
+    sandbox: t.Optional[ToolRouterSandboxConfig] = None,
+    workbench: t.Optional[ToolRouterWorkbenchConfig] = None,
+    multi_account: t.Optional[ToolRouterMultiAccountConfig] = None,
+    proxy_execute: t.Optional[t.Union[bool, ToolRouterProxyExecuteConfig]] = None,
+    hooks: t.Optional[t.List[ToolRouterHook]] = None,
+    preload: t.Optional[ToolRouterPreloadConfig] = None,
+    session_preset: t.Optional[SessionPreset] = None,
+    experimental: t.Optional[ToolRouterExperimentalConfig] = None,
+    instant: t.Optional[t.Union[t.Literal[False], ToolRouterInstantConfig]] = None,
+) -> tuple[
+    dict[str, t.Any],
+    list[CustomTool] | None,
+    list[ExperimentalToolkit] | None,
+    bool,
+    InlineCustomToolsWirePayload | None,
+]:
+    if sandbox is not None and workbench is not None:
+        raise InvalidParams(
+            "Pass either `sandbox` or `workbench`, not both. "
+            "`workbench` is a backwards-compatible alias for `sandbox`."
+        )
+
+    sandbox_config: t.Optional[ToolRouterSandboxConfig] = (
+        sandbox if sandbox is not None else workbench
+    )
+
+    direct_tools_preset = session_preset == SESSION_PRESET_DIRECT_TOOLS
+    manage_connections, sandbox_config, preload = _apply_session_preset_defaults(
+        session_preset=session_preset,
+        manage_connections=manage_connections,
+        workbench=sandbox_config,
+        preload=preload,
+    )
+    default_custom_preload = _preloads_all_custom_tools(preload)
+
+    # Parse manage_connections config
+    manage_connections = manage_connections if manage_connections is not None else True
+    auto_manage_connections = (
+        manage_connections
+        if isinstance(manage_connections, bool)
+        else manage_connections.get("enable", True)
+    )
+
+    # Parse toolkits config
+    toolkits_payload: t.Optional[t.Dict[str, t.List[str]]] = None
+    if toolkits is not None:
+        if isinstance(toolkits, list):
+            toolkits_payload = {"enable": toolkits}
+        else:
+            toolkits_payload = t.cast(t.Dict[str, t.List[str]], toolkits)
+
+    # Parse tools config - transform to API format
+    # Transform tools from Dict[str, Union[List, enable/disable/tags]] to client SDK format
+    tools_payload: t.Optional[t.Dict[str, t.Any]] = None
+    if tools is not None:
+        tools_payload = {}
+        for toolkit_slug, config in tools.items():
+            if isinstance(config, list):
+                # List shorthand means enable these tools
+                tools_payload[toolkit_slug] = {"enable": config}
+            elif isinstance(config, dict):
+                # Transform config dict - handle 'tags' specially if present
+                # Build the transformed config explicitly to maintain proper typing
+                transformed_config: t.Dict[
+                    str,
+                    t.Union[
+                        t.List[str],
+                        session_create_params.TagsUnionMember1,
+                    ],
+                ] = {}
+                # Copy existing keys (enable, disable) if present
+                if "enable" in config:
+                    # config is ToolRouterToolsEnableConfig when "enable" is present
+                    enable_config = t.cast(ToolRouterToolsEnableConfig, config)
+                    transformed_config["enable"] = enable_config["enable"]
+                if "disable" in config:
+                    # config is ToolRouterToolsDisableConfig when "disable" is present
+                    disable_config = t.cast(ToolRouterToolsDisableConfig, config)
+                    transformed_config["disable"] = disable_config["disable"]
+                if "require_approval" in config:
+                    approval_config = t.cast(
+                        ToolRouterToolsRequireApprovalConfig, config
+                    )
+                    transformed_config["require_approval"] = approval_config[
+                        "require_approval"
+                    ]
+                # Use type guard to narrow the type when "tags" is present
+                if _is_tools_tags_config(config):
+                    # Type narrowed: config is now ToolRouterToolsTagsConfig
+                    tags_value = config["tags"]
+                    transformed_tags = _transform_tags_params(tags_value)
+                    if transformed_tags is not None:
+                        transformed_config["tags"] = transformed_tags
+                tools_payload[toolkit_slug] = transformed_config
+
+    # Parse callback_url and wait_for_connections from manage_connections config
+    callback_url = (
+        manage_connections.get("callback_url")
+        if isinstance(manage_connections, dict)
+        else omit
+    )
+    wait_for_connections = (
+        manage_connections.get("wait_for_connections")
+        if isinstance(manage_connections, dict)
+        else omit
+    )
+
+    # Build the API payload
+    create_params: t.Dict[str, t.Any] = {
+        "user_id": user_id,
+    }
+    if instant is not None:
+        create_params["instant"] = instant
+    if proxy_execute is not None:
+        create_params["proxy_execute"] = _proxy_execute_payload(proxy_execute)
+    session_config_id = experimental.get("session_config_id") if experimental else None
+    if hooks is not None:
+        if session_config_id is not None:
+            raise InvalidParams(
+                "`hooks` cannot be combined with "
+                "`experimental={'session_config_id': ...}`; create the session "
+                "from the saved config and add hooks in a separate update() call"
+            )
+        create_params["hooks"] = hooks
+
+    # Build connections config
+    connections_config: t.Dict[str, t.Any] = {
+        "enable": auto_manage_connections,
+    }
+    if callback_url is not None and callback_url is not omit:
+        connections_config["callback_url"] = callback_url
+    if wait_for_connections is not None and wait_for_connections is not omit:
+        connections_config["enable_wait_for_connections"] = wait_for_connections
+
+    create_params["manage_connections"] = connections_config
+
+    # Add optional fields
+    if auth_configs is not None:
+        create_params["auth_configs"] = auth_configs
+
+    if connected_accounts is not None:
+        create_params["connected_accounts"] = {
+            k: [v] if isinstance(v, str) else v for k, v in connected_accounts.items()
+        }
+
+    if toolkits_payload is not None:
+        create_params["toolkits"] = toolkits_payload
+
+    if tools_payload:
+        create_params["tools"] = tools_payload
+
+    # Transform tags config
+    tags_payload = _transform_tags_params(tags)
+    if tags_payload is not None:
+        create_params["tags"] = tags_payload
+
+    if sandbox_config is not None:
+        execution_payload: t.Dict[str, t.Any] = {
+            "enable": sandbox_config.get("enable", True),
+        }
+        if "enable_proxy_execution" in sandbox_config:
+            execution_payload["enable_proxy_execution"] = sandbox_config[
+                "enable_proxy_execution"
+            ]
+        if "auto_offload_threshold" in sandbox_config:
+            execution_payload["auto_offload_threshold"] = int(
+                sandbox_config["auto_offload_threshold"]
+            )
+        if "sandbox_size" in sandbox_config:
+            execution_payload["sandbox_size"] = sandbox_config["sandbox_size"]
+
+        if execution_payload:
+            create_params["workbench"] = execution_payload
+
+    if multi_account is not None:
+        ma = dict(multi_account)
+        if ma.get("enable") and "require_explicit_selection" not in ma:
+            ma["require_explicit_selection"] = True
+        create_params["multi_account"] = ma
+
+    if preload is not None:
+        create_params["preload"] = preload
+
+    if direct_tools_preset:
+        create_params["search"] = {"enable": False}
+        create_params["execute"] = {"enable_multi_execute": False}
+
+    # Build experimental config
+    # Map SDK's experimental.assistive_prompt.user_timezone to API's
+    # experimental.assistive_prompt_config.user_timezone
+    custom_tools: t.Optional[t.List[CustomTool]] = None
+    custom_toolkits: t.Optional[t.List[ExperimentalToolkit]] = None
+    inline_custom_tools_payload: t.Optional[InlineCustomToolsWirePayload] = None
+    experimental_payload: t.Dict[str, t.Any] = {}
+
+    if experimental is not None:
+        assistive_prompt_config = experimental.get("assistive_prompt")
+        if assistive_prompt_config is not None:
+            user_timezone = assistive_prompt_config.get("user_timezone")
+            if user_timezone:
+                experimental_payload["assistive_prompt_config"] = {
+                    "user_timezone": user_timezone,
+                }
+
+        fallback = experimental.get("no_elicitation_support_fallback")
+        if fallback is not None:
+            experimental_payload["no_elicitation_support_fallback"] = fallback
+
+        # Serialize local tools and toolkits for the backend
+        custom_tools = _resolve_local_option(
+            "local_tools",
+            experimental.get("local_tools"),
+            "custom_tools",
+            experimental.get("custom_tools"),
+            warning_stacklevel=5,
+        )
+        custom_toolkits = _resolve_local_option(
+            "local_toolkits",
+            experimental.get("local_toolkits"),
+            "custom_toolkits",
+            experimental.get("custom_toolkits"),
+            warning_stacklevel=5,
+        )
+
+        if session_config_id is not None:
+            if custom_tools is not None or custom_toolkits is not None:
+                raise InvalidParams(
+                    "`session_config_id` cannot be combined with `local_tools` "
+                    "or `local_toolkits`"
+                )
+            experimental_payload["session_config_id"] = session_config_id
+
+    inline_custom_tools_payload = _prepare_inline_custom_tools(
+        custom_tools=custom_tools,
+        custom_toolkits=custom_toolkits,
+        default_preload=default_custom_preload,
+        preload_tools=preload.get("tools") if preload is not None else None,
+    )
+    if inline_custom_tools_payload:
+        if "custom_tools" in inline_custom_tools_payload:
+            experimental_payload["custom_tools"] = inline_custom_tools_payload[
+                "custom_tools"
+            ]
+        if "custom_toolkits" in inline_custom_tools_payload:
+            experimental_payload["custom_toolkits"] = inline_custom_tools_payload[
+                "custom_toolkits"
+            ]
+
+    if experimental_payload:
+        create_params["experimental"] = experimental_payload
+
+    return (
+        create_params,
+        custom_tools,
+        custom_toolkits,
+        default_custom_preload,
+        inline_custom_tools_payload,
+    )
+
+
+_Client = t.TypeVar("_Client", HttpClient, AsyncHttpClient)
+
+
+class _SessionMcpConfig(t.Generic[_Client]):
+    _client: _Client
+
+    def _mcp_destination_rejection(self, url: str) -> t.Optional[MCPDestinationError]:
+        """The error describing why ``url`` must not receive the session
+        credential, or ``None`` when it shares the client's API origin."""
+        try:
+            api_origin = _origin(str(self._client.base_url), "API base URL")
+            mcp_origin = _origin(url, "MCP URL")
+        except MCPDestinationError as exc:
+            return exc
+        if mcp_origin == api_origin:
+            return None
+        return MCPDestinationError(
+            f"The session MCP endpoint origin {mcp_origin} does not match the "
+            f"API origin {api_origin}; the session credential was not attached",
+            mcp_origin=mcp_origin,
+            api_origin=api_origin,
+        )
+
+    def _create_mcp_server_config(
+        self,
+        mcp_type: ToolRouterMCPServerType,
+        url: str,
+        mcp_requested: bool,
+    ) -> ToolRouterMCPServerConfig:
+        """
+        Create an MCP server config object with authentication headers.
+
+        The headers mirror the effective auth of the underlying client, read
+        from the ``auth`` and ``scope`` the SDK built it with: its project key
+        as ``x-api-key``, otherwise its user key as ``x-user-api-key`` (see
+        :func:`~composio.core.models.base.credential_headers`), plus
+        ``x-org-id`` / ``x-project-id`` when the client carries an explicit
+        ``scope``. No other default header is copied and the environment is
+        never re-read.
+
+        The headers are only attached when the MCP URL has the same origin as
+        the client's API base URL, whatever scheme is configured: that origin
+        already receives them on every SDK request. Any other destination (a
+        different origin, an opaque origin, or a URL that does not parse)
+        never receives them. When the caller asked for MCP
+        (``mcp_requested``), that raises
+        :class:`~composio.exceptions.MCPDestinationError` naming both origins;
+        otherwise the config is returned with empty headers and a warning
+        naming both origins is logged, so callers who only use the native
+        tools are not blocked by an endpoint they never consume. The SDK
+        itself never connects to the MCP URL and does not follow redirects for
+        it; an MCP client consuming this config must not forward these headers
+        to a different origin.
+
+        :param mcp_type: The type of MCP server (HTTP or SSE)
+        :param url: The URL of the MCP server
+        :param mcp_requested: Whether the caller passed ``mcp=True``
+        :return: MCP server config with headers
+        """
+        rejection = self._mcp_destination_rejection(url)
+        if rejection is not None:
+            if mcp_requested:
+                raise rejection
+            logger.warning(
+                "%s. session.mcp.headers was left empty; pass mcp=True to make "
+                "this an error",
+                rejection,
+            )
+            return ToolRouterMCPServerConfig(type=mcp_type, url=url, headers={})
+
+        headers: t.Dict[str, t.Optional[str]] = {
+            **credential_headers(self._client),
+            **scope_headers(self._client),
+        }
+        return ToolRouterMCPServerConfig(type=mcp_type, url=url, headers=headers)
+
+
+class ToolRouter(
+    Resource, _SessionMcpConfig[HttpClient], t.Generic[TTool, TToolCollection]
+):
     """
     ToolRouter class for managing tool routing sessions.
 
@@ -533,65 +1075,9 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         self._auto_upload_download_files = bool(
             dangerously_allow_auto_upload_download_files
         )
-
-    def _create_mcp_server_config(
-        self,
-        mcp_type: ToolRouterMCPServerType,
-        url: str,
-    ) -> ToolRouterMCPServerConfig:
-        """
-        Create an MCP server config object with authentication headers.
-
-        :param mcp_type: The type of MCP server (HTTP or SSE)
-        :param url: The URL of the MCP server
-        :return: MCP server config with headers
-        """
-        return ToolRouterMCPServerConfig(
-            type=mcp_type,
-            url=url,
-            headers={
-                "x-api-key": self._client.api_key,
-            },
-        )
-
-    def _transform_tags_params(
-        self, tags: t.Optional[ToolRouterConfigTags]
-    ) -> t.Optional[session_create_params.TagsUnionMember1]:
-        """Transform tags configuration to API format.
-
-        Args:
-            tags: Tags configuration - can be a list (shorthand for enable)
-                  or an object with enable/disable keys.
-
-        Returns:
-            Transformed tags payload in API format, or None if tags is None.
-        """
-        if tags is None:
-            return None
-
-        if isinstance(tags, list):
-            # List shorthand means enable these tags
-            # Return value structure matches TagsUnionMember1: {"enable": [...]}
-            return {"enable": tags}
-        elif isinstance(tags, dict):
-            # Object format with enable/disable
-            # Only include keys that are present and not None
-            # Return value structure matches TagsUnionMember1
-            enable_value = tags.get("enable")
-            disable_value = tags.get("disable")
-
-            # Build result dict only with non-None values
-            if enable_value is not None and disable_value is not None:
-                return {
-                    "enable": enable_value,
-                    "disable": disable_value,
-                }
-            elif enable_value is not None:
-                return {"enable": enable_value}
-            elif disable_value is not None:
-                return {"disable": disable_value}
-            else:
-                return None
+        self.webhooks = SessionWebhooks()
+        """Read the events Composio sends to the project's session webhook
+        URL, for session hooks with a ``webhook`` handler."""
 
     # Overloads: pass ``mcp=True`` to surface ``session.mcp`` in the returned
     # type (ToolRouterSessionWithMcp). The MCP endpoint exists at runtime on
@@ -606,6 +1092,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 t.List[str],
                 ToolRouterToolkitsEnableConfig,
                 ToolRouterToolkitsDisableConfig,
+                ToolRouterToolkitsRequireApprovalConfig,
             ]
         ] = None,
         tools: t.Optional[t.Dict[str, ToolRouterToolsConfig]] = None,
@@ -618,9 +1105,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         sandbox: t.Optional[ToolRouterSandboxConfig] = None,
         workbench: t.Optional[ToolRouterWorkbenchConfig] = None,
         multi_account: t.Optional[ToolRouterMultiAccountConfig] = None,
+        proxy_execute: t.Optional[t.Union[bool, ToolRouterProxyExecuteConfig]] = None,
+        hooks: t.Optional[t.List[ToolRouterHook]] = None,
         preload: t.Optional[ToolRouterPreloadConfig] = None,
         session_preset: t.Optional[SessionPreset] = None,
         experimental: t.Optional[ToolRouterExperimentalConfig] = None,
+        instant: t.Optional[t.Union[t.Literal[False], ToolRouterInstantConfig]] = None,
         mcp: t.Literal[True],
     ) -> ToolRouterSessionWithMcp[TTool, TToolCollection]: ...
 
@@ -634,6 +1124,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 t.List[str],
                 ToolRouterToolkitsEnableConfig,
                 ToolRouterToolkitsDisableConfig,
+                ToolRouterToolkitsRequireApprovalConfig,
             ]
         ] = None,
         tools: t.Optional[t.Dict[str, ToolRouterToolsConfig]] = None,
@@ -646,9 +1137,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         sandbox: t.Optional[ToolRouterSandboxConfig] = None,
         workbench: t.Optional[ToolRouterWorkbenchConfig] = None,
         multi_account: t.Optional[ToolRouterMultiAccountConfig] = None,
+        proxy_execute: t.Optional[t.Union[bool, ToolRouterProxyExecuteConfig]] = None,
+        hooks: t.Optional[t.List[ToolRouterHook]] = None,
         preload: t.Optional[ToolRouterPreloadConfig] = None,
         session_preset: t.Optional[SessionPreset] = None,
         experimental: t.Optional[ToolRouterExperimentalConfig] = None,
+        instant: t.Optional[t.Union[t.Literal[False], ToolRouterInstantConfig]] = None,
         mcp: t.Literal[False] = False,
     ) -> ToolRouterSession[TTool, TToolCollection]: ...
 
@@ -661,6 +1155,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 t.List[str],
                 ToolRouterToolkitsEnableConfig,
                 ToolRouterToolkitsDisableConfig,
+                ToolRouterToolkitsRequireApprovalConfig,
             ]
         ] = None,
         tools: t.Optional[t.Dict[str, ToolRouterToolsConfig]] = None,
@@ -673,9 +1168,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         sandbox: t.Optional[ToolRouterSandboxConfig] = None,
         workbench: t.Optional[ToolRouterWorkbenchConfig] = None,
         multi_account: t.Optional[ToolRouterMultiAccountConfig] = None,
+        proxy_execute: t.Optional[t.Union[bool, ToolRouterProxyExecuteConfig]] = None,
+        hooks: t.Optional[t.List[ToolRouterHook]] = None,
         preload: t.Optional[ToolRouterPreloadConfig] = None,
         session_preset: t.Optional[SessionPreset] = None,
         experimental: t.Optional[ToolRouterExperimentalConfig] = None,
+        instant: t.Optional[t.Union[t.Literal[False], ToolRouterInstantConfig]] = None,
         mcp: bool = False,
     ) -> ToolRouterSession[TTool, TToolCollection]:
         """
@@ -689,6 +1187,9 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                           Example: {'enable': ['github', 'slack']}
                         - ToolRouterToolkitsDisableConfig: Dict with 'disable' key.
                           Example: {'disable': ['linear']}
+                        Experimental: any dict can carry 'require_approval', the
+                        toolkits whose tools need the user's approval, or have
+                        only that key. Example: {'require_approval': ['gmail']}
         :param tools: Optional per-toolkit tool configuration. Key is toolkit slug,
                      value is ToolRouterToolsConfig which can be:
                      - List[str]: List of tool slugs (shorthand for enable).
@@ -699,22 +1200,28 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                        Example: {'disable': ['GMAIL_DELETE_EMAIL']}
                      - ToolRouterToolsTagsConfig: Dict with 'tags' key.
                        Tags can be a list (shorthand for enable) or object with enable/disable.
-                       Example: {'tags': ['readOnlyHint', 'idempotentHint']}
+                       Example: {'tags': ['readOnlyHint', 'createHint']}
                        Example: {'tags': {'enable': ['readOnlyHint'], 'disable': ['destructiveHint']}}
                      Example: {
                          'gmail': ['GMAIL_SEND_EMAIL', 'GMAIL_SEARCH'],
-                         'github': {'enable': ['GITHUB_CREATE_ISSUE']},
+                         'github': {'enable': ['GITHUB_CREATE_AN_ISSUE']},
                          'slack': {'disable': ['SLACK_DELETE_MESSAGE']},
                          'linear': {'tags': ['readOnlyHint']}
                      }
+                     Experimental: any dict can carry 'require_approval', the
+                     tools that need the user's approval, or have only that key.
+                     Example: {'gmail': {'require_approval': ['GMAIL_SEND_EMAIL']}}
         :param tags: Optional global MCP tags to filter tools by.
                     Can be:
                     - List[str]: List of tag literals (shorthand for enable).
-                      Example: ['readOnlyHint', 'idempotentHint']
+                      Example: ['readOnlyHint', 'createHint']
                     - ToolRouterTagsEnableDisableConfig: Dict with 'enable' and/or 'disable' keys.
                       Example: {'enable': ['readOnlyHint'], 'disable': ['destructiveHint']}
-                    Available tag values: 'readOnlyHint', 'destructiveHint',
-                    'idempotentHint', 'openWorldHint'.
+                    Tag values: 'readOnlyHint', 'createHint',
+                    'updateHint', 'destructiveHint'.
+                    Experimental: the dict can also carry 'require_approval',
+                    tags whose tools need the user's approval.
+                    Example: {'require_approval': ['destructiveHint']}
                     Toolkit-level tags override this global setting.
         :param manage_connections: Optional connection management configuration. Can be:
                                   - bool: Simple boolean to enable/disable.
@@ -775,21 +1282,62 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         :param experimental: Optional experimental configuration (ToolRouterExperimentalConfig).
                             Note: These features are experimental and may change.
                             Dict with:
+                            - 'session_config_id': Apply a saved Session config.
+                              A linked config and the session's own filters both
+                              restrict access. A copied config replaces the filters,
+                              so omit ``toolkits``, ``tools`` and ``tags`` when
+                              applying it. With either config, omit ``hooks``,
+                              ``local_tools`` and ``local_toolkits``.
                             - 'assistive_prompt' (dict): Configuration for assistive prompt generation.
                               - 'user_timezone' (str): IANA timezone identifier
                                 (e.g., "America/New_York", "Europe/London").
-                            - 'custom_tools' / 'custom_toolkits': SDK custom tools.
-                              Set preload=True on a custom tool or toolkit to expose
-                              it directly from session.tools(); otherwise custom tools
+                            - 'local_tools' / 'local_toolkits': local tools that
+                              run in-process. 'custom_tools' / 'custom_toolkits'
+                              are deprecated aliases.
+                            - 'no_elicitation_support_fallback' ('deny' or 'allow'):
+                              what happens to a call that needs approval when the
+                              session's MCP client can't ask the user.
+                              Set preload=True on a local tool or toolkit to expose
+                              it directly from session.tools(); otherwise local tools
                               remain search-only.
                             Example: {'assistive_prompt': {'user_timezone': 'America/New_York'}}
+        :param proxy_execute: Optional proxy execute configuration: a bool or
+                        ``ToolRouterProxyExecuteConfig``; ``True`` is shorthand for
+                        ``{"enable": True}``. ``True`` exposes the
+                        ``COMPOSIO_PROXY_EXECUTE`` meta tool. ``False`` also turns off
+                        the sandbox ``proxy_execute()`` helper, and the API rejects it
+                        together with ``sandbox={"enable_proxy_execution": True}``.
+                        Leaving it out keeps the meta tool off.
+        :param hooks: Optional hooks that run on this session's tool calls. A
+                        ``before_execute`` hook can block a call before it runs;
+                        an ``after_execute`` hook can block its result before the
+                        agent sees it. A hook with a ``webhook`` handler sends the
+                        call to the project's session webhook URL, and can also
+                        change it. A blocked call comes back with
+                        ``result_type="blocked"``. Cannot be combined with
+                        ``experimental={"session_config_id": ...}``.
+        :param instant: Experimental Instant usage policy. The project
+                        must allow Instant usage. ``False`` disables it for this
+                        Session; a policy can restrict eligible toolkits and tools.
+                        ``return_instant_charge`` returns the charge with each
+                        call, and ``return_prices_in_search`` shows each Instant
+                        tool's price in ``session.search()`` results.
         :param mcp: When True, the returned session surfaces its hosted MCP
                     endpoint (``session.mcp.url`` / ``session.mcp.headers``) in
                     the type (returns ToolRouterSessionWithMcp). The endpoint
                     exists on every session at runtime regardless of this flag;
                     native tools (``session.tools()``) are unaffected.
+                    The session credential is exported in ``session.mcp.headers``
+                    only when the MCP URL shares the origin of the configured
+                    API base URL. When it does not, ``mcp=True`` raises
+                    :class:`~composio.exceptions.MCPDestinationError` (naming
+                    both origins, never a key); otherwise the session is
+                    returned with empty ``session.mcp.headers`` and a warning
+                    naming both origins is logged.
                     See https://docs.composio.dev/docs/sessions-via-mcp
         :return: Tool router session object
+        :raises MCPDestinationError: When ``mcp=True`` and the MCP URL is not
+                    on the API origin.
 
         Example:
             ```python
@@ -814,7 +1362,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 user_id='user_123',
                 tools={
                     'gmail': ['GMAIL_SEND_EMAIL', 'GMAIL_SEARCH'],  # List shorthand
-                    'github': {'enable': ['GITHUB_CREATE_ISSUE']},  # Explicit enable
+                    'github': {'enable': ['GITHUB_CREATE_AN_ISSUE']},  # Explicit enable
                     'slack': {'disable': ['SLACK_DELETE_MESSAGE']},  # Explicit disable
                 }
             )
@@ -822,7 +1370,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
             # Create a session with global tag filtering
             session = tool_router.create(
                 user_id='user_123',
-                tags=['readOnlyHint', 'idempotentHint']
+                tags=['readOnlyHint', 'createHint']
             )
 
             # Create a session with toolkit-specific tag filtering (array format)
@@ -830,7 +1378,7 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 user_id='user_123',
                 tools={
                     'gmail': {'tags': ['readOnlyHint']},
-                    'github': {'tags': ['readOnlyHint', 'idempotentHint']}
+                    'github': {'tags': ['readOnlyHint', 'createHint']}
                 }
             )
 
@@ -877,200 +1425,30 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
             ```
         """
 
-        if sandbox is not None and workbench is not None:
-            raise InvalidParams(
-                "Pass either `sandbox` or `workbench`, not both. "
-                "`workbench` is a backwards-compatible alias for `sandbox`."
-            )
-
-        sandbox_config: t.Optional[ToolRouterSandboxConfig] = (
-            sandbox if sandbox is not None else workbench
-        )
-
-        direct_tools_preset = session_preset == SESSION_PRESET_DIRECT_TOOLS
-        manage_connections, sandbox_config, preload = _apply_session_preset_defaults(
-            session_preset=session_preset,
+        (
+            create_params,
+            custom_tools,
+            custom_toolkits,
+            default_custom_preload,
+            inline_custom_tools_payload,
+        ) = _prepare_session_create(
+            user_id=user_id,
+            toolkits=toolkits,
+            tools=tools,
+            tags=tags,
             manage_connections=manage_connections,
-            workbench=sandbox_config,
+            auth_configs=auth_configs,
+            connected_accounts=connected_accounts,
+            sandbox=sandbox,
+            workbench=workbench,
+            multi_account=multi_account,
+            proxy_execute=proxy_execute,
+            hooks=hooks,
             preload=preload,
+            session_preset=session_preset,
+            experimental=experimental,
+            instant=instant,
         )
-        default_custom_preload = _preloads_all_custom_tools(preload)
-
-        # Parse manage_connections config
-        manage_connections = (
-            manage_connections if manage_connections is not None else True
-        )
-        auto_manage_connections = (
-            manage_connections
-            if isinstance(manage_connections, bool)
-            else manage_connections.get("enable", True)
-        )
-
-        # Parse toolkits config
-        toolkits_payload: t.Optional[t.Dict[str, t.List[str]]] = None
-        if toolkits is not None:
-            if isinstance(toolkits, list):
-                toolkits_payload = {"enable": toolkits}
-            else:
-                toolkits_payload = t.cast(t.Dict[str, t.List[str]], toolkits)
-
-        # Parse tools config - transform to API format
-        # Transform tools from Dict[str, Union[List, enable/disable/tags]] to client SDK format
-        tools_payload: t.Optional[t.Dict[str, t.Any]] = None
-        if tools is not None:
-            tools_payload = {}
-            for toolkit_slug, config in tools.items():
-                if isinstance(config, list):
-                    # List shorthand means enable these tools
-                    tools_payload[toolkit_slug] = {"enable": config}
-                elif isinstance(config, dict):
-                    # Transform config dict - handle 'tags' specially if present
-                    # Build the transformed config explicitly to maintain proper typing
-                    transformed_config: t.Dict[
-                        str,
-                        t.Union[
-                            t.List[str],
-                            session_create_params.TagsUnionMember1,
-                        ],
-                    ] = {}
-                    # Copy existing keys (enable, disable) if present
-                    if "enable" in config:
-                        # config is ToolRouterToolsEnableConfig when "enable" is present
-                        enable_config = t.cast(ToolRouterToolsEnableConfig, config)
-                        transformed_config["enable"] = enable_config["enable"]
-                    if "disable" in config:
-                        # config is ToolRouterToolsDisableConfig when "disable" is present
-                        disable_config = t.cast(ToolRouterToolsDisableConfig, config)
-                        transformed_config["disable"] = disable_config["disable"]
-                    # Use type guard to narrow the type when "tags" is present
-                    if _is_tools_tags_config(config):
-                        # Type narrowed: config is now ToolRouterToolsTagsConfig
-                        tags_value = config["tags"]
-                        transformed_tags = self._transform_tags_params(tags_value)
-                        if transformed_tags is not None:
-                            transformed_config["tags"] = transformed_tags
-                    tools_payload[toolkit_slug] = transformed_config
-
-        # Parse callback_url and wait_for_connections from manage_connections config
-        callback_url = (
-            manage_connections.get("callback_url")
-            if isinstance(manage_connections, dict)
-            else omit
-        )
-        wait_for_connections = (
-            manage_connections.get("wait_for_connections")
-            if isinstance(manage_connections, dict)
-            else omit
-        )
-
-        # Build the API payload
-        create_params: t.Dict[str, t.Any] = {
-            "user_id": user_id,
-        }
-
-        # Build connections config
-        connections_config: t.Dict[str, t.Any] = {
-            "enable": auto_manage_connections,
-        }
-        if callback_url is not None and callback_url is not omit:
-            connections_config["callback_url"] = callback_url
-        if wait_for_connections is not None and wait_for_connections is not omit:
-            connections_config["enable_wait_for_connections"] = wait_for_connections
-
-        create_params["manage_connections"] = connections_config
-
-        # Add optional fields
-        if auth_configs is not None:
-            create_params["auth_configs"] = auth_configs
-
-        if connected_accounts is not None:
-            create_params["connected_accounts"] = {
-                k: [v] if isinstance(v, str) else v
-                for k, v in connected_accounts.items()
-            }
-
-        if toolkits_payload is not None:
-            create_params["toolkits"] = toolkits_payload
-
-        if tools_payload:
-            create_params["tools"] = tools_payload
-
-        # Transform tags config
-        tags_payload = self._transform_tags_params(tags)
-        if tags_payload is not None:
-            create_params["tags"] = tags_payload
-
-        if sandbox_config is not None:
-            execution_payload: t.Dict[str, t.Any] = {
-                "enable": sandbox_config.get("enable", True),
-            }
-            if "enable_proxy_execution" in sandbox_config:
-                execution_payload["enable_proxy_execution"] = sandbox_config[
-                    "enable_proxy_execution"
-                ]
-            if "auto_offload_threshold" in sandbox_config:
-                execution_payload["auto_offload_threshold"] = int(
-                    sandbox_config["auto_offload_threshold"]
-                )
-            if "sandbox_size" in sandbox_config:
-                execution_payload["sandbox_size"] = sandbox_config["sandbox_size"]
-
-            if execution_payload:
-                create_params["workbench"] = execution_payload
-
-        if multi_account is not None:
-            ma = dict(multi_account)
-            if ma.get("enable") and "require_explicit_selection" not in ma:
-                ma["require_explicit_selection"] = True
-            create_params["multi_account"] = ma
-
-        if preload is not None:
-            create_params["preload"] = preload
-
-        if direct_tools_preset:
-            create_params["search"] = {"enable": False}
-            create_params["execute"] = {"enable_multi_execute": False}
-
-        # Build experimental config
-        # Map SDK's experimental.assistive_prompt.user_timezone to API's
-        # experimental.assistive_prompt_config.user_timezone
-        custom_tools: t.Optional[t.List[CustomTool]] = None
-        custom_toolkits: t.Optional[t.List[ExperimentalToolkit]] = None
-        inline_custom_tools_payload: t.Optional[InlineCustomToolsWirePayload] = None
-        experimental_payload: t.Dict[str, t.Any] = {}
-
-        if experimental is not None:
-            assistive_prompt_config = experimental.get("assistive_prompt")
-            if assistive_prompt_config is not None:
-                user_timezone = assistive_prompt_config.get("user_timezone")
-                if user_timezone:
-                    experimental_payload["assistive_prompt_config"] = {
-                        "user_timezone": user_timezone,
-                    }
-
-            # Serialize custom tools and toolkits for the backend
-            custom_tools = experimental.get("custom_tools")
-            custom_toolkits = experimental.get("custom_toolkits")
-
-        inline_custom_tools_payload = _prepare_inline_custom_tools(
-            custom_tools=custom_tools,
-            custom_toolkits=custom_toolkits,
-            default_preload=default_custom_preload,
-            preload_tools=preload.get("tools") if preload is not None else None,
-        )
-        if inline_custom_tools_payload:
-            if "custom_tools" in inline_custom_tools_payload:
-                experimental_payload["custom_tools"] = inline_custom_tools_payload[
-                    "custom_tools"
-                ]
-            if "custom_toolkits" in inline_custom_tools_payload:
-                experimental_payload["custom_toolkits"] = inline_custom_tools_payload[
-                    "custom_toolkits"
-                ]
-
-        if experimental_payload:
-            create_params["experimental"] = experimental_payload
-
         if self._provider is None:
             raise ValueError(
                 "Provider is required for tool router. "
@@ -1118,9 +1496,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
             file_upload_path_deny_segments=self._file_upload_path_deny_segments,
             file_upload_dirs=self._file_upload_dirs,
             session_id=session.session_id,
+            config=t.cast(ToolRouterSessionConfig, session.config),
+            config_version=session.config_version,
             mcp=self._create_mcp_server_config(
                 mcp_type=ToolRouterMCPServerType(session.mcp.type.lower()),
                 url=session.mcp.url,
+                mcp_requested=mcp,
             ),
             experimental=experimental_response,
             custom_tools_map=custom_tools_map,
@@ -1137,6 +1518,8 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         self,
         session_id: str,
         *,
+        local_tools: t.Optional[t.List[LocalTool]] = None,
+        local_toolkits: t.Optional[t.List[LocalToolkit]] = None,
         custom_tools: t.Optional[t.List[CustomTool]] = None,
         custom_toolkits: t.Optional[t.List[ExperimentalToolkit]] = None,
         mcp: t.Literal[True],
@@ -1147,6 +1530,8 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         self,
         session_id: str,
         *,
+        local_tools: t.Optional[t.List[LocalTool]] = None,
+        local_toolkits: t.Optional[t.List[LocalToolkit]] = None,
         custom_tools: t.Optional[t.List[CustomTool]] = None,
         custom_toolkits: t.Optional[t.List[ExperimentalToolkit]] = None,
         mcp: t.Literal[False] = False,
@@ -1156,6 +1541,8 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         self,
         session_id: str,
         *,
+        local_tools: t.Optional[t.List[LocalTool]] = None,
+        local_toolkits: t.Optional[t.List[LocalToolkit]] = None,
         custom_tools: t.Optional[t.List[CustomTool]] = None,
         custom_toolkits: t.Optional[t.List[ExperimentalToolkit]] = None,
         mcp: bool = False,
@@ -1163,21 +1550,32 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         """
         Use an existing tool router session.
 
-        Provide ``custom_tools`` or ``custom_toolkits`` to bind SDK-local tools
+        Provide ``local_tools`` or ``local_toolkits`` to bind local tools
         to the session for search and execution.
 
         If the existing session has ``preload.tools = "all"``, every bound
-        custom tool is also exposed via ``session.tools()`` and re-injected
-        with ``preload=True`` on subsequent search/execute calls. A custom tool
+        local tool is also exposed via ``session.tools()`` and re-injected
+        with ``preload=True`` on subsequent search/execute calls. A local tool
         with explicit ``preload=False`` still opts out.
 
         :param session_id: The session ID to use.
-        :param custom_tools: Optional custom tools to bind to the session.
-        :param custom_toolkits: Optional custom toolkits to bind to the session.
+        :param local_tools: Optional local tools to bind to the session.
+        :param local_toolkits: Optional local toolkits to bind to the session.
+        :param custom_tools: Deprecated alias for ``local_tools``.
+        :param custom_toolkits: Deprecated alias for ``local_toolkits``.
         :param mcp: When True, the returned session surfaces its hosted MCP
                     endpoint in the type (returns ToolRouterSessionWithMcp).
+                    The session credential is exported in ``session.mcp.headers``
+                    only when the MCP URL shares the origin of the configured
+                    API base URL. When it does not, ``mcp=True`` raises
+                    :class:`~composio.exceptions.MCPDestinationError` (naming
+                    both origins, never a key); otherwise the session is
+                    returned with empty ``session.mcp.headers`` and a warning
+                    naming both origins is logged.
                     See https://docs.composio.dev/docs/sessions-via-mcp
         :return: Tool router session object
+        :raises MCPDestinationError: When ``mcp=True`` and the MCP URL is not
+                    on the API origin.
 
         Example:
             ```python
@@ -1188,11 +1586,11 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
             # Use an existing session
             session = composio.use('session_123')
 
-            # Use an existing session with custom tools
+            # Use an existing session with local tools
             session = composio.use(
                 'session_123',
-                custom_tools=[my_tool],
-                custom_toolkits=[my_toolkit],
+                local_tools=[my_tool],
+                local_toolkits=[my_toolkit],
             )
             ```
         """
@@ -1202,6 +1600,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
                 "Please initialize ToolRouter with a provider."
             )
 
+        custom_tools = _resolve_local_option(
+            "local_tools", local_tools, "custom_tools", custom_tools
+        )
+        custom_toolkits = _resolve_local_option(
+            "local_toolkits", local_toolkits, "custom_toolkits", custom_toolkits
+        )
         has_customs = bool(custom_tools or custom_toolkits)
         attach_inline_custom_tools_payload = _prepare_inline_custom_tools(
             custom_tools=custom_tools,
@@ -1213,9 +1617,9 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
         if has_customs:
             session = self._client.tool_router.session.attach(
                 session_id,
-                experimental=inline_custom_tools_attach_experimental(
-                    attach_inline_custom_tools_payload
-                ),
+                experimental=attach_inline_custom_tools_payload
+                if attach_inline_custom_tools_payload is not None
+                else omit,
             )
         else:
             session = self._client.tool_router.session.retrieve(session_id)
@@ -1266,9 +1670,12 @@ class ToolRouter(Resource, t.Generic[TTool, TToolCollection]):
             file_upload_path_deny_segments=self._file_upload_path_deny_segments,
             file_upload_dirs=self._file_upload_dirs,
             session_id=session.session_id,
+            config=t.cast(ToolRouterSessionConfig, session.config),
+            config_version=session.config_version,
             mcp=self._create_mcp_server_config(
                 mcp_type=ToolRouterMCPServerType(session.mcp.type.lower()),
                 url=session.mcp.url,
+                mcp_requested=mcp,
             ),
             experimental=experimental_response,
             custom_tools_map=custom_tools_map,
@@ -1304,6 +1711,9 @@ __all__ = [
     "ToolRouterTagsEnableDisableConfig",
     "ToolRouterConfigTags",
     "ToolRouterManageConnectionsConfig",
+    "ToolRouterUpdateManageConnectionsConfig",
+    "ToolRouterUpdateMultiAccountConfig",
+    "ToolRouterUpdateExperimentalConfig",
     "ToolRouterSandboxConfig",
     "ToolRouterWorkbenchConfig",
     "SandboxSize",

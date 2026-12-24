@@ -4,7 +4,10 @@
   // everything except no-restricted-syntax, which runs through the
   // oxlint-plugin-eslint JS plugin as eslint-js/no-restricted-syntax.
   "plugins": ["typescript", "unicorn", "oxc"],
-  "jsPlugins": [{ "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }],
+  "jsPlugins": [
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
+    { "name": "composio-effect", "specifier": "./tools/oxlint/effect/index.ts" }
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -19,12 +22,12 @@
     // The docs site has its own Bun dependency tree and nested oxlint config.
     "docs/**",
     "ts/vendor/**",
-    "ts/packages/cli-local-tools/vendor/**",
+    "tools/oxlint/vendor/**",
     "ts/packages/core/generated/**",
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
     "ts/packages/**/.generated/**",
-    "ts/packages/**/acp-adapters/**",
+    "**/_generated/**",
     "node_modules/**",
     "ts/examples/**/dist-worker/**",
     "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
@@ -52,6 +55,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
@@ -67,7 +73,7 @@
     "typescript/no-require-imports": "warn",
     "typescript/no-unsafe-function-type": "off",
     "no-prototype-builtins": "off",
-    "max-lines-per-function": ["error", 250],
+    "max-lines-per-function": ["error", { "max": 250, "skipBlankLines": true }],
     "typescript/ban-ts-comment": "warn",
     "no-constant-condition": "off",
     "no-ex-assign": "off",
@@ -80,6 +86,9 @@
     "prefer-const": "warn",
     "no-console": "warn",
     "typescript/no-explicit-any": "error",
+    // SDK modifiers can return a value or a Promise. Promise.all preserves
+    // ordering and resolves either form.
+    "typescript/await-thenable": ["error", { "allowMixedPromiseArrays": true }],
     "no-unused-vars": [
       "warn",
       {
@@ -90,6 +99,26 @@
     ]
   },
   "overrides": [
+    {
+      // Build and maintenance scripts use stdout and stderr for their output.
+      "files": ["ts/packages/**/scripts/**/*.{ts,tsx,mts,cts}", "tsdown.config.base.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      // Bun's promise matchers are typed as returning void. Awaiting them
+      // preserves sequencing when the matcher has to wait for a pending promise.
+      "files": [
+        "test/{sdk-release-*,composio-client-update,issue-triage*,provider-compatibility}.test.ts",
+        "ts/e2e-tests/_utils/test/image-lifecycle.test.ts",
+        "ts/examples/approvals/test/approval.test.ts",
+        "ts/examples/session-management/test/session-config-verification.test.ts"
+      ],
+      "rules": {
+        "typescript/await-thenable": "off"
+      }
+    },
     {
       // These files still enforce the repository-wide no-any rule, but are
       // exempt from source-only policies that do not fit test helpers, large
@@ -120,6 +149,24 @@
     },
     {
       "files": ["ts/packages/cli/src/**/*.{ts,tsx}"],
+      "excludeFiles": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**",
+        "**/fixtures/**",
+        "**/generated/**",
+        "**/.generated/**"
+      ],
+      "rules": {
+        "composio-effect/require-cause-when-narrowing": "error",
+        "composio-effect/no-ordie-in-service-construction": "error"
+      }
+    },
+    {
+      "files": ["ts/packages/cli/src/**/*.{ts,tsx}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -129,13 +176,22 @@
               { "name": "node:crypto", "message": "Use Web Crypto API instead." },
               { "name": "buffer", "message": "Use Uint8Array instead." },
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              { "name": "child_process", "message": "Use Command from @effect/platform instead." },
+              {
+                "name": "child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
               {
                 "name": "node:child_process",
-                "message": "Use Command from @effect/platform instead."
+                "message": "Use ChildProcess from effect/process instead."
               },
-              { "name": "fs", "message": "Use FileSystem from @effect/platform instead." },
-              { "name": "node:fs", "message": "Use FileSystem from @effect/platform instead." },
+              {
+                "name": "fs",
+                "message": "Use FileSystem from effect/FileSystem instead."
+              },
+              {
+                "name": "node:fs",
+                "message": "Use FileSystem from effect/FileSystem instead."
+              },
               {
                 "name": "os",
                 "message": "Use an Effect service instead of importing node:os directly."
@@ -144,28 +200,56 @@
                 "name": "node:os",
                 "message": "Use an Effect service instead of importing node:os directly."
               },
-              { "name": "path", "message": "Use Path from @effect/platform instead." },
-              { "name": "node:path", "message": "Use Path from @effect/platform instead." },
+              { "name": "path", "message": "Use Path from effect/Path instead." },
+              { "name": "node:path", "message": "Use Path from effect/Path instead." },
               {
-                "name": "@effect/cli",
-                "importNames": ["CommandDescriptor", "Usage"],
-                "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
+                "name": "@effect/platform-bun",
+                "message": "Import the module by subpath, e.g. @effect/platform-bun/BunFileSystem; the package barrel is not part of the Effect v4 layout."
+              },
+              {
+                "name": "@composio/client",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
+              {
+                "name": "@composio/client/pagination",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
+              {
+                "name": "@composio/client/pagination.js",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
+              {
+                "name": "@composio/client/pagination.mjs",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
+              {
+                "name": "@composio/client/effect",
+                "importNames": ["make", "layer", "layerConfig", "layerFetch"],
+                "message": "Get the client from ComposioClientSingleton, which scopes it to the user, org and project and counts its requests."
               }
             ],
             "patterns": [
               {
                 "group": ["fs/*", "node:fs/*"],
-                "message": "Use FileSystem from @effect/platform instead."
-              },
-              {
-                "group": ["@effect/cli/CommandDescriptor", "@effect/cli/Usage"],
-                "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
+                "message": "Use FileSystem from effect/FileSystem instead."
               }
             ]
           }
         ],
         "eslint-js/no-restricted-syntax": [
           "error",
+          {
+            "selector": "MemberExpression[property.name='Do']",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
+            "selector": "MemberExpression[object.name=/^(Effect|Arr|Array|Option|Result|Stream)$/][property.name=/^(bind|bindTo|let)$/]",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
           {
             "selector": "TryStatement",
             "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
@@ -209,14 +293,6 @@
           {
             "selector": "MemberExpression[object.name='process'][property.name='stderr']",
             "message": "Write errors and read terminal capabilities through TerminalUI."
-          },
-          {
-            "selector": "ImportExpression[source.value=/^@effect\\/cli(?:\\/(?:CommandDescriptor|Usage))?$/]",
-            "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
-          },
-          {
-            "selector": "CallExpression[callee.name='require'][arguments.0.value=/^@effect\\/cli(?:\\/(?:CommandDescriptor|Usage))?$/]",
-            "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
           }
         ]
       }
@@ -228,51 +304,24 @@
         "eslint-js/no-restricted-syntax": [
           "error",
           {
+            "selector": "MemberExpression[property.name='Do']",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
+            "selector": "MemberExpression[object.name=/^(Effect|Arr|Array|Option|Result|Stream)$/][property.name=/^(bind|bindTo|let)$/]",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
+            "selector": ":matches(ForStatement, ForInStatement, ForOfStatement)",
+            "message": "No for loops in tests: parameterize with it.each/describe.each, and use array methods in helpers."
+          },
+          {
             "selector": "MemberExpression[object.name='Effect'][property.name=/^run/]",
-            "message": "Run Effects through @effect/vitest (it.effect, it.scoped, it.live) instead of Effect.run* in tests."
+            "message": "Run Effects through @voila.dev/effect-bun-test (it.effect, it.live) instead of Effect.run* in tests."
           },
           {
             "selector": "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-            "message": "Tests must be deterministic: pin time with vi.setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
-          }
-        ]
-      }
-    },
-    {
-      "files": ["ts/packages/cli/src/commands/command-introspection.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              { "name": "crypto", "message": "Use Web Crypto API instead." },
-              { "name": "node:crypto", "message": "Use Web Crypto API instead." },
-              { "name": "buffer", "message": "Use Uint8Array instead." },
-              { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              { "name": "child_process", "message": "Use Command from @effect/platform instead." },
-              {
-                "name": "node:child_process",
-                "message": "Use Command from @effect/platform instead."
-              },
-              { "name": "fs", "message": "Use FileSystem from @effect/platform instead." },
-              { "name": "node:fs", "message": "Use FileSystem from @effect/platform instead." },
-              {
-                "name": "os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              {
-                "name": "node:os",
-                "message": "Use an Effect service instead of importing node:os directly."
-              },
-              { "name": "path", "message": "Use Path from @effect/platform instead." },
-              { "name": "node:path", "message": "Use Path from @effect/platform instead." }
-            ],
-            "patterns": [
-              {
-                "group": ["fs/*", "node:fs/*"],
-                "message": "Use FileSystem from @effect/platform instead."
-              }
-            ]
+            "message": "Tests must be deterministic: pin time with setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
           }
         ]
       }
@@ -288,13 +337,22 @@
               { "name": "node:crypto", "message": "Use Web Crypto API instead." },
               { "name": "buffer", "message": "Use Uint8Array instead." },
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              { "name": "child_process", "message": "Use Command from @effect/platform instead." },
+              {
+                "name": "child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
               {
                 "name": "node:child_process",
-                "message": "Use Command from @effect/platform instead."
+                "message": "Use ChildProcess from effect/process instead."
               },
-              { "name": "fs", "message": "Use FileSystem from @effect/platform instead." },
-              { "name": "node:fs", "message": "Use FileSystem from @effect/platform instead." },
+              {
+                "name": "fs",
+                "message": "Use FileSystem from effect/FileSystem instead."
+              },
+              {
+                "name": "node:fs",
+                "message": "Use FileSystem from effect/FileSystem instead."
+              },
               {
                 "name": "os",
                 "message": "Use an Effect service instead of importing node:os directly."
@@ -303,14 +361,28 @@
                 "name": "node:os",
                 "message": "Use an Effect service instead of importing node:os directly."
               },
-              { "name": "path", "message": "Use Path from @effect/platform instead." },
-              { "name": "node:path", "message": "Use Path from @effect/platform instead." },
+              { "name": "path", "message": "Use Path from effect/Path instead." },
+              { "name": "node:path", "message": "Use Path from effect/Path instead." },
+              {
+                "name": "@effect/platform-bun",
+                "message": "Import the module by subpath, e.g. @effect/platform-bun/BunFileSystem; the package barrel is not part of the Effect v4 layout."
+              },
+              {
+                "name": "@composio/client",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
+              {
+                "name": "@composio/client/pagination",
+                "allowTypeImports": true,
+                "message": "Call the API through the client from @composio/client/effect, obtained from ComposioClientSingleton. Type-only imports are allowed."
+              },
               { "name": "zod", "message": "Use Schema from effect for tool input validation." }
             ],
             "patterns": [
               {
                 "group": ["fs/*", "node:fs/*"],
-                "message": "Use FileSystem from @effect/platform instead."
+                "message": "Use FileSystem from effect/FileSystem instead."
               },
               { "group": ["zod/*"], "message": "Use Schema from effect for tool input validation." }
             ]
@@ -318,6 +390,14 @@
         ],
         "eslint-js/no-restricted-syntax": [
           "error",
+          {
+            "selector": "MemberExpression[property.name='Do']",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
+            "selector": "MemberExpression[object.name=/^(Effect|Arr|Array|Option|Result|Stream)$/][property.name=/^(bind|bindTo|let)$/]",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
           {
             "selector": "TryStatement",
             "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
@@ -361,14 +441,6 @@
           {
             "selector": "MemberExpression[object.name='process'][property.name='stderr']",
             "message": "Write errors and read terminal capabilities through TerminalUI."
-          },
-          {
-            "selector": "ImportExpression[source.value=/^@effect\\/cli(?:\\/(?:CommandDescriptor|Usage))?$/]",
-            "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
-          },
-          {
-            "selector": "CallExpression[callee.name='require'][arguments.0.value=/^@effect\\/cli(?:\\/(?:CommandDescriptor|Usage))?$/]",
-            "message": "CommandDescriptor/Usage introspection is the @effect/cli v4 seam. Use the helpers in ts/packages/cli/src/commands/command-introspection.ts instead."
           },
           {
             "selector": "ImportExpression[source.value=/^zod(?:\\/|$)/]",
@@ -388,6 +460,14 @@
         "eslint-js/no-restricted-syntax": [
           "error",
           {
+            "selector": "MemberExpression[property.name='Do']",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
+            "selector": "MemberExpression[object.name=/^(Effect|Arr|Array|Option|Result|Stream)$/][property.name=/^(bind|bindTo|let)$/]",
+            "message": "Do notation is banned: use Effect.gen, or plain map/flatMap."
+          },
+          {
             "selector": "TryStatement",
             "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
           },
@@ -422,6 +502,42 @@
           {
             "selector": "AssignmentPattern[right.name='process'] > ObjectPattern > Property[key.value='env']",
             "message": "Read environment variables through effect/Config instead of process.env."
+          }
+        ]
+      }
+    },
+    {
+      // The JSON Schema semantics of the Zod converter live in its parsers,
+      // which build schemas through the backend. Only the backend and the
+      // entry module speak Zod.
+      "files": [
+        "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
+        "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
+        "ts/packages/json-schema-to-zod/src/convert.ts",
+        "ts/packages/json-schema-to-zod/src/context.ts",
+        "ts/packages/json-schema-to-zod/src/annotations.ts",
+        "ts/packages/json-schema-to-zod/src/whole-schema-validation.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "crypto", "message": "Use Web Crypto API instead." },
+              { "name": "node:crypto", "message": "Use Web Crypto API instead." },
+              { "name": "buffer", "message": "Use Uint8Array instead." },
+              { "name": "node:buffer", "message": "Use Uint8Array instead." },
+              {
+                "name": "zod",
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["zod/*"],
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
+              }
+            ]
           }
         ]
       }
@@ -444,6 +560,172 @@
       "files": ["ts/packages/experimental/src/pi/session-tools.ts"],
       "rules": {
         "max-lines-per-function": "off"
+      }
+    },
+    {
+      // Repository scripts and the SDK and CLI tooling are Effect programs on Bun; see
+      // scripts/README.md.
+      "files": [
+        "scripts/**/*.ts",
+        "ts/scripts/**/*.ts",
+        "ts/packages/*/scripts/**/*.ts",
+        "ts/e2e-tests/_utils/scripts/**/*.ts",
+        "ts/e2e-tests/cli/agent-journeys/{eval,mutate,record}.ts",
+        "ts/e2e-tests/cli/fake-backend/src/main.ts",
+        "test/fixtures/json-schema/*.ts",
+        "test/fixtures/mime/*.ts",
+        "harness/*.ts"
+      ],
+      "rules": {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              {
+                "regex": "^(fs|path|os|child_process|url|crypto|util|stream|module|buffer|process)(/.*)?$",
+                "message": "Use Effect platform services (FileSystem, Path, ChildProcess, HttpClient, Config) instead of Node builtins."
+              },
+              { "regex": "^zod(/.*)?$", "message": "Use Schema from effect instead of zod." }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "process",
+            "message": "Read environment variables through Config and arguments through Stdio, or add a helper to scripts/lib/platform.ts."
+          },
+          {
+            "name": "Bun",
+            "message": "Use Effect platform services, or add a helper to scripts/lib/platform.ts."
+          }
+        ],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // These CLI release scripts also keep their error handling in Effect. This override comes
+      // after the scripts one, which would otherwise replace its restricted syntax.
+      "files": [
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared kit wraps the few process and Bun APIs Effect lacks.
+      "files": ["scripts/lib/**"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      // Scripts that run on Bun with Effect platform services only.
+      "files": ["scripts/lib/**/*.ts", "scripts/issue-triage/**/*.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[property.name='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "MemberExpression[computed=true][property.value='args']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          },
+          {
+            "selector": "Identifier[name='parseArgs']",
+            "message": "Declare arguments with Command, Flag and Argument from effect/cli and start the script with runCommand; see scripts/README.md."
+          }
+        ]
+      }
+    },
+    {
+      // The shared runner is the one place that reads the process arguments.
+      "files": ["scripts/lib/runtime.ts"],
+      "rules": {
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          }
+        ]
       }
     },
     {

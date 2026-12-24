@@ -56,11 +56,12 @@ describe('GoogleProvider', () => {
       expect(wrapped).toEqual({
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: {
+        parametersJsonSchema: {
           type: 'object',
           description: mockTool.description,
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
     });
@@ -70,13 +71,12 @@ describe('GoogleProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutParams);
 
       expect(wrapped).toEqual({
         name: toolWithoutParams.slug,
         description: toolWithoutParams.description,
-        parameters: {
+        parametersJsonSchema: {
           type: 'object',
           description: toolWithoutParams.description,
           properties: {},
@@ -94,7 +94,7 @@ describe('GoogleProvider', () => {
         },
       });
 
-      expect(wrapped.parameters?.required).toEqual(['input']);
+      expect((wrapped.parametersJsonSchema as { required: string[] }).required).toEqual(['input']);
     });
 
     it('normalizes nested object schemas without treating property maps as schemas', () => {
@@ -109,17 +109,41 @@ describe('GoogleProvider', () => {
           },
         },
       });
-
-      const params = wrapped.parameters as unknown as {
+      const params = wrapped.parametersJsonSchema as {
         properties: Record<string, unknown>;
       };
+
       expect(params.properties).toEqual({
         properties: {
           type: 'object',
           properties: { name: { type: 'string' } },
+          additionalProperties: false,
         },
       });
       expect(params.properties).not.toHaveProperty('type');
+    });
+
+    it('sends JSON Schema keywords through parametersJsonSchema, not parameters', () => {
+      // Gemini answers 400 ("Unknown name \"examples\"") when these keywords
+      // are sent in the OpenAPI-subset `parameters` field.
+      const properties = {
+        query: { type: 'string', examples: ['is:unread'] },
+        kind: { type: 'string', const: 'message' },
+        page_token: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+        format: { type: 'integer', enum: [0, 1] },
+      };
+      const wrapped = provider.wrapTool({
+        ...mockTool,
+        inputParameters: { type: 'object', properties, required: ['query'] },
+      });
+
+      expect(wrapped.parametersJsonSchema).toEqual({
+        type: 'object',
+        description: mockTool.description,
+        properties,
+        required: ['query'],
+        additionalProperties: false,
+      });
     });
   });
 
@@ -131,7 +155,6 @@ describe('GoogleProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       expect(wrapped).toHaveLength(2);
@@ -139,28 +162,31 @@ describe('GoogleProvider', () => {
       expect(wrapped[0]).toEqual({
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: {
+        parametersJsonSchema: {
           type: 'object',
           description: mockTool.description,
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
 
       expect(wrapped[1]).toEqual({
         name: anotherTool.slug,
         description: anotherTool.description,
-        parameters: {
+        parametersJsonSchema: {
           type: 'object',
           description: anotherTool.description,
           properties: anotherTool.inputParameters?.properties || {},
           required: anotherTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
     });
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual([]);
     });
   });
@@ -172,7 +198,6 @@ describe('GoogleProvider', () => {
         name: 'test-tool',
         args: { input: 'test-value' },
       };
-
       const result = await provider.executeToolCall(userId, toolCall);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -221,14 +246,12 @@ describe('GoogleProvider', () => {
         name: 'test-tool',
         args: { input: 'test-value' },
       };
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -249,39 +272,78 @@ describe('GoogleProvider', () => {
     });
   });
 
-  describe('executeTool', () => {
-    it('should execute a tool using the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
+  describe('executeToolCall with a Tool Router session', () => {
+    it('keeps user ID calls working on @composio/core releases without session helpers', async () => {
+      // The peer range admits cores that predate executeToolForTarget.
+      Object.defineProperty(provider, 'executeToolForTarget', { value: undefined });
+
+      await provider.executeToolCall('test-user', { name: 'test-tool', args: {} });
+
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        'test-tool',
+        expect.objectContaining({ userId: 'test-user' }),
+        undefined
+      );
+    });
+
+    it('executes through the session instead of the direct tools API', async () => {
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: { result: 'session-success' },
+          error: null,
+          logId: 'log-session',
+          resultType: 'completed',
+        }),
       };
+      const result = await provider.executeToolCall(session, {
+        name: 'COMPOSIO_SEARCH_TOOLS',
+        args: { query: 'send an email' },
+      });
 
-      const result = await provider.executeTool(toolSlug, toolParams);
-
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, undefined);
-      expect(result).toEqual({
-        data: { result: 'success' },
+      expect(session.execute).toHaveBeenCalledWith('COMPOSIO_SEARCH_TOOLS', {
+        query: 'send an email',
+      });
+      expect(mockExecuteToolFn).not.toHaveBeenCalled();
+      expect(JSON.parse(result)).toEqual({
+        data: { result: 'session-success' },
         error: null,
+        logId: 'log-session',
+        resultType: 'completed',
         successful: true,
       });
     });
 
-    it('should pass modifiers to the global execute function', async () => {
-      const toolSlug = 'test-tool';
-      const toolParams = {
-        userId: 'test-user',
-        arguments: { input: 'test-value' },
+    it('reports a failed session execution in the result', async () => {
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: {},
+          error: 'Tool failed',
+          logId: 'log-fail',
+          resultType: 'failed',
+        }),
       };
+      const result = await provider.executeToolCall(session, {
+        name: 'COMPOSIO_SEARCH_TOOLS',
+        args: {},
+      });
 
-      const modifiers = {
-        beforeExecute: vi.fn(({ params }) => params),
-        afterExecute: vi.fn(({ result }) => result),
-      };
+      expect(JSON.parse(result)).toMatchObject({ error: 'Tool failed', successful: false });
+    });
 
-      await provider.executeTool(toolSlug, toolParams, modifiers);
+    it('rejects direct execution options with a session', async () => {
+      const session = { execute: vi.fn() };
 
-      expect(mockExecuteToolFn).toHaveBeenCalledWith(toolSlug, toolParams, modifiers);
+      await expect(
+        provider.executeToolCall(
+          // @ts-expect-error direct execution options are not accepted with a session
+          session,
+          { name: 'COMPOSIO_SEARCH_TOOLS', args: {} },
+          { connectedAccountId: 'conn-123' }
+        )
+      ).rejects.toThrow(
+        'Direct execution options and modifiers cannot be used with a Tool Router session'
+      );
+      expect(session.execute).not.toHaveBeenCalled();
     });
   });
 });

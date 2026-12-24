@@ -20,10 +20,10 @@ import {
 import { MCPServerInstanceSchema } from '../types/mcp.experimental.types';
 import { ValidationError } from '../errors/ValidationErrors';
 import { transform } from '../utils/transform';
-import { McpUpdateResponse } from '@composio/client/resources.js';
-import { McpRetrieveResponse } from '@composio/client/resources';
+import type { McpRetrieveResponse, McpUpdateResponse } from '@composio/client/resources/mcp';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
+import logger from '../utils/logger';
 
 function transformMCPItemResponse(response: McpUpdateResponse | McpRetrieveResponse): MCPItem {
   return transform(response)
@@ -40,6 +40,19 @@ function transformMCPItemResponse(response: McpUpdateResponse | McpRetrieveRespo
       toolkits: raw.toolkits,
     }));
 }
+
+// `managed_auth_by_composio` is deprecated upstream, but dropping it would strip
+// the connection-management tools from generated URLs. Keep sending it, silence
+// the API client's notice (it names an internal call), and warn once per process
+// in SDK terms instead.
+const MANAGED_AUTH_DEPRECATION =
+  '[Deprecation] composio.mcp.generate() returns URLs that rely on the deprecated ' +
+  'include_composio_helper_actions query parameter, which the API will remove in a ' +
+  'future version. Switch to a session MCP endpoint: composio.create(userId, { mcp: true }) ' +
+  'exposes session.mcp.url with connection-management tools built in. ' +
+  'https://docs.composio.dev/docs/sessions-via-mcp';
+let _managedAuthDeprecationWarned = false;
+
 /**
  * MCP (Model Control Protocol) class
  * Handles MCP server operations.
@@ -70,18 +83,19 @@ export class MCP {
    *
    * @example
    * ```typescript
-   * const server = await composio.mcpConfig.create("personal-mcp-server", {
+   * const server = await composio.mcp.create("personal-mcp-server", {
    *   toolkits: ["github", "slack"],
-   *   allowedTools: ["GMAIL_FETCH_EMAILS", "SLACK_SEND_MESSAGE"],
+   *   allowedTools: ["GITHUB_CREATE_AN_ISSUE", "SLACK_SEND_MESSAGE"],
    *   manuallyManageConnections: false
-   *  }
    * });
+   * ```
    *
-   * const server = await composio.mcpConfig.create("personal-mcp-server", {
+   * @example
+   * ```typescript
+   * const server = await composio.mcp.create("personal-mcp-server", {
    *   toolkits: [{ toolkit: "gmail", authConfigId: "ac_243434343" }],
    *   allowedTools: ["GMAIL_FETCH_EMAILS"],
    *   manuallyManageConnections: false
-   *  }
    * });
    * ```
    */
@@ -91,6 +105,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPConfigCreateResponse> {
     const config = MCPConfigCreationParamsSchema.safeParse(mcpConfig);
+
     if (config.error) {
       throw new ValidationError('Invalid parameters passed to create mcp config', {
         cause: config.error,
@@ -99,16 +114,20 @@ export class MCP {
 
     const toolkits: string[] = [];
     const auth_config_ids: string[] = [];
-    const custom_tools: string[] = config.data.allowedTools ?? [];
+    const allowed_tools: string[] = config.data.allowedTools ?? [];
 
     // extract all the toolkits, authconfigs, and allowed tools to separate slugs
     config.data.toolkits.forEach(toolkit => {
       if (typeof toolkit === 'string') {
         toolkits.push(toolkit);
-      } else if (toolkit.toolkit) {
-        toolkits.push(toolkit.toolkit);
-      } else if (toolkit.authConfigId) {
-        auth_config_ids.push(toolkit.authConfigId);
+      } else {
+        if (toolkit.toolkit) {
+          toolkits.push(toolkit.toolkit);
+        }
+
+        if (toolkit.authConfigId) {
+          auth_config_ids.push(toolkit.authConfigId);
+        }
       }
     });
 
@@ -116,7 +135,7 @@ export class MCP {
       name,
       toolkits,
       auth_config_ids,
-      custom_tools,
+      allowed_tools,
       // if manually manage account is set to true, disable composio account management tools
       managed_auth_via_composio: config.data.manuallyManageConnections ? false : true,
     };
@@ -124,7 +143,6 @@ export class MCP {
       () => this.client.mcp.custom.create(createBody, requestOptions),
       requestOptions?.signal
     );
-
     const camelCaseServer = transform(server)
       .with(MCPConfigResponseSchema)
       .using(raw => ({
@@ -158,22 +176,31 @@ export class MCP {
    *
    * @example
    * ```typescript
-   * // List all MCP servers
-   * const allServers = await composio.experimental.mcp.list({});
+   * // List the first page of MCP servers
+   * const allServers = await composio.mcp.list({ page: 1, limit: 10, toolkits: [], authConfigs: [] });
    *
    * // List with pagination
-   * const pagedServers = await composio.experimental.mcp.list({
+   * const pagedServers = await composio.mcp.list({
    *   page: 2,
-   *   limit: 5
+   *   limit: 5,
+   *   toolkits: [],
+   *   authConfigs: []
    * });
    *
    * // Filter by toolkit
-   * const githubServers = await composio.experimental.mcp.list({
-   *   toolkits: ['github', 'slack']
+   * const githubServers = await composio.mcp.list({
+   *   page: 1,
+   *   limit: 10,
+   *   toolkits: ['github', 'slack'],
+   *   authConfigs: []
    * });
    *
    * // Filter by name
-   * const namedServers = await composio.experimental.mcp.list({
+   * const namedServers = await composio.mcp.list({
+   *   page: 1,
+   *   limit: 10,
+   *   toolkits: [],
+   *   authConfigs: [],
    *   name: 'personal'
    * });
    * ```
@@ -183,6 +210,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPListResponse> {
     const { data: params, error } = MCPListParamsSchema.safeParse(options);
+
     if (error) {
       throw new ValidationError('Failed to validate list options', {
         cause: error,
@@ -200,7 +228,6 @@ export class MCP {
       () => this.client.mcp.list(listParams, requestOptions),
       requestOptions?.signal
     );
-
     const transformedListResponse = transform(listResponse)
       .with(MCPListResponseSchema)
       .using(raw => ({
@@ -230,10 +257,10 @@ export class MCP {
    * @example
    * ```typescript
    * // Get a specific MCP server by ID
-   * const server = await composio.experimental.mcp.get("mcp_12345");
+   * const server = await composio.mcp.get("mcp_12345");
    *
    * console.log(server.name); // "My Personal MCP Server"
-   * console.log(server.allowedTools); // ["GITHUB_CREATE_ISSUE", "SLACK_SEND_MESSAGE"]
+   * console.log(server.allowedTools); // ["GITHUB_CREATE_AN_ISSUE", "SLACK_SEND_MESSAGE"]
    * console.log(server.toolkits); // ["github", "slack"]
    * console.log(server.serverInstanceCount); // 3
    *
@@ -253,6 +280,7 @@ export class MCP {
       () => this.client.mcp.retrieve(serverId, requestOptions),
       requestOptions?.signal
     );
+
     return transformMCPItemResponse(response);
   }
 
@@ -264,7 +292,7 @@ export class MCP {
    * @example
    * ```typescript
    * // Delete an MCP server by ID
-   * const result = await composio.experimental.mcp.delete("mcp_12345");
+   * const result = await composio.mcp.delete("mcp_12345");
    *
    * if (result.deleted) {
    *   console.log(`Server ${result.id} has been successfully deleted`);
@@ -274,15 +302,15 @@ export class MCP {
    *
    * // Example with error handling
    * try {
-   *   const result = await composio.experimental.mcp.delete("mcp_12345");
+   *   const result = await composio.mcp.delete("mcp_12345");
    *   console.log("Deletion successful:", result);
    * } catch (error) {
-   *   console.error("Failed to delete MCP server:", error.message);
+   *   console.error("Failed to delete MCP server:", error);
    * }
    *
    * // Delete and verify from list
-   * await composio.experimental.mcp.delete("mcp_12345");
-   * const servers = await composio.experimental.mcp.list({});
+   * await composio.mcp.delete("mcp_12345");
+   * const servers = await composio.mcp.list({ page: 1, limit: 10, toolkits: [], authConfigs: [] });
    * const serverExists = servers.items.some(server => server.id === "mcp_12345");
    * console.log("Server still exists:", serverExists); // Should be false
    * ```
@@ -317,34 +345,32 @@ export class MCP {
    * @example
    * ```typescript
    * // Update server name only
-   * const updatedServer = await composio.experimental.mcp.update("mcp_12345", {
+   * const updatedServer = await composio.mcp.update("mcp_12345", {
    *   name: "My Updated MCP Server"
    * });
    *
    * // Update toolkits and tools
-   * const serverWithNewTools = await composio.experimental.mcp.update("mcp_12345", {
+   * const serverWithNewTools = await composio.mcp.update("mcp_12345", {
    *   toolkits: [
-   *     {
-   *       toolkit: "github",
-   *       authConfigId: "auth_abc123",
-   *       allowedTools: ["GITHUB_CREATE_ISSUE", "GITHUB_LIST_REPOS"]
-   *     },
-   *     {
-   *       toolkit: "slack",
-   *       authConfigId: "auth_xyz789",
-   *       allowedTools: ["SLACK_SEND_MESSAGE", "SLACK_LIST_CHANNELS"]
-   *     }
+   *     { toolkit: "github", authConfigId: "auth_abc123" },
+   *     { toolkit: "slack", authConfigId: "auth_xyz789" }
+   *   ],
+   *   allowedTools: [
+   *     "GITHUB_CREATE_AN_ISSUE",
+   *     "GITHUB_LIST_REPOS",
+   *     "SLACK_SEND_MESSAGE",
+   *     "SLACK_LIST_CHANNELS"
    *   ]
    * });
    *
    * // Update connection management setting
-   * const serverWithManualAuth = await composio.experimental.mcp.update("mcp_12345", {
+   * const serverWithManualAuth = await composio.mcp.update("mcp_12345", {
    *   name: "Manual Auth Server",
    *   manuallyManageConnections: true
    * });
    *
    * // Complete update example
-   * const fullyUpdatedServer = await composio.experimental.mcp.update("mcp_12345", {
+   * const fullyUpdatedServer = await composio.mcp.update("mcp_12345", {
    *   name: "Production MCP Server",
    *   toolkits: [
    *     {
@@ -352,7 +378,7 @@ export class MCP {
    *       authConfigId: "auth_gmail_prod",
    *     }
    *   ],
-   *   allowedTools: ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"]
+   *   allowedTools: ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"],
    *   manuallyManageConnections: false
    * });
    *
@@ -372,6 +398,7 @@ export class MCP {
     requestOptions?: ComposioRequestOptions
   ): Promise<MCPItem> {
     const { data: params, error } = MCPUpdateParamsSchema.safeParse(config);
+
     if (error) {
       throw new ValidationError('Failed to validate update params', {
         cause: error,
@@ -380,33 +407,46 @@ export class MCP {
 
     const toolkits: string[] = [];
     const auth_config_ids: string[] = [];
-    const custom_tools: string[] | undefined = params.allowedTools ?? undefined;
 
     // extract all the toolkits, authconfigs, and allowed tools to separate slugs
     params.toolkits?.forEach(toolkit => {
       if (typeof toolkit === 'string') {
         toolkits.push(toolkit);
-      } else if (toolkit.toolkit) {
-        toolkits.push(toolkit.toolkit);
-      } else if (toolkit.authConfigId) {
-        auth_config_ids.push(toolkit.authConfigId);
+      } else {
+        if (toolkit.toolkit) {
+          toolkits.push(toolkit.toolkit);
+        }
+
+        if (toolkit.authConfigId) {
+          auth_config_ids.push(toolkit.authConfigId);
+        }
       }
     });
+
+    // Build a sparse PATCH body: only fields the caller provided are sent, so omitted
+    // fields keep their current server-side values. `allowed_tools` is sent whenever it
+    // is provided, independently of `toolkits` (tool-only updates are valid), and must
+    // use the API field `allowed_tools` — the update endpoint does not read the
+    // deprecated create-only alias `custom_tools`. `manuallyManageConnections` is
+    // inverted into `managed_auth_via_composio`, matching create() and generate().
     const updateBody = {
-      ...{ name: params.name ?? undefined },
-      ...(params.toolkits
+      ...(params.name !== undefined ? { name: params.name } : {}),
+      ...(params.toolkits !== undefined
         ? {
-            custom_tools: custom_tools,
             toolkits: toolkits,
             auth_config_ids: auth_config_ids,
           }
         : {}),
-      ...{ managed_auth_via_composio: params.manuallyManageConnections ?? undefined },
+      ...(params.allowedTools !== undefined ? { allowed_tools: params.allowedTools } : {}),
+      ...(params.manuallyManageConnections !== undefined
+        ? { managed_auth_via_composio: !params.manuallyManageConnections }
+        : {}),
     };
     const response = await withCancellation(
       () => this.client.mcp.update(serverId, updateBody, requestOptions),
       requestOptions?.signal
     );
+
     return transformMCPItemResponse(response);
   }
 
@@ -416,10 +456,10 @@ export class MCP {
    *
    * @example
    * ```typescript
-   * import { Composio } from "@composio/code";
+   * import { Composio } from "@composio/core";
    *
    * const composio = new Composio();
-   * const mcp = await composio.experimental.mcp.generate("default", "<mcp_config_id>");
+   * const mcp = await composio.mcp.generate("default", "<mcp_config_id>");
    * ```
    *
    * @param userId {string} external user id from your database for whom you want the server for
@@ -440,6 +480,7 @@ export class MCP {
     const params = MCPGetInstanceParamsSchema.safeParse(
       options ?? { manuallyManageConnections: false }
     );
+
     if (params.error) {
       throw new ValidationError('Invalid params passed for Get Instance Params', {
         cause: params.error,
@@ -451,11 +492,17 @@ export class MCP {
       user_ids: [userId],
       managed_auth_by_composio: options?.manuallyManageConnections ? false : true,
     };
+
+    if (urlBody.managed_auth_by_composio && !_managedAuthDeprecationWarned) {
+      _managedAuthDeprecationWarned = true;
+      logger.warn(MANAGED_AUTH_DEPRECATION);
+    }
+
     const urlResponse = await withCancellation(
-      () => this.client.mcp.generate.url(urlBody, requestOptions),
+      () =>
+        this.client.withOptions({ logLevel: 'error' }).mcp.generate.url(urlBody, requestOptions),
       requestOptions?.signal
     );
-
     const userIdsURL = urlResponse.user_ids_url[0];
     const serverInstance = MCPServerInstanceSchema.safeParse({
       id: server.id,

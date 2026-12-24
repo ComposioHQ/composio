@@ -1,5 +1,4 @@
-import { FileSystem } from '@effect/platform';
-import { Effect, Random } from 'effect';
+import { Effect, FileSystem, Random } from 'effect';
 
 /**
  * Writes `content` to a sibling temp file and renames it over `filePath`.
@@ -13,7 +12,6 @@ import { Effect, Random } from 'effect';
 export const writeFileAtomic = (filePath: string, content: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-
     // Concurrent writers must not share a temp path, or one would rename the
     // other's half-written file into place.
     const suffix = yield* Random.nextIntBetween(0x100000, 0xffffff);

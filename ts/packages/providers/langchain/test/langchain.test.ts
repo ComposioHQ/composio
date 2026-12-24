@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LangchainProvider } from '../src';
 import { Tool } from '@composio/core';
 import { DynamicStructuredTool } from '@langchain/core/tools';
+import { convertToOpenAITool } from '@langchain/core/utils/function_calling';
 
 describe('LangchainProvider', () => {
   let provider: LangchainProvider;
@@ -73,7 +74,6 @@ describe('LangchainProvider', () => {
     it('should wrap a tool that can be executed with parameters', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
       const searchParams = { query: 'test search' };
-
       const result = await wrappedTool.func(searchParams);
       const parsedResult = JSON.parse(result as string);
 
@@ -123,7 +123,6 @@ describe('LangchainProvider', () => {
           additionalProperties: false,
         },
       };
-
       const tools = [sampleTool, anotherTool];
       const wrappedTools = provider.wrapTools(tools, executeToolFn);
 
@@ -135,6 +134,7 @@ describe('LangchainProvider', () => {
 
     it('should handle empty tools array', () => {
       const wrappedTools = provider.wrapTools([], executeToolFn);
+
       expect(wrappedTools).toEqual([]);
     });
   });
@@ -151,13 +151,41 @@ describe('LangchainProvider', () => {
 
       // Test actual execution through LangChain interface
       const result = await wrappedTool.func({ query: 'test query' });
+
       expect(typeof result).toBe('string');
       expect(() => JSON.parse(result as string)).not.toThrow();
     });
 
+    it('should serialize tool parameters with an object root when a parameter uses anyOf', () => {
+      const wrappedTool = provider.wrapTool(
+        {
+          ...sampleTool,
+          inputParameters: {
+            type: 'object',
+            properties: {
+              query: { type: 'string' },
+              limit: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+            },
+            required: ['query'],
+          },
+        },
+        executeToolFn
+      );
+      const parameters = convertToOpenAITool(wrappedTool).function.parameters;
+
+      expect(parameters).toMatchObject({
+        type: 'object',
+        properties: {
+          query: { type: 'string' },
+          limit: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+        },
+        required: ['query'],
+      });
+      expect(parameters).not.toHaveProperty('allOf');
+    });
+
     it('should normalize a stringified-JSON input to an object before executing (issue #2406)', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
-
       const result = await wrappedTool.func(
         JSON.stringify({ query: 'test query' }) as unknown as Record<string, unknown>
       );

@@ -1,50 +1,43 @@
-import { FileSystem, Path } from '@effect/platform';
-import { BunFileSystem } from '@effect/platform-bun';
-import { Config, ConfigProvider, Effect, Layer, Option, Schema } from 'effect';
-import { APP_CONFIG } from 'src/effects/app-config';
+import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
+import { Context, Effect, Exit, Layer, Option } from 'effect';
+import { APP_CONFIG } from 'src/config';
+import { captureServices } from 'src/effects/capture-services';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
+import { commandPathOf } from 'src/invocation/command-identity';
+import { hasRegisteredAgentHooks } from './agent-hook-registration';
 import { AGENT_HOST_LABELS, COMPOSIO_AGENT_PLUGIN_ID, type AgentHost } from './agent-host';
+import { detectPluginHost, hostConfigDirectory, rawHostEnvironment } from './agent-host-env';
+import {
+  decodeClaudeInstalledPlugins,
+  decodeCodexPluginEntry,
+  readPluginConfigIfPresent,
+} from './agent-hook-legacy-plugin';
+import {
+  CommandLifecycleTelemetry,
+  type CommandLifecycleTelemetryShape,
+} from './command-lifecycle-telemetry';
 import { NodeOs } from './node-os';
+import type { InvocationHookShape } from './invocation-hook';
+import { DEFAULT_CLI_INVOCATION_ORIGIN } from './runtime-cli-context';
 import { TerminalUI } from './terminal-ui';
 
 /**
  * One-line acquisition hint for the Composio agent plugin.
  *
  * The primary audience is the agent driving the CLI through a non-TTY shell,
- * so this line is intentionally not gated on stderr being a TTY.
+ * so this line is intentionally not gated on stderr being a TTY. `composio setup`, which
+ * installs the plugin, turns it off in its `CommandMeta`.
  */
 
 const HINT_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-export interface HostEnvMarkers {
-  readonly claudeCode: string | undefined;
-  readonly codexThreadId: string | undefined;
-  readonly codexSandbox: string | undefined;
-}
-
-const isPresent = (value: string | undefined): boolean =>
-  value !== undefined && value.trim().length > 0;
-
-const nonBlankOrUndefined = (value: string | undefined): string | undefined =>
-  value === undefined || value.trim().length === 0 ? undefined : value;
-
-export function detectPluginHost(markers: HostEnvMarkers): AgentHost | undefined {
-  if (isPresent(markers.claudeCode)) return 'claude';
-  if (isPresent(markers.codexThreadId) || isPresent(markers.codexSandbox)) return 'codex';
-  return undefined;
-}
-
-const InstalledPluginsSchema = Schema.parseJson(
-  Schema.Struct({
-    plugins: Schema.Record({ key: Schema.String, value: Schema.Array(Schema.Unknown) }),
-  })
-);
 
 export interface PluginHintConfig {
   readonly stateDirectory: string;
   readonly host: AgentHost | undefined;
   readonly invocationOrigin: string | undefined;
-  readonly commandName: string | undefined;
+  /** The command the hint is shown for, as telemetry records it (`commandPathOf`). */
+  readonly commandPath: string;
   readonly claudeInstalledPluginsFile: string;
   readonly codexConfigFile: string;
   readonly hintIntervalMs: number;
@@ -56,11 +49,14 @@ export function createPluginHint(config: PluginHintConfig) {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const stampPath = path.join(config.stateDirectory, `${host}.stamp`);
+
       yield* fs.makeDirectory(config.stateDirectory, { recursive: true });
 
       const stampInfo = yield* Effect.option(fs.stat(stampPath));
+
       if (Option.isSome(stampInfo)) {
         const shownAt = Option.getOrUndefined(stampInfo.value.mtime)?.getTime();
+
         if (
           shownAt !== undefined &&
           Number.isFinite(shownAt) &&
@@ -74,7 +70,9 @@ export function createPluginHint(config: PluginHintConfig) {
         // exclusive create below.
         const retiredPath = `${stampPath}.${crypto.randomUUID()}`;
         const retired = yield* Effect.option(fs.rename(stampPath, retiredPath));
+
         yield* fs.remove(retiredPath, { force: true }).pipe(Effect.ignore);
+
         if (Option.isNone(retired)) return false;
       }
 
@@ -84,25 +82,38 @@ export function createPluginHint(config: PluginHintConfig) {
       );
     }).pipe(Effect.orElseSucceed(() => false));
 
-  // "Confidently absent" only: a missing state file means the plugin was never
-  // installed, while an unreadable or unrecognized one suppresses the hint.
+  const releaseHint = (host: AgentHost) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+
+      yield* fs.remove(path.join(config.stateDirectory, `${host}.stamp`), { force: true });
+    }).pipe(Effect.ignore);
+
+  // Unreadable or unrecognized plugin state suppresses the acquisition hint.
   const claudePluginAbsent = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(config.claudeInstalledPluginsFile))) return true;
-    const raw = yield* fs.readFileString(config.claudeInstalledPluginsFile);
-    const decoded = yield* Effect.option(Schema.decodeUnknown(InstalledPluginsSchema)(raw));
+    const raw = yield* readPluginConfigIfPresent(config.claudeInstalledPluginsFile);
+
+    if (Option.isNone(raw)) return true;
+
+    const decoded = decodeClaudeInstalledPlugins(raw.value);
+
     if (Option.isNone(decoded)) return false;
-    const installs = decoded.value.plugins[COMPOSIO_AGENT_PLUGIN_ID];
-    return installs === undefined || installs.length === 0;
-  });
 
+    const { plugins } = decoded.value;
+
+    return (
+      !Object.values(plugins).includes(null) &&
+      (plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) === 0
+    );
+  });
   const codexPluginAbsent = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(config.codexConfigFile))) return true;
-    const raw = yield* fs.readFileString(config.codexConfigFile);
-    return !raw.includes(`[plugins."${COMPOSIO_AGENT_PLUGIN_ID}"]`);
-  });
+    const raw = yield* readPluginConfigIfPresent(config.codexConfigFile);
 
+    if (Option.isNone(raw)) return true;
+
+    return Option.exists(decodeCodexPluginEntry(raw.value), plugin => plugin === undefined);
+  });
   const pluginAbsentByHost: Readonly<
     Record<AgentHost, Effect.Effect<boolean, unknown, FileSystem.FileSystem>>
   > = {
@@ -110,91 +121,102 @@ export function createPluginHint(config: PluginHintConfig) {
     codex: codexPluginAbsent,
   };
 
-  function showPluginHint(terminal: Pick<TerminalUI, 'error'>) {
+  function showPluginHint(
+    terminal: Pick<TerminalUI, 'error'>,
+    telemetry: Pick<CommandLifecycleTelemetryShape, 'pluginHintShown'>
+  ) {
     return Effect.gen(function* () {
       const host = config.host;
-      if (
-        host === undefined ||
-        config.invocationOrigin === 'run' ||
-        config.commandName === 'setup'
-      ) {
+
+      if (host === undefined || config.invocationOrigin === 'run') {
         return;
       }
+
       if (!(yield* pluginAbsentByHost[host])) return;
+
+      if (yield* hasRegisteredAgentHooks(host)) return;
+
       if (!(yield* claimHint(host))) return;
-      yield* terminal.error(
-        `Tip: running under ${AGENT_HOST_LABELS[host]} without the Composio plugin — 'composio setup' installs it.`
+
+      // The stamp must not outlive a failed delivery: if printing the hint
+      // does not succeed, release the claim so the next invocation can
+      // retry instead of staying muted for the full interval. Tracking
+      // below is best-effort by contract (the telemetry sink never
+      // fails), so a delivered hint with a lost event is accepted.
+      const printed = yield* Effect.exit(
+        terminal.error(
+          `Tip: running under ${AGENT_HOST_LABELS[host]} without the Composio plugin — 'composio setup --yes' installs it.`
+        )
       );
+
+      if (Exit.isFailure(printed)) {
+        yield* releaseHint(host);
+        return;
+      }
+
+      yield* telemetry.pluginHintShown({
+        invocationOrigin: config.invocationOrigin ?? DEFAULT_CLI_INVOCATION_ORIGIN,
+        commandPath: config.commandPath,
+        agentHost: host,
+      });
     }).pipe(Effect.ignore);
   }
 
   return { showPluginHint };
 }
 
-const DefaultConfigLayers = Layer.mergeAll(Path.layer, NodeOs.Default, BunFileSystem.layer);
-
-const readOptionalEnv = (name: string) =>
-  Effect.orDie(Config.option(Config.string(name)).pipe(Config.map(Option.getOrUndefined)));
-
-export function findRootCommandName(argv: ReadonlyArray<string>): string | undefined {
-  const args = argv.slice(2);
-  for (let index = 0; index < args.length; index += 1) {
-    const token = args[index];
-    if (token === '--log-level') {
-      index += 1;
-      continue;
-    }
-    if (token?.startsWith('--log-level=') || token?.startsWith('-')) {
-      continue;
-    }
-    return token;
-  }
-  return undefined;
-}
-
-// Host-owned variables must bypass the CLI ConfigProvider, which prefixes
-// application keys with COMPOSIO_.
-const rawHostEnvironment = Effect.gen(function* () {
-  const claudeCode = yield* readOptionalEnv('CLAUDECODE');
-  const codexThreadId = yield* readOptionalEnv('CODEX_THREAD_ID');
-  const codexSandbox = yield* readOptionalEnv('CODEX_SANDBOX');
-  const claudeConfigDir = nonBlankOrUndefined(yield* readOptionalEnv('CLAUDE_CONFIG_DIR'));
-  const codexHome = nonBlankOrUndefined(yield* readOptionalEnv('CODEX_HOME'));
-  return {
-    claudeCode,
-    codexThreadId,
-    codexSandbox,
-    claudeConfigDir,
-    codexHome,
-  };
-}).pipe(Effect.withConfigProvider(ConfigProvider.fromEnv()));
-
-export const resolvePluginHintConfig = (argv: ReadonlyArray<string>) =>
+export const resolvePluginHintConfig = (commandPath: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const os = yield* NodeOs;
     const cacheDir = yield* setupCacheDir;
     const invocationOrigin = yield* APP_CONFIG.CLI_INVOCATION_ORIGIN;
     const env = yield* rawHostEnvironment;
+    const claudeConfigDir = yield* hostConfigDirectory('claude');
+    const codexConfigDir = yield* hostConfigDirectory('codex');
+
     return {
       stateDirectory: path.join(cacheDir, 'plugin-hints'),
       host: detectPluginHost(env),
       invocationOrigin,
-      commandName: findRootCommandName(argv),
-      claudeInstalledPluginsFile: path.join(
-        env.claudeConfigDir ?? path.join(os.homedir, '.claude'),
-        'plugins',
-        'installed_plugins.json'
-      ),
-      codexConfigFile: path.join(env.codexHome ?? path.join(os.homedir, '.codex'), 'config.toml'),
+      commandPath,
+      claudeInstalledPluginsFile: path.join(claudeConfigDir, 'plugins', 'installed_plugins.json'),
+      codexConfigFile: path.join(codexConfigDir, 'config.toml'),
       hintIntervalMs: HINT_INTERVAL_MS,
     } satisfies PluginHintConfig;
   });
 
-/** Print the plugin acquisition hint when eligible. Never fails, never blocks on network. */
-export const showPluginAcquisitionHint = (argv: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const terminal = yield* TerminalUI;
-    const config = yield* resolvePluginHintConfig(argv);
-    yield* createPluginHint(config).showPluginHint(terminal);
-  }).pipe(Effect.provide(DefaultConfigLayers));
+export type PluginHintShape = InvocationHookShape;
+
+/**
+ * Prints the plugin acquisition hint when eligible, and reports that it was shown through
+ * `CommandLifecycleTelemetry`. Never fails, never blocks on network.
+ */
+export class PluginHint extends Context.Service<PluginHint, PluginHintShape>()(
+  'services/PluginHint'
+) {
+  static readonly Default: Layer.Layer<
+    PluginHint,
+    never,
+    TerminalUI | CommandLifecycleTelemetry | FileSystem.FileSystem | Path.Path | NodeOs
+  > = Layer.effect(
+    PluginHint,
+    Effect.gen(function* () {
+      const terminal = yield* TerminalUI;
+      const telemetry = yield* CommandLifecycleTelemetry;
+      const services = yield* captureServices(FileSystem.FileSystem, Path.Path, NodeOs, TerminalUI);
+
+      return PluginHint.of({
+        run: ({ identity }) =>
+          Effect.gen(function* () {
+            const config = yield* resolvePluginHintConfig(commandPathOf(identity));
+
+            yield* createPluginHint(config).showPluginHint(terminal, telemetry);
+          }).pipe(
+            Effect.provideContext(services),
+            // The hint is advisory: a configuration it cannot read shows no hint.
+            Effect.ignore
+          ),
+      });
+    })
+  );
+}

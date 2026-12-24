@@ -41,8 +41,8 @@ describe("LLM endpoints - API reference version labelling", () => {
     expect(text.split("\n")).not.toContain("## API Reference");
   });
 
-  test("/llms.txt groups every legacy URL under the legacy heading, not interleaved", async () => {
-    const lines = (await (await fetchPage("/llms.txt")).text()).split("\n");
+  test("/llms-index.txt groups every legacy URL under the legacy heading, not interleaved", async () => {
+    const lines = (await (await fetchPage("/llms-index.txt")).text()).split("\n");
 
     const legacyStart = lines.findIndex(line => line.startsWith(LEGACY_HEADING_PREFIX));
     expect(legacyStart, "no legacy reference group").toBeGreaterThan(-1);
@@ -75,7 +75,7 @@ describe("LLM endpoints - .md pages", () => {
   const MD_PAGES = [
     { path: "/docs/quickstart.md", name: "Quickstart" },
     { path: "/docs/authentication.md", name: "Authentication" },
-    { path: "/docs/how-composio-works.md", name: "How Composio works" },
+    { path: "/docs/sessions.md", name: "How Composio works" },
   ];
 
   for (const { path, name } of MD_PAGES) {
@@ -85,19 +85,13 @@ describe("LLM endpoints - .md pages", () => {
 
       const contentType = res.headers.get("content-type") || "";
       expect(contentType).toContain("text/markdown");
-    });
 
-    test(`${name} (${path}) has a title heading`, async () => {
-      const res = await fetchPage(path);
-      const text = await res.text();
-      // Should start with a markdown heading
-      expect(text).toMatch(/^#\s+.+/);
-    });
-
-    test(`${name} (${path}) has meaningful content (> 200 chars)`, async () => {
-      const res = await fetchPage(path);
-      const text = await res.text();
-      expect(text.length).toBeGreaterThan(200);
+      // Metadata alone must not satisfy the documentation body checks.
+      const body = (await res.text())
+        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
+        .trimStart();
+      expect(body).toMatch(/^#\s+.+/);
+      expect(body.length).toBeGreaterThan(200);
     });
   }
 });

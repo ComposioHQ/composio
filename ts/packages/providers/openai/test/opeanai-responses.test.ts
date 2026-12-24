@@ -84,7 +84,7 @@ describe('OpenAIResponsesProvider', () => {
         type: 'function',
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: mockTool.inputParameters,
+        parameters: { ...mockTool.inputParameters, additionalProperties: false },
         strict: false,
       });
     });
@@ -94,7 +94,6 @@ describe('OpenAIResponsesProvider', () => {
         ...mockTool,
         inputParameters: undefined,
       };
-
       const wrapped = provider.wrapTool(toolWithoutParams) as MockedOpenAITool;
 
       expect(wrapped).toEqual({
@@ -243,7 +242,11 @@ describe('OpenAIResponsesProvider', () => {
       const wrapped = strictProvider.wrapTool({ ...mockTool, inputParameters }) as MockedOpenAITool;
 
       expect(wrapped.strict).toBe(false);
-      expect(wrapped.parameters).toEqual({ ...inputParameters, required: ['headers', 'name'] });
+      expect(wrapped.parameters).toEqual({
+        ...inputParameters,
+        required: ['headers', 'name'],
+        additionalProperties: false,
+      });
     });
 
     it('emits an empty closed object for tools without parameters in strict mode', () => {
@@ -268,6 +271,7 @@ describe('OpenAIResponsesProvider', () => {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const mcpUrl = 'https://mcp.example.com/t/super-secret-token';
       const result = provider.wrapMcpServerResponse([{ name: 'srv', url: mcpUrl }]);
+
       expect(logSpy).not.toHaveBeenCalled();
       logSpy.mockRestore();
       expect(result).toEqual([
@@ -284,7 +288,6 @@ describe('OpenAIResponsesProvider', () => {
         name: 'Another Tool',
       };
       const tools = [mockTool, anotherTool];
-
       const wrapped = provider.wrapTools(tools);
 
       expect(wrapped).toHaveLength(2);
@@ -292,20 +295,21 @@ describe('OpenAIResponsesProvider', () => {
         type: 'function',
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: mockTool.inputParameters,
+        parameters: { ...mockTool.inputParameters, additionalProperties: false },
         strict: false,
       });
       expect(wrapped[1]).toEqual({
         type: 'function',
         name: anotherTool.slug,
         description: anotherTool.description,
-        parameters: anotherTool.inputParameters,
+        parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         strict: false,
       });
     });
 
     it('should return an empty array for empty tools array', () => {
       const wrapped = provider.wrapTools([]);
+
       expect(wrapped).toEqual([]);
     });
   });
@@ -320,7 +324,6 @@ describe('OpenAIResponsesProvider', () => {
         arguments: JSON.stringify({ input: 'test-value' }),
         call_id: 'call-123',
       } as unknown as OpenAI.Responses.ResponseFunctionToolCall;
-
       const result = await provider.executeToolCall(userId, toolCall);
 
       expect(mockExecuteToolFn).toHaveBeenCalledWith(
@@ -344,6 +347,7 @@ describe('OpenAIResponsesProvider', () => {
 
     it('omits nulls the tool schema does not accept before executing under strict mode', async () => {
       const strictProvider = new OpenAIResponsesProvider({ strict: true });
+
       strictProvider._setExecuteToolFn(mockExecuteToolFn);
       strictProvider.wrapTool({
         ...mockTool,
@@ -384,6 +388,130 @@ describe('OpenAIResponsesProvider', () => {
       );
     });
 
+    it('uses the original strict schema when a later fetch changes null semantics', async () => {
+      const strictProvider = new OpenAIResponsesProvider({ strict: true });
+
+      strictProvider._setExecuteToolFn(mockExecuteToolFn);
+      const original = strictProvider.wrapTools([
+        {
+          ...mockTool,
+          inputParameters: { type: 'object', properties: { label: { type: 'string' } } },
+        },
+      ]);
+
+      // Equivalent re-fetches can keep using the no-options overload.
+      strictProvider.wrapTool({
+        ...mockTool,
+        inputParameters: { properties: { label: { type: 'string' } }, type: 'object' },
+      });
+      const call: OpenAI.Responses.ResponseFunctionToolCall = {
+        type: 'function_call',
+        id: 'fc-earlier',
+        call_id: 'call-earlier',
+        name: mockTool.slug,
+        arguments: '{"label":null}',
+      };
+
+      await strictProvider.executeToolCall('test-user', call);
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        mockTool.slug,
+        expect.objectContaining({ arguments: {} }),
+        undefined
+      );
+
+      const later = strictProvider.wrapTools([
+        {
+          ...mockTool,
+          inputParameters: {
+            type: 'object',
+            properties: { label: { type: ['string', 'null'] } },
+            required: ['label'],
+          },
+        },
+      ]);
+
+      expect(later[0]?.parameters).toEqual(original[0]?.parameters);
+      await expect(strictProvider.executeToolCall('test-user', call)).rejects.toThrow(
+        'Pass the original declarations in options.tools'
+      );
+      await expect(
+        strictProvider.executeToolCall('test-user', call, { tools: [{ ...original[0]! }] })
+      ).rejects.toThrow('Pass the original declaration');
+      expect(mockExecuteToolFn).toHaveBeenCalledTimes(1);
+
+      await strictProvider.executeToolCall('test-user', call, {
+        tools: original,
+        connectedAccountId: 'conn-123',
+      });
+      expect(mockExecuteToolFn).toHaveBeenLastCalledWith(
+        mockTool.slug,
+        {
+          arguments: {},
+          userId: 'test-user',
+          connectedAccountId: 'conn-123',
+          customAuthParams: undefined,
+        },
+        undefined
+      );
+
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: { label: null },
+          error: null,
+          logId: 'log-later',
+          resultType: 'completed',
+        }),
+      };
+      const response = { output: [call] } as OpenAI.Responses.Response;
+      const results = await strictProvider.handleResponse(session, response, { tools: later });
+
+      expect(session.execute).toHaveBeenCalledExactlyOnceWith(mockTool.slug, { label: null });
+      expect(results).toEqual([
+        expect.objectContaining({
+          type: 'function_call_output',
+          call_id: 'call-earlier',
+          status: 'completed',
+        }),
+      ]);
+    });
+
+    it('uses a non-strict fallback declaration without restoring strict null placeholders', async () => {
+      const strictProvider = new OpenAIResponsesProvider({ strict: true });
+
+      strictProvider._setExecuteToolFn(mockExecuteToolFn);
+      const source = {
+        type: 'object',
+        properties: { label: { type: 'string' } },
+      };
+
+      strictProvider.wrapTool({ ...mockTool, inputParameters: source });
+      const fallback = strictProvider.wrapTool({
+        ...mockTool,
+        inputParameters: { ...source, additionalProperties: true },
+      });
+
+      expect(fallback.strict).toBe(false);
+
+      const call: OpenAI.Responses.ResponseFunctionToolCall = {
+        type: 'function_call',
+        call_id: 'call-fallback',
+        name: mockTool.slug,
+        arguments: '{"label":null}',
+      };
+      const results = await strictProvider.handleToolCalls('test-user', [call], {
+        tools: [fallback],
+      });
+
+      expect(results).toEqual([
+        expect.objectContaining({ call_id: 'call-fallback', status: 'completed' }),
+      ]);
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        mockTool.slug,
+        expect.objectContaining({ arguments: { label: null } }),
+        undefined
+      );
+    });
+
     it('should coerce empty-string arguments to an empty object (issue #2406)', async () => {
       const toolCall = {
         id: 'call-123',
@@ -411,14 +539,12 @@ describe('OpenAIResponsesProvider', () => {
         arguments: JSON.stringify({ input: 'test-value' }),
         call_id: 'call-123',
       } as unknown as OpenAI.Responses.ResponseFunctionToolCall;
-
       const options = {
         connectedAccountId: 'conn-123',
         customAuthParams: {
           parameters: [{ name: 'token', value: 'abc123', in: 'header' as const }],
         },
       };
-
       const modifiers = {
         beforeExecute: vi.fn(({ params }) => params),
         afterExecute: vi.fn(({ result }) => result),
@@ -444,7 +570,12 @@ describe('OpenAIResponsesProvider', () => {
       const session = {
         execute: vi
           .fn()
-          .mockResolvedValueOnce({ data: { index: 1 }, error: null, logId: 'log-1' })
+          .mockResolvedValueOnce({
+            data: { index: 1 },
+            error: null,
+            logId: 'log-1',
+            resultType: 'completed',
+          })
           .mockRejectedValueOnce(new Error('session execution failed')),
       };
       const toolCalls = [
@@ -463,7 +594,6 @@ describe('OpenAIResponsesProvider', () => {
           call_id: 'call-2',
         },
       ] as OpenAI.Responses.ResponseOutputItem[];
-
       const results = await provider.handleToolCalls(session, toolCalls);
 
       expect(session.execute).toHaveBeenNthCalledWith(1, 'COMPOSIO_SEARCH_TOOLS', {
@@ -481,6 +611,7 @@ describe('OpenAIResponsesProvider', () => {
             data: { index: 1 },
             error: null,
             logId: 'log-1',
+            resultType: 'completed',
             successful: true,
           }),
           status: 'completed',
@@ -505,22 +636,13 @@ describe('OpenAIResponsesProvider', () => {
           call_id: 'call-123',
         },
       ] as OpenAI.Responses.ResponseOutputItem[];
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy.mockResolvedValue(JSON.stringify({ result: 'success' }));
 
       const results = await provider.handleToolCalls(userId, toolCalls);
 
-      expect(executeToolCallSpy).toHaveBeenCalledWith(
-        userId,
-        {
-          id: 'call-123',
-          name: 'test-tool',
-          arguments: JSON.stringify({ input: 'test-value' }),
-        },
-        undefined,
-        undefined
-      );
+      expect(executeToolCallSpy).toHaveBeenCalledWith(userId, toolCalls[0], undefined, undefined);
       expect(results).toEqual([
         {
           call_id: 'call-123',
@@ -542,8 +664,8 @@ describe('OpenAIResponsesProvider', () => {
           call_id: 'call-123',
         },
       ] as OpenAI.Responses.ResponseOutputItem[];
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy.mockRejectedValue(new Error('Tool execution failed'));
 
       const results = await provider.handleToolCalls(userId, toolCalls);
@@ -576,8 +698,8 @@ describe('OpenAIResponsesProvider', () => {
           call_id: 'call-456',
         },
       ] as OpenAI.Responses.ResponseOutputItem[];
-
       const executeToolCallSpy = vi.spyOn(provider, 'executeToolCall');
+
       executeToolCallSpy
         .mockResolvedValueOnce(JSON.stringify({ result: 'success-1' }))
         .mockResolvedValueOnce(JSON.stringify({ result: 'success-2' }));
@@ -621,8 +743,8 @@ describe('OpenAIResponsesProvider', () => {
         error: null,
         status: 'completed',
       } as unknown as OpenAI.Responses.Response;
-
       const handleToolCallsSpy = vi.spyOn(provider, 'handleToolCalls');
+
       handleToolCallsSpy.mockResolvedValue([
         {
           call_id: 'call-123',
@@ -660,8 +782,8 @@ describe('OpenAIResponsesProvider', () => {
         error: null,
         status: 'completed',
       } as unknown as OpenAI.Responses.Response;
-
       const handleToolCallsSpy = vi.spyOn(provider, 'handleToolCalls');
+
       handleToolCallsSpy.mockResolvedValue([]);
 
       const results = await provider.handleResponse(userId, response);
@@ -679,14 +801,69 @@ describe('OpenAIResponsesProvider', () => {
         error: null,
         status: 'completed',
       } as unknown as OpenAI.Responses.Response;
-
       const handleToolCallsSpy = vi.spyOn(provider, 'handleToolCalls');
+
       handleToolCallsSpy.mockResolvedValue([]);
 
       const results = await provider.handleResponse(userId, response);
 
       expect(handleToolCallsSpy).toHaveBeenCalledWith(userId, [], undefined, undefined);
       expect(results).toEqual([]);
+    });
+
+    it('executes the response tool calls through a Tool Router session', async () => {
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: { result: 'session-success' },
+          error: null,
+          logId: 'log-session',
+          resultType: 'completed',
+        }),
+      };
+      const response = {
+        output: [
+          { type: 'message', id: 'msg-1', content: [] },
+          {
+            id: 'fc-1',
+            type: 'function_call',
+            name: 'COMPOSIO_SEARCH_TOOLS',
+            arguments: JSON.stringify({ query: 'send an email' }),
+            call_id: 'call-1',
+          },
+        ],
+      } as unknown as OpenAI.Responses.Response;
+      const results = await provider.handleResponse(session, response);
+
+      expect(session.execute).toHaveBeenCalledWith('COMPOSIO_SEARCH_TOOLS', {
+        query: 'send an email',
+      });
+      expect(mockExecuteToolFn).not.toHaveBeenCalled();
+      expect(results).toEqual([
+        {
+          call_id: 'call-1',
+          type: 'function_call_output',
+          output: JSON.stringify({
+            data: { result: 'session-success' },
+            error: null,
+            logId: 'log-session',
+            resultType: 'completed',
+            successful: true,
+          }),
+          status: 'completed',
+        },
+      ]);
+    });
+
+    it('rejects direct execution options with a session', async () => {
+      const session = { execute: vi.fn() };
+      const response = { output: [] } as unknown as OpenAI.Responses.Response;
+
+      await expect(
+        // @ts-expect-error direct execution options are not accepted with a session
+        provider.handleResponse(session, response, { connectedAccountId: 'conn-123' })
+      ).rejects.toThrow(
+        'Direct execution options and modifiers cannot be used with a Tool Router session'
+      );
     });
   });
 });

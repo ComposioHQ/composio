@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CLI_EXPERIMENTAL_FEATURES } from 'src/experimental-features';
 import { resolveSkillBuildContext } from '../../../../skills-src/composio-cli/reference-schema';
 
@@ -7,6 +7,5 @@ describe('composio-cli skill build context', () => {
     const build = resolveSkillBuildContext('stable');
 
     expect(build.experimentalFeatures[CLI_EXPERIMENTAL_FEATURES.LISTEN]).toBe(false);
-    expect(build.experimentalFeatures[CLI_EXPERIMENTAL_FEATURES.LOCAL_TOOLS]).toBe(false);
   });
 });

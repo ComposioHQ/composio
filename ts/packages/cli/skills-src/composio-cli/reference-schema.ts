@@ -43,9 +43,9 @@ const TOP_LEVEL_COMMANDS = new Set([
   'execute',
   'link',
   'listen',
-  'local-tools',
   'login',
   'logout',
+  'orgs',
   'proxy',
   'run',
   'search',
@@ -61,10 +61,6 @@ export const resolveSkillBuildContext = (
   experimentalFeatures: {
     [CLI_EXPERIMENTAL_FEATURES.LISTEN]: isExperimentalFeatureEnabledByDefault(
       CLI_EXPERIMENTAL_FEATURES.LISTEN,
-      channel
-    ),
-    [CLI_EXPERIMENTAL_FEATURES.LOCAL_TOOLS]: isExperimentalFeatureEnabledByDefault(
-      CLI_EXPERIMENTAL_FEATURES.LOCAL_TOOLS,
       channel
     ),
     ...overrides,
@@ -112,20 +108,24 @@ export const renderReferenceDocument = (document: ReferenceDocument, build: Skil
 export const validateCommandSnippet = (snippet: CommandSnippet, documentSlug: string) => {
   const errors: string[] = [];
   const lines = snippet.code.split('\n');
+
   let inQuotedCommand = false;
   let expectingContinuation = false;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
+
     if (line.length === 0 || line.startsWith('#')) {
       continue;
     }
 
     if (inQuotedCommand) {
       const quoteCount = (line.match(/'/g) ?? []).length;
+
       if (line === "'" || quoteCount % 2 === 1) {
         inQuotedCommand = false;
       }
+
       continue;
     }
 
@@ -151,12 +151,14 @@ export const validateCommandSnippet = (snippet: CommandSnippet, documentSlug: st
     const normalized = line.endsWith('\\') ? line.slice(0, -1).trim() : line;
     const parts = normalized.split(/\s+/);
     const topLevel = parts[1];
+
     if (!TOP_LEVEL_COMMANDS.has(topLevel)) {
       errors.push(`[${documentSlug}] unknown top-level command "${topLevel}" in: ${normalized}`);
     }
 
     expectingContinuation = line.endsWith('\\');
     const singleQuoteCount = (line.match(/'/g) ?? []).length;
+
     if (singleQuoteCount % 2 === 1) {
       inQuotedCommand = true;
     }

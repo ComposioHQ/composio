@@ -17,7 +17,7 @@
 
 ## Tooling
 
-Use `mise install` for Node, Bun, Deno, pnpm, Python, and uv. pnpm is managed through mise.
+Use `mise install` for Node, Bun, pnpm, Python, and uv. pnpm is managed through mise.
 
 Common root commands:
 
@@ -30,7 +30,7 @@ pnpm typecheck
 pnpm test
 pnpm test:e2e
 pnpm test:e2e:cli
-pnpm validate:agent-skills
+bun run validate:agent-skills
 ```
 
 Python commands run from `python/`:
@@ -47,9 +47,10 @@ make build
 
 ## Changesets
 
-- Add a changeset for changes to published TypeScript packages.
-- `@composio/cli` and `@composio/cli-local-tools` are ignored by Changesets. Never target them in a changeset while they remain ignored; use the `cli-release` skill for beta builds and stable promotion.
-- Do not add a changeset for repo guidance, docs-only, tests-only, or validation-only changes unless release metadata changes.
+- Public SDK behavior changes need a Changesets note for each affected TypeScript package and/or the private `@composio/python-sdk` marker. Python core and supported providers share one stable release train.
+- User-visible CLI changes need a changeset that targets only `@composio/cli`, named `.changeset/cli-*.md`. SDK releases leave it pending, and SDK canaries ignore it. The changelog PR after a stable CLI release consumes it. Use the `cli-release` skill for beta builds and stable promotion.
+- Repo guidance, docs-only, tests-only and internal validation changes do not require a note. Explicit behavior exemptions need a meaningful `<!-- sdk-release-note-exempt: meaningful reason of at least 20 characters -->` comment in the PR body.
+- Stable and beta SDKs use **SDK release** on protected `next`: a member issue request, one release PR that a repository writer approves and a person merges, and a tag run that publishes the PR-built candidates. Requesters may approve only with repository admin permission at release time; the PR author remains excluded. Recover with **Re-run failed jobs**. Every merge that changes SDK code also publishes a `canary`. Read `ts/docs/internal/release.md` and use the `sdk-release` skill before operating releases.
 
 ## Generated And Vendor Files
 

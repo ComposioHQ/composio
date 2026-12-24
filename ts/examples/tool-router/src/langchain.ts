@@ -13,29 +13,29 @@ const llm = new ChatOpenAI({
 
 async function main() {
   const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // a user with a connected Gmail account
+
   if (!userId) {
     throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
   }
 
   const session = await composio.create(userId, { toolkits: ['gmail'], mcp: true });
-
   const client = new MultiServerMCPClient({
-    composio: {
-      transport: 'http',
-      url: session.mcp.url,
-      headers: session.mcp.headers,
+    servers: {
+      composio: {
+        transport: 'http',
+        url: session.mcp.url,
+        headers: session.mcp.headers,
+      },
     },
+    prefixToolNameWithServerName: false,
   });
-
   const tools = await client.getTools();
-
   const agent = createAgent({
     name: 'gmail-assistant',
     systemPrompt: 'You are a helpful gmail assistant.',
     model: llm,
     tools,
   });
-
   const result = await agent.invoke({
     messages: [{ role: 'user', content: 'Fetch my last email from gmail' }],
   });
@@ -43,4 +43,4 @@ async function main() {
   console.log(result);
 }
 
-main();
+await main();

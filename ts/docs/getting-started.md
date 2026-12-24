@@ -4,6 +4,10 @@ This guide will help you get started with the Composio SDK. You'll learn how to 
 
 ## Installation
 
+The TypeScript SDK requires **Node.js 22.22.3 or newer** and is **ESM-only**. Use `import` syntax rather than CommonJS `require()`, and set `"type": "module"` in your project's `package.json`.
+
+For the current session-based examples and framework setup, see the [SDK quickstart](https://docs.composio.dev/docs/quickstart).
+
 Install the Composio SDK using npm, yarn, or pnpm:
 
 ```bash
@@ -230,15 +234,17 @@ const result = await composio.tools.execute('GITHUB_GET_REPOS', {
 
 ## Integration with OpenAI
 
-Composio integrates seamlessly with OpenAI. Here's an example of using Composio tools with OpenAI:
+Composio integrates seamlessly with OpenAI. Here's an example of using Composio tools with the OpenAI Responses API:
 
 ```typescript
 import { Composio } from '@composio/core';
+import { OpenAIResponsesProvider } from '@composio/openai';
 import OpenAI from 'openai';
 
 // Initialize Composio and OpenAI
 const composio = new Composio({
   apiKey: 'your-composio-api-key',
+  provider: new OpenAIResponsesProvider(),
 });
 
 const openai = new OpenAI({
@@ -250,33 +256,17 @@ const tools = await composio.tools.get('default', {
   toolkits: ['github'],
 });
 
-// Create a chat completion with OpenAI using the tools
-const completion = await openai.chat.completions.create({
-  model: 'gpt-5',
-  messages: [
-    { role: 'system', content: 'You are a helpful assistant with access to GitHub tools.' },
-    { role: 'user', content: 'List the repositories in the Composio organization' },
-  ],
+// Create a response with OpenAI using the tools
+const response = await openai.responses.create({
+  model: 'gpt-6.2-sol',
+  instructions: 'You are a helpful assistant with access to GitHub tools.',
+  input: 'List the repositories in the Composio organization',
   tools, // Pass the tools to OpenAI
 });
 
-// If the assistant wants to use a tool
-if (completion.choices[0].message.tool_calls) {
-  // Execute each tool call
-  for (const toolCall of completion.choices[0].message.tool_calls) {
-    // Parse the arguments
-    const args = JSON.parse(toolCall.function.arguments);
-
-    // Execute the tool
-    const result = await composio.tools.execute(toolCall.function.name, {
-      userId: 'default',
-      arguments: args,
-    });
-
-    // Use the result in your application
-    console.log(`Tool ${toolCall.function.name} result:`, result.data);
-  }
-}
+// Execute the tool calls the model asked for
+const toolOutputs = await composio.provider.handleResponse('default', response);
+console.log(toolOutputs);
 ```
 
 For a more complete integration, check out the [OpenAI Provider example](../examples/openai).
@@ -306,7 +296,7 @@ const customTool = experimental_createTool('WEATHER_FORECAST', {
 });
 
 const session = await composio.create('default', {
-  experimental: { customTools: [customTool] },
+  experimental: { localTools: [customTool] },
 });
 
 const result = await session.execute('WEATHER_FORECAST', {

@@ -98,14 +98,12 @@ export const ConnectedAccountAclConfigSchema = z.object({
 export type ConnectedAccountAclConfig = z.infer<typeof ConnectedAccountAclConfigSchema>;
 
 /**
- * Resolved ACL as it appears on responses. All three fields are populated
- * when the field is visible; the field itself is `undefined` for callers
- * not authorised to see it.
+ * The API can omit either deprecated user list from a visible shared ACL.
  */
 export const ConnectedAccountAclConfigResponseSchema = z.object({
   allowAllUsers: z.boolean(),
-  allowedUserIds: z.array(z.string()),
-  notAllowedUserIds: z.array(z.string()),
+  allowedUserIds: z.array(z.string()).optional(),
+  notAllowedUserIds: z.array(z.string()).optional(),
 });
 export type ConnectedAccountAclConfigResponse = z.infer<
   typeof ConnectedAccountAclConfigResponseSchema
@@ -356,16 +354,78 @@ export type CreateConnectedAccountLinkResponse = z.infer<
 
 export const ConnectedAccountRefreshOptionsSchema = z.object({
   redirectUrl: z.string().optional(),
+  /**
+   * @deprecated The Composio API no longer accepts this field. It is ignored
+   *   and `refresh()` logs a warning when it is set.
+   */
   validateCredentials: z.boolean().optional(),
 });
 export type ConnectedAccountRefreshOptions = z.infer<typeof ConnectedAccountRefreshOptionsSchema>;
 
-// Use the Stainless-generated type as the source of truth for update params.
 export type { ConnectedAccountUpdateStatusParams as UpdateConnectedAccountParams } from '@composio/client/resources/connected-accounts';
 
 export const UpdateConnectedAccountParamsSchema = z.object({
   enabled: z.boolean(),
 });
+
+/**
+ * Params for `composio.connectedAccounts.update()`: a new `alias` (an empty
+ * string clears it), new credential fields in `connection`, or both. At
+ * least one of the two is required.
+ *
+ * Use `enable()` or `disable()` to change whether the account is active.
+ */
+export type PatchConnectedAccountParams = z.infer<typeof PatchConnectedAccountParamsSchema> & {
+  enabled?: never;
+};
+
+const credentialField = z.string().nullable().optional();
+
+export const PatchConnectedAccountParamsSchema = z
+  .object({
+    alias: z.string().optional(),
+    connection: z
+      .object({
+        state: z
+          .object({
+            authScheme: z.enum([
+              'BEARER_TOKEN',
+              'API_KEY',
+              'BASIC',
+              'BASIC_WITH_JWT',
+              'GOOGLE_SERVICE_ACCOUNT',
+              'SERVICE_ACCOUNT',
+            ]),
+            val: z
+              .object({
+                token: credentialField,
+                generic_api_key: credentialField,
+                api_key: credentialField,
+                bearer_token: credentialField,
+                basic_encoded: credentialField,
+                generic_token: credentialField,
+                api_key_prefix: credentialField,
+                generic_secret: credentialField,
+                generic_id: credentialField,
+                user_agent: credentialField,
+                username: credentialField,
+                password: credentialField,
+                credentials_json: credentialField,
+                application_id: credentialField,
+                installation_id: credentialField,
+                private_key: credentialField,
+              })
+              .strict(),
+          })
+          .strict(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(params => params.alias !== undefined || params.connection !== undefined, {
+    message: 'At least one of alias or connection must be provided',
+  });
 
 /**
  * Params for `composio.connectedAccounts.updateAcl()`. Mirrors the inner
@@ -393,3 +453,53 @@ export const UpdateConnectedAccountAclParamsSchema = ConnectedAccountAclConfigSc
   }
 );
 export type UpdateConnectedAccountAclParams = z.infer<typeof UpdateConnectedAccountAclParamsSchema>;
+
+/**
+ * Response of `composio.connectedAccounts.revoke()`.
+ */
+export const ConnectedAccountRevokedTokenSchema = z.enum([
+  'access_token',
+  'refresh_token',
+  'credential',
+]);
+export type ConnectedAccountRevokedToken = z.infer<typeof ConnectedAccountRevokedTokenSchema>;
+
+export const ConnectedAccountRevokeResponseSchema = z.object({
+  /**
+   * Tokens revoked at the provider on this call. An empty array means the
+   * connection was already revoked (no upstream dispatch).
+   */
+  revokedTokens: z.array(ConnectedAccountRevokedTokenSchema),
+  connectedAccount: z.object({
+    id: z.string(),
+    /** The connection status after this call (`REVOKED` on success). */
+    status: ConnectedAccountStatusSchema,
+  }),
+});
+export type ConnectedAccountRevokeResponse = z.infer<typeof ConnectedAccountRevokeResponseSchema>;
+
+/**
+ * Params for `composio.connectedAccounts.completeAuth()`.
+ */
+export const ConnectedAccountCompleteAuthParamsSchema = z.object({
+  /** The user the connection was initiated for. Must match the connection owner. */
+  userId: z.string().min(1),
+  /** The opaque, single-use session URI your OAuth callback verifier received. */
+  sessionUri: z.string().min(1),
+});
+export type ConnectedAccountCompleteAuthParams = z.infer<
+  typeof ConnectedAccountCompleteAuthParamsSchema
+>;
+
+/**
+ * Response of `composio.connectedAccounts.completeAuth()`.
+ */
+export const ConnectedAccountCompleteAuthResponseSchema = z.object({
+  /** The connection that was completed; it is now `ACTIVE`. */
+  connectedAccountId: z.string(),
+  /** The toolkit the connection belongs to. */
+  toolkitSlug: z.string(),
+});
+export type ConnectedAccountCompleteAuthResponse = z.infer<
+  typeof ConnectedAccountCompleteAuthResponseSchema
+>;

@@ -12,6 +12,7 @@ import {
 } from './InternalService.types';
 import { ValidationError } from '../../errors';
 import logger from '../../utils/logger';
+
 const SDK_REALTIME_CREDENTIALS_ENDPOINT = '/api/v3/internal/sdk/realtime/credentials';
 
 export class InternalService {
@@ -24,11 +25,9 @@ export class InternalService {
    * @returns {SDKRealtimeCredentialsResponse} The SDK realtime credentials
    */
   async getSDKRealtimeCredentials(): Promise<SDKRealtimeCredentialsResponse> {
-    const response = await this.client.request<ComposioSDKRealtimeCredentialsResponse>({
-      method: 'get',
-      path: SDK_REALTIME_CREDENTIALS_ENDPOINT,
-    });
-
+    const response = await this.client.get<ComposioSDKRealtimeCredentialsResponse>(
+      SDK_REALTIME_CREDENTIALS_ENDPOINT
+    );
     const parsedResponse = SDKRealtimeCredentialsResponseSchema.safeParse({
       pusherKey: response.pusher_key,
       projectId: response.project_id,

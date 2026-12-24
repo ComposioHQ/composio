@@ -1,0 +1,9 @@
+{
+  "title": "Deployment options",
+  "pages": [
+    "index",
+    "eu-region",
+    "byoc",
+    "byoc-architecture"
+  ]
+}

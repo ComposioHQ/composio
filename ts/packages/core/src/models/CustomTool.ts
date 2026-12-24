@@ -24,11 +24,11 @@ import {
   CreateCustomToolkitBaseSchema,
   CustomToolSlugSchema,
   type AnyZodSchema,
-  type CreateCustomToolParams,
-  type CreateCustomToolkitParams,
-  type CustomTool,
-  type CustomToolkit,
-  type CustomToolExecuteFn,
+  type CreateLocalToolParams,
+  type CreateLocalToolkitParams,
+  type LocalTool,
+  type LocalToolkit,
+  type LocalToolExecuteFn,
   type CustomToolsMap,
   type CustomToolsMapEntry,
   type CustomToolWireDefinition,
@@ -37,7 +37,7 @@ import {
 import type {
   SessionCreateResponse,
   SessionRetrieveResponse,
-} from '@composio/client/resources/tool-router/session/session.mjs';
+} from '@composio/client/resources/tool-router/session';
 import { ValidationError } from '../errors';
 import { PRELOAD_TOOLS_ALL } from '../lib/toolRouterConstants';
 import {
@@ -51,16 +51,6 @@ export const LOCAL_TOOL_PREFIX = 'LOCAL_';
 
 /** Maximum allowed length for the final prefixed slug. */
 const MAX_SLUG_LENGTH = 60;
-
-type InputParamsSchema = {
-  definitions: {
-    input: {
-      type: string;
-      properties: Record<string, unknown>;
-      required?: string[];
-    };
-  };
-};
 
 /**
  * Compute the final slug length for a tool given its context.
@@ -85,9 +75,11 @@ function validateSlugLength(
   context: string
 ): void {
   const finalLength = computeFinalSlugLength(toolSlug, toolkitSlug);
+
   if (finalLength > MAX_SLUG_LENGTH) {
     const prefix = LOCAL_TOOL_PREFIX + (toolkitSlug ? `${toolkitSlug.toUpperCase()}_` : '');
     const available = MAX_SLUG_LENGTH - prefix.length;
+
     throw new ValidationError(
       `${context}: slug "${toolSlug}" is too long. ` +
         `With prefix "${prefix}", the final slug would be ${finalLength} characters (max ${MAX_SLUG_LENGTH}). ` +
@@ -97,10 +89,10 @@ function validateSlugLength(
 }
 
 /**
- * Create a custom tool for use in tool router sessions.
+ * Create a local tool for use in tool router sessions.
  *
  * The returned object is a lightweight reference containing the tool's metadata
- * and execute function. Pass it to `composio.create(userId, { experimental: { customTools: [...] } })`
+ * and execute function. Pass it to `composio.create(userId, { experimental: { localTools: [...] } })`
  * to bind it to a session.
  *
  * Just return the result data from `execute`, or throw an error.
@@ -113,7 +105,7 @@ function validateSlugLength(
  *
  * @param slug - Unique tool identifier (alphanumeric, underscores, hyphens; no LOCAL_ or COMPOSIO_ prefix)
  * @param options - Tool definition including name, schema, and execute function
- * @returns A CustomTool to pass to session creation
+ * @returns A LocalTool to pass to session creation
  *
  * @example Standalone tool (no auth)
  * ```typescript
@@ -142,10 +134,11 @@ function validateSlugLength(
  */
 export function createCustomTool<T extends AnyZodSchema>(
   slug: string,
-  options: CreateCustomToolParams<T>
-): CustomTool {
+  options: CreateLocalToolParams<T>
+): LocalTool {
   // Validate slug separately
   const slugResult = CustomToolSlugSchema.safeParse(slug);
+
   if (!slugResult.success) {
     throw new ValidationError(`createCustomTool: ${slugResult.error.issues[0].message}`, {
       cause: slugResult.error,
@@ -159,12 +152,14 @@ export function createCustomTool<T extends AnyZodSchema>(
   if (!options.inputParams) {
     throw new ValidationError('createCustomTool: inputParams is required');
   }
+
   if (!isZodObjectSchema(options.inputParams)) {
     throw new ValidationError(
       'createCustomTool: inputParams must be a z.object() schema. ' +
         'Tool input parameters are always an object with named properties.'
     );
   }
+
   if (typeof options.execute !== 'function') {
     throw new ValidationError('createCustomTool: execute must be a function');
   }
@@ -173,12 +168,12 @@ export function createCustomTool<T extends AnyZodSchema>(
   validateSlugLength(slug, validated.extendsToolkit, 'createCustomTool');
 
   const { inputParams, execute } = options;
-
   // Convert Zod input schema → JSON Schema (inputParams is guaranteed to be z.object)
   const inputSchema = zodObjectSchemaToJsonSchema(inputParams, 'input');
 
   // Convert Zod output schema → JSON Schema (if provided, any Zod type allowed)
   let outputSchema: Record<string, unknown> | undefined;
+
   if (options.outputParams) {
     outputSchema = zodSchemaToJsonSchema(options.outputParams, 'output');
   }
@@ -192,12 +187,13 @@ export function createCustomTool<T extends AnyZodSchema>(
     inputSchema,
     outputSchema,
     inputParams,
-    execute: execute as CustomToolExecuteFn<AnyZodSchema>,
+    execute: execute as LocalToolExecuteFn<AnyZodSchema>,
   };
 }
 
 /**
- * Create a custom toolkit that groups related tools.
+ * Create a toolkit that groups related local tools. Pass it to
+ * `composio.create(userId, { experimental: { localToolkits: [...] } })`.
  *
  * Tools passed here must NOT have `extendsToolkit` set — they inherit the toolkit identity instead.
  *
@@ -207,7 +203,7 @@ export function createCustomTool<T extends AnyZodSchema>(
  *
  * @param slug - Unique toolkit identifier (alphanumeric, underscores, hyphens; no LOCAL_ or COMPOSIO_ prefix)
  * @param options - Toolkit definition including name, description, and tools
- * @returns A CustomToolkit to pass to session creation
+ * @returns A LocalToolkit to pass to session creation
  *
  * @example
  * ```typescript
@@ -218,12 +214,10 @@ export function createCustomTool<T extends AnyZodSchema>(
  * });
  * ```
  */
-export function createCustomToolkit(
-  slug: string,
-  options: CreateCustomToolkitParams
-): CustomToolkit {
+export function createCustomToolkit(slug: string, options: CreateLocalToolkitParams): LocalToolkit {
   // Validate slug
   const slugResult = CustomToolSlugSchema.safeParse(slug);
+
   if (!slugResult.success) {
     throw new ValidationError(`createCustomToolkit: ${slugResult.error.issues[0].message}`, {
       cause: slugResult.error,
@@ -247,6 +241,7 @@ export function createCustomToolkit(
           `Tools in a custom toolkit must not use extendsToolkit — they inherit the toolkit identity instead.`
       );
     }
+
     // Early length validation — we know both toolkit slug and tool slug
     validateSlugLength(tool.slug, slug, `createCustomToolkit("${slug}")`);
   }
@@ -266,6 +261,7 @@ export function createCustomToolkit(
  */
 function buildFinalSlug(toolSlug: string, toolkitSlug?: string): string {
   const upper = toolSlug.toUpperCase();
+
   return toolkitSlug
     ? `${LOCAL_TOOL_PREFIX}${toolkitSlug.toUpperCase()}_${upper}`
     : `${LOCAL_TOOL_PREFIX}${upper}`;
@@ -286,11 +282,13 @@ const addOriginalSlugAlias = (params: {
   entry: CustomToolsMapEntry;
 }) => {
   const originalSlugKey = params.originalSlug.toUpperCase();
+
   if (params.ambiguousOriginalSlugs.has(originalSlugKey)) {
     return;
   }
 
   const existing = params.byOriginalSlug.get(originalSlugKey);
+
   if (!existing) {
     params.byOriginalSlug.set(originalSlugKey, params.entry);
     return;
@@ -322,16 +320,13 @@ const addOriginalSlugAlias = (params: {
  * @returns Maps for O(1) lookup by both final and original slug
  * @throws If duplicate slugs or cross-group collisions
  */
-export function buildCustomToolsMap(
-  tools: CustomTool[],
-  toolkits?: CustomToolkit[]
-): CustomToolsMap {
+export function buildCustomToolsMap(tools: LocalTool[], toolkits?: LocalToolkit[]): CustomToolsMap {
   const byFinalSlug = new Map<string, CustomToolsMapEntry>();
   const byOriginalSlug = new Map<string, CustomToolsMapEntry>();
   const byToolkitAndOriginalSlug = new Map<string, CustomToolsMapEntry>();
   const ambiguousOriginalSlugs = new Set<string>();
 
-  const addEntry = (handle: CustomTool, finalSlug: string, toolkit?: string) => {
+  const addEntry = (handle: LocalTool, finalSlug: string, toolkit?: string) => {
     const originalSlug = handle.slug.toUpperCase();
     // Custom tool slugs are matched case-insensitively across local and response maps.
     const finalSlugKey = finalSlug.toUpperCase();
@@ -352,6 +347,7 @@ export function buildCustomToolsMap(
     }
 
     const qualifiedKey = qualifiedOriginalSlugKey(toolkit, originalSlug);
+
     if (byToolkitAndOriginalSlug.has(qualifiedKey)) {
       throw new ValidationError(
         `Custom tool slug collision: original slug "${handle.slug}" is already registered for toolkit "${toolkit ?? 'custom'}".`
@@ -359,6 +355,7 @@ export function buildCustomToolsMap(
     }
 
     const entry: CustomToolsMapEntry = { handle, finalSlug, toolkit };
+
     byFinalSlug.set(finalSlugKey, entry);
     byToolkitAndOriginalSlug.set(qualifiedKey, entry);
     addOriginalSlugAlias({ byOriginalSlug, ambiguousOriginalSlugs, originalSlug, entry });
@@ -407,12 +404,15 @@ function shouldSerializePreload(
   defaultPreload: boolean
 ): boolean | undefined {
   const inheritedOrDefault = inheritedPreload ?? defaultPreload;
+
   if (preload !== undefined) {
     return preload || inheritedOrDefault ? preload : undefined;
   }
+
   if (inheritedPreload !== undefined) {
     return inheritedPreload || defaultPreload ? inheritedPreload : undefined;
   }
+
   return defaultPreload ? true : undefined;
 }
 
@@ -422,14 +422,16 @@ function preloadWireProperty(
   defaultPreload: boolean
 ): { preload?: boolean } {
   const serializedPreload = shouldSerializePreload(preload, inheritedPreload, defaultPreload);
+
   return serializedPreload === undefined ? {} : { preload: serializedPreload };
 }
 
 export function serializeCustomTools(
-  tools: CustomTool[],
+  tools: LocalTool[],
   options: CustomToolSerializationOptions = {}
 ): CustomToolWireDefinition[] {
   const defaultPreload = options.defaultPreload ?? false;
+
   return tools.map(handle => ({
     slug: handle.slug,
     name: handle.name,
@@ -449,10 +451,11 @@ export function serializeCustomTools(
  * @returns Array of CustomToolkitDefinition for the API payload
  */
 export function serializeCustomToolkits(
-  toolkits: CustomToolkit[],
+  toolkits: LocalToolkit[],
   options: CustomToolSerializationOptions = {}
 ): CustomToolkitWireDefinition[] {
   const defaultPreload = options.defaultPreload ?? false;
+
   return toolkits.map(tk => ({
     slug: tk.slug,
     name: tk.name,
@@ -480,8 +483,8 @@ export function serializeCustomToolkits(
  * @returns Maps for O(1) lookup by both final and original slug
  */
 export function buildCustomToolsMapFromResponse(
-  tools: CustomTool[],
-  toolkits: CustomToolkit[] | undefined,
+  tools: LocalTool[],
+  toolkits: LocalToolkit[] | undefined,
   experimental:
     SessionCreateResponse['experimental'] | SessionRetrieveResponse['experimental'] | undefined
 ): CustomToolsMap {
@@ -490,15 +493,17 @@ export function buildCustomToolsMapFromResponse(
   const byToolkitAndOriginalSlug = new Map<string, CustomToolsMapEntry>();
   const ambiguousOriginalSlugs = new Set<string>();
 
-  type HandleMatch = { handle: CustomTool; toolkit?: string };
+  type HandleMatch = { handle: LocalTool; toolkit?: string };
   const handlesByQualifiedOriginalSlug = new Map<string, HandleMatch>();
   const handlesByOriginalSlug = new Map<string, HandleMatch[]>();
 
-  const registerHandle = (handle: CustomTool, toolkit?: string) => {
+  const registerHandle = (handle: LocalTool, toolkit?: string) => {
     const originalSlug = handle.slug.toUpperCase();
     const match = { handle, toolkit };
+
     handlesByQualifiedOriginalSlug.set(qualifiedOriginalSlugKey(toolkit, originalSlug), match);
     const existing = handlesByOriginalSlug.get(originalSlug) ?? [];
+
     existing.push(match);
     handlesByOriginalSlug.set(originalSlug, existing);
   };
@@ -506,6 +511,7 @@ export function buildCustomToolsMapFromResponse(
   for (const handle of tools) {
     registerHandle(handle, handle.extendsToolkit);
   }
+
   if (toolkits) {
     for (const tk of toolkits) {
       for (const handle of tk.tools) {
@@ -523,11 +529,14 @@ export function buildCustomToolsMapFromResponse(
     const qualifiedMatch = handlesByQualifiedOriginalSlug.get(
       qualifiedOriginalSlugKey(toolkit, originalSlugKey)
     );
+
     if (qualifiedMatch) return qualifiedMatch;
 
     const bareMatches = handlesByOriginalSlug.get(originalSlugKey) ?? [];
+
     // Response tool not defined locally; nothing to route in-process.
     if (bareMatches.length === 0) return undefined;
+
     // A bare match may only stand in when the response carries no toolkit identity.
     // Binding a toolkit child to another toolkit's handler would silently execute
     // the wrong implementation.
@@ -536,6 +545,7 @@ export function buildCustomToolsMapFromResponse(
     const registered = [
       ...new Set(bareMatches.map(m => (m.toolkit ?? 'custom').toUpperCase())),
     ].sort();
+
     throw new ValidationError(
       `Cannot map custom tool "${finalSlug}": original slug "${originalSlug}" for toolkit ` +
         `"${toolkit ?? 'custom'}" has no exact local match. Registered for toolkits: ${registered.join(', ')}.`
@@ -545,9 +555,11 @@ export function buildCustomToolsMapFromResponse(
   const addEntry = (finalSlug: string, originalSlug: string, toolkit?: string | null) => {
     const resolvedToolkit = toolkit ?? undefined;
     const match = findHandle(finalSlug, originalSlug, resolvedToolkit);
+
     if (!match) return;
 
     const finalSlugKey = finalSlug.toUpperCase();
+
     if (byFinalSlug.has(finalSlugKey)) {
       throw new ValidationError(
         `Custom tool slug collision: "${finalSlug}" is already registered.`
@@ -556,6 +568,7 @@ export function buildCustomToolsMapFromResponse(
 
     const entryToolkit = resolvedToolkit ?? match.toolkit;
     const qualifiedKey = qualifiedOriginalSlugKey(entryToolkit, originalSlug);
+
     if (byToolkitAndOriginalSlug.has(qualifiedKey)) {
       throw new ValidationError(
         `Custom tool slug collision: original slug "${match.handle.slug}" is already registered for toolkit "${entryToolkit ?? 'custom'}".`
@@ -567,6 +580,7 @@ export function buildCustomToolsMapFromResponse(
       finalSlug,
       toolkit: entryToolkit,
     };
+
     byFinalSlug.set(finalSlugKey, entry);
     byToolkitAndOriginalSlug.set(qualifiedKey, entry);
     addOriginalSlugAlias({ byOriginalSlug, ambiguousOriginalSlugs, originalSlug, entry });
@@ -636,8 +650,8 @@ export function findCustomToolMapEntryByToolkitAndOriginalSlug(
 /**
  * Reject legacy attempts to preload custom tools through top-level preload.tools.
  *
- * Custom tool direct exposure is controlled by CustomTool.preload /
- * CustomToolkit.preload so it follows the current SDK-provided custom
+ * Custom tool direct exposure is controlled by LocalTool.preload /
+ * LocalToolkit.preload so it follows the current SDK-provided custom
  * definitions instead of stale session config.
  *
  * @internal
@@ -652,6 +666,7 @@ export function assertNoCustomToolSlugsInPreload(
 
   const customPreloadSlugs = preloadTools.filter(slug => {
     const normalized = slug.toUpperCase();
+
     return (
       // Top-level preload.tools is only for Composio-managed tool slugs.
       // Custom tools use `preload: true` on their SDK definitions instead.
@@ -692,11 +707,13 @@ export function getPreloadedCustomToolSlugs(
       tk => entry.toolkit && tk.slug.toLowerCase() === entry.toolkit.toLowerCase()
     );
     const shouldPreload = entry.handle.preload ?? toolkit?.preload ?? defaultPreload;
+
     if (!shouldPreload) {
       continue;
     }
 
     const finalSlugKey = entry.finalSlug.toUpperCase();
+
     if (seen.has(finalSlugKey)) {
       continue;
     }

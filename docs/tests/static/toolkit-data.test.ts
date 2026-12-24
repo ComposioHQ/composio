@@ -17,6 +17,7 @@ interface ToolkitListItem {
   category: string;
   toolCount: number;
   triggerCount: number;
+  managedAuth: boolean;
 }
 
 interface ToolkitFull extends ToolkitListItem {
@@ -97,8 +98,23 @@ describe("Toolkit data - toolkits-list.json", () => {
       if (!item.name) invalid.push(`${item.slug}: missing name`);
       if (typeof item.toolCount !== "number")
         invalid.push(`${item.slug}: missing toolCount`);
+      if (typeof item.managedAuth !== "boolean")
+        invalid.push(`${item.slug}: missing managedAuth`);
     }
 
     expect(invalid).toEqual([]);
+  });
+
+  test("managedAuth matches composioManagedAuthSchemes in full data", async () => {
+    const full: Array<{ slug: string; composioManagedAuthSchemes?: string[] }> = JSON.parse(
+      await readFile(join(DATA_DIR, "toolkits.json"), "utf-8")
+    );
+    const managedBySlug = new Map(
+      full.map(t => [t.slug, (t.composioManagedAuthSchemes?.length ?? 0) > 0])
+    );
+    const mismatched = data
+      .filter(item => managedBySlug.get(item.slug) !== item.managedAuth)
+      .map(item => item.slug);
+    expect(mismatched).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ description: Move Composio-managed OAuth flows off the legacy POST /api/v3/conne
 legacy: true
 ---
 
+
 `composio.connected_accounts.initiate()` (Python) and `composio.connectedAccounts.initiate()` (TypeScript) wrap `POST /api/v3/connected_accounts`. That endpoint is being retired for **Composio-managed auth configs on redirectable OAuth schemes** (OAuth1, OAuth2, DCR_OAUTH):
 
 - **2026-05-08, 00:00 UTC** — organizations created on or after this date are blocked.
@@ -23,8 +24,33 @@ When a connection is initiated through a default (Composio-managed) auth config,
 
 The signatures are the same shape — only the method name changes for the OAuth case.
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+**Before:**
+
+```python
+connection_request = await composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_abc",
+)
+print(connection_request.redirect_url)
+connected_account = await connection_request.wait_for_connection()
+```
+
+**After:**
+
+```python
+connection_request = await composio.connected_accounts.link(
+    user_id="user_123",
+    auth_config_id="ac_abc",
+)
+print(connection_request.redirect_url)
+connected_account = await connection_request.wait_for_connection()
+```
+</Tab>
+<Tab value="Sync">
 **Before:**
 
 ```python
@@ -46,6 +72,8 @@ connection_request = composio.connected_accounts.link(
 print(connection_request.redirect_url)
 connected_account = connection_request.wait_for_connection()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 **Before:**
@@ -76,6 +104,25 @@ console.log(connectionRequest.redirectUrl);
 const connectedAccount = await connectionRequest.waitForConnection();
 ```
 </Tab>
+<Tab value="API">
+**Before:**
+
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/connected_accounts \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"auth_config": {"id": "ac_abc"}, "connection": {"user_id": "user_123"}}' | jq -r '.redirect_url'
+```
+
+**After:**
+
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/connected_accounts/link \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"auth_config_id": "ac_abc", "user_id": "user_123"}' | jq -r '.redirect_url'
+```
+</Tab>
 </Tabs>
 
 `callback_url` / `callbackUrl` works the same way on both methods.
@@ -95,8 +142,26 @@ const connectedAccount = await connectionRequest.waitForConnection();
 
 If you maintain a mix of Composio-managed and custom auth configs and aren't sure which path to take per call, look at the auth config record. The dashboard shows whether each config is "Default (Composio-managed)" or "Custom". Programmatically, the auth config retrieve response includes an `is_composio_managed` (Python) / `isComposioManaged` (TS) boolean. Route the call based on that field:
 
-<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+auth_config = await composio.auth_configs.get("ac_abc")
+
+if auth_config.is_composio_managed:
+    request = await composio.connected_accounts.link(
+        user_id="user_123",
+        auth_config_id="ac_abc",
+    )
+else:
+    request = await composio.connected_accounts.initiate(
+        user_id="user_123",
+        auth_config_id="ac_abc",
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 auth_config = composio.auth_configs.get("ac_abc")
 
@@ -112,6 +177,8 @@ else:
     )
 ```
 </Tab>
+</Tabs>
+</Tab>
 <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -122,6 +189,24 @@ const authConfig = await composio.authConfigs.get('ac_abc');
 const request = authConfig.isComposioManaged
   ? await composio.connectedAccounts.link('user_123', 'ac_abc')
   : await composio.connectedAccounts.initiate('user_123', 'ac_abc');
+```
+</Tab>
+<Tab value="API">
+```bash
+IS_MANAGED=$(curl -s -X GET https://backend.composio.dev/api/v3.1/auth_configs/ac_abc \
+  -H "x-api-key: $COMPOSIO_API_KEY" | jq -r '.is_composio_managed')
+
+if [ "$IS_MANAGED" = "true" ]; then
+  curl -X POST https://backend.composio.dev/api/v3.1/connected_accounts/link \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"auth_config_id": "ac_abc", "user_id": "user_123"}'
+else
+  curl -X POST https://backend.composio.dev/api/v3.1/connected_accounts \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"auth_config": {"id": "ac_abc"}, "connection": {"user_id": "user_123"}}'
+fi
 ```
 </Tab>
 </Tabs>

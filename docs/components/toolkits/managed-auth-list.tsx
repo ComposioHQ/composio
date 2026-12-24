@@ -150,9 +150,13 @@ export function ManagedAuthList() {
   return (
     <div className="space-y-4">
       {/* Search */}
+      <label htmlFor="managed-auth-toolkit-search" className="sr-only">
+        Search toolkits by managed OAuth availability
+      </label>
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fd-muted-foreground" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fd-muted-foreground" aria-hidden="true" />
         <input
+          id="managed-auth-toolkit-search"
           type="text"
           placeholder="Search toolkits..."
           autoComplete="off"
@@ -173,7 +177,7 @@ export function ManagedAuthList() {
           }`}
         >
           <span className="inline-block h-2 w-2 rounded-full bg-green-500" />
-          Composio Managed App Available
+          Composio-managed OAuth available
           <span className="rounded-full bg-fd-muted px-1.5 py-0.5 text-xs">{managed.length}</span>
         </button>
         <button
@@ -185,7 +189,7 @@ export function ManagedAuthList() {
           }`}
         >
           <span className="inline-block h-2 w-2 rounded-full bg-fd-muted-foreground/60" />
-          Requires your own credentials
+          Bring your own OAuth app
           <span className="rounded-full bg-fd-muted px-1.5 py-0.5 text-xs">{notManaged.length}</span>
         </button>
       </div>

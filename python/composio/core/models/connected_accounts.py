@@ -1,21 +1,29 @@
 from __future__ import annotations
 
-import functools
 import logging
+import math
 import time
 import typing as t
 import warnings
+from email.utils import parsedate_to_datetime
 
 import typing_extensions as te
-from composio_client import BadRequestError, omit
+from composio_client import BadRequestError, ConflictError, RateLimitError, omit
 
 from composio import exceptions
 from composio.client import HttpClient
 from composio.client.types import (
+    connected_account_complete_auth_response,
     connected_account_create_params,
+    connected_account_delete_response,
+    connected_account_list_params,
+    connected_account_list_response,
     connected_account_patch_params,
     connected_account_patch_response,
+    connected_account_refresh_params,
+    connected_account_refresh_response,
     connected_account_retrieve_response,
+    connected_account_revoke_response,
     connected_account_update_status_response,
     link_create_params,
 )
@@ -31,9 +39,39 @@ _TERMINAL_CONNECTION_STATES: t.FrozenSet[str] = frozenset(
     {"FAILED", "EXPIRED", "REVOKED"}
 )
 
+# Delay between `wait_for_connection` polls. Mirrors TS `ConnectionRequest.ts`.
+_INITIAL_POLL_DELAY_SECONDS = 1.0
+_MAX_POLL_DELAY_SECONDS = 5.0
+_POLL_DELAY_GROWTH = 1.5
+
 # One-time-per-process guard so long-running services don't spam the deprecation
 # warning on every initiate() call.
 _legacy_initiate_warning_emitted = False
+
+_REFRESH_DEPRECATION = (
+    "connected_accounts.refresh() is deprecated: the API marks "
+    "POST /connected_accounts/{id}/refresh as deprecated. Re-initiate "
+    "auth with connected_accounts.link() or toolkits.authorize() instead."
+)
+
+_REFRESH_VALIDATE_CREDENTIALS_IGNORED = (
+    "connected_accounts.refresh(): the API no longer accepts "
+    "validate_credentials; the argument is ignored."
+)
+
+
+def _retry_after_seconds(error: RateLimitError) -> float:
+    """Seconds a 429 asks the caller to wait, from its ``Retry-After`` header (seconds or an HTTP date); 0 if unusable."""
+    value = error.response.headers.get("retry-after", "").strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time.time()
+        except (TypeError, ValueError):
+            return 0.0
+    # `float()` also accepts "nan" and "inf", which aren't waits.
+    return max(0.0, seconds) if math.isfinite(seconds) else 0.0
 
 
 class ConnectionRequest(Resource):
@@ -72,24 +110,48 @@ class ConnectionRequest(Resource):
         """
         Wait for the connection to be established.
 
+        The delay between polls grows from 1 second to 5 seconds, so a connection
+        can be up to 5 seconds old when this returns. A rate-limited poll doesn't
+        fail the wait: once the client's own retries run out, it waits as long as
+        the response asks before polling again. If that delay reaches the timeout,
+        the wait times out without another poll. The client's retries can carry
+        the wait past the timeout, because they aren't bound by it.
+
         :param timeout: The timeout to wait for the connection to be established.
         :return: Connected account object.
         """
         timeout = self.DEFAULT_WAIT_TIMEOUT if timeout is None else timeout
         deadline = time.time() + timeout
-        while deadline > time.time():
-            connection = self._client.connected_accounts.retrieve(nanoid=self.id)
-            self.status = connection.status
-            if self.status == "ACTIVE":
-                return connection
-            if self.status in _TERMINAL_CONNECTION_STATES:
-                raise exceptions.SDKError(
-                    message=(
-                        f"Connection {self.id} entered terminal state "
-                        f"{self.status!r} before becoming active"
-                    ),
-                )
-            time.sleep(1)
+        poll_delay = _INITIAL_POLL_DELAY_SECONDS
+        while True:
+            delay = poll_delay
+            rate_limited = False
+            try:
+                connection = self._client.connected_accounts.retrieve(nanoid=self.id)
+            except RateLimitError as error:
+                rate_limited = True
+                delay = max(delay, _retry_after_seconds(error))
+            else:
+                self.status = connection.status
+                if self.status == "ACTIVE":
+                    return connection
+                if self.status in _TERMINAL_CONNECTION_STATES:
+                    raise exceptions.SDKError(
+                        message=(
+                            f"Connection {self.id} entered terminal state "
+                            f"{self.status!r} before becoming active"
+                        ),
+                    )
+
+            remaining = deadline - time.time()
+            # Written so a NaN timeout times out rather than polling forever.
+            if not remaining > 0:
+                break
+            time.sleep(min(delay, remaining))
+            # Don't start a fresh client retry cycle after a rate-limited wait expires.
+            if rate_limited and time.time() >= deadline:
+                break
+            poll_delay = min(poll_delay * _POLL_DELAY_GROWTH, _MAX_POLL_DELAY_SECONDS)
 
         raise exceptions.ComposioSDKTimeoutError(
             message=f"Timeout while waiting for connection {self.id} to be active",
@@ -345,18 +407,6 @@ class ConnectedAccounts:
     These are used to authenticate with third-party services.
     """
 
-    enable: t.Callable[
-        [str],
-        connected_account_update_status_response.ConnectedAccountUpdateStatusResponse,
-    ]
-    """Enable a connected account."""
-
-    disable: t.Callable[
-        [str],
-        connected_account_update_status_response.ConnectedAccountUpdateStatusResponse,
-    ]
-    """Disable a connected account."""
-
     def __init__(self, client: HttpClient):
         """
         Initialize the connected accounts resource.
@@ -364,18 +414,178 @@ class ConnectedAccounts:
         :param client: The client to use for the connected accounts resource.
         """
         self._client = client
-        self.get = self._client.connected_accounts.retrieve
-        self.list = self._client.connected_accounts.list
-        self.delete = self._client.connected_accounts.delete
-        self.update_status = self._client.connected_accounts.update_status
-        self.refresh = self._client.connected_accounts.refresh
-        self.enable = functools.partial(
-            self._client.connected_accounts.update_status,
-            enabled=True,
+
+    def get(
+        self, nanoid: str
+    ) -> connected_account_retrieve_response.ConnectedAccountRetrieveResponse:
+        """
+        Get a connected account by its ID.
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :return: The connected account.
+        """
+        return self._client.connected_accounts.retrieve(nanoid)
+
+    def list(
+        self,
+        **query: te.Unpack[connected_account_list_params.ConnectedAccountListParams],
+    ) -> connected_account_list_response.ConnectedAccountListResponse:
+        """
+        List connected accounts that match the given filters.
+
+        Shared accounts are returned only when ``account_type`` is ``"SHARED"``
+        or ``"ALL"``.
+
+        :return: A page of connected accounts and the cursor for the next page.
+        """
+        return self._client.connected_accounts.list(**query)
+
+    def delete(
+        self, nanoid: str, *, revoke_on_delete: bool = False
+    ) -> connected_account_delete_response.ConnectedAccountDeleteResponse:
+        """
+        Delete a connected account.
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :param revoke_on_delete: Also revoke the upstream credentials in the
+            background. Revocation cannot be undone.
+        :return: The deletion result.
+        """
+        return self._client.connected_accounts.delete(
+            nanoid, revoke_on_delete=revoke_on_delete
         )
-        self.disable = functools.partial(
-            self._client.connected_accounts.update_status,
-            enabled=False,
+
+    def update_status(
+        self, nano_id: str, *, enabled: bool
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Enable or disable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :param enabled: Whether the connected account is enabled.
+        :return: The status update result.
+        """
+        return self._client.connected_accounts.update_status(nano_id, enabled=enabled)
+
+    def enable(
+        self, nano_id: str
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Enable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :return: The status update result.
+        """
+        return self._client.connected_accounts.update_status(nano_id, enabled=True)
+
+    def disable(
+        self, nano_id: str
+    ) -> connected_account_update_status_response.ConnectedAccountUpdateStatusResponse:
+        """
+        Disable a connected account.
+
+        :param nano_id: The connected account ID (``ca_xxx``).
+        :return: The status update result.
+        """
+        return self._client.connected_accounts.update_status(nano_id, enabled=False)
+
+    @te.deprecated(_REFRESH_DEPRECATION, category=None)
+    def refresh(
+        self,
+        nanoid: str,
+        **params: te.Unpack[
+            connected_account_refresh_params.ConnectedAccountRefreshParams
+        ],
+    ) -> connected_account_refresh_response.ConnectedAccountRefreshResponse:
+        """
+        Refresh the credentials of a connected account.
+
+        .. deprecated::
+            The API marks ``POST /connected_accounts/{id}/refresh`` as
+            deprecated. Re-initiate authentication with
+            :meth:`link` or ``composio.toolkits.authorize()`` instead.
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :return: The refresh response.
+
+        Example:
+            composio.connected_accounts.refresh("ca_abc123")
+        """
+        warnings.warn(
+            _REFRESH_DEPRECATION, exceptions.ComposioDeprecationWarning, stacklevel=2
+        )
+        # The API no longer accepts validate_credentials; forward every other
+        # kwarg (timeout, extra_headers, ...) unchanged.
+        forwarded: t.Dict[str, t.Any] = dict(params)
+        if forwarded.pop("validate_credentials", None) is not None:
+            warnings.warn(
+                _REFRESH_VALIDATE_CREDENTIALS_IGNORED,
+                exceptions.ComposioDeprecationWarning,
+                stacklevel=2,
+            )
+        return self._client.connected_accounts.refresh(nanoid, **forwarded)
+
+    def revoke(
+        self, nanoid: str
+    ) -> connected_account_revoke_response.ConnectedAccountRevokeResponse:
+        """
+        Revoke a connected account's upstream tokens (best effort) and mark
+        the connection ``REVOKED``.
+
+        Raises :class:`composio.exceptions.ComposioConnectedAccountRevocationNotSupportedError`
+        when the toolkit does not support programmatic revocation (API 400)
+        and :class:`composio.exceptions.ComposioConnectedAccountNotRevokableError`
+        when the connection is not in a revokable state (API 409).
+
+        :param nanoid: The connected account ID (``ca_xxx``).
+        :return: The revoked tokens and the updated connected account.
+
+        Example:
+            result = composio.connected_accounts.revoke("ca_abc123")
+            print(result.connected_account.status)  # "REVOKED"
+        """
+        try:
+            return self._client.connected_accounts.revoke(nanoid)
+        except BadRequestError as error:
+            raise exceptions.ComposioConnectedAccountRevocationNotSupportedError(
+                f"Connected account {nanoid!r} cannot be revoked programmatically: "
+                f"the toolkit does not support token revocation ({error})"
+            ) from error
+        except ConflictError as error:
+            raise exceptions.ComposioConnectedAccountNotRevokableError(
+                f"Connected account {nanoid!r} is not in a revokable state ({error})"
+            ) from error
+
+    def complete_auth(
+        self, *, user_id: str, session_uri: str
+    ) -> connected_account_complete_auth_response.ConnectedAccountCompleteAuthResponse:
+        """
+        Complete a deferred OAuth connection once you have verified the
+        user's identity.
+
+        When your project has an OAuth callback verifier configured, Composio
+        does not activate a new OAuth connection by itself: it redirects to
+        your verifier with a single-use session URI. After confirming who the
+        user is, redeem it here; Composio checks that your project owns the
+        pending connection and that ``user_id`` is its owner, completes the
+        token exchange, and the connection becomes ``ACTIVE``. Redeeming a
+        session twice, or after it expires, fails with a 404 from the API.
+
+        :param user_id: The user the connection was initiated for.
+        :param session_uri: The session URI from the verifier redirect.
+        :return: The completed ``connected_account_id`` and its ``toolkit_slug``.
+
+        Example:
+            def complete_connection(user_id: str, session_uri: str) -> str:
+                # Pass the session URI received in the verifier redirect.
+                result = composio.connected_accounts.complete_auth(
+                    user_id=user_id,
+                    session_uri=session_uri,
+                )
+                return result.connected_account_id
+        """
+        return self._client.connected_accounts.complete_auth(
+            user_id=user_id, session_uri=session_uri
         )
 
     def update(
@@ -609,7 +819,7 @@ class ConnectedAccounts:
                 "composio.connected_accounts.link() — same return shape, "
                 "same allow_multiple semantics. "
                 "https://docs.composio.dev/docs/changelog/2026/04/24",
-                DeprecationWarning,
+                exceptions.ComposioDeprecationWarning,
                 stacklevel=2,
             )
 
@@ -735,8 +945,11 @@ class ConnectedAccounts:
         """
         Wait for connected account with given ID to be active
         """
-        return ConnectionRequest.from_id(
+        # No fetch first: a 429 on it would end the wait before polling starts.
+        return ConnectionRequest(
             id=id,
+            status="INITIATED",
+            redirect_url=None,
             client=self._client,
         ).wait_for_connection(
             timeout=timeout,
