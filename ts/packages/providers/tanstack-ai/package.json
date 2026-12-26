@@ -52,11 +52,11 @@
   "license": "ISC",
   "peerDependencies": {
     "@composio/core": "workspace:^",
-    "@tanstack/ai": "^1.11.0"
+    "@tanstack/ai": "^1.15.0"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@tanstack/ai": "^1.11.0",
+    "@tanstack/ai": "^1.15.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

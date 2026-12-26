@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "eve": "^1.10.0",
+    "eve": "^1.21.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
