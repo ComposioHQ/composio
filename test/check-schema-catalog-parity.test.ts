@@ -134,12 +134,7 @@ describe.concurrent('check-schema-catalog-parity', () => {
     ];
     const summary = await checkCatalog(rows.map(row => JSON.stringify(row)));
 
-    expect(summary.total).toBe(3);
-    expect(summary.counts['strict.schema']).toBe(0);
-    expect(summary.counts['strict.unsupported']).toBe(0);
-    expect(summary.counts['strict.changes']).toBe(0);
-    expect(summary.counts['strict.plan']).toBe(0);
-    expect(summary.counts['strict.error']).toBe(0);
+    expect(summary).toMatchObject({ total: 3, matched: 3, mismatched: 0 });
   });
 
   it('skips rows that are not objects on both sides', async () => {
