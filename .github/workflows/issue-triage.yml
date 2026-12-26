@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       issue_number:
-        description: "Issue number to triage (omit to retry open support: forward failed issues)"
-        required: false
+        description: "Issue number to triage"
+        required: true
         type: string
 
 permissions: {}
@@ -23,7 +23,7 @@ jobs:
       (github.event_name != 'issue_comment' ||
       contains(github.event.issue.labels.*.name, 'support: redirected')) &&
       (github.event.action != 'labeled' ||
-      contains(fromJSON('["triage","support","support: forwarded"]'), github.event.label.name))
+      contains(fromJSON('["triage","support"]'), github.event.label.name))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -72,8 +72,7 @@ jobs:
   apply:
     needs: classify
     if: needs.classify.outputs.classification != ''
-    # Every event for an issue uses the same group. Batching keeps a sweep within GitHub's matrix limit.
-    # A failing batch must not cancel other groups.
+    # Every event for an issue uses the same group.
     strategy:
       fail-fast: false
       matrix:
@@ -84,7 +83,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(needs.classify.outputs.classification || '{}').kind == 'sweep' && 120 || 5 }}
+    timeout-minutes: 5
     permissions:
       issues: write
       contents: read
@@ -101,9 +100,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CLASSIFICATION: ${{ needs.classify.outputs.classification }}
           ISSUE_NUMBERS: ${{ toJSON(matrix.batch.numbers) }}
-          PLAIN_API_KEY: ${{ secrets.PLAIN_API_KEY }}
 
-  # A Jev or Plain failure fails apply after recording it on the issue; this opens or updates one
+  # A Jev failure fails apply after recording it on the issue; this opens or updates one
   # "CI failure: Issue Triage" issue so maintainers see it. The issue is written with GITHUB_TOKEN,
   # so it does not trigger triage itself.
   report-failure:
