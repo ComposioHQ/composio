@@ -38,7 +38,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@composio/core": "workspace:^"

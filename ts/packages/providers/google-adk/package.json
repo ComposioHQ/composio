@@ -46,7 +46,7 @@
     "agents"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "@google/adk": "^2.5.0"
