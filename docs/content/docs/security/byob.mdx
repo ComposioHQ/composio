@@ -54,7 +54,7 @@ You can use a new bucket or an existing one. A dedicated bucket keeps Composio's
 2. Create the bucket in the AWS Region where you want the files to live, for example `eu-central-1`. Note the Region, because you enter it in Step 4.
 3. Keep **Block all public access** turned on. Composio reaches the bucket through your role and through signed links, never through public access.
 4. Keep default encryption turned on. SSE-S3 needs no extra setup. If you use SSE-KMS with a customer managed key, the role also needs permission to use that key, as shown in Step 3.
-5. Add a lifecycle rule that expires objects under `project_scope/` after the number of days you want to keep files, such as 1 day. One day matches how long Composio keeps files in its own storage. Composio never deletes files in your bucket, so without a rule they stay until you delete them. If the bucket uses versioning, the rule must also expire noncurrent versions, or S3 keeps each file's contents as an older version.
+5. Add a lifecycle rule that expires objects under `project_scope/` after the number of days you want to keep files, such as 1 day. One day matches how long Composio keeps files in its own storage. Composio never deletes files in your bucket, so without a rule they stay until you delete them. If the bucket uses versioning, the rule must also expire noncurrent versions, or S3 keeps each file's contents as an older version. The rule should also delete incomplete multipart uploads after 1 day, or S3 keeps the parts of unfinished uploads and charges you for them.
 
 To create the bucket with the AWS CLI, run this command.
 
@@ -72,7 +72,7 @@ To add the lifecycle rule with the AWS CLI, run this command. It replaces any li
 ```bash
 aws s3api put-bucket-lifecycle-configuration \
   --bucket my-composio-files \
-  --lifecycle-configuration '{"Rules": [{"ID": "expire-composio-files", "Filter": {"Prefix": "project_scope/"}, "Status": "Enabled", "Expiration": {"Days": 1}, "NoncurrentVersionExpiration": {"NoncurrentDays": 1}}]}'
+  --lifecycle-configuration '{"Rules": [{"ID": "expire-composio-files", "Filter": {"Prefix": "project_scope/"}, "Status": "Enabled", "Expiration": {"Days": 1}, "NoncurrentVersionExpiration": {"NoncurrentDays": 1}, "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}]}'
 ```
 
 ## Step 2: Copy your Composio values
@@ -121,7 +121,7 @@ Every project in your organization uses the same external ID, so this role works
 
 ### Permissions policy
 
-The permissions policy grants two S3 actions on the `project_scope/` folder. Replace `my-composio-files` with your bucket name and `111122223333` with your 12-digit AWS account ID.
+The permissions policy grants three S3 actions on the `project_scope/` folder. Replace `my-composio-files` with your bucket name and `111122223333` with your 12-digit AWS account ID.
 
 ```json
 {
@@ -130,7 +130,7 @@ The permissions policy grants two S3 actions on the `project_scope/` folder. Rep
     {
       "Sid": "AllowComposioFileStorage",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload"],
       "Resource": "arn:aws:s3:::my-composio-files/project_scope/*",
       "Condition": {
         "StringEquals": {
@@ -142,8 +142,9 @@ The permissions policy grants two S3 actions on the `project_scope/` folder. Rep
 }
 ```
 
-- `s3:PutObject` lets Composio write files and enables the upload links it signs.
+- `s3:PutObject` lets Composio write files, whole or in parts, and enables the upload links it signs.
 - `s3:GetObject` enables the download links Composio signs. Composio never reads your bucket with its own AWS identity.
+- `s3:AbortMultipartUpload` lets Composio cancel a multipart upload that fails, so S3 deletes its parts.
 - The `aws:ResourceAccount` condition stops the role from reaching a bucket with the same name in another AWS account. For example, it blocks access if you delete the bucket and someone else creates one with that name.
 
 If the bucket uses SSE-KMS with a customer managed key, add this statement and replace the key ARN with your own.
