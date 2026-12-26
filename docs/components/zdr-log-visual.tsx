@@ -108,8 +108,8 @@ export function ZdrLogVisual() {
         </div>
       </div>
       <figcaption className="mt-3 text-center text-[11px] text-fd-foreground/50">
-        With ZDR on, the log keeps the tool, status, and latency. The request and
-        response are not stored.
+        With ZDR on, the log for a covered call keeps the tool, status, and
+        latency. The request and response are not stored.
       </figcaption>
     </figure>
   );

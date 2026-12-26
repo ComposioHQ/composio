@@ -51,11 +51,11 @@ Workbench storage has two separate lifecycles:
 
 ## Stop storing payloads with Zero Data Retention
 
-To stop storing request and response payloads for a project, turn on [Zero Data Retention](/docs/security/zero-data-retention) (ZDR) in **Project Settings > General**. Organization admins can also turn it on for every project in **Organization Settings > Billing**. With ZDR on, the log for each covered call keeps metadata only. ZDR is available on paid plans for a usage-based price and included on Enterprise.
+To stop storing request and response payloads for covered calls in a project, turn on [Zero Data Retention](/docs/security/zero-data-retention) (ZDR) in **Project Settings > General**. Organization admins can also turn it on for every project in **Organization Settings > Billing**. With ZDR on, the log for each covered call keeps metadata only. ZDR is available on paid plans for a usage-based price and included on Enterprise.
 
 ![Zero Data Retention turned on in Project Settings, General](/images/zdr-project-setting.png)
 
-ZDR covers tool calls, [Proxy Execute](/docs/extending-sessions/proxy-execute) requests, and trigger events. It also covers files when the project stores them in your own S3 bucket. See [what ZDR covers](/docs/security/zero-data-retention#what-zdr-covers) and [what it does not cover](/docs/security/zero-data-retention#what-zdr-does-not-cover).
+ZDR covers tool calls, [Proxy Execute](/docs/extending-sessions/proxy-execute) requests, and trigger events. It also covers files when the project stores them in your own S3 bucket. It does not cover [Instant Tools](/docs/instant-tools) calls on any plan, or calls through Composio Managed apps except on the Enterprise plan. Composio may store payloads for those calls. See [what ZDR covers](/docs/security/zero-data-retention#what-zdr-covers) and [what it does not cover](/docs/security/zero-data-retention#what-zdr-does-not-cover).
 
 ## Where your data goes
 
