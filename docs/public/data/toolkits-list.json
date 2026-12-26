@@ -196,7 +196,7 @@
     "name": "YouTube",
     "logo": "https://logos.composio.dev/api/youtube",
     "category": "video & audio",
-    "toolCount": 69,
+    "toolCount": 113,
     "triggerCount": 4,
     "managedAuth": true
   },
@@ -547,7 +547,7 @@
     "name": "Mailchimp",
     "logo": "https://logos.composio.dev/api/mailchimp",
     "category": "email newsletters",
-    "toolCount": 278,
+    "toolCount": 315,
     "triggerCount": 4,
     "managedAuth": true
   },
@@ -952,7 +952,7 @@
     "name": "Retell AI",
     "logo": "https://logos.composio.dev/api/retellai",
     "category": "artificial intelligence",
-    "toolCount": 70,
+    "toolCount": 131,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -1177,7 +1177,7 @@
     "name": "Recall.ai",
     "logo": "https://logos.composio.dev/api/recallai",
     "category": "ai meeting assistants",
-    "toolCount": 64,
+    "toolCount": 113,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -2275,7 +2275,7 @@
     "name": "AbuseIPDB",
     "logo": "https://logos.composio.dev/api/abuseipdb",
     "category": "security & identity tools",
-    "toolCount": 6,
+    "toolCount": 7,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -2284,7 +2284,7 @@
     "name": "Abyssale",
     "logo": "https://logos.composio.dev/api/abyssale",
     "category": "images & design",
-    "toolCount": 4,
+    "toolCount": 5,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -2869,7 +2869,7 @@
     "name": "Algodocs",
     "logo": "https://logos.composio.dev/api/algodocs",
     "category": "ai document extraction",
-    "toolCount": 3,
+    "toolCount": 8,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -2905,7 +2905,7 @@
     "name": "All Images AI",
     "logo": "https://logos.composio.dev/api/all_images_ai",
     "category": "artificial intelligence",
-    "toolCount": 7,
+    "toolCount": 16,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -2980,7 +2980,7 @@
     "name": "AltText.ai",
     "logo": "https://logos.composio.dev/api/alttext_ai",
     "category": "artificial intelligence",
-    "toolCount": 10,
+    "toolCount": 11,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3205,7 +3205,7 @@
     "name": "AnyDB",
     "logo": "https://logos.composio.dev/api/anydb",
     "category": "databases",
-    "toolCount": 9,
+    "toolCount": 44,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3310,7 +3310,7 @@
     "name": "Apiframe",
     "logo": "https://logos.composio.dev/api/apiframe",
     "category": "ai content generation",
-    "toolCount": 7,
+    "toolCount": 24,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3340,7 +3340,7 @@
     "name": "Apilio",
     "logo": "https://logos.composio.dev/api/apilio",
     "category": "internet of things",
-    "toolCount": 8,
+    "toolCount": 19,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3367,7 +3367,7 @@
     "name": "Apiverve",
     "logo": "https://logos.composio.dev/api/apiverve",
     "category": "developer tools",
-    "toolCount": 11,
+    "toolCount": 444,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3493,7 +3493,7 @@
     "name": "Are.na",
     "logo": "https://logos.composio.dev/api/arena",
     "category": "bookmark managers",
-    "toolCount": 11,
+    "toolCount": 52,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -3753,6 +3753,15 @@
     "managedAuth": false
   },
   {
+    "slug": "avaza",
+    "name": "Avaza",
+    "logo": "https://logos.composio.dev/api/avaza",
+    "category": "project management",
+    "toolCount": 141,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "aviationstack",
     "name": "AviationStack",
     "logo": "https://logos.composio.dev/api/aviationstack",
@@ -3955,7 +3964,7 @@
     "name": "Basin",
     "logo": "https://logos.composio.dev/api/basin",
     "category": "forms & surveys",
-    "toolCount": 19,
+    "toolCount": 32,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -4000,7 +4009,7 @@
     "name": "Beamer",
     "logo": "https://logos.composio.dev/api/beamer",
     "category": "notifications",
-    "toolCount": 12,
+    "toolCount": 50,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -4073,6 +4082,15 @@
     "logo": "https://logos.composio.dev/api/benchmark_email",
     "category": "email newsletters",
     "toolCount": 298,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "bentley_itwin",
+    "name": "Bentley iTwin Platform",
+    "logo": "https://logos.composio.dev/api/bentley_itwin",
+    "category": "project management",
+    "toolCount": 281,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -5463,6 +5481,15 @@
     "managedAuth": false
   },
   {
+    "slug": "cezanne_hr",
+    "name": "CezanneHR",
+    "logo": "https://logos.composio.dev/api/cezanne_hr",
+    "category": "human resources",
+    "toolCount": 74,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "chameleon",
     "name": "Chameleon",
     "logo": "https://logos.composio.dev/api/chameleon",
@@ -5922,6 +5949,15 @@
     }
   },
   {
+    "slug": "cloudflare_blog_mcp",
+    "name": "Cloudflare Blog MCP",
+    "logo": "https://logos.composio.dev/api/cloudflare",
+    "category": "model context protocol",
+    "toolCount": 4,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "cloudflare_browser_rendering",
     "name": "Cloudflare Browser Rendering",
     "logo": "https://logos.composio.dev/api/cloudflare_browser_rendering",
@@ -5940,6 +5976,15 @@
     "managedAuth": false
   },
   {
+    "slug": "cloudflare_containers_mcp",
+    "name": "Cloudflare Container MCP",
+    "logo": "https://logos.composio.dev/api/cloudflare",
+    "category": "model context protocol",
+    "toolCount": 7,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "cloudflare_docs_mcp",
     "name": "Cloudflare Docs MCP",
     "logo": "https://logos.composio.dev/api/cloudflare",
@@ -5954,6 +5999,15 @@
     "logo": "https://logos.composio.dev/api/cloudflare_mcp",
     "category": "developer tools",
     "toolCount": 3,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "cloudflare_casb_mcp",
+    "name": "Cloudflare One CASB MCP",
+    "logo": "https://logos.composio.dev/api/cloudflare",
+    "category": "model context protocol",
+    "toolCount": 11,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -7473,6 +7527,15 @@
     "managedAuth": false
   },
   {
+    "slug": "discogs",
+    "name": "Discogs",
+    "logo": "https://logos.composio.dev/api/discogs",
+    "category": "lifestyle & entertainment",
+    "toolCount": 66,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "disqus",
     "name": "Disqus",
     "logo": "https://logos.composio.dev/api/disqus",
@@ -8224,7 +8287,7 @@
     "name": "Emelia",
     "logo": "https://logos.composio.dev/api/emelia",
     "category": "drip emails",
-    "toolCount": 22,
+    "toolCount": 28,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -8474,6 +8537,15 @@
     "logo": "https://logos.composio.dev/api/eulerpool",
     "category": "analytics",
     "toolCount": 444,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "evaboot_mcp",
+    "name": "Evaboot MCP",
+    "logo": "https://logos.composio.dev/api/evaboot",
+    "category": "model context protocol",
+    "toolCount": 54,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -8921,6 +8993,15 @@
     "logo": "https://logos.composio.dev/api/fieldroutes",
     "category": "crm",
     "toolCount": 237,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "fiken",
+    "name": "Fiken",
+    "logo": "https://logos.composio.dev/api/fiken",
+    "category": "accounting",
+    "toolCount": 191,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -9592,7 +9673,7 @@
     "name": "Freeagent",
     "logo": "https://logos.composio.dev/api/freeagent",
     "category": "accounting",
-    "toolCount": 107,
+    "toolCount": 219,
     "triggerCount": 0,
     "managedAuth": true
   },
@@ -9905,6 +9986,15 @@
     "logo": "https://logos.composio.dev/api/genfeed_mcp",
     "category": "model context protocol",
     "toolCount": 30,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "genius",
+    "name": "Genius",
+    "logo": "https://logos.composio.dev/api/genius",
+    "category": "lifestyle & entertainment",
+    "toolCount": 14,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -10227,6 +10317,33 @@
     "managedAuth": false
   },
   {
+    "slug": "gmail_postmaster_tools",
+    "name": "Gmail Postmaster Tools",
+    "logo": "https://logos.composio.dev/api/gmail_postmaster_tools",
+    "category": "email",
+    "toolCount": 14,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "go_upc",
+    "name": "Go-UPC",
+    "logo": "https://logos.composio.dev/api/go_upc",
+    "category": "ecommerce",
+    "toolCount": 1,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "gocardless",
+    "name": "GoCardless",
+    "logo": "https://logos.composio.dev/api/gocardless",
+    "category": "payment processing",
+    "toolCount": 125,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "gocardless_mcp",
     "name": "GoCardless MCP",
     "logo": "https://logos.composio.dev/api/gocardless_mcp",
@@ -10353,6 +10470,15 @@
     "managedAuth": false
   },
   {
+    "slug": "google_chrome_enterprise",
+    "name": "Google Chrome Enterprise",
+    "logo": "https://logos.composio.dev/api/google_chrome_enterprise",
+    "category": "it operations",
+    "toolCount": 72,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "google_classroom",
     "name": "Google Classroom",
     "logo": "https://logos.composio.dev/api/google_classroom",
@@ -10389,11 +10515,38 @@
     "managedAuth": false
   },
   {
+    "slug": "google_cloud_sql",
+    "name": "Google Cloud SQL Admin",
+    "logo": "https://cdn.simpleicons.org/googlecloud",
+    "category": "databases",
+    "toolCount": 79,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "google_cloud_storage",
+    "name": "Google Cloud Storage",
+    "logo": "https://logos.composio.dev/api/google_cloud_storage",
+    "category": "file management & storage",
+    "toolCount": 83,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "google_cloud_vision",
     "name": "Google Cloud Vision",
     "logo": "https://logos.composio.dev/api/google_cloud_vision",
     "category": "artificial intelligence",
     "toolCount": 29,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "google_compute_engine",
+    "name": "Google Compute Engine",
+    "logo": "https://logos.composio.dev/api/google_compute_engine",
+    "category": "developer tools",
+    "toolCount": 205,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -10439,6 +10592,15 @@
     "logo": "https://logos.composio.dev/api/googlekeep",
     "category": "notes",
     "toolCount": 7,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "google_kubernetes_engine",
+    "name": "Google Kubernetes Engine",
+    "logo": "https://logos.composio.dev/api/google_kubernetes_engine",
+    "category": "developer tools",
+    "toolCount": 68,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -11160,7 +11322,7 @@
     "category": "model context protocol",
     "toolCount": 101,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "highergov",
@@ -11266,7 +11428,7 @@
     "name": "Holded",
     "logo": "https://logos.composio.dev/api/holded",
     "category": "sales & crm",
-    "toolCount": 10,
+    "toolCount": 19,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -11537,6 +11699,15 @@
     "logo": "https://logos.composio.dev/api/ibm_x_force_exchange",
     "category": "security & identity tools",
     "toolCount": 7,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "iconik",
+    "name": "iconik",
+    "logo": "https://logos.composio.dev/api/iconik",
+    "category": "content & files",
+    "toolCount": 1012,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -11821,7 +11992,7 @@
     "name": "Instagram",
     "logo": "https://logos.composio.dev/api/instagram",
     "category": "social media accounts",
-    "toolCount": 40,
+    "toolCount": 61,
     "triggerCount": 0,
     "managedAuth": true
   },
@@ -12231,6 +12402,15 @@
     "managedAuth": false
   },
   {
+    "slug": "juicebox_mcp",
+    "name": "Juicebox MCP",
+    "logo": "https://logos.composio.dev/api/juicebox_mcp",
+    "category": "hr talent & recruitment",
+    "toolCount": 58,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "jumpcloud",
     "name": "JumpCloud",
     "logo": "https://logos.composio.dev/api/jumpcloud",
@@ -12274,7 +12454,7 @@
     "name": "Kaggle",
     "logo": "https://logos.composio.dev/api/kaggle",
     "category": "artificial intelligence",
-    "toolCount": 35,
+    "toolCount": 37,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -13372,7 +13552,7 @@
     "name": "Loyverse",
     "logo": "https://logos.composio.dev/api/loyverse",
     "category": "ecommerce",
-    "toolCount": 58,
+    "toolCount": 60,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -14697,6 +14877,15 @@
     "managedAuth": false
   },
   {
+    "slug": "motive",
+    "name": "Motive",
+    "logo": "https://logos.composio.dev/api/motive",
+    "category": "internet of things",
+    "toolCount": 125,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "mrscraper",
     "name": "MrScraper",
     "logo": "https://logos.composio.dev/api/mrscraper",
@@ -15060,6 +15249,15 @@
     "managedAuth": false
   },
   {
+    "slug": "cognigy",
+    "name": "NiCE Cognigy",
+    "logo": "https://logos.composio.dev/api/cognigy",
+    "category": "ai agents",
+    "toolCount": 333,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "nice_cxone",
     "name": "NICE CXone",
     "logo": "https://logos.composio.dev/api/nice_cxone",
@@ -15074,6 +15272,15 @@
     "logo": "https://logos.composio.dev/api/niftyimages",
     "category": "marketing automation",
     "toolCount": 9,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "nightbot",
+    "name": "Nightbot",
+    "logo": "https://logos.composio.dev/api/nightbot",
+    "category": "gaming",
+    "toolCount": 46,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -15778,7 +15985,7 @@
     "name": "OPNForm",
     "logo": "https://logos.composio.dev/api/opnform",
     "category": "forms & surveys",
-    "toolCount": 28,
+    "toolCount": 34,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -15950,6 +16157,15 @@
     "logo": "https://logos.composio.dev/api/owl_protocol",
     "category": "developer tools",
     "toolCount": 3,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "ownerrez",
+    "name": "OwnerRez",
+    "logo": "https://logos.composio.dev/api/ownerrez",
+    "category": "scheduling & booking",
+    "toolCount": 126,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -17844,6 +18060,15 @@
     "managedAuth": false
   },
   {
+    "slug": "reachlee_mcp",
+    "name": "Reachlee MCP",
+    "logo": "https://www.reachlee.co/favicon/favicon.svg",
+    "category": "model context protocol",
+    "toolCount": 20,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "read_ai_mcp",
     "name": "Read AI MCP",
     "logo": "https://logos.composio.dev/api/read_ai_mcp",
@@ -17857,7 +18082,7 @@
     "name": "Readwise Reader",
     "logo": "https://logos.composio.dev/api/readwise_reader",
     "category": "bookmark managers",
-    "toolCount": 7,
+    "toolCount": 8,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -18182,6 +18407,15 @@
     "logo": "https://logos.composio.dev/api/respond_io",
     "category": "customer support",
     "toolCount": 13,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "restream",
+    "name": "Restream",
+    "logo": "https://logos.composio.dev/api/restream",
+    "category": "video & audio",
+    "toolCount": 29,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -21255,6 +21489,15 @@
     "managedAuth": true
   },
   {
+    "slug": "tiltify",
+    "name": "Tiltify",
+    "logo": "https://logos.composio.dev/api/tiltify",
+    "category": "fundraising",
+    "toolCount": 96,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "timelinesai",
     "name": "TimelinesAI",
     "logo": "https://logos.composio.dev/api/timelinesai",
@@ -21396,6 +21639,15 @@
     "managedAuth": false
   },
   {
+    "slug": "toodledo",
+    "name": "Toodledo",
+    "logo": "https://logos.composio.dev/api/toodledo",
+    "category": "task management",
+    "toolCount": 46,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "toolfound_mcp",
     "name": "Toolfound MCP",
     "logo": "https://logos.composio.dev/api/toolfound_mcp",
@@ -21518,6 +21770,15 @@
     "logo": "https://logos.composio.dev/api/triggercmd",
     "category": "developer tools",
     "toolCount": 5,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "trimble_connect",
+    "name": "Trimble Connect",
+    "logo": "https://logos.composio.dev/api/trimble_connect",
+    "category": "project management",
+    "toolCount": 86,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -21755,6 +22016,15 @@
     "logo": "https://logos.composio.dev/api/u301",
     "category": "url shortener",
     "toolCount": 3,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "uipath_orchestrator",
+    "name": "UiPath Automation Cloud (Orchestrator)",
+    "logo": "https://logos.composio.dev/api/uipath_orchestrator",
+    "category": "it operations",
+    "toolCount": 357,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -22957,7 +23227,7 @@
     "name": "Workday",
     "logo": "https://logos.composio.dev/api/workday",
     "category": "human resources",
-    "toolCount": 589,
+    "toolCount": 592,
     "triggerCount": 13,
     "managedAuth": false
   },
@@ -23125,6 +23395,15 @@
     "instant": {
       "supported": true
     }
+  },
+  {
+    "slug": "youtube_analytics",
+    "name": "YouTube Analytics",
+    "logo": "https://logos.composio.dev/api/youtube_analytics",
+    "category": "analytics",
+    "toolCount": 16,
+    "triggerCount": 0,
+    "managedAuth": false
   },
   {
     "slug": "youtube_transcript",
