@@ -83,6 +83,8 @@ New auth configs are prefilled with `.default`. Microsoft shows a consent prompt
 
 ### Change scopes on an existing auth config
 
+These steps apply to OAuth 2.0 auth configs only. For app-only access (`S2S_OAUTH2`), keep `.default`.
+
 1. In Azure, add any new delegated SharePoint permissions to the app registration, and grant admin consent if they need it.
 2. In Composio, update **Scopes** on the auth config. Replace `.default` if it's still there, and keep `offline_access`.
 3. Have every affected user reconnect their SharePoint account and accept the new permissions. Existing connections keep their old scopes until then.
