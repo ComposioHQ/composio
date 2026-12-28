@@ -31,14 +31,6 @@ if [[ "$version" == *-* ]]; then channel=beta; else channel=stable; fi
 verify_signature "$MANIFEST" "$MANIFEST.sig" $(roles_for "$channel") ||
   fail "$MANIFEST.sig is not a valid $channel signature over $MANIFEST"
 
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{ print $1 }'
-  else
-    shasum -a 256 "$1" | awk '{ print $1 }'
-  fi
-}
-
 payload=$(gh release view "$RELEASE_TAG" --json assets)
 assets=$(jq -r '.assets[] | [.name, (.digest // ""), (.size | tostring)] | join(" ")' <<<"$payload")
 

@@ -6,6 +6,7 @@
 #
 # Inputs (env):
 #   MANIFEST      Path to cli-release-manifest.txt; the signature is written next to it (.sig)
+#   MANIFEST_SHA256  SHA-256 the draft job recorded for the manifest it wrote
 #   RELEASE_TAG   @composio/cli@<version>; the manifest must name this version
 #   SOAK_HOURS    The soak this release was dispatched with
 #   SIGNING_ROLE  beta or stable: the role of SIGNING_KEY, which must suit the release's channel
@@ -18,6 +19,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/signing.sh"
 
 : "${MANIFEST:?MANIFEST is required}"
+: "${MANIFEST_SHA256:?MANIFEST_SHA256 is required}"
 : "${RELEASE_TAG:?RELEASE_TAG is required}"
 : "${SOAK_HOURS:?SOAK_HOURS is required}"
 : "${SIGNING_ROLE:?SIGNING_ROLE is required}"
@@ -43,6 +45,9 @@ released_at=${RELEASED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
   fail "Invalid RELEASED_AT: $released_at"
 
 [[ -f "$MANIFEST" ]] || fail "Manifest not found: $MANIFEST"
+# The manifest arrives as a workflow artifact, which code run after the draft job could replace.
+[[ "$(sha256_of "$MANIFEST")" == "$MANIFEST_SHA256" ]] ||
+  fail "$MANIFEST is not the manifest the draft job wrote (sha256 $MANIFEST_SHA256)"
 if LC_ALL=C grep -q $'\r' "$MANIFEST"; then fail "$MANIFEST has CR line endings"; fi
 # Command substitution drops a trailing newline, so a non-empty result means there was none.
 [[ -z "$(tail -c 1 "$MANIFEST")" ]] || fail "$MANIFEST does not end with a newline"

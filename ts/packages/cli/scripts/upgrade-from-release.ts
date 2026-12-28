@@ -13,21 +13,44 @@
  * candidate's release tag (default `$RELEASE_TAG`), which must be the tag baked
  * into the archive. Needs `openssl` for the stand-in's certificate.
  *
+ * The installed release is a binary this script executes, so it is checked
+ * against the signed release metadata first (see `chooseFromRelease`). A
+ * release published before signing can't be checked that way: run this only
+ * where nothing the release binary could change is uploaded or signed later.
+ *
  * This is the check for changes to what release archives contain: released
  * clients validate an upgrade archive before they replace themselves.
  */
 
-import { Config, Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect';
+import { Config, Console, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect';
 import { CliError, Command, Flag } from 'effect/cli';
 import { Digest } from 'effect/crypto';
 import { HttpClient } from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import { optionalString } from '../src/config/env';
 import type { GitHubRelease } from '../src/effects/resolve-cli-release';
+import {
+  channelForVersion,
+  ReleaseKeys,
+  type ManifestFile,
+} from '../src/services/release-signature';
+import {
+  ensureLatestAtOrAboveFloor,
+  ensureUnsignedAllowed,
+  fetchSignedFileWith,
+  fetchVerifiedManifest,
+  manifestLocation,
+  signedArchive,
+  SignedReleaseVerifiers,
+  stableReleasesFromIndex,
+  verifySignedArchive,
+  type SignedReleaseVerifier,
+} from '../src/services/signed-release';
 import { DEFAULT_SKILL_MANIFEST_URL } from '../src/services/skill-manifest';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
 import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
+import { annotate } from '../../../../scripts/lib/actions';
 import { runCommand } from '../../../../scripts/lib/runtime';
 import { GITHUB_HOSTS, startGitHub } from '../../../../.github/scripts/cli-release/github-stand-in';
 
@@ -134,9 +157,87 @@ const serveCandidate = (tag: string, archives: ReadonlyMap<string, Uint8Array>, 
     };
   });
 
-/** Downloads `release`'s `artifact` archive, verifies it against its `checksums.txt`, and unpacks it into `installDir`. */
+/** How the script reads GitHub releases. Tests provide their own. */
+export interface ReleaseLookup<E, R> {
+  readonly byTag: (tag: string) => Effect.Effect<GitHubRelease, E, R>;
+  /** The newest published non-prerelease CLI release GitHub lists. */
+  readonly latestStable: Effect.Effect<Option.Option<GitHubRelease>, E, R>;
+}
+
+export interface FromRelease {
+  readonly release: GitHubRelease;
+  /** The archive's signed size and SHA-256; None for a release published before signing. */
+  readonly signed: Option.Option<ManifestFile>;
+}
+
+/**
+ * The latest stable release: the newest the signed stable index lists, or, while no index is
+ * published, the newest GitHub lists. Anyone with write access can publish a GitHub release, so
+ * GitHub's answer is never used once an index exists.
+ */
+const latestStableRelease = <E, R>(verifier: SignedReleaseVerifier, lookup: ReleaseLookup<E, R>) =>
+  Effect.gen(function* () {
+    const indexed = yield* stableReleasesFromIndex(verifier);
+
+    if (Option.isSome(indexed)) {
+      return yield* lookup.byTag(`${CLI_RELEASE_TAG_PREFIX}${indexed.value[0]}`);
+    }
+
+    const latest = yield* lookup.latestStable;
+
+    if (Option.isNone(latest)) return yield* fail('no stable CLI release found');
+
+    // Below the floor a release needs no manifest, so an older "latest" from GitHub is refused,
+    // as `composio upgrade` refuses it.
+    yield* ensureLatestAtOrAboveFloor(latest.value.tag_name.slice(CLI_RELEASE_TAG_PREFIX.length));
+
+    return latest.value;
+  });
+
+/**
+ * The release to upgrade from, and the signed size and hash of its `assetName` archive. A
+ * release that publishes a manifest must verify against the pinned keys, and a manifest that
+ * fails is never skipped. One without a manifest predates signing: it is accepted only below the
+ * signing floor, as `composio upgrade` does, and with a warning, since its archive is then
+ * checked only against the checksums.txt the same release publishes.
+ */
+export const chooseFromRelease = <E, R>(params: {
+  readonly verifier: SignedReleaseVerifier;
+  readonly lookup: ReleaseLookup<E, R>;
+  readonly from: Option.Option<string>;
+  readonly assetName: string;
+}) =>
+  Effect.gen(function* () {
+    const { verifier, lookup, from, assetName } = params;
+    const release = yield* Option.match(from, {
+      onNone: () => latestStableRelease(verifier, lookup),
+      onSome: lookup.byTag,
+    });
+    const version = release.tag_name.slice(CLI_RELEASE_TAG_PREFIX.length);
+    const manifest = yield* fetchVerifiedManifest(verifier, manifestLocation(release, false), {
+      version,
+      // The latest stable release must carry a stable or recovery signature, whatever its tag says.
+      channel: Option.isNone(from) ? 'stable' : channelForVersion(version),
+    });
+
+    if (Option.isSome(manifest)) {
+      const signed = yield* signedArchive(manifest.value, assetName);
+
+      yield* Console.error(`${release.tag_name} has a signed manifest that lists ${assetName}.`);
+      return { release, signed: Option.some(signed) } satisfies FromRelease;
+    }
+
+    yield* ensureUnsignedAllowed(version);
+    yield* annotate(
+      'warning',
+      `${release.tag_name} has no signed release manifest, so ${assetName} is checked only against the checksums.txt it publishes. Run this check only in a job that holds no write token and uploads nothing.`
+    );
+    return { release, signed: Option.none() } satisfies FromRelease;
+  });
+
+/** Downloads the `artifact` archive of `from`, verifies it, and unpacks it into `installDir`. */
 const installRelease = (
-  release: GitHubRelease,
+  { release, signed }: FromRelease,
   artifact: string,
   workDir: string,
   installDir: string
@@ -154,10 +255,15 @@ const installRelease = (
       );
 
     const zipBytes = yield* download(yield* assetUrl(`${artifact}.zip`));
-    const checksums = new TextDecoder().decode(yield* download(yield* assetUrl('checksums.txt')));
 
-    if (checksumFor(checksums, `${artifact}.zip`) !== (yield* sha256(zipBytes))) {
-      return yield* fail(`${release.tag_name} ${artifact}.zip does not match its checksums.txt`);
+    if (Option.isSome(signed)) {
+      yield* verifySignedArchive(zipBytes, `${artifact}.zip`, signed.value);
+    } else {
+      const checksums = new TextDecoder().decode(yield* download(yield* assetUrl('checksums.txt')));
+
+      if (checksumFor(checksums, `${artifact}.zip`) !== (yield* sha256(zipBytes))) {
+        return yield* fail(`${release.tag_name} ${artifact}.zip does not match its checksums.txt`);
+      }
     }
 
     const zipPath = path.join(workDir, `from-${artifact}.zip`);
@@ -210,21 +316,20 @@ const upgradeFromRelease = (options: {
       COMPOSIO_DISABLE_TELEMETRY: 'true',
       ...github.env,
     };
-    const fromRelease = yield* Option.match(options.from, {
-      onNone: () =>
-        findLatestStableCliRelease.pipe(
-          Effect.flatMap(
-            Option.match({
-              onNone: () => fail('no stable CLI release found'),
-              onSome: Effect.succeed,
-            })
-          )
-        ),
-      onSome: fetchReleaseByTag,
+    const verifier = yield* (yield* SignedReleaseVerifiers).forInstall({
+      fetch: fetchSignedFileWith(yield* HttpClient.HttpClient),
+      installDir: workDir,
     });
+    const from = yield* chooseFromRelease({
+      verifier,
+      lookup: { byTag: fetchReleaseByTag, latestStable: findLatestStableCliRelease },
+      from: options.from,
+      assetName: zipName,
+    });
+    const fromRelease = from.release;
 
     yield* Console.error(`Installing ${fromRelease.tag_name} (${artifact})...`);
-    yield* installRelease(fromRelease, artifact, workDir, installDir);
+    yield* installRelease(from, artifact, workDir, installDir);
     const binary = path.join(installDir, archiveExecutableName(artifact));
 
     yield* Console.error(`Upgrading ${fromRelease.tag_name} to ${options.to}...`);
@@ -298,7 +403,10 @@ const upgradeFromRelease = (options: {
     yield* Console.error(
       `${fromRelease.tag_name} upgraded to ${options.to}; --version and run pass.`
     );
-  }).pipe(Effect.scoped);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(SignedReleaseVerifiers.Default.pipe(Layer.provide(ReleaseKeys.Default)))
+  );
 
 const command = Command.make(
   'upgrade-from-release',
@@ -311,7 +419,9 @@ const command = Command.make(
       Flag.optional
     ),
     from: Flag.String('from').pipe(
-      Flag.withDescription('The release tag to upgrade from. Default: the latest stable release.'),
+      Flag.withDescription(
+        'The release tag to upgrade from. Default: the newest release in the signed stable index, or the latest stable release on GitHub while no index is published.'
+      ),
       Flag.optional
     ),
     to: Flag.String('to').pipe(

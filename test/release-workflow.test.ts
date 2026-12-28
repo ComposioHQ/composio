@@ -1143,6 +1143,8 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
 // another run wrote, or leave git credentials on disk.
 {
   interface WorkflowStep {
+    id?: string;
+    if?: string;
     uses?: string;
     run?: string;
     env?: Record<string, string>;
@@ -1150,10 +1152,13 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   }
   interface WorkflowJob {
     if?: string;
+    needs?: string | string[];
+    strategy?: { matrix?: { include?: Array<Record<string, string>> } };
     environment?: string | { name: string };
     permissions?: Record<string, string>;
     concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
     env?: Record<string, string>;
+    outputs?: Record<string, string>;
     with?: Record<string, string>;
     steps?: WorkflowStep[];
     'cache-mode'?: string;
@@ -1486,6 +1491,171 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     stepIndex(jobs.draft, 'update-release-metadata.sh') !== -1
   ) {
     throw new Error('only the stable publish and withdraw jobs may write the stable index');
+  }
+
+  // The upgrade check runs a published release's binary, which may be unauthenticated, so it
+  // runs in its own job that can't write to the repository or upload anything, only after the
+  // draft captured the archives, and every job that signs or publishes waits for it.
+  const usesAction = (step: WorkflowStep, action: string) =>
+    String(step.uses ?? '').startsWith(`actions/${action}@`);
+
+  const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
+
+  const matrixArtifacts = (job: WorkflowJob) =>
+    (job.strategy?.matrix?.include ?? []).map(entry => entry.artifact).sort();
+
+  const upgradeCheck = jobs['upgrade-check'];
+
+  if (stepIndex(jobs.build, 'upgrade-from-release') !== -1) {
+    throw new Error('the build job must not run upgrade-from-release.ts or any published binary');
+  }
+
+  if (
+    !upgradeCheck ||
+    JSON.stringify(upgradeCheck.permissions) !== JSON.stringify({ contents: 'read' }) ||
+    stepIndex(upgradeCheck, 'bun scripts/upgrade-from-release.ts') === -1 ||
+    (upgradeCheck.steps ?? []).some(
+      step => usesAction(step, 'upload-artifact') || String(step.run ?? '').includes('gh ')
+    ) ||
+    (upgradeCheck.steps ?? []).some(
+      step => usesAction(step, 'download-artifact') && step.with?.name !== '${{ matrix.artifact }}'
+    )
+  ) {
+    throw new Error(
+      "upgrade-check must hold only contents: read, download only its platform's archives, upload nothing, and run upgrade-from-release.ts"
+    );
+  }
+
+  if (
+    JSON.stringify(matrixArtifacts(upgradeCheck)) !==
+    JSON.stringify(
+      matrixArtifacts(jobs.build).filter(artifact => artifact !== 'composio-linux-aarch64')
+    )
+  ) {
+    throw new Error('upgrade-check must cover every built platform except linux-aarch64');
+  }
+
+  if (
+    !needsOf(upgradeCheck).includes('draft') ||
+    needsOf(jobs.draft).includes('upgrade-check') ||
+    String(jobs.draft.if).includes('upgrade-check')
+  ) {
+    throw new Error('upgrade-check must run after the draft, and the draft must not wait for it');
+  }
+
+  // A failed optional Windows job must not skip the check through the implicit success().
+  if (
+    !String(upgradeCheck.if).includes('!cancelled()') ||
+    !String(upgradeCheck.if).includes("needs.draft.result == 'success'")
+  ) {
+    throw new Error(
+      'upgrade-check must run whenever the draft succeeded, even after a failed Windows job'
+    );
+  }
+
+  const releasingJobs = Object.entries(jobs)
+    .filter(([, job]) =>
+      ['sign-release-manifest.sh', '--draft=false', 'update-release-metadata.sh'].some(
+        text => stepIndex(job, text) !== -1
+      )
+    )
+    .map(([name]) => name)
+    // A withdrawal builds nothing, so no upgrade check runs before it.
+    .filter(name => name !== 'withdraw-stable')
+    .sort();
+
+  if (
+    JSON.stringify(releasingJobs) !==
+    JSON.stringify(['publish-beta', 'publish-stable', 'sign-beta'])
+  ) {
+    throw new Error(`unexpected jobs that sign or publish: ${releasingJobs.join(', ')}`);
+  }
+
+  for (const name of releasingJobs) {
+    if (
+      !needsOf(jobs[name]).includes('upgrade-check') ||
+      !String(jobs[name].if).includes("needs.upgrade-check.result == 'success'")
+    ) {
+      throw new Error(`${name} must wait for upgrade-check and run only when it passed`);
+    }
+  }
+
+  // Code from a package's install script would run next to the token of each job.
+  for (const name of ['upgrade-check', 'draft']) {
+    const installs = (jobs[name].steps ?? []).filter(step =>
+      String(step.run ?? '').includes('pnpm install')
+    );
+
+    if (installs.length !== 1 || !String(installs[0].run).includes('--ignore-scripts')) {
+      throw new Error(`${name} must run pnpm install with --ignore-scripts`);
+    }
+  }
+
+  // The archives are on disk before any step that installs or runs code.
+  if (
+    (upgradeCheck.steps ?? []).findIndex(step => usesAction(step, 'download-artifact')) >
+    stepIndex(upgradeCheck, 'setup-node-pnpm-bun')
+  ) {
+    throw new Error('upgrade-check must download its archives before it sets up the toolchain');
+  }
+
+  // The signers take the manifest artifact only when it hashes to what the draft job recorded.
+  const draftManifestHash = '${{ needs.draft.outputs.manifest_sha256 }}';
+
+  if (
+    jobs.draft.outputs?.manifest_sha256 !== '${{ steps.manifest.outputs.sha256 }}' ||
+    manifestStep?.id !== 'manifest' ||
+    !String(manifestStep.run).includes('>> "$GITHUB_OUTPUT"')
+  ) {
+    throw new Error("the draft must output the unsigned manifest's SHA-256");
+  }
+
+  for (const name of ['sign-beta', 'publish-stable']) {
+    const signStep = (jobs[name].steps ?? []).find(step =>
+      String(step.run ?? '').includes('sign-release-manifest.sh')
+    );
+
+    if (
+      !needsOf(jobs[name]).includes('draft') ||
+      signStep?.env?.MANIFEST_SHA256 !== draftManifestHash
+    ) {
+      throw new Error(`${name} must sign only the manifest whose hash the draft recorded`);
+    }
+  }
+
+  // The draft uploads every file it downloads, so it downloads each archive it expects by name,
+  // and a Windows archive only when its native checks passed.
+  const draftDownloads = Object.fromEntries(
+    (jobs.draft.steps ?? [])
+      .filter(step => usesAction(step, 'download-artifact'))
+      .map(step => [step.with?.name, step.if ?? ''])
+  );
+  const expectedDraftDownloads = {
+    'composio-linux-x64': '',
+    'composio-linux-aarch64': '',
+    'composio-darwin-x64': '',
+    'composio-darwin-aarch64': '',
+    'composio-windows-x64': "needs.windows.result == 'success'",
+    'composio-windows-aarch64': "needs.windows_arm64.result == 'success'",
+  };
+
+  if (JSON.stringify(draftDownloads) !== JSON.stringify(expectedDraftDownloads)) {
+    throw new Error(
+      `the draft must download exactly the release archives by name, got ${JSON.stringify(draftDownloads)}`
+    );
+  }
+
+  for (const [name, job] of Object.entries(jobs)) {
+    for (const step of job.steps ?? []) {
+      if (
+        usesAction(step, 'download-artifact') &&
+        (typeof step.with?.name !== 'string' ||
+          step.with.pattern !== undefined ||
+          step.with['merge-multiple'] !== undefined)
+      ) {
+        throw new Error(`${name} must download each artifact by name`);
+      }
+    }
   }
 }
 
@@ -2772,6 +2942,7 @@ try {
     writeFileSync(path, manifest);
     const result = runReleaseScript('sign-release-manifest.sh', {
       MANIFEST: path,
+      MANIFEST_SHA256: sha256(manifest),
       SOAK_HOURS: '48',
       RELEASED_AT: '2026-12-21T09:30:00Z',
       ...env,
@@ -2877,6 +3048,17 @@ try {
         SIGNING_KEY: testKeys.stable.privatePem,
       },
       message: 'lists an archive twice',
+    },
+    {
+      label: 'a manifest other than the one the draft job wrote',
+      manifest: renderManifest({ version: '0.7.0', channel: 'stable' }),
+      env: {
+        RELEASE_TAG: '@composio/cli@0.7.0',
+        MANIFEST_SHA256: sha256('another manifest\n'),
+        SIGNING_ROLE: 'stable',
+        SIGNING_KEY: testKeys.stable.privatePem,
+      },
+      message: 'is not the manifest the draft job wrote',
     },
   ];
 
