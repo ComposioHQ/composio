@@ -480,6 +480,19 @@ class TestNonAgenticProviderHelperMethods:
         assert provider.handle_tool_calls(user_id="test-user", response=response) == []
         execute.assert_not_called()
 
+    @pytest.mark.parametrize("tool_type", [None, ""])
+    def test_openai_runs_function_calls_without_a_type(self, tool_type):
+        """OpenAI-compatible backends can omit ``type`` on a function call."""
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock(return_value={"data": {}})
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function"])
+        response.choices[0].message.tool_calls[0].type = tool_type
+        provider.handle_tool_calls(user_id="test-user", response=response)
+        assert [c.kwargs["slug"] for c in execute.call_args_list] == ["TOOL_0"]
+
     def test_openai_preserves_order_and_ignores_custom_calls_in_other_choices(self):
         from composio.core.provider._openai import OpenAIProvider
 
@@ -1489,9 +1502,7 @@ def test_async_openai_handle_tool_calls_dispatches_to_the_selected_user():
         ) as sdk:
             assert isinstance(sdk.provider, OpenAIProvider)
             function = SimpleNamespace(name=slug, arguments='{"repo":"test"}')
-            message = SimpleNamespace(
-                tool_calls=[SimpleNamespace(type="function", function=function)]
-            )
+            message = SimpleNamespace(tool_calls=[SimpleNamespace(function=function)])
             completion = Mock(choices=[SimpleNamespace(message=message)])
             output = await sdk.provider.ahandle_tool_calls(
                 user_id="user-1", response=completion

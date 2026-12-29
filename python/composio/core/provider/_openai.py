@@ -33,12 +33,13 @@ def _function_calls(response: ChatCompletion) -> list[ChatCompletionMessageToolC
     # positional mapping between results and tool call IDs.
     calls: list[ChatCompletionMessageToolCall] = []
     for call in response.choices[0].message.tool_calls or []:
-        if call.type != "function":
+        # OpenAI-compatible backends can omit `type`, so check for the payload.
+        if getattr(call, "function", None) is None:
             raise ValueError(
                 "OpenAIProvider only supports function tool calls. "
                 f"Handle {call.type} tool calls separately. No tools were executed."
             )
-        calls.append(call)
+        calls.append(t.cast(ChatCompletionMessageToolCall, call))
     return calls
 
 
